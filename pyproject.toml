@@ -165,14 +165,6 @@ known-first-party = ["stonks", "tests", "tools"]
 "src/stonks/store/bars_migrate.py" = ["T201"]
 "src/stonks/lab/signal_eval.py" = ["T201"]
 "tools/*" = ["T201"]
-# date.today() is the local date, not UTC. These files belong to the 18.2
-# data and universes fix waves, which move them to a UTC clock.
-"src/stonks/app/universes.py" = ["DTZ011"]
-"src/stonks/connections/providers/snaptrade.py" = ["DTZ011"]
-"src/stonks/ingest/sources/eodhd.py" = ["DTZ011"]
-"src/stonks/universes/index_sources/wikipedia_sp500.py" = ["DTZ011"]
-"src/stonks/universes/providers/index.py" = ["DTZ011"]
-"src/stonks/universes/refresh.py" = ["DTZ011"]
 
 [tool.pyright]
 # TT-02: basic mode over src/stonks. CI fails only on errors that are not in

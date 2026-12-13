@@ -11,6 +11,13 @@ Each release section is written by hand from the merge commits and pull request 
 - Open sign-up: anyone who reaches Stonks can create an account (`[accounts.signup] mode`: open, approval or closed). Email confirmation, admin approval when the server has no email, abuse limits per IP and address, an optional captcha, a bundled leaked-password check, terms and risk consent with versions, per-person quotas, password reset by link, data export and account deletion. Viewers can now paper trade (the new `paper` scope). See `docs/signup.md`.
 - Upgrading: sign-up is open by default and has no captcha until you set `accounts.signup.captcha`; health warns about it. Set `mode = "closed"` to keep the old admin-only behaviour. New quotas limit paper portfolios (5) and strategy follows (20) per person.
 
+### One-way upgrade
+
+Going back to 1.0.0 after this upgrade means restoring the backup taken before it (`uv run stonks backup backup`, then the restore in [docs/operations.md](docs/operations.md)). These cannot be undone:
+
+- state migration 073: old assistant chats become a tree of messages, and turns a crash left running are closed.
+- state migration 078: an API token without an end date gets one.
+
 ### Fixed
 
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.
@@ -143,6 +150,10 @@ These fix proven bugs found after pull request #24. Backtests that hit none of t
 - API tokens and MCP can preview live orders but not place them, and cannot approve tickets.
 - A whole-repository review fixed, among others: IBKR partial fills booked twice, the intraday engine re-sending working orders, the tick selling manual holdings at an external broker, traders able to rewrite the trading universe, and secrets written to logs.
 - The dependency audits (pip-audit and npm audit) are clean.
+
+### One-way upgrade
+
+- Lake files that DuckDB 2.0 creates (a fresh `db init`, backups, lab snapshots) cannot be opened by an older Stonks on DuckDB 1.5. To go back, restore a backup taken before the upgrade.
 
 ### Upgrading from pull request #23
 

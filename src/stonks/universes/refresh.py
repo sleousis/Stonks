@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.ingest.pipeline import _rows_to_df
 from stonks.logging import get_logger
 from stonks.universes.base import IndexSourceFactory, RefreshContext, SourceFactory
@@ -61,7 +63,7 @@ def refresh_universe(
     spec = provider.parse_spec(definition.spec)
     ctx = RefreshContext(
         lake=lake,
-        as_of=as_of or date.today(),
+        as_of=as_of or utc_today(SYSTEM_CLOCK),
         source=source_factory,
         index_source=index_source_factory or build_index_source,
     )

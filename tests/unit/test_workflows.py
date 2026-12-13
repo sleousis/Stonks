@@ -156,3 +156,46 @@ def test_ci_checks_the_guide_commands_on_code_and_guide_changes():
     docs_only = gate.split('if [ "$CODE" != true ]', 1)[1].split("exit 0", 1)[0]
     assert '"$LINT" = failure' in docs_only
     assert ci["jobs"]["changes"]["outputs"]["guides"] == "${{ steps.diff.outputs.guides }}"
+
+
+def _ci() -> dict:
+    return _load(ROOT / ".github" / "workflows" / "ci.yml")
+
+
+def _runs(job: dict) -> str:
+    return "\n".join(step.get("run", "") for step in job["steps"])
+
+
+def test_every_pull_request_with_code_runs_the_three_security_gates():
+    """REQ-QUAL-SEC-13: CodeQL, pip-audit and npm audit, each against the one
+    list of accepted findings with end dates."""
+    jobs = _ci()["jobs"]
+    for name in ("codeql", "audit-python", "audit-npm"):
+        assert "outputs.code == 'true'" in jobs[name]["if"]
+    assert "tools.audit_allowlist sarif" in _runs(jobs["codeql"])
+    assert "tools.audit_allowlist check" in _runs(jobs["audit-python"])
+    assert "npm-audit.mjs" in _runs(jobs["audit-npm"])
+    # One runner for both languages, nothing written to the repository.
+    assert "strategy" not in jobs["codeql"]
+    analyze = next(s for s in jobs["codeql"]["steps"] if "analyze" in s.get("uses", ""))
+    assert analyze["with"]["upload"] == "never"
+    main = _load(ROOT / ".github" / "workflows" / "codeql.yml")["jobs"]["analyze"]
+    assert "tools.audit_allowlist sarif" in _runs(main)
+
+
+def test_the_text_and_one_way_checks_run_on_docs_changes_too():
+    """REQ-API-DOCS-8, REQ-QUAL-MAINT-6, REQ-QUAL-LIFT-7, REQ-OPS-CI-14."""
+    ci = _ci()
+    for tool in ("tools.text_gate", "tools.one_way_check"):
+        [step] = [s for s in ci["jobs"]["lint"]["steps"] if tool in s.get("run", "")]
+        assert "if" not in step
+    changes = _runs(ci["jobs"]["changes"])
+    guide_input = changes.split("guide_input() {", 1)[1].split("esac", 1)[0]
+    assert "*.md | docs/*)" in guide_input
+
+
+def test_a_release_checks_the_one_way_mark_before_it_builds():
+    """REQ-OPS-CI-14."""
+    jobs = _load(ROOT / ".github" / "workflows" / "release.yml")["jobs"]
+    assert "tools.one_way_check --release" in _runs(jobs["verify"])
+    assert jobs["image"]["needs"] == "verify"

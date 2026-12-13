@@ -1,6 +1,6 @@
 # Stonks console: fewer steps for the daily moments
 
-Stonks is a private research-to-live trading console for the owner and invited traders, used on desktop and often on a phone before the open. This change cuts taps and reading from four daily moments: approving orders, the pre-open check on Today, halts, and the words in errors and the lab form. Real-money safety stays as it is: every approval goes through the PAPER or LIVE ticket, a live run keeps brass and the code, Stop trading stays two taps from every page, and live resume keeps the typed phrase. No API, schema or migration changes.
+Stonks is a research-to-live trading console that anyone who reaches it can join, used on desktop and often on a phone before the open. This change cuts taps and reading from four daily moments: approving orders, the pre-open check on Today, halts, and the words in errors and the lab form. Real-money safety stays as it is: every approval goes through the PAPER or LIVE ticket, a live run keeps brass and the code, Stop trading stays two taps from every page, and live resume keeps the typed phrase. No API, schema or migration changes.
 
 ## Contents
 

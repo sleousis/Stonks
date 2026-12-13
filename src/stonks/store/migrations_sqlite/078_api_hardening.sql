@@ -1,4 +1,7 @@
 -- API hardening (REQ-API-WRITE-2, REQ-API-JOBS-13, REQ-ACCT-TOK-8).
+--
+-- one-way: an API token without an end date gets one, and nothing records
+--          that it had none.
 
 -- The first answer to a POST that carried an Idempotency-Key, kept for
 -- [api] idempotency_hours (24) so a repeat returns it instead of acting

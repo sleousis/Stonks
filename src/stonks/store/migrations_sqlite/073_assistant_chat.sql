@@ -25,6 +25,9 @@
 -- assistant_tool_results   full tool results (the model saw a short one).
 -- order_drafts             rebuilt: withdrawn, voided and needs_recheck
 --                          states, currency and FX fields, chat links.
+--
+-- one-way: old chats become a tree (parents, an active leaf), which an older
+--          release does not write, and turns a crash left running are closed.
 
 -- ---- conversations -------------------------------------------------------------
 ALTER TABLE assistant_conversations ADD COLUMN active_leaf_id INTEGER;

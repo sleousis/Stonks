@@ -11,6 +11,8 @@
 -- REQ-EXEC-ORD-11    orders, fills, kill switch drills and reconcile reports
 --                    are never deleted: a trigger refuses it, so no
 --                    retention job can prune execution history.
+--
+-- two-way: the swapped column and the rebuilt tables keep every value.
 
 -- ---- portfolios.live_stage ---------------------------------------------------------
 

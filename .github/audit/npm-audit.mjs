@@ -1,7 +1,7 @@
 // npm audit for production dependencies with an allowlist (Phase 12.8).
 //
 // Runs `npm audit --omit=dev --json` in the current directory (web/), drops
-// advisories listed in .github/audit/npm-audit-allowlist.json, and fails on
+// advisories accepted in .github/audit/allowlist.json, and fails on
 // anything left at or above the threshold (default: moderate).
 //
 // Usage (from web/): node ../.github/audit/npm-audit.mjs [--level=high]
@@ -20,8 +20,15 @@ if (threshold < 0) {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const allowlist = JSON.parse(readFileSync(join(here, "npm-audit-allowlist.json"), "utf8"));
-const allowed = new Set((allowlist.allow ?? []).map((entry) => entry.id));
+const allowlist = JSON.parse(readFileSync(join(here, "allowlist.json"), "utf8"));
+// An entry past its `expires` day (UTC) no longer counts, so its finding blocks
+// again. tools/audit_allowlist.py checks the shape of the list.
+const today = new Date().toISOString().slice(0, 10);
+const npmEntries = (allowlist.allow ?? []).filter((entry) => entry.tool === "npm");
+const allowed = new Set(npmEntries.filter((e) => today <= e.expires).map((e) => e.id));
+for (const e of npmEntries) {
+  if (today > e.expires) console.log(`note: allowlist entry ${e.id} expired on ${e.expires}`);
+}
 
 let raw;
 try {
@@ -65,7 +72,7 @@ for (const id of stale) console.log(`note: allowlist entry ${id} no longer match
 
 if (blocking.length > 0) {
   console.log(`\n${blocking.length} finding(s) at or above "${LEVELS[threshold]}".`);
-  console.log("Fix them, or add an entry with a reason to .github/audit/npm-audit-allowlist.json.");
+  console.log("Fix them, or add an entry with a reason and an end date to .github/audit/allowlist.json.");
   process.exit(1);
 }
 console.log(`npm audit: no blocking findings (${findings.length} total, ${ignored.length} allowed).`);

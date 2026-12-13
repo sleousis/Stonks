@@ -6,6 +6,8 @@
 -- SQLite cannot change a CHECK, so alerts, notification_outbox,
 -- notification_deliveries and notification_prefs are rebuilt the way 079
 -- rebuilt them: rows, ids, indexes and AUTOINCREMENT counters stay.
+--
+-- two-way: the rebuilt tables keep every row, id and counter.
 
 CREATE TEMP TABLE _seq_080 AS
     SELECT name, seq FROM sqlite_sequence
