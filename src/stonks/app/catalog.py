@@ -31,6 +31,7 @@ from stonks.app.serialize import to_jsonable
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.logging import get_logger
+from stonks.strategies.words import plain_title
 
 _log = get_logger("stonks.app.catalog")
 
@@ -249,15 +250,6 @@ def plain_summary(cls: type) -> str:
     first = inspect.cleandoc(own).split("\n\n", 1)[0]
     first = _ROLE_MARKUP.sub(lambda m: m.group(1).rsplit(".", 1)[-1], first)
     return " ".join(first.replace("``", "").split())
-
-
-def plain_title(cls: type) -> str:
-    """A plain name for ``cls``: its ``title``, else its id in words."""
-    title = getattr(cls, "title", "")
-    if isinstance(title, str) and title.strip():
-        return title.strip()
-    words = str(getattr(cls, "id", cls.__name__)).replace("_", " ").strip()
-    return words[:1].upper() + words[1:]
 
 
 def _describe(cls: type, source: str) -> StrategyClassInfo:

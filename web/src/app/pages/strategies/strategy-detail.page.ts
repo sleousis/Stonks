@@ -18,6 +18,7 @@ import type {
   OrderView,
   PnlRowView,
   QuitRuleView,
+  StrategyReviewView,
   ShadowDecisionView,
   StatusChangeView,
   StrategyDetail,
@@ -27,6 +28,7 @@ import type {
 import { OrdersService } from '../../api/orders.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
+import { ModelVersionsService } from '../../api/model-versions.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import {
@@ -68,6 +70,7 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { ErrorState, EmptyState, LoadingState } from '../../shared/ui/states';
 import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
+import { ExportButton } from '../../shared/ui/export-button';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { StrategyVerdict } from '../../shared/ui/strategy-verdict';
@@ -289,6 +292,18 @@ export function autoDemoteWords(q: QuitRuleView | null | undefined): string {
     : t('Off while no one follows it automatically with real money: a breach alerts the admins');
 }
 
+/** How much hangs on it and how often it is reviewed (REQ-STRAT-INV-7). */
+export function tierWords(r: StrategyReviewView | null | undefined): string {
+  if (!r?.every_days) return '';
+  const n = r.every_days;
+  if (r.tier === 'real_money')
+    return t('Real money. Reviewed every {n} days once approved.', { n });
+  if (r.tier === 'paper') {
+    return t('Paper or alerts only. Reviewed every {n} days once approved.', { n });
+  }
+  return t('Research only, nobody follows it. Reviewed every {n} days once approved.', { n });
+}
+
 @Component({
   selector: 'app-strategy-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -299,6 +314,7 @@ export function autoDemoteWords(q: QuitRuleView | null | undefined): string {
     RouterLink,
     PageHeader,
     StatusPill,
+    ExportButton,
     StatusChangeDialog,
     StageBar,
     StrategyVerdict,
@@ -324,6 +340,7 @@ export function autoDemoteWords(q: QuitRuleView | null | undefined): string {
 })
 export class StrategyDetailPage {
   private readonly strategiesApi = inject(StrategiesService);
+  private readonly versionsApi = inject(ModelVersionsService);
   private readonly ordersApi = inject(OrdersService);
   private readonly systemApi = inject(SystemService);
   private readonly subscriptionsApi = inject(SubscriptionsService);
@@ -347,6 +364,20 @@ export class StrategyDetailPage {
     () =>
       !!this.detail()?.retrainable &&
       (this.session.can('lab.run') || this.session.can('strategy.promote')),
+  );
+  /** Its model versions, for the header badge (REQ-STRAT-STATE-10). */
+  protected readonly versions = resource({
+    params: () => {
+      const s = this.detail();
+      return s && s.status !== 'retired' && this.canSeeVersions() ? { id: s.id } : undefined;
+    },
+    loader: ({ params }) => this.versionsApi.list(params.id),
+  });
+  /** The fit still under test. A newer one replaces it, so there is at most one. */
+  protected readonly candidate = computed(() =>
+    this.versions.hasValue()
+      ? (this.versions.value().find((v) => v.status === 'candidate') ?? null)
+      : null,
   );
   /** The page's sections, in the console's one tab style (`<app-page-tabs>`, M4). */
   protected readonly tabs = computed<PageTab[]>(() => [
@@ -572,6 +603,7 @@ export class StrategyDetailPage {
   });
   protected readonly quitWords = computed(() => quitLimitWords(this.detail()?.quit_rule));
   protected readonly demoteWords = computed(() => autoDemoteWords(this.detail()?.quit_rule));
+  protected readonly tierWords = computed(() => tierWords(this.detail()?.review));
   protected readonly statusWord = computed(() => {
     const s = this.detail();
     return s ? t(STATUS_WORDS[s.status]) : '';
@@ -599,7 +631,7 @@ export class StrategyDetailPage {
       : `${last} ${t('Next review by {date}.', { date: r.next_review_on })}`;
   });
 
-  /** Record the periodic review: the next one is due 90 days from today. */
+  /** Record the periodic review: the next one counts from today. */
   protected async markReviewed(): Promise<void> {
     const s = this.detail();
     if (!s || this.busy() !== null) return;

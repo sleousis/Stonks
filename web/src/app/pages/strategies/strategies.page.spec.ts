@@ -141,7 +141,9 @@ describe('StrategiesPage', () => {
       imports: [StrategiesPage],
       providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
     });
-    vi.spyOn(TestBed.inject(SessionService), 'can').mockImplementation(() => canLab);
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockImplementation(
+      (p) => p === 'lab.run' && canLab,
+    );
     controller = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(StrategiesPage);
     el = fixture.nativeElement;
@@ -218,6 +220,37 @@ describe('StrategiesPage', () => {
     await settle();
     expect(rowIds()).toHaveLength(3);
     expect(el.querySelector('a[href^="/studio"], a[href^="/lab"]')).toBeNull();
+  });
+
+  it('offers the inventory file to admins only (REQ-STRAT-INV-6)', async () => {
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    expect(el.querySelector('app-export-button')).toBeNull();
+
+    fixture.destroy();
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
+    fixture = TestBed.createComponent(StrategiesPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    const button = el.querySelector<HTMLButtonElement>('app-export-button button')!;
+    expect(button.textContent).toContain('Download the list');
+    URL.createObjectURL = vi.fn(() => 'blob:csv');
+    URL.revokeObjectURL = vi.fn();
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    button.click();
+    const file = await nextRequest(controller, '/api/strategies/inventory/export');
+    file.flush(new Blob(['id\r\n'], { type: 'text/csv' }));
+    await settle();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatch(/^stonks-strategy-inventory-all-.*\.csv$/);
+    vi.restoreAllMocks();
   });
 
   it('shows paper return, max drawdown and days on paper where there is a paper book', async () => {

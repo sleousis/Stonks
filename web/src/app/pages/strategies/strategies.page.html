@@ -8,6 +8,14 @@
   @if (canLab()) {
     <a actions class="btn" routerLink="/lab">{{ 'Test in the lab' | t }}</a>
   }
+  @if (canExport()) {
+    <app-export-button
+      actions
+      kind="strategy-inventory"
+      [label]="exportLabel"
+      [title]="'Every strategy with its approval, reviews and model version' | t"
+    />
+  }
 </app-page-header>
 
 <app-page-tabs
