@@ -34,6 +34,12 @@ class GroupStats:
     #: Mean P&L of the losing legs (<= 0).
     avg_loss: float | None
     profit_factor: float | None
+    #: Mean P&L per closed leg: what one more trade like these is worth
+    #: on average (REQ-BOOKS-JRN-18).
+    expectancy: float | None
+    #: The best and the worst closed leg (``None`` with no win or no loss).
+    largest_win: float | None
+    largest_loss: float | None
     #: Mean R multiple over the closed legs that have one.
     avg_r: float | None
     r_trades: int
@@ -65,6 +71,9 @@ def _stats(key: str, legs: Sequence[JournalTrade]) -> GroupStats:
         avg_win=_mean(wins),
         avg_loss=_mean(losses),
         profit_factor=pf if pf is None or pf != float("inf") else None,
+        expectancy=_mean(pnls),
+        largest_win=max(wins) if wins else None,
+        largest_loss=min(losses) if losses else None,
         avg_r=_mean(rs),
         r_trades=len(rs),
         avg_holding_days=_mean([t.holding_days for t in closed]),

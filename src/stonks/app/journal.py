@@ -31,6 +31,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.journal.analytics import CalendarBucket, GroupStats, group_stats, pnl_calendar
+from stonks.journal.ledger_cache import LEDGERS
 from stonks.journal.store import (
     MAX_IMAGE_BYTES,
     MAX_IMAGES,
@@ -48,6 +49,7 @@ from stonks.journal.store import (
     list_review_images,
     load_annotations,
     load_day_notes,
+    review_history,
     review_image_data,
     save_annotation,
     save_day_note,
@@ -60,7 +62,6 @@ from stonks.journal.trips import (
     Ledger,
     Source,
     build_trades,
-    load_ledger,
 )
 
 if TYPE_CHECKING:
@@ -70,6 +71,9 @@ if TYPE_CHECKING:
 Who = Scope | Principal
 TradeStatus = Literal["all", "open", "closed"]
 PlanFilter = Literal["followed", "broke", "not_said"]
+#: A closed leg that made money (win) or did not (loss); open legs match neither.
+OutcomeFilter = Literal["win", "loss"]
+SideFilter = Literal["long", "short"]
 #: Columns the trades list sorts on, across every page.
 TradeSort = Literal["pnl", "held", "entered", "r"]
 SortDirection = Literal["asc", "desc"]
@@ -341,6 +345,21 @@ class AnnotationView(BaseModel):
     updated_at: str
 
 
+class ReviewVersionView(BaseModel):
+    """One saved version of a trade's review, as it was saved
+    (REQ-BOOKS-JRN-22)."""
+
+    version: int = Field(description="1 for the first save, then one more per save.")
+    tags: list[str]
+    mistakes: list[str]
+    playbook_id: str | None
+    playbook_name: str | None
+    followed_plan: bool | None
+    review: str | None
+    saved_by: str = Field(description='Who saved it: "user:<id>" or "service:<name>".')
+    saved_at: str
+
+
 class OrphanedReviewView(BaseModel):
     """A review whose trade is gone: its opening fill or imported activity
     was removed (an import undo), or a new trade changed the pairing. Kept
@@ -374,6 +393,12 @@ class GroupStatsView(BaseModel):
     avg_win: float | None
     avg_loss: float | None
     profit_factor: float | None
+    expectancy: float | None = Field(
+        default=None,
+        description="Mean P&L per closed trade in the base currency (REQ-BOOKS-JRN-18).",
+    )
+    largest_win: float | None = Field(default=None, description="The best closed trade.")
+    largest_loss: float | None = Field(default=None, description="The worst closed trade.")
     avg_r: float | None
     r_trades: int
     avg_holding_days: float | None
@@ -452,6 +477,8 @@ class TradeFilter:
     plan: PlanFilter | None = None
     #: paper or live: trades whose entry day falls in that series.
     series: Literal["paper", "live"] | None = None
+    side: SideFilter | None = None
+    outcome: OutcomeFilter | None = None
 
 
 # ---- the book as the service sees it ---------------------------------------------
@@ -559,13 +586,19 @@ class JournalService:
         until: date | None = None,
         sleeve: str | None = None,
         origin: Origin | None = None,
+        filters: TradeFilter | None = None,
     ) -> PnlCalendarView:
-        """Realised P&L by exit day, ISO week and month, in the base currency."""
-        book = self._book(portfolio_id)
-        chosen = self._filter(
-            book,
-            TradeFilter(status="closed", since=since, until=until, sleeve=sleeve, origin=origin),
+        """Realised P&L by exit day, ISO week and month, in the base currency.
+        ``filters`` narrows the legs like the trades list (REQ-BOOKS-JRN-21);
+        the calendar always counts closed legs only."""
+        f = replace(
+            filters or TradeFilter(),
+            status="closed",
+            **_given(since=since, until=until, sleeve=sleeve, origin=origin),
         )
+        since, until = f.since, f.until
+        book = self._book(portfolio_id)
+        chosen = self._filter(book, f)
         cal = pnl_calendar(chosen, lambda t: book.money[t.leg_id][1])
         notes = self.day_notes(portfolio_id, since=since, until=until)
         return PnlCalendarView(
@@ -638,7 +671,7 @@ class JournalService:
         except (binascii.Error, ValueError):
             raise ValidationError("the image is not valid base64") from None
         with self._context.state() as state:
-            ledger = load_ledger(state, portfolio_id)
+            ledger = self._ledger(state, portfolio_id)
             entries = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
             if trade_id not in entries:
                 raise NotFoundError(f"trade {trade_id} not found")
@@ -672,15 +705,19 @@ class JournalService:
         until: date | None = None,
         sleeve: str | None = None,
         origin: Origin | None = None,
+        filters: TradeFilter | None = None,
     ) -> BreakdownView:
         """Results grouped ``by`` sleeve, origin, ticker, side, exit trigger,
         tag, mistake, playbook or plan (followed, broke, not said)."""
         if by not in BREAKDOWN_BYS:
             raise ValidationError(f"by must be one of {', '.join(BREAKDOWN_BYS)}")
-        book = self._book(portfolio_id)
-        chosen = self._filter(
-            book, TradeFilter(since=since, until=until, sleeve=sleeve, origin=origin)
+        f = replace(
+            filters or TradeFilter(),
+            **_given(since=since, until=until, sleeve=sleeve, origin=origin),
         )
+        since, until = f.since, f.until
+        book = self._book(portfolio_id)
+        chosen = self._filter(book, f)
         converted: list[JournalTrade] = []
         unconverted = 0
         for t in chosen:
@@ -709,13 +746,13 @@ class JournalService:
     def orphaned_reviews(self, portfolio_id: str) -> list[OrphanedReviewView]:
         """Reviews whose trade is no longer in the book, newest save first."""
         with self._context.state() as state:
-            ledger = load_ledger(state, portfolio_id)
+            ledger = self._ledger(state, portfolio_id)
             annotations = load_annotations(state, portfolio_id)
             owner = self._portfolio_owner(state, portfolio_id)
             playbooks = {p.id: p.name for p in list_playbooks(state, owner, include_archived=True)}
         live = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
         gone = [a for a in annotations.values() if a.trade_id not in live]
-        gone.sort(key=lambda a: a.updated_at, reverse=True)
+        gone.sort(key=lambda a: (a.updated_at, a.trade_id), reverse=True)
         return [
             OrphanedReviewView(
                 trade_id=a.trade_id,
@@ -734,6 +771,34 @@ class JournalService:
             for a in gone
         ]
 
+    def review_history(self, portfolio_id: str, trade_id: int) -> list[ReviewVersionView]:
+        """Every saved version of a trade's review, newest first. A trade
+        with no review has an empty history; an unknown trade is a 404."""
+        with self._context.state() as state:
+            versions = review_history(state, portfolio_id, trade_id)
+            if not versions:
+                ledger = self._ledger(state, portfolio_id)
+                live = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
+                if trade_id not in live:
+                    raise NotFoundError(f"trade {trade_id} not found")
+                return []
+            owner = self._portfolio_owner(state, portfolio_id)
+            playbooks = {p.id: p.name for p in list_playbooks(state, owner, include_archived=True)}
+        return [
+            ReviewVersionView(
+                version=v.version,
+                tags=list(v.tags),
+                mistakes=list(v.mistakes),
+                playbook_id=v.playbook_id,
+                playbook_name=playbooks.get(v.playbook_id) if v.playbook_id else None,
+                followed_plan=v.followed_plan,
+                review=v.review,
+                saved_by=v.saved_by,
+                saved_at=v.saved_at,
+            )
+            for v in versions
+        ]
+
     def playbooks(self, who: Who, *, include_archived: bool = False) -> list[PlaybookView]:
         """The caller's playbooks, by name."""
         owner = _owner(_scope(who))
@@ -750,7 +815,7 @@ class JournalService:
         scope = _scope(who)
         _check_write(who)
         with self._context.state() as state:
-            ledger = load_ledger(state, portfolio_id)
+            ledger = self._ledger(state, portfolio_id)
             legs = [
                 t
                 for t in build_trades(ledger, bars=None, now=self._clock())
@@ -822,6 +887,11 @@ class JournalService:
 
     # ---- helpers -----------------------------------------------------------------
 
+    def _ledger(self, state: SqliteState, portfolio_id: str) -> Ledger:
+        """The book's ledger, from the process cache while no fill, order,
+        sync, import or corporate action changed it (REQ-BOOKS-PERF-3)."""
+        return LEDGERS.ledger(state, str(self._context.settings.state.path), portfolio_id)
+
     def _clock(self) -> datetime:
         return self._now or datetime.now(UTC)
 
@@ -835,7 +905,7 @@ class JournalService:
     def _book(self, portfolio_id: str) -> _Book:
         now = self._clock()
         with self._context.state() as state:
-            ledger = load_ledger(state, portfolio_id)
+            ledger = self._ledger(state, portfolio_id)
             annotations = load_annotations(state, portfolio_id)
             found = state.sql(
                 "SELECT owner_id, base_currency FROM portfolios WHERE id = ?", [portfolio_id]
@@ -943,6 +1013,10 @@ class JournalService:
                 continue
             if f.series is not None and book.series.get(t.trade_id, "paper") != f.series:
                 continue
+            if f.side is not None and t.side != f.side:
+                continue
+            if f.outcome is not None and (t.is_open or (t.pnl > 0) != (f.outcome == "win")):
+                continue
             out.append(t)
         return out
 
@@ -1019,6 +1093,11 @@ class JournalService:
             review=ann.review if ann else None,
             series=book.series.get(t.trade_id, "paper"),
         )
+
+
+def _given(**values: Any) -> dict[str, Any]:
+    """The keyword filters a caller set (not ``None``)."""
+    return {k: v for k, v in values.items() if v is not None}
 
 
 def _sort_ts(t: JournalTrade) -> datetime:

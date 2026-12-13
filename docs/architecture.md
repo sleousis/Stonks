@@ -275,6 +275,7 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 - **Lists:** every record list answers a `Page` (`items`, `total`, `limit`, `offset`). Orders, fills, the audit log, jobs and lab runs also answer `next_cursor`: pass it back as `cursor` to read on, and rows added meanwhile never shift the page. Every paged query ends its sort in a unique key (`tests/unit/test_paged_sort_tiebreaker.py`).
 - **Contract rules:** `tests/contract/` checks the whole OpenAPI spec: snake_case domain names, `as_of` echoed by reads that take it, and a currency next to money. `GET /api/market/bars` answers adjusted prices unless `adjusted=false`, and says which.
 - **Breaking changes and deprecation:** CI runs `tools/openapi_diff.py` against the last release tag. A removed path, a removed or retyped field or a new required input needs a `### Breaking API changes` note in `CHANGELOG.md`. A deprecated route or field has a row in `app/deprecation.py` and answers with `Deprecation` and `Sunset` headers. It stays for at least one minor release.
+- **Inventory:** `uv run python -m stonks.inventory` lists every REST route, MCP tool and CLI command with the permission it needs. It is built from the code, and a test fails when a tool calls a path that is not a route.
 
 ## More
 

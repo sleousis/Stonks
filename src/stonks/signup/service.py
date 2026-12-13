@@ -565,7 +565,7 @@ class SignupService:
         with self._state() as state:
             rows = state.sql(
                 f"SELECT * FROM users WHERE {where}"
-                " ORDER BY CASE WHEN approval = 'pending' THEN 0 ELSE 1 END, created_at DESC"
+                " ORDER BY CASE WHEN approval = 'pending' THEN 0 ELSE 1 END, created_at DESC, id"
             )
             return [SignupRow(User.from_row(r), r["mfa_enrolled_at"] is not None) for r in rows]
 
