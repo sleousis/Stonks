@@ -141,5 +141,5 @@ def test_the_registry_section_reads_the_right_rows(tmp_path):
 
 
 def test_the_parser_knows_the_throughput_sections():
-    for section in ("ingest", "risk", "tickets", "registry"):
+    for section in ("ingest", "bars", "risk", "tickets", "registry"):
         assert benchmark.build_parser().parse_args([section]).section == section

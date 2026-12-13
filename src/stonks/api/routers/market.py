@@ -20,6 +20,7 @@ from stonks.app.market import (
     DataCoverage,
     Freshness,
     InstrumentView,
+    ListingView,
 )
 from stonks.app.pagination import Page
 from stonks.auth import Permission
@@ -57,6 +58,28 @@ def list_instruments(
         include_delisted=include_delisted,
         limit=page.limit,
         offset=page.offset,
+    )
+
+
+@router.get("/listings", response_model=Page[ListingView], operation_id="listListings")
+def list_listings(
+    services: ServicesDep,
+    page: PageDep,
+    as_of: Annotated[date, Query(description="The day to answer for.")],
+    exchange: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=32,
+            description="Only this venue (NYSE) or ticker exchange code (US).",
+        ),
+    ] = None,
+) -> Page[ListingView]:
+    """The instruments listed on a past day, by id. Names delisted since are
+    included, names listed later are not. A name listed from an unknown day
+    counts as listed, with ``listed_from`` null."""
+    return services.market.listings(
+        as_of=as_of, exchange=exchange, limit=page.limit, offset=page.offset
     )
 
 

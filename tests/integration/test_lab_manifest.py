@@ -168,3 +168,72 @@ def test_an_intraday_run_also_hashes_the_daily_bars_it_reads(lake_trending):
     before = data_fingerprint(ds)
     _bump(lake_trending, "UP.US", "1d")
     assert data_fingerprint(ds)["hash"] != before["hash"]
+
+
+# ---- sources and quarantine (REQ-DATA-INT-2) ----------------------------------------
+
+
+def _ingest_run(lake, source: str, kind: str, ok: int) -> None:
+    run_id = lake.open_ingest_run(source, kind)
+    lake.con.execute("UPDATE ingest_runs SET tickers_ok = ? WHERE id = ?", [ok, run_id])
+
+
+def test_the_manifest_names_the_sources_of_the_bars(lake_trending):
+    lake_trending.con.execute(
+        "INSERT INTO bar_fetch_ranges VALUES ('UP.US', '1d', DATE '2025-10-01',"
+        " DATE '2026-04-01', 'eodhd', 120, now()),"
+        " ('DOWN.US', '1h', DATE '2025-10-01', DATE '2026-04-01', 'eodhd', 120, now())"
+    )
+    lake_trending.con.execute(
+        "INSERT INTO bar_revisions (ticker, timestamp, interval, known_at, source)"
+        " VALUES ('UP.US', TIMESTAMP '2026-01-15', '1d', now(), 'yahoo')"
+    )
+    _ingest_run(lake_trending, "yahoo", "prices", 3)
+    _ingest_run(lake_trending, "eodhd", "prices", 2)
+    _ingest_run(lake_trending, "eodhd", "fundamentals", 1)
+    _ingest_run(lake_trending, "defillama", "prices", 0)  # stored nothing
+
+    sources = build_manifest(None, _ds(lake_trending), {})["data_sources"]
+
+    assert sources == {
+        "bars": {"UP.US": ["eodhd", "yahoo"]},
+        "unrecorded": ["DOWN.US", "FLAT.US", "SPY.US"],  # another interval's fetch does not count
+        "ingested": {"fundamentals": ["eodhd"], "prices": ["eodhd", "yahoo"]},
+    }
+
+
+def test_the_manifest_reads_the_per_series_write_record_when_the_lake_has_one(lake_trending):
+    lake_trending.con.execute(
+        "CREATE TABLE IF NOT EXISTS bar_series_writes"
+        " (ticker VARCHAR, interval VARCHAR, source VARCHAR, run_id INTEGER,"
+        " first_bar TIMESTAMP, last_bar TIMESTAMP, written_at TIMESTAMP)"
+    )
+    lake_trending.con.execute("DELETE FROM bar_series_writes")
+    lake_trending.con.execute(
+        "INSERT INTO bar_series_writes VALUES ('FLAT.US', '1d', 'yahoo', 1, now(), now(), now())"
+    )
+    sources = build_manifest(None, _ds(lake_trending), {})["data_sources"]
+    assert sources["bars"] == {"FLAT.US": ["yahoo"]}
+
+
+def test_the_manifest_counts_quarantined_bars_in_the_window(lake_trending):
+    for ticker, stamp, released in [
+        ("UP.US", "2026-01-15", "NULL"),
+        ("UP.US", "2026-01-16", "NULL"),
+        ("DOWN.US", "2026-01-15", "now()"),  # an admin released it into the store
+        ("DOWN.US", "2020-01-15", "NULL"),  # before the window
+    ]:
+        lake_trending.con.execute(
+            "INSERT INTO quarantined_bars"
+            " (ticker, timestamp, interval, reasons, quarantined_at, released_at)"
+            f" VALUES ('{ticker}', TIMESTAMP '{stamp}', '1d', 'spike', now(), {released})"
+        )
+    manifest = build_manifest(None, _ds(lake_trending), {})
+    assert manifest["quarantined_bars"] == {"total": 2, "tickers": {"UP.US": 2}}
+
+
+def test_an_unreadable_lake_leaves_the_sources_out(lake_trending):
+    lake_trending.con.execute("DROP TABLE ingest_runs")
+    manifest = build_manifest(None, _ds(lake_trending), {})
+    assert manifest["data_sources"] is None
+    assert manifest["quarantined_bars"] == {"total": 0, "tickers": {}}

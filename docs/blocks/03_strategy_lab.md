@@ -20,6 +20,7 @@ src/stonks/lab/
 ├── plugins.py       # stonks.* entry points from outside packages
 ├── heatmap.py       # 2D parameter sweeps around the tuned set
 ├── trials.py        # trial ledger: lab_runs, lab_trials
+├── data_sources.py  # the data sources and quarantine count in the manifest
 ├── manifest.py      # reproducibility manifest (code identity, config hash, data fingerprint, recipe)
 ├── parallel.py      # the one spawn process pool (tuning, sweeps, reruns)
 ├── lake_copy.py     # read-only snapshot lakes for workers
@@ -179,6 +180,8 @@ Every lab run stores a manifest in `lab_runs.manifest_json` and in the artifact'
 | `libraries` | Versions of numpy, pandas, scipy, duckdb, scikit-learn, pydantic, optuna, cvxpy, statsmodels, arch, exchange-calendars and QuantLib, plus `uv.lock`, the lock file's sha256 in a checkout. |
 | `config_hash` | sha256 of the resolved settings, secrets left out. |
 | `data_fingerprint` | Per ticker, every bar from the first stored one to the window end, corporate actions and statement versions. Plus one hash per table in the strategy's `data_tables`. |
+| `data_sources` | The sources recorded for each ticker's bars, the tickers nobody recorded one for, and every source that has put data into the lake, by kind of ingest (`lab/data_sources.py`). |
+| `quarantined_bars` | How many bars of the run's interval ingest rejected inside the window, in all and per ticker. A bar an admin released is not counted. |
 | `costs`, `lots`, `shorting`, `backtest` | What every backtest used: costs, lots, shorting, and the fill model, construction, benchmark and embargo. |
 | `seeds` | The tuner's seed and every seeded survival test's, from a seed attribute or the `seed` of its options or config. |
 | `recipe` | The suite with each test's options, the tuner with its class, seed and options, the objective, the budget, the heatmap and the pinned params. |

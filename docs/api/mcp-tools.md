@@ -126,6 +126,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_lab_objectives`](#list_lab_objectives) | read | no |
 | [`list_lab_tuners`](#list_lab_tuners) | read | no |
 | [`list_ledger_runs`](#list_ledger_runs) | read | no |
+| [`list_listings`](#list_listings) | read | no |
 | [`list_model_candidates`](#list_model_candidates) | read | no |
 | [`list_model_versions`](#list_model_versions) | read | no |
 | [`list_notifications`](#list_notifications) | read | no |
@@ -1354,6 +1355,21 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `strategy_class` | string \| null | no | `null` | only runs of this module:Class |
+| `limit` | integer | no | `50` | page size |
+| `offset` | integer | no | `0` | rows to skip |
+
+### `list_listings`
+
+The instruments listed on a past day, names delisted since
+included and names listed later left out. listed_from null means the
+listing day is unknown and the name counts as listed.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `as_of` | date | yes |  | the day to answer for |
+| `exchange` | string \| null | no | `null` | venue (NYSE) or ticker exchange code (US) |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 

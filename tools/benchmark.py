@@ -8,6 +8,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark lab [--presets quick,standard,promotion --workers 1]
     uv run python -m tools.benchmark api [--seconds 15]
     uv run python -m tools.benchmark ingest [--count 5000]
+    uv run python -m tools.benchmark bars [--count 50]
     uv run python -m tools.benchmark risk [--positions 100]
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
@@ -24,6 +25,9 @@ Sections:
   the API, and with the same run on a lab worker (roadmap 14.9).
 - ``ingest``: seconds for the daily prices ingest of N tickers, one new bar
   each, into a lake with a year of history (REQ-DATA-STORE-16).
+- ``bars``: p95 of ``GET /api/market/bars`` for 20 years of daily bars on
+  the Parquet store, alone and during an ingest (REQ-DATA-STORE-15,
+  REQ-DATA-PERF-3).
 - ``risk``: seconds for the whole risk step of one book with every optional
   rule on, and its slowest rule (REQ-PORT-RULE-23).
 - ``tickets``: p50 and p95 seconds to approve a batch of tickets, broker
@@ -48,6 +52,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from collections.abc import Iterator, Mapping, Sequence
@@ -439,6 +444,97 @@ def bench_ingest(
             "seconds_max": round(max(seconds), 3),
             "seconds_per_1000_tickers": round(min(seconds) / n_tickers * 1000, 3),
         }
+
+
+# ---- bar reads ------------------------------------------------------------------------
+
+
+def bench_bars(
+    n_tickers: int = 50,
+    *,
+    years: int = 20,
+    samples: int = 200,
+    rounds: int = 3,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """p95 seconds of ``GET /api/market/bars`` for one ticker's ``years`` of
+    daily bars on the Parquet store (REQ-DATA-STORE-15), alone and while a
+    daily prices ingest of all ``n_tickers`` writes in the same process, the
+    way ``stonks serve`` runs one (REQ-DATA-PERF-3). Reads of both kinds take
+    turns over ``rounds``, so a slow moment of the machine hits both."""
+    from fastapi.testclient import TestClient
+
+    from stonks.api import create_app
+    from stonks.app.context import AppContext
+    from stonks.config import ApiConfig
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    end = date(2026, 9, 25)
+    names = tickers(n_tickers)
+    bars = years * TRADING_DAYS
+    params = {"ticker": names[0], "limit": bars}
+    with workdir(keep) as root:
+        settings = settings_for(root, names)
+        settings.api = ApiConfig(ui_dist=root / "no-dist", open_reads_on_loopback=True)
+        seed_lake(settings.lake.path, names, bars, end=end)
+        with DuckDBLake(settings.lake.path) as lake:
+            lake.migrate_bars_to_parquet()
+            source = bench_source(last_closes(settings.lake.path))
+        with SqliteState(settings.state.path) as state:
+            state.migrate()
+        days = iter(d.date() for d in pd.bdate_range(start=end, periods=10_000)[1:])
+        stop = threading.Event()
+        written = {"runs": 0, "failed": 0}
+
+        def write() -> None:
+            with context.lake() as lake:
+                pipeline = IngestPipeline(
+                    source, lake, clock=lambda: datetime(2070, 1, 6, tzinfo=UTC)
+                )
+                while not stop.is_set():
+                    day = next(days)
+                    result = pipeline.run_prices(names, since=day, until=day)
+                    written["runs"] += 1
+                    written["failed"] += result.tickers_failed
+
+        def read(client: TestClient, into: list[float]) -> None:
+            for _ in range(max(1, samples // rounds)):
+                started = time.perf_counter()
+                answer = client.get("/api/market/bars", params=params)
+                into.append(time.perf_counter() - started)
+                answer.raise_for_status()
+                if len(answer.json()["bars"]) != bars:
+                    raise RuntimeError(f"expected {bars} bars, got {len(answer.json()['bars'])}")
+
+        alone: list[float] = []
+        busy: list[float] = []
+        context = AppContext(settings)
+        with TestClient(
+            create_app(settings), base_url="http://127.0.0.1", client=("127.0.0.1", 50000)
+        ) as client:
+            read(client, [])  # warm up
+            for _ in range(rounds):
+                read(client, alone)
+                stop.clear()
+                writer = threading.Thread(target=write)
+                writer.start()
+                read(client, busy)
+                stop.set()
+                writer.join()
+    return {
+        "tickers": n_tickers,
+        "bars": bars,
+        "samples": len(alone),
+        "p50_seconds": round(_quantile(alone, 0.5), 4),
+        "p95_seconds": round(_quantile(alone, 0.95), 4),
+        "busy_p50_seconds": round(_quantile(busy, 0.5), 4),
+        "busy_p95_seconds": round(_quantile(busy, 0.95), 4),
+        "busy_max_seconds": round(max(busy), 4),
+        "ingest_runs": written["runs"],
+        "tickers_failed": written["failed"],
+    }
 
 
 # ---- risk step ------------------------------------------------------------------------
@@ -945,7 +1041,7 @@ def _ints(text: str) -> list[int]:
     return [int(x) for x in text.split(",") if x.strip()]
 
 
-SECTIONS = ("storage", "tick", "lab", "api", "ingest", "risk", "tickets", "registry")
+SECTIONS = ("storage", "tick", "lab", "api", "ingest", "bars", "risk", "tickets", "registry")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -973,7 +1069,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--count",
         type=int,
         default=None,
-        help="ingest: tickers (5000); registry: strategies (10000)",
+        help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000)",
     )
     return parser
 
@@ -999,6 +1095,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["api"] = bench_api(seconds=args.seconds, clients=args.clients)
     if "ingest" in wanted:
         report["ingest"] = bench_ingest(args.count or 5000)
+    if "bars" in wanted:
+        report["bars"] = bench_bars(args.count or 50)
     if "risk" in wanted:
         report["risk"] = bench_risk(args.positions)
     if "tickets" in wanted:

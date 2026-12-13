@@ -102,6 +102,15 @@ cli = { limited = "research reads live in the console and MCP" }
 mcp = "search_instruments"
 
 [[capability]]
+id = "market.listings"
+domain = "data"
+title = "What was listed on an exchange on a past day"
+routes = ["GET /api/market/listings"]
+console = { limited = "a research read for the CLI, the API and MCP" }
+cli = "stonks universe listed"
+mcp = "list_listings"
+
+[[capability]]
 id = "market.indices"
 domain = "data"
 title = "List market indices and add an index's members to a ticker list"

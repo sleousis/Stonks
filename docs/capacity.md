@@ -15,6 +15,7 @@ uv run python -m tools.benchmark lab --workers 1      # quick, standard, promoti
 uv run --with psutil python -m tools.benchmark api --seconds 15
 uv run python -m tools.benchmark all --out benchmark.json   # everything
 uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
+uv run python -m tools.benchmark bars                 # bar reads, alone and during an ingest
 uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
@@ -92,12 +93,14 @@ Measured on the same PC, best of several runs.
 | Case | Size | Result | Target |
 |------|------|--------|--------|
 | Daily prices ingest | 200 tickers, a year of history each | 9.1 s, 45 ms a ticker | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
+| Bar read, `GET /api/market/bars` | 1 ticker, 20 years of daily bars, Parquet store | p95 67 ms alone, 132 ms during an ingest | p95 under 0.5 s in both cases (REQ-DATA-STORE-15, REQ-DATA-PERF-3) |
 | Risk step, every rule on | 1 book, 100 positions, 100 orders, 40 rules | 0.15 s | under 1 s (REQ-PORT-RULE-23) |
 | Ticket approval | 50 tickets a batch, 1,000 already decided | p95 6 ms | p95 under 2 s, broker time excluded (REQ-EXEC-TKT-17) |
 | Registry reads | 500 strategies, 20 versions each | slowest read 3 ms | under 1 s at 10,000 by 100 (REQ-STRAT-LIM-10) |
 
 - **Ingest.** At 45 ms a ticker, 5,000 tickers take about 4 minutes (estimate, linear). Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
+- **Bar reads.** A read never waits for a writer: readers take no lock, and a writer moves whole files into place. During an ingest in the same process the p95 grows because both share the processor, and it stays under the same 0.5 s limit. `tests/integration/app/test_reads_during_writes.py` fails when either p95 passes it.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
 - **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
 

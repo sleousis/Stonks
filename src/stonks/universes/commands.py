@@ -321,6 +321,25 @@ def refresh(
         console.print(f"[yellow]warning[/yellow] {warning}")
 
 
+@app.command("listed")
+def listed(
+    exchange: str | None = typer.Argument(None, help="venue (NYSE) or exchange code (US)"),
+    as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD, the day to answer for"),
+) -> None:
+    """What was listed on one past day, names delisted since included."""
+    from stonks.store.listings import listed_on
+
+    day = _date(as_of, "--as-of")
+    assert day is not None  # the option is required
+    with _lake(_settings()) as lake:
+        frame, total = listed_on(lake, day, exchange=exchange)
+    for row in frame.to_dict(orient="records"):
+        since = row["listed_from"] or "unknown"
+        until = f" until {row['listed_until']}" if row["listed_until"] else ""
+        typer.echo(f"{row['id']}\t{since}{until}")
+    typer.echo(f"{total} listed on {day}", err=True)
+
+
 @app.command("members")
 def members(
     universe_id: str = typer.Argument(..., help="universe id"),

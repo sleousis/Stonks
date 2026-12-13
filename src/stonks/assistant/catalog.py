@@ -296,6 +296,7 @@ LABELS: dict[str, str] = {
     "list_orders": "List orders",
     "list_fills": "List fills",
     "search_instruments": "Search tickers",
+    "list_listings": "List what was listed on a day",
     "get_bars": "Read prices",
     "get_coverage": "Check data coverage",
     "get_catalog": "Read the data catalog",

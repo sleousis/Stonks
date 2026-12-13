@@ -26,6 +26,7 @@ from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
+from stonks.store.listings import listed_on
 
 _log = get_logger(__name__)
 
@@ -44,6 +45,22 @@ class InstrumentView(BaseModel):
     is_delisted: bool | None
     #: `common_stock`, `etf`, `fund`, ... (equities only), to tell funds from stocks.
     security_type: str | None = None
+
+
+class ListingView(BaseModel):
+    """An instrument that was listed on the day asked about."""
+
+    id: str
+    name: str | None
+    asset_class: str | None
+    exchange: str | None
+    currency: str | None
+    security_type: str | None
+    #: The listing date, else the first stored daily bar. Null: neither is
+    #: known, and the name counts as listed.
+    listed_from: date | None
+    #: The first day it was no longer listed. Null: still listed.
+    listed_until: date | None
 
 
 class BarView(BaseModel):
@@ -171,6 +188,16 @@ class MarketDataService:
             )
         items = [InstrumentView(**_clean(r)) for r in df.to_dict(orient="records")]
         return Page[InstrumentView](items=items, total=total, limit=limit, offset=offset)
+
+    def listings(
+        self, *, as_of: date, exchange: str | None = None, limit: int, offset: int
+    ) -> Page[ListingView]:
+        """The instruments listed on ``as_of``, names delisted since
+        included, by id (REQ-DATA-UNI-8, ``stonks.store.listings``)."""
+        with self._ctx.lake() as lake:
+            df, total = listed_on(lake, as_of, exchange=exchange, limit=limit, offset=offset)
+        items = [ListingView(**_clean(r)) for r in df.to_dict(orient="records")]
+        return Page[ListingView](items=items, total=total, limit=limit, offset=offset)
 
     def bars(
         self,
