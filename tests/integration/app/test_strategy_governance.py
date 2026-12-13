@@ -183,7 +183,7 @@ def test_api_promote_passes_with_golive(app, client, ready_id):
 def test_api_demotion_without_reason_is_refused(client, seeded, action):
     resp = client.post(f"/api/strategies/{seeded['active_id']}/{action}", json={}, headers=AUTH)
     assert resp.status_code == 422
-    assert "reason" in resp.json()["detail"]
+    assert [e["loc"][-1] for e in resp.json()["errors"]] == ["reason"]
 
 
 # ---- REQ-STRAT-MON-7: the strategy page states auto-demote ---------------------------

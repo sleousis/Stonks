@@ -259,7 +259,7 @@ def test_the_gate_freezes_on_a_burst_and_on_the_kill_switch(path):
         frozen = guard.gate_for(state, "usr_a", env, now=NOW)
         assert frozen.research_only and not frozen.order_tools and frozen.frozen_until
         assert not guard.gate_for(state, "usr_a", env, now=NOW + timedelta(hours=1)).research_only
-        assert guard.clear_freeze(state, "usr_a")
+        assert guard.clear_freeze(state, "usr_a", actor="user:usr_a", reason="checked")
         trip_halt(
             state,
             "kill",
