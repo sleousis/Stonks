@@ -68,6 +68,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatTile } from '../../shared/ui/stat-tile';
+import { bookState } from '../../shared/ui/no-book';
 import { ErrorState, EmptyState, LoadingState } from '../../shared/ui/states';
 import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
 import { ExportButton } from '../../shared/ui/export-button';
@@ -574,8 +575,17 @@ export class StrategyDetailPage {
 
   /** Orders it placed in the picked portfolio, newest first. */
   protected readonly orders = resource({
-    params: () => ({ id: this.id(), portfolio: this.portfolioCtx.selectedId() }),
-    loader: ({ params }) => this.ordersApi.list({ strategy_id: params.id, limit: RECENT_ORDERS }),
+    params: () => {
+      const book = bookState(this.portfolioCtx);
+      return book === 'pending'
+        ? undefined
+        : { id: this.id(), portfolio: this.portfolioCtx.selectedId(), book };
+    },
+    // Someone with no portfolio has no orders to read (the server would answer 404).
+    loader: async ({ params }) =>
+      params.book === 'none'
+        ? { items: [] }
+        : this.ordersApi.list({ strategy_id: params.id, limit: RECENT_ORDERS }),
   });
   protected readonly orderColumns: TableColumn<OrderView>[] = [
     { key: 'ticker', label: msg('Ticker'), mobile: 'title' },

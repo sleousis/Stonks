@@ -15,6 +15,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { strategyDisplayName } from '../strategy-names';
+import { bookState } from './no-book';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { TickerInput } from './ticker-input/ticker-input';
 
@@ -243,13 +244,21 @@ export class WhyNotPanel {
   protected readonly showAll = signal(false);
 
   protected readonly rows = resource({
-    params: () => ({
-      portfolioId: this.portfolioId() ?? this.ctx.selectedId(),
-      strategyId: this.strategyId(),
-      tickId: this.tickId(),
-      ticker: this.ticker(),
-    }),
-    loader: ({ params }) => this.api.list({ ...params, limit: 50 }),
+    params: () => {
+      const book = this.portfolioId() ? 'ready' : bookState(this.ctx);
+      return book === 'pending'
+        ? undefined
+        : {
+            book,
+            portfolioId: this.portfolioId() ?? this.ctx.selectedId(),
+            strategyId: this.strategyId(),
+            tickId: this.tickId(),
+            ticker: this.ticker(),
+          };
+    },
+    // Someone with no portfolio has no decisions to read (the server would answer 404).
+    loader: async ({ params: { book, ...query } }) =>
+      book === 'none' ? { items: [] } : this.api.list({ ...query, limit: 50 }),
   });
 
   /** An asked ticker shows all its rows, otherwise the latest run's trades and cuts. */

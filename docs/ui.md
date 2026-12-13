@@ -943,6 +943,8 @@ flowchart LR
   offers Try again with the same request. Retrain jobs do the same.
 - **Viewers.** Studio and Lab links need `lab.run`, so a viewer does not get
   them on the Strategies pages. An old link to `/studio` says where to look.
+  Someone with no portfolio reads the strategy page without its orders and
+  decisions being asked for.
 - **Keyboard.** An edit that swaps or removes the control in use moves focus
   to the nearest one. Dialogs give focus back to the button that opened them,
   also when it was switched off while the go-live check loaded.

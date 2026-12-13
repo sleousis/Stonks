@@ -92,7 +92,10 @@ describe('WhyNotPanel on a trading run', () => {
         provideRouter([]),
         ...provideApi(),
         provideHttpClientTesting(),
-        { provide: PortfolioContextService, useValue: { selectedId: signal('pf_1') } },
+        {
+          provide: PortfolioContextService,
+          useValue: { selectedId: signal('pf_1'), state: signal('ready'), noBook: signal(false) },
+        },
       ],
     });
     const http = TestBed.inject(HttpTestingController);
@@ -112,5 +115,29 @@ describe('WhyNotPanel on a trading run', () => {
     // One run: no "Show all" toggle that would reach past it.
     expect(el.textContent).not.toContain('Show all');
     http.verify();
+  });
+});
+
+describe('WhyNotPanel with no portfolio', () => {
+  it('reads nothing and says nothing is recorded yet (REQ-STRAT-UI-8)', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        {
+          provide: PortfolioContextService,
+          useValue: { selectedId: signal(null), state: signal('ready'), noBook: signal(true) },
+        },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(WhyNotPanel);
+    fixture.componentRef.setInput('strategyId', 'mom');
+    fixture.detectChanges();
+    await tick(5);
+    fixture.detectChanges();
+    expect(http.match((r) => r.url.startsWith('/api/decisions'))).toEqual([]);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Nothing recorded yet');
   });
 });

@@ -85,14 +85,18 @@ def test_the_rules_and_the_trial_dialog_work_by_keyboard(browse, stack, viewport
     expect(page.locator("app-rule-builder app-condition-editor").first).to_be_visible()
 
     # Tab from the first control reaches every other one, in order.
-    total = page.evaluate(f"() => {{ const c = ({_CONTROLS})(); c[0].focus(); return c.length; }}")
+    # Each is numbered first: on phones the ticker field opens a sheet with more.
+    total = page.evaluate(
+        f"() => {{ const c = ({_CONTROLS})(); c.forEach((e, i) => (e.dataset.e2eStop = i));"
+        " c[0].focus(); return c.length; }"
+    )
     assert total > 10
     reached = {0}
     for _ in range(total + 10):
         page.keyboard.press("Tab")
-        at = page.evaluate(f"() => ({_CONTROLS})().indexOf(document.activeElement)")
-        if at >= 0:
-            reached.add(at)
+        at = page.evaluate("() => document.activeElement.dataset.e2eStop ?? null")
+        if at is not None:
+            reached.add(int(at))
     assert reached == set(range(total)), sorted(set(range(total)) - reached)
 
     # An edit that swaps the control in use keeps the focus in the rule.
