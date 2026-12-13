@@ -800,6 +800,15 @@ cli = "stonks pnl"
 mcp = "get_pnl"
 
 [[capability]]
+id = "portfolio.construction"
+domain = "portfolio"
+title = "How the last trading run built a portfolio, and what changed"
+routes = ["GET /api/portfolio/construction"]
+console = "getPortfolioConstruction"
+cli = { limited = "trader reads live in the console" }
+mcp = { limited = "the console shows it, the assistant reads the portfolio itself" }
+
+[[capability]]
 id = "portfolio.totals"
 domain = "portfolio"
 title = "Admin totals (cash, value)"
