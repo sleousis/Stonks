@@ -7920,6 +7920,46 @@ export type IndexView = {
 };
 
 /**
+ * IngestQualityView
+ *
+ * A bar run's quality summary (``ingest_runs.quality_json``,
+ * REQ-DATA-ING-9): what was checked, set aside and warned about, and which
+ * tickers a fallback supplier served.
+ */
+export type IngestQualityView = {
+    /**
+     * Bars Checked
+     */
+    bars_checked?: number;
+    /**
+     * Bars Quarantined
+     */
+    bars_quarantined?: number;
+    /**
+     * Reasons
+     */
+    reasons?: {
+        [key: string]: number;
+    };
+    /**
+     * Supplied By
+     */
+    supplied_by?: {
+        [key: string]: string;
+    };
+    /**
+     * Warned Tickers
+     */
+    warned_tickers?: Array<string>;
+    /**
+     * Warnings
+     */
+    warnings?: {
+        [key: string]: number;
+    };
+};
+
+/**
  * IngestRequest
  */
 export type IngestRequest = {
@@ -7965,6 +8005,7 @@ export type IngestResultView = {
      * Kind
      */
     kind: string;
+    quality?: IngestQualityView | null;
     /**
      * Run Id
      */
@@ -7992,6 +8033,10 @@ export type IngestRunView = {
      */
     error: string | null;
     /**
+     * Error Detail
+     */
+    error_detail?: string | null;
+    /**
      * Finished At
      */
     finished_at: string | null;
@@ -8003,6 +8048,7 @@ export type IngestRunView = {
      * Kind
      */
     kind: string;
+    quality?: IngestQualityView | null;
     /**
      * Source
      */

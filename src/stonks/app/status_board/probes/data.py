@@ -54,7 +54,9 @@ def vendor(env: ProbeEnv) -> ProbeResult:
         )
     with env.services.context.lake() as lk:
         df = lk.sql(
-            "SELECT status, started_at, error FROM ingest_runs WHERE source = ?"
+            # the raw vendor error sits in error_detail (REQ-DATA-ING-10)
+            "SELECT status, started_at, COALESCE(error_detail, error) AS error"
+            " FROM ingest_runs WHERE source = ?"
             " ORDER BY started_at DESC LIMIT ?",
             [env.config.vendor_source, _VENDOR_RUNS],
         )
