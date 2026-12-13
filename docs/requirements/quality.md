@@ -74,7 +74,7 @@ Baselines below were measured on one Ryzen 9 9950X with synthetic data (`docs/ca
 | REQ-QUAL-PERF-6 | A promotion-preset lab run on 10 tickers over 500 days with 10 trials finishes in under 120 s on 4 workers (target). Baseline: 241 s on 1 process, 82 s with 4. | should | partial: baseline in `docs/capacity.md` "Lab"; no gate. | P45; Owner QUAL11, PERF: accepted on the owner's home PC, the benchmark warns and does not block (2026-12-06) |
 | REQ-QUAL-PERF-7 | The backfill reports its throughput (units per hour, calls per hour) and an ETA, and never uses more than the vendor's daily call budget. | must | existing: `stonks ingest backfill status` (CLAUDE.md commands, `docs/backfill.md`), `CallBudget`. | data BF rows |
 | REQ-QUAL-PERF-8 | A benchmark job runs `tools.benchmark all` on each release on the owner's home PC and warns, without blocking the release, when a budget above regresses by more than 20 % against the stored baseline. | should | new: `tools/benchmark.py` exists; no CI job. | SRE-SLO; Owner QUAL11 (2026-12-06) |
-| REQ-QUAL-PERF-9 | API resident memory stays under 400 MB idle plus 50 MB per running job (target). Baseline: 245 MB idle, 293 MB with a lab run. | should | partial: measured in `docs/capacity.md`; not gated. | docs/capacity.md |
+| REQ-QUAL-PERF-9 | API resident memory stays under 400 MB idle plus 50 MB per running job (target). Baseline: 245 MB idle, 293 MB with a lab run. | should | existing: `api_idle` (400 MB) and `api_lab` (450 MB with one job) cases of `tools/benchmark_gate.py`, which warn, measured by `bench_memory` in `tools/benchmark.py`. 360 MB idle and 402 MB with a lab run on 2026-12-13 (`docs/capacity.md`); `tests/unit/test_tools_benchmark_gate.py` | docs/capacity.md |
 | REQ-QUAL-PERF-10 | The default test suite runs in under 15 min on the CI shards. | should | partial: about 12 min on 3 workers (CLAUDE.md); time-balanced shards `tools/ci_shards.py` (#97), 4 shards of about 9 min with a per-test cost in `tools/ci_durations.py`; no time gate. | CLAUDE.md |
 
 ## 3. Security (SEC), mapped to OWASP ASVS 5.0 level 2
@@ -192,7 +192,7 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 | REQ-QUAL-OBS-5 | Liveness and readiness probes exist, and readiness fails only on what blocks serving. | must | existing: `src/stonks/api/routers/schedule.py:62,73`; Dockerfile healthcheck (`docs/deploy.md:53`). | OTEL |
 | REQ-QUAL-OBS-6 | The health report includes scheduler heartbeat, backup age, disk free, vendor budget left, sign-up rate and failed sign-in rate. | must | partial: ops HLT-14, BAK-23; sign-up rates are new. | SRE-SLO |
 | REQ-QUAL-OBS-7 | A spike in sign-ups, failed sign-ins or 429s alerts every admin within 5 min. | should | new. | OWASP-ATH |
-| REQ-QUAL-OBS-8 | SLOs for availability (99.5 % in market hours), tick on time and alert delivery are written down and reported weekly. | should | new: ops PERF-6. | SRE-SLO |
+| REQ-QUAL-OBS-8 | SLOs for availability (99.5 % in market hours), tick on time and alert delivery are written down and reported weekly. | should | existing: `docs/slo.md`, levels in `src/stonks/slo/levels/` (`availability.py`, `tick.py`, `alerts.py`), weekly summary to the admins from the `slo_report` job (`src/stonks/slo/job.py`); `tests/unit/test_slo.py` | SRE-SLO |
 
 ## 9. Testability (TEST)
 

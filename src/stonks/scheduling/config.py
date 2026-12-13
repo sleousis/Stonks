@@ -78,7 +78,7 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``).
+    #: ``pnl_agreement``, ``slo_report``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -147,6 +147,8 @@ def default_jobs() -> list[JobConfig]:
     strategies due for their periodic review, once per due date.
     ``pnl_agreement`` (05:15 UTC) compares each book's realised P&L of the
     year in the journal and in tax and alerts the admins on a difference.
+    ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
+    sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
     quarterly controls review once per quarter until it is signed off.
     ``platform_alerts`` (every 5 minutes) sends the platform monitor's
@@ -462,6 +464,14 @@ def default_jobs() -> list[JobConfig]:
             name="pnl_agreement",
             action="pnl_agreement",
             trigger=DailyTriggerConfig(at=time(5, 15)),
+            catch_up="none",
+        ),
+        # REQ-QUAL-OBS-8: the service levels, once a week, and a warning the
+        # day a quarter's error budget is spent. It never blocks anything.
+        JobConfig(
+            name="slo_report",
+            action="slo_report",
+            trigger=DailyTriggerConfig(at=time(8, 30)),
             catch_up="none",
         ),
         # The finished EODHD backfill's lake kept current: yesterday's bars

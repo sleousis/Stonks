@@ -16,6 +16,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.status_board import StatusComponentsView, StatusPageView
 from stonks.auth import Permission
+from stonks.slo.service import ServiceLevelsView
 
 #: Mounted behind :func:`~stonks.api.deps.require_token`.
 router = APIRouter(
@@ -47,6 +48,21 @@ def status_components(services: ServicesDep) -> StatusComponentsView:
     served from its last reading with ``refreshing`` set, a failed one
     shows ``unknown``."""
     return services.status_board.components()
+
+
+@page_router.get(
+    "/service-levels",
+    response_model=ServiceLevelsView,
+    operation_id="getServiceLevels",
+    summary="The written service levels, their 28-day result and error budget",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def service_levels(services: ServicesDep) -> ServiceLevelsView:
+    """Each service level (docs/slo.md) with its target, the share that was
+    good over the last 28 days, and how much of this calendar quarter's
+    error budget is used. Admins only. A missed target warns and never
+    blocks anything."""
+    return services.operations.service_levels()
 
 
 @page_router.get(

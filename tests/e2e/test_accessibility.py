@@ -42,6 +42,7 @@ ADMIN_PAGES = (
     "/orders/ticks",
     "/orders/rebalance",
     "/health",
+    "/health/service-levels",
     "/ops/settings",
     "/ops/halts",
     "/ops/halts/all",

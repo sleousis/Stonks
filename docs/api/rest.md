@@ -736,6 +736,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/status/components` | Every component's coarse health, for the status page | `status.read` |  | [StatusComponentsView](#statuscomponentsview) |
 | GET | `/api/status/page` | Where the public status page is | sign-in |  | [StatusPageView](#statuspageview) |
+| GET | `/api/status/service-levels` | The written service levels, their 28-day result and error budget | `operations.run` |  | [ServiceLevelsView](#servicelevelsview) |
 
 ## strategies endpoints
 
@@ -8552,6 +8553,32 @@ One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the dep
 | `day` | date | yes |  |
 | `sentiment` | number \| null | no |  |
 | `ticker` | string | yes |  |
+
+### ServiceLevelView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `budget_allowed` | number | yes |  |
+| `budget_missed` | number | yes |  |
+| `budget_used` | number \| null | yes |  |
+| `good` | number | yes |  |
+| `key` | string | yes |  |
+| `name` | string | yes |  |
+| `objective` | number | yes |  |
+| `promise` | string | yes |  |
+| `result` | number \| null | yes |  |
+| `state` | "met" \| "below" \| "spent" \| "no_data" \| "off" | yes |  |
+| `total` | number | yes |  |
+| `unit` | "sessions" \| "minutes" \| "alerts" | yes |  |
+
+### ServiceLevelsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked_at` | date-time | yes |  |
+| `levels` | list[[ServiceLevelView](#servicelevelview)] | yes |  |
+| `quarter` | string | yes |  |
+| `window_days` | integer | yes |  |
 
 ### SessionTimesView
 

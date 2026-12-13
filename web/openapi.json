@@ -38662,6 +38662,132 @@
         "title": "SentimentDay",
         "type": "object"
       },
+      "ServiceLevelView": {
+        "properties": {
+          "budget_allowed": {
+            "title": "Budget Allowed",
+            "type": "number"
+          },
+          "budget_missed": {
+            "title": "Budget Missed",
+            "type": "number"
+          },
+          "budget_used": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Used"
+          },
+          "good": {
+            "title": "Good",
+            "type": "number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "title": "Objective",
+            "type": "number"
+          },
+          "promise": {
+            "title": "Promise",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "state": {
+            "enum": [
+              "met",
+              "below",
+              "spent",
+              "no_data",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "unit": {
+            "enum": [
+              "sessions",
+              "minutes",
+              "alerts"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "promise",
+          "objective",
+          "unit",
+          "state",
+          "result",
+          "good",
+          "total",
+          "budget_used",
+          "budget_missed",
+          "budget_allowed"
+        ],
+        "title": "ServiceLevelView",
+        "type": "object"
+      },
+      "ServiceLevelsView": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceLevelView"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "quarter": {
+            "title": "Quarter",
+            "type": "string"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_at",
+          "window_days",
+          "quarter",
+          "levels"
+        ],
+        "title": "ServiceLevelsView",
+        "type": "object"
+      },
       "SessionTimesView": {
         "properties": {
           "close": {
@@ -94072,6 +94198,84 @@
         "tags": [
           "status"
         ]
+      }
+    },
+    "/api/status/service-levels": {
+      "get": {
+        "description": "Each service level (docs/slo.md) with its target, the share that was\ngood over the last 28 days, and how much of this calendar quarter's\nerror budget is used. Admins only. A missed target warns and never\nblocks anything.",
+        "operationId": "getServiceLevels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceLevelsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The written service levels, their 28-day result and error budget",
+        "tags": [
+          "status"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/strategies": {

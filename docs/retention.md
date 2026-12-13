@@ -29,6 +29,7 @@ flowchart LR
 | `quarantined_bars` | `quarantined_bars` (lake) | no | 2 years (`quarantine_days`) | the retention job |
 | `ingest_runs` | finished `ingest_runs` rows (lake) | no | 2 years (`ingest_run_days`) | the retention job. A running row is never pruned. |
 | `option_quotes` | end-of-day `option_quotes` rows (lake) | no | every day by default. Set `option_quote_days` to keep only that many days. | the retention job, once `option_quote_days` is set. `stonks db info` shows the rows and size per underlying. |
+| `slo_samples` | `slo_api_slots` (state): whether the API answered, per five minutes of market hours | no | 400 days (`slo_sample_days`) | the retention job |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
 Two rules live elsewhere:

@@ -7,6 +7,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tick [--strategies 1,5,20 --portfolios 1,5,20]
     uv run python -m tools.benchmark lab [--presets quick,standard,promotion --workers 1]
     uv run python -m tools.benchmark api [--seconds 15]
+    uv run python -m tools.benchmark memory
     uv run python -m tools.benchmark ingest [--count 5000]
     uv run python -m tools.benchmark risk [--positions 100]
     uv run python -m tools.benchmark tickets [--batch 50]
@@ -22,6 +23,8 @@ Sections:
 - ``api``: starts the seeded e2e server, measures its memory, and API
   latency under light load (``tools.api_load``): idle, with a lab run inside
   the API, and with the same run on a lab worker (roadmap 14.9).
+- ``memory``: the API's resident memory idle and with one lab run inside it
+  (REQ-QUAL-PERF-9).
 - ``ingest``: seconds for the daily prices ingest of N tickers, one new bar
   each, into a lake with a year of history (REQ-DATA-STORE-16).
 - ``risk``: seconds for the whole risk step of one book with every optional
@@ -31,9 +34,9 @@ Sections:
 - ``registry``: read times and row checks of the registry with N strategies
   and M model versions each (REQ-STRAT-LIM-10).
 
-``tools/benchmark_gate.py`` runs small versions of tick, ingest, risk,
-tickets and registry in CI and compares them with a stored baseline
-(REQ-OPS-PERF-7).
+``tools/benchmark_gate.py`` runs small versions of these in CI and compares
+them with a stored baseline (REQ-OPS-PERF-7). ``tools/load_target.py`` holds
+the written load target and its test (REQ-OPS-PERF-11).
 """
 
 from __future__ import annotations
@@ -924,6 +927,39 @@ def bench_api(seconds: float = 15.0, clients: int = 4) -> dict[str, Any]:
     return out
 
 
+def bench_memory(*, idle_seconds: float = 3.0, job_seconds: float = 10.0) -> dict[str, Any]:
+    """Resident memory of the API after its pages were read once, then the
+    most it held while one lab run ran inside it (REQ-QUAL-PERF-9)."""
+    from tests.e2e.stack import build_stack, start_server, stop_server
+    from tools.api_load import DEFAULT_PATHS
+
+    token = "bench-" + os.urandom(8).hex()
+    with workdir() as root:
+        stack = build_stack(root / "stack")
+        stack.env["STONKS_API_TOKEN"] = token
+        start_server(stack)
+        try:
+            assert stack.process is not None
+            pid = stack.process.pid
+            for path in DEFAULT_PATHS:
+                _get(stack.base_url, path, token)
+            time.sleep(idle_seconds)
+            idle = rss_bytes(pid)
+            job = _post(stack.base_url, "/api/lab/runs", token, _lab_body(stack))
+            status = _wait_running(stack.base_url, token, job["id"])
+            peak = 0
+            deadline = time.monotonic() + job_seconds
+            while status == "running" and time.monotonic() < deadline:
+                peak = max(peak, rss_bytes(pid) or 0)
+                time.sleep(0.25)
+                status = _get(stack.base_url, f"/api/jobs/{job['id']}", token)["status"]
+            with contextlib.suppress(Exception):
+                _post(stack.base_url, f"/api/jobs/{job['id']}/cancel", token, {})
+        finally:
+            stop_server(stack)
+    return {"idle_mb": _mb(idle), "with_lab_mb": _mb(peak or None), "job_status": status}
+
+
 def _mb(value: int | None) -> float | None:
     return None if value is None else round(value / MB, 1)
 
@@ -945,7 +981,7 @@ def _ints(text: str) -> list[int]:
     return [int(x) for x in text.split(",") if x.strip()]
 
 
-SECTIONS = ("storage", "tick", "lab", "api", "ingest", "risk", "tickets", "registry")
+SECTIONS = ("storage", "tick", "lab", "api", "memory", "ingest", "risk", "tickets", "registry")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -997,6 +1033,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if "api" in wanted:
         report["api"] = bench_api(seconds=args.seconds, clients=args.clients)
+    if "memory" in wanted:
+        report["memory"] = bench_memory()
     if "ingest" in wanted:
         report["ingest"] = bench_ingest(args.count or 5000)
     if "risk" in wanted:

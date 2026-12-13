@@ -1386,6 +1386,9 @@ def serve(
     from stonks.api.draining_server import DrainingServer
     from stonks.app.drain import set_exit_hook
     from stonks.autodeploy.contract import RESTART_EXIT_CODE
+    from stonks.slo.probe import set_local_port
+
+    set_local_port(bind_port)  # where the availability probe asks
 
     # SIGTERM (docker stop, a service stop) drains first
     # ([api].signal_drain_seconds). Open event streams (the console's job

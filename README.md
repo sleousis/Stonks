@@ -43,7 +43,7 @@ Before a strategy trades real money, it goes through the Lab, runs on trial with
 - **Tests before trust.** Walk-forward, out-of-sample, deflated Sharpe, PBO, permutation and stress tests. Every Lab result says Held up or Did not hold up. [Principles](docs/principles.md)
 - **Signals with no broker.** Test a strategy, put it on trial, follow it in Alerts only and get its signals on Telegram. No broker account needed. [Without a broker](docs/without-a-broker.md)
 - **Four ways to follow.** Each portfolio follows a strategy in Alerts only, Paper, Approve each trade or Automatic. Paper and real money always look different. [Accounts and modes](docs/design/accounts-and-modes.md)
-- **Safety in front of every order.** Risk rules, a kill switch, circuit breakers and broker reconcile checks. Real-money actions ask for a confirmation, and some for a fresh second factor. [Operations](docs/operations.md) · [Security](docs/security.md)
+- **Safety in front of every order.** Risk rules, a kill switch, circuit breakers and broker reconcile checks. Real-money actions ask for a confirmation, and some for a fresh second factor. [Operations](docs/operations.md) · [Service levels](docs/slo.md) · [Security](docs/security.md)
 - **Build without code.** The Strategy Studio turns rules into a strategy you can test and put on trial. Or start from the [strategy catalog](docs/strategies/README.md).
 - **On your phone.** The console installs as a web app. Check the day, approve tickets or stop trading from your phone, with Web Push alerts. [Install and notifications](docs/ui.md#install-and-notifications-pwa)
 
