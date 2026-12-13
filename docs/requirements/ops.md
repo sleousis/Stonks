@@ -315,6 +315,20 @@ Note on drain (CD-42 to CD-62): the owner ruled on 2026-12-06 that a deploy or a
 
 Note on CD and DEP: CD-8 implements DEP-17 for automatic deploys, and CD-15 to CD-22 implement DEP-18 for the local PC. DEP-26 (WinSW) stays separate because it needs admin rights once; CD-41 keeps the switch to one module.
 
+## 10. When the owner is unavailable (ABS)
+
+The owner may be ill, travelling or unreachable while portfolios trade. These rows say who can act and what they need. A PC that is off is in [exec.md](exec.md) section 14.
+
+| ID | Requirement | Pri | Status | Evidence or gap | Source |
+|---|---|---|---|---|---|
+| REQ-OPS-ABS-1 | While any portfolio trades real money, one named deputy besides the owner can stop all trading from their own account with their own second factor, and the health report warns when no deputy is named or the deputy has not signed in for 90 days. | must | new | An admin can stop every portfolio (REQ-EXEC-HALT-1), but nothing names a deputy or checks that one exists. Open question OPS12. | Owner request (2026-12-13) |
+| REQ-OPS-ABS-2 | Deputy access only lowers risk: it can read status, stop trading and cancel working orders, and it cannot resume trading, open a position, loosen a limit or read a secret. | must | new | The nearest role is admin, which can do all of these. Open question OPS12. | Owner request (2026-12-13) |
+| REQ-OPS-ABS-3 | A runbook on one printable page tells a person with no technical knowledge how to stop trading in Stonks, how to stop it at the broker when Stonks is down, what keeps running by itself, and what not to touch. | must | new | `docs/runbooks/broker-outage.md` covers the broker steps for the owner and uses commands. No page is written for a deputy. | Owner request (2026-12-13) |
+| REQ-OPS-ABS-4 | The owner records where the backup keys, `STONKS_SECRET_KEYS` and the bucket access are kept and who else can reach them, as a place and never as a value, and the health report asks for a new confirmation every 12 months. | must | new | `docs/runbooks/restore.md` says the keys come from the owner's password manager. Nothing says who else can open it. | Owner request (2026-12-13) |
+| REQ-OPS-ABS-5 | When no admin has signed in for 14 days while a portfolio trades real money, the owner and the deputy get a high alert, and after 30 days new buys stop until an admin signs in, while closes and protective stops keep working. | should | new | Nothing watches how long the admins have been away. Both limits are proposed settings. Open question OPS13. | Owner request (2026-12-13) |
+| REQ-OPS-ABS-6 | Once a year the deputy stops a paper portfolio using only the runbook and their own account, and the date, the time it took and what was unclear are recorded. | should | new | Kill switch drills exist (REQ-EXEC-HALT-7), and the owner runs them. | Owner request (2026-12-13) |
+| REQ-OPS-ABS-7 | Before a planned absence the owner can list what will need them in those dates: the weekly broker login, waiting tickets, the data plan's end date and reviews that fall due. | could | new | Each has its own reminder at best. No view puts them together. | Owner request (2026-12-13) |
+
 ## Conflicts resolved
 
 - P49 now exists in `docs/principles.md` (PR #101); OWNER-BAR in this file means P49. Owner decisions of 2026-12-06 are in [decisions.md](decisions.md).
