@@ -222,6 +222,8 @@ def order(
         for key, value in entry.shortfall.model_dump().items():
             shown = "-" if value is None else f"{value:.4g}" if isinstance(value, float) else value
             console.print(f"  {key}: {shown}", markup=False)
+    elif entry.shortfall_missing == "no_decision_price":
+        console.print("  shortfall: none, no decision price was recorded")
     for n in entry.notes:
         console.print(f"  note #{n.id} by {n.author} ({n.updated_at}): {n.note}", markup=False)
 

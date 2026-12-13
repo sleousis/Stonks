@@ -277,7 +277,9 @@ def test_behaviour_report_of_manual_trades(client, people, settings, alice_book)
     r = client.get("/api/insights/behaviour", params={"portfolio_id": alice_book}, headers=alice)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["trades"] == 2 and body["win_rate"] == 0.5
+    # two trades are too few for a rate (REQ-BOOKS-INS-13)
+    assert body["trades"] == 2 and body["win_rate"] is None
+    assert body["min_rate_trades"] == 5
     assert body["total_pnl"] == -100.0 + 25.0
     assert body["revenge"]["trades"] == 1
     assert body["sources"] == {"manual": 4}
@@ -319,11 +321,13 @@ def _strategy_history(path, sid: str, status: str, changes, signals) -> None:
             )
 
 
+@pytest.mark.parametrize("retired_at", ["2026-03-10T00:00:00+00:00", "2026-03-02T21:00:00+00:00"])
 def test_behaviour_judges_an_entry_by_the_strategies_active_that_day(
-    client, people, settings, alice_book
+    client, people, settings, alice_book, retired_at
 ):
-    """REQ-BOOKS-INS-7: a strategy retired since still counts for an entry
-    made while it was active, and one switched on after the entry does not."""
+    """REQ-BOOKS-INS-7: a strategy retired since (even later on the entry
+    day) still counts for an entry made while it was active, and one
+    switched on after the entry does not."""
     path = settings.state.path
     _strategy_history(
         path,
@@ -331,7 +335,7 @@ def test_behaviour_judges_an_entry_by_the_strategies_active_that_day(
         "retired",
         [
             ("2026-01-01T00:00:00+00:00", "shadow", "active"),
-            ("2026-03-10T00:00:00+00:00", "active", "retired"),
+            (retired_at, "active", "retired"),
         ],
         [("2026-03-01", 0.5)],
     )

@@ -70,14 +70,14 @@ _BPS = 10_000.0
 #: ``manual``: a person placed it.
 DecisionTrigger = Literal["signal", "exit_no_pick", "risk_rule", "manual", "stop"]
 
-#: How :func:`summarize` groups orders.
-#: ``algo``: the execution algo that worked the order (``plain`` for none,
-#: roadmap 23.16).
 #: Why an order has no shortfall: it recorded no decision price (a manual
 #: order placed while prices were stale, or an imported trade), so there is
 #: nothing to measure the fills against (REQ-BOOKS-TCA-11).
 ShortfallMissing = Literal["no_decision_price"]
 
+#: How :func:`summarize` groups orders.
+#: ``algo``: the execution algo that worked the order (``plain`` for none,
+#: roadmap 23.16).
 GroupBy = Literal["all", "strategy", "ticker", "portfolio", "algo", "day", "week", "month"]
 GROUP_BYS: tuple[GroupBy, ...] = (
     "all",

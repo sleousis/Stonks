@@ -48,3 +48,44 @@ def test_each_test_can_be_turned_off():
 )
 def test_the_typed_amount_must_match_the_order(typed, ok):
     assert confirms(typed, 12_345.4) is ok
+
+
+# ---- REQ-EXEC-MAN-14: the size in shares --------------------------------------------
+
+
+def test_man14_an_order_above_the_share_level_is_large_and_names_the_size():
+    big = large_order(10.0, equity=1e9, history=[], settings=ON, quantity=501.0)
+    assert big is not None and big.quantity == 501.0
+    assert any("501 shares" in r and "500" in r for r in big.reasons)
+    assert large_order(10.0, equity=1e9, history=[], settings=ON, quantity=500.0) is None
+
+
+def test_man14_far_more_shares_than_usual_is_large():
+    shares = [100.0, 120.0, 80.0, 110.0, 90.0]  # median 100
+    big = large_order(
+        10.0, equity=1e9, history=[], settings=ON, quantity=450.0, quantity_history=shares
+    )
+    assert big is None  # 4.5 times: below 5
+    big = large_order(
+        10.0, equity=1e9, history=[], settings=ON, quantity=501.0, quantity_history=shares
+    )
+    assert big is not None
+    assert any("501 shares" in r and "usual 100" in r for r in big.reasons)
+    # too short a history: no usual size yet
+    assert (
+        large_order(
+            10.0,
+            equity=1e9,
+            history=[],
+            settings=FatFingerSettings(max_shares=None),
+            quantity=5_000.0,
+            quantity_history=shares[:4],
+        )
+        is None
+    )
+
+
+def test_man14_the_share_tests_can_be_turned_off():
+    off = FatFingerSettings(equity_share=None, median_multiple=None, max_shares=None)
+    assert large_order(1.0, equity=1.0, history=[], settings=off, quantity=1e9) is None
+    assert ON.max_shares == 500.0

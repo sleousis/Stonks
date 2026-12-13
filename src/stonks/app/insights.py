@@ -258,9 +258,15 @@ class BehaviourView(BaseModel):
 
     portfolio_id: str
     since: date | None
-    trades: int = Field(description="Closed round trips.")
+    trades: int = Field(description="Closed round trips: what the report is based on.")
     open_positions: int
-    win_rate: float | None
+    win_rate: float | None = Field(
+        description="Null for fewer than min_rate_trades closed trades, as in every group."
+    )
+    min_rate_trades: int = Field(
+        default=5,
+        description="The fewest closed trades a group needs to show a win rate (REQ-BOOKS-INS-13).",
+    )
     total_pnl: float
     avg_win: float | None
     avg_loss: float | None
@@ -513,6 +519,7 @@ class InsightsService:
             trades=report.trades,
             open_positions=report.open_positions,
             win_rate=report.win_rate,
+            min_rate_trades=report.min_rate_trades,
             total_pnl=report.total_pnl,
             avg_win=report.avg_win,
             avg_loss=report.avg_loss,
@@ -629,9 +636,10 @@ class InsightsService:
                 )
 
         def active_on(sid: str, day: date) -> bool:
-            """The strategy's status at the end of ``day``: the last logged
-            change by then, the status before its first change, or (with
-            no log at all) its status now."""
+            """Whether the strategy was active at any time on ``day``: the
+            status it began the day with (before its first change, the one
+            that change left) or one it changed to that day. With no log
+            at all, its status now."""
             log = history.get(sid)
             if not log:
                 return current.get(sid) == "active"
@@ -639,6 +647,8 @@ class InsightsService:
             for changed, _, to_status in log:
                 if changed > day:
                     break
+                if changed == day and "active" in (status, to_status):
+                    return True
                 status = to_status
             return status == "active"
 

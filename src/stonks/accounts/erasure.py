@@ -85,7 +85,12 @@ KEPT = ("orders and fills", "alert feed", "security log", "accepted terms")
 
 #: Free text a person wrote on a portfolio, deleted with the account. The
 #: portfolio's orders and fills stay.
-_PORTFOLIO_TEXT: tuple[str, ...] = ("trade_labels", "trade_annotations", "journal_notes")
+_PORTFOLIO_TEXT: tuple[str, ...] = (
+    "trade_labels",
+    "trade_annotations",
+    "trade_review_versions",
+    "journal_notes",
+)
 
 _LIVE_STAGES = ("live_small", "live_scale")
 

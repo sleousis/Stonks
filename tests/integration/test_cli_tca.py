@@ -106,6 +106,9 @@ def test_summary_counts_orders_with_no_decision_price(runner, workdir):
     result = runner.invoke(app, ["tca", "summary"])
     assert result.exit_code == 0, result.output
     assert "1 order with no decision price left out" in result.output
+    one = runner.invoke(app, ["tca", "order", "manual:1"])
+    assert one.exit_code == 0, one.output
+    assert "no decision price was recorded" in one.output
 
 
 def test_journal_and_order(runner, workdir):
