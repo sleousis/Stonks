@@ -156,7 +156,7 @@ def test_an_admin_marks_an_approved_strategy_reviewed(client, people, seeded):
     today = datetime.now(UTC).date()
     assert review["last_reviewed_at"] == today.isoformat()
     assert review["last_reviewed_by"] == f"user:{people['ada']['id']}"
-    assert review["next_review_on"] == (today + timedelta(days=90)).isoformat()
+    assert review["next_review_on"] == (today + timedelta(days=180)).isoformat()  # on paper (INV-7)
     assert review["due"] is False
     listed = client.get("/api/strategies?status=active", headers=people["alice"]["headers"]).json()
     assert next(s for s in listed["items"] if s["id"] == sid)["review"]["next_review_on"]

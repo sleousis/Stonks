@@ -1,8 +1,10 @@
 """Periodic strategy review (owner STRAT5, SR 11-7, REQ-STRAT-MON-4).
 
-Every approved (``active``) strategy carries a next review date:
-``[registry] review_every_days`` (default 90) after its last review, or
-after its approval when it has none. Approval is the latest status change
+Every approved (``active``) strategy carries a next review date, counted
+from its last review, or from its approval when it has none. How many days
+depends on its materiality tier (REQ-STRAT-INV-7): ``[registry]
+review_every_days`` (90) with real money, ``review_every_days_paper`` (180)
+on paper, ``review_every_days_research`` (365) when nobody follows it. Approval is the latest status change
 to ``active``. A passed date makes the strategy "Review due": its page and
 the review queue show it, and the admins get one alert per due date. A
 missed review never pauses trading.
@@ -12,12 +14,13 @@ missed review never pauses trading.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from stonks.logging import get_logger
+from stonks.registry.materiality import MaterialityTier, materiality_tiers
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -40,6 +43,10 @@ class ReviewState:
     next_review_on: date | None
     #: The next review date has passed.
     due: bool
+    #: How much hangs on it, from who follows it (REQ-STRAT-INV-7).
+    tier: MaterialityTier
+    #: Days between reviews at this tier.
+    every_days: int
 
 
 def _day(value: str | None) -> date | None:
@@ -51,11 +58,13 @@ def _day(value: str | None) -> date | None:
 def review_states(
     state: SqliteState,
     today: date,
-    every_days: int,
+    every_days: int | Mapping[str, int],
     strategy_ids: list[str] | None = None,
 ) -> list[ReviewState]:
     """The review state of every active strategy (or of ``strategy_ids``,
-    active or not: only an active one can be due)."""
+    active or not: only an active one can be due). ``every_days`` maps a
+    tier to its days (``RegistryConfig.review_days``), or is one number for
+    every tier."""
     if strategy_ids is None:
         rows = state.sql("SELECT id, status FROM strategies WHERE status = 'active' ORDER BY id")
     else:
@@ -67,8 +76,11 @@ def review_states(
             list(strategy_ids),
         )
     out: list[ReviewState] = []
+    tiers = materiality_tiers(state, [r["id"] for r in rows])
     for row in rows:
         sid = row["id"]
+        tier = tiers[sid]
+        every = every_days if isinstance(every_days, int) else every_days[tier]
         approved = state.sql(
             "SELECT created_at FROM status_changes WHERE strategy_id = ? AND kind = 'status'"
             " AND to_status = 'active' ORDER BY id DESC LIMIT 1",
@@ -83,7 +95,7 @@ def review_states(
         reviewed_at = _day(review[0]["reviewed_at"]) if review else None
         base = max((d for d in (approved_at, reviewed_at) if d is not None), default=None)
         active = row["status"] == "active"
-        next_on = base + timedelta(days=every_days) if active and base is not None else None
+        next_on = base + timedelta(days=every) if active and base is not None else None
         out.append(
             ReviewState(
                 strategy_id=sid,
@@ -92,6 +104,8 @@ def review_states(
                 last_reviewed_by=review[0]["reviewed_by"] if review else None,
                 next_review_on=next_on,
                 due=next_on is not None and next_on <= today,
+                tier=tier,
+                every_days=every,
             )
         )
     return out
@@ -117,7 +131,7 @@ def record_review(
 def send_review_alerts(
     state: SqliteState,
     today: date,
-    every_days: int,
+    every_days: int | Mapping[str, int],
     publish: Callable[[Any], Any] | None = None,
 ) -> list[str]:
     """Tell the admins about every active strategy whose review is due,
