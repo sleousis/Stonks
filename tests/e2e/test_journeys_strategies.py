@@ -193,7 +193,10 @@ def test_a_strategy_page_and_its_tear_sheet(browse, stack, viewport):
     # A trader sees why the status controls are locked.
     _view_tab(page, "Review").click()
     expect(page.get_by_role("button", name="Retire", exact=True)).to_be_disabled()
-    expect(page.get_by_text("Only the person who made this strategy or an admin")).to_be_visible()
+    # Said once for the periodic review and once for stepping back.
+    expect(
+        page.get_by_text("Only the person who made this strategy or an admin").last
+    ).to_be_visible()
     v.check_page("strategy-review-tab")
 
     # The printable tear sheet, from the Results tab.

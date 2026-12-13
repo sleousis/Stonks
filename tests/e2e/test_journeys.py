@@ -378,7 +378,10 @@ def test_a_trader_approves_with_an_override_but_cannot_retire_it(browse, stack, 
     expect(page.get_by_role("button", name="Approve", exact=True)).to_have_count(0)
     page.locator("app-page-tabs").get_by_role("tab", name="Review", exact=True).click()
     expect(page.get_by_role("button", name="Retire", exact=True)).to_be_disabled()
-    expect(page.get_by_text("Only the person who made this strategy or an admin")).to_be_visible()
+    # Said once for the periodic review and once for stepping back.
+    expect(
+        page.get_by_text("Only the person who made this strategy or an admin").last
+    ).to_be_visible()
 
     page = trader.go(f"/strategies/{sid}")
     trader.check_page("strategy-detail")
