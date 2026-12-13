@@ -381,6 +381,25 @@ def test_unlock_and_sign_out(client, admin, pat, db):
     assert [s["signed_in"] for s in person["sign_ins"]] == [False]
 
 
+def test_an_address_locked_by_someone_else_is_named_and_unlocked(client, admin, pat, db):
+    with db() as state:
+        for email, tries in (("sam@example.com", 5), (PAT, 1)):
+            for _ in range(tries):
+                state.execute(
+                    "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
+                    " VALUES (?, '10.0.0.7', 'password', 0, ?)",
+                    [email, _iso(minutes=2)],
+                )
+    first = _person(client, pat)["problems"][0]
+    assert (first["code"], first["level"], first["action"]) == (
+        "address_locked",
+        "blocked",
+        "unlock",
+    )
+    assert client.post(f"/api/people/{pat}/unlock", headers=admin).json() == {"cleared": 6}
+    assert "address_locked" not in _codes(_person(client, pat))
+
+
 def test_a_new_confirmation_email(client, admin, pat, db, mailer):
     url = f"/api/people/{pat}/confirmation-email"
     assert client.post(url, headers=admin).status_code == 409  # nothing to confirm

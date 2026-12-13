@@ -16,14 +16,24 @@ LOCKED = Problem(
     "unlock",
 )
 
+ADDRESS_LOCKED = Problem(
+    "address_locked",
+    "blocked",
+    "Too many sign-ins failed from an address they use, so they are refused there."
+    " It ends by itself in {minutes} min.",
+    "Someone else on the same network may have caused it. Unlocking lets everyone there try again.",
+    "unlock",
+)
+
 
 class LockoutCheck(PersonCheck):
     key = "lockout"
-    problems = (LOCKED,)
+    problems = (LOCKED, ADDRESS_LOCKED)
 
     def find(self, ctx: CheckContext, people: Sequence[Person]) -> Iterable[Finding]:
         for p in people:
             key = normalize_email(p.user.email or p.id)
-            wait = lockout.person_locked_for(ctx.state, ctx.auth, ctx.now, key)
-            if wait is not None:
-                yield Finding(p.id, LOCKED, {"minutes": max(1, -(-wait // 60))})
+            lock = lockout.person_lock(ctx.state, ctx.auth, ctx.now, key)
+            if lock is not None:
+                problem = ADDRESS_LOCKED if lock.address_only else LOCKED
+                yield Finding(p.id, problem, {"minutes": max(1, -(-lock.seconds // 60))})

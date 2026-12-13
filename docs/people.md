@@ -21,6 +21,7 @@ Problems that block sign-in come first.
 | The account waits for an admin | Approve |
 | The email is not confirmed | Send the email again (or set up email on the server first) |
 | Locked out after failed sign-ins | Unlock |
+| An address they use is locked, maybe by someone else on the same network | Unlock |
 | No authenticator app | The person sets it up at their next sign-in |
 | The current terms are not accepted | Only the person can accept them |
 | Notifications do not arrive | Send a test |
@@ -46,7 +47,7 @@ Below the problems are the last sign-ins with their devices, failed jobs with th
 | Send the confirmation email again | no | the email itself |
 | Send a test notification | no | the test itself |
 
-Every action is written to the audit log. An unlock keeps the failed tries on record. Admins change their own sign-in in Profile, not here. A new confirmation email counts toward the same limits as the person's own requests.
+Every action is written to the audit log. An unlock keeps the failed tries on record. When other people's failed tries lock a shared address, the unlock opens that address for everyone there, and their own accounts stay as locked as they were. The notice about a disabled account goes out to the devices and chats the person has, and it waits in their feed until the account is enabled again. Admins change their own sign-in in Profile, not here. A new confirmation email counts toward the same limits as the person's own requests.
 
 ## What it never shows
 

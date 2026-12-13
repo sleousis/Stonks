@@ -67,7 +67,6 @@ from stonks.auth.errors import (
 )
 from stonks.auth.notices import (
     NEW_DEVICE_DAYS,
-    NoticeKind,
     SecurityNotice,
     SecurityNotifier,
     describe_device,
@@ -325,11 +324,6 @@ class AuthService:
 
     # ---- rate limit ------------------------------------------------------------
 
-    def _check_limit(self, state: SqliteState, email: str, ip: str | None) -> None:
-        wait = lockout.locked_for(state, self.settings, self._now(), email=email, ip=ip)
-        if wait is not None:
-            raise TooManyAttempts(wait)
-
     def _reserve(
         self, state: SqliteState, email: str, ip: str | None, stage: Literal["password", "mfa"]
     ) -> int:
@@ -337,20 +331,29 @@ class AuthService:
         ``BEGIN IMMEDIATE`` transaction, before the slow check runs. Parallel
         requests are serialized here and each counts the others, so a burst
         never gets more than ``max_failures`` guesses (review finding AS-11).
-        A success later flips the row with :meth:`_succeeded`."""
+        A success later flips the row with :meth:`_succeeded`. A refused try
+        is no guess: it only leaves where it was refused (the people portal
+        reads it)."""
+        now = self._now()
+        attempt_id = 0
         state.con.execute("BEGIN IMMEDIATE")
         try:
-            self._check_limit(state, email, ip)
-            [row] = state.execute(
-                "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
-                " VALUES (?, ?, ?, 0, ?) RETURNING id",
-                [email, ip, stage, _iso(self._now())],
-            ).fetchall()
-            attempt_id = int(row[0])
+            wait = lockout.locked_for(state, self.settings, now, email=email, ip=ip)
+            if wait is not None:
+                lockout.record_refusal(state, self.settings, now, email=email, ip=ip)
+            else:
+                [row] = state.execute(
+                    "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
+                    " VALUES (?, ?, ?, 0, ?) RETURNING id",
+                    [email, ip, stage, _iso(now)],
+                ).fetchall()
+                attempt_id = int(row[0])
         except BaseException:
             state.con.execute("ROLLBACK")
             raise
         state.con.execute("COMMIT")
+        if wait is not None:
+            raise TooManyAttempts(wait)
         return attempt_id
 
     @staticmethod
@@ -1570,9 +1573,13 @@ class AuthService:
                     # a viewer may not trade: their books stop sending orders
                     repo.pause_trading_follows(user_id, "user_viewer", actor=actor)
             if status is not None and status != user.status:
+                # Notices reach active accounts only, so the one about the
+                # disable is queued while the account is still active.
+                if status == "disabled":
+                    self._notify(state, SecurityNotice(user_id, "account_disabled"))
                 repo.set_status(user_id, status, actor=actor)
-                told: NoticeKind = "account_disabled" if status == "disabled" else "account_enabled"
-                self._notify(state, SecurityNotice(user_id, told))
+                if status == "active":
+                    self._notify(state, SecurityNotice(user_id, "account_enabled"))
                 if status == "disabled":
                     self._revoke_all(state, user_id)
                     _revoke_links(state, user_id)
@@ -1591,11 +1598,11 @@ class AuthService:
         out: dict[str, int] = {}
         with self._state() as state:
             for email in emails:
-                wait = lockout.person_locked_for(
+                lock = lockout.person_lock(
                     state, self.settings, self._now(), normalize_email(email)
                 )
-                if wait is not None:
-                    out[email] = wait
+                if lock is not None:
+                    out[email] = lock.seconds
         return out
 
     def sign_out_person(self, principal: Principal, user_id: str, *, ip: str | None = None) -> int:
@@ -1631,19 +1638,25 @@ class AuthService:
 
     def unlock_sign_in(self, principal: Principal, user_id: str, *, ip: str | None = None) -> int:
         """Admin lifts a lock-out after failed sign-ins (REQ-ACCT-PPL-9).
-        The tries stay on record. Returns how many stopped counting; with
-        none, nothing is written."""
+        An address that other people's tries lock for the person opens too,
+        or the unlock would not let them in. The tries stay on record.
+        Returns how many stopped counting; with none, nothing is written."""
         require(principal, Permission.USERS_MANAGE)
         with self._state() as state, state.transaction():
             user = self._human(UserRepository(state), user_id)
             key = normalize_email(user.email or user.id)
-            tries = lockout.clear(state, self.settings, self._now(), key)
-            if tries:
+            done = lockout.clear(state, self.settings, self._now(), key)
+            if done.tries:
                 AuditLog(state).record(
-                    principal.actor, "auth.unlock", "user", user_id, details={"tries": tries}, ip=ip
+                    principal.actor,
+                    "auth.unlock",
+                    "user",
+                    user_id,
+                    details={"tries": done.tries, "addresses": done.addresses},
+                    ip=ip,
                 )
                 self._notify(state, SecurityNotice(user_id, "sign_in_unlocked"))
-        return tries
+        return done.tries
 
     def reset_password(
         self, principal: Principal, user_id: str, new_password: str, *, ip: str | None = None

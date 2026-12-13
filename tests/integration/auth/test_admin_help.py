@@ -17,8 +17,10 @@ from stonks.auth import (
     PermissionDenied,
     StepUpRequired,
     TooManyAttempts,
+    lockout,
 )
-from stonks.auth.notices import notice_event
+from stonks.auth.notices import configured_notifier, notice_event
+from stonks.notify.settings import NotifySettings
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.integration.auth.helpers import (
@@ -105,7 +107,7 @@ def test_unlock_lets_a_locked_person_try_again(db, svc, pat, boss, sent):
     assert svc.login(PAT, PASSWORD, ip="10.0.0.9").user.id == pat
     [row] = _audit(db, "auth.unlock")
     assert row["actor"] == boss.actor and row["target_id"] == pat
-    assert json.loads(row["details_json"]) == {"tries": svc.settings.max_failures}
+    assert json.loads(row["details_json"]) == {"tries": svc.settings.max_failures, "addresses": 0}
     assert next(n.kind for n in sent if n.user_id == pat) == "sign_in_unlocked"
 
 
@@ -136,6 +138,72 @@ def test_unlock_frees_only_that_person(db, svc, pat, boss):
 def test_unlock_with_nothing_to_lift_changes_and_tells_nothing(db, svc, pat, boss, sent):
     assert svc.unlock_sign_in(boss, pat) == 0
     assert _audit(db, "auth.unlock") == [] and sent == []
+
+
+HOME = "10.0.0.7"  # one household, one address
+SAM = "sam@example.com"
+
+
+def _refused(svc, email=PAT, ip=HOME):
+    with pytest.raises(TooManyAttempts):
+        svc.login(email, PASSWORD, ip=ip)
+
+
+def test_unlock_opens_an_address_that_other_tries_lock(db, svc, pat, boss):
+    """Clearing only Pat's own tries would report success and leave them out."""
+    add_user(db, SAM)
+    _fail(svc, 1, ip=HOME)
+    _fail(svc, svc.settings.max_failures - 1, email=SAM, ip=HOME)
+    _fail(svc, 1, email="kim@example.com", ip="10.0.0.8")
+    _refused(svc)
+    assert svc.unlock_sign_in(boss, pat) == 1  # four left: the address is open
+    _fail(svc, 1, email=SAM, ip=HOME)
+    _refused(svc)
+    assert svc.locked_seconds([PAT])[PAT] > 0  # still seen after the first unlock
+
+    assert svc.unlock_sign_in(boss, pat) == svc.settings.max_failures
+    assert svc.locked_seconds([PAT]) == {}
+    assert svc.login(PAT, PASSWORD, ip=HOME).user.id == pat
+    details = json.loads(_audit(db, "auth.unlock")[-1]["details_json"])
+    assert details == {"tries": svc.settings.max_failures, "addresses": 1}
+    # Sam's own account is as locked as before, from any address.
+    _refused(svc, email=SAM)
+    _refused(svc, email=SAM, ip="10.0.0.200")
+
+
+def test_a_person_refused_with_no_failed_try_of_their_own_is_seen(db, svc, pat, boss, clock):
+    add_user(db, SAM)
+    _fail(svc, svc.settings.max_failures, email=SAM, ip=HOME)
+    assert svc.locked_seconds([PAT]) == {}  # Pat has not been there
+    _refused(svc)
+    assert svc.locked_seconds([PAT])[PAT] > 0
+    assert svc.unlock_sign_in(boss, pat) == svc.settings.max_failures
+    assert svc.login(PAT, PASSWORD, ip=HOME).user.id == pat
+
+
+def test_a_refusal_never_makes_the_lock_longer(db, svc, pat, clock):
+    _fail(svc, svc.settings.max_failures)
+    for _ in range(3):
+        _refused(svc, ip="10.0.0.9")
+    clock.advance(minutes=svc.settings.failure_window_minutes, seconds=1)
+    assert svc.locked_seconds([PAT]) == {}
+    assert svc.login(PAT, PASSWORD, ip="10.0.0.9").user.id == pat
+
+
+def test_refusals_stay_few(db, svc, clock, monkeypatch):
+    monkeypatch.setattr(lockout, "REFUSALS_PER_ADDRESS", 3)
+    _fail(svc, svc.settings.max_failures, email=SAM, ip=HOME)
+    for n in range(6):
+        _refused(svc, email=f"user{n}@example.com")
+        _refused(svc, email=f"user{n}@example.com")
+    with SqliteState(db) as state:
+        rows = state.sql("SELECT email FROM login_refusals ORDER BY email")
+    assert [r["email"] for r in rows] == [f"user{n}@example.com" for n in (3, 4, 5)]
+    clock.advance(hours=2)
+    _fail(svc, svc.settings.max_failures, email=SAM, ip="10.0.0.8")
+    _refused(svc, email=SAM, ip="10.0.0.8")
+    with SqliteState(db) as state:
+        assert [r["ip"] for r in state.sql("SELECT ip FROM login_refusals")] == ["10.0.0.8"]
 
 
 # ---- sign out everywhere ----------------------------------------------------------
@@ -176,6 +244,38 @@ def test_a_role_or_status_change_tells_the_person(svc, pat, boss, sent):
     svc.update_user(boss, pat, status="active")
     svc.update_user(boss, pat, status="active", role=Role.VIEWER)  # no change, no notice
     assert [n.kind for n in sent] == ["role_changed", "account_disabled", "account_enabled"]
+
+
+def test_every_notice_reaches_the_person_through_the_real_router(db, clock, pat, boss):
+    """The router skips accounts that are not active, so the notice about a
+    disable has to be queued before the account is disabled."""
+
+    @contextmanager
+    def factory():
+        with SqliteState(db) as state:
+            yield state
+
+    svc = AuthService(
+        factory,
+        settings=AuthSettings(),
+        hasher=FAST_HASHER,
+        box=SecretBox(KeyRing.parse(f"k1:{generate_key()}")),
+        clock=clock,
+        notifier=configured_notifier(NotifySettings()),
+    )
+    svc.update_user(boss, pat, role=Role.VIEWER)
+    svc.update_user(boss, pat, status="disabled")
+    svc.update_user(boss, pat, status="active")
+    _fail(svc, 1)
+    svc.unlock_sign_in(boss, pat)
+    with SqliteState(db) as state:
+        rows = state.sql("SELECT user_id, title FROM notification_outbox ORDER BY id")
+    assert [(r["user_id"], r["title"]) for r in rows] == [
+        (pat, "Your role was changed"),
+        (pat, "Your account was disabled"),
+        (pat, "Your account was enabled"),
+        (pat, "Your sign-in was unlocked"),
+    ]
 
 
 def test_an_admin_change_never_says_not_you(svc, pat, boss, sent):

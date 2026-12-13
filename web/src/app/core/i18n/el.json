@@ -8554,6 +8554,8 @@
   "They reached one of their limits today, so Stonks refused some of their requests.": "Έφτασαν σήμερα ένα από τα όριά τους, οπότε το Stonks αρνήθηκε κάποια αιτήματά τους.",
   "Daily limits start again at midnight UTC. You can raise a limit for everyone in Settings.": "Τα ημερήσια όρια ξεκινούν ξανά τα μεσάνυχτα UTC. Μπορείτε να αυξήσετε ένα όριο για όλους στις Ρυθμίσεις.",
   "They are locked out after too many failed sign-ins. It ends by itself in {minutes} min.": "Κλειδώθηκαν μετά από πολλές αποτυχημένες συνδέσεις. Λήγει μόνο του σε {minutes} λεπτά.",
+  "Too many sign-ins failed from an address they use, so they are refused there. It ends by itself in {minutes} min.": "Πολλές συνδέσεις απέτυχαν από μια διεύθυνση που χρησιμοποιούν, οπότε απορρίπτονται από εκεί. Λήγει μόνο του σε {minutes} λεπτά.",
+  "Someone else on the same network may have caused it. Unlocking lets everyone there try again.": "Μπορεί να το προκάλεσε κάποιος άλλος στο ίδιο δίκτυο. Το ξεκλείδωμα επιτρέπει σε όλους εκεί να δοκιμάσουν ξανά.",
   "Ask if it was them. If it was, unlock them. If not, reset their password.": "Ρωτήστε αν ήταν οι ίδιοι. Αν ναι, ξεκλειδώστε τους. Αν όχι, επαναφέρετε τον κωδικό πρόσβασής τους.",
   "{n} of their notifications did not arrive in the last {days} days.": "Ειδοποιήσεις τους που δεν έφτασαν τις τελευταίες {days} ημέρες: {n}.",
   "Send a test. If it does not arrive, ask them to turn notifications on again on their device.": "Στείλτε μια δοκιμή. Αν δεν φτάσει, ζητήστε τους να ενεργοποιήσουν ξανά τις ειδοποιήσεις στη συσκευή τους.",
