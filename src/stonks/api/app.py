@@ -321,8 +321,11 @@ class _RequestLogMiddleware:
                 headers.append((b"x-request-id", request_id.encode()))
                 if scope.get("state", {}).get(LEGACY_CREDENTIAL_FLAG):
                     # The shared STONKS_API_TOKEN goes at the next release
-                    # (REQ-ACCT-TOK-10): every answer to it says so.
-                    headers.append((b"deprecation", b"true"))
+                    # (REQ-ACCT-TOK-10): every answer to it says so. A
+                    # deprecated route already sent its date, and the header
+                    # holds one value (RFC 9745).
+                    if not any(key.lower() == b"deprecation" for key, _ in headers):
+                        headers.append((b"deprecation", b"true"))
                     headers.append((b"x-stonks-warning", LEGACY_WARNING.encode()))
                 message["headers"] = headers
             await send(message)
