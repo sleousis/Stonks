@@ -1,7 +1,7 @@
-"""One-time admin overrides of a blocked manual order (REQ-PORT-PRE-11).
+"""One-time overrides of a blocked manual order (REQ-PORT-PRE-11).
 
-A manual order a pre-trade limit blocks can go through once when an admin
-grants an override for it: the portfolio, the instrument, the side, the
+A manual order a pre-trade limit blocks can go through once when the
+portfolio's own trader grants an override for it: the portfolio, the instrument, the side, the
 largest quantity, the one rule to waive and a reason. The person then
 places the order with the override's id. The order still runs every other
 rule, every halt and the kill switch. Only the named rule is left out, for
@@ -10,8 +10,8 @@ that one order, and the limit itself never changes (RTS 6 Art. 15(6)).
 An override expires (one hour by default) and is used at most once. The
 grant and the use each write an ``audit_log`` row, and the row in
 ``order_overrides`` is never deleted (migration 091). Who may grant one is
-the caller's job: the API needs ``risk.override``, an admin in a signed-in
-browser with a fresh second factor.
+the caller's job: the API needs ``risk.override``, the portfolio's owner in
+a signed-in browser with a fresh second factor.
 """
 
 from __future__ import annotations

@@ -10852,7 +10852,7 @@ export type ManualOrderRequest = {
     /**
      * Override Id
      *
-     * A one-time admin override that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed.
+     * A one-time override (yours) that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed.
      */
     override_id?: string | null;
     /**
@@ -18409,20 +18409,6 @@ export type Readiness = {
 };
 
 /**
- * RealMoneyGrantRequest
- */
-export type RealMoneyGrantRequest = {
-    /**
-     * Granted
-     */
-    granted: boolean;
-    /**
-     * Reason
-     */
-    reason: string;
-};
-
-/**
  * RealMoneyView
  *
  * Where one person stands on the way to real money.
@@ -18432,18 +18418,6 @@ export type RealMoneyView = {
      * Blockers
      */
     blockers?: Array<string>;
-    /**
-     * Granted
-     */
-    granted: boolean;
-    /**
-     * Granted At
-     */
-    granted_at?: string | null;
-    /**
-     * Granted By
-     */
-    granted_by?: string | null;
     /**
      * Unlocked
      */
@@ -21782,7 +21756,7 @@ export type StarterInstallView = {
     /**
      * Universe
      *
-     * The trading universe this call set, or null when one was configured.
+     * The trading universe this call set, or null when it set none.
      */
     universe: Array<string> | null;
 };
@@ -22401,6 +22375,10 @@ export type StrategyDetail = {
      * Author
      */
     author?: string | null;
+    /**
+     * Can Manage
+     */
+    can_manage?: boolean;
     /**
      * Class Path
      */
@@ -26028,10 +26006,6 @@ export type UserView = {
      * Origin
      */
     origin?: 'admin' | 'self';
-    /**
-     * Real Money Granted
-     */
-    real_money_granted?: boolean;
     role: Role;
     /**
      * Status
@@ -33513,60 +33487,6 @@ export type GetUserRealMoneyResponses = {
 };
 
 export type GetUserRealMoneyResponse = GetUserRealMoneyResponses[keyof GetUserRealMoneyResponses];
-
-export type SetUserRealMoneyData = {
-    body: RealMoneyGrantRequest;
-    path: {
-        /**
-         * User Id
-         */
-        user_id: string;
-    };
-    query?: never;
-    url: '/api/auth/users/{user_id}/real-money';
-};
-
-export type SetUserRealMoneyErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Forbidden
-     */
-    403: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unprocessable Content
-     */
-    422: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
-     * Service Unavailable
-     */
-    503: ProblemDetails;
-};
-
-export type SetUserRealMoneyError = SetUserRealMoneyErrors[keyof SetUserRealMoneyErrors];
-
-export type SetUserRealMoneyResponses = {
-    /**
-     * Successful Response
-     */
-    200: RealMoneyView;
-};
-
-export type SetUserRealMoneyResponse = SetUserRealMoneyResponses[keyof SetUserRealMoneyResponses];
 
 export type ListBackupsData = {
     body?: never;

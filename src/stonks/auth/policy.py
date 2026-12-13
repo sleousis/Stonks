@@ -43,15 +43,23 @@ class Permission(StrEnum):
     #: Preferences, webhook and alert rules stay ``notifications.manage``.
     NOTIFICATIONS_SELF = "notifications.self"
     KILLSWITCH_GLOBAL = "killswitch.global"
+    #: Govern a strategy you made: demote, retire, review it or reject one of
+    #: its model versions. These can change other people's trading, so the
+    #: service also asks that the caller is its author or an admin
+    #: (``app/strategy_access.py``, Owner S10).
     STRATEGY_PROMOTE = "strategy.promote"
-    #: Approve a strategy (promote to ``active``) or swap in a model version:
-    #: both can start or change real-money trading for its followers, so they
-    #: need a fresh second factor on the server (REQ-STRAT-SEC-3).
+    #: Approve a strategy (promote to ``active``), or swap in a model version
+    #: of one you made. Any trader may approve (Owner S10): it starts nobody
+    #: else's trading. It opens the way to real money, so it needs a fresh
+    #: second factor on the server (REQ-STRAT-SEC-3).
     STRATEGY_GO_LIVE = "strategy.go_live"
-    #: Put your own Studio draft On trial. On trial is paper only and
-    #: changes nothing for anyone else, so traders may (approval stays admin).
+    #: Put a Studio draft, a lab result or the starter set On trial. On trial
+    #: is paper only and changes nothing for anyone else.
     STRATEGY_TRIAL = "strategy.trial"
     CODE_STRATEGIES = "strategy.code"
+    #: Delete a universe, or change the one the tick trades: both reach every
+    #: person's portfolio, so admins only.
+    UNIVERSE_ADMIN = "universe.admin"
     OPERATIONS_RUN = "operations.run"
     BACKUP_RESTORE = "backups.restore"
     RISK_GLOBAL = "risk.global"
@@ -68,8 +76,9 @@ class Permission(StrEnum):
     ORDER_LIVE = "orders.live"
     #: Approve an order draft, so it is placed (roadmap 20.4). Browser only.
     ORDER_APPROVE = "orders.approve"
-    #: Let one blocked manual order through once (REQ-PORT-PRE-11): admins
-    #: in a signed-in browser with a fresh second factor.
+    #: Let one blocked manual order through once (REQ-PORT-PRE-11): the
+    #: portfolio's own trader, in a signed-in browser with a fresh second
+    #: factor.
     RISK_OVERRIDE = "risk.override"
     #: A live portfolio's allocation and account profile (roadmap 19.6, 19.7).
     LIVE_MANAGE = "live.manage"
@@ -136,12 +145,15 @@ POLICY: dict[Permission, Rule] = {
         _ALL, frozenset({ApiScope.READ, ApiScope.PAPER, ApiScope.TRADE})
     ),
     Permission.KILLSWITCH_GLOBAL: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
-    Permission.STRATEGY_PROMOTE: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
-    Permission.STRATEGY_GO_LIVE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
+    Permission.STRATEGY_PROMOTE: Rule(_TRADERS, frozenset({ApiScope.TRADE, ApiScope.ADMIN})),
+    Permission.STRATEGY_GO_LIVE: Rule(
+        _TRADERS, frozenset({ApiScope.TRADE, ApiScope.ADMIN}), step_up=True
+    ),
     Permission.STRATEGY_TRIAL: Rule(_TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN})),
     # Code strategies run in the sandbox (REQ-STRAT-CODE-2, -7), so any
     # trader may write one once the server turns them on.
     Permission.CODE_STRATEGIES: Rule(_TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN})),
+    Permission.UNIVERSE_ADMIN: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.OPERATIONS_RUN: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.BACKUP_RESTORE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.RISK_GLOBAL: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
@@ -163,7 +175,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.LIVE_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     # A one-time waiver of a pre-trade limit: never an API token.
     Permission.RISK_OVERRIDE: Rule(
-        _ADMINS, frozenset({ApiScope.ADMIN}), step_up=True, session_only=True
+        _TRADERS, frozenset({ApiScope.TRADE}), step_up=True, session_only=True
     ),
     # Its own scope: the worker writes results for every owner and registers
     # strategies, so only an admin mints one, and it can do nothing else.

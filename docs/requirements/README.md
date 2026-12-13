@@ -29,10 +29,10 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 106 | 44 | 20 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 89 | 32 | 27 | 0 |
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 120 | 23 | 27 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 117 | 43 | 32 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 118 | 43 | 31 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 125 | 23 | 9 | 0 |
 | [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 137 | 31 | 12 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 122 | 42 | 15 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 123 | 41 | 15 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 98 | 25 | 40 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 126 | 44 | 21 | 0 |
 | [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 119 | 41 | 32 | 0 |
@@ -41,7 +41,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 95 | 53 | 17 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 61 | 73 | 22 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **2973** | **2022** | **832** | **119** | **1580** | **574** | **336** | **483** |
+| **Total** | | **2973** | **2022** | **832** | **119** | **1582** | **573** | **335** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
@@ -50,7 +50,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 
 1. **Register and get the first alert, no admin and no broker.** Landing page, Create account and the terms (REQ-ACCT-REG-1, REQ-ACCT-REG-6, REQ-ACCT-REG-7), verify the email (REQ-ACCT-REG-2, REQ-UX-STATE-5), enrol an authenticator (REQ-ACCT-MFA-1, REQ-UX-A11Y-14), follow a strategy in paper or notify (REQ-ACCT-SUB-1, REQ-ACCT-ROLE-12), link Telegram or push (REQ-NOTIF-TG-2). Target: 10 minutes and 15 taps on a phone (REQ-UX-HELP-12). Phone rules: REQ-ACCT-REG-19.
 2. **Research to paper.** Run the lab (REQ-LAB-RUN-1), read the verdict with its hypothetical label (REQ-LAB-UI-5), register On trial (REQ-LAB-XAREA-7), go-live check and promotion (REQ-STRAT-GATE-1), follow in paper (REQ-ACCT-SUB-1). Others see returns labelled Backtest, Paper or Live (REQ-UX-DATA-5, REQ-STRAT-INV-8).
-3. **Paper to real money.** Paper days and blockers (REQ-ACCT-SUB-5, REQ-ACCT-SUB-12), the account checks for self-registered people (REQ-ACCT-REG-5) and the admin grant (REQ-ACCT-REG-20), one view of every gate left (REQ-UX-MONEY-13), switch to approve or auto (REQ-ACCT-SUB-4, REQ-ACCT-SUB-7), live stages (REQ-EXEC-STAGE-1, REQ-EXEC-STAGE-2), pre-trade caps (REQ-PORT-PRE-1, REQ-PORT-PRE-2).
+3. **Paper to real money.** Paper days and blockers (REQ-ACCT-SUB-5, REQ-ACCT-SUB-12), the account checks each person clears alone, with no admin (REQ-ACCT-REG-5, REQ-ACCT-REG-20), approval of the strategy by any trader (REQ-STRAT-REG-19), one view of every gate left (REQ-UX-MONEY-13), switch to approve or auto (REQ-ACCT-SUB-4, REQ-ACCT-SUB-7), live stages (REQ-EXEC-STAGE-1, REQ-EXEC-STAGE-2), pre-trade caps (REQ-PORT-PRE-1, REQ-PORT-PRE-2).
 4. **Alert to chart to order.** A price, screen or signal alert (REQ-NOTIF-PRICE-10, REQ-NOTIF-TRADE-11) opens the ticker page and a prefilled ticket (REQ-UX-XAREA-5) that runs every check (REQ-EXEC-MAN-2) and shows its PAPER or LIVE stamp (REQ-EXEC-MAN-6).
 5. **Stop trading.** Stop trading from any page in two taps (REQ-EXEC-HALT-8), cancels at the broker (REQ-PORT-HALT-6, REQ-PORT-HALT-9), resume with a reason, phrase and second factor (REQ-PORT-HALT-10, REQ-EXEC-HALT-4). Telegram `/kill` (REQ-NOTIF-TG-5).
 6. **Ask the assistant.** Answers name their data source and as-of date and give no advice (REQ-UX-XAREA-6, [assistant-chat.md](assistant-chat.md) GRND and SAFE sections), with no per-person quota (decision S6, CHAT-SAFE-20).

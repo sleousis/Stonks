@@ -52,9 +52,10 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   // Your own push devices, Telegram link and quiet hours: they touch only you.
   'notifications.self': { roles: ALL, scopes: ['read', 'paper', 'trade'] },
   'killswitch.global': { roles: ADMINS, scopes: ['admin'] },
-  'strategy.promote': { roles: ADMINS, scopes: ['admin'] },
-  'strategy.go_live': { roles: ADMINS, scopes: ['admin'] },
+  'strategy.promote': { roles: TRADERS, scopes: ['trade', 'admin'] },
+  'strategy.go_live': { roles: TRADERS, scopes: ['trade', 'admin'] },
   'strategy.trial': { roles: TRADERS, scopes: ['lab', 'admin'] },
+  'universe.admin': { roles: ADMINS, scopes: ['admin'] },
   'operations.run': { roles: ADMINS, scopes: ['admin'] },
   'backups.restore': { roles: ADMINS, scopes: ['admin'] },
   'portfolio.totals': { roles: ADMINS, scopes: ['admin'] },
@@ -67,7 +68,7 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'password.change': { roles: ALL, scopes: ['read'] },
   'orders.approve': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
   // Let one blocked manual order through once (REQ-PORT-PRE-11).
-  'risk.override': { roles: ADMINS, scopes: ['admin'], sessionOnly: true },
+  'risk.override': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
   'live.manage': { roles: TRADERS, scopes: ['trade'] },
   'lab.worker': { roles: ADMINS, scopes: ['lab_worker'] },
   'status.read': { roles: ADMINS, scopes: ['status_probe', 'admin'] },

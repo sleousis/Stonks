@@ -4,7 +4,7 @@ empty and invited traders have something to watch from day one.
 
 Each starter is registered **On trial** (``shadow``) through the normal
 registry, so it runs its own test book every trading run and must pass the
-go-live check (or an admin's audited override) before anyone can follow it
+go-live check (or an audited override) before anyone can follow it
 with money. Nothing here approves a strategy. Installing is idempotent:
 starters already registered (in any status, retired included) are skipped.
 
@@ -81,7 +81,7 @@ class StarterInstall:
     registered: tuple[str, ...]
     skipped: tuple[str, ...]
     #: The universe written as the trading universe, or ``None`` when one
-    #: was already configured (left alone).
+    #: was already configured or the caller may not set it (left alone).
     universe: tuple[str, ...] | None
 
 
@@ -91,9 +91,10 @@ def install_starters(
     *,
     actor: str,
     current_universe: Any,
+    set_universe: bool = True,
 ) -> StarterInstall:
-    """Register every missing starter On trial and, when
-    ``current_universe`` is empty, store :data:`STARTER_UNIVERSE` as the
+    """Register every missing starter On trial and, when ``set_universe``
+    and ``current_universe`` is empty, store :data:`STARTER_UNIVERSE` as the
     trading universe override. Never changes a strategy's status."""
     from stonks.config_overrides import OverrideStore
     from stonks.lab.catalog import load_strategy_class
@@ -111,7 +112,7 @@ def install_starters(
         )
         registered.append(spec.id)
     universe: tuple[str, ...] | None = None
-    if not current_universe:
+    if set_universe and not current_universe:
         universe = STARTER_UNIVERSE
         OverrideStore(state).set(
             "production.universe",

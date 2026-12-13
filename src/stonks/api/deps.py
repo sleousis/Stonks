@@ -91,14 +91,20 @@ def get_signup(request: Request) -> Any:
     return override if override is not None else get_services(request).signup
 
 
-#: Unsafe routes a person may call while consent is due: accepting it,
-#: and the GDPR rights (export, deletion) that must never wait on it.
+#: Unsafe routes a person may call while consent is due: accepting it, the
+#: GDPR rights (export, deletion), and everything that only stops trading
+#: (Owner S10). None of these may ever wait on a new text.
 CONSENT_EXEMPT: frozenset[tuple[str, str]] = frozenset(
     {
         ("POST", "/api/auth/consents"),
         ("POST", "/api/account/exports"),
         ("DELETE", "/api/account"),
         ("POST", "/api/auth/logout"),
+        ("POST", "/api/halts/kill"),
+        ("POST", "/api/halts/strategy-stops"),
+        ("POST", "/api/orders/{client_id}/cancel"),
+        ("POST", "/api/portfolios/{portfolio_id}/live/stage/demote"),
+        ("POST", "/api/tickets/{ticket_id}/reject"),
     }
 )
 

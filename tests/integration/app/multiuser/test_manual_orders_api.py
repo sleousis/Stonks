@@ -418,11 +418,12 @@ def test_another_owners_orders_read_as_missing_everywhere(client, people, settin
     assert row["status"] == placed.json()["status"] and row["quantity"] == 5
 
 
-def test_pre11_an_admin_lets_one_blocked_order_through_once(app, client, people, settings):
-    """REQ-PORT-PRE-11: a trader, a token or an admin without a fresh second
-    factor cannot grant an override. An admin in a stepped-up session can,
-    for one order, and the limit stays as it was."""
-    alice, ada = people["alice"], people["ada"]
+def test_pre11_a_trader_lets_one_own_blocked_order_through_once(app, client, people, settings):
+    """REQ-PORT-PRE-11 (Owner S10): the portfolio's own trader grants the
+    override in a stepped-up session, for one order, and the limit stays as
+    it was. A token cannot, and nobody reaches another person's portfolio,
+    admins included."""
+    alice, ada, bob = people["alice"], people["ada"], people["bob"]
     with SqliteState(settings.state.path) as state:
         pid = (
             PortfolioRepository(state)
@@ -444,15 +445,16 @@ def test_pre11_an_admin_lets_one_blocked_order_through_once(app, client, people,
     }
     url = "/api/orders/manual/overrides"
     assert client.post(url, json=grant, headers=alice["headers"]).status_code == 403
-    assert client.post(url, json=grant, headers=ada["headers"]).status_code == 403
     allow_step_up(app)
-    assert client.post(url, json=grant, headers=alice["headers"]).status_code == 403
-    bad = client.post(url, json=grant | {"rule": "cash_buffer"}, headers=ada["headers"])
+    assert client.post(url, json=grant, headers=ada["headers"]).status_code == 404
+    assert client.post(url, json=grant, headers=bob["headers"]).status_code == 404
+    assert client.post(url, json=grant, headers=people["vic"]["headers"]).status_code == 403
+    bad = client.post(url, json=grant | {"rule": "cash_buffer"}, headers=alice["headers"])
     assert bad.status_code == 422 and "cannot be overridden" in bad.text
-    r = client.post(url, json=grant, headers=ada["headers"])
+    r = client.post(url, json=grant, headers=alice["headers"])
     assert r.status_code == 200, r.text
     override = r.json()
-    assert override["granted_by"] == f"user:{ada['id']}" and override["used_at"] is None
+    assert override["granted_by"] == f"user:{alice['id']}" and override["used_at"] is None
 
     placed = client.post(
         "/api/orders/manual",

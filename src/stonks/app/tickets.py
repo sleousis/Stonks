@@ -303,14 +303,27 @@ class TicketService:
         _allow(principal, Permission.ORDER_APPROVE)
         if isinstance(principal, Scope) and (confirmation or "").strip() != APPROVE_PHRASE:
             raise ValidationError(f"type {APPROVE_PHRASE!r} to approve tickets")
-        # REQ-ACCT-REG-5, REQ-ACCT-REG-20: approving sends real orders.
+        # REQ-ACCT-REG-5, REQ-ACCT-REG-20: approving sends real orders. They
+        # come from a follow that runs already, and tickets that only close
+        # positions never wait on the account checks.
         from stonks.accounts.real_money import require_real_money
 
-        with self._ctx.state() as state:
-            require_real_money(
-                state, principal.user_id, self._ctx.settings.accounts.signup.versions
-            )
+        with self._ctx.state() as state, _errors():
+            if not self._only_close(state, principal, body.ticket_ids):
+                require_real_money(
+                    state,
+                    principal.user_id,
+                    self._ctx.settings.accounts.signup.versions,
+                    continuing=True,
+                )
         return self._decide(principal, body.ticket_ids, approve=True, reason=None)
+
+    def _only_close(self, state: SqliteState, principal: Who, ids: list[str]) -> bool:
+        from stonks.production.submit import _reduces
+
+        mine = self._portfolios(state, principal)
+        tickets = [get_ticket(state, i) for i in ids]
+        return bool(tickets) and all(t.portfolio_id in mine and _reduces(t) for t in tickets)
 
     def reject(self, principal: Who, ticket_id: str, body: TicketRejection) -> TicketView:
         """Reject a ticket that waits for you, with a reason. Nothing is sent."""

@@ -141,15 +141,12 @@ A viewer reads their line in the account menu, under their name. Traders and adm
 
 ### Real money for one person
 
-A new account is a Trader with paper money at once. Real money waits for the account checks and an admin's say-so for that person (decisions S1, S2).
+A new account is a Trader with paper money at once. Real money is each trader's own responsibility (decision S10). No admin allows it or takes it away.
 
 | Word | Where | Meaning |
 |---|---|---|
-| Real money allowed | People page, Going live | An admin allowed real money for this person. Admins always are. |
-| Paper only | People page, next to the role | A trader without real money yet. |
-| Allow real money | People page action | The admin's grant, with a reason and a fresh code. |
-| Take back real money | People page action | Removes the grant. Their approve and automatic follows pause. |
-| Ask an admin to allow real money for your account | Every refusal for a missing grant | What the person does next. |
+| Accept the terms and the risk notice | Refusals before a new real-money step | What the person still has to do, next to a confirmed email and an authenticator app. |
+| Approved by a member with an override | Strategy page | Somebody approved it without a passing check, with a written reason. |
 
 ## Account security words
 
@@ -216,7 +213,7 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Stalled | A lab run whose progress has not moved for 30 minutes. Its owner and the admins get one alert. Nothing stops it. |
 | Counts as a trial | A signal IC run or a factor tear sheet is recorded in the trial ledger, because looking and then tuning is a search too. |
 | Review due | An approved strategy past its next review date (90 days after approval or its last review). Admins get one alert. Trading goes on. |
-| Mark reviewed | The admin's action that records a review and sets the next review date. |
+| Mark reviewed | The action of the strategy's author or an admin that records a review and sets the next review date. |
 
 ## Error titles
 

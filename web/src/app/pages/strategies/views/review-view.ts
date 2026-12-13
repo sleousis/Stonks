@@ -46,11 +46,11 @@ export function reviewStandfirst(rows: readonly ReviewRow[]): string {
 }
 
 /**
- * Strategies > To review (F2, F13, F14): the admin's queue of strategies on
+ * Strategies > To review (F2, F13, F14): the queue of strategies on
  * trial, one decision pill and one line of evidence each, the ones ready to
  * approve first. Approved strategies fold into a group below. Judging and
- * approving happen on the strategy page's Review tab. Admins only: the host
- * page shows this view to admins, and the API checks every approval too.
+ * approving happen on the strategy page's Review tab. Traders and admins: the
+ * host page shows the view to them, and the API checks every approval too.
  */
 @Component({
   selector: 'app-review-view',

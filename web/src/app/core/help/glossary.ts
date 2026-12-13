@@ -551,7 +551,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   strategy_review: {
     term: msg('Strategy review'),
     short: msg(
-      'The admin page listing strategies on trial and whether each passes the approval check and is ready to approve.',
+      'The list of strategies on trial and whether each passes the approval check and is ready to approve.',
     ),
     aliases: ['Go-live review'],
   },

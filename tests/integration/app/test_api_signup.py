@@ -285,7 +285,9 @@ def test_paper_portfolios_have_a_quota(client, settings):
 # ---- real money (REQ-ACCT-REG-5, REQ-ACCT-REG-20) ---------------------------------------
 
 
-def test_a_new_account_trades_paper_and_waits_for_an_admin_for_real_money(client, settings, mailer):
+def test_a_new_account_reaches_real_money_without_an_admin(client, settings, mailer):
+    """Owner S10: the person clears every check, and no route grants or
+    takes back real money. An admin only sees what is still missing."""
     client.post("/api/auth/signup", json=_body("fam@example.com"))
     client.post("/api/auth/signup/verify", json={"token": mailer.last("verify").token()})
     csrf = _sign_in(client, "fam@example.com")
@@ -293,33 +295,15 @@ def test_a_new_account_trades_paper_and_waits_for_an_admin_for_real_money(client
     made = client.post("/api/portfolios", json={"name": "Practice"}, headers=csrf)
     assert made.status_code == 201, made.text
     mine = client.get("/api/auth/me/real-money").json()
-    assert mine["unlocked"] is False and mine["granted"] is False
-    assert mine["blockers"] == ["ask an admin to allow real money for your account"]
-    user_id = mine["user_id"]
-    refused = client.put(
-        f"/api/auth/users/{user_id}/real-money",
-        json={"granted": True, "reason": "please"},
-        headers=csrf,
-    )
-    assert refused.status_code == 403
+    assert mine == {"user_id": mine["user_id"], "unlocked": True, "blockers": []}
+    url = f"/api/auth/users/{mine['user_id']}/real-money"
+    assert client.get(url).status_code == 403
     client.post("/api/auth/logout", headers=csrf)
 
-    add_user(settings.state.path, "boss@example.com", Role.ADMIN)
+    boss_id = add_user(settings.state.path, "boss@example.com", Role.ADMIN)
     boss = _sign_in(client, "boss@example.com")
-    short = client.put(
-        f"/api/auth/users/{user_id}/real-money",
-        json={"granted": True, "reason": "ok"},
-        headers=boss,
-    )
-    assert short.status_code == 422
-    done = client.put(
-        f"/api/auth/users/{user_id}/real-money",
-        json={"granted": True, "reason": "my daughter, checked"},
-        headers=boss,
-    )
-    assert done.status_code == 200, done.text
-    assert done.json()["unlocked"] is True and done.json()["blockers"] == []
-    row = [u for u in client.get("/api/auth/users").json()["items"] if u["id"] == user_id]
-    assert row[0]["real_money_granted"] is True
-    seen = client.get(f"/api/auth/users/{user_id}/real-money").json()
-    assert seen["granted_by"] is not None
+    assert client.get(url).json() == mine
+    gone = client.put(url, json={"granted": False, "reason": "not now"}, headers=boss)
+    assert gone.status_code == 405
+    own = client.get(f"/api/auth/users/{boss_id}/real-money").json()
+    assert own["blockers"] == ["accept the terms and the risk notice"]

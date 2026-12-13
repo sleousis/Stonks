@@ -1,8 +1,10 @@
-"""The default book follows every active strategy (roadmap 15.5 follow-up).
+"""The default book follows the strategies its owner approves (roadmap 15.5
+follow-up).
 
-A strategy that turns active gets a ``pf_default`` subscription when it has
-none, always in ``paper``, at every broker (REQ-STRAT-GATE-18, owner
-decision STRAT2). Switching that follow to approve or auto is a separate
+A strategy that the owner of ``pf_default`` approves gets a ``pf_default``
+subscription when it has none, always in ``paper``, at every broker
+(REQ-STRAT-GATE-18, owner decision STRAT2). Anyone else's approval changes
+nothing here: approving never starts trading for another person (S10). Switching that follow to approve or auto is a separate
 step by the portfolio owner, through the auto checklist, and is audited
 like any other mode change. SQLite migration 022 did the same once for the
 strategies that were already active.
@@ -26,17 +28,22 @@ from stonks.store.state import SqliteState
 SYSTEM_ACTOR = "service:system"
 
 
-def ensure_default_subscription(state: SqliteState, strategy_id: str) -> str | None:
+def ensure_default_subscription(
+    state: SqliteState, strategy_id: str, *, approved_by: str | None = None
+) -> str | None:
     """Subscribe ``pf_default`` to ``strategy_id`` in paper unless it
-    already has a subscription to it. Returns the new id, or ``None`` when
-    nothing was written (a subscription exists, or ``pf_default`` does not)."""
+    already has a subscription to it. ``approved_by`` is the user who
+    approved the strategy: only the portfolio's own owner makes it follow
+    (``None`` skips that check). Returns the new id, or ``None`` when
+    nothing was written (a subscription exists, somebody else approved, or
+    ``pf_default`` does not exist)."""
     mode = Mode.PAPER
     with state.transaction():
         owner = state.sql(
             "SELECT owner_id FROM portfolios WHERE id = ? AND status = 'active'",
             [DEFAULT_PORTFOLIO_ID],
         )
-        if not owner:
+        if not owner or approved_by not in (None, owner[0]["owner_id"]):
             return None
         exists = state.sql(
             "SELECT id, enabled FROM subscriptions WHERE portfolio_id = ? AND strategy_id = ?",

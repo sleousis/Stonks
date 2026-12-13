@@ -47,7 +47,7 @@ router = APIRouter(
 #: Creating, refreshing and filling universes is research work.
 _lab = [Depends(require_permission(Permission.LAB_RUN))]
 #: Deleting one can break the lab runs and ticks that name it: admins only.
-_admin = [Depends(require_permission(Permission.STRATEGY_PROMOTE))]
+_admin = [Depends(require_permission(Permission.UNIVERSE_ADMIN))]
 
 
 def _trading_universe(services: ServicesDep) -> str | None:
@@ -60,7 +60,7 @@ def guard_trading_universe(services: ServicesDep, principal: Principal, universe
     """The trading universe decides what every book buys. Changing it is an
     admin setting, so changing its definition is admin work too."""
     if universe_id == _trading_universe(services):
-        require(principal, Permission.STRATEGY_PROMOTE)
+        require(principal, Permission.UNIVERSE_ADMIN)
 
 
 def _guard_trading_index(services: ServicesDep, principal: Principal, index_id: str) -> bool:
@@ -74,7 +74,7 @@ def _guard_trading_index(services: ServicesDep, principal: Principal, index_id: 
     except NotFoundError:
         return False
     if definition.kind == "index" and definition.spec.get("index_id") == index_id:
-        require(principal, Permission.STRATEGY_PROMOTE)
+        require(principal, Permission.UNIVERSE_ADMIN)
         return True
     return False
 
@@ -115,7 +115,7 @@ def import_index_history(
 ) -> IndexHistoryView:
     """Import an index's constituents and changes (CSV or JSON) for
     ``index`` universes to rebuild membership from. The index the trading
-    universe follows needs ``strategy.promote`` and a reason."""
+    universe follows needs ``universe.admin`` and a reason."""
     trading = _guard_trading_index(services, principal, body.index_id)
     return services.universes.import_index_history(body, principal, trading=trading)
 
@@ -181,7 +181,7 @@ def update_universe(
 ) -> UniverseView:
     """Replace the definition. The members stay as they are until the next
     refresh. Only its owner or an admin. The trading universe
-    (``[production].universe``) needs ``strategy.promote`` and a reason."""
+    (``[production].universe``) needs ``universe.admin`` and a reason."""
     guard_trading_universe(services, principal, universe_id)
     return services.universes.update(universe_id, body, principal)
 

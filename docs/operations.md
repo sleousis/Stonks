@@ -101,7 +101,7 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 
 ### First run: the starter set
 
-A fresh install has no strategy, so new traders would have nothing to follow. `stonks users bootstrap` also installs the starter set (skip it with `--no-starter`). `stonks starter install` does the same later, and so does `POST /api/starter/install` (admins). It is safe to run again.
+A fresh install has no strategy, so new traders would have nothing to follow. `stonks users bootstrap` also installs the starter set (skip it with `--no-starter`). `stonks starter install` does the same later, and so does `POST /api/starter/install` (traders and admins). The trading universe is a setting of the whole server, so only the shell or an admin's install sets it. It is safe to run again.
 
 | Starter | What it does |
 |---------|--------------|
@@ -1057,7 +1057,7 @@ uv run stonks orders list --manual --user you@example.com
 - **Stop and stop-limit (REQ-EXEC-MAN-13).** In a book at a broker the ticket also offers a stop and a stop-limit order. The trigger price (`trigger_price`, CLI `--stop`) sits above the latest close for a buy and below it for a sale. A stop-limit also takes a limit at or beyond its trigger. The order works for the day, or until cancelled (`time_in_force = "gtc"`, CLI `--tif gtc`, stops only). A simulated book fills at once or not at all, so it refuses a stop. The price band checks a stop-limit's limit against its trigger, and the caps value a stop at its trigger when that is higher.
 - **Large in shares (REQ-EXEC-MAN-14).** An order above 500 shares, or 5 times your usual share count, asks for the amount typed back like any large order, and the question names the size in shares.
 - **Share cap (REQ-EXEC-SAFE-11).** A real-money book clips an opening order to 1,000 shares (`live_share_caps`), or to a lower cap set for that instrument.
-- **One-time override (REQ-PORT-PRE-11).** An admin can let one blocked manual order through once: `POST /api/orders/manual/overrides` with the portfolio, ticker, side, largest quantity, the one rule to leave out and a reason. It needs a signed-in browser with a fresh second factor, so no token, MCP or CLI can grant one. The order is then placed with `override_id`. Only that rule sits out, for that order alone, and every other rule, halt and the kill switch still apply. Only pre-trade limits can be waived (the notional and share caps, the price band, the order count, position, weight, sector, risk per position and liquidity limits), never cash, halts or the account rules. An override expires after an hour by default and is used once. The grant and the use each write an `audit_log` row, and the `order_overrides` row is never deleted. The limit itself never changes. In the console an admin sees **Let it through once** on a refused order.
+- **One-time override (REQ-PORT-PRE-11).** A trader can let one blocked manual order of their own portfolio through once (nobody can for another person, admins included): `POST /api/orders/manual/overrides` with the portfolio, ticker, side, largest quantity, the one rule to leave out and a reason. It needs a signed-in browser with a fresh second factor, so no token, MCP or CLI can grant one. The order is then placed with `override_id`. Only that rule sits out, for that order alone, and every other rule, halt and the kill switch still apply. Only pre-trade limits can be waived (the notional and share caps, the price band, the order count, position, weight, sector, risk per position and liquidity limits), never cash, halts or the account rules. An override expires after an hour by default and is used once. The grant and the use each write an `audit_log` row, and the `order_overrides` row is never deleted. The limit itself never changes. The console shows **Let it through once** on a refused order.
 
 ### Trade plan and discipline
 
@@ -1424,13 +1424,23 @@ The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are 
 | Lockbox | The last 12 months before today are kept back from lab runs and sweeps (P7). A window that reaches into them is refused. An admin opens it with `open_lockbox_reason` (`--open-lockbox` in the CLI); `lab_lockbox_openings` keeps the class, who, why and the job. `GET /api/lab/lockbox` lists the openings. Assistant research sessions are lab runs too and never open it. Backtests are not lab runs. | `[lab.lockbox] months` |
 | Stalled run | No hard wall-time limit. A lab job whose progress has not moved for 30 minutes alerts its owner and the admins once (`lab_stalls`). Nothing stops it. | `[production.health] stalled_lab_job_minutes` |
 | Trials | A signal IC run is a trial of its strategy class, and a factor tear sheet a trial in the factor bench's family (P2). | none |
-| Periodic review | An approved strategy is due for review 90 days after its approval or last review. "Review due" shows on its page and in the To review queue, and the admins get one alert per due date (`strategy_reviews`). Mark it reviewed on its Review tab (`POST /api/strategies/{id}/review`, admins). Trading goes on. | `[registry] review_every_days` |
+| Periodic review | An approved strategy is due for review 90 days after its approval or last review. "Review due" shows on its page and in the To review queue, and the admins get one alert per due date (`strategy_reviews`). Mark it reviewed on its Review tab (`POST /api/strategies/{id}/review`, its author or an admin). Trading goes on. | `[registry] review_every_days` |
 
 ### Risk limits switch
 
 `production.risk.enabled` turns the whole risk layer on or off. The console and the API can only turn it on. Turning it off is refused there (403); set it in the TOML file or with `uv run stonks settings set production.risk.enabled false --reason "..."` in the shell.
 
 Loosening a circuit breaker from the console or the API (a higher `max_month_loss`, `max_week_loss` or `max_drawdown_halt`, a limit turned off, or a shorter `cooldown`) needs the typed words `LOOSEN THE BREAKER` in the `confirmation` field, and sends a high `risk` alert to every admin. Tightening needs neither.
+
+### Who approves, who steps back
+
+| Change | Who | Why |
+|---|---|---|
+| Put on trial (a draft, a lab result, the starter set) | any trader | Paper only. It changes nothing for others. |
+| Approve, after the go-live check or with an override and a written reason | any trader, with a fresh second factor | It starts nobody else's trading. The default portfolio follows only when its own owner approves. |
+| Back on trial, Retire, Mark reviewed, swap or reject a model version | the strategy's author or an admin | It can pause or change the follows of other people. |
+
+The author is the person who put the strategy on trial. The starter set and anything registered in the shell has none, so admins govern those. Approving a stopped strategy that somebody else still follows is refused (409): it would start their trading again, so its author or an admin puts it back on trial first. You can always stop your own follow.
 
 ### Closer watch on a new strategy
 
@@ -1439,7 +1449,7 @@ For the first 10 trading days after an approval, the admin who approved the stra
 - each of its orders that fills on a real-money portfolio (the Fills category). Paper fills tell nobody.
 - each risk rule that changed or dropped one of its orders, on paper and real-money portfolios (the Risk category), once per rule and set of orders a day.
 
-A notice names the strategy, the rule and how many orders. It never names a portfolio, a person, a ticker or an amount. When the approval came from the shell, or that person is no longer an active admin, every admin gets the notices. Set it under `[production.new_strategy_watch]` (`enabled`, `sessions`, `calendar`).
+A notice names the strategy, the rule and how many orders. It never names a portfolio, a person, a ticker or an amount. When a trader approved it, or the approval came from the shell, every admin gets the notices. Set it under `[production.new_strategy_watch]` (`enabled`, `sessions`, `calendar`).
 
 ### Quit rule
 

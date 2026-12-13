@@ -167,7 +167,7 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | Key | Default | Notes |
 |---|---|---|
 | `accounts.signup.mode` | unset | `open`, `approval`, `closed`. Unset: `open` with HTTPS and email, `approval` otherwise; `open` without both works as `approval` (Owner S5). |
-| `accounts.signup.default_role` | `trader` | `viewer` or `trader`. A validator refuses `admin`. Real money waits for the account checks and an admin grant (Owner S1, S2). |
+| `accounts.signup.default_role` | `trader` | `viewer` or `trader`. A validator refuses `admin`. Real money waits for the account checks the person clears alone (Owner S1, S10). |
 | `accounts.signup.disposable_email` | `allow` | `allow` or `block` (Owner S7). |
 | `accounts.signup.blocked_domains`, `allowed_domains` | `[]` | Admin lists. `allowed_domains`, when set, wins over everything. |
 | `accounts.signup.max_new_accounts_per_day` | unset (no cap, Owner S7) | Past it, new accounts wait for approval and admins get one "sign-up surge" alert per day. |
@@ -361,7 +361,7 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | L4 | Sign-in footer (replaces "No public sign-up...") | New here? Create an account |
 | L5 | Sign-in link | Forgot your password? |
 | F1 | Sign-up title | Create your Stonks account |
-| F2 | Lead | You start with paper money, the lab and screens. Real money needs an admin to allow it, a broker and every live check. |
+| F2 | Lead | You start with paper money, the lab and screens. Real money is your own responsibility: it needs a broker and every live check. |
 | F3 | Email label / helper | Email / We send a link to confirm it. |
 | F4 | Name label / helper | Name / Shown to admins and in your portfolios. |
 | F5 | Password label / helper | Password / At least 12 characters. A short sentence works well. |

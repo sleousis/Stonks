@@ -9,11 +9,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stonks.accounts import Role
+from stonks.accounts.consents import ConsentService
 from stonks.api import create_app
 from stonks.app.context import AppContext
 from stonks.app.services import Services
 from stonks.auth import AuthService
 from stonks.security import KeyRing, SecretBox, generate_key
+from stonks.store.state import SqliteState
 from tests.integration.app.test_api import REMOTE
 from tests.integration.auth.helpers import add_user, make_service, session_principal
 
@@ -52,9 +54,16 @@ def bearer(auth: AuthService, user_id: str, role: Role, scopes: list[str]) -> di
     return {"Authorization": f"Bearer {token}"}
 
 
+def accept_documents(settings, user_id: str) -> None:
+    versions = dict(settings.accounts.signup.versions)
+    with SqliteState(settings.state.path) as state:
+        ConsentService(state).accept(user_id, versions, versions, actor=f"user:{user_id}")
+
+
 @pytest.fixture
 def people(settings, auth) -> dict[str, dict]:
-    """Alice (trader), Bob (trader), Vic (viewer) and Ada (admin), with full tokens."""
+    """Alice (trader), Bob (trader), Vic (viewer) and Ada (admin), with full
+    tokens and the terms and risk notice accepted."""
     path = settings.state.path
     out: dict[str, dict] = {}
     for name, role, scopes in [
@@ -64,5 +73,6 @@ def people(settings, auth) -> dict[str, dict]:
         ("ada", Role.ADMIN, ["read", "trade", "lab", "admin"]),
     ]:
         uid = add_user(path, f"{name}@example.com", role)
+        accept_documents(settings, uid)
         out[name] = {"id": uid, "headers": bearer(auth, uid, role, scopes), "role": role}
     return out

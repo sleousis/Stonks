@@ -15,7 +15,7 @@ export const COPY = {
   L5: msg('Forgot your password?'),
   F1: msg('Create your Stonks account'),
   F2: msg(
-    'You start with paper money, the lab and screens. Real money needs an admin to allow it, a broker and every live check.',
+    'You start with paper money, the lab and screens. Real money is your own responsibility: it needs a broker and every live check.',
   ),
   F3: { label: msg('Email'), help: msg('We send a link to confirm it.') },
   F4: { label: msg('Name'), help: msg('Shown to admins and in your portfolios.') },

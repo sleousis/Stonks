@@ -46,7 +46,7 @@ export function stoppableStrategies(
 /**
  * Stop one strategy in your own portfolios (PORT5): it opens nothing new
  * there, and its exits and the positions it holds go on. Stopping a
- * strategy for everyone stays Retire, for admins. Resuming one on real
+ * strategy for everyone stays Retire, for its author and admins. Resuming one on real
  * money asks for a fresh code.
  */
 @Component({
@@ -65,7 +65,7 @@ export function stoppableStrategies(
       </div>
       <p class="intro">
         {{
-          'Stop one strategy in your own portfolios. It opens nothing new there; its exits and the positions it holds go on. Stopping a strategy for everyone is Retire, for admins.'
+          'Stop one strategy in your own portfolios. It opens nothing new there; its exits and the positions it holds go on. Stopping a strategy for everyone is Retire, for its author and admins.'
             | t
         }}
       </p>

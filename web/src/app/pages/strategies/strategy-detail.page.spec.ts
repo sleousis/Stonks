@@ -66,6 +66,7 @@ const DETAIL: StrategyDetail = {
   updated_at: '2026-09-20T10:00:00Z',
   metadata: STRATEGY_METADATA,
   status_history: [],
+  can_manage: true,
   quit_rule: QUIT_RULE,
   survival_reports: [
     { test_id: 'oos', passed: true, notes: 'held up out of sample', metrics: { cagr_oos: 0.1234 } },
@@ -638,6 +639,17 @@ describe('StrategyDetailPage', () => {
       button(LIFECYCLE.live.label)!.click();
       await settle();
       expect(dialogForm(el)).toBeNull();
+    });
+
+    it('lets a trader approve, and leaves stepping back to its author and admins (S10)', async () => {
+      await load({ ...DETAIL, can_manage: false }, HISTORY, { passed: true });
+      expect(button(LIFECYCLE.live.label)!.disabled).toBe(false);
+      fixture.componentRef.setInput('tab', 'review');
+      await settle();
+      expect(button(LIFECYCLE.stop.label)!.disabled).toBe(true);
+      expect(el.textContent).toContain(
+        'Only the person who made this strategy or an admin can do this.',
+      );
     });
 
     it('hides the Model versions tab from those who cannot run the Lab (F29)', async () => {

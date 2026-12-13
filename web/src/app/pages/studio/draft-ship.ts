@@ -63,8 +63,8 @@ export class DraftShip {
   protected readonly labels = LIFECYCLE;
   /** The draft's owner may put it on trial (`strategy.trial`, NB-02). */
   protected readonly canTrial = computed(() => this.session.can('strategy.trial'));
-  /** Approving and stepping back need `strategy.promote` (admins). */
-  protected readonly canShip = computed(() => this.session.can('strategy.promote'));
+  /** The owner of the draft approves it and steps it back (S10). */
+  protected readonly canShip = computed(() => this.session.can('strategy.go_live'));
 
   protected readonly stage = computed<Stage>(() => {
     const d = this.draft();

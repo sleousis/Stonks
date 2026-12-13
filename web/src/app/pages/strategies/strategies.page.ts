@@ -195,17 +195,17 @@ function capitalise(text: string): string {
 /** The page's views (F2): `?view=` picks one, All when absent. */
 export type StrategiesView = 'all' | 'ranked' | 'on-trial' | 'review';
 
-const VIEWS: readonly { id: StrategiesView; label: string; admin?: boolean }[] = [
+const VIEWS: readonly { id: StrategiesView; label: string; approver?: boolean }[] = [
   { id: 'all', label: msg('All') },
   { id: 'ranked', label: msg('Ranked') },
   { id: 'on-trial', label: msg('On trial') },
-  { id: 'review', label: msg('To review'), admin: true },
+  { id: 'review', label: msg('To review'), approver: true },
 ];
 
 /** A `?view=` value as a view this person may see; anything else is All. */
-export function asView(value: string | null | undefined, admin: boolean): StrategiesView {
+export function asView(value: string | null | undefined, approver: boolean): StrategiesView {
   const view = VIEWS.find((v) => v.id === value);
-  return view && (!view.admin || admin) ? view.id : 'all';
+  return view && (!view.approver || approver) ? view.id : 'all';
 }
 
 /** The header's standfirst before a view has loaded its data. */
@@ -225,7 +225,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
  *   row is a card.
  * - Ranked (was Leaderboard): side by side, ranked by trial result.
  * - On trial (was Trial results): each test book against your portfolio.
- * - To review (was Strategy review, admins): the approval queue.
+ * - To review (was Strategy review, traders and admins): the approval queue.
  *
  * `?view=` keeps the view in the address, so old links redirect here.
  * Every view refreshes itself (F119).
@@ -272,15 +272,18 @@ export class StrategiesPage {
   /** `?strategy=<id>` opens On trial on that strategy (old /paper and /shadow links). */
   readonly strategy = input<string | undefined>();
 
+  /** Any trader may approve, so any trader sees the queue (S10). */
+  protected readonly canApprove = computed(() => this.session.can('strategy.go_live'));
+
   // Views ----------------------------------------------------------------------
   protected readonly tabs = computed<PageTab[]>(() =>
-    VIEWS.filter((v) => !v.admin || this.session.isAdmin()).map((v) => ({
+    VIEWS.filter((v) => !v.approver || this.canApprove()).map((v) => ({
       id: v.id,
       label: v.label,
     })),
   );
   protected readonly shownView = linkedSignal<StrategiesView>(() =>
-    asView(this.view(), this.session.isAdmin()),
+    asView(this.view(), this.canApprove()),
   );
   /** The standfirst a view built from its data, set through its `lead` output. */
   protected readonly viewLead = signal<{ view: StrategiesView; text: string } | null>(null);
@@ -292,7 +295,7 @@ export class StrategiesPage {
   });
 
   protected setView(value: string | null): void {
-    const view = asView(value, this.session.isAdmin());
+    const view = asView(value, this.canApprove());
     this.shownView.set(view);
     this.router
       .navigate([], {

@@ -2,8 +2,8 @@
 account, confirms the email, and signs in as a trader (paper, the lab and
 screens at once, Owner S1) who sets up the authenticator app before
 anything else; approval mode, where an admin approves the account from
-People, New sign-ups, and then allows real money for that person (Owner
-S2); and closed mode, where the pages send strangers to an admin.
+People, New sign-ups, and has no say over their real money (Owner S10);
+and closed mode, where the pages send strangers to an admin.
 
 Each journey runs on desktop and on a phone (the ``viewport`` fixture) with
 its own address. The stack queues account emails instead of sending them
@@ -191,9 +191,9 @@ def test_a_stranger_signs_up_confirms_and_signs_in_as_a_trader(
     enrol_new_account(v, person)
     me = v.api("GET", "/api/auth/me").json()
     assert me["role"] == "trader", me
-    # Real money waits for an admin's say-so (REQ-ACCT-REG-20).
+    # Every check is cleared and no admin has a part in it (REQ-ACCT-REG-20).
     money = v.api("GET", "/api/auth/me/real-money").json()
-    assert money["blockers"] == ["ask an admin to allow real money for your account"], money
+    assert money["unlocked"] is True and money["blockers"] == [], money
     shot(v.page, "signup-05-signed-in", viewport)
 
     # A trader runs paper portfolios at once.
@@ -260,20 +260,14 @@ def test_in_approval_mode_an_admin_approves_the_new_account(browse, stack, viewp
     person = Person(email, NEW_PASSWORD, "", "", "trader")
     enrol_new_account(browse(), person)
 
-    # The admin allows real money for them from People (REQ-ACCT-REG-20).
+    # The admin sees them on People and has no say over their real money
+    # (REQ-ACCT-REG-20).
     apage = admin.go("/admin/users")
     row = apage.locator("tbody tr", has=apage.locator(".who"), has_text=name)
-    expect(row).to_contain_text("Paper only")
     row.get_by_role("button", name=f"Details for {name}").click()
     actions = apage.get_by_role("group", name=f"Actions for {name}")
-    actions.get_by_role("button", name="Allow real money").click()
-    sheet = apage.locator("#real-money-form")
-    sheet.get_by_label("Reason").fill("family member, checked")
-    admin.check_page("people-allow-real-money")
-    shot(apage, "approval-05-allow-real-money", viewport)
-    sheet.get_by_role("button", name="Allow real money").click()
-    answer_step_up_if_asked(admin, stack.admin, toast(apage, f"Real money allowed for {name}."))
-    expect(row).not_to_contain_text("Paper only")
+    expect(actions.get_by_role("button", name="Reset password")).to_be_visible()
+    expect(actions.get_by_role("button", name=re.compile("real money", re.I))).to_have_count(0)
 
 
 def test_in_closed_mode_strangers_are_sent_to_an_admin(browse, stack, viewport, signup_mode):

@@ -4,7 +4,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Query
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, require_permission
+from stonks.api.deps import (
+    OptionalPrincipalDep,
+    PageDep,
+    PrincipalDep,
+    ServicesDep,
+    require_permission,
+)
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.leaderboard import LeaderboardService, LeaderboardView, SortKey, TearSheetView
@@ -30,9 +36,11 @@ router = APIRouter(
 #: Optional body: the routes answer 409 (promotion refused by the go-live
 #: gate) or 422 (missing reason, short override reason) without one.
 StatusBody = Annotated[StatusChangeRequest | None, Body()]
+#: Demote, retire, review. The service also asks for the strategy's author
+#: or an admin, because these can change other people's trading.
 _promote = [Depends(require_permission(Permission.STRATEGY_PROMOTE))]
-#: Approving can start real-money trading for followers: a fresh second
-#: factor on the server, so API tokens get 403 ``step_up_required``.
+#: Any trader may approve. It opens the way to real money, so it takes a
+#: fresh second factor on the server: API tokens get 403 ``step_up_required``.
 _go_live = [Depends(require_permission(Permission.STRATEGY_GO_LIVE))]
 
 
@@ -71,8 +79,10 @@ def get_leaderboard(
 
 
 @router.get("/{strategy_id}", response_model=StrategyDetail, operation_id="getStrategy")
-def get_strategy(strategy_id: str, services: ServicesDep) -> StrategyDetail:
-    return services.strategies.get(strategy_id)
+def get_strategy(
+    strategy_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> StrategyDetail:
+    return services.strategies.get(strategy_id, principal)
 
 
 @router.get(
@@ -111,6 +121,7 @@ def _change(
         actor=principal.actor,
         reason=body.reason,
         override=body.override if status == "active" else False,
+        principal=principal,
     )
 
 
@@ -123,10 +134,13 @@ def _change(
 def promote(
     strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
 ) -> StrategyDetail:
-    """Move to ``active``. Needs a passing go-live check (409 with the
-    failing checks otherwise), or ``override`` with a ``reason`` of at
-    least 20 characters (422 when shorter). Needs a second factor from the
-    last few minutes (step-up), so API tokens get 403."""
+    """Move to ``active``. Any trader may: it starts and changes nobody
+    else's trading, and the default portfolio follows only when its own
+    owner approves. Needs a passing go-live check (409 with the failing
+    checks otherwise), or ``override`` with a ``reason`` of at least 20
+    characters (422 when shorter). A stopped strategy other people still
+    follow is refused (409). Needs a second factor from the last few minutes
+    (step-up), so API tokens get 403."""
     return _change(services, principal, strategy_id, "active", body)
 
 
@@ -139,7 +153,8 @@ def promote(
 def retire(
     strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
 ) -> StrategyDetail:
-    """Move to ``retired``; needs a ``reason`` (422 without one)."""
+    """Move to ``retired``: its author or an admin. Needs a ``reason`` (422
+    without one)."""
     return _change(services, principal, strategy_id, "retired", body)
 
 
@@ -152,7 +167,8 @@ def retire(
 def shadow(
     strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
 ) -> StrategyDetail:
-    """Move to ``shadow``; needs a ``reason`` (422 without one)."""
+    """Move to ``shadow``: its author or an admin. Needs a ``reason`` (422
+    without one)."""
     return _change(services, principal, strategy_id, "shadow", body)
 
 
@@ -168,8 +184,10 @@ def mark_reviewed(
     principal: PrincipalDep,
     body: Annotated[ReviewRequest | None, Body()] = None,
 ) -> StrategyDetail:
-    """Record an admin's periodic review of an approved strategy
-    (REQ-STRAT-MON-4): the next review is due ``[registry]
+    """Record the periodic review of an approved strategy by its author or
+    an admin (REQ-STRAT-MON-4): the next review is due ``[registry]
     review_every_days`` from today. 409 for a strategy that is not approved."""
     notes = body.notes if body is not None else ""
-    return services.strategies.mark_reviewed(strategy_id, actor=principal.actor, notes=notes)
+    return services.strategies.mark_reviewed(
+        strategy_id, actor=principal.actor, notes=notes, principal=principal
+    )

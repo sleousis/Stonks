@@ -43,12 +43,12 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
     keywords: ['test books', 'trial results', 'paper trading'],
   },
   {
-    // Approving a strategy moves no money: the approval check, admins only.
+    // Approving a strategy moves no money: the approval check, any trader.
     path: '/strategies?view=review',
     label: msg('To review'),
     key: 'g',
     workspace: 'Strategies',
-    adminOnly: true,
+    permission: 'strategy.go_live',
     keywords: ['approval check', 'approve', 'strategy review', 'checks'],
   },
   {

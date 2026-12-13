@@ -90,14 +90,20 @@ def swap_version(
     principal: PrincipalDep,
     body: ChangeBody = None,
 ) -> ModelVersionView:
-    """Make the candidate live: the next tick trades it. Needs a passing
+    """Make the candidate live: the next tick trades it for everyone on the
+    strategy, so only its author or an admin may. Needs a passing
     swap check (409 with the failing checks otherwise), or ``override``
     with a ``reason`` of at least 20 characters (422 when shorter). Needs
     a second factor from the last few minutes (step-up), so API tokens get
     403."""
     body = body or VersionChangeRequest()
     return services.model_versions.swap(
-        strategy_id, version, actor=principal.actor, reason=body.reason, override=body.override
+        strategy_id,
+        version,
+        actor=principal.actor,
+        reason=body.reason,
+        override=body.override,
+        principal=principal,
     )
 
 
@@ -114,10 +120,11 @@ def reject_version(
     principal: PrincipalDep,
     body: ChangeBody = None,
 ) -> ModelVersionView:
-    """Drop a candidate. Needs a ``reason`` (422 without one)."""
+    """Drop a candidate: the strategy's author or an admin. Needs a
+    ``reason`` (422 without one)."""
     body = body or VersionChangeRequest()
     return services.model_versions.reject(
-        strategy_id, version, actor=principal.actor, reason=body.reason
+        strategy_id, version, actor=principal.actor, reason=body.reason, principal=principal
     )
 
 

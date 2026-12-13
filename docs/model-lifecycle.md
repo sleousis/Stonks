@@ -129,7 +129,7 @@ An old config with `max_underperformance` still loads. The key is ignored with a
 | List versions, log, candidates | `GET /api/strategies/{id}/versions`, `.../versions/history`, `GET /api/model-versions/candidates` | `list_model_versions`, `get_model_version_history`, `list_model_candidates` |
 | Swap check | `GET /api/strategies/{id}/versions/{version}/check` | `check_model_swap` |
 | Calibration | `GET /api/strategies/{id}/versions/{version}/calibration` | `get_model_calibration` |
-| Swap, reject | `POST .../versions/{version}/swap`, `.../reject` (strategy.promote) | `swap_model_version`, `reject_model_version` (confirm) |
+| Swap, reject | `POST .../versions/{version}/swap`, `.../reject` (the strategy's author or an admin) | `swap_model_version`, `reject_model_version` (confirm) |
 | Retrain | `POST /api/model-versions/retrain` (lab.run), `GET /api/model-versions/jobs/{job_id}/result` | `retrain_models` (confirm) |
 
 The assistant never gets the swap or reject tools.

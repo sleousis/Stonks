@@ -6,8 +6,9 @@ off (in TOML or as the admin's console override), and need
 ``strategy.code`` (traders and admins; the code runs in the sandbox). Rule
 drafts need ``lab.run``. The draft's owner may register it On trial
 (``strategy.trial``): that is paper only and changes nothing for anyone
-else. Enabling and disabling change what trades, so they need
-``strategy.promote`` (admins).
+else. Enabling it (approval) needs ``strategy.go_live`` and starts nobody
+else's trading. Disabling can stop other people's follows, so it needs the
+strategy's author or an admin.
 """
 
 from __future__ import annotations
@@ -207,10 +208,11 @@ def start_lab_run(
     response: Response,
 ) -> Job:
     """Queue tune → fit → survival suite for the draft; the job result is a
-    ``LabRunView``. Registering the result needs an admin."""
+    ``LabRunView``. Registering the result puts it on trial, which any
+    trader may do."""
     _guard_code(services, principal, draft_id)
     if body.registers:
-        require(principal, Permission.STRATEGY_PROMOTE)
+        require(principal, Permission.STRATEGY_TRIAL)
     return accepted(
         _call(services, lambda s: s.submit_lab_run(draft_id, body, owner_id=principal.user_id)),
         response,
@@ -245,7 +247,9 @@ def enable_draft(
     """Promote the registered strategy to ``active``: the same go-live gate
     as ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``
     needs a ``reason`` of at least 20 characters). Needs a fresh second
-    factor (step-up), as a promotion does."""
+    factor (step-up), as a promotion does. Another person's draft is a 404:
+    approve their strategy on its own page."""
+    _guard_code(services, principal, draft_id)
     body = body or StatusChangeRequest()
     return _call(
         services,
@@ -267,7 +271,13 @@ def disable_draft(
     principal: PrincipalDep,
     body: Annotated[StatusChangeRequest | None, Body()] = None,
 ) -> Draft:
-    """Move the registered strategy back to ``shadow``; needs a ``reason``
-    (422 without one)."""
+    """Move the registered strategy back to ``shadow``: its author or an
+    admin. Needs a ``reason`` (422 without one)."""
+    _guard_code(services, principal, draft_id)
     body = body or StatusChangeRequest()
-    return _call(services, lambda s: s.disable(draft_id, reason=body.reason, actor=principal.actor))
+    return _call(
+        services,
+        lambda s: s.disable(
+            draft_id, reason=body.reason, actor=principal.actor, principal=principal
+        ),
+    )

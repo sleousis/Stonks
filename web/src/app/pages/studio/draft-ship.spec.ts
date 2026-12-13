@@ -38,7 +38,7 @@ describe('DraftShip', () => {
     });
     controller = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
-    const can = (p: string) => (allowed === 'trader' ? p !== 'strategy.promote' : allowed);
+    const can = (p: string) => (allowed === 'trader' ? p !== 'strategy.go_live' : allowed);
     vi.spyOn(session, 'can').mockImplementation((p) => can(p));
     vi.spyOn(session, 'whyNot').mockImplementation((p) =>
       can(p) ? null : 'Traders and admins only.',

@@ -190,9 +190,6 @@
         <ng-template appCell="role" [appCellOf]="sorted()" let-u>
           <span class="role-cell">
             <span class="role-chip" [attr.data-role]="u.role">{{ roleLabel(u.role) }}</span>
-            @if (paperOnly(u)) {
-              <span class="muted paper-only">{{ 'Paper only' | t }}</span>
-            }
           </span>
         </ng-template>
         <!-- One Status column; a pill only for what needs a look (F134). -->
@@ -261,19 +258,6 @@
                 >
                   {{ 'Reset authenticator app' | t }}
                 </button>
-                @if (u.role !== 'admin') {
-                  <button
-                    type="button"
-                    class="btn"
-                    [class.btn-danger]="u.real_money_granted"
-                    [disabled]="busy() === u.id || u.id === myId() || u.status !== 'active'"
-                    (click)="openGrant(u)"
-                  >
-                    {{
-                      u.real_money_granted ? ('Take back real money' | t) : ('Allow real money' | t)
-                    }}
-                  </button>
-                }
                 <button
                   type="button"
                   class="btn"
@@ -293,7 +277,7 @@
           <p class="callout-title">{{ 'Only you so far.' | t }}</p>
           <p>
             {{
-              'Anyone can create an account from the sign-in page. New accounts start as traders with paper money and show under New sign-ups. Real money waits until you allow it for each person. Use Add person to set up someone yourself: choose their role and a first password, then give them the password. Traders follow strategies and place orders, admins run the system.'
+              'Anyone can create an account from the sign-in page. New accounts start as traders with paper money and show under New sign-ups. Real money is up to each person: they confirm their email, set up an authenticator app and accept the risk notice themselves. Use Add person to set up someone yourself: choose their role and a first password, then give them the password. Traders follow strategies and place orders, admins run the system.'
                 | t
             }}
           </p>
@@ -373,69 +357,6 @@
           [attr.aria-busy]="resetBusy()"
         >
           {{ 'Reset password' | t }}
-        </button>
-      </div>
-    </form>
-  }
-</app-sheet>
-
-<app-sheet
-  [open]="!!granting()"
-  labelledBy="grant-title"
-  describedBy="grant-message"
-  (dismiss)="closeGrant()"
->
-  @if (granting(); as u) {
-    <form
-      id="real-money-form"
-      class="sheet-form"
-      (submit)="$event.preventDefault(); saveGrant()"
-      novalidate
-    >
-      @if (u.real_money_granted) {
-        <h2 id="grant-title">
-          {{ 'Take back real money for {name}?' | t: { name: u.display_name } }}
-        </h2>
-        <p id="grant-message" class="sheet-message">
-          {{
-            'Their approve and automatic follows pause. Paper portfolios go on. You can allow it again later.'
-              | t
-          }}
-        </p>
-      } @else {
-        <h2 id="grant-title">{{ 'Allow real money for {name}?' | t: { name: u.display_name } }}</h2>
-        <p id="grant-message" class="sheet-message">
-          {{
-            'They can then connect a broker and move a portfolio towards real money. They still need a confirmed email, an authenticator app and the accepted terms, and every live check still applies.'
-              | t
-          }}
-        </p>
-      }
-      <div class="field">
-        <label for="grant-reason">{{ 'Reason' | t }}</label>
-        <textarea
-          id="grant-reason"
-          class="input"
-          rows="2"
-          aria-describedby="grant-reason-hint"
-          [value]="grantReason()"
-          (input)="grantReason.set($any($event.target).value)"
-        ></textarea>
-        <span id="grant-reason-hint" class="hint">{{
-          'Kept in the audit log. At least {n} characters.' | t: { n: minReason }
-        }}</span>
-      </div>
-      <div class="sheet-actions">
-        <button type="button" class="btn" (click)="closeGrant()">{{ 'Cancel' | t }}</button>
-        <button
-          type="submit"
-          class="btn"
-          [class.btn-danger]="u.real_money_granted"
-          [class.btn-primary]="!u.real_money_granted"
-          [disabled]="!canGrant()"
-          [attr.aria-busy]="grantBusy()"
-        >
-          {{ u.real_money_granted ? ('Take back real money' | t) : ('Allow real money' | t) }}
         </button>
       </div>
     </form>
