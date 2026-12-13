@@ -619,6 +619,10 @@ class ApiConfig(BaseModel):
     # A broker or vendor call inside a request gives up after this and
     # answers 503 ``upstream_unavailable`` (REQ-API-ERR-12).
     upstream_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    # A request that has not started its answer after this answers 503
+    # ``timeout`` instead of holding the connection (REQ-API-JOBS-9). Long
+    # work belongs in a job. 0 turns the budget off.
+    request_budget_seconds: float = Field(default=120.0, ge=0, le=3600)
     # A repeated Idempotency-Key returns the first answer for this long.
     idempotency_hours: int = Field(default=24, ge=1, le=168)
     # Finished jobs are kept this long, then the ``api_housekeeping`` job
