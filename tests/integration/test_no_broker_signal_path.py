@@ -509,8 +509,11 @@ def test_quiet_hours_hold_signals_until_they_end(client, owner, settings, spy, t
     _follow_alerts_only(client, owner, [code_id, rule_id])
     _link_telegram(client, owner, app, telegram)
     prefs = _signals_on_telegram_only(client, owner)
+    # Two quiet hours that start in an hour: a signal is too old after 12.
+    now = datetime.now(zoneinfo.ZoneInfo(prefs["timezone"]))
+    start, end = (f"{now + timedelta(hours=h):%H:%M}" for h in (1, 3))
     quiet = client.put(
-        "/api/notifications/quiet-hours", json={"start": "02:00", "end": "04:00"}, headers=owner
+        "/api/notifications/quiet-hours", json={"start": start, "end": end}, headers=owner
     )
     assert quiet.status_code == 200, quiet.text
 
@@ -518,9 +521,7 @@ def test_quiet_hours_hold_signals_until_they_end(client, owner, settings, spy, t
     expected = _expected(settings, [code_id, rule_id])
     assert expected
 
-    zone = zoneinfo.ZoneInfo(prefs["timezone"])
-    tomorrow = (datetime.now(zone) + timedelta(days=1)).date()
-    inside = datetime(tomorrow.year, tomorrow.month, tomorrow.day, 3, tzinfo=zone)
+    inside = now + timedelta(hours=2)
     assert _deliver(settings, inside.astimezone(UTC)) == 0
     assert telegram.sent == []
     after = inside + timedelta(hours=1, minutes=30)
