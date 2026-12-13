@@ -49,6 +49,7 @@ from stonks.api.routers import (
     options,
     order_drafts,
     orders,
+    people,
     platform,
     pnl,
     portfolio,
@@ -164,6 +165,7 @@ TOKEN_ROUTERS: list[APIRouter] = [
     status.router,
     account.router,
     audit.router,
+    people.router,
     requests.router,
 ]
 
