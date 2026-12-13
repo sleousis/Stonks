@@ -249,7 +249,9 @@ def test_behaviour_report_of_manual_trades(client, people, settings, alice_book)
     r = client.get("/api/insights/behaviour", params={"portfolio_id": alice_book}, headers=alice)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["trades"] == 2 and body["win_rate"] == 0.5
+    # two trades are too few for a rate (REQ-BOOKS-INS-13)
+    assert body["trades"] == 2 and body["win_rate"] is None
+    assert body["min_rate_trades"] == 5
     assert body["total_pnl"] == -100.0 + 25.0
     assert body["revenge"]["trades"] == 1
     assert body["sources"] == {"manual": 4}

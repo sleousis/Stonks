@@ -55,7 +55,6 @@ class OptionsLiveState:
         return "options may not open here: " + ", and ".join(self.reasons)
 
 
-#: The refusal while the broker sends no option quotes (REQ-ADV-OPTLIVE-12).
 #: Live options trade only US listed options: the broker adapter refuses an
 #: option on any other listing (REQ-ADV-OPTLIVE-14).
 US_ONLY = "Live options trade US listed options only, whatever the account's region."
@@ -80,6 +79,7 @@ def region_note(jurisdiction: str | None) -> str | None:
     )
 
 
+#: The refusal while the broker sends no option quotes (REQ-ADV-OPTLIVE-12).
 NO_OPTION_QUOTES = (
     "no option quotes: the broker sent none, so its options market data"
     " (the IBKR options data add-on) may be missing"

@@ -80,6 +80,9 @@ const STANDFIRST: Record<JournalView, string> = {
     <app-page-header [title]="'Journal' | t" [description]="standfirst()">
       @if (book() === 'ready' && shown() === 'costs') {
         <app-export-button actions kind="journal" [label]="'Costs CSV' | t" [ghost]="true" />
+      } @else if (book() === 'ready' && shown() === 'trades') {
+        <!-- Every leg with R, excursions and the review (REQ-BOOKS-JRN-16). -->
+        <app-export-button actions kind="round-trips" [label]="'Trades CSV' | t" [ghost]="true" />
       }
     </app-page-header>
     @switch (book()) {

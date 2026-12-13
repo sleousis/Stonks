@@ -162,6 +162,10 @@ schedule = [[0.10, 0.5], [0.20, 0.0]]
 max_order_notional = 5000.0        # largest opening order
 max_day_notional = 25000.0         # opening notional per portfolio per day
 
+[production.risk.rules.live_share_caps]
+max_order_shares = 1000.0          # most shares one opening order may ask for (REQ-EXEC-SAFE-11)
+# per_instrument = { "PENNY.US" = 100.0 }   # a lower cap for named instruments
+
 [production.risk.rules.price_band]
 band_pct = 0.05                    # a limit within 5% of the reference price
 
@@ -203,6 +207,7 @@ min_eval_days = 126                # evaluation horizon before a retire needs no
 # orders), needs its amount typed back before it is placed.
 equity_share = 0.10
 median_multiple = 5.0
+max_shares = 500.0                 # more shares than this needs the typed amount too (REQ-EXEC-MAN-14)
 min_history = 5
 
 [production.risk_monitor]

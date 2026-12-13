@@ -8,10 +8,12 @@ import {
   exportLabTrials,
   exportOrders,
   exportPnl,
+  exportRoundTrips,
   exportSnapshots,
 } from './generated/sdk.gen';
 
-export type ExportKind = 'orders' | 'fills' | 'journal' | 'snapshots' | 'pnl' | 'lab-trials';
+export type ExportKind =
+  'orders' | 'fills' | 'journal' | 'round-trips' | 'snapshots' | 'pnl' | 'lab-trials';
 
 /**
  * The generated client asks Angular for JSON by default. CSV routes need the
@@ -27,8 +29,8 @@ export interface CsvFile {
 }
 
 /**
- * CSV downloads of the picked portfolio (orders, fills, journal, snapshots,
- * P&L) and of the lab's trial results. They ride on the session like any
+ * CSV downloads of the picked portfolio (orders, fills, journal, round
+ * trips, snapshots, P&L) and of the lab's trial results. They ride on the session like any
  * other call, then the page saves the blob.
  */
 @Injectable({ providedIn: 'root' })
@@ -47,6 +49,9 @@ export class ExportsService {
         break;
       case 'journal':
         data = await unwrapBlob(exportJournal({ query: portfolio, ...AS_BLOB }));
+        break;
+      case 'round-trips':
+        data = await unwrapBlob(exportRoundTrips({ query: portfolio, ...AS_BLOB }));
         break;
       case 'snapshots':
         data = await unwrapBlob(exportSnapshots({ query: portfolio, ...AS_BLOB }));
