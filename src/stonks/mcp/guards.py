@@ -133,6 +133,14 @@ def draft_preview(
         warnings.append(
             "this puts a strategy on trial: it runs a test book, never traded until approved"
         )
+        warnings.append(
+            "it starts with no survival reports, so approving it will need a lab run with the "
+            "promotion suite"
+        )
+        warnings.append(
+            "everyone on this install will see its name, rules and results; only the draft is "
+            "private"
+        )
     elif not registered_as:
         warnings.append("draft is not registered; register it first (applying fails)")
     elif strategy is not None:

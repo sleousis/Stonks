@@ -228,7 +228,11 @@ describe('StrategyDetailPage', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    // The last retrain, looked up for a reload.
+    controller.match((r) => r.url.startsWith('/api/jobs?')).forEach((r) => r.flush(page([])));
+    controller.verify();
+  });
 
   async function settle(): Promise<void> {
     for (let i = 0; i < 4; i++) {
@@ -306,6 +310,16 @@ describe('StrategyDetailPage', () => {
       .click();
     await settle();
   }
+
+  it('shows a viewer everything but the link to test it again (REQ-STRAT-UI-8)', async () => {
+    const again = () => el.querySelector('app-page-header a[href^="/lab"], a[href^="/studio"]');
+    await load();
+    expect(again()).not.toBeNull();
+    allowed.set(false);
+    fixture.detectChanges();
+    expect(again()).toBeNull();
+    expect(el.querySelector('h1')?.textContent).toBeTruthy();
+  });
 
   it('opens on a plain verdict, with one line on the checks (F33, F12)', async () => {
     await load(DETAIL, HISTORY, { passed: false });

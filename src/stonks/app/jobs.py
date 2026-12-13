@@ -521,6 +521,24 @@ class JobStore:
             raise NotFoundError(f"no job with id {job_id!r}")
         return self._job(rows[0], tree=True)
 
+    def latest_of_draft(
+        self, draft_id: str, kinds: Iterable[str], *, owner_id: str | None = None
+    ) -> Job | None:
+        """The newest job of ``kinds`` queued for a Studio draft (its params
+        carry the ``draft_id``), whatever its status; ``None`` when there is
+        none or it was pruned. ``owner_id`` keeps to that person's jobs."""
+        wanted = sorted(set(kinds))
+        marks = ", ".join("?" * len(wanted))
+        mine, owner = (" AND owner_id = ?", [owner_id]) if owner_id is not None else ("", [])
+        with self._state() as s:
+            rows = s.sql(
+                f"SELECT * FROM jobs WHERE kind IN ({marks}){mine}"
+                " AND json_extract(params_json, '$.draft_id') = ?"
+                " ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                [*wanted, *owner, draft_id],
+            )
+        return self._job(rows[0]) if rows else None
+
     def prune(self, *, older_than: datetime) -> int:
         """Delete finished jobs that ended before ``older_than`` and remember
         their ids (404 ``job_expired``). Queued and running jobs stay."""

@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, input, model, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  model,
+  signal,
+} from '@angular/core';
 
 import type { InstrumentAssetClass } from '../../api/search.service';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
@@ -40,6 +51,9 @@ const MAX_INDICATORS = 32;
   styleUrl: './rule-builder.scss',
 })
 export class RuleBuilder {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
   readonly spec = model.required<RuleSpecDoc>();
   readonly kinds = input.required<readonly IndicatorKind[]>();
   readonly assetClasses = input.required<readonly string[]>();
@@ -130,6 +144,12 @@ export class RuleBuilder {
 
   protected removeIndicator(index: number): void {
     this.update((d) => ({ ...d, indicators: d.indicators.filter((_, i) => i !== index) }));
+    // The button is gone: keyboard focus moves to the indicator that took its place.
+    const near = Math.min(index, this.spec().indicators.length - 1);
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>(`#rb-ind-kind-${near}`)?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected renameIndicator(index: number, id: string): void {

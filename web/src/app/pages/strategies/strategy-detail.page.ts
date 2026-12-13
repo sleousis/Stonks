@@ -407,6 +407,8 @@ export class StrategyDetailPage {
       name: this.detail()?.name,
     }),
   );
+  /** Testing again needs `lab.run`: a viewer gets no link to it (REQ-STRAT-UI-8). */
+  protected readonly canLab = computed(() => this.session.can('lab.run'));
   /** One verb (F53): back to the draft it came from, else into the lab. */
   protected readonly testAgainLabel = computed(() =>
     this.detail()?.draft_id ? t('Test the draft') : t('Test in the lab'),

@@ -98,6 +98,13 @@ def test_register_preview_lands_in_shadow():
     assert not any("already" in w for w in preview["warnings"])
 
 
+def test_register_preview_says_what_approval_needs_and_who_will_see_it():
+    """REQ-STRAT-STUDIO-13 and REQ-STRAT-SEC-6, as the console's dialog."""
+    said = " ".join(draft_preview(DRAFT, "register", None)["warnings"])
+    assert "approving it will need a lab run with the promotion suite" in said
+    assert "everyone on this install will see its name, rules and results" in said
+
+
 def test_register_preview_flags_already_registered():
     preview = draft_preview(REGISTERED, "register", None)
     assert any("already registered as s1" in w for w in preview["warnings"])

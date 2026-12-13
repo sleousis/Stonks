@@ -1,8 +1,13 @@
 <app-page-header [title]="'Strategies' | t" [description]="description()">
-  <a actions class="btn btn-primary" routerLink="/studio" [queryParams]="{ step: 'new' }">{{
-    'Build a strategy' | t
-  }}</a>
-  <a actions class="btn" routerLink="/lab">{{ 'Test in the lab' | t }}</a>
+  <!-- Building and testing need lab.run: a viewer gets no link that would fail. -->
+  @if (canLab()) {
+    <a actions class="btn btn-primary" routerLink="/studio" [queryParams]="{ step: 'new' }">{{
+      'Build a strategy' | t
+    }}</a>
+  }
+  @if (canLab()) {
+    <a actions class="btn" routerLink="/lab">{{ 'Test in the lab' | t }}</a>
+  }
 </app-page-header>
 
 <app-page-tabs

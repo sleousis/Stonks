@@ -113,6 +113,7 @@ class RuleStrategy(BaseStrategy):
         super().__init__(params)
         self.spec: RuleSpec = validate_spec(self.params["spec"])
         self.params["spec"] = self.spec.model_dump(mode="json")
+        self.hypothesis = self.spec.hypothesis.strip()  # type: ignore[misc]
         self.applicable_asset_classes = tuple(self.spec.universe.asset_classes)  # type: ignore[misc]
         self._interval = Interval.parse(self.spec.interval)
         self._window = window_size(self.spec)

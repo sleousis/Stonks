@@ -40,6 +40,8 @@ export interface RuleSpecDoc {
   version: 1;
   name: string;
   description: string;
+  /** Why the rules should work (P1); left out until someone writes it. */
+  hypothesis?: string;
   interval: string;
   universe: { asset_classes: string[]; tickers?: string[] | null };
   indicators: IndicatorDef[];

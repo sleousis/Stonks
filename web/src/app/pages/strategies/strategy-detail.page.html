@@ -30,9 +30,11 @@
       {{ busy() === a.key ? ('Working…' | t) : a.label }}
     </button>
   }
-  <a actions class="btn" [routerLink]="testAgain().commands" [queryParams]="testAgain().query">{{
-    testAgainLabel()
-  }}</a>
+  @if (canLab()) {
+    <a actions class="btn" [routerLink]="testAgain().commands" [queryParams]="testAgain().query">{{
+      testAgainLabel()
+    }}</a>
+  }
   @if (actions().length && !canPromote()) {
     <span actions class="action-note"><app-permission-note permission="strategy.promote" /></span>
   }
@@ -491,12 +493,14 @@
                     | t
                 "
               >
-                <a
-                  [routerLink]="testAgain().commands"
-                  [queryParams]="testAgain().query"
-                  class="btn btn-primary"
-                  >{{ testAgainLabel() }}</a
-                >
+                @if (canLab()) {
+                  <a
+                    [routerLink]="testAgain().commands"
+                    [queryParams]="testAgain().query"
+                    class="btn btn-primary"
+                    >{{ testAgainLabel() }}</a
+                  >
+                }
               </app-empty-state>
             } @else {
               <ul class="reports">

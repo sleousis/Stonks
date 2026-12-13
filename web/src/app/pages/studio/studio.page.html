@@ -1,12 +1,6 @@
 <app-page-header [title]="'Build a strategy' | t" [description]="standfirst()">
-  @if (!creating()) {
-    <button
-      actions
-      type="button"
-      class="btn btn-primary"
-      [disabled]="!canLab()"
-      (click)="openCreate()"
-    >
+  @if (!creating() && canLab()) {
+    <button actions type="button" class="btn btn-primary" (click)="openCreate()">
       {{ 'New draft' | t }}
     </button>
   }
@@ -104,6 +98,17 @@
     />
   } @else if (!drafts.hasValue()) {
     <app-loading-state [label]="'Loading drafts' | t" [rows]="4" />
+  } @else if (drafts.value().items.length === 0 && !canLab()) {
+    <app-empty-state
+      [title]="'No drafts here' | t"
+      [message]="
+        'Traders and admins build strategies. You can read every strategy, its results and its history.'
+          | t
+      "
+      compact
+    >
+      <a routerLink="/strategies" class="btn">{{ 'Open Strategies' | t }}</a>
+    </app-empty-state>
   } @else if (drafts.value().items.length === 0) {
     <app-empty-state
       [title]="'No drafts yet' | t"
@@ -113,7 +118,7 @@
       "
       compact
     />
-    @if (!creating() && canLab()) {
+    @if (!creating()) {
       <h3 class="starters-title" aria-hidden="true">{{ 'Start from' | t }}</h3>
       <ul class="starters" [attr.aria-label]="'Start a draft from' | t">
         @for (o of starters(); track o.id) {

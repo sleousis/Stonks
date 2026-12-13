@@ -8,6 +8,7 @@ import { provideRouter } from '@angular/router';
 
 import type { Page, ShadowPnlSummary, StrategySummary } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
@@ -132,11 +133,15 @@ describe('StrategiesPage', () => {
   let controller: HttpTestingController;
   let el: HTMLElement;
 
+  let canLab = true;
+
   beforeEach(() => {
+    canLab = true;
     TestBed.configureTestingModule({
       imports: [StrategiesPage],
       providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
     });
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockImplementation(() => canLab);
     controller = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(StrategiesPage);
     el = fixture.nativeElement;
@@ -200,6 +205,19 @@ describe('StrategiesPage', () => {
       'Build a strategy',
     );
     expect(el.querySelector('a[href="/lab"]')?.textContent).toContain('Test in the lab');
+  });
+
+  it('gives a viewer the list without the ways in that would fail (REQ-STRAT-UI-8)', async () => {
+    canLab = false;
+    fixture.destroy();
+    controller.match(() => true);
+    fixture = TestBed.createComponent(StrategiesPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    expect(rowIds()).toHaveLength(3);
+    expect(el.querySelector('a[href^="/studio"], a[href^="/lab"]')).toBeNull();
   });
 
   it('shows paper return, max drawdown and days on paper where there is a paper book', async () => {

@@ -29,6 +29,7 @@ from stonks.app.studio import (
     Draft,
     DraftBacktestRequest,
     DraftCreate,
+    DraftJobs,
     DraftLabRunRequest,
     DraftUpdate,
     DraftValidation,
@@ -127,6 +128,15 @@ def create_draft(body: DraftCreate, services: ServicesDep, principal: PrincipalD
 def get_draft(draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep) -> Draft:
     """One of your drafts (another user's draft is a 404; admins see all)."""
     return _call(services, lambda s: s.get_draft(draft_id, principal))
+
+
+@router.get("/drafts/{draft_id}/jobs", response_model=DraftJobs, operation_id="getDraftJobs")
+def get_draft_jobs(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> DraftJobs:
+    """The draft's newest backtest and lab run with the request each ran, in
+    whatever state they are, so a reload or another device shows the same."""
+    return _call(services, lambda s: s.latest_jobs(draft_id, principal))
 
 
 @router.patch(

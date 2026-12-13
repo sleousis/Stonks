@@ -1378,14 +1378,25 @@ class LabService:
             owner_id=owner_id,
         )
 
-    def submit_backtest(self, request: BacktestRequest, *, owner_id: str | None = None) -> Job:
+    def submit_backtest(
+        self,
+        request: BacktestRequest,
+        *,
+        owner_id: str | None = None,
+        draft_id: str | None = None,
+    ) -> Job:
+        """Queue a backtest. ``draft_id`` is kept with the job, so a Studio
+        draft finds its last backtest again."""
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
         self.check_request_limits(request)
         with self._ctx.lake() as lake:
             refuse_untradeable(strategy, request, lake)
-        return self._runner.submit(BACKTEST_JOB, request.model_dump(mode="json"), owner_id=owner_id)
+        params = request.model_dump(mode="json")
+        if draft_id is not None:
+            params["draft_id"] = draft_id
+        return self._runner.submit(BACKTEST_JOB, params, owner_id=owner_id)
 
     def run_backtest(
         self, request: BacktestRequest, *, job: JobContext | None = None

@@ -18,7 +18,7 @@ import type { Draft, DraftValidation } from '../../api/models';
 import { StudioService } from '../../api/studio.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { ApiError } from '../../core/http/api-error';
+import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -45,6 +45,8 @@ import { SpecJson } from './spec-json';
 
 export type DraftTab = 'build' | 'test' | 'ship';
 const VALIDATE_DEBOUNCE_MS = 400;
+/** Edits save on their own once typing pauses this long. */
+export const AUTOSAVE_MS = 1000;
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -162,6 +164,17 @@ export class DraftPage {
   });
 
   protected readonly saving = signal(false);
+  /** Everything a save sends, to tell one version of the edits from the next. */
+  private readonly edits = computed(() =>
+    this.isCode()
+      ? JSON.stringify([this.source(), this.paramsText()])
+      : JSON.stringify(this.spec()),
+  );
+  /** The edits the last save could not store, and why. They stay on the page. */
+  private readonly failed = signal<{ edits: string; why: string } | null>(null);
+  protected readonly saveError = computed(() =>
+    this.dirty() ? (this.failed()?.why ?? null) : null,
+  );
   protected readonly activeTab = signal<DraftTab>('build');
   protected readonly renaming = signal(false);
   protected readonly nameDraft = signal('');
@@ -216,7 +229,7 @@ export class DraftPage {
   protected readonly describePath = describePath;
 
   /** Handed to the test and ship panels so they run on the saved draft. */
-  protected readonly ensureSaved = (): Promise<boolean> => this.save();
+  protected readonly ensureSaved = (): Promise<boolean> => this.saveAll();
 
   constructor() {
     // A fresh draft id starts on the build tab (or the linked one) with no
@@ -226,7 +239,22 @@ export class DraftPage {
       const start = this.tab();
       this.activeTab.set(start === 'test' || start === 'ship' ? start : 'build');
       this.smoke.set(null);
+      this.failed.set(null);
     });
+    // Edits save on their own (REQ-STRAT-STUDIO-14). A version that could not
+    // be saved waits for Retry or the next edit instead of trying forever.
+    effect((onCleanup) => {
+      if (!this.dirty() || this.saving() || !this.canLab()) return;
+      if (this.isCode() && this.paramsError()) return;
+      if (this.edits() === this.failed()?.edits) return;
+      const timer = setTimeout(() => void this.save(), AUTOSAVE_MS);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
+
+  protected setHypothesis(hypothesis: string): void {
+    const s = this.spec();
+    if (s) this.spec.set({ ...s, hypothesis });
   }
 
   protected setSpec(doc: RuleSpecDoc): void {
@@ -285,6 +313,14 @@ export class DraftPage {
     return run;
   }
 
+  /** Saves until nothing is pending: edits typed during a save go out too. */
+  async saveAll(): Promise<boolean> {
+    while (this.dirty()) {
+      if (!(await this.save())) return false;
+    }
+    return !!this.draft();
+  }
+
   private async saveOnce(): Promise<boolean> {
     const d = this.draft();
     if (!d) return false;
@@ -298,24 +334,27 @@ export class DraftPage {
     const sourceSent = this.source();
     const paramsSent = this.paramsText();
     const specSent = JSON.stringify(this.spec());
+    const editsSent = this.edits();
     this.saving.set(true);
     try {
       const body =
         d.kind === 'code'
           ? { source_code: sourceSent, spec: JSON.parse(paramsSent) as Record<string, unknown> }
           : { spec: JSON.parse(specSent) as Record<string, unknown> };
-      const next = await this.studio.update(d.id, body);
+      const next = await this.studio.update(d.id, body, true);
+      // Another draft opened while this one saved: its page is not touched.
+      if (this.draft()?.id !== d.id) return true;
       this.draft.set(next);
+      this.failed.set(null);
       if (d.kind === 'code') {
         this.savedSource.set(sourceSent);
         this.savedParams.set(paramsSent);
       } else {
         this.savedJson.set(specSent);
       }
-      this.toasts.success(t('Saved {name}.', { name: next.name }));
       return true;
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      if (this.draft()?.id === d.id) this.failed.set({ edits: editsSent, why: errorMessage(err) });
       return false;
     } finally {
       this.saving.set(false);
@@ -339,7 +378,7 @@ export class DraftPage {
     if (!d || this.checking() || !this.canLab()) return;
     this.checking.set(true);
     try {
-      if (!(await this.save())) return;
+      if (!(await this.saveAll())) return;
       this.smoke.set(await this.studio.validate(d.id, {}));
     } catch {
       // The error interceptor already showed the API's message.
@@ -409,8 +448,9 @@ export class DraftPage {
   }
 
   // ---- leaving ---------------------------------------------------------------
-  /** Route guard: ask before dropping unsaved edits. */
+  /** Route guard: save what is pending, and ask only when that fails. */
   async canLeave(): Promise<boolean> {
+    if (await this.saveAll()) return true;
     if (!this.dirty()) return true;
     return this.confirm.confirm({
       title: t('Leave without saving?'),

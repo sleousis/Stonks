@@ -774,6 +774,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
@@ -2698,6 +2699,24 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `name` | string | yes |  |
 | `source_code` | string \| null | no |  |
 | `spec` | object | no |  |
+
+### DraftJob
+
+A draft's background job and the request it ran, so a client can show the job again and send the same request once more.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `job` | [Job](#job) | yes |  |
+| `request` | object | yes |  |
+
+### DraftJobs
+
+The newest backtest and lab run of a draft, in whatever state they are. The same on every device and after a reload.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `backtest` | [DraftJob](#draftjob) \| null | no |  |
+| `lab_run` | [DraftJob](#draftjob) \| null | no |  |
 
 ### DraftLabRunRequest
 

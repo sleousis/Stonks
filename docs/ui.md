@@ -927,12 +927,32 @@ flowchart LR
   S --> R[See its trial results]
 ```
 
-- **Saves on its own.** Edits to a draft save as you go. Rename changes the
+- **Saves on its own.** Edits to a draft save about a second after you stop,
+  and before a test, a check or leaving the page. The header button reads
+  Saving or Saved. A save that fails keeps your edits on the page, says why
+  and offers Retry. It also tries again at the next edit. Rename changes the
   name.
+- **Why it should work.** The first lab run of a draft asks for a hypothesis
+  of at least 20 characters (P1, `#t-hypothesis` on the Test tab). It is
+  saved with the rules (`RuleSpec.hypothesis`), recorded with each lab run and
+  shown on the strategy's card. A code draft says it in its class
+  (`hypothesis = "..."`). The server refuses a lab run without one.
+- **Runs survive a reload.** The Test tab reads the draft's newest backtest
+  and lab run (`GET /api/studio/drafts/{id}/jobs`) and follows them, so a
+  reload or another device shows the same state. A failed or cancelled run
+  offers Try again with the same request. Retrain jobs do the same.
+- **Viewers.** Studio and Lab links need `lab.run`, so a viewer does not get
+  them on the Strategies pages. An old link to `/studio` says where to look.
+- **Keyboard.** An edit that swaps or removes the control in use moves focus
+  to the nearest one. Dialogs give focus back to the button that opened them,
+  also when it was switched off while the go-live check loaded.
 - **No trades.** A backtest whose buy rule was never true says so in one
   line and what to try: more tickers, a longer window or a looser rule.
 - **Ship.** The owner of a draft puts it on trial (`strategy.trial`, paper
-  only), after a confirm that says later edits do not change the strategy.
+  only), after a confirm that says three things: later edits do not change the
+  strategy, everyone on this install will see its name, rules and results, and
+  approval will need a lab run with the Full tests (the promotion suite),
+  because it starts with no robustness reports.
   The tab then says it is on trial, that an admin approves it after the
   go-live check, and offers Follow it and See its trial results. Approving
   and stepping back need `strategy.promote`, and for an admin the buttons

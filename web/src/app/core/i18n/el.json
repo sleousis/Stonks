@@ -8478,5 +8478,15 @@
   "PNG or JPEG, at most 5 MB. Only you can see them.": "PNG ή JPEG, έως 5 MB. Μόνο εσύ τα βλέπεις.",
   "A screenshot is at most 5 MB.": "Ένα στιγμιότυπο είναι έως 5 MB.",
   "Not added": "Δεν προστέθηκε",
-  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG."
+  "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG.",
+  "Everyone on this install will see its name, rules and results. Your draft stays private.": "Όλοι σε αυτή την εγκατάσταση θα βλέπουν το όνομα, τους κανόνες και τα αποτελέσματά της. Το πρόχειρό σας παραμένει ιδιωτικό.",
+  "It starts without robustness reports, even if you tested it here. Approving it will need a lab run with the Full tests.": "Ξεκινά χωρίς αναφορές ανθεκτικότητας, ακόμη κι αν τη δοκιμάσατε εδώ. Η έγκρισή της θα χρειαστεί μια εκτέλεση εργαστηρίου με τους Πλήρεις ελέγχους.",
+  "Same tickers, dates and tests, on the rules as they are now.": "Ίδια σύμβολα, ημερομηνίες και έλεγχοι, στους κανόνες όπως είναι τώρα.",
+  "Why should it work?": "Γιατί θα έπρεπε να δουλεύει;",
+  "Your hypothesis, in a sentence or two. A lab run needs it first. The strategy shows it on its page once it is on trial.": "Η υπόθεσή σας, σε μία ή δύο προτάσεις. Μια εκτέλεση εργαστηρίου τη χρειάζεται πρώτα. Η στρατηγική τη δείχνει στη σελίδα της μόλις μπει σε δοκιμή.",
+  "A lab run needs the class to say why it should work, in at least 20 characters:": "Μια εκτέλεση εργαστηρίου χρειάζεται η κλάση να λέει γιατί θα έπρεπε να δουλεύει, με τουλάχιστον 20 χαρακτήρες:",
+  "Changes not saved": "Οι αλλαγές δεν αποθηκεύτηκαν",
+  "Your changes are not saved yet. They are still on this page.": "Οι αλλαγές σας δεν έχουν αποθηκευτεί ακόμη. Βρίσκονται ακόμη σε αυτή τη σελίδα.",
+  "No drafts here": "Δεν υπάρχουν πρόχειρα εδώ",
+  "Traders and admins build strategies. You can read every strategy, its results and its history.": "Οι traders και οι διαχειριστές φτιάχνουν στρατηγικές. Μπορείτε να διαβάσετε κάθε στρατηγική, τα αποτελέσματα και το ιστορικό της."
 }

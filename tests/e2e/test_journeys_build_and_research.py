@@ -2,7 +2,7 @@
 redesigned console (critique F53-F60, F113):
 
 - a trader writes a rule strategy in Build from blank rules, fixes a
-  problem the check finds, saves, backtests it, runs it through the lab
+  problem the check finds, backtests it, runs it through the lab
   and reads the verdict, then puts it on trial,
 - a sweep refuses an empty basket, then runs two strategies and lists the
   results; Lab history keeps each run and opens one; lab verify reruns it
@@ -16,13 +16,11 @@ Each test runs on desktop and on a 375px phone (the ``viewport`` fixture).
 
 from __future__ import annotations
 
-import contextlib
 import re
 import time
 from typing import Any
 
 import pytest
-from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
@@ -32,6 +30,7 @@ from tests.e2e.ticker_field import add_tickers, ticker_field
 pytestmark = pytest.mark.e2e
 
 LAB_TIMEOUT = 240_000
+HYPOTHESIS = "Slow money keeps buying what already rises, so a trend lasts."
 
 
 def _wait_job(v: Visit, job_id: str, timeout: float = 240.0) -> dict[str, Any]:
@@ -60,18 +59,6 @@ def _catalog(v: Visit, key: str) -> dict[str, Any]:
 def _window(stack) -> tuple[str, str]:
     start = stack.market_end.replace(year=stack.market_end.year - 1)
     return start.isoformat(), stack.market_end.isoformat()
-
-
-def _dismiss_toasts(page) -> None:
-    # Toasts also leave by themselves, so close the first one left until none
-    # remain, never a stale list (a toast gone mid-loop timed the click out).
-    closes = page.get_by_role("button", name="Dismiss notification")
-    for _ in range(20):
-        if closes.count() == 0:
-            break
-        with contextlib.suppress(PlaywrightError):
-            closes.first.click(timeout=2000)
-    expect(closes).to_have_count(0)
 
 
 def _more_tool(v: Visit, name: str) -> None:
@@ -133,11 +120,7 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     expect(problems).to_have_count(0)
     expect(page.locator("aside.preview .section-head").first).to_contain_text("Valid")
 
-    # Save from the bar that holds unsaved changes.
-    bar = page.get_by_role("region", name="Unsaved changes")
-    expect(bar).to_be_visible()
-    bar.get_by_role("button", name="Save").click()
-    expect(bar).to_have_count(0)
+    # Edits save on their own (REQ-STRAT-STUDIO-14).
     expect(page.get_by_role("button", name="Saved")).to_be_disabled()
     stored = next(
         d for d in v.api("GET", "/api/studio/drafts").json()["items"] if d["name"] == name
@@ -146,9 +129,7 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     assert len(conditions) == 2, conditions
     assert conditions[1]["right"] == {"type": "constant", "value": 0}, conditions[1]
 
-    # The check on sample data runs the rules and counts signals. On a phone
-    # the "Saved" toast sits over the button for a moment: let it go first.
-    _dismiss_toasts(page)
+    # The check on sample data runs the rules and counts signals.
     page.locator(".preview").get_by_role("button", name="Check on sample data").click()
     expect(page.locator(".smoke")).to_contain_text("Runs")
     v.check_page("studio-rules-valid")
@@ -177,6 +158,11 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
 
     # The lab run: the quick suite, then a plain verdict said once (R06).
     test.get_by_role("radio", name=re.compile(r"^Quick")).check()
+    # It asks why the rules should work first (REQ-STRAT-STUDIO-23).
+    test.get_by_role("button", name="Run lab").click()
+    expect(test).to_contain_text("Write at least 20 characters")
+    expect(page.locator("#t-hypothesis")).to_be_focused()
+    page.locator("#t-hypothesis").fill(HYPOTHESIS)
     test.get_by_role("button", name="Run lab").click()
     result = test.locator("app-lab-run-result")
     expect(result).to_be_visible(timeout=LAB_TIMEOUT)
@@ -185,11 +171,19 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     expect(result.get_by_role("heading", name=re.compile(r"^Robustness tests"))).to_be_visible()
     v.check_page("studio-lab-run")
 
+    # A reload, or another device, shows the same two finished runs (REQ-STRAT-STATE-8).
+    v.go(f"/studio/{stored['id']}?tab=test")
+    expect(result).to_be_visible()
+    expect(page.locator("#t-hypothesis")).to_have_value(HYPOTHESIS)
+
     # Ship: put it on trial; the strategy page sends you back to the draft to test.
     page.get_by_role("tab", name=re.compile(r"Ship")).click()
     ship = page.locator("app-draft-ship")
     ship.get_by_role("button", name="Put on trial").click()
-    page.get_by_role("dialog").get_by_role("button", name="Put on trial").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("Everyone on this install will see")
+    expect(dialog).to_contain_text("lab run with the Full tests")
+    dialog.get_by_role("button", name="Put on trial").click()
     # Wait for the shipped state. The draft state already says "Put the saved
     # rules on trial", so a bare "on trial" passes before the POST lands and
     # the draft has no strategy id yet (GET /api/strategies/None is a 404).
@@ -197,7 +191,9 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     draft = next(d for d in v.api("GET", "/api/studio/drafts").json()["items"] if d["name"] == name)
     sid = draft["registered_strategy_id"]
     assert sid, draft
-    assert v.api("GET", f"/api/strategies/{sid}").json()["status"] == "shadow"
+    card = v.api("GET", f"/api/strategies/{sid}").json()
+    assert card["status"] == "shadow"
+    assert card["metadata"]["hypothesis"] == HYPOTHESIS
     v.go(f"/strategies/{sid}")
     back = page.get_by_role("link", name="Test the draft").first
     expect(back).to_have_attribute("href", re.compile(rf"/studio/{draft['id']}\?tab=test"))

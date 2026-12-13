@@ -4754,6 +4754,33 @@ export type DraftCreate = {
 };
 
 /**
+ * DraftJob
+ *
+ * A draft's background job and the request it ran, so a client can
+ * show the job again and send the same request once more.
+ */
+export type DraftJob = {
+    job: Job;
+    /**
+     * Request
+     */
+    request: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * DraftJobs
+ *
+ * The newest backtest and lab run of a draft, in whatever state they
+ * are. The same on every device and after a reload.
+ */
+export type DraftJobs = {
+    backtest?: DraftJob | null;
+    lab_run?: DraftJob | null;
+};
+
+/**
  * DraftLabRunRequest
  *
  * A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A
@@ -49879,6 +49906,56 @@ export type EnableDraftResponses = {
 };
 
 export type EnableDraftResponse = EnableDraftResponses[keyof EnableDraftResponses];
+
+export type GetDraftJobsData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/jobs';
+};
+
+export type GetDraftJobsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDraftJobsError = GetDraftJobsErrors[keyof GetDraftJobsErrors];
+
+export type GetDraftJobsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DraftJobs;
+};
+
+export type GetDraftJobsResponse = GetDraftJobsResponses[keyof GetDraftJobsResponses];
 
 export type StartDraftLabRunData = {
     body: DraftLabRunRequest;

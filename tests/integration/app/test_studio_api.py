@@ -187,12 +187,17 @@ def test_lab_run_route(client):
             "end": "2026-04-01",
             "budget": 1,
             "survival_tests": ["oos"],
+            "hypothesis": "Slow investors chase a trend for weeks",
         },
         headers=AUTH,
     )
     assert resp.status_code == 202, resp.text
     done = _wait_job(client, resp.json()["id"])
     assert done["status"] == "succeeded", done["error"]
+    jobs = client.get(f"/api/studio/drafts/{draft['id']}/jobs", headers=AUTH).json()
+    assert jobs["backtest"] is None
+    assert jobs["lab_run"]["job"]["id"] == done["id"]
+    assert jobs["lab_run"]["request"]["universe"] == ["UP.US", "DOWN.US"]
     assert done["result"]["verdict"] in ("pass", "fail")
 
 

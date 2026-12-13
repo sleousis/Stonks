@@ -80,6 +80,31 @@ describe('promoteThroughGate', () => {
     button.click();
   }
 
+  it('gives focus back to the button that opened it, even one switched off meanwhile (REQ-STRAT-UI-11)', async () => {
+    const opener = document.createElement('button');
+    document.body.append(opener, el);
+    const dialog = el.querySelector('dialog')!;
+    Object.assign(dialog, {
+      showModal: () => dialog.setAttribute('open', ''),
+      close: () => dialog.removeAttribute('open'),
+    });
+    opener.focus();
+    const result = start({
+      busy: (on) => {
+        opener.disabled = on;
+        if (on) opener.blur();
+      },
+    });
+    await settle();
+    expect(document.activeElement).not.toBe(opener);
+    cancel();
+    await expect(result).resolves.toBeNull();
+    await settle();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
   it('shows the go-live verdict and confirms a passing promotion by holding, not typing', async () => {
     promote.mockResolvedValue('done');
     const result = start();

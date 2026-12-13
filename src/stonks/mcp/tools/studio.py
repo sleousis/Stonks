@@ -90,7 +90,8 @@ SourceCode = Annotated[
     str | None,
     Field(
         description="Python source of a code draft: one subclass of "
-        "stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of "
+        "stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed "
+        "before a lab run), parameter_spec() (a list of "
         "stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and "
         "decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs "
         "only in the sandbox (no network, secrets or files). Needs code_strategies on"
@@ -226,7 +227,9 @@ def register(t: ToolContext) -> None:
         embargo_bars: EmbargoBars = None,
     ) -> dict[str, Any]:
         """Queue tune -> fit -> survival suite for a draft (a rule draft's spec
-        is fixed; a code draft is tuned). Returns the job; wait_for_job gives
+        is fixed; a code draft is tuned). It needs a hypothesis of at least 20
+        characters first: pass one, or keep it in the spec (a code draft's
+        class declares it). Returns the job; wait_for_job gives
         the verdict and survival reports. Registering (register_strategy, or
         register_if_passes for a passing run only) needs confirm=true
         (preview otherwise), like register_draft."""

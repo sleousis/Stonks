@@ -88,6 +88,14 @@ export class DraftShip {
       message: t(
         'The saved rules become a strategy on trial. The system paper-tests it every run, with no real money. You can follow it with Alerts only right away. Later edits to the draft do not change it.',
       ),
+      points: [
+        t(
+          'Everyone on this install will see its name, rules and results. Your draft stays private.',
+        ),
+        t(
+          'It starts without robustness reports, even if you tested it here. Approving it will need a lab run with the Full tests.',
+        ),
+      ],
       confirmLabel: t(LIFECYCLE.paper.label),
     });
     if (!ok) return;

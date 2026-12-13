@@ -213,6 +213,8 @@ def test_as06_drafts_record_an_owner_and_other_traders_get_404(client, people):
     assert draft["owner_id"] == people["alice"]["id"]
     url = f"/api/studio/drafts/{draft['id']}"
     assert client.get(url, headers=bob).status_code == 404
+    assert client.get(f"{url}/jobs", headers=bob).status_code == 404
+    assert client.get(f"{url}/jobs", headers=ada).status_code == 200
     assert client.patch(url, json={"name": "x"}, headers=bob).status_code == 404
     assert client.post(f"{url}/validate", json={}, headers=bob).status_code == 404
     assert client.delete(url, headers=bob).status_code == 404

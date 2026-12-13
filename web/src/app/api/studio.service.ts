@@ -8,6 +8,7 @@ import {
   disableDraft,
   enableDraft,
   getDraft,
+  getDraftJobs,
   getStudioCapabilities,
   getRuleSpecSchema,
   listDrafts,
@@ -50,8 +51,15 @@ export class StudioService {
     return unwrap(createDraft({ body }));
   }
 
-  update(draftId: string, body: DraftUpdate) {
-    return unwrap(updateDraft({ path: { draft_id: draftId }, body }));
+  /** `silent` skips the error toast (edits save on their own: the page says it failed). */
+  update(draftId: string, body: DraftUpdate, silent = false) {
+    return unwrap(
+      updateDraft({
+        path: { draft_id: draftId },
+        body,
+        headers: silent ? SILENT_HEADERS : undefined,
+      }),
+    );
   }
 
   delete(draftId: string) {
@@ -65,6 +73,11 @@ export class StudioService {
   /** `silent` skips the error toast (the builder validates in the background as you type). */
   validateSpec(body: SpecValidateRequest, silent = false) {
     return unwrap(validateRuleSpec({ body, headers: silent ? SILENT_HEADERS : undefined }));
+  }
+
+  /** The draft's newest backtest and lab run with their requests, in any state. */
+  jobs(draftId: string) {
+    return unwrap(getDraftJobs({ path: { draft_id: draftId }, headers: SILENT_HEADERS }));
   }
 
   startBacktest(draftId: string, body: DraftBacktestRequest) {

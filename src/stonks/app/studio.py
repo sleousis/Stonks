@@ -63,6 +63,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import (
+    BACKTEST_JOB,
     BacktestOptions,
     BacktestRequest,
     BacktestResult,
@@ -81,6 +82,7 @@ from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
 from stonks.core.params import validate_params
 from stonks.core.types import Order, Portfolio
+from stonks.lab.governance import MIN_HYPOTHESIS_CHARS, says_too_little
 from stonks.logging import get_logger
 from stonks.sandbox import SandboxError
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
@@ -99,6 +101,18 @@ _SAMPLE_TICKERS = ("SAMPLE_A", "SAMPLE_B")
 _SAMPLE_BARS = 400
 _SAMPLE_EVAL_BARS = 20
 _MODULE_NAME = re.compile(rf"^{USER_MODULE_PREFIX}\.[a-z0-9_]{{1,80}}$")
+
+#: What a lab run answers when the draft does not say why it should work.
+_HYPOTHESIS_FIRST: dict[str, str] = {
+    "rule": (
+        f"write a hypothesis of at least {MIN_HYPOTHESIS_CHARS} characters before the lab run: "
+        "what edge the rules use and who pays for it (P1)"
+    ),
+    "code": (
+        'give the strategy class a hypothesis before the lab run: hypothesis = "...", at least '
+        f"{MIN_HYPOTHESIS_CHARS} characters on what edge it uses and who pays for it (P1)"
+    ),
+}
 
 _log = get_logger("stonks.app.studio")
 
@@ -250,6 +264,24 @@ class DraftLabRunRequest(_Window, LabRunOptions):
     def _embargo_fits_the_window(self) -> Self:
         check_embargo(self, self.embargo_bars)
         return self
+
+
+class DraftJob(BaseModel):
+    """A draft's background job and the request it ran, so a client can
+    show the job again and send the same request once more."""
+
+    #: The job without its result: read that with ``GET /api/jobs/{id}``.
+    job: Job
+    #: The body of the backtest or lab run request.
+    request: dict[str, Any]
+
+
+class DraftJobs(BaseModel):
+    """The newest backtest and lab run of a draft, in whatever state they
+    are. The same on every device and after a reload."""
+
+    backtest: DraftJob | None = None
+    lab_run: DraftJob | None = None
 
 
 # ---- service ----------------------------------------------------------------
@@ -408,7 +440,9 @@ class StudioService:
             spec = _valid_spec(draft.spec)
             ref = StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec})
             return self._lab.submit_backtest(
-                BacktestRequest(strategy=ref, **request.model_dump()), owner_id=owner_id
+                BacktestRequest(strategy=ref, **request.model_dump()),
+                owner_id=owner_id,
+                draft_id=draft.id,
             )
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
@@ -428,6 +462,10 @@ class StudioService:
     def submit_lab_run(
         self, draft_id: str, request: DraftLabRunRequest, *, owner_id: str | None = None
     ) -> Job:
+        """Queue a lab run of the draft. It needs a hypothesis first (P1): a
+        rule draft keeps it in its spec (one sent with the request is stored
+        there when the draft has none), a code draft in its class. The trial
+        ledger records it, and the registered strategy shows it on its card."""
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
         self._lab.check_lab_quota(owner_id)
@@ -437,16 +475,23 @@ class StudioService:
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
             )
-        params: dict[str, Any] = {
-            "draft_id": draft.id,
-            "kind": draft.kind,
-            "request": request.model_dump(mode="json"),
-        }
+        params: dict[str, Any] = {"draft_id": draft.id, "kind": draft.kind}
         if draft.kind == "rule":
-            params["spec"] = _valid_spec(draft.spec)
+            spec = _valid_spec(draft.spec)
+            own = spec["hypothesis"]
+            if says_too_little(own) and not says_too_little(request.hypothesis):
+                own = spec["hypothesis"] = (request.hypothesis or "").strip()
+                self.update_draft(draft_id, DraftUpdate(spec=draft.spec | {"hypothesis": own}))
+            params["spec"] = spec
         else:
             loaded = self._checked_code(draft)
+            own = getattr(loaded.cls, "hypothesis", "")
             params |= {"module": loaded.module_name, "path": loaded.path.name}
+        if says_too_little(own):
+            raise ValidationError(_HYPOTHESIS_FIRST[draft.kind])
+        if says_too_little(request.hypothesis):
+            request = request.model_copy(update={"hypothesis": own.strip()})
+        params["request"] = request.model_dump(mode="json")
         job = self._runner.submit(STUDIO_LAB_RUN_JOB, params, owner_id=owner_id)
         if opening is not None:
             self._lab.lockbox.record(
@@ -457,6 +502,27 @@ class StudioService:
                 job_id=job.id,
             )
         return job
+
+    def latest_jobs(self, draft_id: str, principal: Principal | None = None) -> DraftJobs:
+        """The draft's newest backtest and lab run (REQ-STRAT-STATE-8)."""
+        self.get_draft(draft_id, principal)
+        owner = owner_filter(principal)
+
+        def newest(kinds: tuple[str, ...], model: type[BaseModel]) -> DraftJob | None:
+            job = self._runner.store.latest_of_draft(draft_id, kinds, owner_id=owner)
+            if job is None:
+                return None
+            # A code draft's job and every lab run nest their request.
+            sent = job.params.get("request", job.params)
+            return DraftJob(
+                job=job.model_copy(update={"result": None, "error_detail": None}),
+                request={k: v for k, v in sent.items() if k in model.model_fields},
+            )
+
+        return DraftJobs(
+            backtest=newest((BACKTEST_JOB, STUDIO_BACKTEST_JOB), DraftBacktestRequest),
+            lab_run=newest((STUDIO_LAB_RUN_JOB,), DraftLabRunRequest),
+        )
 
     # ---- registration + lifecycle -----------------------------------------
 

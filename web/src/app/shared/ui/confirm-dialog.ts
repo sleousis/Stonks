@@ -19,7 +19,9 @@ import { SideTag } from './side-tag';
     <app-sheet
       [open]="!!request()"
       labelledBy="confirm-title"
-      describedBy="confirm-message"
+      [describedBy]="
+        request()?.points?.length ? 'confirm-message confirm-points' : 'confirm-message'
+      "
       (dismiss)="answer(false)"
     >
       @if (request(); as req) {
@@ -56,6 +58,13 @@ import { SideTag } from './side-tag';
             </div>
           }
           <p id="confirm-message" class="sheet-message">{{ req.message | t }}</p>
+          @if (req.points?.length) {
+            <ul id="confirm-points" class="sheet-points">
+              @for (point of req.points; track $index) {
+                <li>{{ point | t }}</li>
+              }
+            </ul>
+          }
           @if (req.link; as l) {
             <p class="sheet-link">
               <a class="text-link" [href]="l.href" target="_blank" rel="noopener">{{
