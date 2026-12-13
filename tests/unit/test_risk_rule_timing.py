@@ -6,6 +6,8 @@ from __future__ import annotations
 import time
 from collections.abc import Sequence
 
+import pytest
+import structlog
 from structlog.testing import capture_logs
 
 from stonks.core.types import Order, Portfolio
@@ -27,6 +29,14 @@ def _orders() -> list[Order]:
 
 def _book() -> Portfolio:
     return Portfolio(cash=10_000.0, positions={"B.US": 10.0})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_logger(monkeypatch):
+    """An earlier test in the same worker may have used the risk logger,
+    which structlog then caches with the real processors, so
+    ``capture_logs`` would see nothing. A fresh lazy logger avoids that."""
+    monkeypatch.setattr(risk_module, "_log", structlog.get_logger("stonks.production.risk"))
 
 
 def _slow_events(logs: list[dict]) -> list[dict]:
