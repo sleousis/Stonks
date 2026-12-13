@@ -22394,6 +22394,10 @@ export type StrategyDetail = {
      */
     applicable_asset_classes: Array<string>;
     /**
+     * Author
+     */
+    author?: string | null;
+    /**
      * Class Path
      */
     class_path: string;
@@ -22870,6 +22874,10 @@ export type SubscribeRequest = {
  */
 export type SubscriptionUpdate = {
     /**
+     * Confirm Portfolio Name
+     */
+    confirm_portfolio_name?: string | null;
+    /**
      * Enabled
      */
     enabled?: boolean | null;
@@ -22927,6 +22935,10 @@ export type SubscriptionView = {
      * Portfolio Id
      */
     portfolio_id: string | null;
+    /**
+     * Strategy Author
+     */
+    strategy_author?: string | null;
     /**
      * Strategy Id
      */
