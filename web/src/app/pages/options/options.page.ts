@@ -42,6 +42,7 @@ import { StressTable } from './stress-table';
 import { GuideLink } from '../../shared/ui/guide-link';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ResearchOnly } from '../../shared/ui/research-only';
 
 const SIDES: SegmentOption<ChainSide>[] = [
   { value: 'both', label: msg('Both') },
@@ -72,6 +73,7 @@ const DEFAULTS: Record<string, number> = {
   selector: 'app-options-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ResearchOnly,
     TranslatePipe,
     DataPlanNote,
     PageHeader,

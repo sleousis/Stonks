@@ -14,7 +14,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
-import { CashFlowsPage, signedAmount } from './cash-flows.page';
+import { CashFlowsPage, paidText, signedAmount } from './cash-flows.page';
 import { INSIGHTS } from './insights.fixtures';
 
 const FLOWS: CashFlowView[] = [
@@ -24,6 +24,7 @@ const FLOWS: CashFlowView[] = [
     flow_date: '2026-09-01',
     kind: 'deposit',
     amount: 5000,
+    currency: 'USD',
     source: 'manual',
     note: 'Top up',
   },
@@ -33,6 +34,7 @@ const FLOWS: CashFlowView[] = [
     flow_date: '2026-09-10',
     kind: 'withdrawal',
     amount: 250,
+    currency: 'USD',
     source: 'broker',
   },
 ];
@@ -111,6 +113,8 @@ describe('CashFlowsPage', () => {
     // The two returns live on Overview: no repeated figures or worked example here.
     expect(el.querySelector('.tiles')).toBeNull();
     expect(el.querySelector('#two-returns')).toBeNull();
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
     expect(el.querySelector('app-page-header')!.textContent).toContain('in net');
     const rows = [...el.querySelectorAll('tbody tr')].map((r) => r.textContent ?? '');
     expect(rows[0]).toContain('Withdrawal');
@@ -163,6 +167,58 @@ describe('CashFlowsPage', () => {
     });
     req.flush({ ...FLOWS[1], id: 4 });
     await flushAll();
+  });
+
+  function pay(currency: string): void {
+    const select = el.querySelector<HTMLSelectElement>('#flow-currency')!;
+    select.value = currency;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  it('records money paid in another currency at the stored rate (REQ-BOOKS-CF-8)', async () => {
+    await render();
+    pay('EUR');
+    expect(el.querySelector('label[for="flow-amount"]')!.textContent).toContain('EUR');
+    expect(el.querySelector('#flow-currency-hint')!.textContent).toContain('Converted to USD');
+    type('#flow-amount', '1000');
+    type('#flow-date', '2026-09-15');
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    const rate = await nextRequest(http, '/api/fx/rate');
+    expect(rate.request.urlWithParams).toContain('base=EUR');
+    rate.flush({ base_currency: 'EUR', quote_currency: 'USD', day: '2026-09-15', rate: 1.25 });
+    await tick();
+    const lines = confirm.mock.calls[0][0].ticket.lines as { label: string; value: string }[];
+    expect(lines).toContainEqual({ label: 'Exchange rate', value: '1.25' });
+    expect(lines).toContainEqual({ label: 'In USD', value: '$1,250.00' });
+    const req = await nextRequest(http, '/api/portfolios/pf_1/cash-flows', 'POST');
+    expect(req.request.body).toMatchObject({ amount: 1000, currency: 'EUR' });
+    req.flush({ ...FLOWS[0], id: 5 });
+    await flushAll();
+  });
+
+  it('says when no rate is stored, and records nothing', async () => {
+    await render();
+    pay('CHF');
+    type('#flow-amount', '10');
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    (await nextRequest(http, '/api/fx/rate')).flush({
+      base_currency: 'CHF',
+      quote_currency: 'USD',
+      day: '2026-09-15',
+      rate: null,
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('No exchange rate from CHF to USD is stored');
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('shows what was paid and the rate used', () => {
+    expect(paidText({ original_amount: 1000, original_currency: 'EUR', fx_rate: 1.25 })).toBe(
+      '€1,000.00 at 1.25',
+    );
+    expect(paidText({ original_amount: null, original_currency: null, fx_rate: null })).toBe('');
   });
 
   it('checks the amount before asking', async () => {

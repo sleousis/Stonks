@@ -197,13 +197,17 @@ describe('StrategiesCard', () => {
     await tick();
     const options = confirm.mock.calls[0][0];
     expect(options.ticket?.live).toBe(true);
+    // ACCT-UX-5: the ticket also names the broker and lists each gate check.
     expect(options.ticket?.lines.map((l) => l.label)).toEqual([
       'Strategy',
       'Author',
       'Portfolio',
+      'Broker',
       'Follow',
+      'Paper days',
+      'Broker portfolio',
     ]);
-    expect(options.ticket?.lines[3].value).toBe('Automatic');
+    expect(options.ticket?.lines[4].value).toBe('Automatic');
     controller.expectNone('/api/subscriptions/sub_1');
   });
 
@@ -228,7 +232,7 @@ describe('StrategiesCard', () => {
     const options = confirm.mock.calls[0][0];
     expect(options.typedConfirmation).toBe('Your portfolio');
     expect(options.ticket?.live).toBe(true);
-    expect(options.ticket?.lines[3].value).toBe('Approve each trade');
+    expect(options.ticket?.lines[4].value).toBe('Approve each trade');
     expect(req.request.body).toEqual({
       mode: 'approve',
       reason: 'ready',

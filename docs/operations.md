@@ -718,11 +718,15 @@ For a broker with no connection, bring its history in from the CSV file it expor
 - Rows land in `broker_activities` on one CSV connection per person that never syncs, plus a `sync` snapshot of the holdings the trades add up to. Insights, cash flows and tax reports read them like a synced account.
 - Each row has a stable id, so importing the same file twice adds nothing. Two identical fills in one file stay two rows.
 - Undo removes exactly the rows one import added and rebuilds the holdings.
+- An import is all or nothing. The rows, the import record, a new portfolio and the holdings are written together. If anything fails, nothing is kept, and importing the same file again is safe.
+- The uploaded file is not kept, after an import or a cancel. Stonks stores only the rows it read and the file's SHA-256 (`content_sha256` on the import).
+- An instrument no ticker maps to stays in the portfolio by its ISIN or symbol, with its value. Map it by hand later with `stonks imports map` or `POST /api/statement-imports/symbols`. Every imported row of yours with that symbol gets the ticker and the holdings are rebuilt. Nothing is imported again.
 
 ```bash
 uv run stonks imports preview FILE --new "Old broker" [--mapping JSON] [--currency EUR]
 uv run stonks imports commit FILE --portfolio PF_ID [--mapping JSON]
 uv run stonks imports list | undo IMPORT_ID
+uv run stonks imports map US0378331005 AAPL.US   # an uncovered instrument, by hand
 uv run stonks imports presets        # broker exports read without a mapping
 ```
 
@@ -743,7 +747,7 @@ DEGIRO has no API and its terms forbid automated tools and sharing your login, s
    The preview says `read as DEGIRO Transactions (nl)`, or your language. In the console, open Broker connections and pick Transactions under Brokers without a connection.
 5. **Import the Account statement** into that portfolio: `uv run stonks imports commit Account.csv --portfolio PF_ID`. Lines that belong to trades are left out, so nothing counts twice.
 6. **Import the Portfolio** with its day: `uv run stonks imports commit Portfolio.csv --portfolio PF_ID --as-of 2025-06-10`.
-7. **Check what is not covered.** The preview lists the ISINs no ticker maps to, with the product name. They stay in the portfolio by ISIN. To map them, ingest their metadata so the lake knows the ISIN (`uv run stonks ingest metadata --tickers ASML.AS`), then undo the import and import it again.
+7. **Check what is not covered.** The preview lists the ISINs no ticker maps to, with the product name. They stay in the portfolio by ISIN, with their value. Map one by hand with `uv run stonks imports map BE0974293251 ABI.BR`. For later files, ingest its metadata so the lake knows the ISIN (`uv run stonks ingest metadata --tickers ABI.BR`).
 8. **Stay up to date.** Export again later and import the same way. Lines already imported are skipped.
 
 A DEGIRO account that a SnapTrade connection shows is never synced: SnapTrade reaches DEGIRO with your login over an unofficial route.
@@ -1577,13 +1581,15 @@ Columns: `date`, `value` (cash plus marked positions), `change`, `daily`, `cumul
 Only deposits and withdrawals are flows. Dividends, interest and fees stay inside the return. A broker book's flows come from its sync. A broker flow in another currency than its account is converted to the account currency at the stored FX rate of its day. When no rate exists, TWR and MWR are left out and the view names the currency. On a simulated book, record them yourself. Recording one also moves the book's cash:
 
 ```bash
-uv run stonks cash-flows record --kind deposit --amount 5000 [--date YYYY-MM-DD] [--note ...] --user you@example.com
+uv run stonks cash-flows record --kind deposit --amount 5000 [--currency EUR] [--date YYYY-MM-DD] [--note ...] --user you@example.com
 uv run stonks cash-flows list --user you@example.com
 ```
 
+An amount in another currency than the portfolio's is converted at the stored FX rate of its day. The row keeps what was paid, its currency and the rate. With no stored rate it is refused. `GET /api/exports/cash-flows` downloads the flows, `GET /api/exports/pnl` the daily P&L and `GET /api/exports/positions` the holdings and cash, each with its currency and ISO dates.
+
 The risk rules read the same flows. The circuit breaker, the drawdown scaler and the live stage gate's daily book return take them out, so moving money never trips or hides a halt. A broker flow in another currency with no FX rate leaves their curve as it was, and the log says so (`risk_curve.fx_missing`).
 
-The API does the same (`/api/portfolios/{id}/cash-flows`). A withdrawal larger than the cash, a date before the book's latest snapshot or in the future, and a running tick are refused.
+The API does the same (`/api/portfolios/{id}/cash-flows`). A withdrawal larger than the cash, a date before the book's latest snapshot or in the future, and a running tick are refused. The running tick refusal writes nothing and says to try again in about a minute (`Retry-After: 60`). A live book (`live_small` or `live_scale`) and a broker book take flows only from their broker sync, and the refusal points to the Connections page. Sending the same request again with the same `Idempotency-Key` records one flow.
 
 ## FX rates
 
