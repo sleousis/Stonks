@@ -199,10 +199,34 @@ def _closes(ctx: RiskContext, tickers: set[str]) -> pd.DataFrame:
 def _covariance(returns: pd.DataFrame) -> np.ndarray:
     """The last EWMA covariance matrix; pairs without an estimate get the
     perfectly correlated ``sigma_i * sigma_j`` (a NaN variance makes every
-    cap fail, so the buys are dropped rather than sized blind)."""
-    ewm = returns.ewm(span=COV_SPAN, min_periods=MIN_RETURNS).cov()
-    last = ewm.loc[returns.index[-1]].reindex(index=returns.columns, columns=returns.columns)
-    cov = last.to_numpy(dtype=float)
+    cap fail, so the buys are dropped rather than sized blind).
+
+    The same numbers as the last row of pandas'
+    ``returns.ewm(span=COV_SPAN, min_periods=MIN_RETURNS).cov()`` (adjusted
+    weights, bias corrected, each pair over the bars where both have a
+    return, weights decaying across gaps), in closed form: pandas computes
+    every pair at every bar, which took over a second for 100 positions
+    (REQ-PORT-RULE-23)."""
+    values = returns.to_numpy(dtype=float)
+    if values.size == 0:
+        return np.zeros((values.shape[1], values.shape[1]))
+    valid = ~np.isnan(values)
+    mask = valid.astype(float)
+    x = np.where(valid, values, 0.0)
+    alpha = 2.0 / (COV_SPAN + 1.0)
+    w = (1.0 - alpha) ** np.arange(len(values) - 1, -1, -1, dtype=float)
+    wx = x * w[:, None]
+    wm = mask * w[:, None]
+    sum_w = mask.T @ wm  # sum of weights over the bars both have
+    sum_w2 = mask.T @ (wm * w[:, None])
+    sum_x = wx.T @ mask  # [a, b]: weighted sum of a over the bars both have
+    sum_xy = wx.T @ x
+    nobs = mask.T @ mask
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cov = (sum_xy - sum_x * sum_x.T / sum_w) / sum_w
+        square = sum_w * sum_w
+        debias = square / (square - sum_w2)
+        cov = np.where((nobs >= MIN_RETURNS) & (square - sum_w2 > 0), cov * debias, np.nan)
     var = np.diag(cov)
     bound = np.sqrt(np.outer(var, var))
     return np.where(np.isnan(cov), bound, cov)

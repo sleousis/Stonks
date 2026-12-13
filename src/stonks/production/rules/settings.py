@@ -27,6 +27,7 @@ from stonks.production.rules.intraday_orders import IntradayOrderRateSettings
 from stonks.production.rules.intraday_stale import IntradayStaleDataSettings
 from stonks.production.rules.liquidity import LiquiditySettings
 from stonks.production.rules.live_caps import LiveNotionalCapsSettings
+from stonks.production.rules.live_share_caps import LiveShareCapsSettings, tighter_share_caps
 from stonks.production.rules.manual_discipline import ManualDisciplineSettings
 from stonks.production.rules.margin_call import MarginCallSettings
 from stonks.production.rules.max_holding import MaxHoldingSettings
@@ -62,6 +63,7 @@ __all__ = [
     "IntradayStaleDataSettings",
     "LiquiditySettings",
     "LiveNotionalCapsSettings",
+    "LiveShareCapsSettings",
     "LosingLockSettings",
     "ManualDisciplineSettings",
     "MarginCallSettings",
@@ -116,6 +118,8 @@ class RuleSettings(BaseModel):
     # every one off by default.
     capital_ramp: CapitalRampSettings = CapitalRampSettings()
     live_notional_caps: LiveNotionalCapsSettings = LiveNotionalCapsSettings()
+    # REQ-EXEC-SAFE-11: on by default, a finite default that cannot be unset.
+    live_share_caps: LiveShareCapsSettings = LiveShareCapsSettings()
     price_band: PriceBandSettings = PriceBandSettings()
     max_orders_per_run: MaxOrdersPerRunSettings = MaxOrdersPerRunSettings()
     # The account rules engine (roadmap 19.7), off by default.
@@ -272,6 +276,7 @@ MERGE_RULES: dict[str, dict[str, Callable[[Any, Any], Any]]] = {
         "max_user_day_notional": _min_optional,
         "max_global_day_notional": _min_optional,
     },
+    "live_share_caps": {"max_order_shares": min, "per_instrument": tighter_share_caps},
     "price_band": {
         "band_pct": _min_optional,
         "nbbo_band_pct": min,

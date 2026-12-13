@@ -13,8 +13,10 @@ import {
   getPnlCalendar,
   listJournalDayNotes,
   listJournalLabels,
+  listJournalReviewHistory,
   listJournalTradeImages,
   listJournalTrades,
+  listOrphanedJournalReviews,
   listPlaybooks,
   reviewJournalTrade,
   saveJournalDayNote,
@@ -100,8 +102,25 @@ export class JournalService {
     return unwrap(deleteJournalImage({ path: { image_id: imageId }, query: this.ctx.query() }));
   }
 
+  /** Every saved version of a trade's review, newest first (REQ-BOOKS-JRN-22). */
+  reviewHistory(tradeId: number) {
+    return unwrap(
+      listJournalReviewHistory({
+        path: { trade_id: tradeId },
+        query: { ...this.ctx.query(), limit: 500 },
+      }),
+    ).then((page) => page.items);
+  }
+
   labels() {
     return unwrap(listJournalLabels({ query: this.ctx.query() }));
+  }
+
+  /** Reviews whose trade is gone (an import undo), newest first (REQ-BOOKS-JRN-24). */
+  orphanedReviews() {
+    return unwrap(listOrphanedJournalReviews({ query: { ...this.ctx.query(), limit: 500 } })).then(
+      (page) => page.items,
+    );
   }
 
   playbooks(includeArchived = false) {

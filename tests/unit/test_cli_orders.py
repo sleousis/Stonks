@@ -76,3 +76,29 @@ def test_place_preview_list_and_cancel(tmp_path, monkeypatch):
 
     refused = runner.invoke(app, ["orders", "place", *base[:-2], "--reason", "no book named"])
     assert refused.exit_code != 0 and "portfolio" in refused.output
+
+
+def test_man13_stop_and_tif_options_build_the_order_type(tmp_path, monkeypatch):
+    """REQ-EXEC-MAN-13: --stop makes a stop, --stop with --limit a
+    stop-limit. A simulated book refuses a stop and says why."""
+    from stonks.cli_orders import _request
+
+    def kind(**kw):
+        args = {"limit": None, "stop": None, "tif": None} | kw
+        body = _request("UP.US", "buy", 1.0, args["limit"], "why", "pf", None, False,
+                        args["stop"], args["tif"])  # fmt: skip
+        return body.order_type, body.limit_price, body.trigger_price, body.time_in_force
+
+    assert kind() == ("market", None, None, None)
+    assert kind(limit=1.0) == ("limit", 1.0, None, None)
+    assert kind(stop=2.0, tif="gtc") == ("stop", None, 2.0, "gtc")
+    assert kind(stop=2.0, limit=2.1) == ("stop_limit", 2.1, 2.0, None)
+
+    monkeypatch.setenv("STONKS_DATA_DIR", str(tmp_path))
+    _seed(tmp_path)
+    out = CliRunner().invoke(
+        app,
+        ["orders", "preview", "--ticker", "UP.US", "--side", "buy", "--quantity", "1",
+         "--stop", "25", "--user", "a@example.com"],
+    )  # fmt: skip
+    assert out.exit_code != 0 and "rests at a broker" in out.output
