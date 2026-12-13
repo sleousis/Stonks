@@ -242,9 +242,15 @@ export class LookThroughPanel {
       (v.not_looked_through ?? []).map((u) => u.symbol),
     );
   });
-  /** Only worth a panel when a held fund has a published list (or the load failed). */
+  /**
+   * Only worth a panel when a held fund has a published list, a holding has
+   * no matching ticker (REQ-BOOKS-LT-9), or the load failed.
+   */
   protected readonly hidden = computed(
-    () => !this.data.error() && (!this.data.hasValue() || this.funds().length === 0),
+    () =>
+      !this.data.error() &&
+      (!this.data.hasValue() ||
+        (this.funds().length === 0 && !this.data.value().not_looked_through?.length)),
   );
   protected readonly funds = computed(() =>
     this.data.hasValue() ? this.data.value().look_through.funds : [],

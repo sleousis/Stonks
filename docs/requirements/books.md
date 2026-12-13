@@ -178,7 +178,7 @@ Bar for every item: never crash, never stall, never guess a number (a missing ra
 | REQ-BOOKS-LT-6 | The sector cap can count fund holdings (off by default) and only ever tightens. | must | existing: `tu/test_sector_cap_look_through.py:37-90` | P28 |
 | REQ-BOOKS-LT-7 | The panel shows the as-of date of each fund's list, and a list older than 120 days is marked stale. | should | partial: `LookThroughView.as_of` is the read day (`src/app/insights.py:387`), not each list's date | P12, never-guess bar |
 | REQ-BOOKS-LT-8 | Fund lists refresh on a schedule for every fund held in any portfolio. | should | new: ingest is by named tickers only | derived |
-| REQ-BOOKS-LT-9 | A fund held through a synced account with no matching ticker is listed as "not looked through" with its value, never dropped. | must | existing: `NotLookedThroughView` and `LookThroughView.not_looked_through` with a note (`src/app/insights.py:161`, `:446`). The panel tags the row (`web/src/app/pages/insights/look-through.ts`). Tests: `tm/test_insights_api.py:227`, `web/src/app/pages/insights/look-through.spec.ts` | never-crash bar |
+| REQ-BOOKS-LT-9 | A fund held through a synced account with no matching ticker is listed as "not looked through" with its value, never dropped. | must | existing: `NotLookedThroughView` and `LookThroughView.not_looked_through` with a note (`src/app/insights.py:161`, `:446`). The panel tags the row, and shows even when no held fund has a list (`web/src/app/pages/insights/look-through.ts`). Tests: `tm/test_insights_api.py:227`, `web/src/app/pages/insights/look-through.spec.ts` | never-crash bar |
 
 ## 9. CSV statement imports (IMP)
 

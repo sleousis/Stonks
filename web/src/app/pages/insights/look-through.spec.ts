@@ -70,6 +70,38 @@ describe('LookThroughPanel', () => {
     expect(el.classList).toContain('is-hidden');
   });
 
+  it('lists a holding with no matching ticker even when no fund has a list', async () => {
+    // REQ-BOOKS-LT-9: never dropped, so the panel stays.
+    const { fixture, el } = await render();
+    (await nextRequest(http, '/api/insights/look-through')).flush({
+      ...LOOK_THROUGH,
+      not_looked_through: [{ symbol: 'IE00WORLD', value: 300 }],
+      look_through: {
+        ...LOOK_THROUGH.look_through,
+        funds: [],
+        fund_value: 0,
+        listed_fund_value: 0,
+        names: [
+          {
+            key: 'IE00WORLD',
+            name: null,
+            value: 300,
+            weight: 0.03,
+            direct_value: 300,
+            fund_value: 0,
+            funds: [],
+          },
+        ],
+      },
+    });
+    await settle(fixture);
+    expect(el.classList).not.toContain('is-hidden');
+    const row = el.querySelector('tbody tr')?.textContent ?? '';
+    expect(row).toContain('IE00WORLD');
+    expect(row).toContain('300');
+    expect(row).toContain('not looked through, no matching ticker');
+  });
+
   it('tags a fund that has no list', () => {
     const lt = {
       ...LOOK_THROUGH.look_through,

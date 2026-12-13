@@ -1,5 +1,5 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { signal, type Type } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -31,7 +31,7 @@ function page(items: unknown[]) {
 }
 
 describe('Journal text safety', () => {
-  function setup<T>(component: new (...args: never[]) => T) {
+  function setup<T>(component: Type<T>) {
     TestBed.configureTestingModule({
       imports: [component],
       providers: [

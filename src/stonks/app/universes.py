@@ -497,6 +497,7 @@ class UniverseService:
                 pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk),
                 # REQ-UNIV-OPEN-4: the one global budget, never the reserve.
                 budget=VendorBudget(source.fetch_usage, ensure_settings(settings).vendor_budget),
+                quality=settings.ingest.quality,
             )
             with vendor_budget_errors():
                 return ensurer.ensure(tickers, request.start, request.end, interval)

@@ -1084,6 +1084,7 @@ def build_data_ensurer(
         settings.ensure,
         pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk),
         budget=budget,
+        quality=getattr(getattr(settings, "ingest", None), "quality", None),
     )
 
 

@@ -60,6 +60,26 @@ class DataQualityConfig(BaseModel):
     alert_quarantined_rows: int = Field(default=1, ge=0)
     alert_warned_tickers: int = Field(default=5, ge=0)
     alert_on_fallback: bool = True
+    # REQ-DATA-ADJ-5: cross-check the split calendar against price jumps.
+    # A recorded split whose split-corrected return stays further than
+    # ``split_match_tolerance`` (log) from zero is ``unconfirmed_split``; a
+    # move of at least ``spike_min_move`` within ``split_jump_tolerance``
+    # (log) of a common ratio, with no split record, is ``unrecorded_split``.
+    # Both are warnings only. An empty class list turns the check off.
+    split_check_asset_classes: list[str] = Field(default_factory=lambda: ["equity"])
+    split_match_tolerance: float = Field(default=0.15, gt=0)
+    split_jump_tolerance: float = Field(default=0.02, gt=0)
+    # Forward ratios (new shares per old); each reverse ratio 1/r counts too.
+    split_common_ratios: list[float] = Field(
+        default_factory=lambda: [1.5, 2.0, 3.0, 4.0, 5.0, 8.0, 10.0, 15.0, 20.0, 25.0, 50.0]
+    )
+    # REQ-DATA-QUAL-14: a bulk day on which at least this share of an
+    # exchange's tickers repeat the day before's close is ``stale_bulk_day``
+    # (a vendor resending yesterday's file). Judged only when at least
+    # ``stale_bulk_min_tickers`` tickers have a close to compare. ``None``
+    # turns the rule off.
+    stale_bulk_share: float | None = Field(default=0.8, gt=0, le=1)
+    stale_bulk_min_tickers: int = Field(default=50, ge=1)
 
 
 class FallbackConfig(BaseModel):
@@ -77,3 +97,26 @@ class FallbackConfig(BaseModel):
         if fallback is None or fallback == primary_id:
             return None
         return fallback
+
+
+class AnswerGuardConfig(BaseModel):
+    """Size limits on vendor answers (``[sources.guard]``, REQ-DATA-SRC-14).
+
+    Every :class:`~stonks.ingest.sources.base.DataSource` applies them, so
+    one bad answer is refused for its ticker instead of exhausting memory.
+    A JSON answer larger than ``max_answer_bytes`` is refused before it is
+    parsed. A bar answer with more rows than its requested range can hold
+    (calendar days, or bars a day holds for intraday, times
+    ``row_slack`` plus ``extra_rows``) is refused. An answer with no start
+    date is capped at ``max_rows_open_range`` daily rows. A bulk day drops
+    only the tickers with more than ``extra_rows + 1`` rows.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    max_answer_bytes: int = Field(default=256 * 1024 * 1024, ge=1024)
+    row_slack: float = Field(default=2.0, ge=1.0)
+    extra_rows: int = Field(default=5, ge=0)
+    # About 160 years of calendar days.
+    max_rows_open_range: int = Field(default=60_000, ge=1)
