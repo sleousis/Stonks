@@ -466,6 +466,11 @@ class LakeLocked(RuntimeError):
         self.path = path
 
 
+#: The error DuckDB raises when another process holds the lake's write lock
+#: (among other IO failures: check with :func:`is_lock_conflict`).
+LakeIOError = duckdb.IOException
+
+
 def is_lock_conflict(exc: BaseException) -> bool:
     """True for DuckDB's "could not set lock" error on a held file."""
     text = str(exc).lower()

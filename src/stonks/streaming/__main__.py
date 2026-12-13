@@ -114,7 +114,7 @@ def _record(args: argparse.Namespace) -> int:
 def _replay(args: argparse.Namespace) -> int:
     from stonks.core.clock import FakeClock
     from stonks.store.lake import DuckDBLake
-    from stonks.streaming.runner import StreamRunner
+    from stonks.streaming.runner import StreamRunner, stream_quality
     from stonks.streaming.sources.replay import ReplaySource
 
     settings = _settings()
@@ -124,7 +124,16 @@ def _replay(args: argparse.Namespace) -> int:
     tickers = _tickers(args.tickers, settings) if args.tickers else []
     if args.write:
         with DuckDBLake(settings.lake.path) as lake:
-            runner = StreamRunner(source, cfg, tickers=tickers, store=lake.bar_store, clock=clock)
+            quality, quarantine = stream_quality(settings, lake, source.source_id or "replay")
+            runner = StreamRunner(
+                source,
+                cfg,
+                tickers=tickers,
+                store=lake.bar_store,
+                clock=clock,
+                quality=quality,
+                quarantine=quarantine,
+            )
             runner.run()
     else:
         runner = StreamRunner(source, cfg, tickers=tickers, clock=clock)

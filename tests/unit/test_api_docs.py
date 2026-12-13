@@ -123,3 +123,34 @@ def test_checked_in_rest_reference_is_current():
     assert path.read_text(encoding="utf-8") == render_rest_markdown(spec), (
         "docs/api/rest.md is stale: run `uv run python -m stonks.api.docs` and commit it"
     )
+
+
+def test_error_codes_section_lists_each_code_with_what_to_do():
+    # REQ-API-DOCS-9: the catalog from the one list (REQ-API-ERR-6).
+    spec = {
+        **SPEC,
+        "x-error-codes": [
+            {
+                "code": "lake_busy",
+                "status": 503,
+                "meaning": "The store is busy.",
+                "action": "Wait and try again.",
+                "refusal": False,
+                "generic": False,
+            },
+            {
+                "code": "forbidden",
+                "status": 403,
+                "meaning": "Your role cannot do this.",
+                "action": "Ask an admin.",
+                "refusal": True,
+                "generic": True,
+            },
+        ],
+    }
+    md = render_rest_markdown(spec)
+    assert "## Error codes" in md
+    assert "| `lake_busy` | 503 | The store is busy. | Wait and try again. |" in md
+    assert "| `forbidden` | 403 | Your role cannot do this. | Ask an admin. Audited. |" in md
+    assert md.index("## Error codes") < md.index("## Schemas")
+    assert "## Error codes" not in render_rest_markdown(SPEC)

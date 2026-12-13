@@ -14,10 +14,16 @@ point in time (P12). The replay only asks whether the strategy works:
 ``passed`` is ``None`` (shown, not blocking) when there is nothing to
 replay: no universe, no strategy, no sessions in the lake, or the replay
 switched off (``[production.live.replay] enabled = false``).
+
+The replay has a time limit (``time_limit_seconds``, REQ-ACCT-OPS-4). It
+looks at the clock before each strategy and each call, and past the limit
+it stops and blocks with :data:`REPLAY_TIMEOUT`, so a slow lake or a slow
+strategy never holds a switch to approve or auto open.
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -32,6 +38,11 @@ from stonks.store.bars import prices_relation
 from stonks.store.pit import PitSession
 
 _log = get_logger("stonks.production.live.replay")
+
+#: The blocker of a replay that passed its time limit (REQ-ACCT-OPS-4).
+REPLAY_TIMEOUT = "replay took too long, try again"
+#: The clock the time limit reads (a seam for tests).
+_monotonic = time.monotonic
 
 
 @dataclass(frozen=True)
@@ -70,8 +81,12 @@ class ReplayReport:
     detail: str = ""
     universe_size: int = 0
     notes: tuple[str, ...] = field(default=())
+    #: The replay passed its time limit and stopped (REQ-ACCT-OPS-4).
+    timed_out: bool = False
 
     def blockers(self) -> list[str]:
+        if self.timed_out:
+            return [REPLAY_TIMEOUT]
         return [b for s in self.strategies if (b := s.blocker) is not None]
 
     def as_dict(self) -> dict[str, Any]:
@@ -79,6 +94,7 @@ class ReplayReport:
             "sessions": [d.isoformat() for d in self.sessions],
             "passed": self.passed,
             "detail": self.detail,
+            "timed_out": self.timed_out,
             "universe_size": self.universe_size,
             "strategies": [
                 {
@@ -114,9 +130,16 @@ def replay_strategies(
     as_of: date,
     *,
     sessions: int,
+    time_limit: float | None = None,
 ) -> ReplayReport:
     """Replay ``loaders`` (strategy id to a loader) over the last
-    ``sessions`` sessions on or before ``as_of``."""
+    ``sessions`` sessions on or before ``as_of``, stopping with a blocking
+    report once ``time_limit`` seconds have passed."""
+    started = _monotonic()
+
+    def too_long() -> bool:
+        return time_limit is not None and _monotonic() - started > time_limit
+
     tickers = list(dict.fromkeys(universe))
     if not loaders or not tickers:
         what = "no strategy" if not loaders else "no universe"
@@ -129,6 +152,8 @@ def replay_strategies(
     views = {d: pit.at(d, decision_interval=Interval.DAY_1) for d in days}
     results: list[StrategyReplay] = []
     for sid, load in loaders.items():
+        if too_long():
+            return _timed_out(days, results, len(tickers))
         try:
             strategy = load()
         except Exception as exc:
@@ -140,6 +165,8 @@ def replay_strategies(
         first_error: str | None = None
         for day in days:
             for ticker in mine:
+                if too_long():
+                    return _timed_out(days, results, len(tickers))
                 calls += 1
                 try:
                     view = strategy.estimate_return(ticker, day, views[day])
@@ -174,6 +201,20 @@ def replay_strategies(
     )
 
 
+def _timed_out(
+    days: Sequence[date], results: Sequence[StrategyReplay], universe_size: int
+) -> ReplayReport:
+    _log.warning("live.replay_timed_out", sessions=len(days), strategies=len(results))
+    return ReplayReport(
+        sessions=tuple(days),
+        strategies=tuple(results),
+        passed=False,
+        detail=REPLAY_TIMEOUT,
+        universe_size=universe_size,
+        timed_out=True,
+    )
+
+
 def replay_check(
     lake: Any,
     registry: Any,
@@ -188,4 +229,11 @@ def replay_check(
     loaders: dict[str, Callable[[], Any]] = {
         sid: (lambda sid=sid: registry.load(sid)) for sid in dict.fromkeys(strategy_ids)
     }
-    return replay_strategies(lake, loaders, universe, as_of, sessions=settings.sessions)
+    return replay_strategies(
+        lake,
+        loaders,
+        universe,
+        as_of,
+        sessions=settings.sessions,
+        time_limit=settings.time_limit_seconds,
+    )

@@ -1,5 +1,5 @@
 """A CLI write while the app holds the lake is one plain sentence and exit
-code 2, never a DuckDB traceback (REQ-API-CLI-10)."""
+code 3, never a DuckDB traceback (REQ-API-CLI-10)."""
 
 from __future__ import annotations
 
@@ -32,14 +32,14 @@ def test_other_io_errors_are_not_lock_conflicts():
     assert not is_lock_conflict(duckdb.IOException("IO Error: disk full"))
 
 
-def test_the_cli_prints_one_sentence_and_exits_2(monkeypatch, capsys):
+def test_the_cli_prints_one_sentence_and_exits_busy(monkeypatch, capsys):
     def run() -> None:
         raise LakeLocked(__import__("pathlib").Path("lake.duckdb"))
 
     monkeypatch.setattr(cli, "app", run)
     with pytest.raises(SystemExit) as code:
         cli.main()
-    assert code.value.code == 2
+    assert code.value.code == 3
     out = capsys.readouterr().out
     assert "running app" in out and "Traceback" not in out
 
@@ -48,7 +48,7 @@ def test_a_raw_duckdb_lock_error_is_caught_too(monkeypatch, capsys):
     monkeypatch.setattr(cli, "app", _held)
     with pytest.raises(SystemExit) as code:
         cli.main()
-    assert code.value.code == 2
+    assert code.value.code == 3
     assert "--server" in capsys.readouterr().out
 
 

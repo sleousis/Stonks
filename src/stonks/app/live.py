@@ -34,7 +34,7 @@ from __future__ import annotations
 import contextlib
 import json
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -50,6 +50,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.execution.brokers.base import AccountReader, LiveAccountState
+from stonks.logging import get_logger
 from stonks.production.live.allocation import AllocationError, get_allocation, set_allocation
 from stonks.production.live.gates import GateCheck, GateFacts, GateReport, gate_days, gate_report
 from stonks.production.live.paper_limits import paper_algo_warnings
@@ -68,6 +69,8 @@ from stonks.production.live.stages import (
 from stonks.production.live.stamp import BookStamp, BookStamps
 from stonks.production.rules import RiskAdjustment
 from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.app.live")
 
 
 class LiveAllocationView(BaseModel):
@@ -276,6 +279,18 @@ class GateDayView(BaseModel):
     clean: bool
 
 
+class PromotionPreviewView(BaseModel):
+    """The order preview taken when a portfolio moved up a stage
+    (REQ-EXEC-STAGE-9), kept with the gate report of that move."""
+
+    #: ``False``: no preview could run, and ``reason`` says why. A preview
+    #: never blocks a move up.
+    available: bool
+    reason: str | None = None
+    taken_at: datetime
+    preview: LivePreviewView | None = None
+
+
 class StageChangeView(BaseModel):
     id: int
     from_stage: LiveStage
@@ -285,6 +300,9 @@ class StageChangeView(BaseModel):
     reason: str
     #: The gate report the promotion passed (``None`` for a demotion).
     gate_report: dict[str, Any] | None
+    #: The orders the live book would have sent at that moment (``None`` for
+    #: a demotion and for moves made before previews were kept).
+    preview: PromotionPreviewView | None = None
     created_at: datetime
 
 
@@ -854,6 +872,7 @@ class LiveService:
                 require_real_money(
                     state, portfolio.owner_id, self._ctx.settings.accounts.signup.versions
                 )
+            kept = self._promotion_preview(principal, portfolio_id)
             try:
                 change_stage(
                     state,
@@ -861,11 +880,32 @@ class LiveService:
                     body.to_stage,
                     actor=actor,
                     reason=body.reason,
-                    gate_report=report.as_dict(),
+                    gate_report={**report.as_dict(), "preview": kept.model_dump(mode="json")},
                 )
             except StageError as exc:
                 raise ConflictError(str(exc)) from exc
             return _stage_view(state, portfolio_id, 30)
+
+    def _promotion_preview(self, principal: Principal, portfolio_id: str) -> PromotionPreviewView:
+        """The live book's next orders at the moment of a promotion
+        (REQ-EXEC-STAGE-9). The checks decide the move: a preview that
+        cannot run is kept as its reason and blocks nothing."""
+        taken_at = datetime.now(UTC)
+        try:
+            view = self.preview(principal, portfolio_id)
+        except ValidationError as exc:  # no live book yet, say
+            return PromotionPreviewView(available=False, reason=str(exc), taken_at=taken_at)
+        except Exception as exc:
+            _log.warning(
+                "live.promotion_preview_failed",
+                portfolio_id=portfolio_id,
+                error_type=type(exc).__name__,
+                error=str(exc),
+            )
+            return PromotionPreviewView(
+                available=False, reason="the order preview could not run", taken_at=taken_at
+            )
+        return PromotionPreviewView(available=True, taken_at=taken_at, preview=view)
 
     def demote(
         self,
@@ -1009,6 +1049,18 @@ def _profile_view(p: AccountProfile) -> AccountProfileView:
     )
 
 
+def _kept_preview(report: dict[str, Any] | None) -> PromotionPreviewView | None:
+    """The preview stored with a gate report. One an older release wrote in
+    another shape reads as none: the history always loads."""
+    raw = (report or {}).get("preview")
+    if raw is None:
+        return None
+    try:
+        return PromotionPreviewView.model_validate(raw)
+    except ValueError:
+        return None
+
+
 def _stage_view(state: SqliteState, portfolio_id: str, days: int) -> LiveStageView:
     stage = get_stage(state, portfolio_id)
     return LiveStageView(
@@ -1025,6 +1077,7 @@ def _stage_view(state: SqliteState, portfolio_id: str, days: int) -> LiveStageVi
                 actor=c.actor,
                 reason=c.reason,
                 gate_report=c.gate_report,
+                preview=_kept_preview(c.gate_report),
                 created_at=datetime.fromisoformat(c.created_at),
             )
             for c in stage_history(state, portfolio_id, limit=50)

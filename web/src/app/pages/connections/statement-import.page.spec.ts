@@ -109,6 +109,12 @@ describe('StatementImportPage', () => {
   it('previews with a guessed mapping, then imports the new rows', async () => {
     const fixture = await render();
     const root = fixture.nativeElement as HTMLElement;
+    // BOOKS-X-1: an imported statement is real money Stonks only reads.
+    expect(
+      root
+        .querySelector('app-page-header .title-row app-mode-stamp .stamp')
+        ?.getAttribute('data-mode'),
+    ).toBe('read-only');
     await pick(fixture);
     button(root, 'Preview').click();
     const pre = await nextRequest(http, '/api/statement-imports/preview', 'POST');
@@ -254,6 +260,26 @@ describe('StatementImportPage', () => {
     await tick();
     fixture.detectChanges();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain("no column named 'When'");
+  });
+
+  it('says a failed import wrote nothing and keeps Import as the retry', async () => {
+    const fixture = await render();
+    const root = fixture.nativeElement as HTMLElement;
+    await pick(fixture);
+    button(root, 'Preview').click();
+    (await nextRequest(http, '/api/statement-imports/preview', 'POST')).flush(PREVIEW);
+    await tick();
+    fixture.detectChanges();
+    button(root, 'Import 1 new row').click();
+    (await nextRequest(http, '/api/statement-imports', 'POST')).flush(
+      problem(500, 'Something went wrong on our side.'),
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+    await tick();
+    fixture.detectChanges();
+    const alert = root.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alert).toContain('Nothing was imported, so you can import again.');
+    expect(button(root, 'Import 1 new row').disabled).toBe(false);
   });
 
   it('undoes an import after asking', async () => {

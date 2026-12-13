@@ -300,6 +300,23 @@
                     </details>
                   }
                 }
+                @if (c.preview; as kept) {
+                  <p class="kept">{{ keptPreview(kept) }}</p>
+                  @if (kept.preview?.orders?.length) {
+                    <ul
+                      class="kept-orders"
+                      [attr.aria-label]="'Orders in the preview kept with this move' | t"
+                    >
+                      @for (o of kept.preview?.orders; track o.client_id) {
+                        <li>
+                          <app-side-tag [side]="o.side" />
+                          <span class="num">{{ quantity(o.quantity) }}</span>
+                          <strong class="ticker">{{ o.ticker }}</strong>
+                        </li>
+                      }
+                    </ul>
+                  }
+                }
               </li>
             }
           </ul>

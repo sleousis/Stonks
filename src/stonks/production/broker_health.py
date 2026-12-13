@@ -27,6 +27,10 @@ account against the gateway's mode and expected account, and reads the
 server time. A wrong account, a login that did not finish or a competing
 session is a real fault.
 
+:func:`check_order_efficiency` tells the owners of a gateway's portfolios
+when its account nears or passes IBKR's Order Efficiency Ratio limit
+(REQ-EXEC-BRK-16), at most once a day for each.
+
 :func:`send_reauth_reminder` is the Sunday push: approve the IBKR login on
 your phone tonight (the weekly session reset needs a second factor).
 """
@@ -41,10 +45,12 @@ from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.execution.brokers.ibkr.efficiency import broker_day, order_efficiency
 from stonks.execution.brokers.ibkr.factory import ClientFactory
 from stonks.execution.brokers.ibkr.settings import (
     GatewayMode,
     IbkrBrokerConfig,
+    IbkrEfficiencySettings,
     IbkrHealthSettings,
 )
 from stonks.logging import get_logger
@@ -434,6 +440,62 @@ def _notify(
             send(event)
         except Exception as exc:
             _log.error("broker_health.notify_failed", gateway=target.name, error=str(exc))
+
+
+def check_order_efficiency(
+    state: SqliteState,
+    targets: Sequence[GatewayTarget],
+    settings: IbkrEfficiencySettings,
+    *,
+    clock: Clock = SYSTEM_CLOCK,
+    publish: Publish | None = None,
+) -> list[str]:
+    """Alert the owners (the admins for a gateway with no portfolio) when
+    today's order messages near or pass the limit. Once a day per gateway
+    and level: passing the limit after the first warning alerts again.
+    Returns the gateways at or past the warning ratio."""
+    from stonks.notify.events import Audience, Event
+
+    day = broker_day(clock.now())
+    found: list[str] = []
+    for target in targets:
+        counted = order_efficiency(state, target.name, day)
+        status = counted.status(settings)
+        if status == "ok":
+            continue
+        found.append(target.name)
+        over = status == "over"
+        _log.warning(
+            "broker_health.order_efficiency",
+            gateway=target.name,
+            ratio=round(counted.ratio, 1),
+            messages=counted.messages,
+            executed=counted.executed,
+        )
+        audiences = [Audience.owner_of(pid) for pid in target.portfolios] or [Audience.admins()]
+        send = publish or _router(state)
+        for audience in audiences:
+            who = audience.portfolio_id or "admins"
+            event = Event(
+                category="risk",
+                level="warning",
+                urgency="normal",
+                title="Too many orders for the fills"
+                if over
+                else "Close to the broker's order limit",
+                body=f"Gateway {target.name} sent {counted.ratio:.1f} order messages for each"
+                f" order filled today. IBKR calls more than {settings.limit:g} excessive and"
+                " may restrict the account. Change or cancel fewer orders.",
+                audience=audience,
+                dedupe_key=f"order_efficiency:{status}:{target.name}:{day.isoformat()}:{who}",
+                deep_link=RUNBOOK_LINK,
+                portfolio_id=audience.portfolio_id,
+            )
+            try:
+                send(event)
+            except Exception as exc:
+                _log.error("broker_health.notify_failed", gateway=target.name, error=str(exc))
+    return found
 
 
 def _router(state: SqliteState) -> Publish:

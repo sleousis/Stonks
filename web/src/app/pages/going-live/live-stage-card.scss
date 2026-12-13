@@ -195,6 +195,27 @@ p {
     padding-left: var(--space-4);
     overflow-wrap: anywhere;
   }
+
+  .kept {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+
+  .kept-orders {
+    gap: var(--space-1);
+    margin-top: var(--space-1);
+    padding-left: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1) var(--space-2);
+    }
+  }
 }
 
 .kept-report {

@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 
 import { LiveService } from '../../api/live.service';
-import type { GateDayView, GateReportView } from '../../api/models';
+import type { GateDayView, GateReportView, PromotionPreviewView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -33,6 +33,8 @@ import {
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { SideTag } from '../../shared/ui/side-tag';
+import { previewOutcome } from './live-preview-panel';
 
 const REASON_MAX = 500;
 
@@ -80,6 +82,16 @@ export function keptChecks(report: Record<string, unknown> | null | undefined): 
     }));
 }
 
+/** The order preview kept with a move up, in one line (REQ-EXEC-STAGE-9). */
+export function keptPreviewText(kept: PromotionPreviewView): string {
+  if (!kept.preview) {
+    return t('No order preview at that moment: {why}.', {
+      why: t(kept.reason ?? 'no reason given'),
+    });
+  }
+  return t('Order preview at that moment: {outcome}', { outcome: previewOutcome(kept.preview) });
+}
+
 /**
  * A live portfolio's stage (roadmap 19.9): the ladder from simulated paper
  * to real money, what moving up needs (the gate report, checked now), the
@@ -92,7 +104,7 @@ export function keptChecks(report: Record<string, unknown> | null | undefined): 
 @Component({
   selector: 'app-live-stage-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, StatusPill, ErrorState, LoadingState, TranslatePipe],
+  imports: [PermissionNote, SideTag, StatusPill, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './live-stage-card.html',
   styleUrl: './live-stage-card.scss',
 })
@@ -119,6 +131,8 @@ export class LiveStageCard {
   protected readonly date = formatDate;
   protected readonly dateTime = formatDateTime;
   protected readonly keptChecks = keptChecks;
+  protected readonly quantity = (n: number) => formatNumber(n);
+  protected readonly keptPreview = keptPreviewText;
 
   protected readonly stage = resource({
     params: () => ({ id: this.portfolioId() }),

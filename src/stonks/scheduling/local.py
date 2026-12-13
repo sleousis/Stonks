@@ -637,6 +637,7 @@ def broker_health_action(ctx: RunContext) -> JobOutcome:
         IbkrLoginProbe,
         SocketProbe,
         check_gateways,
+        check_order_efficiency,
         gateway_targets,
     )
     from stonks.store.state import SqliteState
@@ -660,6 +661,7 @@ def broker_health_action(ctx: RunContext) -> JobOutcome:
             clock=FixedClock(ctx.now),
             submit=ctx.settings.production.live.submit,
         )
+        busy = check_order_efficiency(state, targets, config.efficiency, clock=FixedClock(ctx.now))
     finally:
         state.close()
     down = [c.status.gateway for c in checks if not c.status.connected]
@@ -667,6 +669,7 @@ def broker_health_action(ctx: RunContext) -> JobOutcome:
         "gateways": len(checks),
         "down": down,
         "paused": sorted({s for c in checks for s in c.paused}),
+        "order_efficiency": busy,
     }
     # the job alerted on its own (once a day per gateway)
     return JobOutcome("failed" if down else "succeeded", detail, alerted=bool(down))

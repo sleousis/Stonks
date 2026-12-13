@@ -353,6 +353,13 @@ def _print_stage(view: Any) -> None:
             f"  {c.created_at:%Y-%m-%d %H:%M} {c.direction} {c.from_stage} -> {c.to_stage}"
             f" by {c.actor}: {c.reason}"
         )
+        if c.preview is not None:
+            kept = c.preview.preview
+            console.print(
+                f"    order preview then: {len(kept.orders)} order(s)"
+                if kept is not None
+                else f"    no order preview then: {c.preview.reason}"
+            )
 
 
 def _print_report(report: Any) -> None:

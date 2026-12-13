@@ -16,9 +16,10 @@ import {
   type SubscriptionView,
   SubscriptionsService,
 } from '../../api/subscriptions.service';
+import { ConnectionsService } from '../../api/connections.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
+import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
@@ -26,9 +27,15 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { MODES, modeLabel } from '../governance-labels';
 import { strategyDisplayName } from '../strategy-names';
 import { HelpTip } from '../ui/help-tip';
-import { blockerDetail, isGatedMode, lockedModesLine } from './follow-rules';
+import { blockerDetail, gateChecklist, isGatedMode, lockedModesLine } from './follow-rules';
 
 let nextId = 0;
+
+/** The current risk notice, readable signed in or not. */
+export const RISK_NOTICE = '/legal/risk';
+
+/** What a gated switch adds to the request: the reason and the typed portfolio name. */
+type Confirmed = Pick<SubscriptionUpdate, 'reason' | 'confirm_portfolio_name'>;
 
 /**
  * How you follow one strategy (M8, UX-31): an on and off switch and the four
@@ -37,9 +44,11 @@ let nextId = 0;
  * The same control on Today and on the strategy page.
  *
  * Approve each trade and Automatic ask for a fresh code and show a ticket
- * with the portfolio's PAPER or LIVE stamp. Automatic also asks you to type
- * the strategy's name as you see it (never a hidden id). Whether real money
- * moves depends on the portfolio's stage, so the words follow the stamp.
+ * with the portfolio's PAPER or LIVE stamp, the strategy's author and a link
+ * to the current risk notice (REQ-QUAL-COMP-6). Both ask for a reason and
+ * for the portfolio's name typed, and the server keeps both in the audit
+ * row (REQ-ACCT-SUB-7). Whether real money moves depends on the
+ * portfolio's stage, so the words follow the stamp.
  *
  * Project the strategy's name (a link, a status pill) into the head.
  *
@@ -279,6 +288,7 @@ export class FollowControl {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly portfolios = inject(PortfolioContextService);
+  private readonly connections = inject(ConnectionsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly id = `follow-${nextId++}`;
@@ -320,10 +330,15 @@ export class FollowControl {
     const sub = this.current();
     if (this.busy()) return;
     const on = !sub.enabled;
+    const body: SubscriptionUpdate = { enabled: on };
     // Switching an automatic follow back on restarts its trades (UX-02).
-    if (on && sub.mode === 'auto' && !(await this.confirmAuto(true))) return;
+    if (on && sub.mode === 'auto') {
+      const confirmed = await this.confirmAuto(true);
+      if (!confirmed) return;
+      Object.assign(body, confirmed);
+    }
     await this.change(
-      { enabled: on },
+      body,
       on ? t('{name} is on.', { name: this.name() }) : t('{name} is off.', { name: this.name() }),
     );
   }
@@ -331,20 +346,17 @@ export class FollowControl {
   protected async setMode(mode: SubscriptionMode): Promise<void> {
     const sub = this.current();
     if (mode === sub.mode) return;
-    const confirmed =
-      mode === 'auto'
-        ? await this.confirmAuto(false)
-        : mode === 'approve'
-          ? await this.confirmApprove()
-          : mode === 'notify' && sub.paper_days_completed > 0
-            ? await this.confirmRestart(sub.paper_days_completed)
-            : true;
-    if (!confirmed) {
+    let extra: Confirmed | null = {};
+    if (mode === 'auto') extra = await this.confirmAuto(false);
+    else if (mode === 'approve') extra = await this.confirmApprove();
+    else if (mode === 'notify' && sub.paper_days_completed > 0)
+      extra = (await this.confirmRestart(sub.paper_days_completed)) ? {} : null;
+    if (!extra) {
       this.revert();
       return;
     }
     await this.change(
-      { mode },
+      { mode, ...extra },
       t('You follow {name} as {mode} now.', { name: this.name(), mode: t(modeLabel(mode)) }),
     );
   }
@@ -354,7 +366,48 @@ export class FollowControl {
     const sub = this.current();
     const book = this.portfolios.options().find((p) => p.id === sub.portfolio_id) ?? null;
     // Unknown portfolio: assume real money, so the ticket errs on the safe side.
-    return { name: book?.name ?? t('Your portfolio'), live: book ? book.trading === 'live' : true };
+    return {
+      name: book?.name ?? t('Your portfolio'),
+      live: book ? book.trading === 'live' : true,
+      kind: book?.kind ?? null,
+      connection: book?.broker_connection_id ?? null,
+    };
+  }
+
+  /**
+   * The broker the follow's orders go to, named for the ticket (ACCT-UX-5).
+   * A simulated portfolio needs no read. A broker portfolio reads its
+   * connection, and a failed read says so instead of guessing.
+   */
+  private async brokerLine(book: ReturnType<FollowControl['book']>): Promise<string> {
+    if (book.kind === 'simulated') return t('Simulated, paper money');
+    if (!book.connection) return t('Could not be read');
+    try {
+      const c = await this.connections.get(book.connection);
+      const name = c.label?.trim() || c.provider;
+      return book.live ? t('{name} live account', { name }) : t('{name} paper account', { name });
+    } catch {
+      return t('Could not be read');
+    }
+  }
+
+  /**
+   * The ticket for a gated mode: the strategy, its author (REQ-QUAL-COMP-6),
+   * the portfolio, its broker, the mode and the gate's checks (ACCT-UX-5).
+   */
+  private async gatedTicket(mode: 'auto' | 'approve') {
+    const book = this.book();
+    return {
+      live: book.live,
+      lines: [
+        { label: t('Strategy'), value: this.name() },
+        { label: t('Author'), value: this.current().strategy_author ?? t('Not recorded') },
+        { label: t('Portfolio'), value: book.name },
+        { label: t('Broker'), value: await this.brokerLine(book) },
+        { label: t('Follow'), value: t(modeLabel(mode)) },
+        ...gateChecklist(this.current()),
+      ],
+    };
   }
 
   /** Alerts only starts the paper-day count again from 0 (PO-01). */
@@ -369,8 +422,22 @@ export class FollowControl {
     });
   }
 
-  /** A fresh code, then a ticket with the strategy's name typed (UX-02, UX-14). */
-  private async confirmAuto(again: boolean): Promise<boolean> {
+  /** The reason and the typed portfolio name the server checks, or null when cancelled. */
+  private async ask(
+    options: Omit<ConfirmOptions, 'typedConfirmation' | 'reason' | 'link'>,
+    book: { name: string },
+  ): Promise<Confirmed | null> {
+    const reason = await this.confirm.confirmWithReason({
+      ...options,
+      typedConfirmation: book.name,
+      reason: { label: t('Why are you switching?'), hint: t('Kept in the audit log.') },
+      link: { label: t('Read the risk notice'), href: RISK_NOTICE },
+    });
+    return reason === null ? null : { reason, confirm_portfolio_name: book.name };
+  }
+
+  /** A fresh code, then a ticket with the portfolio's name typed and a reason (UX-02, SUB-7). */
+  private async confirmAuto(again: boolean): Promise<Confirmed | null> {
     const name = this.name();
     const verb = again ? t('Turn Automatic back on') : t('Turn on Automatic');
     if (
@@ -380,58 +447,49 @@ export class FollowControl {
           : t('Turn on Automatic for {name}.', { name }),
       ))
     )
-      return false;
+      return null;
     const book = this.book();
-    return this.confirm.confirm({
-      title: again
-        ? t('Turn Automatic back on for {name}?', { name })
-        : t('Turn on Automatic for {name}?', { name }),
-      message: book.live
-        ? t(
-            'Stonks sends real orders to your broker for this strategy on every trading run, without asking each time. You can switch back to Paper at any time.',
-          )
-        : t(
-            'Stonks places paper orders in {portfolio} for this strategy on every trading run, without asking each time. No real money moves.',
-            { portfolio: book.name },
-          ),
-      confirmLabel: verb,
-      tone: book.live ? 'danger' : 'default',
-      typedConfirmation: name,
-      ticket: {
-        live: book.live,
-        lines: [
-          { label: t('Strategy'), value: name },
-          { label: t('Portfolio'), value: book.name },
-          { label: t('Follow'), value: t(modeLabel('auto')) },
-        ],
+    return this.ask(
+      {
+        title: again
+          ? t('Turn Automatic back on for {name}?', { name })
+          : t('Turn on Automatic for {name}?', { name }),
+        message: book.live
+          ? t(
+              'Stonks sends real orders to your broker for this strategy on every trading run, without asking each time. You can switch back to Paper at any time.',
+            )
+          : t(
+              'Stonks places paper orders in {portfolio} for this strategy on every trading run, without asking each time. No real money moves.',
+              { portfolio: book.name },
+            ),
+        confirmLabel: verb,
+        tone: book.live ? 'danger' : 'default',
+        ticket: await this.gatedTicket('auto'),
       },
-    });
+      book,
+    );
   }
 
-  /** A fresh code, then a ticket (no typed name: every trade still waits for you). */
-  private async confirmApprove(): Promise<boolean> {
+  /** A fresh code, then a ticket with the portfolio's name typed and a reason (SUB-7). */
+  private async confirmApprove(): Promise<Confirmed | null> {
     const name = this.name();
-    if (!(await this.stepUp.ensure(t('Approve each trade for {name}.', { name })))) return false;
+    if (!(await this.stepUp.ensure(t('Approve each trade for {name}.', { name })))) return null;
     const book = this.book();
-    return this.confirm.confirm({
-      title: t('Approve each trade for {name}?', { name }),
-      message: [
-        t('After each trading run, the trades this strategy wants wait for you under Approvals.'),
-        book.live
-          ? t('Nothing goes to your broker until you approve it with a code.')
-          : t('Nothing is placed in your paper portfolio until you approve it.'),
-        t('Trades you do not approve expire before the next open.'),
-      ].join(' '),
-      confirmLabel: t('Approve each trade'),
-      ticket: {
-        live: book.live,
-        lines: [
-          { label: t('Strategy'), value: name },
-          { label: t('Portfolio'), value: book.name },
-          { label: t('Follow'), value: t(modeLabel('approve')) },
-        ],
+    return this.ask(
+      {
+        title: t('Approve each trade for {name}?', { name }),
+        message: [
+          t('After each trading run, the trades this strategy wants wait for you under Approvals.'),
+          book.live
+            ? t('Nothing goes to your broker until you approve it with a code.')
+            : t('Nothing is placed in your paper portfolio until you approve it.'),
+          t('Trades you do not approve expire before the next open.'),
+        ].join(' '),
+        confirmLabel: t('Approve each trade'),
+        ticket: await this.gatedTicket('approve'),
       },
-    });
+      book,
+    );
   }
 
   private async change(body: SubscriptionUpdate, done: string): Promise<void> {
