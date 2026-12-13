@@ -71,6 +71,18 @@ def test_a_second_write_of_one_source_widens_its_window(lake):
     assert row["run_id"] == 2
 
 
+def test_a_bulk_day_records_every_series_like_single_writes(lake):
+    names = [f"T{i}.US" for i in range(40)]  # past the key lookup limit
+    for day, run in (("2025-01-02", 1), ("2025-01-01", 2)):
+        frame = pd.concat([_bars(n, day, n=1) for n in names], ignore_index=True)
+        lake.upsert_bars(frame, Interval.DAY_1, run_id=run, source="eodhd")
+    rows = lake.bar_writes(names)
+    assert len(rows) == 40
+    assert set(rows["run_id"]) == {2}
+    assert set(rows["first_bar"]) == {pd.Timestamp("2025-01-01")}
+    assert set(rows["last_bar"]) == {pd.Timestamp("2025-01-02")}
+
+
 def test_a_write_without_a_source_never_leaves_an_old_claim(lake):
     lake.upsert_bars(_bars("A.US", "2025-01-01"), Interval.DAY_1, run_id=1, source="eodhd")
     lake.upsert_bars(_bars("A.US", "2025-01-01"), Interval.DAY_1)

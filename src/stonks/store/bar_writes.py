@@ -38,6 +38,9 @@ UNKNOWN_SOURCE = "unknown"
 #: The source of bars built from live ticks.
 STREAM_SOURCE = "stream"
 _RETRIES = 5
+#: Up to this many series per write are recorded by key lookups, which stay
+#: fast however large the table grows. A bulk day goes in as one set.
+_POINT_LIMIT = 32
 
 #: ``(source, ingest run id)`` of the write in progress.
 WriteTag = tuple[str | None, int | None]
@@ -46,13 +49,17 @@ WriteSink = Callable[[pd.DataFrame, WriteTag], None]
 
 _UPSERT = f"""
     INSERT INTO {TABLE} (ticker, interval, source, run_id, first_bar, last_bar, written_at)
-    SELECT ticker, interval, ?, ?, MIN(timestamp), MAX(timestamp), ?
-      FROM _bar_writes_in GROUP BY ticker, interval
+    SELECT ticker, interval, ?, ?, first_bar, last_bar, ? FROM _bar_writes_in
     ON CONFLICT (ticker, interval, source) DO UPDATE SET
         run_id = EXCLUDED.run_id,
         first_bar = LEAST({TABLE}.first_bar, EXCLUDED.first_bar),
         last_bar = GREATEST({TABLE}.last_bar, EXCLUDED.last_bar),
         written_at = EXCLUDED.written_at
+"""
+_UPDATE = f"""
+    UPDATE {TABLE} SET run_id = ?, first_bar = LEAST(first_bar, ?),
+        last_bar = GREATEST(last_bar, ?), written_at = ?
+     WHERE ticker = ? AND interval = ? AND source = ?
 """
 
 
@@ -87,25 +94,44 @@ def record(
             "timestamp": pd.to_datetime(frame["timestamp"]).to_numpy(),
         }
     )
-    source, run_id = tag
-    params = [source or UNKNOWN_SOURCE, run_id, datetime.now(UTC).replace(tzinfo=None)]
+    spans = keys.groupby(["ticker", "interval"], as_index=False, sort=False).agg(
+        first_bar=("timestamp", "min"), last_bar=("timestamp", "max")
+    )
+    stamp = datetime.now(UTC).replace(tzinfo=None)
     if not own_transaction:
-        with registered(con, "_bar_writes_in", keys):
-            con.execute(_UPSERT, params)
+        _write(con, spans, tag, stamp)
         return
     cur = con.cursor()
     try:
-        with registered(cur, "_bar_writes_in", keys):
-            for attempt in range(_RETRIES):
-                try:
-                    cur.execute(_UPSERT, params)
-                    return
-                except (duckdb.TransactionException, duckdb.ConstraintException):
-                    if attempt == _RETRIES - 1:
-                        raise
-                    time.sleep(0.01 * (attempt + 1))
+        for attempt in range(_RETRIES):
+            try:
+                _write(cur, spans, tag, stamp)
+                return
+            except (duckdb.TransactionException, duckdb.ConstraintException):
+                if attempt == _RETRIES - 1:
+                    raise
+                time.sleep(0.01 * (attempt + 1))
     finally:
         cur.close()
+
+
+def _write(
+    con: duckdb.DuckDBPyConnection, spans: pd.DataFrame, tag: WriteTag, stamp: datetime
+) -> None:
+    source, run_id = tag[0] or UNKNOWN_SOURCE, tag[1]
+    if len(spans) > _POINT_LIMIT:
+        with registered(con, "_bar_writes_in", spans):
+            con.execute(_UPSERT, [source, run_id, stamp])
+        return
+    for ticker, interval, first_bar, last_bar in spans.itertuples(index=False, name=None):
+        first, last = first_bar.to_pydatetime(), last_bar.to_pydatetime()
+        changed = con.execute(_UPDATE, [run_id, first, last, stamp, ticker, interval, source])
+        row = changed.fetchone()
+        if row is None or not row[0]:
+            con.execute(
+                f"INSERT INTO {TABLE} VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [ticker, interval, source, run_id, first, last, stamp],
+            )
 
 
 def writes(con: duckdb.DuckDBPyConnection, tickers: list[str]) -> pd.DataFrame:
