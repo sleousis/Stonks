@@ -1,0 +1,10 @@
+kind = "better"
+link = "/options"
+
+[title]
+en = "A closer look at options"
+el = "Μια πιο προσεκτική ματιά στα δικαιώματα"
+
+[body]
+en = "An option lets you buy or sell a share later at a price fixed today. Stonks can now estimate what one could gain or lose if prices move. It is for learning only, nothing is traded, and an admin has to add the option prices first."
+el = "Ένα δικαίωμα σάς επιτρέπει να αγοράσετε ή να πουλήσετε μια μετοχή αργότερα, σε τιμή που ορίζεται σήμερα. Το Stonks εκτιμά πλέον τι θα κερδίζατε ή θα χάνατε αν αλλάξουν οι τιμές. Είναι μόνο για εκμάθηση, δεν γίνονται συναλλαγές, και οι τιμές πρέπει πρώτα να προστεθούν από διαχειριστή."
