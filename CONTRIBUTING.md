@@ -16,8 +16,11 @@ cd web && npm ci                  # Node 22+
 - **Generated files.** After changing API routes or MCP tools, regenerate them (see [CLAUDE.md](CLAUDE.md), Commands) and commit the result.
 - **No secrets.** Keys and tokens live in `.env`, never in code, config or tests. Push protection blocks known secret formats.
 - **Principles.** Changes respect [docs/principles.md](docs/principles.md).
+- **Guide commands.** `uv run python -m tools.cli_snippets` checks every `stonks` command in the guides against the real CLI. CI runs it when a guide or the code changes, so a renamed option fails the build until the guide follows.
 
 CI runs tests, lint, `pip-audit`, `npm audit`, CodeQL, an image build, and checks of the deploy files. Accepted audit findings go in `.github/audit/` with a reason and a review date.
+
+Every action in `.github/workflows/` is pinned to a full commit SHA with its tag in a comment, GitHub's own actions included, and every workflow starts from a read-only token. A job that writes names each scope it needs. `tests/unit/test_workflows.py` enforces both, and Dependabot moves the pins. OpenSSF Scorecard (`.github/workflows/scorecard.yml`) scores the repository weekly and on each push to main. The target is 7 or more.
 
 ## How to push
 
