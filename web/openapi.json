@@ -1405,6 +1405,30 @@
         "title": "AttachmentView",
         "type": "object"
       },
+      "AttentionView": {
+        "description": "A person with something to fix.",
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "problems": {
+            "title": "Problems",
+            "type": "integer"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "problems",
+          "blocked"
+        ],
+        "title": "AttentionView",
+        "type": "object"
+      },
       "AuditEntryView": {
         "properties": {
           "action": {
@@ -4656,6 +4680,41 @@
         "title": "ChannelDefaultView",
         "type": "object"
       },
+      "ChannelStateView": {
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          },
+          "targets": {
+            "title": "Targets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "targets",
+          "last_sent_at",
+          "failed"
+        ],
+        "title": "ChannelStateView",
+        "type": "object"
+      },
       "ChartFillView": {
         "properties": {
           "filled_at": {
@@ -5606,6 +5665,42 @@
           "fields"
         ],
         "title": "ConnectWithKeysRequest",
+        "type": "object"
+      },
+      "ConnectionStateView": {
+        "properties": {
+          "broker": {
+            "title": "Broker",
+            "type": "string"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync At"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "not_finished",
+              "failing",
+              "sign_in_expired"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "broker",
+          "state",
+          "last_sync_at"
+        ],
+        "title": "ConnectionStateView",
         "type": "object"
       },
       "ConnectionView": {
@@ -11802,6 +11897,41 @@
           "asset_classes"
         ],
         "title": "FactorView",
+        "type": "object"
+      },
+      "FailedJobView": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed_at": {
+            "title": "Failed At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "error",
+          "failed_at"
+        ],
+        "title": "FailedJobView",
         "type": "object"
       },
       "FailingCheck": {
@@ -25491,6 +25621,37 @@
         "title": "Page[AlertView]",
         "type": "object"
       },
+      "Page_AttentionView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttentionView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[AttentionView]",
+        "type": "object"
+      },
       "Page_AuditEntryView_": {
         "properties": {
           "items": {
@@ -28380,6 +28541,244 @@
           "change_pct"
         ],
         "title": "PeriodPnl",
+        "type": "object"
+      },
+      "PersonProblemView": {
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "enable",
+                  "approve",
+                  "resend_confirmation",
+                  "unlock",
+                  "send_test"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "fix": {
+            "title": "Fix",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "blocked",
+              "warning",
+              "note"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "level",
+          "text",
+          "fix",
+          "values",
+          "action"
+        ],
+        "title": "PersonProblemView",
+        "type": "object"
+      },
+      "PersonSignedOutView": {
+        "properties": {
+          "signed_out": {
+            "title": "Signed Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signed_out"
+        ],
+        "title": "PersonSignedOutView",
+        "type": "object"
+      },
+      "PersonView": {
+        "description": "One person, for troubleshooting. No holdings, amounts or secrets.",
+        "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelStateView"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "checks_failed": {
+            "title": "Checks Failed",
+            "type": "integer"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionStateView"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "failed_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/FailedJobView"
+            },
+            "title": "Failed Jobs",
+            "type": "array"
+          },
+          "failed_tries": {
+            "title": "Failed Tries",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "mfa_enrolled": {
+            "title": "Mfa Enrolled",
+            "type": "boolean"
+          },
+          "origin": {
+            "enum": [
+              "admin",
+              "self"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PersonProblemView"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "sign_ins": {
+            "items": {
+              "$ref": "#/components/schemas/SignInView"
+            },
+            "title": "Sign Ins",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "role",
+          "status",
+          "origin",
+          "approval",
+          "mfa_enrolled",
+          "created_at",
+          "last_login_at",
+          "deleted_at",
+          "problems",
+          "checks_failed",
+          "sign_ins",
+          "failed_tries",
+          "failed_jobs",
+          "channels",
+          "connections",
+          "window_days"
+        ],
+        "title": "PersonView",
         "type": "object"
       },
       "PlanConfirm": {
@@ -39301,6 +39700,39 @@
         "title": "ShortfallView",
         "type": "object"
       },
+      "SignInView": {
+        "properties": {
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "signed_in": {
+            "title": "Signed In",
+            "type": "boolean"
+          },
+          "signed_in_at": {
+            "title": "Signed In At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "place",
+          "signed_in_at",
+          "last_seen_at",
+          "signed_in"
+        ],
+        "title": "SignInView",
+        "type": "object"
+      },
       "SignOffRequest": {
         "properties": {
           "notes": {
@@ -45121,6 +45553,19 @@
         "title": "TestNotificationView",
         "type": "object"
       },
+      "TestSentView": {
+        "properties": {
+          "deliveries": {
+            "title": "Deliveries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deliveries"
+        ],
+        "title": "TestSentView",
+        "type": "object"
+      },
       "TickRequest": {
         "properties": {
           "as_of": {
@@ -48021,6 +48466,19 @@
           "spec"
         ],
         "title": "UniverseView",
+        "type": "object"
+      },
+      "UnlockedView": {
+        "properties": {
+          "cleared": {
+            "title": "Cleared",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "title": "UnlockedView",
         "type": "object"
       },
       "UsRegulatoryFees": {
@@ -85044,6 +85502,554 @@
           "orders"
         ],
         "x-permission": "portfolio.trade"
+      }
+    },
+    "/api/people": {
+      "get": {
+        "description": "The people with something to fix, those who cannot sign in first.\nEveryone with an account is at ``GET /api/auth/users``.",
+        "operationId": "listPeopleNeedingAttention",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AttentionView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List People Needing Attention",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.read"
+      }
+    },
+    "/api/people/{user_id}": {
+      "get": {
+        "description": "One person: what is wrong and how to fix it, their last sign-ins,\nfailed jobs, notifications and broker connections. Each call is written\nto the audit log.",
+        "operationId": "openPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Person",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.read"
+      }
+    },
+    "/api/people/{user_id}/confirmation-email": {
+      "post": {
+        "description": "Send a new link to confirm the email. 409 when there is nothing to\nconfirm or this server cannot send email, 429 past the email limit.",
+        "operationId": "resendPersonConfirmation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resend Person Confirmation",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.support"
+      }
+    },
+    "/api/people/{user_id}/sign-out": {
+      "post": {
+        "description": "Sign a person out of every browser (fresh second factor needed).\nTheir API tokens go on. The person is told.",
+        "operationId": "signOutPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSignedOutView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sign Out Person",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/api/people/{user_id}/test-notification": {
+      "post": {
+        "description": "Send the person a test notification on every channel they turned on.\nOne a minute.",
+        "operationId": "sendPersonTestNotification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Person Test Notification",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.support"
+      }
+    },
+    "/api/people/{user_id}/unlock": {
+      "post": {
+        "description": "Let a person locked out after failed sign-ins try again (fresh\nsecond factor needed). The person is told.",
+        "operationId": "unlockPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnlockedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unlock Person",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.manage"
       }
     },
     "/api/planner/confirm": {

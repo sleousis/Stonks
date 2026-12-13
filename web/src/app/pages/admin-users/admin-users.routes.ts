@@ -9,4 +9,10 @@ export default [
     title: msg('People'),
     loadComponent: () => import('./admin-users.page').then((m) => m.AdminUsersPage),
   },
+  {
+    // One person, for troubleshooting (REQ-ACCT-PPL-2).
+    path: ':id',
+    title: msg('Person'),
+    loadComponent: () => import('./person.page').then((m) => m.PersonPage),
+  },
 ] satisfies Routes;

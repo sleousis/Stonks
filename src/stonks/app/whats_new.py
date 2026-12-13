@@ -1,7 +1,7 @@
 """WhatsNewService: the What's new page and the dot that points to it.
 
 The notes ship with the build (:mod:`stonks.whats_new`). What a person has
-seen is kept on their account (``whats_new_seen``, migration 097), one row
+seen is kept on their account (``whats_new_seen``, migration 098), one row
 per note, so a phone and a PC agree and a note that arrives late with an
 older day still counts as unseen. Notes for admins are shown to admins only.
 """

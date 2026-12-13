@@ -47,5 +47,7 @@ class EmailUnavailable(ConflictError):
 
     code = "email_unavailable"
 
-    def __init__(self) -> None:
-        super().__init__("this server can't send email; ask an admin to reset your password")
+    def __init__(
+        self, message: str = "this server can't send email; ask an admin to reset your password"
+    ) -> None:
+        super().__init__(message)
