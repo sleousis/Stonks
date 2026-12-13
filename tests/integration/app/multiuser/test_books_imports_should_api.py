@@ -25,8 +25,7 @@ from stonks.store.state import SqliteState
 
 HEADER = "Date,Action,Symbol,Quantity,Price,Amount,Commission,Currency\n"
 JAN = HEADER + (
-    "2026-01-02,DEPOSIT,,,,10000,,USD\n"
-    "2026-01-05,BUY,AAPL,10,190.00,-1901.00,1.00,USD\n"
+    "2026-01-02,DEPOSIT,,,,10000,,USD\n2026-01-05,BUY,AAPL,10,190.00,-1901.00,1.00,USD\n"
 )
 FEB = JAN + "2026-02-03,SELL,AAPL,4,200,799,1,USD\n"
 MAPPING = {
@@ -114,9 +113,14 @@ def test_a_saved_mapping_reads_the_next_file_of_the_same_broker(client, people):
         "/api/statement-imports/preview", json={"content": FEB, "new_portfolio": "B"}, headers=bob
     ).json()
     assert guessed["saved_mapping"] is None and guessed["guessed"] is True
-    assert client.delete(f"/api/statement-imports/mappings/{m['id']}", headers=bob).status_code == 404
+    assert (
+        client.delete(f"/api/statement-imports/mappings/{m['id']}", headers=bob).status_code == 404
+    )
 
-    assert client.delete(f"/api/statement-imports/mappings/{m['id']}", headers=alice).status_code == 204
+    assert (
+        client.delete(f"/api/statement-imports/mappings/{m['id']}", headers=alice).status_code
+        == 204
+    )
     assert client.get("/api/statement-imports/mappings", headers=alice).json() == []
 
 
@@ -150,16 +154,21 @@ def test_undo_names_a_later_import_that_holds_the_same_rows(client, people):
     assert refused.status_code == 409
     assert "later import" in refused.json()["detail"] and "f.csv" in refused.json()["detail"]
     # nothing changed
-    assert client.get("/api/statement-imports", headers=alice).json()["items"][1]["undone_at"] is None
+    assert (
+        client.get("/api/statement-imports", headers=alice).json()["items"][1]["undone_at"] is None
+    )
 
     done = client.post(
         f"/api/statement-imports/{jan['id']}/undo", params={"confirm": True}, headers=alice
     )
     assert done.status_code == 200 and done.json()["undone_at"]
     # the later import has nothing left to depend on, and no effects
-    assert client.get(
-        f"/api/statement-imports/{feb['id']}/undo-check", headers=alice
-    ).json()["effects"] == []
+    assert (
+        client.get(f"/api/statement-imports/{feb['id']}/undo-check", headers=alice).json()[
+            "effects"
+        ]
+        == []
+    )
 
 
 def test_undo_names_the_journal_reviews_it_would_orphan(client, people):
@@ -177,9 +186,9 @@ def test_undo_names_the_journal_reviews_it_would_orphan(client, people):
     )
     assert saved.status_code == 200, saved.text
 
-    [effect] = client.get(
-        f"/api/statement-imports/{imp['id']}/undo-check", headers=alice
-    ).json()["effects"]
+    [effect] = client.get(f"/api/statement-imports/{imp['id']}/undo-check", headers=alice).json()[
+        "effects"
+    ]
     assert effect["kind"] == "journal_review" and effect["rows"] == 1
     refused = client.post(f"/api/statement-imports/{imp['id']}/undo", headers=alice)
     assert refused.status_code == 409 and "journal review" in refused.json()["detail"]
@@ -193,8 +202,7 @@ def test_another_persons_undo_check_is_a_404(client, people):
     alice, bob = people["alice"]["headers"], people["bob"]["headers"]
     imp = _import(client, alice, JAN, new_portfolio="Old")
     assert (
-        client.get(f"/api/statement-imports/{imp['id']}/undo-check", headers=bob).status_code
-        == 404
+        client.get(f"/api/statement-imports/{imp['id']}/undo-check", headers=bob).status_code == 404
     )
 
 
@@ -284,6 +292,19 @@ def test_the_data_export_holds_every_books_table(client, people, settings, tmp_p
         headers=alice["headers"],
     )
     _import(client, bob["headers"], JAN, new_portfolio="Bobs")
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO journal_review_images (id, portfolio_id, trade_id, content_type,"
+            " size_bytes, data, created_by, created_at)"
+            " VALUES ('img_1', ?, ?, 'image/png', 4, ?, 'x', '2026-02-04')",
+            [pid, trade_id, b"\x89PNG"],
+        )
+        state.execute(
+            "INSERT INTO portfolio_cash_flows (portfolio_id, flow_date, kind, amount,"
+            " created_by, created_at)"
+            " VALUES (?, '2026-02-04', 'deposit', 50, 'x', '2026-02-04')",
+            [pid],
+        )
 
     @contextmanager
     def factory():
@@ -297,6 +318,7 @@ def test_the_data_export_holds_every_books_table(client, people, settings, tmp_p
         names = set(zf.namelist())
         tables = {n[:-5]: json.loads(zf.read(n)) for n in names if n.endswith(".json")}
         readme = zf.read("README.txt").decode()
+        assert zf.read("journal_review_images/img_1.png") == b"\x89PNG"
     for table in (
         "broker_activities",  # trades, dividends and flows from imports
         "statement_imports",
@@ -304,6 +326,7 @@ def test_the_data_export_holds_every_books_table(client, people, settings, tmp_p
         "trade_annotations",
         "trade_review_versions",
         "portfolio_tax_settings",
+        "portfolio_cash_flows",
     ):
         assert table in tables, table
     assert {r["import_id"] for r in tables["broker_activities"]} == {imp["id"]}
@@ -382,3 +405,25 @@ def test_hidden_amounts_keep_money_out_of_what_channels_send(client, people, set
     assert "1,901" not in title and "12,345.67" not in body and "250.10" not in body
     assert "AAPL" in title and "2.5%" in body  # what and how much in percent stay
     assert rows[bob["id"]][0] == "Bought 10 AAPL for $1,901.00"
+
+
+def test_hiding_amounts_masks_what_quiet_hours_still_hold(client, people, settings):
+    """A message queued before the switch must not leave with its amount."""
+    alice = people["alice"]
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO notification_outbox (id, user_id, category, level, urgency, title, body,"
+            " created_at) VALUES (901, ?, 'risk', 'error', 'normal', 'Halt',"
+            " 'day loss 5.20% from 10123.45 reached', '2026-01-01T00:00:00+00:00')",
+            [alice["id"]],
+        )
+        state.execute(
+            "INSERT INTO notification_deliveries (notification_id, user_id, channel, target_id,"
+            " status, next_attempt_at, created_at, updated_at) VALUES (901, ?, 'telegram', '1',"
+            " 'deferred', '2026-01-01', '2026-01-01', '2026-01-01')",
+            [alice["id"]],
+        )
+    client.put("/api/notifications/privacy", json={"hide_amounts": True}, headers=alice["headers"])
+    with SqliteState(settings.state.path) as state:
+        [row] = state.sql("SELECT body FROM notification_outbox WHERE id = 901")
+    assert "10123" not in row["body"] and "5.20%" in row["body"]

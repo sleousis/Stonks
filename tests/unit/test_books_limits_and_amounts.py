@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from stonks.api.limits import Busy, PersonSlots
-from stonks.notify.amounts import MASK, hide_amounts
+from stonks.notify.amounts import MASK, hide_amounts, hide_for_category
 
 
 def test_a_person_holds_at_most_the_limit_and_others_are_free():
@@ -47,3 +47,26 @@ def test_a_zero_limit_turns_the_limit_off():
 )
 def test_amounts_are_masked_and_the_rest_stays(text, hidden):
     assert hide_amounts(text) == hidden
+
+
+@pytest.mark.parametrize(
+    ("text", "hidden"),
+    [
+        (
+            "day loss 5.20% from 10123.45 reached the 5.00% limit",
+            f"day loss 5.20% from {MASK} reached the 5.00% limit",
+        ),
+        ("today's manual loss 1,250.00 reached", f"today's manual loss {MASK} reached"),
+        ("P&L change: +250.10 (+2.50%)", f"P&L change: {MASK} (+2.50%)"),
+        ("it is 10,000 shares, 3.50x usual", "it is 10,000 shares, 3.50x usual"),
+        ("VaR breaches (ratio 1.80, Sharpe 0.42)", "VaR breaches (ratio 1.80, Sharpe 0.42)"),
+        ("pf_1 on 2026-12-13 at 10:30", "pf_1 on 2026-12-13 at 10:30"),
+    ],
+)
+def test_bare_numbers_written_like_money_are_masked_in_risk_text(text, hidden):
+    assert hide_for_category(text, "risk") == hidden
+
+
+def test_a_price_alert_keeps_its_market_price():
+    text = "was 199.50, now 201.25"
+    assert hide_for_category(text, "price_alert") == text

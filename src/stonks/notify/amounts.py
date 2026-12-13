@@ -8,8 +8,12 @@ still says what happened and how much in percent, never how much money.
 
 An amount is a number next to a currency sign (``$ € £ ¥ ₹ ₣``) or a
 three-letter currency code (``1,234.56 USD``, ``EUR 12``). A bare number
-with no currency is left alone, so a producer writes an amount with its
-currency.
+with no currency is left alone, unless the caller asks for ``bare``: then a
+number written like money (two decimals or thousands commas, ``10,123.00``)
+is masked too, because risk and halt reasons write a book's value that way.
+Percentages, share counts, multiples and ratios stay.
+:func:`hide_for_category` picks ``bare`` for a notification: every category
+but the market ones, whose numbers are public prices, not a person's money.
 """
 
 from __future__ import annotations
@@ -41,8 +45,32 @@ def _keep_currency(match: re.Match[str]) -> str:
     return f"{lead}{MASK}{groups.get('tail') or ''}"
 
 
-def hide_amounts(text: str) -> str:
-    """``text`` with every money amount masked and its currency kept."""
+#: A number written like money with no currency beside it.
+_BARE = re.compile(
+    r"(?<![\w.,:/\-])[+\-−]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d{2})"
+    r"(?![\d%]|[.,:/\-]\d|\s?%|x\b|\s(?:shares?|rows?|times)\b)"
+)
+#: A word before the number that says it is no money amount.
+_NO_MONEY_BEFORE = re.compile(r"\b(?:ratio|sharpe|ir|p|beta|multiple)(?:\s(?:is|of))?\s$", re.I)
+
+#: Categories whose numbers are market data, never from a person's books.
+MARKET_CATEGORIES = frozenset({"price_alert", "event_alert", "screen_alert"})
+
+
+def _hide_bare(match: re.Match[str]) -> str:
+    if _NO_MONEY_BEFORE.search(match.string[: match.start()]):
+        return match.group(0)
+    return MASK
+
+
+def hide_amounts(text: str, *, bare: bool = False) -> str:
+    """``text`` with every money amount masked and its currency kept.
+    ``bare`` masks numbers written like money without a currency too."""
     for pattern in _PATTERNS:
         text = pattern.sub(_keep_currency, text)
-    return text
+    return _BARE.sub(_hide_bare, text) if bare else text
+
+
+def hide_for_category(text: str, category: str) -> str:
+    """``text`` of one notification with its money amounts masked."""
+    return hide_amounts(text, bare=category not in MARKET_CATEGORIES)

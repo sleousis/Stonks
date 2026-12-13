@@ -11,6 +11,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark risk [--positions 100]
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
+    uv run python -m tools.benchmark imports [--count 20000]
 
 Sections:
 
@@ -30,6 +31,9 @@ Sections:
   time excluded (REQ-EXEC-TKT-17).
 - ``registry``: read times and row checks of the registry with N strategies
   and M model versions each (REQ-STRAT-LIM-10).
+- ``imports``: seconds to preview and to commit one CSV statement of N rows,
+  and to undo it, against a 10 s and a 30 s budget (REQ-BOOKS-IMP-17). Over
+  budget prints a warning and still exits 0.
 
 ``tools/benchmark_gate.py`` runs small versions of tick, ingest, risk,
 tickets and registry in CI and compares them with a stored baseline
@@ -52,7 +56,7 @@ import time
 import urllib.request
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -622,8 +626,6 @@ def bench_tickets(
     broker involved: the all-or-none decision, its audit rows and the
     re-read, over ``batches`` batches on a ticket table that already holds
     ``backlog`` decided tickets. Reports p50, p95 and the worst batch."""
-    from datetime import timedelta
-
     from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
     from stonks.production.tickets import SubmitWindow, decide_tickets, write_tickets
     from stonks.store.state import SqliteState
@@ -669,6 +671,98 @@ def bench_tickets(
 
 def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
+
+
+# ---- statement imports -----------------------------------------------------------------
+
+#: The budgets of REQ-BOOKS-IMP-17, in seconds, on the reference PC.
+IMPORT_PREVIEW_BUDGET = 10.0
+IMPORT_COMMIT_BUDGET = 30.0
+
+
+def statement_csv(rows: int) -> str:
+    """A CSV statement of ``rows`` distinct rows: deposits, buys and sells."""
+    start = date(2016, 1, 4)
+    lines = ["Date,Action,Symbol,Quantity,Price,Amount,Commission,Currency"]
+    for i in range(rows):
+        day = (start + timedelta(days=i // 8)).isoformat()
+        price = 50 + (i % 997) / 10
+        if i % 50 == 0:
+            lines.append(f"{day},DEPOSIT,,,,{1000 + i},,USD")
+        elif i % 3 == 0:
+            lines.append(f"{day},SELL,T{i % 200:04d},1,{price:.2f},{price - 1:.2f},1.00,USD")
+        else:
+            lines.append(f"{day},BUY,T{i % 200:04d},2,{price:.2f},{-2 * price - 1:.2f},1.00,USD")
+    return "\n".join(lines) + "\n"
+
+
+def bench_imports(rows: int = 20_000, *, keep: Path | None = None) -> dict[str, Any]:
+    """Seconds to preview, commit and undo one statement of ``rows`` rows
+    through the service the API and CLI call (REQ-BOOKS-IMP-17). The second
+    preview reads the same file as all duplicates, the slowest match."""
+    from stonks.accounts.models import DEFAULT_OWNER_ID
+    from stonks.app.context import AppContext
+    from stonks.app.statement_imports import StatementImportRequest, StatementImportService
+    from stonks.auth.principal import ROLE_SCOPES, Principal
+    from stonks.connections.statement_csv import ColumnMapping
+
+    mapping = ColumnMapping.model_validate(
+        {
+            "date": "Date",
+            "type": "Action",
+            "symbol": "Symbol",
+            "quantity": "Quantity",
+            "price": "Price",
+            "amount": "Amount",
+            "fee": "Commission",
+            "currency": "Currency",
+            "types": {"BUY": "trade", "SELL": "trade", "DEPOSIT": "deposit"},
+            "sell_values": ["SELL"],
+        }
+    )
+    owner = Principal.create(
+        user_id=DEFAULT_OWNER_ID,
+        kind="human",
+        role="admin",
+        scopes=ROLE_SCOPES["admin"],
+        mfa_fresh=False,
+        via="cli",
+    )
+    body = StatementImportRequest(
+        content=statement_csv(rows), filename="bench.csv", mapping=mapping, new_portfolio="Bench"
+    )
+    with workdir(keep) as root:
+        context = AppContext(settings_for(root, ["AAPL.US"]))
+        with context.state() as state:
+            state.migrate()
+        service = StatementImportService(context)
+
+        def timed(call: Any) -> tuple[Any, float]:
+            started = time.perf_counter()
+            out = call()
+            return out, round(time.perf_counter() - started, 3)
+
+        first, preview = timed(lambda: service.preview(owner, body))
+        made, commit = timed(lambda: service.commit(owner, body))
+        again, preview_again = timed(lambda: service.preview(owner, body))
+        _, undo = timed(lambda: service.undo(owner, made.id))
+    slowest_preview = max(preview, preview_again)
+    over = []
+    if slowest_preview > IMPORT_PREVIEW_BUDGET:
+        over.append(f"preview took {slowest_preview:g} s, over {IMPORT_PREVIEW_BUDGET:g} s")
+    if commit > IMPORT_COMMIT_BUDGET:
+        over.append(f"commit took {commit:g} s, over {IMPORT_COMMIT_BUDGET:g} s")
+    return {
+        "rows": rows,
+        "new": first.new,
+        "rows_added": made.rows_added,
+        "duplicates_again": again.duplicate,
+        "preview_seconds": preview,
+        "preview_again_seconds": preview_again,
+        "commit_seconds": commit,
+        "undo_seconds": undo,
+        "over_budget": over,
+    }
 
 
 # ---- registry scale -------------------------------------------------------------------
@@ -945,7 +1039,7 @@ def _ints(text: str) -> list[int]:
     return [int(x) for x in text.split(",") if x.strip()]
 
 
-SECTIONS = ("storage", "tick", "lab", "api", "ingest", "risk", "tickets", "registry")
+SECTIONS = ("storage", "tick", "lab", "api", "ingest", "risk", "tickets", "registry", "imports")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -973,7 +1067,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--count",
         type=int,
         default=None,
-        help="ingest: tickers (5000); registry: strategies (10000)",
+        help="ingest: tickers (5000); registry: strategies (10000); imports: rows (20000)",
     )
     return parser
 
@@ -1005,6 +1099,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["tickets"] = bench_tickets(args.batch)
     if "registry" in wanted:
         report["registry"] = bench_registry(args.count or 10_000, args.versions)
+    if "imports" in wanted:
+        report["imports"] = bench_imports(args.count or 20_000)
+        for warning in report["imports"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:

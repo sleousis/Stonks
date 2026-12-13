@@ -12,6 +12,9 @@ answers private chats, so a group cannot act as someone.
 
 ``/kill`` asks for a typed confirmation (:data:`KILL_PHRASE`). Only the
 next message of that chat, within ``kill_confirm_minutes``, confirms it.
+
+A person who hides amounts in notifications gets every reply with its money
+amounts masked (REQ-BOOKS-INT-5).
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, allowed
 from stonks.auth.principal import ROLE_SCOPES, Principal
 from stonks.logging import get_logger
+from stonks.notify.amounts import hide_amounts
+from stonks.notify.prefs import PreferenceStore
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import load_pnl
 from stonks.store.state import SqliteState
@@ -123,6 +128,7 @@ class CommandHandler:
                 LinkStore(state).unlink_chat(chat, actor=f"user:{link.user_id}")
                 return "This chat is unlinked. Nothing more will be sent here."
             principal = principal_for(state, link.user_id)
+            hidden = PreferenceStore(state).settings(link.user_id).hide_amounts
         if principal is None:
             return "Your Stonks account is not active."
         handlers = {
@@ -136,11 +142,14 @@ class CommandHandler:
         if fn is None:
             return "Unknown command. Send /help."
         try:
-            return fn(principal, chat, arg)
+            reply = fn(principal, chat, arg)
         except PermissionDenied:
             return "Your role does not allow that."
         except AppError as exc:
-            return str(exc)
+            reply = str(exc)
+        # Position lines name their currency, so a fractional share count
+        # stays readable. A halt reason writes a book's value bare.
+        return hide_amounts(reply, bare=command != "/positions") if hidden else reply
 
     # ---- linking --------------------------------------------------------------------
 
@@ -234,7 +243,9 @@ class CommandHandler:
             return f"{label} holds no positions. Cash {_money(book.cash, book.currency)}."
         lines = [f"{label}: {_money(book.total_value, book.currency)}"]
         for p in book.positions[:MAX_ROWS]:
-            value = f" = {p.market_value:,.2f}" if p.market_value is not None else ""
+            value = (
+                f" = {_money(p.market_value, book.currency)}" if p.market_value is not None else ""
+            )
             lines.append(f"- {p.ticker}: {p.quantity:g}{value}")
         if len(book.positions) > MAX_ROWS:
             lines.append(f"... and {len(book.positions) - MAX_ROWS} more")

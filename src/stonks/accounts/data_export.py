@@ -91,7 +91,8 @@ factor's secret, broker credentials and push device keys.
   orders, fills, snapshots and journal.
 - Your books: trades and other activities from brokers and CSV imports
   (broker_activities.json), journal reviews and their history
-  (trade_annotations.json, trade_review_versions.json, trade_labels.json),
+  (trade_annotations.json, trade_review_versions.json, trade_labels.json)
+  with its pictures (journal_review_images),
   cash flows (portfolio_cash_flows.json), imports and saved mappings
   (statement_imports.json, statement_import_holdings.json,
   statement_mappings.json), and tax settings and lot picks
@@ -245,6 +246,10 @@ class DataExportService:
             r["id"]
             for r in state.sql("SELECT id FROM statement_imports WHERE user_id = ?", [user_id])
         ]
+        connections = [
+            r["id"]
+            for r in state.sql("SELECT id FROM broker_connections WHERE user_id = ?", [user_id])
+        ]
         out: dict[str, list[dict[str, Any]]] = {}
 
         def keep(table: str, rows: list[Any]) -> None:
@@ -268,17 +273,22 @@ class DataExportService:
             owner = next((c for c in ("user_id", "owner_id") if c in cols), None)
             if owner is not None:
                 keep(table, state.sql(f"SELECT * FROM {table} WHERE {owner} = ?", [user_id]))
-            elif "portfolio_id" in cols and portfolios:
-                marks = ", ".join("?" for _ in portfolios)
-                keep(
-                    table,
-                    state.sql(f"SELECT * FROM {table} WHERE portfolio_id IN ({marks})", portfolios),
+                continue
+            # A row is theirs through their portfolio, their statement import
+            # or their broker connection (an account in no portfolio yet).
+            parts = [
+                (c, ids)
+                for c, ids in (
+                    ("portfolio_id", portfolios),
+                    ("import_id", imports),
+                    ("connection_id", connections),
                 )
-            elif "import_id" in cols and imports:
-                marks = ", ".join("?" for _ in imports)
-                keep(
-                    table, state.sql(f"SELECT * FROM {table} WHERE import_id IN ({marks})", imports)
-                )
+                if c in cols and ids
+            ]
+            if parts:
+                where = " OR ".join(f"{c} IN ({', '.join('?' for _ in ids)})" for c, ids in parts)
+                params = [i for _, ids in parts for i in ids]
+                keep(table, state.sql(f"SELECT * FROM {table} WHERE {where}", params))
         return out
 
     def _zip(self, user_id: str, payload: dict[str, list[dict[str, Any]]]) -> bytes:
@@ -286,8 +296,22 @@ class DataExportService:
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("README.txt", README.format(when=_iso(self._now()), user_id=user_id))
             for table, rows in sorted(payload.items()):
-                zf.writestr(f"{table}.json", json.dumps(rows, indent=2, default=str))
+                plain = [self._files_out(zf, table, n, row) for n, row in enumerate(rows, 1)]
+                zf.writestr(f"{table}.json", json.dumps(plain, indent=2, default=str))
         return buf.getvalue()
+
+    @staticmethod
+    def _files_out(zf: zipfile.ZipFile, table: str, n: int, row: dict[str, Any]) -> dict[str, Any]:
+        """The row with each stored file (a journal picture) written to the
+        zip as that file, and its path in the row."""
+        out = dict(row)
+        for column, value in row.items():
+            if isinstance(value, bytes):
+                kind = str(row.get("content_type") or "").partition("/")[2]
+                name = f"{table}/{row.get('id') or n}.{kind or 'bin'}"
+                zf.writestr(name, value)
+                out[column] = name
+        return out
 
     # ---- cleanup -------------------------------------------------------------------
 

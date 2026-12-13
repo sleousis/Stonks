@@ -49,7 +49,7 @@ from typing import Literal, get_args
 from urllib.parse import quote
 
 from stonks.logging import get_logger
-from stonks.notify.amounts import hide_amounts
+from stonks.notify.amounts import hide_for_category
 from stonks.notify.channels import Channel
 from stonks.notify.events import (
     BODY_MAX,
@@ -226,7 +226,8 @@ class NotificationRouter:
                 return None
         sent_title, sent_body = stamped_title(title, live), body
         if self._prefs.settings(user_id).hide_amounts:
-            sent_title, sent_body = hide_amounts(sent_title), hide_amounts(sent_body)
+            sent_title = hide_for_category(sent_title, event.category)
+            sent_body = hide_for_category(sent_body, event.category)
         try:
             nid = self._state.execute(
                 "INSERT INTO notification_outbox (user_id, category, level, urgency, title, body,"

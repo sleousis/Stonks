@@ -113,6 +113,7 @@ def test_saved_mappings_and_a_confirmed_undo_from_the_cli(tmp_path, monkeypatch)
     confirmed = runner.invoke(app, ["imports", "undo", first_id, "--confirm"])
     assert confirmed.exit_code == 0, confirmed.output
     gone = runner.invoke(app, ["imports", "delete-mapping", mapping_id])
-    assert gone.exit_code == 0 and "no saved mappings" in runner.invoke(
-        app, ["imports", "mappings"]
-    ).output
+    assert (
+        gone.exit_code == 0
+        and "no saved mappings" in runner.invoke(app, ["imports", "mappings"]).output
+    )
