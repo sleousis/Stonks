@@ -17,13 +17,13 @@ from stonks.notify.channels import (
     register_channel,
 )
 from stonks.notify.events import (
-    Audience,
     BODY_MAX,
     CATEGORIES,
-    Event,
-    Message,
     TITLE_MAX,
     TTL_SECONDS,
+    Audience,
+    Event,
+    Message,
     batch_key,
     name_some,
     push_topic,

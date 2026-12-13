@@ -3493,6 +3493,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `delivery_waiting_minutes` | integer | no |  |
 | `ingest_failure_lookback_hours` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
@@ -7040,6 +7041,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `check_minutes_after_close` | integer \| null | no |  |
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
 | `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |

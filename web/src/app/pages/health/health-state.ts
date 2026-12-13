@@ -51,7 +51,7 @@ export function checkLevel(check: HealthCheckView): HealthLevel {
     const [age, max] = [Number(m[1]), Number(m[2])];
     return age > 2 * Math.max(max, 1) ? 'critical' : 'warning';
   }
-  if (check.name === 'ingest_failures') return 'warning';
+  if (check.warning || check.name === 'ingest_failures') return 'warning';
   return 'critical';
 }
 
@@ -190,6 +190,11 @@ export function checkThreshold(name: string, cfg: HealthConfig | null | undefine
       const v = n(cfg.ingest_failure_lookback_hours, 'h');
       return v && t('Failures in the last {limit}', { limit: v });
     }
+    case 'notification_backlog':
+    case 'notification_worker': {
+      const v = n(cfg.delivery_waiting_minutes, 'min');
+      return v && t('Late after {limit}', { limit: v });
+    }
     case 'freshness': {
       const days = cfg.max_bar_age_days;
       if (days == null) return null;
@@ -249,6 +254,18 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     meaning: msg(
       'Whether a stop on trading is in force: Stop trading, a loss limit or a data problem.',
     ),
+  },
+  notification_backlog: {
+    title: msg('Notifications waiting'),
+    meaning: msg('Alerts go out within minutes. A backlog means a channel or the sender is stuck.'),
+  },
+  notification_worker: {
+    title: msg('Notification sender'),
+    meaning: msg('Something is running that sends alerts to push, email, Telegram and webhooks.'),
+  },
+  notification_dead: {
+    title: msg('Notifications given up'),
+    meaning: msg('Alerts that could not be delivered in the last 24 hours, by channel.'),
   },
 };
 
@@ -426,6 +443,29 @@ export function plainDetail(check: HealthCheckView): string {
       if (summary) return summary;
       break;
     }
+    case 'notification_backlog':
+      if ((m = /^(\d+) notification\(s\) waiting over (\d+) min$/.exec(d))) {
+        if (Number(m[1]) === 0) return t('None.');
+        return plural(
+          Number(m[1]),
+          '{n} notification waiting over {min} minutes.',
+          '{n} notifications waiting over {min} minutes.',
+          { min: m[2] },
+        );
+      }
+      break;
+    case 'notification_worker':
+      if (d === 'a delivery worker is sending') return t('Running.');
+      if (d === 'no delivery worker has run here yet') return t('It has not run here yet.');
+      if ((m = /^a delivery worker last ran at (.*)$/.exec(d))) {
+        return t('It last ran at {when}.', { when: m[1] });
+      }
+      break;
+    case 'notification_dead':
+      if ((m = /^given up in the last 24 h: (.*)$/.exec(d))) {
+        return m[1] === 'none' ? t('None.') : t('Given up: {channels}.', { channels: m[1] });
+      }
+      break;
     case 'risk_halts':
       if (d === 'no halt in force' || d === 'no risk_halts table') return t('No stop in force.');
       return plural(d.split(';').length, '{n} stop in force.', '{n} stops in force.');

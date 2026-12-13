@@ -7163,6 +7163,10 @@ export type HealthCheckView = {
  */
 export type HealthConfig = {
     /**
+     * Delivery Waiting Minutes
+     */
+    delivery_waiting_minutes?: number;
+    /**
      * Ingest Failure Lookback Hours
      */
     ingest_failure_lookback_hours?: number;
@@ -17208,6 +17212,10 @@ export type PriceAlertUpdate = {
  * PriceAlertView
  */
 export type PriceAlertView = {
+    /**
+     * Check Minutes After Close
+     */
+    check_minutes_after_close?: number | null;
     /**
      * Condition
      */

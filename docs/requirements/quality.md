@@ -149,7 +149,7 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 | REQ-QUAL-PRIV-6 | Stonks sets only strictly necessary cookies and needs no cookie banner. | must | existing: session and CSRF cookies only (`src/stonks/api/routers/auth.py:238-247`); no analytics found. | EPRIV |
 | REQ-QUAL-PRIV-7 | The console loads no third-party script, font or tracker. | must | existing: CSP allows own origin only (`docs/security.md:141-147`). | GDPR Art. 25 |
 | REQ-QUAL-PRIV-8 | A personal-data breach runbook names who decides, how affected users are told, and the 72 hour notice to the authority. | should | new: no breach runbook in `docs/runbooks/`. | GDPR Art. 33, 34 |
-| REQ-QUAL-PRIV-9 | Push, Telegram and email texts carry no amounts or holdings unless the user opts in. | must | partial: notif TRADE-7. | GDPR Art. 25 |
+| REQ-QUAL-PRIV-9 | Push, Telegram and email texts carry no amounts or holdings unless the user opts in. | must | existing: No opt-in exists, so amounts never leave: the router hides them in the copy of every channel (`src/stonks/notify/router.py` `outgoing_text`, `src/stonks/notify/amounts.py`), briefings are sent as a teaser (`src/stonks/app/briefings.py`) and an alert names at most 5 tickers, never a quantity or a position; `tests/integration/notify/test_delivery_rules.py::test_no_amount_leaves_the_server_and_the_feed_keeps_it`, `tests/integration/app/test_briefings.py` | GDPR Art. 25 |
 | REQ-QUAL-PRIV-10 | The assistant sends prompts only to the configured model endpoint and keeps chats only as long as the retention table says. | must | partial: local model by default (`docs/security.md:218`); chat retention is new. | GDPR Art. 5, AIACT |
 
 ## 6. Accessibility (A11Y), WCAG 2.2 AA

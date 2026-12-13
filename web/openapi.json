@@ -13242,6 +13242,12 @@
         "additionalProperties": false,
         "description": "Thresholds for ``stonks health`` (``[production.health]``).",
         "properties": {
+          "delivery_waiting_minutes": {
+            "default": 5,
+            "minimum": 1.0,
+            "title": "Delivery Waiting Minutes",
+            "type": "integer"
+          },
           "ingest_failure_lookback_hours": {
             "default": 24,
             "minimum": 1.0,
@@ -31393,6 +31399,17 @@
       },
       "PriceAlertView": {
         "properties": {
+          "check_minutes_after_close": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Minutes After Close"
+          },
           "condition": {
             "enum": [
               "crosses_above",

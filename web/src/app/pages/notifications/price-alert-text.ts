@@ -60,6 +60,17 @@ export function frequencyText(
   return a.expires_on ? `${base}, ends ${a.expires_on}` : base;
 }
 
+/**
+ * "On daily closes, 40 min after the session close" (REQ-NOTIF-PRICE-11): an
+ * alert never watches live prices. The time is the server's own schedule.
+ */
+export function checkTimeText(a: Pick<PriceAlertView, 'check_minutes_after_close'>): string {
+  const minutes = a.check_minutes_after_close;
+  return minutes == null
+    ? t('On daily closes, but no check is scheduled')
+    : t('On daily closes, {minutes} min after the session close', { minutes });
+}
+
 /** The price a ticker alert last checked; a watchlist alert has one per ticker, so none. */
 export function lastPrice(
   a: Pick<PriceAlertView, 'target_kind' | 'ticker' | 'last_seen'>,
