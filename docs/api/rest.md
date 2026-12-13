@@ -2635,6 +2635,7 @@ Dividends with an ex-date in ``year`` and what they owe beyond the withholding, 
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `net` | number | yes |  |
 | `note` | string \| null | no | The contribution rule, when one applies. |
+| `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
 | `unconverted` | integer | yes | Dividends left out for want of an FX rate. |
 | `withholding` | number | yes |  |
@@ -9623,6 +9624,7 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `long_term_gain` | number | yes |  |
 | `lot_method` | "fifo" \| "specific" | yes |  |
 | `lots` | list[[PreviewLotView](#previewlotview)] | yes | The lots the trade closes, in order. |
+| `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
 | `price` | number | yes | The price used: yours, else the latest close. |
 | `proceeds` | number | yes |  |
@@ -9659,13 +9661,16 @@ What a trade would realise now, before it is placed. An estimate at your configu
 |-------|------|----------|-------------|
 | `adviser_note` | string \| null | no | What an adviser should confirm that the estimate cannot. |
 | `base_currency` | string | yes | Reporting currency of values, P&L and exports. |
+| `coverage` | string | no | What the estimate covers and leaves out in this jurisdiction. |
 | `domicile` | "domiciled" \| "non_domiciled" | no | cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not. |
 | `exemption` | string \| null | no | The rule that exempts gains in this jurisdiction, if any. |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes | us applies wash sales when switched on; uk matches shares by the HMRC rules; cy (Cyprus) exempts gains on listed securities. |
 | `locked` | boolean | no | True while the portfolio trades real money: the base currency and jurisdiction are the live account profile's too and cannot change. |
 | `lot_method` | "fifo" \| "specific" | yes | fifo, or specific: your picks first, then FIFO for the rest. |
 | `matching_rule` | string \| null | no | How sales find their cost where the jurisdiction decides it (uk share matching). The lot method then has no effect. |
+| `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
+| `supported` | string | no | The jurisdictions Stonks estimates for. Any other is not supported. |
 | `updated_at` | date-time \| null | no |  |
 | `wash_sales` | boolean | yes | US wash sale adjustment (us jurisdiction only). |
 
@@ -9683,6 +9688,7 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 | `exemption` | string \| null | no | The rule behind the exemption. |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
+| `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
 | `rates` | [TaxRatesView](#taxratesview) | yes | The rates of this year (rates carry their year). |
 | `short_term_gain` | number | yes |  |
