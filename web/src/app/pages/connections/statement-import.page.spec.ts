@@ -109,6 +109,12 @@ describe('StatementImportPage', () => {
   it('previews with a guessed mapping, then imports the new rows', async () => {
     const fixture = await render();
     const root = fixture.nativeElement as HTMLElement;
+    // BOOKS-X-1: an imported statement is real money Stonks only reads.
+    expect(
+      root
+        .querySelector('app-page-header .title-row app-mode-stamp .stamp')
+        ?.getAttribute('data-mode'),
+    ).toBe('read-only');
     await pick(fixture);
     button(root, 'Preview').click();
     const pre = await nextRequest(http, '/api/statement-imports/preview', 'POST');
