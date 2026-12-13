@@ -634,6 +634,9 @@ CASES: dict[str, Case] = {
         "/api/options/payoff",
         lambda i: {"underlying": "UP.US", "structure": "long_call"},
     ),
+    "get_covered_call_yields": _c(
+        "GET", "/api/options/covered-calls", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
     "list_factors": _c("GET", "/api/factors"),
     "get_factor": _c("GET", "/api/factors/{factor_id}", lambda i: {"factor_id": "KMID"}),
     "check_factor_expression": _c(

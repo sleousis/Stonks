@@ -56,6 +56,15 @@ class DividendForecast(ABC):
     ) -> float:
         """Continuous yield per year over ``(as_of, expiry]``."""
 
+    def cash_dividends(
+        self, underlying: str, as_of: date, expiry: date
+    ) -> list[tuple[date, float]]:
+        """The discrete dividends known on ``as_of`` going ex in
+        ``(as_of, expiry]``, as ``(ex_date, cash)``. Their value is already
+        in :meth:`dividend_yield`. American models use the dates to model
+        early exercise (REQ-ADV-OPTPRICE-8). None by default."""
+        return []
+
 
 class NoDividends(DividendForecast):
     def dividend_yield(
@@ -125,6 +134,11 @@ class KnownDividendForecast(DividendForecast):
             and r.declaration_date is not None
             and r.declaration_date <= as_of
         ]
+
+    def cash_dividends(
+        self, underlying: str, as_of: date, expiry: date
+    ) -> list[tuple[date, float]]:
+        return self.known_dividends(underlying, as_of, expiry)
 
     def trailing_cash(self, underlying: str, as_of: date) -> float:
         """Cash per share gone ex over the last ``trailing_days``."""

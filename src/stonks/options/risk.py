@@ -35,6 +35,13 @@ Margin
   reprices the legs at underlying moves from -15% to +15% (index options
   -8% to +6%, as in the OCC's TIMS ranges) and takes the worst loss, with a
   floor of 0.375 x multiplier per short contract.
+
+Stress grid
+-----------
+``stress_grid`` reprices a book under every pair of a spot move (plus and
+minus 5, 10 and 20 percent) and a vol shift (plus and minus 10 points,
+floored at 1 percent vol) and reports the profit against the book's value
+now (REQ-ADV-OPTRISK-6). Research only: it changes nothing.
 """
 
 from __future__ import annotations
@@ -58,6 +65,11 @@ EQUITY_MOVES = tuple(m / 100 for m in range(-15, 16, 3))
 INDEX_MOVES = (-0.08, -0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06)
 #: Minimum per short contract (per share) of the risk-based estimate.
 MIN_PER_SHORT_CONTRACT = 0.375
+#: Spot moves and vol shifts (absolute, in vol) of the stress grid.
+STRESS_SPOT_MOVES = (-0.20, -0.10, -0.05, 0.0, 0.05, 0.10, 0.20)
+STRESS_VOL_SHIFTS = (-0.10, 0.0, 0.10)
+#: The lowest vol a stressed option is priced at.
+STRESS_MIN_VOL = 0.01
 
 
 @dataclass(frozen=True)
@@ -276,6 +288,7 @@ def _reprice(
     view: OptionRiskView,
     move: float,
     model: PricingModel | None,
+    vol_shift: float = 0.0,
 ) -> float | None:
     total = 0.0
     market = view.pricing()
@@ -296,7 +309,8 @@ def _reprice(
             price = contract.intrinsic(shocked)
         else:
             pricer = model or default_model_for(contract)
-            price = pricer.price(market.inputs(contract, view.as_of, spot=shocked, vol=iv))
+            vol = max(iv + vol_shift, STRESS_MIN_VOL) if vol_shift else iv
+            price = pricer.price(market.inputs(contract, view.as_of, spot=shocked, vol=vol))
         total += qty * price * contract.multiplier
     return total
 
@@ -322,6 +336,50 @@ def risk_based_requirement(
         worst = max(worst, now - value)
     floor = sum(MIN_PER_SHORT_CONTRACT * c.multiplier * -q for c, q in options if q < 0)
     return max(worst, floor)
+
+
+@dataclass(frozen=True)
+class StressGrid:
+    """Profit of a book under each spot move (rows) and vol shift (columns)."""
+
+    spot_moves: tuple[float, ...]
+    vol_shifts: tuple[float, ...]
+    #: ``rows[i][j]`` is the profit at ``spot_moves[i]`` and ``vol_shifts[j]``.
+    rows: tuple[tuple[float, ...], ...]
+    value_now: float
+
+    def pnl(self, move: float, shift: float) -> float:
+        return self.rows[self.spot_moves.index(move)][self.vol_shifts.index(shift)]
+
+    @property
+    def worst(self) -> float:
+        return min(min(r) for r in self.rows)
+
+
+def stress_grid(
+    positions: Mapping[str, float],
+    view: OptionRiskView,
+    *,
+    spot_moves: tuple[float, ...] = STRESS_SPOT_MOVES,
+    vol_shifts: tuple[float, ...] = STRESS_VOL_SHIFTS,
+    model: PricingModel | None = None,
+) -> StressGrid | None:
+    """The book repriced on the grid (see the module doc), or ``None`` when
+    a spot is unknown. An option with no known vol moves with its intrinsic
+    value only."""
+    now = _reprice(positions, view, 0.0, model)
+    if now is None:
+        return None
+    rows: list[tuple[float, ...]] = []
+    for move in spot_moves:
+        row: list[float] = []
+        for shift in vol_shifts:
+            value = _reprice(positions, view, move, model, shift)
+            if value is None:  # pragma: no cover - same spots as ``now``
+                return None
+            row.append(value - now)
+        rows.append(tuple(row))
+    return StressGrid(tuple(spot_moves), tuple(vol_shifts), tuple(rows), now)
 
 
 def group_positions(
