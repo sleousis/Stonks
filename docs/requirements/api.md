@@ -249,7 +249,7 @@ Interfaces in scope: 64 router modules under `src/stonks/api/routers/` (351 oper
 | REQ-API-OPS-7 | With 10 concurrent signed-in users and 2 running jobs, read p95 stays within 1.5 times the single-user figure. | should | new | Not measured | deployment decisions (several traders) |
 | REQ-API-OPS-8 | The readiness probe stays false until migrations and the lake open finish, and the API is ready within 60 s of start on the full lake. | should | partial | Probes exist (`routers/schedule.py:61-77`); start time not measured | deploy.md |
 | REQ-API-OPS-9 | API, MCP and CLI logs carry user ids, never emails, passwords, tokens or account numbers. | must | partial | Request log omits headers and queries (CORE-4) and errors scrub secrets (ERR-2); no test scans log output for emails or account numbers | privacy, OWASP-API |
-| REQ-API-OPS-10 | A backup restore keeps token hashes and the audit log, and the restore notice tells each user whether their tokens still work. | could | new | Not checked | ops, P41 |
+| REQ-API-OPS-10 | A backup restore keeps token hashes and the audit log, and the restore notice tells each user whether their tokens still work. | could | existing | `ops/restored_tokens.py`, called by `ops/after_restore.py`: hashes and the audit log come back as backed up, tokens revoked since are revoked again, and each person gets one notice naming the tokens that still work and those that are gone; `tests/integration/test_restored_lake_marks.py` | ops, P41 |
 
 ## Conflicts resolved
 

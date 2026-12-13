@@ -67,6 +67,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
 from stonks.store.bar_revisions import RevisionSink, changed_rows_sql
+from stonks.store.bar_writes import WriteSink, WriteTag
 from stonks.store.duck import connect_memory, registered
 from stonks.store.filelock import FileLock
 from stonks.store.queries import fetch_scalar
@@ -175,11 +176,21 @@ class BarStore(ABC):
     #: Hears about stored bars an upsert changed (``store/bar_revisions.py``).
     #: The lake sets it for the length of one ``upsert_bars`` call.
     revision_sink: RevisionSink | None = None
+    #: Hears about every upserted frame and who wrote it, after the write
+    #: (``store/bar_writes.py``). The lake sets it once.
+    write_sink: WriteSink | None = None
+    #: ``(source, run id)`` of the write in progress (``bar_writes.write_tag``).
+    write_tag: WriteTag = (None, None)
 
     @abstractmethod
     def upsert(self, frame: pd.DataFrame) -> int:
         """Last-write-wins upsert of ``frame`` (columns :data:`BAR_COLUMNS`);
         returns ``len(frame)``."""
+
+    def _written(self, frame: pd.DataFrame) -> None:
+        """Report an upserted ``frame`` to :attr:`write_sink`."""
+        if self.write_sink is not None and not frame.empty:
+            self.write_sink(frame, self.write_tag)
 
     @abstractmethod
     def get(self, ticker: str, interval: Interval, start: Any, end: Any) -> pd.DataFrame:
@@ -284,7 +295,9 @@ class DuckDBTableBarStore(BarStore):
     def upsert(self, frame: pd.DataFrame) -> int:
         if self.revision_sink is not None and not frame.empty:
             self._revisions(frame, self.revision_sink)
-        return self._lake._upsert(frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY)
+        count = self._lake._upsert(frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY)
+        self._written(frame)
+        return count
 
     def _revisions(self, frame: pd.DataFrame, sink: RevisionSink) -> None:
         batch = frame[list(BAR_COLUMNS)].reset_index(drop=True).copy(deep=True)
@@ -658,6 +671,7 @@ class ParquetBarStore(BarStore):
             self._stage(f"SELECT {typed} FROM {view}") as stage,
         ):
             self._write_stage(stage)
+        self._written(frame)
         return len(frame)
 
     def delete(self, ticker: str, interval: Interval, timestamps: Iterable[Any]) -> int:

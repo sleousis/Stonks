@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from stonks.ingest.pipeline import _rows_to_df
 from stonks.logging import get_logger
 from stonks.universes.base import IndexSourceFactory, RefreshContext, SourceFactory
+from stonks.universes.instruments import apply_symbol_changes
 from stonks.universes.member_keys import MemberKeyResolver, default_member_key_resolver
 from stonks.universes.registry import build_index_source, provider_for
 from stonks.universes.store import UniverseStore
@@ -77,6 +78,7 @@ def refresh_universe(
         if out.index_history is not None:
             store.save_index_history(out.index_history)
         n_spans = store.replace_membership(universe_id, out.spans)
+        apply_symbol_changes(lake)  # ids follow a change whose day came
         tickers = {s.ticker for s in out.spans}
         current = {s.ticker for s in out.spans if s.end_date is None or s.end_date > ctx.as_of}
         store.mark_refreshed(universe_id, len(tickers))
