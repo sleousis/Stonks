@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.api import create_app
+from stonks.app.pnl_agreement import PnlAgreementService
 from stonks.options.live.events import OptionEvent, book_events
 from stonks.options.store import OptionStore
 from stonks.store.lake import DuckDBLake
@@ -192,3 +193,30 @@ def test_an_open_option_is_marked_at_its_latest_quote(client, settings):
     [leg] = client.get("/api/journal/trades", params=Q, headers=AUTH).json()["items"]
     assert leg["is_open"] is True and leg["mark_date"] == "2026-03-31"
     assert leg["pnl"] == pytest.approx((leg["exit_price"] - 1.0) * 100)
+
+
+def test_the_nightly_check_agrees_on_a_book_with_options(client, settings):
+    """The journal and tax both count option trades and both move the premium
+    of an assigned one into the shares (REQ-BOOKS-PNL-16)."""
+    assigned_book(settings)
+    with SqliteState(settings.state.path) as state:
+        for cid, side, price, at in (
+            ("c1", "buy", 3.0, "2025-08-01T15:00:00+00:00"),
+            ("c2", "sell", 5.0, "2025-08-11T15:00:00+00:00"),
+        ):
+            state.execute(
+                "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+                " created_at, updated_at, portfolio_id) VALUES (?, 'UP.US:2025-12-19:C:120', ?,"
+                " 1, 'limit', 'filled', ?, ?, ?)",
+                [cid, side, at, at, PID],
+            )
+            state.execute(
+                "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+                " portfolio_id) VALUES (?, 'UP.US:2025-12-19:C:120', 1, ?, 1, ?, ?)",
+                [cid, price, at, PID],
+            )
+    service = PnlAgreementService(client.app.state.services.context)
+    got = service.check(PID, date(2025, 1, 1), date(2025, 12, 31)).result
+    # 599.50 on the shares and 198 on the call that was closed
+    assert got.journal == got.tax == {"USD": pytest.approx(797.5)}
+    assert got.agrees

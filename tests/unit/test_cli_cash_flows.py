@@ -66,3 +66,5 @@ def test_record_list_and_pnl_returns(tmp_path, monkeypatch):
     pnl = runner.invoke(app, ["pnl", "--portfolio", pid])
     assert pnl.exit_code == 0, pnl.output
     assert "time-weighted +0.00%" in pnl.output and "net deposits +500.00" in pnl.output
+    # a range under a year is never called annual (REQ-BOOKS-PNL-8)
+    assert "money-weighted (over the range)" in " ".join(pnl.output.split())

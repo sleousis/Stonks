@@ -577,6 +577,33 @@ class TaxService:
         inputs = self._lot_inputs(portfolio_id)
         return open_lots(inputs.fills, as_of, inputs.settings, inputs.picks, inputs.splits)
 
+    def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> dict[str, float]:
+        """Realised gains closed in ``[start, end]`` before any wash sale
+        adjustment, per trade currency, for the agreement check with the
+        journal (REQ-BOOKS-PNL-16). Only Stonks' own fills count, options
+        included: the check leaves imported and synced trades out of the
+        journal too."""
+        from dataclasses import replace
+
+        from stonks.insights.realised import tax_realised
+
+        inputs = self._lot_inputs(portfolio_id)
+        fills = [f for f in inputs.fills if f.id < _IMPORTED_ID_BASE]
+        settings = replace(inputs.settings, wash_sales=False)
+        disposals = realized_disposals(fills, settings, inputs.picks, inputs.splits)
+        return tax_realised(disposals, start, end, default_currency=inputs.base)
+
+    def closes_lots(self, portfolio_id: str) -> bool:
+        """Whether sales close lots. False where the jurisdiction matches
+        shares by rule (UK), whose costs differ from lots by design."""
+        with self._ctx.state() as state:
+            view = _settings_view(state, portfolio_id)
+        return regime(view.jurisdiction).lot_matching == "lots"
+
+    def trade_currencies(self, tickers: list[str]) -> dict[str, str]:
+        """Each ticker's trade currency from the lake (unknown ones left out)."""
+        return self._currencies(tickers)
+
     def _lot_inputs(self, portfolio_id: str) -> _LotInputs:
         """The portfolio's fills (fees in the trade currency), lot picks,
         splits and tax settings: what the lot replay reads."""

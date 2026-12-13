@@ -1097,9 +1097,9 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   mwr: {
     term: msg('Money-weighted return'),
     short: msg(
-      'The yearly rate your money earned, counting when you added or took it out. Also called XIRR.',
+      'The rate your money earned, counting when you added or took it out: per year, or since the start under a year. Also called XIRR.',
     ),
-    aliases: ['MWR', 'XIRR', 'Money-weighted, per year'],
+    aliases: ['MWR', 'XIRR', 'Money-weighted, per year', 'Money-weighted, since the start'],
     example: msg(
       'Same start: more of your money was in during the 10% fall than during the 10% rise, so the money-weighted return is worse than -1%.',
     ),
