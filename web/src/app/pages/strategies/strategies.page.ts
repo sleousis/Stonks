@@ -30,6 +30,7 @@ import { STATUS_WORDS, modeLabel } from '../../shared/governance-labels';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
+import { ExportButton } from '../../shared/ui/export-button';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -246,6 +247,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
     Sparkline,
     DaysRing,
     UpdatedAgo,
+    ExportButton,
     RankedView,
     OnTrialView,
     ReviewView,
@@ -274,6 +276,9 @@ export class StrategiesPage {
 
   /** Any trader may approve, so any trader sees the queue (S10). */
   protected readonly canApprove = computed(() => this.session.can('strategy.go_live'));
+  /** The inventory file is an admin's (REQ-STRAT-INV-6). */
+  protected readonly canExport = computed(() => this.session.can('audit.read'));
+  protected readonly exportLabel = msg('Download the list');
 
   // Views ----------------------------------------------------------------------
   protected readonly tabs = computed<PageTab[]>(() =>

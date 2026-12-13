@@ -4,6 +4,7 @@ import {
   computed,
   inject,
   input,
+  output,
   resource,
   signal,
   viewChild,
@@ -569,6 +570,8 @@ export class ModelVersionsPanel {
   private readonly dialog = viewChild.required(StatusChangeDialog);
 
   readonly strategyId = input.required<string>();
+  /** A fit was added, swapped in or rejected. */
+  readonly changed = output<void>();
 
   protected readonly versions = resource({
     params: () => ({ id: this.strategyId() }),
@@ -646,6 +649,7 @@ export class ModelVersionsPanel {
   protected reloadAll(): void {
     this.versions.reload();
     this.history.reload();
+    this.changed.emit();
   }
 
   protected async swap(c: ModelVersionView, report: SwapReportView): Promise<void> {

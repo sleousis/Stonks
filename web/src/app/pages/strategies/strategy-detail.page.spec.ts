@@ -38,6 +38,7 @@ import {
   paperPerformance,
   quitLimitWords,
   statusActions,
+  tierWords,
 } from './strategy-detail.page';
 
 /** The follow panel has its own spec; here only where it shows matters. */
@@ -728,8 +729,68 @@ describe('StrategyDetailPage', () => {
     expect(tabs).not.toContain('Model versions');
   });
 
+  /** The page reads the versions once for the header badge, the tab reads them again. */
+  async function flushVersions(items: unknown[] = []): Promise<void> {
+    (await nextRequest(controller, '/api/strategies/momentum-v3/versions')).flush(page(items));
+    await settle();
+  }
+  const VERSIONS = [
+    { strategy_id: 'momentum-v3', version: 1, status: 'live', created_at: '2026-09-01T10:00:00Z' },
+    {
+      strategy_id: 'momentum-v3',
+      version: 2,
+      status: 'candidate',
+      created_at: '2026-09-19T06:00:00Z',
+    },
+  ];
+
+  it('says a candidate is under test, and since when (REQ-STRAT-STATE-10)', async () => {
+    await load({ ...DETAIL, retrainable: true });
+    await flushVersions(VERSIONS);
+    const badge = el.querySelector('app-page-header .candidate-badge');
+    expect(badge?.textContent).toContain('Candidate under test since');
+    expect(badge?.textContent).toContain('2026');
+  });
+
+  it('shows no candidate badge without a candidate, or to a role without versions', async () => {
+    await load({ ...DETAIL, retrainable: true });
+    await flushVersions(VERSIONS.slice(0, 1));
+    expect(el.querySelector('.candidate-badge')).toBeNull();
+  });
+
+  it('never asks for the versions for a role that cannot see them', async () => {
+    allowed.set(false);
+    await load({ ...DETAIL, retrainable: true });
+    controller.expectNone((r) => r.url.endsWith('/versions'));
+    expect(el.querySelector('.candidate-badge')).toBeNull();
+  });
+
+  it('says the wrapper chain in words and how often it is reviewed (REQ-STRAT-WRAP-6)', async () => {
+    const words = 'Momentum, only when the market is above its 200-day average';
+    const review = { due: false, tier: 'paper' as const, every_days: 180 };
+    await load({ ...DETAIL, kind: 'Bear market filter', in_words: words, review });
+    expect(el.querySelector('app-page-header .meta-note')!.textContent).toContain(`${words}.`);
+    expect(el.querySelector('.about-slot')!.textContent).toContain(words);
+    expect(el.querySelector('.about-slot')!.textContent).toContain('Reviewed every 180 days');
+  });
+
+  it('offers the full history as CSV and JSON to admins only (REQ-STRAT-AUD-5)', async () => {
+    await load();
+    await openTab('Review');
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('.history-files button')];
+    expect(buttons.map((b) => b.textContent!.trim())).toEqual(['CSV', 'JSON']);
+    buttons[1].click();
+    const req = await nextRequest(controller, '/api/strategies/momentum-v3/history/export');
+    expect(req.request.urlWithParams).toContain('format=json');
+    req.flush(new Blob(['denied']), { status: 403, statusText: 'Forbidden' });
+    allowed.set(false);
+    await settle();
+    expect(el.querySelector('.history-files')).toBeNull();
+  });
+
   it('opens the Model versions tab and keeps it in the address', async () => {
     await load({ ...DETAIL, retrainable: true });
+    await flushVersions();
     await openTab('Model versions');
     (await nextRequest(controller, '/api/strategies/momentum-v3/versions')).flush(page([]));
     (await nextRequest(controller, '/api/strategies/momentum-v3/versions/history')).flush(page([]));
@@ -743,7 +804,11 @@ describe('StrategyDetailPage', () => {
     fixture.componentRef.setInput('tab', 'versions');
     fixture.detectChanges();
     await load({ ...DETAIL, retrainable: true });
-    (await nextRequest(controller, '/api/strategies/momentum-v3/versions')).flush(page([]));
+    // the header badge and the tab each read the versions
+    await settle();
+    const reads = controller.match((r) => /\/momentum-v3\/versions(\?|$)/.test(r.urlWithParams));
+    expect(reads).toHaveLength(2);
+    for (const read of reads) read.flush(page([]));
     (await nextRequest(controller, '/api/strategies/momentum-v3/versions/history')).flush(page([]));
     await settle();
     expect(el.querySelector('app-model-versions-panel')).toBeTruthy();
@@ -760,6 +825,14 @@ describe('strategy page helpers', () => {
     expect(autoDemoteWords({ ...QUIT_RULE, auto_demote_setting: 'never' })).toContain(
       'only alerts',
     );
+  });
+
+  it('says who uses it and how often it is reviewed (REQ-STRAT-INV-7)', () => {
+    expect(tierWords({ due: false, tier: 'real_money', every_days: 90 })).toBe(
+      'Real money. Reviewed every 90 days once approved.',
+    );
+    expect(tierWords({ due: false, tier: 'research', every_days: 365 })).toContain('nobody');
+    expect(tierWords(undefined)).toBe('');
   });
 
   it('offers one forward step in the header and quiet steps back elsewhere', () => {

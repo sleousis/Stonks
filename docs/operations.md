@@ -188,7 +188,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
-| `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)) | 08:15 UTC | none |
+| `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)), and record the hash of artifacts stored before hashes were kept | 08:15 UTC | none |
 | `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
@@ -1427,7 +1427,7 @@ The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are 
 | Lockbox | The last 12 months before today are kept back from lab runs and sweeps (P7). A window that reaches into them is refused. An admin opens it with `open_lockbox_reason` (`--open-lockbox` in the CLI); `lab_lockbox_openings` keeps the class, who, why and the job. `GET /api/lab/lockbox` lists the openings. Assistant research sessions are lab runs too and never open it. Backtests are not lab runs. | `[lab.lockbox] months` |
 | Stalled run | No hard wall-time limit. A lab job whose progress has not moved for 30 minutes alerts its owner and the admins once (`lab_stalls`). Nothing stops it. | `[production.health] stalled_lab_job_minutes` |
 | Trials | A signal IC run is a trial of its strategy class, and a factor tear sheet a trial in the factor bench's family (P2). | none |
-| Periodic review | An approved strategy is due for review 90 days after its approval or last review. "Review due" shows on its page and in the To review queue, and the admins get one alert per due date (`strategy_reviews`). Mark it reviewed on its Review tab (`POST /api/strategies/{id}/review`, its author or an admin). Trading goes on. | `[registry] review_every_days` |
+| Periodic review | An approved strategy is due for review some days after its approval or last review: 90 when a portfolio follows it with real money (approve or auto), 180 when it is followed on paper or for alerts only, 365 when nobody follows it. "Review due" shows on its page and in the To review queue, and the admins get one alert per due date (`strategy_reviews`). Mark it reviewed on its Review tab (`POST /api/strategies/{id}/review`, its author or an admin). Trading goes on. | `[registry] review_every_days`, `review_every_days_paper`, `review_every_days_research` |
 
 ### Risk limits switch
 

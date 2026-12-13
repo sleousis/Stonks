@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import UTC, datetime
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query, Response
 
 from stonks.api.deps import (
     OptionalPrincipalDep,
@@ -24,6 +25,7 @@ from stonks.app.strategies import (
     StrategyStatusCounts,
     StrategySummary,
 )
+from stonks.app.strategy_exports import HistoryFormat, StrategyExportService
 from stonks.auth import Permission, Principal
 
 router = APIRouter(
@@ -42,6 +44,35 @@ _promote = [Depends(require_permission(Permission.STRATEGY_PROMOTE))]
 #: Any trader may approve. It opens the way to real money, so it takes a
 #: fresh second factor on the server: API tokens get 403 ``step_up_required``.
 _go_live = [Depends(require_permission(Permission.STRATEGY_GO_LIVE))]
+#: The export files name who approved and reviewed what: admins only.
+_records = [Depends(require_permission(Permission.AUDIT_READ))]
+
+_FILE = {"schema": {"type": "string", "format": "binary"}}
+
+
+def _file(body: str, name: str, fmt: HistoryFormat) -> Response:
+    safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in name)[:80]
+    day = datetime.now(UTC).date().isoformat()
+    media = "text/csv; charset=utf-8" if fmt == "csv" else "application/json"
+    return Response(
+        content=body.encode("utf-8"),
+        media_type=media,
+        headers={
+            "Content-Disposition": f'attachment; filename="stonks-{safe}-{day}.{fmt}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+_CSV: dict[int | str, dict[str, Any]] = {
+    200: {"description": "A CSV file with a header row", "content": {"text/csv": _FILE}}
+}
+_CSV_OR_JSON: dict[int | str, dict[str, Any]] = {
+    200: {
+        "description": "The history as a file",
+        "content": {"text/csv": _FILE, "application/json": _FILE},
+    }
+}
 
 
 @router.get("", response_model=Page[StrategySummary], operation_id="listStrategies")
@@ -78,6 +109,21 @@ def get_leaderboard(
     return board.leaderboard(sort=sort, include_retired=include_retired)
 
 
+@router.get(
+    "/inventory/export",
+    operation_id="exportStrategyInventory",
+    response_class=Response,
+    responses=_CSV,
+    summary="Strategy inventory as CSV",
+    dependencies=_records,
+)
+def export_inventory(services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Every registered strategy, one row each: name, class, status, tier,
+    creator, approval, reviews and the current model version. Admins only."""
+    body = StrategyExportService(services.context).inventory(principal)
+    return _file(body, "strategy-inventory", "csv")
+
+
 @router.get("/{strategy_id}", response_model=StrategyDetail, operation_id="getStrategy")
 def get_strategy(
     strategy_id: str, services: ServicesDep, principal: OptionalPrincipalDep
@@ -95,6 +141,26 @@ def get_strategy_history(
 ) -> Page[StatusChangeView]:
     """The strategy's audited status changes and interventions, oldest first."""
     return page_of(services.strategies.history(strategy_id), page)
+
+
+@router.get(
+    "/{strategy_id}/history/export",
+    operation_id="exportStrategyHistory",
+    response_class=Response,
+    responses=_CSV_OR_JSON,
+    summary="A strategy's full history as a file",
+    dependencies=_records,
+)
+def export_history(
+    strategy_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    fmt: Annotated[HistoryFormat, Query(alias="format", description="csv or json")] = "csv",
+) -> Response:
+    """Status changes, interventions, reviews and model version events of one
+    strategy, oldest first. JSON also holds the check reports. Admins only."""
+    body = StrategyExportService(services.context).history(principal, strategy_id, fmt)
+    return _file(body, f"strategy-history-{strategy_id}", fmt)
 
 
 @router.get("/{strategy_id}/tearsheet", response_model=TearSheetView, operation_id="getTearSheet")
@@ -185,8 +251,9 @@ def mark_reviewed(
     body: Annotated[ReviewRequest | None, Body()] = None,
 ) -> StrategyDetail:
     """Record the periodic review of an approved strategy by its author or
-    an admin (REQ-STRAT-MON-4): the next review is due ``[registry]
-    review_every_days`` from today. 409 for a strategy that is not approved."""
+    an admin (REQ-STRAT-MON-4): the next review is due after the days of its
+    materiality tier (``[registry] review_every_days*``), from today. 409
+    for a strategy that is not approved."""
     notes = body.notes if body is not None else ""
     return services.strategies.mark_reviewed(
         strategy_id, actor=principal.actor, notes=notes, principal=principal

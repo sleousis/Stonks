@@ -32,8 +32,12 @@ path = "data/state.sqlite"
 [registry]
 artifacts_dir = "data/artifacts"
 # Days from approval or the last review to the next review of an approved
-# strategy (owner STRAT5). A missed review only alerts the admins.
+# strategy (owner STRAT5). A missed review only alerts the admins. The
+# number depends on who follows it: with real money, on paper or for alerts
+# only, or nobody.
 review_every_days = 90
+review_every_days_paper = 180
+review_every_days_research = 365
 
 [logging]
 level = "INFO"
