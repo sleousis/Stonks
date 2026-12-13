@@ -30,6 +30,29 @@ export function holdingLabel(period: 'short' | 'long'): string {
   return period === 'long' ? t('Long term') : t('Short term');
 }
 
+type Lot = TaxPreviewView['lots'][number];
+
+/** When a lot was bought. A UK section 104 holding has no one day. */
+export function boughtLabel(lot: Pick<Lot, 'acquired' | 'matching'>): string {
+  return lot.matching === 'section_104' ? t('Average cost pool') : formatDate(lot.acquired);
+}
+
+/** The holding period, or the UK rule that matched the shares. */
+export function heldLabel(lot: Pick<Lot, 'holding_period' | 'matching'>): string {
+  switch (lot.matching) {
+    case 'section_104':
+      return t('Section 104');
+    case 'same_day':
+      return t('Same day');
+    case 'thirty_days':
+      return t('Within 30 days');
+    case 'later_buy':
+      return t('Later buy');
+    default:
+      return holdingLabel(lot.holding_period);
+  }
+}
+
 /** Whether the preview has anything to show: lots closed or a warning. */
 export function worthShowing(p: TaxPreviewView): boolean {
   return p.lots.length > 0 || !!p.wash_sale_warning;
@@ -72,11 +95,11 @@ export function worthShowing(p: TaxPreviewView): boolean {
               </tr>
             </thead>
             <tbody>
-              @for (lot of p.lots; track lot.open_fill_id) {
+              @for (lot of p.lots; track $index) {
                 <tr>
-                  <td [attr.data-label]="'Bought' | t">{{ day(lot.acquired) }}</td>
+                  <td [attr.data-label]="'Bought' | t">{{ bought(lot) }}</td>
                   <td [attr.data-label]="'Shares' | t" class="num">{{ num(lot.quantity) }}</td>
-                  <td [attr.data-label]="'Held' | t">{{ held(lot.holding_period) }}</td>
+                  <td [attr.data-label]="'Held' | t">{{ heldFor(lot) }}</td>
                   <td [attr.data-label]="'Gain' | t" class="num" [class]="tone(lot.gain)">
                     {{ money(lot.gain, p.currency) }}
                   </td>
@@ -260,8 +283,8 @@ export class TaxPreviewPanel {
     return worthShowing(p) ? p : null;
   });
 
-  protected readonly day = formatDate;
-  protected readonly held = holdingLabel;
+  protected readonly bought = boughtLabel;
+  protected readonly heldFor = heldLabel;
   protected readonly tone = toneClass;
   protected num(v: number): string {
     return formatNumber(v);

@@ -18,6 +18,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks.cli_common import ExitCode
 from stonks.config import Settings, load_settings
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
@@ -219,6 +220,26 @@ def db_init() -> None:
     )
 
 
+def _option_quote_sizes(lake: DuckDBLake) -> Table | None:
+    """Option quote rows and size per underlying (REQ-ADV-OPTDATA-16), or
+    ``None`` when no quote is stored. ``[retention] option_quote_days``
+    bounds them."""
+    from stonks.options.store import OptionStore
+
+    if "option_quotes" not in lake.tables():
+        return None
+    summaries = OptionStore(lake).underlyings()
+    if not summaries:
+        return None
+    table = Table(title="option quotes per underlying (size before compression)")
+    for col, justify in (("underlying", "left"), ("days", "right"), ("rows", "right")):
+        table.add_column(col, justify=justify)  # type: ignore[arg-type]
+    table.add_column("size", justify="right")
+    for s in summaries:
+        table.add_row(s.underlying, str(s.days), str(s.rows), f"{s.bytes / 1e6:.1f} MB")
+    return table
+
+
 @db_app.command("info")
 def db_info() -> None:
     """Print tables and row counts for both the lake and the state DB."""
@@ -230,7 +251,10 @@ def db_info() -> None:
     with _open_lake(settings.lake.path) as lake:
         for name in sorted(lake.tables()):
             lake_table.add_row(name, str(lake.count_rows(name)))
+        option_rows = _option_quote_sizes(lake)
     console.print(lake_table)
+    if option_rows:
+        console.print(option_rows)
 
     state_table = Table(title=f"state — {settings.state.path}")
     state_table.add_column("table")
@@ -1264,7 +1288,7 @@ def pnl(
     change since the previous row (blank when more than 4 days apart, see
     ``days``), cumulative return and drawdown from the running peak."""
     from stonks.insights.flows import flows_or_missing, lake_fx_loader
-    from stonks.insights.returns import mwr, net_flows, twr
+    from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
     from stonks.production.pnl import load_pnl
 
     settings = _settings()
@@ -1310,8 +1334,9 @@ def pnl(
             " TWR and MWR are left out[/yellow]"
         )
         return
+    basis = "annual" if mwr_is_annualized(points) else "over the range"
     console.print(
-        f"time-weighted {pct(twr(points, flows))}, money-weighted (annual)"
+        f"time-weighted {pct(twr(points, flows))}, money-weighted ({basis})"
         f" {pct(mwr(points, flows))}, net deposits {net_flows(points, flows):+,.2f}"
     )
 
@@ -1384,7 +1409,7 @@ def serve(
         set_exit_hook(None)
     if not server.started:
         # As uvicorn.run does: a server that never started is a failed start.
-        raise typer.Exit(3)
+        raise typer.Exit(ExitCode.BUSY)
     if restart.is_set() and not server.signal_drained:
         # "Restart requested": the launcher starts the app again. A drain a
         # stop signal began leaves as a stopped process, never as a restart.
@@ -3096,8 +3121,10 @@ app.add_typer(data_app, name="data")
 
 
 def main() -> None:
-    """The ``stonks`` entry point. A lake held by the running app is one
-    plain sentence and exit code 2, never a DuckDB traceback (REQ-API-CLI-10)."""
+    """The ``stonks`` entry point. Exit codes follow :class:`ExitCode`
+    (REQ-API-CLI-18). A lake held by the running app is one plain sentence
+    and exit code 3, never a DuckDB traceback (REQ-API-CLI-10). Ctrl+C is
+    exit code 130, also at a prompt."""
     import duckdb
 
     from stonks.store.lake import is_lock_conflict
@@ -3106,7 +3133,7 @@ def main() -> None:
         app()
     except LakeLocked as exc:
         console.print(str(exc), style="red", markup=False)
-        raise SystemExit(2) from None
+        raise SystemExit(ExitCode.BUSY) from None
     except duckdb.IOException as exc:
         if not is_lock_conflict(exc):
             raise
@@ -3116,7 +3143,19 @@ def main() -> None:
             style="red",
             markup=False,
         )
-        raise SystemExit(2) from None
+        raise SystemExit(ExitCode.BUSY) from None
+    except KeyboardInterrupt:
+        raise SystemExit(ExitCode.INTERRUPTED) from None
+    except SystemExit as exc:
+        # Ctrl+C at a prompt ends as an abort with exit 1.
+        abort = exc.__context__
+        if (
+            exc.code == ExitCode.FAILED
+            and isinstance(abort, typer.Abort)
+            and isinstance(abort.__cause__ or abort.__context__, KeyboardInterrupt)
+        ):
+            raise SystemExit(ExitCode.INTERRUPTED) from None
+        raise
 
 
 if __name__ == "__main__":

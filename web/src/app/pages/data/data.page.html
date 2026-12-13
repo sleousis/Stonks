@@ -71,3 +71,7 @@
   <app-ingest-runs-panel class="runs" [refresh]="refreshKey()" (latest)="recent.set($event)" />
   <app-ingest-panel class="ingest" [intervals]="intervals()" (finished)="refresh()" />
 </div>
+
+@if (session.can('operations.run')) {
+  <app-option-storage-panel />
+}

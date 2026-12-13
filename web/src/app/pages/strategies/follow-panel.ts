@@ -19,7 +19,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { FollowControl } from '../../shared/follow/follow-control';
+import { FollowControl, RISK_NOTICE } from '../../shared/follow/follow-control';
 import { MODES, type ModeOption, modeLabel } from '../../shared/governance-labels';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -107,6 +107,18 @@ export const FOLLOW_MODES = MODES.filter(
             @if (status() && status() !== 'active' && mode() === 'paper') {
               {{ 'It is not approved yet, so it trades for you only once it is.' | t }}
             }
+          </p>
+          <!-- REQ-QUAL-COMP-6: who made it, and the current risk notice. -->
+          <p class="muted author">
+            {{
+              author()
+                ? ('Made by {author}.' | t: { author: author() })
+                : ('Its author is not recorded.' | t)
+            }}
+            {{ 'Signals and strategies are not advice, and trading can lose money.' | t }}
+            <a class="text-link" [href]="riskNotice" target="_blank" rel="noopener">{{
+              'Read the risk notice' | t
+            }}</a>
           </p>
           <fieldset class="modes">
             <legend class="visually-hidden">{{ 'How to follow' | t }}</legend>
@@ -208,7 +220,8 @@ export const FOLLOW_MODES = MODES.filter(
       font-size: var(--text-md);
     }
     .lead,
-    .days {
+    .days,
+    .author {
       max-width: 70ch;
       color: var(--ink-2);
       font-size: var(--text-sm);
@@ -311,6 +324,10 @@ export class FollowPanel {
   readonly strategyId = input.required<string>();
   /** The name people read (the page's display name); defaults to one made from the id. */
   readonly strategyName = input<string | null>(null);
+  /** Who made the strategy (the server's ``author``), or null when nobody is on record. */
+  readonly author = input<string | null>(null);
+  /** The current risk notice (REQ-QUAL-COMP-6). */
+  protected readonly riskNotice = RISK_NOTICE;
   /** The strategy's status, to say that one not yet approved trades only once it is. */
   readonly status = input<StrategyStatus | null>(null);
   /** Trial days the approval check needs before approval, when known. */

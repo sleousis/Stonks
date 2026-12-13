@@ -10,6 +10,7 @@ from typing import Any
 
 from stonks.core.interval import Interval
 from stonks.ingest.metadata_bundle import CompanyData, CompanyPart
+from stonks.ingest.quality_config import AnswerGuardConfig
 from stonks.ingest.reference_schemas import (
     ExchangeDetailsRow,
     IdentifierPage,
@@ -28,6 +29,10 @@ class ReplaySource(DataSource):
     ``EXCHANGE:offset`` for identifiers, ``filings:``, ``insiders:`` or
     ``holdings:`` before a ticker or filer, the market for borrow rates and
     the chain for TVL."""
+
+    #: The rows came through the vendor source's own answer guard when
+    #: they were fetched; a replay holds them to no range of its own.
+    _answer_guard = AnswerGuardConfig(enabled=False)
 
     def __init__(self, source_id: str, results: Mapping[str, Any]) -> None:
         self.source_id = source_id

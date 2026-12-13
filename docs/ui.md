@@ -764,8 +764,11 @@ top of Settings, System. It reads `GET /api/settings/system` through
 
 - **Approve each trade** is the optional mode between Paper and
   Automatic in the follow control (Today and the strategy page). Turning it
-  on asks for a fresh code, then a ticket (no typed name, since each order
-  still waits for you). While they are locked, both modes stay hidden
+  or Automatic on asks for a fresh code, then a ticket that names the
+  strategy's author and links the risk notice. You give a reason and type
+  the portfolio's name, and the server keeps both in the audit row
+  (REQ-ACCT-SUB-7, REQ-QUAL-COMP-6). The Follow form on the strategy page
+  also names the author and links the risk notice. While they are locked, both modes stay hidden
   behind one line that says what unlocks them (`lockedModesLine()`), such
   as "More modes unlock with a broker portfolio after 20 paper days."
 - **A ticket** shows the side, ticker, quantity, the price (a limit, or at
@@ -834,6 +837,15 @@ top of Settings, System. It reads `GET /api/settings/system` through
   shows a confirmation as an order ticket: `<app-side-tag>` (solid B, outlined
   S), mono figures and `<app-mode-stamp>` (grey PAPER, brass LIVE). A real
   trading run confirms this way. Brass means real money only.
+- **Stamps on money pages.** Every books page (Journal, Insights, Risk, Cash
+  flows, Behaviour, Tax) puts `<app-book-stamp stamp />` in its page header,
+  beside the H1. It shows the shown portfolio's PAPER, BROKER PAPER, LIVE or
+  READ ONLY stamp. The approval ticket lists each of your portfolios that
+  will trade the strategy with its own stamp and follow mode.
+- **Research, never money.** Lab and backtest results, the forecast fan and
+  generated option chains carry one muted line from `<app-research-only>`
+  ("Simulated research on past prices, nothing trades."). They never carry a
+  PAPER or LIVE stamp and never use brass.
 - **Strategy status.** One vocabulary in `shared/governance-labels.ts`
   (`docs/design/vocabulary.md`): Put on trial, Approve, Back on trial,
   Retire, and the ladder Draft, On trial, Approved, Retired. A strategy is
@@ -1101,7 +1113,7 @@ flowchart LR
 |---|---|---|
 | Going live | `/going-live?portfolio=` | The checklist of every step from paper to real money for one portfolio, in order, each done or not with a link (F52) |
 | Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Options live: off" by default) with the options approval level |
-| Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, and the auto strategies it paused |
+| Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, today's order messages per filled order against the broker's limit, and the auto strategies it paused |
 
 ```mermaid
 flowchart LR
@@ -1307,7 +1319,8 @@ flowchart LR
   withdrawal can take at most the cash (and refuses more), and that
   nothing can be recorded while a trading run is running.
 - **Returns.** Insights shows each period's change (deposits count) and its
-  time-weighted return (they do not), the money-weighted return per year
+  time-weighted return (they do not), the money-weighted return (per
+  year over a year or more, else since the start)
   and net deposits. Today's portfolio card adds a one-line summary. Both
   show the value in the base currency when it differs, or which exchange
   rate is missing (`shared/base-currency.ts`). Glossary terms: time-weighted
@@ -1427,7 +1440,11 @@ flowchart LR
   (`responseType: 'blob'`) over the session, then saves it through a
   temporary link. Orders and fills (Orders page), the journal (Trade costs),
   P&L and snapshots (Insights) and lab trials (Lab history, and one run).
-  A failure toasts the API's reason.
+  A failure toasts the API's reason. A file holds the newest 100,000 rows
+  at most. When the cap cuts one, the server's file name ends
+  `-cut-<first day>-to-<last day>` and the button toasts File cut short
+  with the rows kept and the days they span (`X-Export-Cut`,
+  `X-Export-Range`).
 
 ## Trader screens added in Phase 20
 

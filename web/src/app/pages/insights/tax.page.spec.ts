@@ -134,6 +134,8 @@ describe('TaxPage', () => {
   it('shows the settings and saves only what changed', async () => {
     await render();
     expect(el.querySelector<HTMLInputElement>('#tax-base')!.value).toBe('USD');
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
     expect(radio('United States').getAttribute('aria-checked')).toBe('true');
     expect(el.textContent).toContain('Wash sale adjustment');
     expect(saveButton().disabled).toBe(true);
@@ -172,6 +174,24 @@ describe('TaxPage', () => {
     expect(radio('Specific lots')).toBeDefined();
   });
 
+  it('says every figure is an estimate and which jurisdictions it covers (REQ-BOOKS-TAX-12)', async () => {
+    settings = {
+      ...SETTINGS,
+      coverage: 'Federal tax on gains. State and local tax are not included.',
+    };
+    await render();
+    expect(el.textContent).toContain('Estimates only, not a tax filing and not tax advice.');
+    expect(el.querySelector('.coverage')!.textContent).toContain(
+      'State and local tax are not included.',
+    );
+    // REQ-QUAL-I18N-7: anywhere else is said plainly to be unsupported.
+    expect(el.textContent).toContain('Stonks supports only these four.');
+    radio('European Union').click();
+    fixture.detectChanges();
+    // the coverage is the saved jurisdiction's: it hides until the change is saved
+    expect(el.querySelector('.coverage')).toBeNull();
+  });
+
   it('shows no lock note on a paper portfolio', async () => {
     await render();
     expect(el.querySelector('.locked')).toBeNull();
@@ -201,6 +221,41 @@ describe('TaxPage', () => {
     );
     // Declined: nothing is sent.
     http.expectNone({ method: 'PUT' });
+  });
+
+  it('shows the UK matching rule instead of a lot method (REQ-BOOKS-TAX-21)', async () => {
+    settings = { ...SETTINGS, lot_method: 'specific' };
+    await render();
+    radio('United Kingdom').click();
+    fixture.detectChanges();
+    expect(el.querySelector('.uk-matching')!.textContent).toContain('section 104 holding');
+    expect(radio('Specific lots')).toBeUndefined();
+  });
+
+  it('downloads the tax pack of the year as a ZIP (REQ-BOOKS-TAX-22)', async () => {
+    await render();
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    try {
+      [...el.querySelectorAll('button')]
+        .find((b) => b.textContent?.includes('Tax pack (ZIP)'))!
+        .click();
+      const req = await nextRequest(http, '/api/tax/exports/pack');
+      expect(query(req).get('year')).toBe(String(taxYears()[0]));
+      req.flush(new Blob(['PK'], { type: 'application/zip' }));
+      await tick(5);
+      expect(names).toEqual([`stonks-tax-pack-${taxYears()[0]}.zip`]);
+    } finally {
+      create.mockRestore();
+      revoke.mockRestore();
+      click.mockRestore();
+    }
   });
 
   it('downloads the gains file of the picked year', async () => {

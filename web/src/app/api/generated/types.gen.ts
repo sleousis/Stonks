@@ -2498,6 +2498,12 @@ export type CashFlowCreate = {
      */
     amount: number;
     /**
+     * Currency
+     *
+     * The currency of amount. Default: the portfolio's base currency. Another one is converted at the stored rate of the flow's day.
+     */
+    currency?: string | null;
+    /**
      * Flow Date
      *
      * Default: today (UTC).
@@ -2522,9 +2528,21 @@ export type CashFlowView = {
      */
     amount: number;
     /**
+     * Currency
+     *
+     * The currency of amount.
+     */
+    currency: string;
+    /**
      * Flow Date
      */
     flow_date: string;
+    /**
+     * Fx Rate
+     *
+     * Units of currency per unit of original_currency, as recorded.
+     */
+    fx_rate?: number | null;
     /**
      * Id
      *
@@ -2539,6 +2557,16 @@ export type CashFlowView = {
      * Note
      */
     note?: string | null;
+    /**
+     * Original Amount
+     *
+     * What was paid, when it was in another currency.
+     */
+    original_amount?: number | null;
+    /**
+     * Original Currency
+     */
+    original_currency?: string | null;
     /**
      * Portfolio Id
      */
@@ -3694,6 +3722,103 @@ export type CoverageRow = {
 };
 
 /**
+ * CoveredCallRowView
+ *
+ * One held underlying and the call it could be written against.
+ */
+export type CoveredCallRowView = {
+    /**
+     * Annualized Yield
+     */
+    annualized_yield?: number | null;
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
+     * Contract Id
+     */
+    contract_id?: string | null;
+    /**
+     * Contracts
+     */
+    contracts?: number;
+    /**
+     * Days
+     */
+    days?: number | null;
+    /**
+     * Delta
+     */
+    delta?: number | null;
+    /**
+     * Expiry
+     */
+    expiry?: string | null;
+    /**
+     * Income
+     */
+    income?: number;
+    /**
+     * Premium
+     */
+    premium?: number | null;
+    /**
+     * Premium Yield
+     */
+    premium_yield?: number | null;
+    /**
+     * Shares
+     */
+    shares: number;
+    /**
+     * Spot
+     */
+    spot?: number | null;
+    /**
+     * Status
+     */
+    status: 'ok' | 'too_few_shares' | 'no_call' | 'no_chain';
+    /**
+     * Strike
+     */
+    strike?: number | null;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * CoveredCallsView
+ *
+ * Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8).
+ * Research only: nothing is sold.
+ */
+export type CoveredCallsView = {
+    /**
+     * Delta
+     */
+    delta: number;
+    /**
+     * Dte
+     */
+    dte: number;
+    /**
+     * Income
+     */
+    income: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Rows
+     */
+    rows: Array<CoveredCallRowView>;
+};
+
+/**
  * DataCoverage
  *
  * Which kinds of data the lake holds at all. Calendars, news,
@@ -4427,6 +4552,12 @@ export type DividendYearView = {
      * The contribution rule, when one applies.
      */
     note?: string | null;
+    /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
     /**
      * Portfolio Id
      */
@@ -6767,6 +6898,7 @@ export type GatewayView = {
      * Mode
      */
     mode: 'paper' | 'live';
+    order_efficiency: OrderEfficiencyView;
     /**
      * Paused At
      */
@@ -7663,7 +7795,7 @@ export type IbkrTieredFees = {
 /**
  * ImageUpload
  *
- * A chart screenshot for a trade review: a PNG, JPEG or WebP image of
+ * A chart screenshot for a trade review: a PNG or JPEG image of
  * at most 5 MB, base64 encoded.
  */
 export type ImageUpload = {
@@ -7891,19 +8023,13 @@ export type IngestRunView = {
  * Sums over every active portfolio's latest snapshot, for admins. No
  * tickers, sectors or per-person numbers (decision 2026-09-26). Money is
  * converted to ``currency`` (EUR), with paper and real-money books apart
- * (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
+ * and never added together (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).
  */
 export type InsightsTotalsView = {
     /**
      * Asset Class
      */
     asset_class: Array<AllocationSlice>;
-    /**
-     * Cash
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    cash: number;
     /**
      * Currency
      */
@@ -7931,12 +8057,6 @@ export type InsightsTotalsView = {
      * Suppressed
      */
     suppressed?: boolean;
-    /**
-     * Total Value
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    total_value: number;
 };
 
 /**
@@ -7958,6 +8078,12 @@ export type InsightsView = {
      * The headline value and day change, the same one /api/pnl carries.
      */
     day_change?: DayChangeView | null;
+    /**
+     * Enough History
+     *
+     * False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14).
+     */
+    enough_history?: boolean;
     exposure: Exposure;
     /**
      * Fx Missing
@@ -7974,9 +8100,15 @@ export type InsightsView = {
     /**
      * Mwr
      *
-     * Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value).
+     * Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8).
      */
     mwr?: number | null;
+    /**
+     * Mwr Annualized
+     *
+     * True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return.
+     */
+    mwr_annualized?: boolean | null;
     /**
      * Net Flows
      *
@@ -11733,6 +11865,72 @@ export type Migrations = {
 };
 
 /**
+ * MistakeFlagView
+ */
+export type MistakeFlagView = {
+    /**
+     * Losing Trades
+     */
+    losing_trades: number;
+    /**
+     * Lost
+     *
+     * What the losing trades lost together (below 0).
+     */
+    lost: number;
+    /**
+     * Mistake
+     */
+    mistake: string;
+    /**
+     * Statement
+     *
+     * The fact in one sentence. Never a suggestion to trade.
+     */
+    statement: string;
+    /**
+     * Trades
+     *
+     * Every trade with the tag that closed in the window.
+     */
+    trades: number;
+};
+
+/**
+ * MistakeFlagsView
+ */
+export type MistakeFlagsView = {
+    /**
+     * Base Currency
+     */
+    base_currency: string;
+    /**
+     * Flags
+     *
+     * The costliest mistake first.
+     */
+    flags: Array<MistakeFlagView>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Unconverted
+     *
+     * Tagged trades left out because no exchange rate converts them.
+     */
+    unconverted: number;
+    /**
+     * Until
+     */
+    until: string;
+};
+
+/**
  * ModelAdminAction
  */
 export type ModelAdminAction = {
@@ -12452,6 +12650,7 @@ export type OptionPayoffView = {
      * Spot
      */
     spot: number;
+    stress?: StressGridView | null;
     /**
      * Structure
      */
@@ -12561,6 +12760,10 @@ export type OptionStructureView = {
  */
 export type OptionUnderlyingView = {
     /**
+     * Bytes
+     */
+    bytes?: number;
+    /**
      * Contracts
      */
     contracts: number;
@@ -12576,6 +12779,10 @@ export type OptionUnderlyingView = {
      * Last Day
      */
     last_day: string;
+    /**
+     * Rows
+     */
+    rows?: number;
     /**
      * Sources
      */
@@ -13065,6 +13272,47 @@ export type OrderDraftView = {
      * Void Reason
      */
     void_reason?: string | null;
+};
+
+/**
+ * OrderEfficiencyView
+ *
+ * Today's order messages against IBKR's Order Efficiency Ratio limit
+ * (REQ-EXEC-BRK-16): counts only, never an account or an order.
+ */
+export type OrderEfficiencyView = {
+    /**
+     * Cancelled
+     */
+    cancelled: number;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Executed
+     */
+    executed: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Ratio
+     */
+    ratio: number;
+    /**
+     * Status
+     */
+    status: 'ok' | 'near' | 'over';
+    /**
+     * Submitted
+     */
+    submitted: number;
+    /**
+     * Warn Ratio
+     */
+    warn_ratio: number;
 };
 
 /**
@@ -16112,6 +16360,10 @@ export type PnlSeries = {
      */
     mwr?: number | null;
     /**
+     * Mwr Annualized
+     */
+    mwr_annualized?: boolean | null;
+    /**
      * Net Flows
      */
     net_flows?: number;
@@ -16392,15 +16644,10 @@ export type PortfolioSyncView = {
  * Sums over every active portfolio's latest snapshot, for admins. No
  * tickers and no per-person numbers (decision 2026-09-26). Every book is
  * converted to ``currency`` (EUR) at the latest FX rate, and paper and
- * real-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
+ * real-money books are summed apart and never added together: each sum
+ * names its kind (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).
  */
 export type PortfolioTotalsView = {
-    /**
-     * Cash
-     *
-     * Paper and real money together, in the totals currency.
-     */
-    cash: number;
     /**
      * Currency
      *
@@ -16446,15 +16693,9 @@ export type PortfolioTotalsView = {
     /**
      * Suppressed
      *
-     * True when too few other people own books for the sums to hide anyone's numbers: cash and value then read 0.
+     * True when too few other people own books for the sums to hide anyone's numbers: the paper and live sums then read 0.
      */
     suppressed?: boolean;
-    /**
-     * Total Value
-     *
-     * Paper and real money together: each book's value at its latest snapshot, in the totals currency.
-     */
-    total_value: number;
 };
 
 /**
@@ -16888,6 +17129,12 @@ export type PreviewLotView = {
      * Kind
      */
     kind: 'long' | 'short';
+    /**
+     * Matching
+     *
+     * lot, or the uk rule that matched the shares. A section_104 holding has no one purchase day: acquired is its oldest.
+     */
+    matching?: 'lot' | 'same_day' | 'thirty_days' | 'section_104' | 'later_buy';
     /**
      * Open Fill Id
      *
@@ -17724,6 +17971,28 @@ export type PromotionChecklistView = {
      * Premortem
      */
     premortem?: string | null;
+};
+
+/**
+ * PromotionPreviewView
+ *
+ * The order preview taken when a portfolio moved up a stage
+ * (REQ-EXEC-STAGE-9), kept with the gate report of that move.
+ */
+export type PromotionPreviewView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    preview?: LivePreviewView | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Taken At
+     */
+    taken_at: string;
 };
 
 /**
@@ -21530,6 +21799,7 @@ export type StageChangeView = {
      * Id
      */
     id: number;
+    preview?: PromotionPreviewView | null;
     /**
      * Reason
      */
@@ -21752,6 +22022,10 @@ export type StatementImportView = {
      * As Of
      */
     as_of?: string | null;
+    /**
+     * Content Sha256
+     */
+    content_sha256?: string | null;
     /**
      * Created At
      */
@@ -22229,6 +22503,10 @@ export type StrategyDetail = {
      */
     applicable_asset_classes: Array<string>;
     /**
+     * Author
+     */
+    author?: string | null;
+    /**
      * Class Path
      */
     class_path: string;
@@ -22653,6 +22931,41 @@ export type StreamToken = {
 };
 
 /**
+ * StressGridView
+ *
+ * The structure repriced today under spot moves and vol shifts
+ * (REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points.
+ */
+export type StressGridView = {
+    /**
+     * Rows
+     */
+    rows: Array<StressRowView>;
+    /**
+     * Vol Shifts
+     */
+    vol_shifts: Array<number>;
+    /**
+     * Worst
+     */
+    worst: number;
+};
+
+/**
+ * StressRowView
+ */
+export type StressRowView = {
+    /**
+     * Profits
+     */
+    profits: Array<number>;
+    /**
+     * Spot Move
+     */
+    spot_move: number;
+};
+
+/**
  * StudioCapabilities
  *
  * What this server lets the Studio do.
@@ -22704,6 +23017,10 @@ export type SubscribeRequest = {
  * SubscriptionUpdate
  */
 export type SubscriptionUpdate = {
+    /**
+     * Confirm Portfolio Name
+     */
+    confirm_portfolio_name?: string | null;
     /**
      * Enabled
      */
@@ -22762,6 +23079,10 @@ export type SubscriptionView = {
      * Portfolio Id
      */
     portfolio_id: string | null;
+    /**
+     * Strategy Author
+     */
+    strategy_author?: string | null;
     /**
      * Strategy Id
      */
@@ -23362,6 +23683,48 @@ export type SwitchView = {
 };
 
 /**
+ * SymbolMappingRequest
+ *
+ * Map an instrument no ticker was found for to a ticker, by hand.
+ */
+export type SymbolMappingRequest = {
+    /**
+     * Raw Symbol
+     *
+     * The ISIN or symbol as the file had it.
+     */
+    raw_symbol: string;
+    /**
+     * Ticker
+     *
+     * The ticker to use, e.g. ABI.BR.
+     */
+    ticker: string;
+};
+
+/**
+ * SymbolMappingView
+ */
+export type SymbolMappingView = {
+    /**
+     * Portfolio Ids
+     */
+    portfolio_ids: Array<string>;
+    /**
+     * Raw Symbol
+     */
+    raw_symbol: string;
+    /**
+     * Rows Mapped
+     */
+    rows_mapped: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * SyncResultView
  */
 export type SyncResultView = {
@@ -23591,6 +23954,12 @@ export type TaxPreviewView = {
      */
     lots: Array<PreviewLotView>;
     /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -23702,6 +24071,12 @@ export type TaxSettingsView = {
      */
     base_currency: string;
     /**
+     * Coverage
+     *
+     * What the estimate covers and leaves out in this jurisdiction.
+     */
+    coverage?: string;
+    /**
      * Domicile
      *
      * cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not.
@@ -23716,7 +24091,7 @@ export type TaxSettingsView = {
     /**
      * Jurisdiction
      *
-     * us applies wash sales when switched on; cy (Cyprus) exempts gains on listed securities.
+     * us applies wash sales when switched on; uk matches shares by the HMRC rules; cy (Cyprus) exempts gains on listed securities.
      */
     jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
     /**
@@ -23732,9 +24107,27 @@ export type TaxSettingsView = {
      */
     lot_method: 'fifo' | 'specific';
     /**
+     * Matching Rule
+     *
+     * How sales find their cost where the jurisdiction decides it (uk share matching). The lot method then has no effect.
+     */
+    matching_rule?: string | null;
+    /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Supported
+     *
+     * The jurisdictions Stonks estimates for. Any other is not supported.
+     */
+    supported?: string;
     /**
      * Updated At
      */
@@ -23790,6 +24183,12 @@ export type TaxYearView = {
      * Long Term Gain
      */
     long_term_gain: number;
+    /**
+     * Notice
+     *
+     * Says this is an estimate, not a tax filing and not tax advice.
+     */
+    notice?: string;
     /**
      * Portfolio Id
      */
@@ -36327,6 +36726,54 @@ export type ListExecutionAlgosResponses = {
 
 export type ListExecutionAlgosResponse = ListExecutionAlgosResponses[keyof ListExecutionAlgosResponses];
 
+export type ExportCashFlowsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/exports/cash-flows';
+};
+
+export type ExportCashFlowsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportCashFlowsError = ExportCashFlowsErrors[keyof ExportCashFlowsErrors];
+
+export type ExportCashFlowsResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportCashFlowsResponse = ExportCashFlowsResponses[keyof ExportCashFlowsResponses];
+
 export type ExportFillsData = {
     body?: never;
     path?: never;
@@ -36570,6 +37017,54 @@ export type ExportPnlResponses = {
 };
 
 export type ExportPnlResponse = ExportPnlResponses[keyof ExportPnlResponses];
+
+export type ExportPositionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/exports/positions';
+};
+
+export type ExportPositionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportPositionsError = ExportPositionsErrors[keyof ExportPositionsErrors];
+
+export type ExportPositionsResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type ExportPositionsResponse = ExportPositionsResponses[keyof ExportPositionsResponses];
 
 export type ExportRoundTripsData = {
     body?: never;
@@ -39057,6 +39552,54 @@ export type ListJournalLabelsResponses = {
 };
 
 export type ListJournalLabelsResponse = ListJournalLabelsResponses[keyof ListJournalLabelsResponses];
+
+export type ListCostlyMistakesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/journal/mistakes';
+};
+
+export type ListCostlyMistakesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListCostlyMistakesError = ListCostlyMistakesErrors[keyof ListCostlyMistakesErrors];
+
+export type ListCostlyMistakesResponses = {
+    /**
+     * Successful Response
+     */
+    200: MistakeFlagsView;
+};
+
+export type ListCostlyMistakesResponse = ListCostlyMistakesResponses[keyof ListCostlyMistakesResponses];
 
 export type ListOrphanedJournalReviewsData = {
     body?: never;
@@ -42563,6 +43106,62 @@ export type GetOptionChainResponses = {
 };
 
 export type GetOptionChainResponse = GetOptionChainResponses[keyof GetOptionChainResponses];
+
+export type GetCoveredCallYieldsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Delta
+         */
+        delta?: number;
+        /**
+         * Dte
+         */
+        dte?: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/options/covered-calls';
+};
+
+export type GetCoveredCallYieldsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCoveredCallYieldsError = GetCoveredCallYieldsErrors[keyof GetCoveredCallYieldsErrors];
+
+export type GetCoveredCallYieldsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CoveredCallsView;
+};
+
+export type GetCoveredCallYieldsResponse = GetCoveredCallYieldsResponses[keyof GetCoveredCallYieldsResponses];
 
 export type GetOptionPayoffData = {
     body: OptionPayoffRequest;
@@ -47576,6 +48175,47 @@ export type PreviewStatementImportResponses = {
 
 export type PreviewStatementImportResponse = PreviewStatementImportResponses[keyof PreviewStatementImportResponses];
 
+export type MapStatementSymbolData = {
+    body: SymbolMappingRequest;
+    path?: never;
+    query?: never;
+    url: '/api/statement-imports/symbols';
+};
+
+export type MapStatementSymbolErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type MapStatementSymbolError = MapStatementSymbolErrors[keyof MapStatementSymbolErrors];
+
+export type MapStatementSymbolResponses = {
+    /**
+     * Successful Response
+     */
+    200: SymbolMappingView;
+};
+
+export type MapStatementSymbolResponse = MapStatementSymbolResponses[keyof MapStatementSymbolResponses];
+
 export type UndoStatementImportData = {
     body?: never;
     path: {
@@ -49870,6 +50510,60 @@ export type ExportTaxLotsResponses = {
 };
 
 export type ExportTaxLotsResponse = ExportTaxLotsResponses[keyof ExportTaxLotsResponses];
+
+export type ExportTaxPackData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Year
+         *
+         * Calendar year, e.g. 2025
+         */
+        year: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/tax/exports/pack';
+};
+
+export type ExportTaxPackErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportTaxPackError = ExportTaxPackErrors[keyof ExportTaxPackErrors];
+
+export type ExportTaxPackResponses = {
+    /**
+     * A ZIP of CSV files and a README
+     */
+    200: Blob | File;
+};
+
+export type ExportTaxPackResponse = ExportTaxPackResponses[keyof ExportTaxPackResponses];
 
 export type ListTaxLotPicksData = {
     body?: never;

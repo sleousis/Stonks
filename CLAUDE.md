@@ -94,7 +94,7 @@ uv run stonks live reconcile --portfolio ID    # sync open orders with the broke
 uv run stonks pnl [--since YYYY-MM-DD] [--strategy <shadow-id>] [--portfolio ID]
 uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]
 uv run stonks tca summary|journal|order|note|edit-note|refresh   # transaction costs and the trade journal
-uv run stonks journal trades|show|review|calendar|breakdown|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
+uv run stonks journal trades|show|review|calendar|breakdown|mistakes|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
 uv run stonks tca intraday [--by order|sleeve|...] | calibrate --interval 1m --end YYYY-MM-DD [--out F]   # intraday TCA, proposed cost block (never applied)
 uv run stonks options ingest|chain|strategies|backtest [--validate]   # options research (Phase 17), nothing trades
 uv run stonks orders place|preview|change|cancel|list [--user E]   # manual orders through every check
@@ -104,13 +104,13 @@ uv run stonks live stage show|report|promote|demote PORTFOLIO [--to STAGE --reas
 uv run stonks live preview PORTFOLIO   # the live book's next orders through the broker's what-if, never sent
 uv run stonks price-alerts list|create|delete|events --user E | run   # price alerts, run = the scheduler job
 uv run stonks telegram link-code|status|unlink --user E | poll [--once]
-uv run stonks tax gains|dividends --year Y [--portfolio ID] | lots [--as-of D] | settings   # tax CSVs, see docs/tax.md
+uv run stonks tax gains|dividends|pack --year Y [--portfolio ID] | lots [--as-of D] | settings   # tax CSVs, see docs/tax.md
 uv run stonks ingest fx --pairs EURUSD,GBPUSD [--since ...]   # FX rates into the lake
 uv run stonks ingest borrow [--markets usa,uk]   # IBKR short stock files into borrow_rates
 uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_holdings (look-through, docs/look-through.md)
 uv run stonks ingest edgar --tickers AAPL.US [--kinds filings,insiders,holdings --filers CIK]   # SEC filings, needs [sources.edgar] user_agent
 uv run stonks cash-flows record|list --user E --portfolio ID   # deposits and withdrawals (TWR, MWR)
-uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID | presets   # CSV statements (23.17), DEGIRO presets
+uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID | map SYMBOL TICKER | presets   # CSV statements (23.17), DEGIRO presets
 uv run stonks assistant eval [--base-url URL --model M] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
 
 # Servers
@@ -180,7 +180,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - **Upserts never erase.** Statement upserts use `COALESCE(EXCLUDED.col, table.col)`, so a NULL never overwrites a stored value but a real restated value does. A fund holdings upsert replaces a whole `(fund, as_of, source)` list and marks missing holdings `removed`.
 - **Bars.** `bars (ticker, timestamp, interval, ...)` holds every interval. `prices` is a read-only view of `interval='1d'`. Bars sit behind the `BarStore` seam: the DuckDB table or hive-partitioned Parquet under `<lake dir>/bars`, recorded in `lake_settings.bars_backend`.
 - **Instruments.** `instruments` (renamed from `tickers`) carries `asset_class` and the domain identifiers. The EODHD ticker (`AAPL.US`) is one access key among many.
-- **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events`, `assistant_tool_audit` and `controls_reviews` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete. `order_overrides` allows one update, the use, and refuses every delete. `lab_runs` and their `lab_trials` refuse every update and delete once the run has its verdict (migration 093, P2).
+- **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events`, `assistant_tool_audit` and `controls_reviews` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete. `order_overrides` allows one update, the use, and refuses every delete. `lab_runs` and their `lab_trials` refuse every update and delete once the run has its verdict (migration 096, P2).
 - **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry` resets it.
 - **Error columns.** `jobs.error` and `lab_runs.error` hold a plain sentence for everyone. `*.error_detail` holds the raw error and is returned to admins only.
 

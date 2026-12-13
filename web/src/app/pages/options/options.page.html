@@ -1,4 +1,6 @@
-<app-page-header [title]="'Options research' | t" [description]="standfirst()" />
+<app-page-header [title]="'Options research' | t" [description]="standfirst()">
+  <app-guide-link actions guide="options" />
+</app-page-header>
 <app-data-plan-note kind="options" />
 
 <p class="research-note callout" role="note">
@@ -44,6 +46,9 @@
         }
       </header>
       <div class="section-body stack">
+        @if (chain.hasValue() && chain.value().synthetic) {
+          <app-research-only />
+        }
         <div class="pickers">
           <div class="field">
             <label for="op-underlying">{{ 'Underlying' | t }}</label>
@@ -357,6 +362,9 @@
               />
             } @else if (payoff(); as p) {
               <app-payoff-diagram [payoff]="p" />
+              @if (p.stress; as grid) {
+                <app-stress-table [grid]="grid" [currency]="chainCurrency()" />
+              }
             }
           }
         </div>
@@ -401,6 +409,15 @@
         </div>
       </section>
     </div>
+
+    <section class="page-section" aria-labelledby="covered-title">
+      <header class="section-head">
+        <h2 id="covered-title">{{ 'Covered call yield on my holdings' | t }}</h2>
+      </header>
+      <div class="section-body">
+        <app-covered-calls-card />
+      </div>
+    </section>
 
     <section class="page-section" aria-labelledby="backtest-title">
       <header class="section-head">

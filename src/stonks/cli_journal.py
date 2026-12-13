@@ -246,6 +246,25 @@ def breakdown(
     console.print(table)
 
 
+@app.command("mistakes")
+def mistakes(
+    portfolio: str | None = _PORTFOLIO, user: str | None = _USER, as_json: bool = _JSON
+) -> None:
+    """Mistakes that cost money in 3 or more trades of the last 30 days."""
+    context, service = _service()
+    pf = _portfolio(context, _who(context, user), portfolio)
+    view = _call(lambda: service.mistake_flags(pf))
+    if as_json:
+        _dump(view)
+        return
+    if not view.flags:
+        console.print("no mistake cost money in 3 or more trades of the last 30 days")
+    for flag in view.flags:
+        console.print(flag.statement, markup=False)
+    if view.unconverted:
+        console.print(f"{view.unconverted} trades left out: no exchange rate")
+
+
 @app.command("playbooks")
 def playbooks(
     archived: bool = typer.Option(False, "--archived", help="also list archived playbooks"),

@@ -1256,6 +1256,7 @@ export class ChatSession {
     }));
     if (id && !itemId.startsWith('local:')) {
       try {
+        await this.holds.get(itemId);
         await withTimeout(this.api.updateQueueItem(id, itemId, text));
       } catch {
         await this.refetch();
@@ -1288,21 +1289,32 @@ export class ChatSession {
     }
   }
 
+  /**
+   * Edit holds still on their way, by row. Save and Cancel wait for them: a
+   * hold that lands after the save would lock the row for its whole lease.
+   */
+  private readonly holds = new Map<string, Promise<void>>();
+
   /** Hold a queued row on the server while it is edited (CHAT-QUEUE-2). Best effort. */
   async holdQueueItem(itemId: string): Promise<void> {
     const id = this.conversationId;
     if (!id || itemId.startsWith('local:')) return;
-    try {
-      await withTimeout(this.api.holdQueueItem(id, itemId));
-    } catch {
-      // The row may have started; the queue panel sees it leave and hands the text back.
-    }
+    // A failed hold is fine: the row may have started, and the queue panel
+    // sees it leave and hands the text back.
+    const hold = withTimeout(this.api.holdQueueItem(id, itemId)).then(
+      () => undefined,
+      () => undefined,
+    );
+    this.holds.set(itemId, hold);
+    await hold;
+    if (this.holds.get(itemId) === hold) this.holds.delete(itemId);
   }
 
   async releaseQueueItem(itemId: string): Promise<void> {
     const id = this.conversationId;
     if (!id || itemId.startsWith('local:')) return;
     try {
+      await this.holds.get(itemId);
       await withTimeout(this.api.releaseQueueItem(id, itemId));
     } catch {
       // The hold is a lease: the server lets it go by itself.

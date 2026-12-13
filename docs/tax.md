@@ -7,7 +7,7 @@ This is not tax advice. The files help you or your accountant file. Check them b
 ## Base currency
 
 - Set it when you create a portfolio, or later with `PUT /api/tax/settings` or `stonks tax settings --base-currency EUR`.
-- Cash is taken as already in the base currency.
+- Cash is taken as already in the base currency. A deposit or withdrawal in another currency is converted when you record it, and its rate is kept on the row (see "Returns and cash flows" in `operations.md`).
 - An instrument with no currency in the lake is taken to trade in the base currency.
 
 ## One home per setting
@@ -55,9 +55,26 @@ With jurisdiction `us` and `wash_sales` on (the default), a loss is disallowed w
 
 Not covered: covers of short sales, and carrying over the holding period of the sold lot.
 
-## EU and UK
+## EU
 
-No wash sale adjustment. UK share matching rules (same day, 30 day, section 104 pool) are not built. FIFO is used, so check UK files with care.
+No wash sale adjustment. Lots close FIFO or by your picks.
+
+## UK share matching
+
+Jurisdiction `uk`. HMRC does not let you pick lots, so the lot method and the picks have no effect. Each sale finds its cost in this order:
+
+1. **Same day**: shares bought that day. All buys of a day count as one buy, all sales as one sale.
+2. **30 days**: shares bought in the 30 days after the sale, earliest first.
+3. **Section 104 holding**: the average cost of every other share you hold.
+4. A short sale takes the next later buy. Until then it shows as an open short.
+
+The gains file has one row per sale day and rule, named in `matching` (`same_day`, `thirty_days`, `section_104`, `later_buy`). A section 104 row has no `acquired` day, and no UK row has a holding period. The cost in the base currency uses the rate of each purchase day. When the shares were paid in more than one currency, only the base amounts are filled in.
+
+- A sale near the end of a year can change after a buy in the next 30 days. Make the file again after that.
+- A year here is the calendar year, not the UK tax year that starts on 6 April.
+- Splits are handled. Rights issues, takeovers and the rules for non-residents are not.
+
+The tests use HMRC's own examples (CG51560, CG51590, helpsheet HS284). Code: `src/stonks/tax/uk_shares.py`.
 
 ## Cyprus
 
@@ -87,6 +104,15 @@ Deposits and withdrawals are not income. They are recorded as cash flows and tak
 - Splits up to the day rescale the lots, even when no later trade came.
 - **Base amounts**: the cost at the purchase day's rate, the market value at the report day's rate.
 
+## Yearly tax pack
+
+`GET /api/tax/exports/pack?year=2025`, `stonks tax pack --year 2025` or **Tax pack (ZIP)** on the Tax page. One ZIP with:
+
+- `gains`, `dividends` and the `open-lots` at 31 December. For the year that still runs, the open lots are today's.
+- `fees`: commissions of your trades (`in_gains` is `yes`, the gains file already counts them), fee lines from a broker sync or an import, and borrow fees of a paper book.
+- `interest`: above 0 when you received it, below 0 when you paid it.
+- `README.txt`: what each file holds, the base currency, and how many rows have no base amount because no exchange rate is stored.
+
 ## Before you trade
 
 `GET /api/tax/preview?ticker=AAPL.US&side=sell&quantity=10` (the order ticket and each waiting draft show it). It replays your fills with the trade added last, under your lot method, and shows:
@@ -106,13 +132,34 @@ short_term = 0.32   # held one year or less
 long_term = 0.15    # held longer
 ```
 
+## What every tax file says first
+
+Each tax CSV, also inside the yearly pack, opens with four note rows. Each is one cell that starts with `#`.
+
+1. It is an estimate for you or your adviser. It is not a tax filing and not tax advice.
+2. The rules it used: jurisdiction, tax year or day, base currency, lot method or UK share matching, US wash sales, which FX day each amount uses, and what the jurisdiction's estimate leaves out.
+3. The jurisdictions Stonks supports: United States (us), European Union (eu), United Kingdom (uk) and Cyprus (cy). Any other is not supported.
+4. How many rows have a missing amount. A missing price or FX rate leaves the cell empty and the row's `gap` cell says what is missing. Nothing is guessed.
+
+The header row comes after the notes. A spreadsheet shows the notes as text. A script can skip rows whose first cell starts with `#`. Text cells that a spreadsheet would run as a formula start with `'`.
+
+The tax views (`GET /api/tax/year`, `/dividends`, `/preview`, `/settings`) carry the same first sentence in `notice`. Settings also give `coverage` (what the jurisdiction's estimate leaves out) and `supported`.
+
 ## CSV columns
 
-Gains: `ticker, lot_kind, quantity, acquired, disposed, holding_period, currency, proceeds, cost_basis, wash_sale_disallowed, gain, base_currency, proceeds_base, cost_basis_base, wash_sale_disallowed_base, gain_base, open_fill_id, close_fill_id`.
+Gains: `ticker, lot_kind, quantity, acquired, disposed, holding_period, currency, proceeds, cost_basis, wash_sale_disallowed, gain, base_currency, proceeds_base, cost_basis_base, wash_sale_disallowed_base, gain_base, open_fill_id, close_fill_id, matching, gap`.
 
-Open lots: `ticker, lot_kind, quantity, acquired, days_held, holding_period, long_term_on, currency, cost_per_share, cost_basis, wash_sale_adjustment, price, market_value, unrealized_gain, base_currency, cost_basis_base, market_value_base, unrealized_gain_base, open_fill_id`.
+Open lots: `ticker, lot_kind, quantity, acquired, days_held, holding_period, long_term_on, currency, cost_per_share, cost_basis, wash_sale_adjustment, price, market_value, unrealized_gain, base_currency, cost_basis_base, market_value_base, unrealized_gain_base, open_fill_id, matching, gap`.
 
-Dividends: `ticker, ex_date, quantity, per_share, currency, gross, withholding, net, base_currency, gross_base, withholding_base, net_base`.
+Dividends: `ticker, ex_date, quantity, per_share, currency, gross, withholding, net, base_currency, gross_base, withholding_base, net_base, gap`.
+
+Files are sent with `Cache-Control: no-store`.
+
+Fees: `day, source, ticker, description, currency, amount, base_currency, amount_base, in_gains, gap`.
+
+Interest: `day, source, description, currency, amount, base_currency, amount_base, gap`.
+
+Text that a spreadsheet would run as a formula is escaped in every file.
 
 ## Who can do what
 
