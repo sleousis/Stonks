@@ -640,7 +640,7 @@ def _insert_tick_row(
     """The ``running`` row, with the settings the tick runs with: their
     fingerprint and the console overrides in force (REQ-ACCT-SET-7)."""
     owner = json.dumps({OWNER_KEY: tick_owner()})
-    if "settings_hash" not in _table_columns(state, "tick_runs"):  # before migration 094
+    if "settings_hash" not in _table_columns(state, "tick_runs"):  # before migration 095
         state.execute(
             "INSERT INTO tick_runs (id, started_at, status, summary_json)"
             " VALUES (?, ?, 'running', ?)",
