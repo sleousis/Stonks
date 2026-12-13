@@ -138,10 +138,14 @@ def test_the_api_has_memory_cpu_and_duckdb_limits_and_disk_scratch():
     assert duck < float(_default(api["mem_limit"])[:-1])
 
 
-def test_the_api_keeps_more_docker_log_history_on_the_pc():
-    opts = _pc()["api"]["logging"]["options"]
-    assert opts["max-size"] == "50m"
-    assert opts["max-file"] == "5"
+def test_docker_logs_keep_ten_files_of_fifty_mb():
+    """REQ-OPS-OBS-7: the same cap on the PC, the Compose stack and a server."""
+    pc = _pc()["api"]["logging"]["options"]
+    assert (pc["max-size"], pc["max-file"]) == ("50m", "10")
+    base = (ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8")
+    assert "max-size: 50m" in base and 'max-file: "10"' in base
+    cloud = (ROOT / "deploy" / "cloud-init.yaml").read_text(encoding="utf-8")
+    assert '"max-size": "50m", "max-file": "10"' in cloud
 
 
 def test_the_pc_lab_worker_limits_match_its_pool():
