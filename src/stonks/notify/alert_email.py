@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 from stonks.accounts import AuditLog, NotFound, UserRepository
 from stonks.accounts.users import normalize_email
-from stonks.app.errors import FieldError
+from stonks.app.errors import FieldError, RateLimitedError
 from stonks.notify.prefs import PreferenceStore
 from stonks.signup import mailer as mails
 from stonks.signup.email_policy import EmailRejected, check_syntax
@@ -32,6 +32,9 @@ Clock = Callable[[], datetime]
 
 #: How long the confirmation link works.
 LINK_HOURS = 24.0
+#: Links one person may have mailed to other addresses in an hour, so the
+#: confirmation itself can't be used to flood a stranger.
+LINKS_PER_HOUR = 5
 #: The console page the link opens (the token rides in the fragment).
 CONFIRM_PATH = "/alert-email/confirm#t="
 
@@ -87,12 +90,16 @@ class AlertEmailAddresses:
         mailer = self._mailer
         if mailer is None or not mailer.available:
             raise EmailUnavailable()
+        tokens = AccountTokens(self._state, clock=self._clock)
+        since = self._now() - timedelta(hours=1)
+        if tokens.issued_since(user_id, "alert_email", since) >= LINKS_PER_HOUR:
+            raise RateLimitedError(
+                "too many confirmation links, try again in an hour", retry_after=3600
+            )
         name = self._name(user_id)
         with self._state.transaction():
             store.set_alert_email_pending(user_id, wanted, now=self._now())
-            token = AccountTokens(self._state, clock=self._clock).issue(
-                user_id, "alert_email", timedelta(hours=LINK_HOURS)
-            )
+            token = tokens.issue(user_id, "alert_email", timedelta(hours=LINK_HOURS))
             mailer.queue(
                 self._state,
                 user_id=user_id,

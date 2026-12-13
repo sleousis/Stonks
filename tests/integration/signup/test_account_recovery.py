@@ -4,19 +4,21 @@ factor reset for strangers, security mails and a confirmed alert address
 
 from __future__ import annotations
 
+import sqlite3
 from contextlib import contextmanager
 
 import pyotp
 import pytest
 
 from stonks.accounts import Role
-from stonks.app.errors import ConflictError
+from stonks.app.errors import ConflictError, RateLimitedError
 from stonks.auth import AuthService, AuthSettings, InvalidCredentials, NotAuthenticated, Principal
 from stonks.auth.errors import SecondFactorNeeded
 from stonks.auth.notices import router_notifier, security_mail
 from stonks.auth.principal import ROLE_SCOPES
 from stonks.notify.alert_email import AlertEmailAddresses
 from stonks.notify.prefs import PreferenceStore
+from stonks.notify.smtp import EmailChannel, SmtpSettings
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.signup.errors import LinkRefused
 from stonks.signup.service import SignupService
@@ -271,6 +273,49 @@ def test_lost_factor_reset_waits_and_tells_every_channel(svc, db, auth, mailer, 
     assert "two-step" in mailer.last("security").email.subject
 
 
+def test_a_person_who_lost_the_password_too_recovers_from_the_reset_link(svc, auth, mailer, clock):
+    _self_user(svc, mailer, auth, clock)
+    svc.forgot_password(EMAIL, ip="10.0.0.5")
+    link = mailer.last("reset").token()
+    svc.request_mfa_recovery_by_link(link, ip="10.0.0.5")
+    svc.confirm_mfa_recovery(mailer.last("recovery").token())
+    # The link alone still opens nothing while the reset waits.
+    with pytest.raises(SecondFactorNeeded):
+        svc.reset_password(link, NEW_PASSWORD)
+    clock.advance(hours=72, seconds=1)
+    svc.forgot_password(EMAIL, ip="10.0.0.5")
+    svc.reset_password(mailer.last("reset").token(), NEW_PASSWORD)
+    assert auth.login(EMAIL, NEW_PASSWORD, ip="10.0.0.5").next_step == "enrol"
+
+
+def test_a_bad_reset_link_cannot_ask_for_the_recovery(svc, auth, mailer, clock):
+    _self_user(svc, mailer, auth, clock)
+    with pytest.raises(LinkRefused):
+        svc.request_mfa_recovery_by_link("nonsense")
+    svc.forgot_password(EMAIL, ip="10.0.0.5")
+    clock.advance(minutes=31)
+    with pytest.raises(LinkRefused):
+        svc.request_mfa_recovery_by_link(mailer.last("reset").token())
+    assert not [m for m in mailer.sent if m.email.purpose == "recovery"]
+
+
+def test_recovery_links_are_capped_an_hour(svc, auth, mailer, clock):
+    _self_user(svc, mailer, auth, clock)
+    info = _pending(auth)
+    for _ in range(7):
+        svc.request_mfa_recovery(info)
+    assert len([m for m in mailer.sent if m.email.purpose == "recovery"]) == 5
+
+
+def test_an_admin_reset_ends_a_waiting_request(svc, db, auth, mailer, clock):
+    _self_user(svc, mailer, auth, clock)
+    svc.request_mfa_recovery(_pending(auth))
+    svc.confirm_mfa_recovery(mailer.last("recovery").token())
+    admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
+    auth.reset_mfa(admin, _uid(db))
+    assert svc.mfa_recovery_due(session_principal(_uid(db), Role.TRADER)) is None
+
+
 def test_a_signed_in_session_cancels_the_reset(svc, db, auth, mailer, clock):
     _self_user(svc, mailer, auth, clock)
     svc.request_mfa_recovery(_pending(auth))
@@ -422,3 +467,35 @@ def test_an_invalid_alert_address_is_refused(db, mailer, clock):
     state, alerts = _alerts(db, mailer, clock)
     with state, pytest.raises(FieldError):
         alerts.request(uid, "not an address", actor=f"user:{uid}")
+
+
+def test_confirmation_links_to_other_addresses_are_capped(db, mailer, clock):
+    uid = add_user(db, EMAIL, Role.TRADER)
+    state, alerts = _alerts(db, mailer, clock)
+    with state:
+        for n in range(5):
+            alerts.request(uid, f"friend{n}@example.org", actor=f"user:{uid}")
+        with pytest.raises(RateLimitedError):
+            alerts.request(uid, "friend9@example.org", actor=f"user:{uid}")
+        assert len(mailer.sent) == 5
+        clock.advance(hours=1, seconds=1)
+        alerts.request(uid, "friend9@example.org", actor=f"user:{uid}")
+
+
+def test_the_email_channel_sends_only_to_a_confirmed_address(db, mailer, clock):
+    uid = add_user(db, EMAIL, Role.TRADER)
+    channel = EmailChannel(SmtpSettings())
+    state, alerts = _alerts(db, mailer, clock)
+    with state:
+        alerts.request(uid, "friend@example.org", actor=f"user:{uid}")
+        assert channel.resolve(state, uid, "") == EMAIL
+        alerts.confirm(mailer.last("alert_email").token())
+        assert channel.resolve(state, uid, "") == "friend@example.org"
+
+
+def test_account_mail_has_no_marketing_purpose(db):
+    with SqliteState(db) as state, pytest.raises(sqlite3.IntegrityError):
+        state.execute(
+            "INSERT INTO account_emails (purpose, subject, next_attempt_at, created_at)"
+            " VALUES ('marketing', 'x', '2026-01-01', '2026-01-01')"
+        )

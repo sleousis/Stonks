@@ -753,6 +753,24 @@ def request_mfa_recovery(request: Request, session: SessionDep, signup: SignupDe
 
 
 @public_router.post(
+    "/password/reset/lost-factor",
+    status_code=202,
+    response_model=AcceptedView,
+    operation_id="requestMfaRecoveryByResetLink",
+)
+def request_mfa_recovery_by_link(
+    body: TokenRequest, request: Request, signup: SignupDep
+) -> AcceptedView:
+    """Lost the password, the authenticator and the recovery codes: from
+    the reset page, mail a link that confirms a reset of two-step sign-in.
+    The reset link is checked, not spent. After the wait, a new reset link
+    sets the password without a code. 400 ``link_used`` or
+    ``link_invalid``; 409 for an account an admin made."""
+    signup.request_mfa_recovery_by_link(body.token, ip=client_ip(request))
+    return AcceptedView()
+
+
+@public_router.post(
     "/mfa/recovery/confirm", response_model=MfaRecoveryView, operation_id="confirmMfaRecovery"
 )
 def confirm_mfa_recovery(

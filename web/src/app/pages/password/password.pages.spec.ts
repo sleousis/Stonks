@@ -163,4 +163,31 @@ describe('password reset pages (5.9, REQ-ACCT-SIGNUP-23)', () => {
     req.flush(null, { status: 204, statusText: 'No Content' });
     await tick();
   });
+
+  it('reset: a person who lost the codes too asks for a recovery link (REQ-ACCT-REG-15)', async () => {
+    setup('t=rst');
+    const fixture = TestBed.createComponent(ResetPasswordPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    type(el, '#reset-new', 'a brand new long sentence');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    (await nextRequest(controller, '/api/auth/password/reset', 'POST')).flush(
+      problem(401, 'second_factor_required: x'),
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="lost-both"]')).toBeNull();
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Use a recovery code'))!
+      .click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="lost-both"]')!.click();
+    const req = await nextRequest(controller, '/api/auth/password/reset/lost-factor', 'POST');
+    expect(req.request.body).toEqual({ token: 'rst' });
+    req.flush({ accepted: true }, { status: 202, statusText: 'Accepted' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="recovery-sent"]')).not.toBeNull();
+  });
 });

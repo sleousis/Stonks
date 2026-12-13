@@ -923,6 +923,9 @@ class AuthService:
         :class:`SecondFactorNeeded` when neither code was sent and
         :class:`InvalidCredentials` for a wrong one."""
         with self._state() as state:
+            # A lost second factor whose wait is over no longer stands in
+            # the way of a person who lost the password too (REQ-ACCT-REG-15).
+            self._apply_due_recovery(state, user_id, ip=ip)
             row = self._auth_row(state, user_id)
             if row["mfa_enrolled_at"] is None:
                 return None
@@ -1717,8 +1720,8 @@ class AuthService:
 
     def _apply_due_recovery(self, state: SqliteState, user_id: str, *, ip: str | None) -> None:
         """A confirmed request to reset a lost second factor whose wait is
-        over (REQ-ACCT-REG-15) takes effect at this sign-in: the password
-        was just checked, and the person sets up a new authenticator next."""
+        over (REQ-ACCT-REG-15) takes effect now: the password or a reset
+        link was just checked, and the person sets up a new authenticator next."""
         with state.transaction():
             due = RecoveryRequests(state).take_due(user_id, now=self._now())
             if due is None:

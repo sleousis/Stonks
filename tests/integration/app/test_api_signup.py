@@ -193,6 +193,41 @@ def test_reset_by_link(client, settings, mailer):
     assert old.status_code == 401
 
 
+def test_lost_second_factor_over_http(client, settings, mailer):
+    email = "lost@example.com"
+    add_user(settings.state.path, email)
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE users SET origin = 'self' WHERE email = ?", [email])
+    csrf = _sign_in(client, email)
+    client.post("/api/auth/logout", headers=csrf)
+    login = client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+    assert login.json()["next_step"] == "verify"
+    asked = client.post(
+        "/api/auth/mfa/recovery", headers={"X-CSRF-Token": login.json()["csrf_token"]}
+    )
+    assert asked.status_code == 202, asked.text
+    token = mailer.last("recovery").token()
+    done = client.post("/api/auth/mfa/recovery/confirm", json={"token": token})
+    assert done.status_code == 200 and done.json()["due_at"]
+    again = client.post("/api/auth/mfa/recovery/confirm", json={"token": token})
+    assert again.status_code == 400 and again.json()["code"] == "link_used"
+
+
+def test_a_reset_by_link_asks_for_the_second_factor(client, settings, mailer):
+    email = "factor@example.com"
+    add_user(settings.state.path, email)
+    _sign_in(client, email)
+    client.post("/api/auth/password/forgot", json={"email": email})
+    token = mailer.last("reset").token()
+    resp = client.post(
+        "/api/auth/password/reset", json={"token": token, "password": "a whole new passphrase"}
+    )
+    assert resp.status_code == 401 and resp.json()["code"] == "second_factor_required"
+    # An account an admin made asks the admin instead.
+    lost = client.post("/api/auth/password/reset/lost-factor", json={"token": token})
+    assert lost.status_code == 409
+
+
 # ---- consent ---------------------------------------------------------------------------
 
 

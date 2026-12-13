@@ -475,22 +475,17 @@ class SignupService:
             ):
                 limits.record("email_send", email=address)
                 return
-            if self._links_last_hour(state, user.id, "verify_email") >= s.resend_per_hour:
+            since = self._now() - timedelta(hours=1)
+            if (
+                self._tokens(state).issued_since(user.id, "verify_email", since)
+                >= s.resend_per_hour
+            ):
                 # REQ-ACCT-REG-2: at most this many links an hour. The usual
                 # answer, nothing sent (never a 429, review L4).
                 limits.record("email_send", email=address)
                 return
             with state.transaction():
                 self._send_verify(state, s, user.id, address, user.display_name)
-
-    def _links_last_hour(self, state: SqliteState, user_id: str, purpose: str) -> int:
-        since = _iso(self._now() - timedelta(hours=1))
-        row = state.sql(
-            "SELECT COUNT(*) AS n FROM account_tokens WHERE user_id = ? AND purpose = ?"
-            " AND created_at > ?",
-            [user_id, purpose, since],
-        )
-        return int(row[0]["n"])
 
     # ---- password reset ----------------------------------------------------------
 
@@ -594,38 +589,60 @@ class SignupService:
         second factor; an admin-made account asks its admin (MFA-7)."""
         if not info.pending:
             raise ConflictError("you are signed in; set up a new authenticator in your profile")
+        with self._state() as state:
+            self._mail_recovery(state, info.user.id, ip=ip)
+
+    def request_mfa_recovery_by_link(self, token: str, *, ip: str | None = None) -> None:
+        """The same request from the reset page, for a person who lost the
+        password too (REQ-ACCT-REG-8). The reset link stands in for the
+        password and stays unspent. Once the wait is over, a new reset link
+        sets the password without a code."""
+        with self._state() as state:
+            user_id = self._token_owner(state, token)
+            if user_id is None:
+                raise LinkRefused("link_invalid")
+            self._mail_recovery(state, user_id, ip=ip)
+
+    def _mail_recovery(self, state: SqliteState, user_id: str, *, ip: str | None) -> None:
         if not self.mailer.available:
             raise EmailUnavailable()
         s = self._settings()
-        with self._state() as state:
-            user = UserRepository(state).get(info.user.id)
-            enrolled = state.sql("SELECT mfa_enrolled_at FROM users WHERE id = ?", [user.id])[0][
-                "mfa_enrolled_at"
-            ]
-            if user.origin != "self" or enrolled is None or not user.email:
-                raise ConflictError("ask an admin to reset two-step sign-in for this account")
-            limits = self._limits(state, s)
-            limits.reserve(ip, "reset_request")
-            if not limits.address_allows(user.email):
-                limits.record("email_send", email=user.email)
-                return
-            with state.transaction():
-                token = self._tokens(state).issue(
-                    user.id, "mfa_recovery", timedelta(hours=s.recovery_link_hours)
-                )
-                AuditLog(state).record(
-                    f"user:{user.id}", "auth.mfa.recovery_requested", "user", user.id, ip=ip
-                )
-                self._queue(
-                    state,
-                    user.id,
-                    user.email,
-                    mails.recovery_email(
-                        self.mailer.link(RECOVERY_PATH + token),
-                        s.recovery_link_hours,
-                        s.recovery_wait_hours,
-                    ),
-                )
+        user = UserRepository(state).get(user_id)
+        if user.deleted or user.status != "active":
+            raise LinkRefused("link_invalid")
+        enrolled = state.sql("SELECT mfa_enrolled_at FROM users WHERE id = ?", [user.id])[0][
+            "mfa_enrolled_at"
+        ]
+        if user.origin != "self" or enrolled is None or not user.email:
+            raise ConflictError("ask an admin to reset two-step sign-in for this account")
+        limits = self._limits(state, s)
+        limits.reserve(ip, "reset_request")
+        if (
+            not limits.address_allows(user.email)
+            or self._tokens(state).issued_since(
+                user.id, "mfa_recovery", self._now() - timedelta(hours=1)
+            )
+            >= s.resend_per_hour
+        ):
+            limits.record("email_send", email=user.email)
+            return
+        with state.transaction():
+            token = self._tokens(state).issue(
+                user.id, "mfa_recovery", timedelta(hours=s.recovery_link_hours)
+            )
+            AuditLog(state).record(
+                f"user:{user.id}", "auth.mfa.recovery_requested", "user", user.id, ip=ip
+            )
+            self._queue(
+                state,
+                user.id,
+                user.email,
+                mails.recovery_email(
+                    self.mailer.link(RECOVERY_PATH + token),
+                    s.recovery_link_hours,
+                    s.recovery_wait_hours,
+                ),
+            )
 
     def confirm_mfa_recovery(self, token: str, *, ip: str | None = None) -> str:
         """Spend the link: the reset waits ``recovery_wait_hours`` and the

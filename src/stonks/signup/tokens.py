@@ -78,6 +78,16 @@ class AccountTokens:
         )
         return token
 
+    def issued_since(self, user_id: str, purpose: Purpose, since: datetime) -> int:
+        """How many links of this purpose the person asked for after
+        ``since``, spent and revoked ones too."""
+        rows = self._state.sql(
+            "SELECT COUNT(*) AS n FROM account_tokens WHERE user_id = ? AND purpose = ?"
+            " AND created_at > ?",
+            [user_id, purpose, _iso(since)],
+        )
+        return int(rows[0]["n"])
+
     def spend(self, token: str, purpose: Purpose) -> SpentToken:
         """Mark the token used and return whose it was, atomically: of two
         parallel spends only one wins. :class:`LinkUsed` when it was used

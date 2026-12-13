@@ -67,6 +67,8 @@ A person who signed up themselves and lost both can start a reset from the code 
 3. During the wait, anyone signed in to the account can cancel the reset from Profile, Security.
 4. After the wait, the next sign-in with the password clears the second factor, and the person sets up a new authenticator.
 
+A person who lost the password too opens a reset link first, asks from the reset page, and after the wait uses a new reset link, which then needs no code.
+
 An account an admin made asks the admin instead (`stonks users reset-2fa`).
 
 ### Security emails

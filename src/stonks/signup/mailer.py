@@ -122,8 +122,8 @@ def recovery_email(link: str, hours: float, wait_hours: float) -> AccountEmail:
     return AccountEmail(
         "recovery",
         "Confirm the reset of your Stonks two-step sign-in",
-        "Someone who knows your password said the authenticator app and the recovery"
-        " codes are lost.\n\n"
+        "Someone asked to reset two-step sign-in on your account, because the"
+        " authenticator app and the recovery codes are lost.\n\n"
         f"Confirm with this link to reset two-step sign-in:\n{link}\n\n"
         f"The link works for {_hours(hours)}. After you confirm, the reset waits"
         f" {_hours(wait_hours)}, and you can cancel it from any signed-in session in that"

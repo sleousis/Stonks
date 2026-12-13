@@ -35,6 +35,7 @@ import {
   regenerateRecoveryCodes,
   removePasskey,
   requestMfaRecovery,
+  requestMfaRecoveryByResetLink,
   resendSignupLink,
   resetPasswordByLink,
   revokeApiToken,
@@ -213,6 +214,13 @@ export class AuthService {
   /** From the code screen: mail a link that confirms a lost second factor reset. */
   requestMfaRecovery() {
     return unwrap(requestMfaRecovery({ headers: SILENT_HEADERS }));
+  }
+
+  /** The same from the reset page, for a person who lost the password too. */
+  requestMfaRecoveryByResetLink(token: string) {
+    return unwrapWithRetry(
+      requestMfaRecoveryByResetLink({ body: { token }, headers: SILENT_HEADERS }),
+    );
   }
 
   /** Spends the link; answers when the reset takes effect. */

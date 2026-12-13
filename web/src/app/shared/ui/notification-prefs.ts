@@ -833,10 +833,10 @@ export class NotificationPrefs {
   protected readonly hasWebhook = computed(
     () => this.view()?.channels.includes('webhook') ?? false,
   );
-  /** Write-only: never filled from the server, cleared after each save. */
   /** Another alert address; it gets a link first (REQ-NOTIF-MAIL-8). */
   protected readonly alertEmail = signal('');
   protected readonly alertEmailError = signal<string | null>(null);
+  /** Write-only: never filled from the server, cleared after each save. */
   protected readonly webhookUrl = signal('');
   protected readonly webhookError = signal<string | null>(null);
 

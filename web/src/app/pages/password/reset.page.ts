@@ -107,6 +107,24 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
                       : ('Lost your phone? Use a recovery code' | t)
                   }}
                 </button>
+                @if (recoverySent()) {
+                  <p class="callout" role="status" data-testid="recovery-sent">
+                    {{
+                      'Check your email and open the link. Two-step sign-in resets after the wait the email names, unless a signed-in device cancels it. Then ask for a new password link.'
+                        | t
+                    }}
+                  </p>
+                } @else if (useRecovery()) {
+                  <button
+                    type="button"
+                    class="text-link"
+                    data-testid="lost-both"
+                    [disabled]="busy()"
+                    (click)="requestRecovery()"
+                  >
+                    {{ 'Lost the recovery codes too? Reset two-step sign-in by email' | t }}
+                  </button>
+                }
               </div>
             }
             <button
@@ -180,6 +198,8 @@ export class ResetPasswordPage implements OnInit {
   protected readonly needsFactor = signal(false);
   protected readonly useRecovery = signal(false);
   protected readonly codeError = signal<string | null>(null);
+  /** The lost second factor link was mailed (REQ-ACCT-REG-15). */
+  protected readonly recoverySent = signal(false);
 
   protected readonly form = this.fb.group({
     password: ['', [Validators.required, passwordPolicy(PASSWORD_MIN, PASSWORD_MAX)]],
@@ -267,6 +287,25 @@ export class ResetPasswordPage implements OnInit {
     this.useRecovery.update((v) => !v);
     this.form.controls.code.reset('');
     this.codeError.set(null);
+  }
+
+  /** Lost the password, the app and the recovery codes: mail a recovery link. */
+  protected async requestRecovery(): Promise<void> {
+    if (this.busy() || !this.token) return;
+    this.busy.set(true);
+    this.error.set(null);
+    this.codeError.set(null);
+    try {
+      await this.auth.requestMfaRecoveryByResetLink(this.token);
+      this.recoverySent.set(true);
+    } catch (err) {
+      const code = problemCode(err);
+      if (code === 'link_used') this.go('used');
+      else if (code === 'link_invalid') this.go('invalid');
+      else this.error.set(formMessage(err));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   private go(step: ResetStep): void {

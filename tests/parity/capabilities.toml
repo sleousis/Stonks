@@ -1719,8 +1719,8 @@ mcp = { limited = "public pages for people who cannot sign in" }
 id = "signup.mfa_recovery"
 domain = "accounts"
 title = "Lost second factor: ask from the code screen, confirm by email, see or cancel a waiting reset"
-routes = ["POST /api/auth/mfa/recovery", "POST /api/auth/mfa/recovery/confirm", "GET /api/auth/mfa/recovery", "DELETE /api/auth/mfa/recovery"]
-console = ["requestMfaRecovery", "confirmMfaRecovery", "getMfaRecovery", "cancelMfaRecovery"]
+routes = ["POST /api/auth/mfa/recovery", "POST /api/auth/password/reset/lost-factor", "POST /api/auth/mfa/recovery/confirm", "GET /api/auth/mfa/recovery", "DELETE /api/auth/mfa/recovery"]
+console = ["requestMfaRecovery", "requestMfaRecoveryByResetLink", "confirmMfaRecovery", "getMfaRecovery", "cancelMfaRecovery"]
 cli = { limited = "the shell resets a second factor directly with stonks users reset-2fa" }
 mcp = { limited = "public pages for people who cannot sign in; cancelling needs a browser session" }
 

@@ -8415,5 +8415,6 @@
   "We sent a link to {address}. Nothing goes there until someone opens it.": "Στείλαμε σύνδεσμο στη διεύθυνση {address}. Τίποτα δεν πηγαίνει εκεί μέχρι κάποιος να τον ανοίξει.",
   "Another address": "Άλλη διεύθυνση",
   "Send a confirmation link": "Αποστολή συνδέσμου επιβεβαίωσης",
-  "Use my account address": "Χρήση της διεύθυνσης του λογαριασμού μου"
+  "Use my account address": "Χρήση της διεύθυνσης του λογαριασμού μου",
+  "Check your email and open the link. Two-step sign-in resets after the wait the email names, unless a signed-in device cancels it. Then ask for a new password link.": "Ελέγξτε το email σας και ανοίξτε τον σύνδεσμο. Η σύνδεση δύο βημάτων επαναφέρεται μετά την αναμονή που αναφέρει το email, εκτός αν την ακυρώσει μια συνδεδεμένη συσκευή. Μετά ζητήστε νέο σύνδεσμο κωδικού πρόσβασης."
 }
