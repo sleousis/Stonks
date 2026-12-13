@@ -21,10 +21,16 @@ orders. The function is pure: the portfolio passed in is not mutated.
 Rules that need history (bars, equity curve, entry dates) only run when a
 ``RiskContext`` from ``build_risk_context`` is passed as ``context=``;
 without it they are skipped and listed in ``RiskResult.skipped_rules``.
+
+Every rule that runs is timed (``RiskResult.rule_seconds``). A rule slower
+than :data:`SLOW_RULE_SECONDS` is logged as ``risk.rule_slow`` with its name
+and time, and a whole step slower than :data:`SLOW_STEP_SECONDS` as
+``risk.step_slow`` (REQ-PORT-RULE-23, P49).
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -63,6 +69,11 @@ _log = get_logger("stonks.production.risk")
 #: Bars of history per ticker a ``RiskContext`` carries (about a year).
 HISTORY_BARS = 260
 
+#: A rule that takes longer than this for one book is logged (REQ-PORT-RULE-23).
+SLOW_RULE_SECONDS = 0.1
+#: The whole risk step for one book should finish within this.
+SLOW_STEP_SECONDS = 1.0
+
 
 @dataclass(frozen=True)
 class RiskResult:
@@ -73,6 +84,9 @@ class RiskResult:
     #: Rules that raised, with the error: the book's opening orders were
     #: dropped and its closes went through the other rules (REQ-PORT-RULE-18).
     failed_rules: dict[str, str] = field(default_factory=dict)
+    #: Seconds each rule that ran took (REQ-PORT-RULE-23). Left out of
+    #: equality: two runs with the same outcome are the same result.
+    rule_seconds: dict[str, float] = field(default_factory=dict, compare=False)
 
 
 def apply_risk(
@@ -137,11 +151,42 @@ def apply_risk(
         current = classify_all(current, portfolio.positions)
     adjustments: list[RiskAdjustment] = []
     failed: dict[str, str] = {}
+    timings: dict[str, float] = {}
+    started = time.perf_counter()
     for stage in _stages(rules):
-        current = _run_stage(stage, current, ctx, adjustments, failed)
+        current = _run_stage(stage, current, ctx, adjustments, failed, timings)
+    _log_slow(timings, time.perf_counter() - started, ctx, len(orders))
     return RiskResult(
-        orders=current, adjustments=adjustments, skipped_rules=skipped, failed_rules=failed
+        orders=current,
+        adjustments=adjustments,
+        skipped_rules=skipped,
+        failed_rules=failed,
+        rule_seconds=timings,
     )
+
+
+def _log_slow(timings: Mapping[str, float], total: float, ctx: RiskContext, orders: int) -> None:
+    """Name every rule over :data:`SLOW_RULE_SECONDS`, and the whole step
+    when it passes :data:`SLOW_STEP_SECONDS` (REQ-PORT-RULE-23)."""
+    for rule, seconds in timings.items():
+        if seconds > SLOW_RULE_SECONDS:
+            _log.warning(
+                "risk.rule_slow",
+                rule=rule,
+                seconds=round(seconds, 4),
+                threshold_seconds=SLOW_RULE_SECONDS,
+                portfolio_id=ctx.portfolio_id,
+            )
+    if total > SLOW_STEP_SECONDS:
+        _log.warning(
+            "risk.step_slow",
+            seconds=round(total, 4),
+            threshold_seconds=SLOW_STEP_SECONDS,
+            slowest_rule=max(timings, key=timings.__getitem__) if timings else None,
+            rules=len(timings),
+            orders=orders,
+            portfolio_id=ctx.portfolio_id,
+        )
 
 
 def _run_stage(
@@ -150,6 +195,7 @@ def _run_stage(
     ctx: RiskContext,
     adjustments: list[RiskAdjustment],
     failed: dict[str, str],
+    timings: dict[str, float],
 ) -> list[Order]:
     """One stage. A rule that raises fails closed (P28, REQ-PORT-RULE-18):
     every opening order of the book is dropped, the rule and its error are
@@ -161,9 +207,13 @@ def _run_stage(
             if isinstance(pending, list):
                 if not pending:
                     return orders
-                kept, adj = _rules.run_order_rules(pending, orders, ctx)
+                kept, adj = _rules.run_order_rules(pending, orders, ctx, timings=timings)
             else:
-                kept, adj = pending.apply(orders, ctx)
+                began = time.perf_counter()
+                try:
+                    kept, adj = pending.apply(orders, ctx)
+                finally:
+                    _add(timings, pending.name, time.perf_counter() - began)
         except Exception as exc:
             name = exc.rule if isinstance(exc, _rules.RuleFailed) else _stage_name(pending)
             cause = exc.__cause__ if isinstance(exc, _rules.RuleFailed) else exc
@@ -175,6 +225,10 @@ def _run_stage(
             continue
         adjustments.extend(adj)
         return kept
+
+
+def _add(timings: dict[str, float], rule: str, seconds: float) -> None:
+    timings[rule] = timings.get(rule, 0.0) + seconds
 
 
 def _stage_name(stage: list[OrderRule] | RiskRule) -> str:

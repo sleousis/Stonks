@@ -128,6 +128,14 @@ export class JournalResults {
         display: (g) => formatRate(g.win_rate),
       },
       {
+        // What one more trade like these made on average (REQ-BOOKS-JRN-18).
+        key: 'expectancy',
+        label: msg('Per trade'),
+        format: 'signedMoney',
+        tone: true,
+        currency: () => base,
+      },
+      {
         key: 'avg_r',
         label: msg('Average R'),
         format: 'number',
@@ -140,6 +148,22 @@ export class JournalResults {
         format: 'number',
         mobile: 'hide',
         display: (g) => formatProfitFactor(g.profit_factor),
+      },
+      {
+        key: 'largest_win',
+        label: msg('Largest win'),
+        format: 'signedMoney',
+        tone: true,
+        priority: 3,
+        currency: () => base,
+      },
+      {
+        key: 'largest_loss',
+        label: msg('Largest loss'),
+        format: 'signedMoney',
+        tone: true,
+        priority: 3,
+        currency: () => base,
       },
     ];
   });

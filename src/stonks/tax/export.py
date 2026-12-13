@@ -36,7 +36,7 @@ ESTIMATE_NOTICE = (
     "and not tax advice."
 )
 
-TaxFileKind = Literal["gains", "dividends", "open_lots"]
+TaxFileKind = Literal["gains", "dividends", "open_lots", "fees", "interest"]
 
 GAINS_COLUMNS = (
     "ticker",
@@ -57,6 +57,7 @@ GAINS_COLUMNS = (
     "gain_base",
     "open_fill_id",
     "close_fill_id",
+    "matching",
     "gap",
 )
 
@@ -97,6 +98,7 @@ OPEN_LOT_COLUMNS = (
     "market_value_base",
     "unrealized_gain_base",
     "open_fill_id",
+    "matching",
     "gap",
 )
 
@@ -132,46 +134,49 @@ def gains_rows(
     disposals: Iterable[Disposal], year: int, base: str, fx: FxRates
 ) -> list[dict[str, Any]]:
     """One row per disposal realized in ``year``, oldest first."""
+
+    def to_base(amount: float, currency: str | None, day: date) -> float | None:
+        return fx.convert(amount, currency or base, base, day)
+
     rows: list[dict[str, Any]] = []
     for d in disposals:
         if d.disposed.year != year:
             continue
         ccy = d.currency or base
         proceeds_base = fx.convert(d.proceeds, ccy, base, d.sale_day)
-        cost_base = fx.convert(d.cost_basis, ccy, base, d.purchase_day)
+        cost_base = d.cost_in_base(to_base)
+        pooled = d.matching == "section_104"
         wash_base = fx.convert(d.wash_sale_disallowed, ccy, base, d.disposed)
         gain_base = (
             None
             if proceeds_base is None or cost_base is None or wash_base is None
             else proceeds_base - cost_base + wash_base
         )
-        gap = _fx_gap(
-            ccy,
-            base,
-            (cost_base, d.purchase_day),
-            (proceeds_base, d.sale_day),
-            (wash_base, d.disposed),
-        )
+        cost_needs = [(p.currency or base, p.day) for p in d.cost_parts] or [(ccy, d.purchase_day)]
+        gap = fx_gap(fx, base, *cost_needs, (ccy, d.sale_day), (ccy, d.disposed))
         rows.append(
             {
                 "ticker": d.ticker,
                 "lot_kind": d.kind,
                 "quantity": _qty(d.quantity),
-                "acquired": d.acquired.isoformat(),
+                # a section 104 holding has no one purchase day
+                "acquired": "" if pooled else d.acquired.isoformat(),
                 "disposed": d.disposed.isoformat(),
-                "holding_period": d.holding_period,
+                # UK share matching has no holding period
+                "holding_period": d.holding_period if d.matching == "lot" else "",
                 "currency": ccy,
                 "proceeds": _money(d.proceeds),
-                "cost_basis": _money(d.cost_basis),
+                "cost_basis": _money(None if d.mixed_currencies else d.cost_basis),
                 "wash_sale_disallowed": _money(d.wash_sale_disallowed),
-                "gain": _money(d.gain),
+                "gain": _money(None if d.mixed_currencies else d.gain),
                 "base_currency": base,
                 "proceeds_base": _money(proceeds_base),
                 "cost_basis_base": _money(cost_base),
                 "wash_sale_disallowed_base": _money(wash_base),
                 "gain_base": _money(gain_base),
-                "open_fill_id": d.open_fill_id,
+                "open_fill_id": "" if pooled else d.open_fill_id,
                 "close_fill_id": d.close_fill_id,
+                "matching": d.matching,
                 "gap": gap,
             }
         )
@@ -188,16 +193,22 @@ def open_lot_rows(
     """One row per open lot. A short lot's basis is its sale proceeds and
     its unrealized gain is the proceeds less today's cost to cover. Price
     columns stay empty for a ticker with no price in ``prices``."""
+
+    def to_base(amount: float, currency: str | None, day: date) -> float | None:
+        return fx.convert(amount, currency or base, base, day)
+
     rows: list[dict[str, Any]] = []
     for lot in lots:
         ccy = lot.currency or base
         price = (prices or {}).get(lot.ticker)
         value = None if price is None else price * lot.quantity
         gain = None
-        if value is not None:
+        mixed = lot.mixed_currencies
+        pooled = lot.matching == "section_104"
+        if value is not None and not mixed:
             gain = value - lot.cost_basis if lot.kind == "long" else lot.cost_basis - value
         # a long's cost is paid at the purchase; a short's proceeds come in then too
-        cost_base = fx.convert(lot.cost_basis, ccy, base, lot.acquired)
+        cost_base = lot.cost_in_base(to_base)
         value_base = None if value is None else fx.convert(value, ccy, base, as_of)
         gain_base = None
         if cost_base is not None and value_base is not None:
@@ -206,19 +217,22 @@ def open_lot_rows(
         if price is None:
             gap = f"no price on or before {as_of.isoformat()}"
         else:
-            gap = _fx_gap(ccy, base, (cost_base, lot.acquired), (value_base, as_of))
+            cost_needs = [(p.currency or base, p.day) for p in lot.cost_parts]
+            gap = fx_gap(fx, base, *(cost_needs or [(ccy, lot.acquired)]), (ccy, as_of))
         rows.append(
             {
                 "ticker": lot.ticker,
                 "lot_kind": lot.kind,
                 "quantity": _qty(lot.quantity),
-                "acquired": lot.acquired.isoformat(),
-                "days_held": lot.days_held(as_of),
-                "holding_period": lot.holding_period(as_of),
+                "acquired": "" if pooled else lot.acquired.isoformat(),
+                "days_held": "" if pooled else lot.days_held(as_of),
+                "holding_period": "" if pooled else lot.holding_period(as_of),
                 "long_term_on": starts.isoformat() if starts else "",
                 "currency": ccy,
-                "cost_per_share": f"{lot.cost_basis / lot.quantity:.6f}" if lot.quantity else "",
-                "cost_basis": _money(lot.cost_basis),
+                "cost_per_share": (
+                    f"{lot.cost_basis / lot.quantity:.6f}" if lot.quantity and not mixed else ""
+                ),
+                "cost_basis": _money(None if mixed else lot.cost_basis),
                 "wash_sale_adjustment": _money(lot.wash_sale_adjustment),
                 "price": "" if price is None else f"{price:.6f}",
                 "market_value": _money(value),
@@ -227,7 +241,8 @@ def open_lot_rows(
                 "cost_basis_base": _money(cost_base),
                 "market_value_base": _money(value_base),
                 "unrealized_gain_base": _money(gain_base),
-                "open_fill_id": lot.open_fill_id,
+                "open_fill_id": "" if pooled else lot.open_fill_id,
+                "matching": lot.matching,
                 "gap": gap,
             }
         )
@@ -247,8 +262,6 @@ def dividend_rows(
         def conv(amount: float, ccy: str = ccy, day: date = e.ex_date) -> float | None:
             return fx.convert(amount, ccy, base, day)
 
-        net_base = conv(e.net)
-
         rows.append(
             {
                 "ticker": e.ticker,
@@ -262,17 +275,17 @@ def dividend_rows(
                 "base_currency": base,
                 "gross_base": _money(conv(e.gross)),
                 "withholding_base": _money(conv(e.withholding)),
-                "net_base": _money(net_base),
-                "gap": _fx_gap(ccy, base, (net_base, e.ex_date)),
+                "net_base": _money(conv(e.net)),
+                "gap": fx_gap(fx, base, (ccy, e.ex_date)),
             }
         )
     return rows
 
 
-def _fx_gap(ccy: str, base: str, *converted: tuple[float | None, date]) -> str:
-    """What a row misses: the first day whose base amount has no FX rate."""
-    for amount, day in converted:
-        if amount is None:
+def fx_gap(fx: FxRates, base: str, *needs: tuple[str, date]) -> str:
+    """What a row misses: the first currency and day with no rate to ``base``."""
+    for ccy, day in needs:
+        if fx.convert(1.0, ccy, base, day) is None:
             return f"no FX rate from {ccy} to {base} on {day.isoformat()}"
     return ""
 
@@ -286,8 +299,7 @@ def supported_notice() -> str:
 
 _KIND_RULE: dict[TaxFileKind, str] = {
     "gains": (
-        "Each lot sold, short term when held one year or less, long term after that. "
-        "Costs at the FX rate of the purchase day and proceeds at the rate of the sale day."
+        "Each lot sold. Costs at the FX rate of the purchase day and proceeds at the rate of the sale day."
     ),
     "dividends": (
         "Each dividend by ex-date. Gross is per share times shares held, net is the cash "
@@ -297,6 +309,11 @@ _KIND_RULE: dict[TaxFileKind, str] = {
         "Each lot still open, valued at the latest close on or before the day and the FX "
         "rate of that day. Costs at the FX rate of the purchase day."
     ),
+    "fees": (
+        "Each fee paid, at the FX rate of its day. A trade's commission is already in the "
+        "gains file (in_gains)."
+    ),
+    "interest": "Interest received (above 0) and paid (below 0), at the FX rate of its day.",
 }
 
 
@@ -314,15 +331,16 @@ def file_notes(
     lots = (
         "specific lots you picked" if settings.lot_method == "specific" else "oldest first (FIFO)"
     )
-    parts = [
-        f"Rules: {rules.name} ({rules.jurisdiction}), {period}, base currency {base}.",
-        f"Lots: {lots}.",
-    ]
+    parts = [f"Rules: {rules.name} ({rules.jurisdiction}), {period}, base currency {base}."]
+    if kind not in ("fees", "interest"):
+        parts.append(rules.matching_rule or f"Lots: {lots}.")
     if settings.jurisdiction == "us":
         parts.append(f"US wash sales {'on' if settings.wash_sales else 'off'}.")
     parts.append(_KIND_RULE[kind])
+    if kind == "gains" and rules.lot_matching == "lots":
+        parts.append("Short term when held one year or less, long term after that.")
     parts.append(rules.coverage)
-    if rules.exemption and kind != "dividends":
+    if rules.exemption and kind in ("gains", "open_lots"):
         parts.append(rules.exemption)
     if rules.dividend_contribution and kind == "dividends":
         parts.append(rules.dividend_contribution)

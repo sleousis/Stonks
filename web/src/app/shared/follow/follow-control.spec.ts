@@ -150,23 +150,51 @@ describe('FollowControl (M8)', () => {
     expect(el.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false');
   });
 
-  it('asks to type the display name, never the hidden id, before Automatic', async () => {
+  it('asks for a reason and the typed portfolio name before Automatic (SUB-7)', async () => {
+    paperBook();
     vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue('twenty clean days');
     const el = render(sub({ strategy_id: 'momentum_3fa9c21b' }), null);
     radio(el, 'auto').click();
     const req = await nextRequest(controller, '/api/subscriptions/sub_1', 'PATCH');
+    expect(req.request.body).toEqual({
+      mode: 'auto',
+      reason: 'twenty clean days',
+      confirm_portfolio_name: 'Main',
+    });
     const options = confirm.mock.calls[0][0];
-    expect(options.typedConfirmation).toBe('Momentum 3fa9');
-    expect(options.ticket?.lines.map((l) => l.value)).toContain('Automatic');
+    expect(options.typedConfirmation).toBe('Main');
+    expect(options.reason).toBeTruthy();
+    const values = options.ticket?.lines.map((l) => l.value);
+    expect(values).toContain('Automatic');
+    expect(values).toContain('Momentum 3fa9');
     req.flush(sub({ mode: 'auto' }));
     await tick();
+  });
+
+  it('names the author and links the risk notice in the ticket (QUAL-COMP-6)', async () => {
+    vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue(null);
+    const el = render(sub({ strategy_author: 'Dora' }));
+    radio(el, 'approve').click();
+    await tick();
+    const options = confirm.mock.calls[0][0];
+    expect(options.ticket?.lines).toContainEqual({ label: 'Author', value: 'Dora' });
+    expect(options.link).toEqual({ label: 'Read the risk notice', href: '/legal/risk' });
+    controller.expectNone('/api/subscriptions/sub_1');
+    expect(radio(el, 'paper').checked).toBe(true);
   });
 
   it('matches the words to the stamp: paper money never says real orders or goes red', async () => {
     paperBook();
     vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue(null);
     const el = render();
     radio(el, 'auto').click();
     await tick();
@@ -179,9 +207,65 @@ describe('FollowControl (M8)', () => {
     controller.expectNone('/api/subscriptions/sub_1');
   });
 
+  it('a gated mode is a ticket naming portfolio, broker and each check passed (ACCT-UX-5)', async () => {
+    vi.spyOn(TestBed.inject(PortfolioContextService), 'options').mockReturnValue([
+      {
+        id: 'pf_1',
+        name: 'IBKR main',
+        kind: 'broker',
+        trading: 'live',
+        live_stage: 'live_small',
+        broker_connection_id: 'conn_1',
+        status: 'active',
+      } as never,
+    ]);
+    vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue(null);
+    const el = render();
+    radio(el, 'approve').click();
+    (await nextRequest(controller, '/api/connections/conn_1')).flush({
+      id: 'conn_1',
+      provider: 'ibkr',
+      label: 'IBKR',
+      status: 'active',
+    });
+    await tick();
+    const ticket = confirm.mock.calls[0][0].ticket!;
+    expect(ticket.live).toBe(true);
+    expect(ticket.lines.map((l) => [l.label, l.value])).toEqual([
+      ['Strategy', 'Momentum 3fa9'],
+      ['Author', 'Not recorded'],
+      ['Portfolio', 'IBKR main'],
+      ['Broker', 'IBKR live account'],
+      ['Follow', 'Approve each trade'],
+      ['Paper days', 'Passed, 20 of 20'],
+      ['Broker portfolio', 'Passed'],
+    ]);
+  });
+
+  it('a paper portfolio names the simulated broker without a read', async () => {
+    paperBook();
+    vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue(null);
+    vi.spyOn(TestBed.inject(PortfolioContextService), 'options').mockReturnValue([
+      { id: 'pf_1', name: 'Main', kind: 'simulated', trading: 'paper', status: 'active' } as never,
+    ]);
+    const el = render();
+    radio(el, 'auto').click();
+    await tick();
+    const lines = confirm.mock.calls[0][0].ticket!.lines;
+    expect(lines.find((l) => l.label === 'Broker')?.value).toBe('Simulated, paper money');
+  });
+
   it('real money, or an unknown portfolio, is LIVE and red', async () => {
     vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue(null);
     const el = render();
     radio(el, 'auto').click();
     await tick();
@@ -191,13 +275,21 @@ describe('FollowControl (M8)', () => {
     expect(options.message).toContain('real orders');
   });
 
-  it('asks for a code and a ticket before Approve each trade, no typed name', async () => {
+  it('asks for a code, a reason and the typed portfolio name before Approve each trade', async () => {
+    paperBook();
     vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
-    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    const confirm = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue('ready');
     const el = render();
     radio(el, 'approve').click();
     const req = await nextRequest(controller, '/api/subscriptions/sub_1', 'PATCH');
-    expect(confirm.mock.calls[0][0].typedConfirmation).toBeUndefined();
+    expect(confirm.mock.calls[0][0].typedConfirmation).toBe('Main');
+    expect(req.request.body).toEqual({
+      mode: 'approve',
+      reason: 'ready',
+      confirm_portfolio_name: 'Main',
+    });
     req.flush(sub({ mode: 'approve' }));
     await tick();
     fixture.detectChanges();

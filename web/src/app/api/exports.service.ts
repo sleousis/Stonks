@@ -4,15 +4,27 @@ import { Injectable, inject } from '@angular/core';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { toApiError } from '../core/http/api-error';
 import {
+  exportCashFlows,
   exportFills,
   exportJournal,
   exportLabTrials,
   exportOrders,
   exportPnl,
+  exportPositions,
+  exportRoundTrips,
   exportSnapshots,
 } from './generated/sdk.gen';
 
-export type ExportKind = 'orders' | 'fills' | 'journal' | 'snapshots' | 'pnl' | 'lab-trials';
+export type ExportKind =
+  | 'orders'
+  | 'fills'
+  | 'journal'
+  | 'round-trips'
+  | 'snapshots'
+  | 'pnl'
+  | 'positions'
+  | 'cash-flows'
+  | 'lab-trials';
 
 /**
  * The generated client asks Angular for JSON by default. CSV routes need the
@@ -30,8 +42,8 @@ export interface CsvFile {
 }
 
 /**
- * CSV downloads of the picked portfolio (orders, fills, journal, snapshots,
- * P&L) and of the lab's trial results. They ride on the session like any
+ * CSV downloads of the picked portfolio (orders, fills, journal, round
+ * trips, snapshots, P&L, positions, cash flows) and of the lab's trial results. They ride on the session like any
  * other call, then the page saves the blob.
  */
 @Injectable({ providedIn: 'root' })
@@ -51,6 +63,9 @@ export class ExportsService {
       case 'journal':
         got = await unwrapBlob(exportJournal({ query: portfolio, ...AS_BLOB }));
         break;
+      case 'round-trips':
+        got = await unwrapBlob(exportRoundTrips({ query: portfolio, ...AS_BLOB }));
+        break;
       case 'snapshots':
         got = await unwrapBlob(exportSnapshots({ query: portfolio, ...AS_BLOB }));
         break;
@@ -58,6 +73,12 @@ export class ExportsService {
         got = await unwrapBlob(
           exportPnl({ query: { ...portfolio, since: options.since ?? null }, ...AS_BLOB }),
         );
+        break;
+      case 'positions':
+        got = await unwrapBlob(exportPositions({ query: portfolio, ...AS_BLOB }));
+        break;
+      case 'cash-flows':
+        got = await unwrapBlob(exportCashFlows({ query: portfolio, ...AS_BLOB }));
         break;
       case 'lab-trials':
         got = await unwrapBlob(

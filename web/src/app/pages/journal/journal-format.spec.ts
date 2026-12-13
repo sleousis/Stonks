@@ -48,6 +48,9 @@ describe('journal format', () => {
     expect(exitLabel('stop', false)).toBe('Stop');
     expect(exitLabel('signal', true)).toBe('Still open');
     expect(exitLabel(null, false)).toBe('Not recorded');
+    // a halt's exit is never "By hand" (REQ-BOOKS-INT-3)
+    expect(exitLabel('halt', false)).toBe('Halt');
+    expect(exitLabel('risk_rule', false)).toBe('Risk rule');
     expect(sleeveLabel('manual')).toBe('By hand');
     expect(sleeveLabel('momentum')).toBe('Momentum');
     expect(planLabel(false)).toBe('Broke the plan');

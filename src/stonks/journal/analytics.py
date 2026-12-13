@@ -34,6 +34,12 @@ class GroupStats:
     #: Mean P&L of the losing legs (<= 0).
     avg_loss: float | None
     profit_factor: float | None
+    #: Mean P&L per closed leg: what one more trade like these is worth
+    #: on average (REQ-BOOKS-JRN-18).
+    expectancy: float | None
+    #: The best and the worst closed leg (``None`` with no win or no loss).
+    largest_win: float | None
+    largest_loss: float | None
     #: Mean R multiple over the closed legs that have one.
     avg_r: float | None
     r_trades: int
@@ -65,6 +71,9 @@ def _stats(key: str, legs: Sequence[JournalTrade]) -> GroupStats:
         avg_win=_mean(wins),
         avg_loss=_mean(losses),
         profit_factor=pf if pf is None or pf != float("inf") else None,
+        expectancy=_mean(pnls),
+        largest_win=max(wins) if wins else None,
+        largest_loss=min(losses) if losses else None,
         avg_r=_mean(rs),
         r_trades=len(rs),
         avg_holding_days=_mean([t.holding_days for t in closed]),
@@ -81,6 +90,61 @@ def group_stats(trades: Iterable[JournalTrade], keys_of: KeysOf) -> list[GroupSt
             groups.setdefault(key, []).append(trade)
     stats = [_stats(k, v) for k, v in groups.items()]
     return sorted(stats, key=lambda g: (-g.trades, -g.open, g.key))
+
+
+# ---- mistakes that keep costing money --------------------------------------------
+
+#: A mistake is flagged after this many losing trades in this many days.
+MISTAKE_TRADES = 3
+MISTAKE_DAYS = 30
+
+
+@dataclass(frozen=True)
+class MistakeFlag:
+    """A mistake tag on several trades that lost money (REQ-BOOKS-JRN-20)."""
+
+    mistake: str
+    losing_trades: int
+    #: Every trade with the tag that closed in the window, winners included.
+    trades: int
+    #: What the losing trades lost together (below 0).
+    lost: float
+
+
+def costly_mistakes(
+    legs: Iterable[JournalTrade],
+    mistakes_of: Callable[[int], Iterable[str]],
+    amount_of: AmountOf,
+    *,
+    today: date,
+) -> tuple[list[MistakeFlag], int]:
+    """The mistakes that cost money in :data:`MISTAKE_TRADES` or more trades
+    over the last :data:`MISTAKE_DAYS` days (``today`` is the last), the
+    costliest first, and how many tagged trades were left out because their
+    amount is unknown. A trade counts once, with the P&L its legs realised
+    in the window."""
+    since = today - timedelta(days=MISTAKE_DAYS - 1)
+    made: dict[int, float | None] = {}
+    for leg in legs:
+        if leg.exit_at is None or leg.is_open or not since <= leg.exit_at.date() <= today:
+            continue
+        amount, so_far = amount_of(leg), made.get(leg.trade_id, 0.0)
+        made[leg.trade_id] = None if amount is None or so_far is None else so_far + amount
+    results: dict[str, list[float]] = {}
+    unknown = 0
+    for trade_id, pnl in made.items():
+        tags = list(dict.fromkeys(mistakes_of(trade_id)))
+        if pnl is None:
+            unknown += 1 if tags else 0
+            continue
+        for tag in tags:
+            results.setdefault(tag, []).append(pnl)
+    flags = []
+    for tag, pnls in results.items():
+        losses = [p for p in pnls if p < 0]
+        if len(losses) >= MISTAKE_TRADES:
+            flags.append(MistakeFlag(tag, len(losses), len(pnls), sum(losses)))
+    return sorted(flags, key=lambda f: (f.lost, f.mistake)), unknown
 
 
 # ---- the P&L calendar ------------------------------------------------------------

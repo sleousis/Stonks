@@ -1,7 +1,9 @@
 """ExportService: CSV downloads (roadmap 13.12).
 
-Orders, fills, the trade journal, portfolio snapshots and daily P&L of one
-of the caller's portfolios, and the lab's trial results. The portfolio is
+Orders, fills, the trade journal (orders and their costs), the round trips
+of the journal with their legs, R, excursions and reviews, portfolio
+snapshots, daily P&L, positions and cash flows of one of the caller's
+portfolios, and the lab's trial results. The portfolio is
 resolved against the caller by the route (``PortfolioService.resolve``), so
 another person's book is a 404. Trial results need ``lab.run``, like the
 trial ledger.
@@ -35,7 +37,17 @@ from stonks.auth.principal import Principal
 from stonks.core.csv_cells import escape_formula
 from stonks.production.pnl import load_pnl
 
-ExportKind = Literal["orders", "fills", "journal", "snapshots", "pnl", "lab-trials"]
+ExportKind = Literal[
+    "orders",
+    "fills",
+    "journal",
+    "round-trips",
+    "snapshots",
+    "pnl",
+    "positions",
+    "cash-flows",
+    "lab-trials",
+]
 
 #: Rows in one file at most; a longer history is cut to the newest rows.
 MAX_EXPORT_ROWS = 100_000
@@ -207,6 +219,94 @@ class ExportService:
             lambda e: e.created_at,
         )
 
+    def round_trips(self, portfolio_id: str) -> CsvExport:
+        """Every leg of every journal trade, open first then newest exit,
+        with its R, excursions and review (REQ-BOOKS-JRN-16). The legs of
+        one trade share its ``trade_id``."""
+        from stonks.app.journal import JournalService
+
+        header = [
+            "trade_id",
+            "leg_id",
+            "ticker",
+            "side",
+            "status",
+            "sleeve",
+            "origin",
+            "source",
+            "series",
+            "entry_at",
+            "exit_at",
+            "quantity",
+            "entry_price",
+            "exit_price",
+            "currency",
+            "pnl",
+            "pnl_base",
+            "return_pct",
+            "fees",
+            "dividends",
+            "holding_days",
+            "stop_price",
+            "risk_amount",
+            "r_multiple",
+            "mae_pct",
+            "mfe_pct",
+            "mae_r",
+            "exit_efficiency",
+            "exit_trigger",
+            "playbook",
+            "followed_plan",
+            "tags",
+            "mistakes",
+            "review",
+        ]
+        page = JournalService(self._ctx).trades(portfolio_id, limit=MAX_EXPORT_ROWS)
+        return _export(
+            header,
+            page.items,
+            page.total > len(page.items),
+            lambda t: (
+                [
+                    t.trade_id,
+                    t.leg_id,
+                    t.ticker,
+                    t.side,
+                    "open" if t.is_open else "closed",
+                    t.sleeve,
+                    t.origin,
+                    t.source,
+                    t.series,
+                    t.entry_at.isoformat(),
+                    t.exit_at.isoformat() if t.exit_at else None,
+                    t.quantity,
+                    t.entry_price,
+                    t.exit_price,
+                    t.currency,
+                    t.pnl,
+                    t.pnl_base,
+                    t.return_pct,
+                    t.fees,
+                    t.dividends,
+                    t.holding_days,
+                    t.stop_price,
+                    t.risk_amount,
+                    t.r_multiple,
+                    t.mae_pct,
+                    t.mfe_pct,
+                    t.mae_r,
+                    t.exit_efficiency,
+                    t.exit_trigger,
+                    t.playbook_name,
+                    t.followed_plan,
+                    " | ".join(t.tags),
+                    " | ".join(t.mistakes),
+                    t.review,
+                ]
+            ),
+            lambda t: t.exit_at or t.entry_at,
+        )
+
     def snapshots(self, portfolio_id: str) -> CsvExport:
         header = ["id", "taken_at", "tick_id", "cash", "total_value", "positions"]
         rows, cut = self._paged(
@@ -233,7 +333,9 @@ class ExportService:
             "cumulative_return",
             "drawdown",
             "days_elapsed",
+            "currency",
         ]
+        currency = self._portfolio.base_currency(portfolio_id)
         with self._ctx.state() as state:
             rows = load_pnl(state, since=since, portfolio_id=portfolio_id)
         kept = rows[-MAX_EXPORT_ROWS:]
@@ -249,8 +351,92 @@ class ExportService:
                 r.cumulative_return,
                 r.drawdown,
                 r.days_elapsed,
+                currency,
             ],
             lambda r: r.day,
+        )
+
+    def positions(self, portfolio_id: str) -> CsvExport:
+        """What the book holds at its latest snapshot, one row per position at
+        the latest close and a last row for the cash, each with its
+        currency (REQ-PORT-PNL-20)."""
+        header = [
+            "as_of",
+            "kind",
+            "ticker",
+            "quantity",
+            "currency",
+            "price",
+            "price_date",
+            "market_value",
+            "avg_cost",
+            "cost_basis",
+            "unrealized_pnl",
+            "base_currency",
+            "market_value_base",
+        ]
+        view = self._portfolio.current(portfolio_id)
+        base = self._portfolio.base_currency(portfolio_id)
+        as_of = view.taken_at.date().isoformat() if view.taken_at else None
+        rows: list[list[Any]] = [
+            [
+                as_of,
+                "position",
+                p.ticker,
+                p.quantity,
+                # an instrument with no stored currency trades in the base one
+                p.currency or base,
+                p.price,
+                p.price_date.isoformat() if p.price_date else None,
+                p.market_value,
+                p.avg_cost,
+                p.cost_basis,
+                p.unrealized_pnl,
+                base,
+                p.market_value_base,
+            ]
+            for p in view.positions
+        ]
+        cash = [as_of, "cash", None, view.cash, base, None, None, view.cash]
+        rows.append([*cash, None, None, None, base, view.cash])
+        return CsvExport(to_csv(header, rows), len(rows))
+
+    def cash_flows(self, principal: Principal, portfolio_id: str) -> CsvExport:
+        """Every deposit and withdrawal, oldest first (REQ-PORT-PNL-20). One
+        made in another currency shows what was paid and the rate used."""
+        from stonks.app.cash_flows import CashFlowService
+
+        header = [
+            "flow_date",
+            "kind",
+            "amount",
+            "currency",
+            "original_amount",
+            "original_currency",
+            "fx_rate",
+            "source",
+            "note",
+        ]
+        flows = CashFlowService(self._ctx).list(principal, portfolio_id)
+        kept = flows[-MAX_EXPORT_ROWS:]
+        return _export(
+            header,
+            kept,
+            len(flows) > len(kept),
+            lambda f: (
+                [
+                    f.flow_date.isoformat(),
+                    f.kind,
+                    f.amount,
+                    f.currency,
+                    f.original_amount,
+                    f.original_currency,
+                    f.fx_rate,
+                    f.source,
+                    f.note,
+                ]
+            ),
+            lambda f: f.flow_date,
         )
 
     def lab_trials(self, principal: Principal, run_id: str | None = None) -> CsvExport:

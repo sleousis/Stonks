@@ -88,6 +88,19 @@ def export_journal(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Respo
 
 
 @router.get(
+    "/round-trips",
+    operation_id="exportRoundTrips",
+    response_class=Response,
+    responses=_CSV,
+    summary="Journal round trips as CSV",
+)
+def export_round_trips(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Response:
+    """Every leg of your journal trades: entry, exit, P&L, R, excursions,
+    exit trigger and your review, open trades first."""
+    return _csv(_service(services).round_trips(portfolio_id), "round-trips", portfolio_id)
+
+
+@router.get(
     "/snapshots",
     operation_id="exportSnapshots",
     response_class=Response,
@@ -109,8 +122,38 @@ def export_snapshots(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Res
 def export_pnl(
     services: ServicesDep, portfolio_id: PortfolioIdDep, since: date | None = None
 ) -> Response:
-    """Daily value, change, return and drawdown, oldest first."""
+    """Daily value, change, return and drawdown, oldest first, in the
+    portfolio's base currency."""
     return _csv(_service(services).pnl(portfolio_id, since=since), "pnl", portfolio_id)
+
+
+@router.get(
+    "/positions",
+    operation_id="exportPositions",
+    response_class=Response,
+    responses=_CSV,
+    summary="Positions as CSV",
+)
+def export_positions(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Response:
+    """What one of your portfolios holds now, at the latest close, with a
+    last row for its cash."""
+    return _csv(_service(services).positions(portfolio_id), "positions", portfolio_id)
+
+
+@router.get(
+    "/cash-flows",
+    operation_id="exportCashFlows",
+    response_class=Response,
+    responses=_CSV,
+    summary="Deposits and withdrawals as CSV",
+)
+def export_cash_flows(
+    services: ServicesDep, principal: PrincipalDep, portfolio_id: PortfolioIdDep
+) -> Response:
+    """Every deposit and withdrawal of one of your portfolios, oldest first,
+    with the rate used when one was in another currency."""
+    body = _service(services).cash_flows(principal, portfolio_id)
+    return _csv(body, "cash-flows", portfolio_id)
 
 
 @router.get(

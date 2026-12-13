@@ -535,6 +535,15 @@ def api_platform_alerts(ctx: RunContext) -> JobOutcome:
     return platform_alerts_action(ctx)
 
 
+@API_ACTIONS.register("pnl_agreement")
+def api_pnl_agreement(ctx: RunContext) -> JobOutcome:
+    """Reads the state DB and the lake (instrument currencies, FX for fees)
+    only: runs in this process."""
+    from stonks.scheduling.local import pnl_agreement_action
+
+    return pnl_agreement_action(ctx)
+
+
 @API_ACTIONS.register("strategy_reviews")
 def api_strategy_reviews(ctx: RunContext) -> JobOutcome:
     """State DB only: runs in this process."""

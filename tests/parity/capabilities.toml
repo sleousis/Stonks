@@ -968,6 +968,15 @@ cli = ["stonks journal review", "stonks journal labels"]
 mcp = { limited = "reviewing a trade is a person's own judgement, done in the console" }
 
 [[capability]]
+id = "journal.review_history"
+domain = "journal"
+title = "Earlier versions of a trade's review, with who saved each and when"
+routes = ["GET /api/journal/trades/{trade_id}/review-history"]
+console = "listJournalReviewHistory"
+cli = { limited = "a review's history is a person's own writing, shown on the trade page" }
+mcp = { limited = "a review's history is a person's own writing, shown on the trade page" }
+
+[[capability]]
 id = "journal.orphaned_reviews"
 domain = "journal"
 title = "Reviews whose trade was removed by an import undo or a fill correction"
@@ -1016,6 +1025,15 @@ routes = ["GET /api/journal/breakdown"]
 console = "getJournalBreakdown"
 cli = "stonks journal breakdown"
 mcp = "get_journal_breakdown"
+
+[[capability]]
+id = "journal.mistakes"
+domain = "journal"
+title = "Mistakes that cost money in 3 or more trades of the last 30 days"
+routes = ["GET /api/journal/mistakes"]
+console = "listCostlyMistakes"
+cli = "stonks journal mistakes"
+mcp = { limited = "get_journal_breakdown by mistake returns the same figures" }
 
 [[capability]]
 id = "journal.playbooks"
@@ -2017,16 +2035,19 @@ mcp = { limited = "risk limits stay with a person" }
 [[capability]]
 id = "exports.csv"
 domain = "portfolio"
-title = "CSV downloads: orders, fills, journal, snapshots, P&L and lab trials"
+title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows and lab trials"
 routes = [
   "GET /api/exports/orders",
   "GET /api/exports/fills",
   "GET /api/exports/journal",
+  "GET /api/exports/round-trips",
   "GET /api/exports/snapshots",
   "GET /api/exports/pnl",
+  "GET /api/exports/positions",
+  "GET /api/exports/cash-flows",
   "GET /api/exports/lab-trials",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportSnapshots", "exportPnl", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportLabTrials"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -2385,10 +2406,15 @@ mcp = "list_tax_lot_picks"
 [[capability]]
 id = "tax.exports"
 domain = "portfolio"
-title = "Tax exports as CSV: realized gains per lot, dividends and withholding, open lots"
-routes = ["GET /api/tax/exports/gains", "GET /api/tax/exports/dividends", "GET /api/tax/exports/lots"]
-console = ["exportTaxGains", "exportTaxDividends", "exportTaxLots"]
-cli = ["stonks tax gains", "stonks tax dividends", "stonks tax lots"]
+title = "Tax exports: realized gains per lot, dividends and withholding, open lots, and the yearly pack"
+routes = [
+  "GET /api/tax/exports/gains",
+  "GET /api/tax/exports/dividends",
+  "GET /api/tax/exports/lots",
+  "GET /api/tax/exports/pack",
+]
+console = ["exportTaxGains", "exportTaxDividends", "exportTaxLots", "exportTaxPack"]
+cli = ["stonks tax gains", "stonks tax dividends", "stonks tax lots", "stonks tax pack"]
 mcp = { limited = "CSV files are downloads for the console and the CLI" }
 
 [[capability]]
@@ -2829,6 +2855,15 @@ console = [
 ]
 cli = ["stonks imports preview", "stonks imports commit", "stonks imports list", "stonks imports undo", "stonks imports presets"]
 mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
+
+[[capability]]
+id = "statements.map_symbol"
+domain = "portfolio"
+title = "Map an uncovered instrument of your CSV imports to a ticker by hand, without importing again (REQ-BOOKS-IMP-14)"
+routes = ["POST /api/statement-imports/symbols"]
+console = { limited = "not in the console yet: the API and the CLI map a symbol" }
+cli = ["stonks imports map"]
+mcp = { limited = "a person maps their own imported instruments in the CLI or the API" }
 
 [[capability]]
 id = "strategies.retirement_choices"

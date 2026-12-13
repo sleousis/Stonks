@@ -44,7 +44,16 @@ flowchart LR
 | Best move (MFE) | The furthest it went for you |
 | R multiple | P&L over the money at risk at your first stop |
 | Exit efficiency | Where the exit sits in the range the trade saw: 0 the worst price, 1 the best |
-| Exit | Stop, strategy signal, no new pick, risk rule, or by hand |
+| Exit | Stop, strategy signal, no new pick, risk rule, halt, or by hand |
+
+Only your own order reads "by hand". An exit a risk rule made reads "risk
+rule", even when its order carries no recorded reason (an order with no
+strategy, or a `risk.<rule>` client id). A flatten order under a halt reads
+"halt".
+
+The trade page shows the price while the trade was held, from 10 days
+before the entry to 10 days after the last exit. B marks a buy, S a sell,
+and a dashed line shows the first stop.
 
 With daily bars the entry day's whole range counts.
 
@@ -84,9 +93,41 @@ orphaned. The Trades tab lists it under "Reviews of trades that are gone"
 with its ticker and dates, and it never shows on another trade.
 `GET /api/journal/orphaned-reviews`.
 
+Each save of a review is a new version with who saved it and when. An
+earlier version is never changed. The trade page lists them under "Earlier
+versions". `GET /api/journal/trades/{trade_id}/review-history`.
+
+Limits: one person keeps at most 200 playbooks, archived ones included. A
+portfolio has at most 500 distinct tags and 500 distinct mistakes. A save
+past a limit is refused, and the refusal names the limit.
+
+## Filters
+
+The trades list, the calendar and the results take the same filters: date
+range (`since`, `until`), `status` (trades only), `ticker`, `sleeve`,
+`origin`, `side` (long or short), `outcome` (win or loss, closed trades
+only), `tag`, `mistake`, `playbook_id`, `plan` and `series`. The console
+keeps them in the page address, so a reload or a shared link shows the
+same list.
+
+## Results
+
+Each group shows closed trades, win rate, P&L, expectancy (the mean P&L
+per closed trade), average R, profit factor, and the largest win and loss.
+
+## Download
+
+The Trades tab has "Trades CSV": every leg with its trade id, entry, exit,
+P&L, R, worst and best move, exit efficiency, exit trigger and your review.
+`GET /api/exports/round-trips`.
+
+## Mistakes that keep costing money
+
+When a mistake tag is on 3 or more trades that lost money in the last 30 days, the Journal says so above your trades and results: how many trades, and what they lost together. A trade sold in parts counts once. A trade with no exchange rate is left out and counted. It states what happened and never suggests a trade. `GET /api/journal/mistakes` or `stonks journal mistakes`.
+
 ## Screenshots
 
-A review can keep up to 3 chart screenshots, PNG, JPEG or WebP, at most 5 MB each. The file type is read from the image itself, never from the browser. Only the portfolio's owner sees them.
+A review can keep up to 3 chart screenshots, PNG or JPEG, at most 5 MB each. The console refuses another file before it sends it, and the server refuses a bigger one on its declared size, before it reads it. The file type is read from the image itself, never from the browser. Only the portfolio's owner sees them.
 
 ## Paper and real money
 
@@ -95,6 +136,12 @@ When a portfolio moves to real money, each trade is labelled with the series its
 ## Day notes
 
 One note per trading day: the plan before the session and the review after it. The day is marked on the P&L calendar. Saving both empty removes the note. `GET /api/journal/days`, `PUT /api/journal/days/{day}`.
+
+## Speed
+
+The service keeps each book's built ledger in memory until a fill, an
+order, a broker sync, a CSV import or a corporate action changes it. A
+read checks that with one small query, so it never shows a stale ledger.
 
 ## The P&L calendar
 

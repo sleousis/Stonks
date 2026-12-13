@@ -466,6 +466,11 @@ class LakeLocked(RuntimeError):
         self.path = path
 
 
+#: The error DuckDB raises when another process holds the lake's write lock
+#: (among other IO failures: check with :func:`is_lock_conflict`).
+LakeIOError = duckdb.IOException
+
+
 def is_lock_conflict(exc: BaseException) -> bool:
     """True for DuckDB's "could not set lock" error on a held file."""
     text = str(exc).lower()
@@ -2595,6 +2600,18 @@ class DuckDBLake:
             return 0
         cols = list(self._INSTRUMENT_PROFILE_COLS)
         frame = df.reindex(columns=cols).dropna(subset=["id"]).drop_duplicates(subset=["id"])
+        if frame.empty:
+            return 0
+        # A daily ingest finds its instruments already known: a plain read
+        # is far cheaper than an INSERT that conflicts (REQ-DATA-STORE-16).
+        ids = [str(i) for i in frame["id"]]
+        known = [
+            str(row[0])
+            for row in self.con.execute(
+                "SELECT id FROM instruments WHERE id = ANY(?)", [ids]
+            ).fetchall()
+        ]
+        frame = pd.DataFrame(frame.loc[~frame["id"].astype(str).isin(known)])
         if frame.empty:
             return 0
         before = self.con.execute("SELECT COUNT(*) FROM instruments").fetchone()

@@ -3,7 +3,8 @@ year (roadmap 23.5). Pure. Not tax advice: an estimate at the rates you set.
 
 A preview replays the book's fills with the proposed trade added last,
 through the same lot rules as the exports (:mod:`stonks.tax.lots`): FIFO,
-or your picks first with ``lot_method = "specific"``. It shows the lots the
+or your picks first with ``lot_method = "specific"``, or UK share matching
+under ``uk``. It shows the lots the
 trade closes, their holding periods, the realised gain, a US wash sale
 warning, and the estimated tax at ``[tax.rates]``.
 
@@ -13,14 +14,16 @@ in one term against a gain in the other, before applying each term's rate.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 
 from stonks.tax.lots import (
     WASH_WINDOW,
+    Convert,
     Disposal,
     HoldingPeriod,
+    Matching,
     TaxFill,
     TaxSettings,
     TaxSplit,
@@ -33,9 +36,6 @@ __all__ = ["PreviewLot", "TaxPreview", "YearTax", "preview_trade", "year_tax"]
 
 _EPS = 1e-9
 Picks = Mapping[int, Sequence[tuple[int, float]]]
-#: ``(amount, currency, day) -> amount in the base currency``, or ``None``
-#: when no rate converts it.
-ToBase = Callable[[float, str | None, date], float | None]
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,7 @@ class PreviewLot:
     proceeds: float
     gain: float
     wash_sale_disallowed: float
+    matching: Matching = "lot"
 
 
 @dataclass(frozen=True)
@@ -104,7 +105,7 @@ def _tax(short: float, long: float, rates: TaxRates, *, exempt: bool = False) ->
 
 
 def _split(
-    disposals: Iterable[Disposal], to_base: ToBase | None = None
+    disposals: Iterable[Disposal], to_base: Convert | None = None
 ) -> tuple[float, float, float, int, int]:
     """``(short gain, long gain, wash disallowed, disposals, unconverted)``."""
     short = long = wash = 0.0
@@ -114,7 +115,7 @@ def _split(
         if to_base is not None:
             # like the gains export: each amount at the rate of its own day
             p = to_base(d.proceeds, d.currency, d.sale_day)
-            c = to_base(d.cost_basis, d.currency, d.purchase_day)
+            c = d.cost_in_base(to_base)
             w = to_base(disallowed, d.currency, d.disposed)
             if p is None or c is None or w is None:
                 missing += 1
@@ -138,7 +139,7 @@ def year_tax(
     picks: Picks | None = None,
     splits: Iterable[TaxSplit] = (),
     as_of: date | None = None,
-    to_base: ToBase | None = None,
+    to_base: Convert | None = None,
 ) -> YearTax:
     """The gains realised in ``year`` (up to ``as_of``) and their estimated
     tax, in the base currency when ``to_base`` converts them."""
@@ -200,6 +201,8 @@ def preview_trade(
     after = [*before, trade]
     disposals = realized_disposals(after, settings, all_picks, split_list)
     mine = [d for d in disposals if d.close_fill_id == trade_id]
+    if settings.matches_shares:
+        mine = _own_share(mine, after, trade)
     short, long, wash, _, _ = _split(mine)
     chosen = rates.for_jurisdiction(settings.jurisdiction, when.year)
     exempt = regime(settings.jurisdiction).gains_exempt
@@ -219,6 +222,7 @@ def preview_trade(
             proceeds=d.proceeds,
             gain=d.gain,
             wash_sale_disallowed=d.wash_sale_disallowed,
+            matching=d.matching,
         )
         for d in mine
     )
@@ -241,6 +245,32 @@ def preview_trade(
         rates=chosen,
         exempt=exempt,
     )
+
+
+def _own_share(
+    mine: Sequence[Disposal], fills: Sequence[TaxFill], trade: TaxFill
+) -> list[Disposal]:
+    """The UK counts a day's sales of a share as one. This is ``trade``'s
+    part of that sale, by shares."""
+    sold = sum(
+        f.quantity
+        for f in fills
+        if f.side == "sell"
+        and f.ticker == trade.ticker
+        and f.day == trade.day
+        and f.currency == trade.currency
+    )
+    part = trade.quantity / sold if trade.side == "sell" and sold > _EPS else 1.0
+    return [
+        replace(
+            d,
+            quantity=d.quantity * part,
+            proceeds=d.proceeds * part,
+            cost_basis=d.cost_basis * part,
+            cost_parts=(),
+        )
+        for d in mine
+    ]
 
 
 def _wash_warning(

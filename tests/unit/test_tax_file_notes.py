@@ -25,7 +25,7 @@ from stonks.tax import (
     to_csv,
 )
 from stonks.tax.export import ESTIMATE_NOTICE, supported_notice
-from stonks.tax.lots import TaxFill
+from stonks.tax.lots import CostPart, TaxFill
 from stonks.tax.regimes import regime, registered_regimes
 
 FX = FxRates([("EUR", "USD", date(2024, 1, 1), 1.10)])
@@ -132,6 +132,22 @@ def test_supported_notice_lists_every_registered_jurisdiction_and_says_others_ar
     notes = file_notes("open_lots", TaxSettings("uk"), "GBP", [], period="open on 2024-09-30")
     assert any(text in n for n in notes)
     assert any("section 104" in n for n in notes)
+
+
+def test_uk_notes_name_share_matching_and_not_the_lot_method():
+    settings = TaxSettings("uk", lot_method="specific")
+    for kind in ("gains", "open_lots"):
+        text = " ".join(file_notes(kind, settings, "GBP", [], period="tax year 2024"))
+        assert regime("uk").matching_rule in text
+        assert "specific lots" not in text and "Short term" not in text
+        assert "annual exempt amount is not applied" in text
+
+
+def test_a_pooled_cost_names_the_purchase_day_without_a_rate():
+    parts = (CostPart(date(2024, 2, 1), "EUR", 500.0), CostPart(date(2024, 3, 1), "CHF", 500.0))
+    (row,) = gains_rows([disposal(matching="section_104", cost_parts=parts)], 2024, "USD", FX)
+    assert row["cost_basis_base"] == ""
+    assert row["gap"] == "no FX rate from CHF to USD on 2024-03-01"
 
 
 def test_every_regime_has_a_name_and_says_what_it_covers():

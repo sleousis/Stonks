@@ -1,7 +1,12 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
-import type { GateDayView, GateReportView, LiveStageView } from '../../api/models';
+import type {
+  GateDayView,
+  GateReportView,
+  LiveStageView,
+  PromotionPreviewView,
+} from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
@@ -203,6 +208,38 @@ describe('LiveStageCard', () => {
     expect(el.querySelector('.step[aria-current="step"]')?.textContent).toContain(
       'Real money, small',
     );
+  });
+
+  it('shows the order preview kept with a move up, or why there is none', async () => {
+    const [move] = STAGE.history;
+    const kept = {
+      available: true,
+      reason: null,
+      taken_at: '2026-08-03T12:00:00Z',
+      preview: {
+        status: 'ok',
+        reason: null,
+        orders: [{ client_id: 'c1', ticker: 'UP.US', side: 'buy', quantity: 2 }],
+      },
+    } as unknown as PromotionPreviewView;
+    const el = await render(true, {
+      ...STAGE,
+      history: [
+        { ...move, id: 3, preview: kept },
+        {
+          ...move,
+          id: 2,
+          preview: { ...kept, available: false, reason: 'no live book yet', preview: null },
+        },
+        { ...move, id: 1, preview: null },
+      ],
+    });
+    const rows = [...el.querySelectorAll('.history > ul > li')];
+    expect(rows[0].querySelector('.kept')?.textContent).toContain('1 order would go out.');
+    expect(rows[0].querySelector('.kept-orders li')?.textContent).toContain('UP.US');
+    expect(rows[1].querySelector('.kept')?.textContent).toContain('no live book yet');
+    expect(rows[1].querySelector('.kept-orders')).toBeNull();
+    expect(rows[2].querySelector('.kept')).toBeNull();
   });
 
   it('cannot move up while a check is not met', async () => {

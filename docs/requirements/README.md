@@ -26,22 +26,22 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 <!-- requirements-index:start -->
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 162 | 111 | 43 | 8 | 102 | 41 | 19 | 0 |
+| [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 106 | 44 | 20 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 89 | 32 | 27 | 0 |
-| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 119 | 24 | 27 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 115 | 43 | 34 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 123 | 24 | 10 | 0 |
-| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 132 | 31 | 9 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 118 | 46 | 15 | 0 |
+| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 120 | 23 | 27 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 117 | 43 | 32 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 127 | 21 | 9 | 0 |
+| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 137 | 31 | 12 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 122 | 42 | 15 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 98 | 25 | 40 | 0 |
-| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 110 | 49 | 32 | 0 |
-| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 118 | 42 | 32 | 0 |
-| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 113 | 57 | 18 | 0 |
-| [OPS](ops.md) | Operations | 232 | 151 | 74 | 7 | 149 | 44 | 39 | 0 |
-| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 86 | 55 | 24 | 0 |
-| [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 64 | 69 | 18 | 0 |
+| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 133 | 40 | 18 | 0 |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 119 | 41 | 32 | 0 |
+| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 115 | 55 | 18 | 0 |
+| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 152 | 43 | 44 | 0 |
+| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 95 | 53 | 17 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 64 | 70 | 22 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **2945** | **2005** | **822** | **118** | **1536** | **582** | **344** | **483** |
+| **Total** | | **2973** | **2022** | **832** | **119** | **1594** | **563** | **333** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
@@ -90,4 +90,4 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [quality.md](quality.md) | Cross-cutting: resilience, performance, security, open sign-up, privacy, accessibility |
 | [assistant-chat.md](assistant-chat.md) | The assistant chat |
 | [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed |
-| [open-questions.md](open-questions.md) | Questions still waiting for the owner (none today) |
+| [open-questions.md](open-questions.md) | Questions still waiting for the owner |

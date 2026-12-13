@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 
 import { unwrap } from './api-call';
@@ -11,8 +12,10 @@ import {
   getJournalImage,
   getJournalTrade,
   getPnlCalendar,
+  listCostlyMistakes,
   listJournalDayNotes,
   listJournalLabels,
+  listJournalReviewHistory,
   listJournalTradeImages,
   listJournalTrades,
   listOrphanedJournalReviews,
@@ -61,6 +64,11 @@ export class JournalService {
     return unwrap(getJournalBreakdown({ query: { ...this.ctx.query(), ...query } }));
   }
 
+  /** Mistakes that cost money in 3 or more trades of the last 30 days. */
+  costlyMistakes() {
+    return unwrap(listCostlyMistakes({ query: this.ctx.query(), headers: SILENT_HEADERS }));
+  }
+
   /** Your daily notes (plan before, review after), oldest first. */
   dayNotes(since?: string, until?: string) {
     return unwrap(
@@ -79,7 +87,7 @@ export class JournalService {
     return unwrap(listJournalTradeImages({ path: { trade_id: tradeId }, query: this.ctx.query() }));
   }
 
-  /** Keep a screenshot (base64 PNG, JPEG or WebP, at most 5 MB) with the review. */
+  /** Keep a screenshot (base64 PNG or JPEG, at most 5 MB) with the review. */
   addImage(tradeId: number, data: string) {
     return unwrap(
       addJournalTradeImage({
@@ -99,6 +107,16 @@ export class JournalService {
 
   deleteImage(imageId: string) {
     return unwrap(deleteJournalImage({ path: { image_id: imageId }, query: this.ctx.query() }));
+  }
+
+  /** Every saved version of a trade's review, newest first (REQ-BOOKS-JRN-22). */
+  reviewHistory(tradeId: number) {
+    return unwrap(
+      listJournalReviewHistory({
+        path: { trade_id: tradeId },
+        query: { ...this.ctx.query(), limit: 500 },
+      }),
+    ).then((page) => page.items);
   }
 
   labels() {

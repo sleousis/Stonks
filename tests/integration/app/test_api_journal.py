@@ -4,6 +4,8 @@ user's trade or playbook is a 404, and writes need portfolio.manage."""
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from datetime import UTC, datetime
 
@@ -14,6 +16,7 @@ from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.api import create_app
 from stonks.app.context import AppContext
 from stonks.app.services import Services
+from stonks.journal import store as journal_store
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.integration.app.test_api import REMOTE
@@ -302,6 +305,40 @@ def test_screenshots_must_be_real_images_of_at_most_5_mb(app, people):
         assert viewer.status_code == 403
 
 
+def test_a_screenshot_is_png_or_jpeg_and_a_big_one_is_refused_unread(app, people):
+    """REQ-BOOKS-LIM-4: the declared length alone is enough to refuse it."""
+    url = f"/api/journal/trades/{people['trade_a']}/images"
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        webp = b"RIFF\x00\x00\x00\x00WEBP" + b"\x00" * 32
+        refused = c.post(url, json={"data": _b64(webp)}, headers=people["alice"])
+        assert refused.status_code == 422 and "PNG or JPEG" in refused.json()["detail"]
+        jpeg = c.post(url, json={"data": _b64(b"\xff\xd8\xff" + b"0" * 9)}, headers=people["alice"])
+        assert jpeg.json()["content_type"] == "image/jpeg"
+        huge = c.post(
+            url,
+            content=b"{",
+            headers=people["alice"]
+            | {"content-type": "application/json", "content-length": str(7 * 1024 * 1024)},
+        )
+        assert huge.status_code == 413
+        assert huge.json()["detail"] == "a screenshot is at most 5 MB"
+        assert len(c.get(url, headers=people["alice"]).json()) == 1
+
+
+def test_costly_mistakes_are_the_portfolios_own(app, people):
+    """REQ-BOOKS-JRN-20 (the rule itself: tests/unit/test_journal_analytics.py)."""
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        got = c.get("/api/journal/mistakes", headers=people["alice"])
+        assert got.status_code == 200, got.text
+        assert got.json()["flags"] == [] and got.json()["portfolio_id"] == people["pf_a"]
+        other = c.get(
+            "/api/journal/mistakes",
+            params={"portfolio_id": people["pf_a"]},
+            headers=people["bob"],
+        )
+        assert other.status_code == 404
+
+
 def test_trades_carry_their_return_series(app, people, settings):
     """REQ-BOOKS-INT-1: trades entered before the move to real money read
     paper, and the list filters by series."""
@@ -317,3 +354,152 @@ def test_trades_carry_their_return_series(app, people, settings):
         assert [t["series"] for t in items] == ["paper"]
         live = c.get("/api/journal/trades", params={"series": "live"}, headers=people["alice"])
         assert live.json()["total"] == 0
+
+
+# ---- review history, filters, round-trip CSV and limits ----------------------------
+# REQ-BOOKS-JRN-16, JRN-18, JRN-21, JRN-22, LIM-1
+
+
+def test_each_review_save_is_a_version_with_author_and_time(app, people):
+    """REQ-BOOKS-JRN-22: a save never overwrites the one before it."""
+    url = f"/api/journal/trades/{people['trade_a']}"
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        empty = c.get(f"{url}/review-history", headers=people["alice"])
+        assert empty.status_code == 200 and empty.json()["items"] == []
+        first = {"tags": ["breakout"], "review": "clean entry", "followed_plan": True}
+        assert c.put(f"{url}/review", json=first, headers=people["alice"]).status_code == 200
+        second = {"tags": ["breakout", "earnings"], "mistakes": ["sized too big"]}
+        assert c.put(f"{url}/review", json=second, headers=people["alice"]).status_code == 200
+        history = c.get(f"{url}/review-history", headers=people["alice"]).json()["items"]
+        assert [v["version"] for v in history] == [2, 1]
+        newest, oldest = history
+        assert newest["tags"] == ["breakout", "earnings"] and newest["review"] is None
+        assert newest["mistakes"] == ["sized too big"]
+        assert oldest["review"] == "clean entry" and oldest["followed_plan"] is True
+        assert all(v["saved_by"].startswith("user:") and v["saved_at"] for v in history)
+        # the current review is the last save
+        detail = c.get(url, headers=people["alice"]).json()
+        assert detail["review"] is None and detail["tags"] == ["breakout", "earnings"]
+        # another person's trade, or no such trade, is a 404
+        theirs = f"/api/journal/trades/{people['trade_b']}/review-history"
+        assert c.get(theirs, headers=people["alice"]).status_code == 404
+        assert (
+            c.get("/api/journal/trades/999999/review-history", headers=people["alice"]).status_code
+            == 404
+        )
+
+
+def test_a_review_version_cannot_be_changed(app, people, settings):
+    url = f"/api/journal/trades/{people['trade_a']}/review"
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        assert c.put(url, json={"review": "first"}, headers=people["alice"]).status_code == 200
+    with SqliteState(settings.state.path) as state, pytest.raises(Exception, match="append-only"):
+        state.execute("UPDATE trade_review_versions SET review = 'rewritten'")
+
+
+@pytest.fixture
+def mixed(people, settings):
+    """Alice also has a losing short on DN.US, closed on the 9th."""
+    with SqliteState(settings.state.path) as state:
+        _fill(state, people["pf_a"], "a3", "DN.US", "sell", 50.0, 6)
+        _fill(state, people["pf_a"], "a4", "DN.US", "buy", 55.0, 9)
+    return people
+
+
+def test_trades_and_calendar_filter_by_side_and_outcome(app, mixed):
+    """REQ-BOOKS-JRN-21: side and win or loss narrow the list, the calendar
+    and the results like every other filter."""
+    alice = mixed["alice"]
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+
+        def tickers(**params):
+            r = c.get("/api/journal/trades", params=params, headers=alice)
+            assert r.status_code == 200, r.text
+            return [t["ticker"] for t in r.json()["items"]]
+
+        assert sorted(tickers()) == ["DN.US", "UP.US"]
+        assert tickers(side="short") == ["DN.US"]
+        assert tickers(outcome="win") == ["UP.US"]
+        assert tickers(outcome="loss", side="long") == []
+        assert c.get("/api/journal/trades", params={"side": "up"}, headers=alice).status_code == 422
+        cal = c.get("/api/journal/calendar", params={"outcome": "loss"}, headers=alice).json()
+        assert [(d["key"], d["pnl"]) for d in cal["days"]] == [("2026-03-09", -50.0)]
+        cal = c.get("/api/journal/calendar", params={"ticker": "UP.US"}, headers=alice).json()
+        assert [d["key"] for d in cal["days"]] == ["2026-03-05"]
+        results = c.get(
+            "/api/journal/breakdown", params={"by": "side", "outcome": "win"}, headers=alice
+        ).json()
+        assert [(g["key"], g["trades"]) for g in results["groups"]] == [("long", 1)]
+
+
+def test_results_carry_expectancy_and_the_largest_win_and_loss(app, mixed):
+    """REQ-BOOKS-JRN-18."""
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        body = c.get("/api/journal/breakdown", headers=mixed["alice"]).json()
+    [group] = body["groups"]
+    assert group["trades"] == 2
+    assert group["expectancy"] == pytest.approx((100.0 - 50.0) / 2)
+    assert group["largest_win"] == pytest.approx(100.0)
+    assert group["largest_loss"] == pytest.approx(-50.0)
+    assert group["profit_factor"] == pytest.approx(2.0)
+
+
+def test_round_trips_download_as_csv_with_review_fields(app, mixed):
+    """REQ-BOOKS-JRN-16: every leg with R, excursions and the review."""
+    alice = mixed["alice"]
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        url = f"/api/journal/trades/{mixed['trade_a']}/review"
+        body = {"tags": ["=breakout"], "mistakes": ["late"], "review": "ok", "followed_plan": True}
+        assert c.put(url, json=body, headers=alice).status_code == 200
+        r = c.get("/api/exports/round-trips", headers=alice)
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"].startswith("text/csv")
+        assert "stonks-round-trips-" in r.headers["content-disposition"]
+        rows = list(csv.DictReader(io.StringIO(r.text)))
+        assert {row["ticker"] for row in rows} == {"UP.US", "DN.US"}
+        up = next(row for row in rows if row["ticker"] == "UP.US")
+        assert up["trade_id"] == str(mixed["trade_a"]) and up["status"] == "closed"
+        assert float(up["r_multiple"]) == pytest.approx(2.0)
+        assert float(up["pnl"]) == pytest.approx(100.0)
+        assert up["followed_plan"] == "true" and up["review"] == "ok"
+        assert up["tags"] == "'=breakout"  # a formula never reaches a spreadsheet
+        assert up["mistakes"] == "late"
+        for column in ("mae_pct", "mfe_pct", "exit_efficiency", "exit_trigger", "leg_id"):
+            assert column in up
+        theirs = c.get(
+            "/api/exports/round-trips", params={"portfolio_id": mixed["pf_b"]}, headers=alice
+        )
+        assert theirs.status_code == 404
+
+
+def test_a_round_trip_file_cut_by_the_row_cap_says_so(app, mixed, monkeypatch):
+    """REQ-BOOKS-X-14: the journal's round trips name the days they hold."""
+    monkeypatch.setattr("stonks.app.exports.MAX_EXPORT_ROWS", 1)
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        r = c.get("/api/exports/round-trips", headers=mixed["alice"])
+    assert r.status_code == 200, r.text
+    assert len(list(csv.DictReader(io.StringIO(r.text)))) == 1
+    assert r.headers["x-export-cut"] == "1"
+    first, last = r.headers["x-export-range"].split("/")
+    assert f"-cut-{first}-to-{last}.csv" in r.headers["content-disposition"]
+
+
+def test_playbook_and_label_totals_are_capped_and_named(app, people, monkeypatch):
+    """REQ-BOOKS-LIM-1 at small caps: the refusal names the limit."""
+    monkeypatch.setattr(journal_store, "MAX_PLAYBOOKS", 2)
+    monkeypatch.setattr(journal_store, "MAX_DISTINCT_LABELS", 2)
+    alice = people["alice"]
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        for name in ("One", "Two"):
+            made = c.post("/api/journal/playbooks", json={"name": name}, headers=alice)
+            assert made.status_code == 201
+        refused = c.post("/api/journal/playbooks", json={"name": "Three"}, headers=alice)
+        assert refused.status_code == 422
+        assert "2 playbooks" in refused.json()["detail"]
+        url = f"/api/journal/trades/{people['trade_a']}/review"
+        assert c.put(url, json={"tags": ["a", "b"]}, headers=alice).status_code == 200
+        # the same trade may swap its own labels
+        assert c.put(url, json={"tags": ["c"]}, headers=alice).status_code == 200
+        too_many = c.put(url, json={"tags": ["c", "d", "e"]}, headers=alice)
+        assert too_many.status_code == 422
+        assert "at most 2 distinct tags" in too_many.json()["detail"]

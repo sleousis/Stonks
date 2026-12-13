@@ -13,6 +13,7 @@ their own portfolios only, admins included. Others' paused books count in
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel
@@ -20,6 +21,8 @@ from pydantic import BaseModel
 from stonks.app.context import AppContext
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.execution.brokers.ibkr.efficiency import broker_day, order_efficiency
 from stonks.production.broker_health import GatewayStatus, gateway_statuses
 from stonks.store.state import SqliteState
 
@@ -31,6 +34,25 @@ class PausedBookView(BaseModel):
     strategy_id: str
     #: Why auto paused (the gateway outage or fault).
     reason: str
+
+
+class OrderEfficiencyView(BaseModel):
+    """Today's order messages against IBKR's Order Efficiency Ratio limit
+    (REQ-EXEC-BRK-16): counts only, never an account or an order."""
+
+    #: IBKR's day (New York).
+    day: date
+    submitted: int
+    cancelled: int
+    #: Orders with at least one execution.
+    executed: int
+    #: ``(submitted + cancelled) / (executed + 1)``.
+    ratio: float
+    #: The owner is told from this ratio on.
+    warn_ratio: float
+    limit: float
+    #: ``near`` and ``over`` only from a minimum number of messages on.
+    status: Literal["ok", "near", "over"]
 
 
 class GatewayView(BaseModel):
@@ -49,6 +71,7 @@ class GatewayView(BaseModel):
     fault: str | None
     detail: str | None
     latency_ms: float | None
+    order_efficiency: OrderEfficiencyView
     #: When the job paused the auto books of this gateway's portfolios.
     paused_at: str | None
     #: Your portfolios that trade through this gateway, by name.
@@ -106,10 +129,25 @@ class GatewayHealthService:
             fault=status.fault if status else None,
             detail=status.detail if status else None,
             latency_ms=status.latency_ms if status else None,
+            order_efficiency=self._efficiency(state, name),
             paused_at=status.paused_at if status else None,
             your_portfolios=[mine[pid] for pid in portfolios if pid in mine],
             paused_books=[p for p in paused if p.portfolio_id in mine],
             paused_elsewhere=sum(1 for p in paused if p.portfolio_id not in mine),
+        )
+
+    def _efficiency(self, state: SqliteState, gateway: str) -> OrderEfficiencyView:
+        settings = self._ctx.settings.brokers.ibkr.efficiency
+        counted = order_efficiency(state, gateway, broker_day(SYSTEM_CLOCK.now()))
+        return OrderEfficiencyView(
+            day=counted.day,
+            submitted=counted.submitted,
+            cancelled=counted.cancelled,
+            executed=counted.executed,
+            ratio=counted.ratio,
+            warn_ratio=settings.warn_ratio,
+            limit=settings.limit,
+            status=counted.status(settings),
         )
 
 

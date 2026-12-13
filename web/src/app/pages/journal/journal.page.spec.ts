@@ -41,6 +41,7 @@ describe('JournalPage', () => {
             state: () => 'ready',
             noBook: () => false,
             selectedId: computed(() => 'pf_1'),
+            current: () => ({ id: 'pf_1', name: 'Main', kind: 'simulated', trading: 'paper' }),
             query: () => ({}),
           },
         },
@@ -74,6 +75,8 @@ describe('JournalPage', () => {
     const el = render();
     const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());
     expect(tabs).toEqual(['Trades', 'P&L calendar', 'Results', 'Playbooks', 'Costs']);
+    // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
+    expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
   });
 
   it('opens Costs from ?tab=costs, where the old Trade costs page lands', () => {
@@ -91,5 +94,12 @@ describe('JournalPage', () => {
     expect(el.textContent).toContain('playbooks view');
     expect(el.textContent).not.toContain('Costs CSV');
     expect(journalView('costs')).toBe('costs');
+  });
+
+  it('offers the round trips as CSV on the Trades tab (REQ-BOOKS-JRN-16)', () => {
+    const el = render();
+    expect(el.textContent).toContain('trades view');
+    expect(el.textContent).toContain('Trades CSV');
+    expect(el.textContent).not.toContain('Costs CSV');
   });
 });

@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 const STANCE_LABELS: Record<string, string> = {
   with: msg('With the strategies'),
@@ -70,6 +71,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
   selector: 'app-behaviour-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     NgTemplateOutlet,
     RouterLink,
@@ -81,7 +83,9 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
     EmptyState,
   ],
   template: `
-    <app-page-header [title]="'Behaviour' | t" [description]="standfirst()" />
+    <app-page-header [title]="'Behaviour' | t" [description]="standfirst()">
+      <app-book-stamp stamp />
+    </app-page-header>
     <app-insights-nav />
 
     @if (book() === 'none') {
@@ -126,6 +130,13 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
             <dd class="num">{{ money(r.avg_win) }} / {{ money(r.avg_loss) }}</dd>
           </div>
         </dl>
+        <!-- No rate from a handful of trades (REQ-BOOKS-INS-13). -->
+        <p class="muted rate-note">
+          {{
+            'Based on {n} closed trades. A win rate shows for a group of {min} trades or more.'
+              | t: { n: num(r.trades), min: r.min_rate_trades ?? 5 }
+          }}
+        </p>
         @if (notes().length) {
           <div class="callout findings-box">
             <p class="callout-title">{{ 'What stands out' | t }}</p>

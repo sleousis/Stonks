@@ -164,6 +164,25 @@ def test_one_tick_serves_notify_paper_and_auto(world):
     assert world.subs.get(world.alice, world.alice_paper).paper_days_completed == 2
 
 
+def test_role12_a_viewers_notify_follow_gets_its_signal_alert(world):
+    """REQ-ACCT-ROLE-12: a viewer's notify follow gets the strategy's signal
+    in the outbox, and no order is placed for the viewer."""
+    viewer = Scope.for_user(world.users.create(display_name="Vic", role=Role.VIEWER, actor="t"))
+    world.subs.subscribe(viewer, strategy_id="bh_up", mode=Mode.NOTIFY)
+    world.tick(DAY1)
+    [alert] = world.state.sql(
+        "SELECT strategy_id FROM notification_outbox WHERE category = 'signal' AND user_id = ?",
+        [viewer.user_id],
+    )
+    assert alert["strategy_id"] == "bh_up"
+    owned = world.state.sql(
+        "SELECT COUNT(*) FROM orders o JOIN portfolios p ON p.id = o.portfolio_id"
+        " WHERE p.owner_id = ?",
+        [viewer.user_id],
+    )
+    assert owned[0][0] == 0
+
+
 def test_a_broker_error_pauses_auto_and_the_other_books_go_on(world):
     world.tick(DAY1)
     world.book.fail = ProviderError("fake broker is down", status=503)
@@ -179,7 +198,11 @@ def test_a_broker_error_pauses_auto_and_the_other_books_go_on(world):
     assert run.status == "paused" and run.error is not None
     [audit] = world.state.sql("SELECT * FROM audit_log WHERE action = 'subscription.auto_paused'")
     assert audit["actor"] == "service:system" and audit["target_id"] == world.bob_auto
-    [notice] = world.state.sql("SELECT * FROM notification_outbox WHERE category = 'risk'")
+    # besides the admins' closer watch on new strategies (REQ-STRAT-MON-6)
+    [notice] = world.state.sql(
+        "SELECT * FROM notification_outbox WHERE category = 'risk'"
+        " AND dedupe_key NOT LIKE 'watch_rule:%'"
+    )
     assert notice["user_id"] == world.bob.user_id
     # the paper books were untouched by Bob's broker
     assert all(

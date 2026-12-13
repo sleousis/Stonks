@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from stonks.journal.analytics import group_stats, pnl_calendar
+from stonks.journal.analytics import costly_mistakes, group_stats, pnl_calendar
 from stonks.journal.trips import JournalTrade
 
 BASE = JournalTrade(
@@ -117,3 +117,71 @@ def test_calendar_skips_legs_with_no_amount():
     assert cal.total == pytest.approx(10.0)
     assert cal.days[0].trades == 1
     assert cal.unconverted == 1
+
+
+def test_results_show_expectancy_and_the_largest_win_and_loss():
+    """REQ-BOOKS-JRN-18: expectancy per trade, profit factor and the
+    largest win and loss per group, from closed legs only."""
+    trades = [
+        _t(1, 30.0, 2),
+        _t(2, -10.0, 3),
+        _t(3, 20.0, 4),
+        _t(4, -25.0, 5),
+        replace(_t(5, 99.0, 6), is_open=True, exit_at=None),
+    ]
+    (g,) = group_stats(trades, lambda t: ["all"])
+    assert g.expectancy == pytest.approx(15.0 / 4)
+    assert g.profit_factor == pytest.approx(50.0 / 35.0)
+    assert g.largest_win == 30.0
+    assert g.largest_loss == -25.0
+
+
+def test_a_group_with_no_loss_has_no_largest_loss():
+    (g,) = group_stats([_t(1, 5.0, 2)], lambda t: ["all"])
+    assert g.largest_win == 5.0 and g.largest_loss is None
+
+
+# ---- mistakes that keep costing money (REQ-BOOKS-JRN-20) ---------------------------
+
+TODAY = date(2026, 3, 30)
+
+
+def _flags(trades, tags, today=TODAY):
+    return costly_mistakes(
+        trades, lambda i: tags.get(i, ()), lambda t: None if t.currency == "CHF" else t.pnl,
+        today=today,
+    )  # fmt: skip
+
+
+def test_a_mistake_on_three_losing_trades_is_flagged_and_two_are_not():
+    trades = [_t(1, -10, 5), _t(2, -20, 6), _t(3, -5, 7), _t(4, 40, 8), _t(5, -1, 9)]
+    tags = {1: ["chased"], 2: ["chased", "late"], 3: ["chased"], 4: ["chased"], 5: ["late"]}
+    flags, unknown = _flags(trades, tags)
+    assert unknown == 0
+    (flag,) = flags
+    assert (flag.mistake, flag.losing_trades, flag.trades) == ("chased", 3, 4)
+    assert flag.lost == pytest.approx(-35)  # the winner does not hide the cost
+
+
+def test_a_trade_sold_in_parts_counts_once_with_its_whole_result():
+    parts = [
+        replace(_t(1, -10, 5), leg_id="1.1"),
+        replace(_t(1, -10, 6), leg_id="1.2"),
+        replace(_t(1, -10, 7), leg_id="1.3"),
+        _t(2, -1, 8),
+    ]
+    assert _flags(parts, {1: ["late"], 2: ["late"]}) == ([], 0)
+
+
+def test_only_trades_closed_in_the_last_30_days_count():
+    trades = [_t(1, -10, 1), _t(2, -10, 2), _t(3, -10, 3), _t(4, -9, 4, is_open=True)]
+    tags = {i: ["late"] for i in range(1, 5)}
+    assert _flags(trades, tags)[0][0].losing_trades == 3  # 1 March is the 30th day
+    assert _flags(trades, tags, TODAY + timedelta(days=1)) == ([], 0)
+
+
+def test_a_trade_with_no_known_amount_is_left_out_and_counted():
+    trades = [_t(i, -10, 5, currency="CHF" if i == 3 else None) for i in range(1, 5)]
+    flags, unknown = _flags(trades, {i: ["late"] for i in range(1, 5)})
+    assert unknown == 1 and flags[0].losing_trades == 3
+    assert _flags(trades[:3], {3: ["late"]}) == ([], 1)

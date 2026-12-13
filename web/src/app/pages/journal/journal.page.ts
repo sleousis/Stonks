@@ -17,11 +17,13 @@ import { LoadingState } from '../../shared/ui/states';
 import { TcaSummary } from '../trades/tca-summary';
 import { TradeJournal } from '../trades/trade-journal';
 import { JournalCalendar } from './journal-calendar';
+import { JournalMistakes } from './journal-mistakes';
 import { JournalPlaybooks } from './journal-playbooks';
 import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 export type JournalView = 'trades' | 'calendar' | 'results' | 'playbooks' | 'costs';
 
@@ -57,12 +59,14 @@ const STANDFIRST: Record<JournalView, string> = {
   selector: 'app-journal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     PageHeader,
     PageTabs,
     NoBook,
     LoadingState,
     ExportButton,
+    JournalMistakes,
     JournalTrades,
     JournalCalendar,
     JournalResults,
@@ -78,8 +82,12 @@ const STANDFIRST: Record<JournalView, string> = {
   `,
   template: `
     <app-page-header [title]="'Journal' | t" [description]="standfirst()">
+      <app-book-stamp stamp />
       @if (book() === 'ready' && shown() === 'costs') {
         <app-export-button actions kind="journal" [label]="'Costs CSV' | t" [ghost]="true" />
+      } @else if (book() === 'ready' && shown() === 'trades') {
+        <!-- Every leg with R, excursions and the review (REQ-BOOKS-JRN-16). -->
+        <app-export-button actions kind="round-trips" [label]="'Trades CSV' | t" [ghost]="true" />
       }
     </app-page-header>
     @switch (book()) {
@@ -98,6 +106,9 @@ const STANDFIRST: Record<JournalView, string> = {
           [id]="viewBar.panelId(shown())"
           [attr.aria-labelledby]="viewBar.tabId(shown())"
         >
+          @if (shown() === 'trades' || shown() === 'results') {
+            <app-journal-mistakes />
+          }
           @switch (shown()) {
             @case ('trades') {
               <app-journal-trades />

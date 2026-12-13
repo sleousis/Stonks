@@ -1,6 +1,8 @@
 <app-page-header [title]="'Portfolio overview' | t" [description]="description()">
+  <app-book-stamp stamp />
   <app-updated-ago [at]="auto.updatedAt()" />
   <app-export-button actions kind="pnl" label="P&amp;L CSV" [ghost]="true" />
+  <app-export-button actions kind="positions" [label]="'Positions CSV' | t" [ghost]="true" />
   <app-export-button actions kind="snapshots" [label]="'Snapshots CSV' | t" [ghost]="true" />
 </app-page-header>
 
@@ -356,7 +358,9 @@
                     [class.gain]="(p.change ?? 0) > 0"
                     [class.loss]="(p.change ?? 0) < 0"
                   >
-                    @if (p.change === null) {
+                    @if (iv.enough_history === false) {
+                      <span class="muted no-history">{{ 'Not enough history' | t }}</span>
+                    } @else if (p.change === null) {
                       <span class="muted" aria-hidden="true">–</span
                       ><span class="visually-hidden">{{ 'Not available' | t }}</span>
                     } @else {
@@ -371,8 +375,14 @@
             </dl>
             <dl class="figures fact-rows">
               <div>
-                <dt>{{ 'Money-weighted, per year' | t }} <app-help-tip term="mwr" /></dt>
-                <dd class="num">{{ mwrText(iv.mwr) }}</dd>
+                <dt>{{ mwrLabel(iv) | t }} <app-help-tip term="mwr" /></dt>
+                <dd class="num">
+                  @if (iv.enough_history === false) {
+                    <span class="muted no-history">{{ 'Not enough history' | t }}</span>
+                  } @else {
+                    {{ mwrText(iv.mwr) }}
+                  }
+                </dd>
               </div>
               <div>
                 <dt>{{ 'Net deposits' | t }}</dt>
