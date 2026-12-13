@@ -34,7 +34,7 @@ from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
 from stonks.strategies.examples.momentum import Momentum
 from tests.fixtures.governance import seed_status
-from tests.integration.accounts.legacy import legacy_state, migrate_to_current
+from tests.integration.accounts.legacy import legacy_state, migrate_to_current, register_legacy
 
 FIXED_NOW = "2026-03-21T12:00:00+00:00"
 DAYS = [date(2026, 3, 16), date(2026, 3, 18), date(2026, 3, 20), date(2026, 3, 24)]
@@ -89,7 +89,7 @@ def _install(root: Path, monkeypatch) -> tuple[SqliteState, StrategyRegistry]:
         ("bh_down", BuyAndHold({"ticker": "DOWN.US", "allocation": 0.3}), "shadow"),
         ("bh_flat", BuyAndHold({"ticker": "FLAT.US", "allocation": 0.5}), "shadow"),
     ]:
-        registry.register(strategy, reports=reports, strategy_id=sid)
+        register_legacy(state, root / "artifacts", strategy, reports, strategy_id=sid)
         if status != "shadow":
             seed_status(registry, sid, status)
     return state, registry
