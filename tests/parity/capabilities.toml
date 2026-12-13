@@ -1716,6 +1716,24 @@ cli = ["stonks users create", "stonks users set-role", "stonks users disable", "
 mcp = { limited = "step-up: user admin is refused over MCP" }
 
 [[capability]]
+id = "people.portal"
+domain = "accounts"
+title = "The people portal: who needs attention, and one person's page with what is wrong"
+routes = ["GET /api/people", "GET /api/people/{user_id}"]
+console = ["listPeopleNeedingAttention", "openPerson"]
+cli = { limited = "people admin with the fixes next to it is a console page" }
+mcp = { limited = "user admin is refused over MCP" }
+
+[[capability]]
+id = "people.fixes"
+domain = "accounts"
+title = "Help a person: sign out everywhere, unlock, send the confirmation email or a test notification"
+routes = ["POST /api/people/{user_id}/sign-out", "POST /api/people/{user_id}/unlock", "POST /api/people/{user_id}/confirmation-email", "POST /api/people/{user_id}/test-notification"]
+console = ["signOutPerson", "unlockPerson", "resendPersonConfirmation", "sendPersonTestNotification"]
+cli = { limited = "an admin does it from the person's page, where the reason shows" }
+mcp = { limited = "user admin is refused over MCP" }
+
+[[capability]]
 id = "users.reset_mfa"
 domain = "accounts"
 title = "Reset a user's 2FA"

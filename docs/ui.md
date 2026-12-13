@@ -608,7 +608,8 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 | Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
 | Data quality | `/ops/data-quality` | Statement audit flags, filtered by ticker and severity, and Prices set aside: prices that failed a check, filtered by ticker, reason and dates. Putting one back stays in the CLI and the API |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
-| Users | `/admin/users` | People, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
+| Users | `/admin/users` | People, who needs attention, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
+| Person | `/admin/users/:id` | What keeps Stonks from working for one person, each with its fix, then sign-ins, failed jobs, notifications, broker connections and the account ([people.md](people.md)) |
 | Settings, System | `/settings?tab=system` | Broker, data sources and cost presets, read only, and the System settings form (`/api/settings/system`) |
 | Universes | `/universes`, `/universes/:id` | List, create and edit each kind, index history import, members on a date, membership history, Refresh, Fetch missing data and Delete (see Universes below) |
 
