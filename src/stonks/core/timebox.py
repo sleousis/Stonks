@@ -16,6 +16,7 @@ cut-off answer for a complete one. Standard library only.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
@@ -38,14 +39,14 @@ def time_limit(seconds: float, interrupt: Callable[[], None]) -> Generator[None]
     """Stop the block after ``seconds`` and raise :class:`TimeLimitExceeded`.
     An error the block raised before its time was up passes unchanged, and
     so does a ``BaseException`` (a cancelled job). ``interrupt`` is never
-    called after the block."""
+    called after the block. The clock says whether the block was late, not
+    the watchdog: on a busy machine its thread can wake after the block ends."""
     done = threading.Event()
-    expired = threading.Event()
+    deadline = time.monotonic() + seconds
 
     def watch() -> None:
         if done.wait(seconds):
             return
-        expired.set()
         while not done.is_set():
             interrupt()
             done.wait(INTERRUPT_EVERY)
@@ -55,11 +56,13 @@ def time_limit(seconds: float, interrupt: Callable[[], None]) -> Generator[None]
     try:
         yield
     except Exception as exc:
-        if expired.is_set():
+        if time.monotonic() >= deadline:
             raise TimeLimitExceeded(seconds) from exc
         raise
+    else:
+        late = time.monotonic() >= deadline
     finally:
         done.set()
         dog.join()
-    if expired.is_set():
+    if late:
         raise TimeLimitExceeded(seconds)

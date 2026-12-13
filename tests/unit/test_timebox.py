@@ -41,3 +41,12 @@ def test_late_python_work_is_refused_too():
 def test_an_error_before_the_time_is_up_passes_unchanged():
     with pytest.raises(KeyError), time_limit(30, lambda: None):
         raise KeyError("x")
+
+
+def test_a_late_block_is_refused_even_when_the_watchdog_never_woke(monkeypatch):
+    """A busy machine can run the watchdog thread after the block ended."""
+    from stonks.core import timebox
+
+    monkeypatch.setattr(timebox.threading.Event, "wait", lambda self, timeout=None: True)
+    with pytest.raises(TimeLimitExceeded), time_limit(0.01, lambda: None):
+        time.sleep(0.05)
