@@ -3722,6 +3722,103 @@ export type CoverageRow = {
 };
 
 /**
+ * CoveredCallRowView
+ *
+ * One held underlying and the call it could be written against.
+ */
+export type CoveredCallRowView = {
+    /**
+     * Annualized Yield
+     */
+    annualized_yield?: number | null;
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
+     * Contract Id
+     */
+    contract_id?: string | null;
+    /**
+     * Contracts
+     */
+    contracts?: number;
+    /**
+     * Days
+     */
+    days?: number | null;
+    /**
+     * Delta
+     */
+    delta?: number | null;
+    /**
+     * Expiry
+     */
+    expiry?: string | null;
+    /**
+     * Income
+     */
+    income?: number;
+    /**
+     * Premium
+     */
+    premium?: number | null;
+    /**
+     * Premium Yield
+     */
+    premium_yield?: number | null;
+    /**
+     * Shares
+     */
+    shares: number;
+    /**
+     * Spot
+     */
+    spot?: number | null;
+    /**
+     * Status
+     */
+    status: 'ok' | 'too_few_shares' | 'no_call' | 'no_chain';
+    /**
+     * Strike
+     */
+    strike?: number | null;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * CoveredCallsView
+ *
+ * Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8).
+ * Research only: nothing is sold.
+ */
+export type CoveredCallsView = {
+    /**
+     * Delta
+     */
+    delta: number;
+    /**
+     * Dte
+     */
+    dte: number;
+    /**
+     * Income
+     */
+    income: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Rows
+     */
+    rows: Array<CoveredCallRowView>;
+};
+
+/**
  * DataCoverage
  *
  * Which kinds of data the lake holds at all. Calendars, news,
@@ -12702,6 +12799,7 @@ export type OptionPayoffView = {
      * Spot
      */
     spot: number;
+    stress?: StressGridView | null;
     /**
      * Structure
      */
@@ -12811,6 +12909,10 @@ export type OptionStructureView = {
  */
 export type OptionUnderlyingView = {
     /**
+     * Bytes
+     */
+    bytes?: number;
+    /**
      * Contracts
      */
     contracts: number;
@@ -12826,6 +12928,10 @@ export type OptionUnderlyingView = {
      * Last Day
      */
     last_day: string;
+    /**
+     * Rows
+     */
+    rows?: number;
     /**
      * Sources
      */
@@ -22977,6 +23083,41 @@ export type StreamToken = {
      * Token
      */
     token: string;
+};
+
+/**
+ * StressGridView
+ *
+ * The structure repriced today under spot moves and vol shifts
+ * (REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points.
+ */
+export type StressGridView = {
+    /**
+     * Rows
+     */
+    rows: Array<StressRowView>;
+    /**
+     * Vol Shifts
+     */
+    vol_shifts: Array<number>;
+    /**
+     * Worst
+     */
+    worst: number;
+};
+
+/**
+ * StressRowView
+ */
+export type StressRowView = {
+    /**
+     * Profits
+     */
+    profits: Array<number>;
+    /**
+     * Spot Move
+     */
+    spot_move: number;
 };
 
 /**
@@ -43084,6 +43225,62 @@ export type GetOptionChainResponses = {
 };
 
 export type GetOptionChainResponse = GetOptionChainResponses[keyof GetOptionChainResponses];
+
+export type GetCoveredCallYieldsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Delta
+         */
+        delta?: number;
+        /**
+         * Dte
+         */
+        dte?: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/options/covered-calls';
+};
+
+export type GetCoveredCallYieldsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCoveredCallYieldsError = GetCoveredCallYieldsErrors[keyof GetCoveredCallYieldsErrors];
+
+export type GetCoveredCallYieldsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CoveredCallsView;
+};
+
+export type GetCoveredCallYieldsResponse = GetCoveredCallYieldsResponses[keyof GetCoveredCallYieldsResponses];
 
 export type GetOptionPayoffData = {
     body: OptionPayoffRequest;
