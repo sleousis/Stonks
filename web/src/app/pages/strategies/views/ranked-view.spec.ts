@@ -106,7 +106,7 @@ describe('RankedView (Strategies > Ranked)', () => {
     const ret = el.querySelector('app-strategy-return')!.textContent!;
     expect(ret).toContain('+3.00%');
     expect(ret).toMatch(/Paper, .*2026.* to .*2026/);
-    expect(el.querySelector('thead')!.textContent).toContain('Lab trials');
+    expect(el.querySelector('thead')!.textContent).toContain('Settings tried');
     expect(el.querySelector('tbody tr')!.textContent).toContain('12');
 
     const select = el.querySelector<HTMLSelectElement>('select')!;

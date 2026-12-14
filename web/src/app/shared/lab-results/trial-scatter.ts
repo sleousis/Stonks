@@ -35,7 +35,7 @@ export interface ScatterPanel {
 }
 
 // Plot box inside the 240 by 132 view box.
-const LEFT = 34;
+const LEFT = 42;
 const RIGHT = 232;
 const TOP = 10;
 const BOTTOM = 106;
@@ -126,11 +126,11 @@ export function scatterPanels(
         <figure class="panel">
           <figcaption>{{ p.title }}</figcaption>
           <svg viewBox="0 0 240 132" role="img" [attr.aria-label]="p.summary">
-            <line class="axis" x1="34" y1="106" x2="232" y2="106" />
-            <line class="axis" x1="34" y1="10" x2="34" y2="106" />
-            <text class="tick" x="30" y="14" text-anchor="end">{{ view().top }}</text>
-            <text class="tick" x="30" y="106" text-anchor="end">{{ view().bottom }}</text>
-            <text class="tick" x="34" y="124" text-anchor="start">{{ p.low }}</text>
+            <line class="axis" x1="42" y1="106" x2="232" y2="106" />
+            <line class="axis" x1="42" y1="10" x2="42" y2="106" />
+            <text class="tick" x="38" y="14" text-anchor="end">{{ view().top }}</text>
+            <text class="tick" x="38" y="106" text-anchor="end">{{ view().bottom }}</text>
+            <text class="tick" x="42" y="124" text-anchor="start">{{ p.low }}</text>
             <text class="tick" x="232" y="124" text-anchor="end">{{ p.high }}</text>
             @for (d of p.dots; track d.key) {
               @if (d.best) {
@@ -169,18 +169,13 @@ export function scatterPanels(
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      /* Three panels a row at most, and never narrower than the 240 units of
+         the drawing: its 11px labels would shrink below the floor. */
+      grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, max(240px, (100% - 2 * var(--space-5)) / 3)), 1fr)
+      );
       gap: var(--space-4) var(--space-5);
-    }
-    @include bp.below-desktop {
-      .grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-    @include bp.phone {
-      .grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
     }
     .panel {
       margin: 0;
@@ -205,7 +200,7 @@ export function scatterPanels(
     .tick {
       fill: var(--muted);
       font-family: var(--font-mono);
-      font-size: 7px;
+      font-size: var(--text-2xs);
     }
     .dot {
       fill: color-mix(in srgb, var(--ink) 60%, transparent);
@@ -221,7 +216,7 @@ export function scatterPanels(
     .best-label {
       fill: var(--ink);
       font-family: var(--font-sans);
-      font-size: 7.5px;
+      font-size: var(--text-2xs);
       font-weight: var(--weight-semibold);
     }
     .foot {

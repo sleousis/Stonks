@@ -374,9 +374,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   },
   buys_only: {
     term: msg('Stop new buys only'),
-    short: msg(
-      'A kill switch that stops new buys but lets sells and exits go out, so you can still leave positions.',
-    ),
+    short: msg('Stops new buys but lets sells and exits go out, so you can still leave positions.'),
     aliases: ['Buys only', 'New buys'],
   },
   strategy_stop: {
@@ -1017,7 +1015,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   cross_instrument: {
     term: msg('Cross-instrument'),
     short: msg(
-      'Runs the same strategy on each ticker and on held-out ones; an edge should not live in one name.',
+      'Runs the same strategy on each ticker and on held-out ones; an edge should not rest on one name.',
     ),
     aliases: ['Cross instrument'],
   },
@@ -1073,7 +1071,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   alpha_decay: {
     term: msg('Alpha decay'),
     short: msg(
-      "A strategy's live information ratio has fallen well below its backtest, so its edge may be fading.",
+      "A strategy's information ratio since it was approved has fallen well below its backtest, so its edge may be fading.",
     ),
     aliases: ['Decay', 'Decayed'],
   },
@@ -1188,7 +1186,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   price_alert: {
     term: msg('Price alert'),
     short: msg(
-      "A rule on a ticker's price. It checks each day's close after the evening data update, not live prices.",
+      "A rule on a ticker's price. It checks each day's close after the evening data update, not the prices during the day.",
     ),
     aliases: ['Price alerts'],
   },

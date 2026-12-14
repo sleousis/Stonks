@@ -294,7 +294,7 @@ td.toggle-cell {
   // Above a stretched row link (`.row-link::after`), so Details opens the
   // detail and not the link under it.
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   display: inline-grid;
   place-items: center;
   grid-auto-flow: column;
@@ -532,7 +532,7 @@ tr.skeleton td {
     td:first-child {
       position: sticky;
       left: 0;
-      z-index: 1;
+      z-index: var(--z-raised);
       padding-right: var(--space-3);
       background: var(--bg);
     }

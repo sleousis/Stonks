@@ -57,6 +57,7 @@ import {
   periodWords,
   quotable,
 } from '../../shared/strategy-figures';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLoaded } from '../../shared/ui/data-table/keep-latest';
@@ -346,6 +347,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     LoadingState,
     EmptyState,
     ErrorState,
+    Disclaimer,
   ],
   templateUrl: './strategy-detail.page.html',
   styleUrl: './strategy-detail.page.scss',

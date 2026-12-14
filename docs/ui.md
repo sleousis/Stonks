@@ -424,7 +424,9 @@ check links straight to a prefilled run. `/lab?universe=` opens both forms
 with that stored universe picked. A universe's page (Test in the lab) and a
 screen saved as a universe link there. A backtest or plain lab run starts with
 no confirm; a run that may put a strategy on trial asks once, plainly. A
-finished run shows a next step: Put it on trial (a prefilled re-run),
+finished run shows a next step: Put it on trial (the finished run itself, no
+new run, when its hypothesis and premortem were written before it, else a
+prefilled re-run),
 what failed and "Change and run again", or Open strategy and Follow. Costs
 use the shared `<app-cost-field>` (`pages/lab/cost-field.ts`), and
 Studio's backtests default to the configured costs and run the same suites. Walk-forward,
@@ -873,9 +875,30 @@ top of Settings, System. It reads `GET /api/settings/system` through
   READ ONLY stamp. The approval ticket lists each of your portfolios that
   will trade the strategy with its own stamp and follow mode.
 - **Research, never money.** Lab and backtest results, the forecast fan and
-  generated option chains carry one muted line from `<app-research-only>`
-  ("Simulated research on past prices, nothing trades."). They never carry a
+  generated option chains carry one muted line from `<app-research-only>`.
+  A result with returns uses `kind="hypothetical"`: nothing trades, the
+  figures come from past prices with estimated costs, and they do not promise
+  future returns. A signal check uses `kind="simulated"`. They never carry a
   PAPER or LIVE stamp and never use brass.
+- **Scores carry their count.** A lab Sharpe or score always shows how many
+  settings were tried for that strategy (`scoreWithTries`, or a "Settings
+  tried" column or tile beside it). Every figure shows its unit or period
+  under it, and a missing one shows why (`figureNote`), never 0.
+- **Stopped runs.** A cancelled or timed-out lab run shows
+  `<app-lab-partial-result>`: "Stopped before the verdict", the stages that
+  finished and the settings it tried. A cancelled sweep keeps its finished
+  rows and marks the rest Cancelled.
+- **Buttons a role cannot use.** In the lab, `<app-permission-note instead>`
+  takes the button's place. It names the role and how to get it.
+- **Not advice, and simulated.** `<app-disclaimer>` reads one copy deck,
+  `shared/ui/disclaimer-copy.ts`. The shell shows its `advice` line under
+  every page (not advice, past results, you can lose money, backtest and
+  paper results are simulated). It is on by default: only a page that never
+  shows a strategy, signal, backtest or result says
+  `data: { disclaimer: false }` in `app.routes.ts`. A strategy's trial
+  results carry the `paper` line beside them, also under a LIVE stamp. The
+  downloadable reports end with the same `advice` line
+  (`src/stonks/reporting/html.py`), and a test holds the two together.
 - **Strategy status.** One vocabulary in `shared/governance-labels.ts`
   (`docs/design/vocabulary.md`): Put on trial, Approve, Back on trial,
   Retire, and the ladder Draft, On trial, Approved, Retired. A strategy is
@@ -1140,6 +1163,15 @@ flowchart LR
   `GET /api/insights/totals`: sums only, never holdings. While the sums are
   held back (fewer than three people with real money) it is one quiet line.
   The headline value is brass only for a live portfolio.
+- **Partial, stale and failed figures look the same on every books page**
+  (`shared/ui/figure-notes.ts`). `<app-left-out-note>` is a "Partial" tag with
+  how many items are left out and why. `<app-stale-note>` says "As of" and
+  the day in the warning tone. The server decides when an input is old
+  (`stale_day`, `fx_stale_day`): a run, sync or price over one trading day, or
+  an exchange rate over 7 days older than the day it converts.
+  `<app-write-error>` shows the server's sentence beside the button of a write
+  that failed. What was typed stays, and no toast repeats it. A panel that
+  fails to load has its own Retry and leaves the others alone.
 - **Risk** puts each reading next to its limit in `limitRows()`
   (`pages/insights/limit-rows.ts`): largest holding, open positions,
   largest sector, asset-class weights, gross and net exposure, volatility
@@ -1453,7 +1485,10 @@ flowchart LR
   (`STEP_PERMISSIONS` in `app/onboarding.py`).
   The portfolio and watchlist steps are optional: `complete` and the
   progress ("2 of 3 done") count only the other three (FR-01).
-  `<app-setup-card>` shows on Today while `show` is true. Admins read
+  `<app-setup-card>` shows on Today while `show` is true, except on a first
+  visit (no portfolio, no follow, nothing waiting): then `<app-first-use>`
+  takes the place of every card with one sentence and one action, and an
+  admin of an install with no prices is sent to load them first. Admins read
   `GET /api/onboarding/system` (`operations.run`): data source key, first
   data load, a backup on disk, a running scheduler, each with a link to fix it.
   Profile links back to the guide. The page is a checklist of big step
@@ -1701,6 +1736,10 @@ flowchart LR
 | `RUN_WORDS`, `runWords()` | `shared/status-words.ts` | Done, Partly done, Failed for a trading run |
 | `FeatureFlagsService` | `core/features/` | Hide a page whose feature is off (the assistant) |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few: a radio group with arrow keys, 44px on phones |
+| `<app-as-of>` | `shared/ui/states.ts` | The date a figure is as of. Orange with the reason once it is older than the last session (`isStaleDay()`, the server's `stale_as_of` rule) or the server says stale. The stale mark for dates |
+| `<app-partial-note>` | `shared/ui/states.ts` | "2 of 5 did not load: AAA.US, BBB.US." with Try again: a short result is never silent |
+| `<app-halt-note>`, `HaltStateService.holding()`, `haltBlockedText()` | `shared/ui/halt-note.ts`, `core/halts/` | The halt at the top of a page that can act on the portfolio, and the same words beside an action it turns off |
+| `firstRunText()` | `core/schedule/first-run.ts` | When a portfolio with no P&L gets its first figures |
 | `<app-no-book>`, `bookState()` | `shared/ui/no-book.ts` | A money page for someone with no portfolio |
 | `<app-orders-tabs>` | `pages/orders/orders-tabs.ts` | Three tabs that fit a phone: Orders, New order and Fills. Rebalance is a header button, See trading runs a link above the list, status filters are pills, and Trade costs and Journal are tabs of the Trade workspace |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few. `emphasis="strong"` fills the picked option solid, for Buy or Sell and the order type on the manual ticket |
@@ -1744,6 +1783,7 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 | Waiting for approval | `/signup/waiting` | Approval mode, after the email is confirmed. |
 | Forgot, reset password | `/password/forgot`, `/password/reset#t=...` | Reset by email link. No email on the server: ask an admin. |
 | Terms, Privacy, Risk | `/legal/:kind` | The notices, also opened in a sheet from the forms. |
+| Contact | `/legal/contact` | The contact address from System settings, or a line that says none is set. Linked from the landing page and every notice. |
 
 - All words come from one copy deck, `pages/signup/signup-copy.ts`.
 - Sign-in has a consent step (`/login?step=consent`): `consentGuard` sends a
@@ -1784,7 +1824,8 @@ never says "ask your admin".
 ## Copy rule
 
 No CLI commands, config keys, environment variables, raw ids or system
-words in trader copy. `npm run lint` runs `scripts/check-copy.mjs`, which
+words in trader copy, "live" only for real money, sentence case, no em dash
+and no "order(s)". `npm run lint` runs `scripts/check-copy.mjs`, which
 fails on `stonks <command>`, `STONKS_*`, `[section]` config keys and
 "command line" anywhere, and on the system words tick, ingest, shadow,
 promote, register, `class_path`, `python -m`, model book, kill switch,
@@ -1795,6 +1836,13 @@ skipped. The glossary is allowlisted, since it explains the system names on
 purpose, and so are the nav and command search keywords, where people may
 still type "kill switch". `node scripts/check-copy.mjs src/app/pages/lab`
 checks one folder. The rule's own specs are `scripts/check-copy.test.mjs`.
+The words are in `scripts/copy-words.json`, shared with
+`tools/copy_check.py`, which reads the CLI help, alerts, Telegram, the
+assistant, the MCP tools and the guides for traders.
+
+`scripts/check-tokens.mjs` runs in the same lint. It fails on a raw colour,
+a pixel font size, a shadow or a layer number outside
+`src/styles/_tokens.scss`, and on text under 11 px.
 
 Names, not ids: `strategyDisplayName()` (`shared/strategy-names.ts`)
 turns `stocks_on_the_move_3fa9c21b` into "Stocks on the move 3fa9" (a
@@ -2212,7 +2260,8 @@ Use the mixins (`@use 'breakpoints' as bp;` then `@include bp.phone { … }`,
   in the lint lists every drag and hover with its other way, and fails a new
   one that is not listed.
 - **Dialogs** (confirm) become full-screen sheets with the actions at the
-  bottom; the More sheet is a modal `<dialog>`. Content clears the bottom nav
+  bottom. A sheet with one short question (`docked`, such as the reason for a
+  reject) is a bottom sheet as tall as its content; the More sheet is a modal `<dialog>`. Content clears the bottom nav
   (`--bottom-nav-h` plus the safe area).
 - **Safe areas:** the chrome bar, main padding, bottom nav, sheets and toasts add
   `env(safe-area-inset-*)`; do the same for anything fixed to a screen edge.

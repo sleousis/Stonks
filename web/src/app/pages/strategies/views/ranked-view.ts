@@ -14,7 +14,6 @@ import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { GetLeaderboardData, LeaderboardRow, StrategyStatus } from '../../../api/models';
 import { StrategiesService } from '../../../api/strategies.service';
-import { formatDate } from '../../../core/format/format';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { STATUS_WORDS } from '../../../shared/governance-labels';
 import { explainsNoReturn, quotable } from '../../../shared/strategy-figures';
@@ -23,7 +22,7 @@ import { StrategyReturn } from '../../../shared/ui/figures-note';
 import { RefreshNote } from '../../../shared/ui/refresh-note';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
-import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { DECISION_ORDER, type Decision, decisionOf } from '../decision';
 import { DecisionPill } from '../decision-pill';
 
@@ -100,6 +99,7 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
     RefreshNote,
     UpdatedAgo,
     LoadingState,
+    AsOf,
     EmptyState,
     ErrorState,
   ],
@@ -149,11 +149,11 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
           <app-refresh-note (retry)="board.reload()" />
         }
         @if (asOf(); as d) {
-          <p class="as-of">
-            {{ 'Trial results up to' | t }} <span class="num">{{ d }}</span>{{
-              ", paper money on each strategy's own test book." | t
-            }}
-          </p>
+          <div class="as-of">
+            <!-- Each row says why its own figures are old. -->
+            <app-as-of [day]="d" [stale]="false" />
+            <p>{{ "Trial results are paper money on each strategy's own test book." | t }}</p>
+          </div>
         }
         <app-data-table
           class="ranked-table"
@@ -309,10 +309,7 @@ export class RankedView {
     const rows = this.shown()?.rows ?? [];
     return [...rows.filter(hasTrialResult), ...rows.filter((r) => !hasTrialResult(r))];
   });
-  protected readonly asOf = computed(() => {
-    const d = this.shown()?.as_of;
-    return d ? formatDate(d) : null;
-  });
+  protected readonly asOf = computed(() => this.shown()?.as_of ?? null);
   private readonly decisions = computed(
     () => new Map(this.rows().map((r) => [r.strategy_id, rowDecision(r)])),
   );
@@ -342,15 +339,16 @@ export class RankedView {
     },
     {
       key: 'trials',
-      label: msg('Lab trials'),
-      value: (r) => r.figures.trials ?? null,
+      // How many settings the lab tried for it: a score never stands without it (P2).
+      label: msg('Settings tried'),
+      value: (r) => r.n_trials || (r.figures.trials ?? null),
       // An unknown count is news too: the search behind the return is not on record.
       keepEmpty: () => true,
       missing: msg('Not recorded'),
       format: 'integer',
       hoist: 'never',
       mobile: 'show',
-      help: false,
+      help: 'trials',
     },
     {
       key: 'max_drawdown',

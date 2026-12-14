@@ -13,6 +13,7 @@ import type { ChartSeries } from '../../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../../shared/chart/time-series-chart';
 import { numOrNa, pctOrNa } from '../../../shared/lab-results/result-figures';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
+import { ResearchOnly } from '../../../shared/ui/research-only';
 import { StatTile } from '../../../shared/ui/stat-tile';
 import { directionText, divergingColor, maxMagnitude } from './factor-requests';
 import { ValueText } from '../../../shared/ui/value-text';
@@ -68,9 +69,18 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
 @Component({
   selector: 'app-factor-tearsheet-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText, DataTable, TableCell, StatTile, TimeSeriesChart, TranslatePipe],
+  imports: [
+    ValueText,
+    DataTable,
+    TableCell,
+    StatTile,
+    TimeSeriesChart,
+    TranslatePipe,
+    ResearchOnly,
+  ],
   template: `
     @let r = result();
+    <app-research-only kind="simulated" />
     <div class="tiles tile-grid">
       <app-stat-tile
         [label]="'Mean IC' | t"

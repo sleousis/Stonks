@@ -22,7 +22,7 @@ export function sourceLabel(id: string | null | undefined): string {
 
 /** Who last wrote a price series: a provider, the live feed, or Stonks itself. */
 export function writerLabel(source: string): string {
-  if (source === 'stream') return t('Live prices');
+  if (source === 'stream') return t('Price stream');
   if (source === 'quarantine_release') return t('A price an admin released');
   if (source === 'unknown') return t('Not recorded');
   const [kind, from] = source.split(':');

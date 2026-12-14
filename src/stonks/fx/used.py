@@ -3,7 +3,8 @@
 A sum over a year converts each line at its own day's rate, so one date
 cannot describe it. :class:`RatesUsed` converts like
 :class:`~stonks.fx.rates.FxRates` and remembers the first and last stored
-day it read, so the figure can be shown with both.
+day it read, so the figure can be shown with both. It also remembers the oldest rate
+past its limit, so the figure can say "as of" that day (REQ-BOOKS-ST-3).
 """
 
 from __future__ import annotations
@@ -12,6 +13,17 @@ from collections.abc import Iterable
 from datetime import date
 
 from stonks.fx.rates import FxRates
+
+#: A stored rate more than this many days older than the day it converts is
+#: stale. Rates are daily, so a week covers any weekend and holiday break.
+MAX_RATE_AGE_DAYS = 7
+
+
+def stale_rate_day(used: Iterable[tuple[date | None, date]]) -> date | None:
+    """The oldest rate day over the limit among ``(rate day, day converted)``
+    pairs, or ``None`` when every rate was fresh (or none was needed)."""
+    old = [r for r, day in used if r is not None and (day - r).days > MAX_RATE_AGE_DAYS]
+    return min(old, default=None)
 
 
 def day_range(days: Iterable[date | None]) -> tuple[date | None, date | None]:
@@ -25,12 +37,14 @@ class RatesUsed:
         self._fx = fx
         self.first: date | None = None
         self.last: date | None = None
+        #: The oldest rate day read past its limit, if any.
+        self.stale: date | None = None
 
     def convert(self, amount: float, source: str, target: str, day: date) -> float | None:
         """:meth:`FxRates.convert`, remembering the rate's day."""
         value = self._fx.convert(amount, source, target, day)
         if value is not None:
-            self.first, self.last = day_range(
-                (self.first, self.last, self._fx.rate_day(source, target, day))
-            )
+            rate_day = self._fx.rate_day(source, target, day)
+            self.first, self.last = day_range((self.first, self.last, rate_day))
+            self.stale = day_range((self.stale, stale_rate_day([(rate_day, day)])))[0]
         return value

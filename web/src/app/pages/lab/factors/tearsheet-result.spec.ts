@@ -43,6 +43,7 @@ describe('FactorTearsheetResult', () => {
     await render(TEARSHEET);
     const tiles = el.querySelector('.tiles')!.textContent!;
     expect(tiles).toContain('0.042');
+    expect(el.querySelector('app-research-only')!.textContent).toContain('Simulated research');
     expect(tiles).toContain('Next 21 bars');
     expect(tiles).toContain('t-stat 2.3');
     expect(tiles).toContain('40');

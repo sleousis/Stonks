@@ -841,7 +841,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
       padding: 0;
       margin-bottom: var(--space-1);
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       font-weight: var(--weight-label);
     }
     .pair {
@@ -879,7 +879,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
       padding: 0;
       margin-bottom: var(--space-1);
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       font-weight: var(--weight-label);
     }
     .control {

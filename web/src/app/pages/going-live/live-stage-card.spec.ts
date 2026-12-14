@@ -67,8 +67,8 @@ function report(passed: boolean): GateReportView {
     target: 'live_small',
     passed,
     checks: [
-      { name: 'sessions', passed: true, detail: '20 session(s) recorded', value: 20, required: 20 },
-      { name: 'clean_sessions', passed, detail: 'the last 20 session(s) were clean' },
+      { name: 'sessions', passed: true, detail: '20 sessions recorded', value: 20, required: 20 },
+      { name: 'clean_sessions', passed, detail: 'clean for the last 20 sessions' },
       { name: 'kill_switch_drill', passed: null, detail: 'unavailable: drills come later' },
     ],
     metrics: { sessions: 20, clean_streak: 20, reject_rate: 0.01, tca_gap_bps: 1.25 },
@@ -114,7 +114,7 @@ describe('live stage words', () => {
   });
 
   it('says why a session was not clean', () => {
-    expect(dirtyReasons(DAY)).toEqual(['1 order(s) still open', '25% rejected']);
+    expect(dirtyReasons(DAY)).toEqual(['1 order still open', '25% rejected']);
   });
 
   it('shows the gate figures, with none yet for missing ones', () => {
@@ -178,7 +178,7 @@ describe('LiveStageCard', () => {
     expect(el.querySelector('.stage-note')?.textContent).toContain('never moves the stage');
     const days = [...el.querySelectorAll('.days li')].map((li) => li.textContent ?? '');
     expect(days[0]).toContain('Not clean');
-    expect(days[0]).toContain('1 order(s) still open');
+    expect(days[0]).toContain('1 order still open');
   });
 
   it('warns about an algo paper does not run and lists what paper does not model', async () => {
@@ -194,7 +194,7 @@ describe('LiveStageCard', () => {
           ...STAGE.history[0],
           gate_report: {
             passed: true,
-            checks: [{ name: 'sessions', passed: true, detail: '5 session(s) recorded' }],
+            checks: [{ name: 'sessions', passed: true, detail: '5 sessions recorded' }],
           },
         },
       ],
