@@ -51,6 +51,8 @@ CATALOGS = {
     # most one day note per trading day, asked for by month.
     "/api/journal/trades/{trade_id}/images",
     "/api/journal/days",
+    # At most 50 saved column mappings per person (the service caps them).
+    "/api/statement-imports/mappings",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

@@ -714,6 +714,8 @@ Quiet hours hold everything but high urgency. Only halts, rejected orders, drift
 
 Every role manages its own push devices, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
 
+Hide money amounts in Telegram answers too is one switch per person in the alert settings (`PUT /api/notifications/privacy`). It also masks amounts in the answers to Telegram commands, numbers written like money with no currency beside them, and messages that quiet hours still hold. Tickers, quantities and percentages stay, and so do the public market prices in price alerts. The in-app feed keeps the amounts, where privacy mode on the device hides them. The two switches are separate.
+
 ### Retention and clearing the feed
 
 The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
@@ -778,7 +780,10 @@ For a broker with no connection, bring its history in from the CSV file it expor
 - The preview writes nothing. It shows each row as new, already imported or skipped, with the reason.
 - Rows land in `broker_activities` on one CSV connection per person that never syncs, plus a `sync` snapshot of the holdings the trades add up to. Insights, cash flows and tax reports read them like a synced account.
 - Each row has a stable id, so importing the same file twice adds nothing. Two identical fills in one file stay two rows.
-- Undo removes exactly the rows one import added and rebuilds the holdings.
+- Undo removes exactly the rows one import added and rebuilds the holdings. It is refused when a later import skipped some of those rows as already imported, or when a journal review is on a trade the import opened. The answer names each effect, and you can confirm to undo anyway (`--confirm`).
+- Save a column mapping under a name, and the next file with the same headers is read with it. Naming a mapping by hand, a broker preset or another saved mapping goes first. A person keeps at most 50.
+- One person runs at most 3 imports and 10 exports at a time. One more answers 429 with a wait time (`[api] imports_at_once_per_person`, `exports_at_once_per_person`, `busy_retry_after_seconds`).
+- `uv run python -m tools.benchmark imports` times a file of 20,000 rows and warns when the preview takes over 10 s or the commit over 30 s.
 - An import is all or nothing. The rows, the import record, a new portfolio and the holdings are written together. If anything fails, nothing is kept, and importing the same file again is safe.
 - The uploaded file is not kept, after an import or a cancel. Stonks stores only the rows it read and the file's SHA-256 (`content_sha256` on the import).
 - An instrument no ticker maps to stays in the portfolio by its ISIN or symbol, with its value. Map it by hand later with `stonks imports map` or `POST /api/statement-imports/symbols`. Every imported row of yours with that symbol gets the ticker and the holdings are rebuilt. Nothing is imported again.
@@ -786,7 +791,8 @@ For a broker with no connection, bring its history in from the CSV file it expor
 ```bash
 uv run stonks imports preview FILE --new "Old broker" [--mapping JSON] [--currency EUR]
 uv run stonks imports commit FILE --portfolio PF_ID [--mapping JSON]
-uv run stonks imports list | undo IMPORT_ID
+uv run stonks imports list | undo IMPORT_ID [--confirm]
+uv run stonks imports save-mapping NAME --file FILE --mapping JSON | mappings | delete-mapping ID
 uv run stonks imports map US0378331005 AAPL.US   # an uncovered instrument, by hand
 uv run stonks imports presets        # broker exports read without a mapping
 ```

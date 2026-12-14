@@ -141,5 +141,24 @@ def test_the_registry_section_reads_the_right_rows(tmp_path):
 
 
 def test_the_parser_knows_the_throughput_sections():
-    for section in ("ingest", "risk", "tickets", "registry"):
+    for section in ("ingest", "risk", "tickets", "registry", "imports"):
         assert benchmark.build_parser().parse_args([section]).section == section
+
+
+def test_the_imports_section_previews_commits_and_undoes_one_statement(tmp_path):
+    """REQ-BOOKS-IMP-17. The full 20,000 rows are timed by hand, here the
+    section runs small and checks that it counts what it says."""
+    out = benchmark.bench_imports(60, keep=tmp_path)
+    assert out["new"] == out["rows_added"] == out["duplicates_again"] == 60
+    assert out["over_budget"] == []
+    assert out["preview_seconds"] > 0 and out["commit_seconds"] > 0
+
+
+def test_the_imports_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
+    # main sets the process-wide logging, which would leak into later tests.
+    monkeypatch.setattr("stonks.logging.configure_logging", lambda **_: None)
+    monkeypatch.setattr(benchmark, "IMPORT_PREVIEW_BUDGET", 0.0)
+    monkeypatch.setattr(benchmark, "IMPORT_COMMIT_BUDGET", 0.0)
+    assert benchmark.main(["imports", "--count", "20"]) == 0
+    err = capsys.readouterr().err
+    assert "warning: preview took" in err and "warning: commit took" in err

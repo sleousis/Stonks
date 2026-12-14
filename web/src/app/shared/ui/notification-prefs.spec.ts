@@ -375,6 +375,21 @@ describe('NotificationPrefs', () => {
     await tick();
   });
 
+  it('hides money amounts in notifications (REQ-BOOKS-INT-5)', async () => {
+    const el = await render();
+    const box = el.querySelector<HTMLInputElement>('input[aria-describedby="hide-amounts-hint"]')!;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    const req = await nextRequest(controller, '/api/notifications/privacy', 'PUT');
+    expect(req.request.body).toEqual({ hide_amounts: true });
+    req.flush({ ...VIEW, hide_amounts: true });
+    await tick();
+    fixture.detectChanges();
+    expect(box.checked).toBe(true);
+    expect(el.textContent).toContain('never amounts');
+  });
+
   it('keeps quiet hours typed but not saved when another switch is saved', async () => {
     const el = await render();
     const set = (id: string, v: string) => {

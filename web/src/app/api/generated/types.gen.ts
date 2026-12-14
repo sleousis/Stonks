@@ -17723,6 +17723,10 @@ export type PreferencesView = {
      */
     event_alerts?: Array<EventAlertSwitchView>;
     /**
+     * Hide Amounts
+     */
+    hide_amounts?: boolean;
+    /**
      * Preferences
      */
     preferences: Array<PreferenceItem>;
@@ -18426,6 +18430,19 @@ export type PriceCheckView = {
      * Tickers Compared
      */
     tickers_compared: number;
+};
+
+/**
+ * PrivacyUpdate
+ *
+ * Hide money amounts in what web push, Telegram, email and the webhook
+ * send you (REQ-BOOKS-INT-5).
+ */
+export type PrivacyUpdate = {
+    /**
+     * Hide Amounts
+     */
+    hide_amounts: boolean;
 };
 
 /**
@@ -21035,6 +21052,69 @@ export type RunningTurnView = {
 };
 
 /**
+ * SavedMappingRef
+ */
+export type SavedMappingRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * SavedMappingRequest
+ *
+ * A column mapping to keep under a name, with the header row of the
+ * file it reads.
+ */
+export type SavedMappingRequest = {
+    /**
+     * Headers
+     */
+    headers: Array<string>;
+    mapping: ColumnMapping;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * SavedMappingView
+ */
+export type SavedMappingView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Headers
+     */
+    headers: Array<string>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: string | null;
+    mapping: ColumnMapping;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
  * SavedScreenCreate
  */
 export type SavedScreenCreate = {
@@ -22896,6 +22976,12 @@ export type StatementImportRequest = {
      * A broker export preset id (GET /api/statement-imports/presets), 'auto' to find one from the headers, or 'none' to map the columns. Blank with no mapping also finds a preset first.
      */
     preset?: string | null;
+    /**
+     * Saved Mapping
+     *
+     * The id of one of your saved column mappings. Blank with no mapping uses a saved mapping whose headers match the file, if any.
+     */
+    saved_mapping?: string | null;
 };
 
 /**
@@ -23054,6 +23140,7 @@ export type StatementPreview = {
      * Rows
      */
     rows: Array<StatementRowView>;
+    saved_mapping?: SavedMappingRef | null;
     /**
      * Skipped
      */
@@ -26871,6 +26958,47 @@ export type TurnView = {
     trace: Array<{
         [key: string]: unknown;
     }>;
+};
+
+/**
+ * UndoCheck
+ *
+ * What undoing an import would change besides its own rows. Empty
+ * effects: the undo goes through without a confirmation.
+ */
+export type UndoCheck = {
+    /**
+     * Effects
+     */
+    effects: Array<UndoEffect>;
+    /**
+     * Import Id
+     */
+    import_id: string;
+};
+
+/**
+ * UndoEffect
+ *
+ * Something besides the import's own rows that an undo changes.
+ */
+export type UndoEffect = {
+    /**
+     * Import Id
+     */
+    import_id?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'later_import' | 'journal_review';
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Rows
+     */
+    rows: number;
 };
 
 /**
@@ -44379,6 +44507,47 @@ export type UpdateNotificationPreferencesResponses = {
 
 export type UpdateNotificationPreferencesResponse = UpdateNotificationPreferencesResponses[keyof UpdateNotificationPreferencesResponses];
 
+export type SetNotificationPrivacyData = {
+    body: PrivacyUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/privacy';
+};
+
+export type SetNotificationPrivacyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetNotificationPrivacyError = SetNotificationPrivacyErrors[keyof SetNotificationPrivacyErrors];
+
+export type SetNotificationPrivacyResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type SetNotificationPrivacyResponse = SetNotificationPrivacyResponses[keyof SetNotificationPrivacyResponses];
+
 export type SetQuietHoursData = {
     body: QuietHoursUpdate;
     path?: never;
@@ -50592,6 +50761,136 @@ export type CommitStatementImportResponses = {
 
 export type CommitStatementImportResponse = CommitStatementImportResponses[keyof CommitStatementImportResponses];
 
+export type ListStatementMappingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/statement-imports/mappings';
+};
+
+export type ListStatementMappingsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListStatementMappingsError = ListStatementMappingsErrors[keyof ListStatementMappingsErrors];
+
+export type ListStatementMappingsResponses = {
+    /**
+     * Response Liststatementmappings
+     *
+     * Successful Response
+     */
+    200: Array<SavedMappingView>;
+};
+
+export type ListStatementMappingsResponse = ListStatementMappingsResponses[keyof ListStatementMappingsResponses];
+
+export type SaveStatementMappingData = {
+    body: SavedMappingRequest;
+    path?: never;
+    query?: never;
+    url: '/api/statement-imports/mappings';
+};
+
+export type SaveStatementMappingErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SaveStatementMappingError = SaveStatementMappingErrors[keyof SaveStatementMappingErrors];
+
+export type SaveStatementMappingResponses = {
+    /**
+     * Successful Response
+     */
+    201: SavedMappingView;
+};
+
+export type SaveStatementMappingResponse = SaveStatementMappingResponses[keyof SaveStatementMappingResponses];
+
+export type DeleteStatementMappingData = {
+    body?: never;
+    path: {
+        /**
+         * Mapping Id
+         */
+        mapping_id: string;
+    };
+    query?: never;
+    url: '/api/statement-imports/mappings/{mapping_id}';
+};
+
+export type DeleteStatementMappingErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteStatementMappingError = DeleteStatementMappingErrors[keyof DeleteStatementMappingErrors];
+
+export type DeleteStatementMappingResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteStatementMappingResponse = DeleteStatementMappingResponses[keyof DeleteStatementMappingResponses];
+
 export type ListStatementPresetsData = {
     body?: never;
     path?: never;
@@ -50725,7 +51024,14 @@ export type UndoStatementImportData = {
          */
         import_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Confirm
+         *
+         * Undo even when the undo check names effects.
+         */
+        confirm?: boolean;
+    };
     url: '/api/statement-imports/{import_id}/undo';
 };
 
@@ -50762,6 +51068,52 @@ export type UndoStatementImportResponses = {
 };
 
 export type UndoStatementImportResponse = UndoStatementImportResponses[keyof UndoStatementImportResponses];
+
+export type CheckStatementImportUndoData = {
+    body?: never;
+    path: {
+        /**
+         * Import Id
+         */
+        import_id: string;
+    };
+    query?: never;
+    url: '/api/statement-imports/{import_id}/undo-check';
+};
+
+export type CheckStatementImportUndoErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckStatementImportUndoError = CheckStatementImportUndoErrors[keyof CheckStatementImportUndoErrors];
+
+export type CheckStatementImportUndoResponses = {
+    /**
+     * Successful Response
+     */
+    200: UndoCheck;
+};
+
+export type CheckStatementImportUndoResponse = CheckStatementImportUndoResponses[keyof CheckStatementImportUndoResponses];
 
 export type ListStatementFlagsData = {
     body?: never;

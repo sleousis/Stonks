@@ -1,7 +1,9 @@
 """Hide money amounts in notification text (REQ-BOOKS-INT-5).
 
-A person who turns on *Hide amounts in notifications* gets every channel
-message (web push, Telegram, email, webhook) with its money amounts masked.
+No channel message (web push, Telegram, email, webhook) states a money
+amount (``stonks.notify.router.outgoing_text``). A person who turns on
+hidden amounts also gets bare numbers written like money masked, and their
+answers to Telegram commands.
 The currency stays, so ``Bought 10 AAPL for $1,901.00`` reads ``Bought 10
 AAPL for $•••``. Quantities, tickers and percentages stay: a notification
 still says what happened and how much in percent, never how much money.
@@ -72,5 +74,6 @@ def hide_amounts(text: str, *, bare: bool = False) -> str:
 
 
 def hide_for_category(text: str, category: str) -> str:
-    """``text`` of one notification with its money amounts masked."""
-    return hide_amounts(text, bare=category not in MARKET_CATEGORIES)
+    """``text`` of one notification with its money amounts masked. A market
+    alert keeps its public prices."""
+    return text if category in MARKET_CATEGORIES else hide_amounts(text, bare=True)

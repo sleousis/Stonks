@@ -18,6 +18,7 @@ from stonks.app.notifications import (
     MarkReadView,
     PreferencesUpdate,
     PreferencesView,
+    PrivacyUpdate,
     PushDeviceView,
     PushSubscriptionRequest,
     PushUnsubscribeRequest,
@@ -142,6 +143,21 @@ def set_quiet_hours(
     urgency (halts, rejected orders, drift and failures on a real-money
     portfolio) always goes. Every role may set its own."""
     return services.notifications.set_quiet_hours(scope, body)
+
+
+@router.put(
+    "/privacy",
+    response_model=PreferencesView,
+    operation_id="setNotificationPrivacy",
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+)
+def set_notification_privacy(
+    body: PrivacyUpdate, services: ServicesDep, scope: ScopeDep
+) -> PreferencesView:
+    """Hide money amounts in what web push, Telegram, email and the webhook
+    send you. Tickers, quantities and percentages stay. The in-app feed
+    keeps the amounts. Every role may set its own."""
+    return services.notifications.set_privacy(scope, body)
 
 
 @router.put(

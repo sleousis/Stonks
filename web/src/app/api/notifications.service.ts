@@ -16,6 +16,7 @@ import {
   rotateWebhookSecret,
   sendTestNotification,
   setAlertEmail,
+  setNotificationPrivacy,
   setNotificationWebhook,
   setQuietHours,
   updateNotificationPreferences,
@@ -23,6 +24,7 @@ import {
 import type {
   ListNotificationsData,
   PreferencesUpdate,
+  PrivacyUpdate,
   PushSubscriptionRequest,
   QuietHoursUpdate,
 } from './models';
@@ -67,6 +69,11 @@ export class NotificationsService {
 
   setQuietHours(body: QuietHoursUpdate) {
     return unwrap(setQuietHours({ body }));
+  }
+
+  /** Hide money amounts in what push, Telegram, email and the webhook send. */
+  setPrivacy(body: PrivacyUpdate) {
+    return unwrap(setNotificationPrivacy({ body }));
   }
 
   /**

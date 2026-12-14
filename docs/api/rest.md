@@ -531,6 +531,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
+| PUT | `/api/notifications/privacy` | Set Notification Privacy | `notifications.self` | [PrivacyUpdate](#privacyupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.self` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/read` | Mark Read | `data.read` | [MarkReadRequest](#markreadrequest) | [MarkReadView](#markreadview) |
 | POST | `/api/notifications/test` | Send Test | `data.read` |  | [TestNotificationView](#testnotificationview) |
@@ -744,10 +745,14 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/statement-imports` | List Statement Imports | sign-in |  | [Page_StatementImportView_](#page_statementimportview_) |
 | POST | `/api/statement-imports` | Commit Statement Import | `portfolio.manage` | [StatementImportRequest](#statementimportrequest) | [StatementImportView](#statementimportview) |
+| GET | `/api/statement-imports/mappings` | List Statement Mappings | sign-in |  | list[[SavedMappingView](#savedmappingview)] |
+| POST | `/api/statement-imports/mappings` | Save Statement Mapping | `portfolio.manage` | [SavedMappingRequest](#savedmappingrequest) | [SavedMappingView](#savedmappingview) |
+| DELETE | `/api/statement-imports/mappings/{mapping_id}` | Delete Statement Mapping | `portfolio.manage` |  |  |
 | GET | `/api/statement-imports/presets` | List Statement Presets | sign-in |  | list[[StatementPresetView](#statementpresetview)] |
 | POST | `/api/statement-imports/preview` | Preview Statement Import | `portfolio.manage` | [StatementImportRequest](#statementimportrequest) | [StatementPreview](#statementpreview) |
 | POST | `/api/statement-imports/symbols` | Map Statement Symbol | `portfolio.manage` | [SymbolMappingRequest](#symbolmappingrequest) | [SymbolMappingView](#symbolmappingview) |
 | POST | `/api/statement-imports/{import_id}/undo` | Undo Statement Import | `portfolio.manage` |  | [StatementImportView](#statementimportview) |
+| GET | `/api/statement-imports/{import_id}/undo-check` | Check Statement Import Undo | sign-in |  | [UndoCheck](#undocheck) |
 
 ## statements endpoints
 
@@ -7375,6 +7380,7 @@ Only what is given changes.
 | `channels` | list[string] | yes |  |
 | `economic_alerts` | [EconomicAlertsView](#economicalertsview) \| null | no |  |
 | `event_alerts` | list[[EventAlertSwitchView](#eventalertswitchview)] | no |  |
+| `hide_amounts` | boolean | no |  |
 | `preferences` | list[[PreferenceItem](#preferenceitem)] | yes |  |
 | `quiet_end` | string \| null | yes |  |
 | `quiet_start` | string \| null | yes |  |
@@ -7611,6 +7617,14 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `status` | string | yes |  |
 | `tickers_checked` | integer | yes |  |
 | `tickers_compared` | integer | yes |  |
+
+### PrivacyUpdate
+
+Hide money amounts in what web push, Telegram, email and the webhook send you (REQ-BOOKS-INT-5).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `hide_amounts` | boolean | yes |  |
 
 ### ProbeView
 
@@ -8607,6 +8621,35 @@ Type: "viewer" \| "trader" \| "admin"
 | `status` | object \| null | no | The run's last stonks.status value (the true phase). |
 | `usage` | object \| null | no | The run's last stonks.usage value. |
 
+### SavedMappingRef
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+
+### SavedMappingRequest
+
+A column mapping to keep under a name, with the header row of the file it reads.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `headers` | list[string] | yes |  |
+| `mapping` | [ColumnMapping](#columnmapping) | yes |  |
+| `name` | string | yes |  |
+
+### SavedMappingView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `headers` | list[string] | yes |  |
+| `id` | string | yes |  |
+| `last_used_at` | date-time \| null | yes |  |
+| `mapping` | [ColumnMapping](#columnmapping) | yes |  |
+| `name` | string | yes |  |
+| `updated_at` | date-time | yes |  |
+
 ### SavedScreenCreate
 
 | Field | Type | Required | Description |
@@ -9321,6 +9364,7 @@ A CSV to preview or import, into ``portfolio_id`` (a broker portfolio of yours) 
 | `new_portfolio` | string \| null | no |  |
 | `portfolio_id` | string \| null | no |  |
 | `preset` | string \| null | no | A broker export preset id (GET /api/statement-imports/presets), 'auto' to find one from the headers, or 'none' to map the columns. Blank with no mapping also finds a preset first. |
+| `saved_mapping` | string \| null | no | The id of one of your saved column mappings. Blank with no mapping uses a saved mapping whose headers match the file, if any. |
 
 ### StatementImportView
 
@@ -9374,6 +9418,7 @@ A broker export Stonks reads without a mapping.
 | `preset` | string \| null | no |  |
 | `preset_label` | string \| null | no |  |
 | `rows` | list[[StatementRowView](#statementrowview)] | yes |  |
+| `saved_mapping` | [SavedMappingRef](#savedmappingref) \| null | no |  |
 | `skipped` | integer | yes |  |
 | `total` | integer | yes |  |
 | `unmapped` | list[string] | yes |  |
@@ -10668,6 +10713,26 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | `thinking` | boolean | no | The turn ran with thinking on. |
 | `thought_while_off` | boolean | no | The model thought although thinking was off. |
 | `trace` | list[object] | yes |  |
+
+### UndoCheck
+
+What undoing an import would change besides its own rows. Empty effects: the undo goes through without a confirmation.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `effects` | list[[UndoEffect](#undoeffect)] | yes |  |
+| `import_id` | string | yes |  |
+
+### UndoEffect
+
+Something besides the import's own rows that an undo changes.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `import_id` | string \| null | no |  |
+| `kind` | "later_import" \| "journal_review" | yes |  |
+| `message` | string | yes |  |
+| `rows` | integer | yes |  |
 
 ### UniverseCreate
 

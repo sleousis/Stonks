@@ -8830,5 +8830,21 @@
   "Index universes that name {old} read its history from {old} again after their next refresh.": "Τα σύμπαντα δεικτών που περιέχουν το {old} θα διαβάζουν ξανά το ιστορικό του από το {old} μετά την επόμενη ανανέωσή τους.",
   "Removed {old} to {new}.": "Αφαιρέθηκε {old} σε {new}.",
   "Symbol changes": "Αλλαγές συμβόλων",
-  "Advanced, for renamed index members": "Για προχωρημένους, για μέλη δεικτών που άλλαξαν όνομα"
+  "Advanced, for renamed index members": "Για προχωρημένους, για μέλη δεικτών που άλλαξαν όνομα",
+  "Read with your saved mapping {name}.": "Διαβάστηκε με την αποθηκευμένη αντιστοίχιση {name}.",
+  "Save this mapping as": "Αποθήκευση αυτής της αντιστοίχισης ως",
+  "The next file with the same columns is read with it.": "Το επόμενο αρχείο με τις ίδιες στήλες διαβάζεται με αυτήν.",
+  "Save mapping": "Αποθήκευση αντιστοίχισης",
+  "The next file with these columns is read with {name}.": "Το επόμενο αρχείο με αυτές τις στήλες διαβάζεται με την {name}.",
+  "Saved mappings": "Αποθηκευμένες αντιστοιχίσεις",
+  "Files with these columns are no longer read with it. Your imports stay.": "Τα αρχεία με αυτές τις στήλες δεν διαβάζονται πια με αυτήν. Οι εισαγωγές σας παραμένουν.",
+  "Mapping saved": "Η αντιστοίχιση αποθηκεύτηκε",
+  "Could not save the mapping.": "Δεν ήταν δυνατή η αποθήκευση της αντιστοίχισης.",
+  "The later import {file} skipped {n} of these rows as already imported. They leave your books too.": "Η μεταγενέστερη εισαγωγή {file} παρέλειψε {n} από αυτές τις γραμμές ως ήδη εισαγμένες. Φεύγουν κι αυτές από τα βιβλία σας.",
+  "A journal review is on a trade this import opened. It stays, kept apart as an orphaned review.": "Μια αξιολόγηση ημερολογίου αφορά συναλλαγή που άνοιξε αυτή η εισαγωγή. Μένει, χωριστά ως ορφανή αξιολόγηση.",
+  "{n} journal reviews are on trades this import opened. They stay, kept apart as orphaned reviews.": "{n} αξιολογήσεις ημερολογίου αφορούν συναλλαγές που άνοιξε αυτή η εισαγωγή. Μένουν, χωριστά ως ορφανές αξιολογήσεις.",
+  "Undo anyway": "Αναίρεση παρ' όλα αυτά",
+  "Amounts in notifications": "Ποσά στις ειδοποιήσεις",
+  "Hide money amounts in Telegram answers too": "Απόκρυψη χρηματικών ποσών και στις απαντήσεις του Telegram",
+  "Notifications never state amounts from your books. Turn this on to hide amounts in the answers to your Telegram commands too, and any number written like money. The Inbox here keeps them.": "Οι ειδοποιήσεις δεν αναφέρουν ποτέ ποσά από τα βιβλία σας. Ενεργοποιήστε το για να κρύβονται τα ποσά και στις απαντήσεις στις εντολές σας στο Telegram, μαζί με κάθε αριθμό που μοιάζει με χρήματα. Τα Εισερχόμενα εδώ τα κρατούν."
 }

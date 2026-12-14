@@ -72,11 +72,12 @@ describe('StatementImportPage', () => {
 
   afterEach(() => http.verify());
 
-  async function render(imports: unknown[] = [], preset?: string) {
+  async function render(imports: unknown[] = [], preset?: string, mappings: unknown[] = []) {
     const fixture = TestBed.createComponent(StatementImportPage);
     if (preset) fixture.componentRef.setInput('preset', preset);
     fixture.detectChanges();
     (await nextRequest(http, '/api/statement-imports')).flush(page(imports));
+    (await nextRequest(http, '/api/statement-imports/mappings')).flush(mappings);
     (await nextRequest(http, '/api/statement-imports/presets')).flush(DEGIRO_PRESETS);
     await tick();
     fixture.detectChanges();
@@ -124,6 +125,9 @@ describe('StatementImportPage', () => {
       new_portfolio: 'Old broker',
     });
     expect(pre.request.body.mapping).toBeUndefined();
+    // A long file says it is being read (REQ-BOOKS-IMP-17).
+    fixture.detectChanges();
+    expect(button(root, 'Reading…').disabled).toBe(true);
     pre.flush(PREVIEW);
     await tick();
     fixture.detectChanges();
@@ -326,13 +330,112 @@ describe('StatementImportPage', () => {
     ]);
     const root = fixture.nativeElement as HTMLElement;
     (root.querySelector('button[aria-label="Undo the import of jan.csv"]') as HTMLElement).click();
+    (await nextRequest(http, '/api/statement-imports/imp_1/undo-check')).flush({
+      import_id: 'imp_1',
+      effects: [],
+    });
     await tick();
-    (await nextRequest(http, '/api/statement-imports/imp_1/undo', 'POST')).flush({});
+    const undo = await nextRequest(http, '/api/statement-imports/imp_1/undo', 'POST');
+    expect(undo.request.urlWithParams).not.toContain('confirm');
+    undo.flush({});
     (await nextRequest(http, '/api/statement-imports')).flush(page([]));
     await tick();
     fixture.detectChanges();
     expect(confirm).toHaveBeenCalledOnce();
     expect(root.textContent).toContain('No imports yet');
+  });
+
+  it('names what else an undo changes and confirms it (REQ-BOOKS-IMP-16)', async () => {
+    confirm.mockResolvedValue(true);
+    const row = {
+      portfolio_id: 'pf_1',
+      portfolio_name: 'Old broker',
+      rows_total: 2,
+      rows_added: 2,
+      rows_duplicate: 0,
+      rows_skipped: 0,
+      first_date: null,
+      last_date: null,
+      created_at: '2026-09-28T10:00:00Z',
+      undone_at: null,
+    };
+    const fixture = await render([
+      { ...row, id: 'imp_2', filename: 'feb.csv' },
+      { ...row, id: 'imp_1', filename: 'jan.csv' },
+    ]);
+    const root = fixture.nativeElement as HTMLElement;
+    (root.querySelector('button[aria-label="Undo the import of jan.csv"]') as HTMLElement).click();
+    (await nextRequest(http, '/api/statement-imports/imp_1/undo-check')).flush({
+      import_id: 'imp_1',
+      effects: [
+        { kind: 'later_import', rows: 2, message: 'x', import_id: 'imp_2' },
+        { kind: 'journal_review', rows: 1, message: 'y' },
+      ],
+    });
+    await tick();
+    const asked = confirm.mock.calls[0][0];
+    expect(asked.message).toContain('The later import feb.csv skipped 2 of these rows');
+    expect(asked.message).toContain('A journal review is on a trade this import opened.');
+    expect(asked.confirmLabel).toBe('Undo anyway');
+    const undo = await nextRequest(http, '/api/statement-imports/imp_1/undo', 'POST');
+    expect(undo.request.urlWithParams).toContain('confirm=true');
+    undo.flush({});
+    (await nextRequest(http, '/api/statement-imports')).flush(page([]));
+    await tick();
+  });
+
+  it('saves the mapping under a name and says when a saved one read the file', async () => {
+    const fixture = await render();
+    const root = fixture.nativeElement as HTMLElement;
+    await pick(fixture);
+    button(root, 'Preview').click();
+    (await nextRequest(http, '/api/statement-imports/preview', 'POST')).flush({
+      ...PREVIEW,
+      guessed: false,
+      saved_mapping: { id: 'map_1', name: 'Old broker' },
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Read with your saved mapping Old broker.');
+    const name = root.querySelector('#imp-map-name') as HTMLInputElement;
+    name.value = 'Broker B';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    button(root, 'Save mapping').click();
+    const saved = await nextRequest(http, '/api/statement-imports/mappings', 'POST');
+    expect(saved.request.body).toMatchObject({
+      name: 'Broker B',
+      headers: PREVIEW.headers,
+      mapping: { date: 'Date', type: 'Action' },
+    });
+    saved.flush({
+      id: 'map_2',
+      name: 'Broker B',
+      headers: PREVIEW.headers,
+      mapping: PREVIEW.mapping,
+      created_at: '2026-12-12T10:00:00Z',
+      updated_at: '2026-12-12T10:00:00Z',
+      last_used_at: null,
+    });
+    (await nextRequest(http, '/api/statement-imports/mappings')).flush([]);
+    await tick();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Read with your saved mapping Broker B.');
+  });
+
+  it('lists the saved mappings and deletes one after asking', async () => {
+    confirm.mockResolvedValue(true);
+    const saved = { id: 'map_1', name: 'Broker B', headers: ['Date', 'Action'] };
+    const fixture = await render([], undefined, [saved]);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Saved mappings');
+    expect(root.textContent).toContain('Date, Action');
+    (root.querySelector('button[aria-label="Delete Broker B"]') as HTMLElement).click();
+    (await nextRequest(http, '/api/statement-imports/mappings/map_1', 'DELETE')).flush(null);
+    (await nextRequest(http, '/api/statement-imports/mappings')).flush([]);
+    await tick();
+    fixture.detectChanges();
+    expect(root.textContent).not.toContain('Saved mappings');
   });
 
   it('reads a DEGIRO export without a mapping and shows what it left out', async () => {

@@ -32303,6 +32303,11 @@
             "title": "Event Alerts",
             "type": "array"
           },
+          "hide_amounts": {
+            "default": false,
+            "title": "Hide Amounts",
+            "type": "boolean"
+          },
           "preferences": {
             "items": {
               "$ref": "#/components/schemas/PreferenceItem"
@@ -33631,6 +33636,21 @@
           "items"
         ],
         "title": "PriceCheckView",
+        "type": "object"
+      },
+      "PrivacyUpdate": {
+        "additionalProperties": false,
+        "description": "Hide money amounts in what web push, Telegram, email and the webhook\nsend you (REQ-BOOKS-INT-5).",
+        "properties": {
+          "hide_amounts": {
+            "title": "Hide Amounts",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hide_amounts"
+        ],
+        "title": "PrivacyUpdate",
         "type": "object"
       },
       "ProbeView": {
@@ -38710,6 +38730,110 @@
         "title": "RunningTurnView",
         "type": "object"
       },
+      "SavedMappingRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SavedMappingRef",
+        "type": "object"
+      },
+      "SavedMappingRequest": {
+        "additionalProperties": false,
+        "description": "A column mapping to keep under a name, with the header row of the\nfile it reads.",
+        "properties": {
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Headers",
+            "type": "array"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/ColumnMapping"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "headers",
+          "mapping"
+        ],
+        "title": "SavedMappingRequest",
+        "type": "object"
+      },
+      "SavedMappingView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/ColumnMapping"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "headers",
+          "mapping",
+          "created_at",
+          "updated_at",
+          "last_used_at"
+        ],
+        "title": "SavedMappingView",
+        "type": "object"
+      },
       "SavedScreenCreate": {
         "additionalProperties": false,
         "properties": {
@@ -42111,6 +42235,19 @@
             ],
             "description": "A broker export preset id (GET /api/statement-imports/presets), 'auto' to find one from the headers, or 'none' to map the columns. Blank with no mapping also finds a preset first.",
             "title": "Preset"
+          },
+          "saved_mapping": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of one of your saved column mappings. Blank with no mapping uses a saved mapping whose headers match the file, if any.",
+            "title": "Saved Mapping"
           }
         },
         "required": [
@@ -42439,6 +42576,16 @@
             },
             "title": "Rows",
             "type": "array"
+          },
+          "saved_mapping": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedMappingRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "skipped": {
             "title": "Skipped",
@@ -49261,6 +49408,67 @@
           "finished_at"
         ],
         "title": "TurnView",
+        "type": "object"
+      },
+      "UndoCheck": {
+        "description": "What undoing an import would change besides its own rows. Empty\neffects: the undo goes through without a confirmation.",
+        "properties": {
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/UndoEffect"
+            },
+            "title": "Effects",
+            "type": "array"
+          },
+          "import_id": {
+            "title": "Import Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "import_id",
+          "effects"
+        ],
+        "title": "UndoCheck",
+        "type": "object"
+      },
+      "UndoEffect": {
+        "description": "Something besides the import's own rows that an undo changes.",
+        "properties": {
+          "import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Id"
+          },
+          "kind": {
+            "enum": [
+              "later_import",
+              "journal_review"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "rows",
+          "message"
+        ],
+        "title": "UndoEffect",
         "type": "object"
       },
       "UniverseCreate": {
@@ -84472,6 +84680,94 @@
         "x-permission": "notifications.manage"
       }
     },
+    "/api/notifications/privacy": {
+      "put": {
+        "description": "Hide money amounts in what web push, Telegram, email and the webhook\nsend you. Tickers, quantities and percentages stay. The in-app feed\nkeeps the amounts. Every role may set its own.",
+        "operationId": "setNotificationPrivacy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Notification Privacy",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
+      }
+    },
     "/api/notifications/quiet-hours": {
       "put": {
         "description": "Hold low and normal urgency deliveries for a morning digest; high\nurgency (halts, rejected orders, drift and failures on a real-money\nportfolio) always goes. Every role may set its own.",
@@ -97339,6 +97635,256 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/statement-imports/mappings": {
+      "get": {
+        "description": "Your saved column mappings, by name.",
+        "operationId": "listStatementMappings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavedMappingView"
+                  },
+                  "title": "Response Liststatementmappings",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Statement Mappings",
+        "tags": [
+          "statement-imports"
+        ]
+      },
+      "post": {
+        "description": "Keep a column mapping under a name, with the header row of the file\nit reads. The next file with the same headers, sent with no mapping, is\nread with it (409 when the name is taken or 50\nare kept).",
+        "operationId": "saveStatementMapping",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedMappingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedMappingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Statement Mapping",
+        "tags": [
+          "statement-imports"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/statement-imports/mappings/{mapping_id}": {
+      "delete": {
+        "description": "Forget one of your saved mappings.",
+        "operationId": "deleteStatementMapping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mapping_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Mapping Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Statement Mapping",
+        "tags": [
+          "statement-imports"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
     "/api/statement-imports/presets": {
       "get": {
         "description": "The broker exports Stonks reads without a column mapping (DEGIRO\nTransactions, Account statement and Portfolio), with where to find each.",
@@ -97598,7 +98144,7 @@
     },
     "/api/statement-imports/{import_id}/undo": {
       "post": {
-        "description": "Remove exactly the rows this import added and rebuild the holdings.",
+        "description": "Remove exactly the rows this import added and rebuild the holdings.\n409 naming each effect when a later import or a journal review depends\non the rows, unless ``confirm`` is true.",
         "operationId": "undoStatementImport",
         "parameters": [
           {
@@ -97609,6 +98155,18 @@
               "maxLength": 64,
               "title": "Import Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Undo even when the undo check names effects.",
+            "in": "query",
+            "name": "confirm",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Undo even when the undo check names effects.",
+              "title": "Confirm",
+              "type": "boolean"
             }
           }
         ],
@@ -97684,6 +98242,95 @@
           "statement-imports"
         ],
         "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/statement-imports/{import_id}/undo-check": {
+      "get": {
+        "description": "What undoing this import changes besides its own rows: a later\nimport that skipped some of them as already imported, or journal\nreviews on trades it opened. Empty: the undo needs no confirmation.",
+        "operationId": "checkStatementImportUndo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Statement Import Undo",
+        "tags": [
+          "statement-imports"
+        ]
       }
     },
     "/api/statements/flags": {

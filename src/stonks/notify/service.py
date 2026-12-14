@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 from stonks.accounts import AccountsError, AuditLog, NotFound, Scope
 from stonks.calendars.countries import COUNTRY_LABELS
 from stonks.calendars.importance import IMPORTANCE_LABELS, IMPORTANCE_LEVELS
+from stonks.notify.amounts import hide_for_category
 from stonks.notify.base import redact_url
 from stonks.notify.channels import channel_defaults, channel_names, offered_channel_names
 from stonks.notify.prefs import (
@@ -95,6 +96,8 @@ class NotificationPreferences:
     alert_email: str | None = None
     #: An alert address that waits for its confirmation link.
     alert_email_pending: str | None = None
+    #: Money amounts are masked in what the channels send (REQ-BOOKS-INT-5).
+    hide_amounts: bool = False
 
 
 def new_webhook_secret() -> str:
@@ -401,6 +404,7 @@ def get_preferences(state: SqliteState, scope: Scope) -> NotificationPreferences
         webhook_signed=bool(s.webhook_url) and store.webhook_signed(user_id),
         alert_email=s.alert_email,
         alert_email_pending=s.alert_email_pending,
+        hide_amounts=s.hide_amounts,
     )
 
 
@@ -480,6 +484,38 @@ def set_quiet_hours(
             details={"start": start, "end": end},
         )
     return get_preferences(state, scope)
+
+
+def set_hide_amounts(state: SqliteState, scope: Scope, hidden: bool) -> NotificationPreferences:
+    """Mask money amounts in what web push, Telegram, email and the webhook
+    send to this person (REQ-BOOKS-INT-5). Turning it on also masks what is
+    still queued, such as messages held by quiet hours."""
+    user_id = _person(state, scope)
+    with state.transaction():
+        PreferenceStore(state).set_hide_amounts(user_id, hidden, now=_now())
+        if hidden:
+            _mask_queued(state, user_id)
+        AuditLog(state).record(
+            scope.actor, "notify.hide_amounts", "user", user_id, details={"hidden": hidden}
+        )
+    return get_preferences(state, scope)
+
+
+def _mask_queued(state: SqliteState, user_id: str) -> None:
+    for r in state.sql(
+        "SELECT id, category, title, body FROM notification_outbox WHERE user_id = ? AND id IN"
+        " (SELECT notification_id FROM notification_deliveries WHERE user_id = ?"
+        " AND status IN ('pending', 'deferred', 'failed', 'sending'))",
+        [user_id, user_id],
+    ):
+        state.execute(
+            "UPDATE notification_outbox SET title = ?, body = ? WHERE id = ?",
+            [
+                hide_for_category(r["title"], r["category"]),
+                hide_for_category(r["body"], r["category"]),
+                r["id"],
+            ],
+        )
 
 
 def set_webhook(state: SqliteState, scope: Scope, url: str | None) -> NotificationPreferences:

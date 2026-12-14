@@ -1471,9 +1471,9 @@ mcp = ["get_notification_preferences", "set_event_alerts"]
 [[capability]]
 id = "notifications.settings"
 domain = "notifications"
-title = "Quiet hours, personal webhook and its signing secret, a confirmed alert address"
-routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/webhook", "POST /api/notifications/webhook/secret", "PUT /api/notifications/alert-email", "DELETE /api/notifications/alert-email", "POST /api/auth/alert-email/confirm"]
-console = ["setQuietHours", "setNotificationWebhook", "rotateWebhookSecret", "setAlertEmail", "clearAlertEmail", "confirmAlertEmail"]
+title = "Quiet hours, hidden money amounts, personal webhook and its signing secret, a confirmed alert address"
+routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/privacy", "PUT /api/notifications/webhook", "POST /api/notifications/webhook/secret", "PUT /api/notifications/alert-email", "DELETE /api/notifications/alert-email", "POST /api/auth/alert-email/confirm"]
+console = ["setQuietHours", "setNotificationPrivacy", "setNotificationWebhook", "rotateWebhookSecret", "setAlertEmail", "clearAlertEmail", "confirmAlertEmail"]
 cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
@@ -2989,6 +2989,7 @@ routes = [
   "GET /api/statement-imports/presets",
   "POST /api/statement-imports/preview",
   "POST /api/statement-imports",
+  "GET /api/statement-imports/{import_id}/undo-check",
   "POST /api/statement-imports/{import_id}/undo",
 ]
 console = [
@@ -2996,9 +2997,23 @@ console = [
   "listStatementPresets",
   "previewStatementImport",
   "commitStatementImport",
+  "checkStatementImportUndo",
   "undoStatementImport",
 ]
 cli = ["stonks imports preview", "stonks imports commit", "stonks imports list", "stonks imports undo", "stonks imports presets"]
+mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
+
+[[capability]]
+id = "statements.mappings"
+domain = "portfolio"
+title = "Saved column mappings for CSV statements: list, save and delete"
+routes = [
+  "GET /api/statement-imports/mappings",
+  "POST /api/statement-imports/mappings",
+  "DELETE /api/statement-imports/mappings/{mapping_id}",
+]
+console = ["listStatementMappings", "saveStatementMapping", "deleteStatementMapping"]
+cli = ["stonks imports mappings", "stonks imports save-mapping", "stonks imports delete-mapping"]
 mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
 
 [[capability]]

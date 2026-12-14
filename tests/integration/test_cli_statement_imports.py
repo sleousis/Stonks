@@ -78,3 +78,42 @@ def test_degiro_presets_from_the_cli(tmp_path, monkeypatch):
     assert "read as DEGIRO Portfolio (nl)" in held.output and "3 new" in held.output
     wrong = runner.invoke(app, ["imports", "preview", pf, "--preset", "nope", "--new", "x"])
     assert wrong.exit_code != 0
+
+
+def test_saved_mappings_and_a_confirmed_undo_from_the_cli(tmp_path, monkeypatch):
+    """REQ-BOOKS-IMP-11 and REQ-BOOKS-IMP-16 from the CLI."""
+    monkeypatch.setenv("STONKS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("COLUMNS", "300")
+    jan = tmp_path / "jan.csv"
+    jan.write_text(CSV, encoding="utf-8")
+    feb = tmp_path / "feb.csv"
+    feb.write_text(CSV + "2026-02-03,BUY,MSFT,1,400,-400\n", encoding="utf-8")
+    runner = CliRunner()
+    saved = runner.invoke(
+        app, ["imports", "save-mapping", "Old broker", "--file", str(jan), "--mapping", MAPPING]
+    )
+    assert saved.exit_code == 0, saved.output
+    mapping_id = re.search(r"saved mapping (map_[0-9a-f]+)", saved.output).group(1)
+    listed = runner.invoke(app, ["imports", "mappings"])
+    assert mapping_id in listed.output and "Old broker" in listed.output
+    # no --mapping: the saved one with the same headers reads the file
+    shown = runner.invoke(app, ["imports", "preview", str(jan), "--new", "Old"])
+    assert shown.exit_code == 0, shown.output
+    assert "read with your saved mapping 'Old broker'" in shown.output
+    first = runner.invoke(app, ["imports", "commit", str(jan), "--new", "Old"])
+    assert first.exit_code == 0, first.output
+    first_id = re.search(r"imported (imp_[0-9a-f]+)", first.output).group(1)
+    later = runner.invoke(
+        app,
+        ["imports", "commit", str(feb), "--saved-mapping", mapping_id, "--new", "Old 2"],
+    )
+    assert later.exit_code == 0 and "1 added, 1 duplicate" in later.output, later.output
+    refused = runner.invoke(app, ["imports", "undo", first_id])
+    assert refused.exit_code != 0 and "later import" in refused.output
+    confirmed = runner.invoke(app, ["imports", "undo", first_id, "--confirm"])
+    assert confirmed.exit_code == 0, confirmed.output
+    gone = runner.invoke(app, ["imports", "delete-mapping", mapping_id])
+    assert (
+        gone.exit_code == 0
+        and "no saved mappings" in runner.invoke(app, ["imports", "mappings"]).output
+    )
