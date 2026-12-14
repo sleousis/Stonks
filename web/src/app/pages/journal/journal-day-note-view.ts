@@ -26,6 +26,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
     <h3 class="title">{{ 'Day note for {day}' | t: { day: dayLabel() } }}</h3>
     @if (note.error()) {
       <p class="muted">{{ 'Could not load the note of this day.' | t }}</p>
+      <button type="button" class="btn" (click)="note.reload()">{{ 'Try again' | t }}</button>
     } @else if (note.hasValue()) {
       @if (current(); as n) {
         @if (n.plan) {
@@ -47,6 +48,9 @@ import { PermissionNote } from '../../shared/ui/permission-note';
       display: grid;
       gap: var(--space-2);
       margin-top: var(--space-4);
+    }
+    .btn {
+      justify-self: start;
     }
     .title {
       font-size: var(--text-body);
