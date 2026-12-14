@@ -582,7 +582,7 @@ describe('StatementImportPage', () => {
     await tick();
     fixture.detectChanges();
     expect(root.querySelector('app-write-error [role=alert]')?.textContent).toBe(
-      'A later import needs these rows.',
+      'A later import needs these rows. Reload the page to see where it stands, then try again.',
     );
     expect(root.textContent).toContain('jan.csv');
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);

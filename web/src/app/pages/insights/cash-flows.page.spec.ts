@@ -285,7 +285,7 @@ describe('CashFlowsPage', () => {
     );
     await flushAll();
     expect(el.querySelector('form app-write-error [role=alert]')?.textContent).toBe(
-      'This portfolio is synced from a broker.',
+      'This portfolio is synced from a broker. Reload the page to see where it stands, then try again.',
     );
     expect(el.querySelector<HTMLInputElement>('#flow-amount')!.value).toBe('1500');
     expect(el.querySelector<HTMLInputElement>('#flow-note')!.value).toBe('bonus');

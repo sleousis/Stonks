@@ -181,7 +181,7 @@ describe('journal states', () => {
     );
     await settle(fixture);
     expect(el.querySelector('app-write-error [role=alert]')?.textContent).toBe(
-      'A note is at most 4000 letters.',
+      'A note is at most 4000 letters. Check the form and try again.',
     );
     expect(el.querySelector<HTMLTextAreaElement>('#note-plan')!.value).toBe('Trade less.');
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);
@@ -200,7 +200,7 @@ describe('journal states', () => {
     );
     await settle(fixture);
     expect(el.querySelector('form [role=alert]')?.textContent).toBe(
-      'You already have a playbook called Breakout.',
+      'You already have a playbook called Breakout. Reload the page to see where it stands, then try again.',
     );
     expect(el.querySelector<HTMLInputElement>('form input')!.value).toBe('Breakout');
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);

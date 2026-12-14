@@ -319,7 +319,7 @@ describe('JournalTradePage', () => {
     );
     await settle();
     expect(el.querySelector('form.review [role=alert]')?.textContent).toBe(
-      'A label is at most 40 letters.',
+      'A label is at most 40 letters. Check the form and try again.',
     );
     expect(el.querySelector<HTMLInputElement>('#mistakes')!.value).toBe('late entry');
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);

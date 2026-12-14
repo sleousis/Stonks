@@ -85,7 +85,7 @@ describe('JournalScreenshots (REQ-BOOKS-LIM-4)', () => {
     );
     await tick(5);
     // REQ-BOOKS-ST-5: the reason shows beside the button, once.
-    expect(said()).toBe('A trade holds at most 3 screenshots.');
+    expect(said()).toBe('A trade holds at most 3 screenshots. Check the form and try again.');
     expect(error).not.toHaveBeenCalled();
     expect(success).not.toHaveBeenCalled();
   });

@@ -208,7 +208,7 @@ describe('TradeOrderPage', () => {
     );
     await settle();
     expect(el.querySelector('.add-note [role=alert]')?.textContent).toBe(
-      'A note is at most 4000 letters.',
+      'A note is at most 4000 letters. Check the form and try again.',
     );
     expect(el.querySelector<HTMLTextAreaElement>('#new-note')!.value).toBe('Filled late.');
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);

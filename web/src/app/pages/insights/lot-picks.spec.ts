@@ -173,7 +173,7 @@ describe('LotPicks', () => {
     fixture.detectChanges();
     // REQ-BOOKS-ST-5
     expect(el.querySelector('app-write-error [role=alert]')?.textContent).toBe(
-      'That lot is already used.',
+      'That lot is already used. Check the form and try again.',
     );
     expect(el.querySelectorAll<HTMLInputElement>('li input')[0].value).toBe('7');
     expect(saved).not.toHaveBeenCalled();

@@ -441,7 +441,9 @@ describe('TaxPage', () => {
       { status: 422, statusText: 'Unprocessable' },
     );
     await flushAll();
-    expect(el.querySelector('app-write-error [role=alert]')?.textContent).toBe('No rate for CHF.');
+    expect(el.querySelector('app-write-error [role=alert]')?.textContent).toBe(
+      'No rate for CHF. Check the form and try again.',
+    );
     expect(radio('Specific lots').getAttribute('aria-checked')).toBe('true');
     expect(saveButton().disabled).toBe(false);
     // Once, beside the button: no toast repeats it.
