@@ -178,22 +178,22 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
     >
       <app-book-stamp stamp />
       @if (book() === 'ready') {
-        <app-export-button
-          actions
-          kind="period-report"
-          [period]="period()"
-          [label]="'Report CSV' | t"
-          [ghost]="true"
-        />
-        <button
-          actions
-          type="button"
-          class="btn"
-          [disabled]="!report.hasValue() || report.isLoading()"
-          (click)="print()"
-        >
-          {{ 'Print or save as PDF' | t }}
-        </button>
+        <ng-container ngProjectAs="[actions]">
+          <app-export-button
+            kind="period-report"
+            [period]="period()"
+            [label]="'Report CSV' | t"
+            [ghost]="true"
+          />
+          <button
+            type="button"
+            class="btn"
+            [disabled]="!report.hasValue() || report.isLoading()"
+            (click)="print()"
+          >
+            {{ 'Print or save as PDF' | t }}
+          </button>
+        </ng-container>
       }
     </app-page-header>
     <app-insights-nav class="print-hide" />
