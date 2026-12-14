@@ -487,9 +487,11 @@ describe('HaltsPage', () => {
     });
 
     it('cannot resume a global kill switch but can clear its own breaker', () => {
-      const resume = button('Resume trading')!;
-      expect(resume.disabled).toBe(true);
-      expect(resume.parentElement!.textContent).toContain('Admins only.');
+      const global = [...el.querySelectorAll<HTMLElement>('.halt')].find((h) =>
+        h.textContent?.includes('Broker outage'),
+      )!;
+      expect(global.querySelector('button')).toBeNull();
+      expect(global.textContent).toContain('Admins only.');
       expect(button('Clear')!.disabled).toBe(false);
       expect(el.querySelector('[aria-labelledby="active-title"]')!.textContent).toContain(
         'Trading stopped',
@@ -554,16 +556,6 @@ describe('HaltsPage', () => {
       expect(notes.filter((n) => n?.startsWith('Admins only.'))).toHaveLength(1);
       expect(notes.at(-1)).toContain('Stop trading: Traders and admins only.');
     });
-  });
-
-  it('a trader reads a global halt with no Resume, and who may end it', async () => {
-    await setup(TRADER);
-    const global = [...el.querySelectorAll<HTMLElement>('.halt')].find((h) =>
-      h.textContent?.includes('Broker outage'),
-    )!;
-    expect(global.querySelector('button')).toBeNull();
-    expect(global.textContent).toContain('Admins only.');
-    expect(button('Clear')).toBeDefined();
   });
 });
 

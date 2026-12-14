@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -46,9 +47,10 @@ def mine(auth, people):
 def _feed(settings, user_id) -> list[tuple[str, str, str]]:
     with SqliteState(settings.state.path) as state:
         rows = state.sql(
-            "SELECT title, message, deep_link FROM alerts WHERE user_id = ? ORDER BY id", [user_id]
+            "SELECT title, message, context_json FROM alerts WHERE user_id = ? ORDER BY id",
+            [user_id],
         )
-    return [(r["title"], r["message"], r["deep_link"]) for r in rows]
+    return [(r["title"], r["message"], json.loads(r["context_json"])["deep_link"]) for r in rows]
 
 
 def test_a_request_tells_every_admin_and_nobody_else(service, people, settings, mine):

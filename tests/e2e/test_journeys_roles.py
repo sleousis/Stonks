@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from playwright.sync_api import Response, expect
 
+from stonks.production.halts import trip_halt
 from stonks.store.state import SqliteState
 from tests.e2e.conftest import Visit
 from tests.e2e.stack import TRADER_PORTFOLIO_NAME, Person, Stack
@@ -34,7 +35,7 @@ PERSONAL_PAGES = (
     "/",
     "/portfolios",
     "/insights",
-    "/insights?tab=risk",
+    "/insights/risk",
     "/orders",
     "/orders/approvals",
     "/journal",
@@ -102,7 +103,7 @@ def test_a_second_trader_never_sees_the_first_ones_portfolio_figures_or_name(
 
     # Asked for by its address, the portfolio does not exist for them.
     for path in (
-        f"/api/portfolios/{stack.trader_portfolio}",
+        f"/api/portfolios/{stack.trader_portfolio}/cash-flows",
         f"/api/portfolio?portfolio_id={stack.trader_portfolio}",
         f"/api/orders?portfolio_id={stack.trader_portfolio}",
     ):
@@ -167,7 +168,7 @@ def test_a_viewer_asks_for_trader_access_is_declined_then_made_a_trader(browse, 
     answer_step_up_if_asked(admin, stack.admin, toast(desk, "is told why"))
     expect(waiting).to_have_count(0)
 
-    v.go("/profile#access")
+    page.reload()
     expect(section).to_contain_text("Declined")
     expect(section).to_contain_text("Read the risk notice first.")
 
@@ -178,8 +179,8 @@ def test_a_viewer_asks_for_trader_access_is_declined_then_made_a_trader(browse, 
     expect(section).to_contain_text("Sent")
     admin.go("/admin/users")
     waiting.get_by_role("button", name="Make trader").click()
-    desk.get_by_role("dialog").get_by_role("button", name=re.compile("trader", re.I)).click()
-    answer_step_up_if_asked(admin, stack.admin, toast(desk, re.compile("trader", re.I)))
+    desk.get_by_role("dialog").get_by_role("button", name="Change role").click()
+    answer_step_up_if_asked(admin, stack.admin, toast(desk, f"{name} is now Trader"))
     expect(waiting).to_have_count(0)
 
     me = v.api("GET", "/api/auth/me").json()
@@ -196,11 +197,25 @@ def test_a_viewer_marks_a_notification_read_and_cannot_touch_a_halt(browse, stac
     row = page.locator(".feed li", has_text=title)
     row.get_by_role("button", name="Mark read").click()
     expect(row.get_by_role("button", name="Mark read")).to_have_count(0)
+    read = {n["title"]: n["read_at"] for n in v.api("GET", "/api/notifications").json()["items"]}
+    assert read[title], "the server still has it unread"
+    # The notice about this sign-in is still unread: the whole list goes at once.
+    page.get_by_role("button", name="Mark all read").click()
+    expect(toast(page, "Marked all read.")).to_be_visible()
     assert v.api("GET", "/api/notifications").json()["unread_count"] == 0
 
+    # A halt on their own portfolios only, so no other journey stops trading.
+    with SqliteState(stack.data_dir / "state.sqlite") as state:
+        trip_halt(
+            state,
+            kind="kill",
+            scope="user",
+            user_id=person.user_id,
+            reason=f"Checking the books {viewport}",
+            actor="test:e2e",
+        )
     page = v.go("/ops/halts")
-    expect(page.get_by_role("heading", level=1)).to_be_visible()
-    page.wait_for_load_state("networkidle")
+    expect(page.locator(".halt", has_text=f"Checking the books {viewport}")).to_be_visible()
     for control in ("Stop trading", "Resume", "Clear"):
         buttons = page.locator("main").get_by_role("button", name=re.compile(f"^{control}"))
         expect(buttons).to_have_count(0)

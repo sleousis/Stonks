@@ -14,6 +14,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
   selector: 'app-profile-access',
   imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:focus)': 'recheck()' },
   template: `
     @if (request(); as r) {
       <p class="state" role="status" [attr.data-status]="r.status">
@@ -79,7 +80,11 @@ export class ProfileAccess {
   protected readonly viewer = computed(() => this.session.role() === 'viewer');
 
   constructor() {
-    // An admin may have answered since this tab signed in.
+    this.recheck();
+  }
+
+  /** An admin may have answered since this tab signed in, or was last looked at. */
+  protected recheck(): void {
     if (this.request()?.status === 'sent') void this.session.recheckAccess();
   }
 

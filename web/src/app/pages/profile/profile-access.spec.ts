@@ -53,6 +53,12 @@ describe('ProfileAccess (REQ-UX-ROLE-10)', () => {
 
   it('a waiting request is read again, so an answer shows at once', async () => {
     await render({ ...VIEWER, access_request: SENT });
+    (await nextRequest(http, '/api/auth/me')).flush({ ...VIEWER, access_request: SENT });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.state')!.textContent).toContain('Sent');
+    // Coming back to the tab reads it again.
+    window.dispatchEvent(new Event('focus'));
     (await nextRequest(http, '/api/auth/me')).flush({
       ...VIEWER,
       access_request: {
