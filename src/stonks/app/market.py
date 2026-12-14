@@ -79,24 +79,20 @@ class BarView(BaseModel):
     volume: float | None
 
 
-def adjust_bar(bar: BarView) -> BarView:
-    """``bar`` with open, high, low and close scaled by ``adj_close /
-    close``. A bar without both closes keeps its prices."""
-    if bar.close is None or bar.adj_close is None or bar.close == 0:
-        return bar
-    factor = bar.adj_close / bar.close
-
-    def scaled(value: float | None) -> float | None:
-        return None if value is None else value * factor
-
-    return bar.model_copy(
-        update={
-            "open": scaled(bar.open),
-            "high": scaled(bar.high),
-            "low": scaled(bar.low),
-            "close": bar.adj_close,
-        }
-    )
+def adjust_prices(prices: dict[str, float | None]) -> None:
+    """Scale one bar's open, high, low and close by ``adj_close / close``, in
+    place. A bar without both closes keeps its prices. It runs on the values
+    before a :class:`BarView` is made: a model copy per bar slowed a 20-year
+    read by a third (REQ-DATA-STORE-15)."""
+    close, adj_close = prices["close"], prices["adj_close"]
+    if close is None or adj_close is None or close == 0:
+        return
+    factor = adj_close / close
+    for name in ("open", "high", "low"):
+        value = prices[name]
+        if value is not None:
+            prices[name] = value * factor
+    prices["close"] = adj_close
 
 
 class BarSeries(BaseModel):
@@ -271,16 +267,7 @@ class MarketDataService:
             )
             currency = _instrument_currency(lake, ticker)
         truncated = len(df) > limit
-        records = df.head(limit).to_dict(orient="records")[::-1]
-        bars = [
-            BarView(
-                timestamp=_pydatetime(r["timestamp"]),
-                **{k: finite(_nan_to_none(r[k])) for k in _PRICE_COLS},
-            )
-            for r in records
-        ]
-        if adjusted:
-            bars = [adjust_bar(b) for b in bars]
+        bars = _bar_views(df.head(limit).iloc[::-1], adjusted=adjusted)
         return BarSeries(
             ticker=ticker,
             interval=iv.code,
@@ -415,6 +402,19 @@ class MarketDataService:
 
 
 _PRICE_COLS = ("open", "high", "low", "close", "adj_close", "volume")
+
+
+def _bar_views(df: pd.DataFrame, *, adjusted: bool) -> list[BarView]:
+    """One view per row, read column by column: thousands of rows per call."""
+    stamps = pd.DatetimeIndex(df["timestamp"]).to_pydatetime().tolist()
+    columns = [[finite(v) for v in df[name].tolist()] for name in _PRICE_COLS]
+    out: list[BarView] = []
+    for stamp, *values in zip(stamps, *columns, strict=True):
+        prices: dict[str, float | None] = dict(zip(_PRICE_COLS, values, strict=True))
+        if adjusted:
+            adjust_prices(prices)
+        out.append(BarView(timestamp=stamp, **prices))
+    return out
 
 
 def _has_rows(lake: Any, table: str) -> bool:

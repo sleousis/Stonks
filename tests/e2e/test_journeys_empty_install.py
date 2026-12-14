@@ -33,7 +33,11 @@ def _data_page(v: Visit, step: str, not_for_them: str) -> None:
             "app-data-page section", has=page.get_by_role("heading", name=name, level=2)
         )
         expect(panel).to_contain_text(step)
-    expect(page.locator("app-data-page table")).to_have_count(0)
+    # The one table lists the scheduled updates, which exist before any data.
+    updates = page.locator("app-data-jobs-panel table")
+    expect(updates).to_have_count(1)
+    expect(updates.locator("tbody tr").first).to_contain_text("Prices")
+    expect(page.locator("app-data-page table")).to_have_count(1)
     expect(page.locator("app-error-state")).to_have_count(0)
     expect(page.locator("app-data-page")).not_to_contain_text(not_for_them)
     v.check_page(f"data-empty-{v.person.role if v.person else 'out'}")

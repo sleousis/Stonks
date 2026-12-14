@@ -332,7 +332,7 @@ READS = {
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
     "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
     "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe history",
-    "universe list", "universe members", "universe show", "registry swap-check",
+    "universe list", "universe listed", "universe members", "universe show", "registry swap-check",
     "registry calibration",
 }  # fmt: skip
 #: Write the state database only, which takes many writers, so they work
