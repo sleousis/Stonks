@@ -797,6 +797,55 @@ def test_nothing_is_prepared_on_another_disk(tmp_path, monkeypatch):
     assert verify_backup(target.fetch(ref.id)).ok
 
 
+def test_a_backup_on_another_disk_keeps_no_spare_copy_of_the_bars(tmp_path, monkeypatch):
+    """There the pruned bars are copies, not links: kept, they would fill the
+    disk with one whole backup nobody uses."""
+    from stonks.ops import disk
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    root = tmp_path / "backups"
+    target = LocalFilesystemTarget(root)
+    dead = create_backup(src, root, now=START)
+    dead.rename(root / f"{dead.name}.partial")
+    monkeypatch.setattr(disk, "same_disk", lambda a, b: False)
+    for day in (1, 2):
+        ref = run_backup(src, target, ONE_A_DAY, now=START + timedelta(days=day)).ref
+        assert not (root / "bars.spare").exists()
+    sweep_deleted(root)
+    assert _names(root) == [ref.id]
+    assert verify_backup(target.fetch(ref.id)).ok
+
+
+def test_no_spare_stays_once_the_bars_left_the_parquet_store(tmp_path):
+    """A spare that no backup takes would keep the old bar files on the disk."""
+    src = _seed(tmp_path / "data", backend="parquet")
+    root = tmp_path / "backups"
+    target = LocalFilesystemTarget(root)
+    run_backup(src, target, ONE_A_DAY, now=START)
+    later = _seed(tmp_path / "table")
+    (tmp_path / "table" / "bars").mkdir(exist_ok=True)
+    result = run_backup(later, target, ONE_A_DAY, now=START + timedelta(days=1))
+    assert len(result.pruned) == 1
+    assert not (root / "bars.spare").exists()
+
+
+def test_a_refused_backup_still_clears_what_a_dead_run_left(tmp_path, monkeypatch):
+    """The leftovers may be what fills the disk: without this every later
+    backup would be refused for them."""
+    from stonks.ops import disk
+
+    src = _seed(tmp_path / "data")
+    root = tmp_path / "backups"
+    (root / "stonks-20260901T030000Z.deleting" / "lake").mkdir(parents=True)
+    monkeypatch.setattr(disk, "disk_space", lambda path: disk.DiskSpace(total=10**12, free=1))
+    with pytest.raises(BackupError, match="not enough free space"):
+        run_backup(src, LocalFilesystemTarget(root), None, now=START)
+    for thread in threading.enumerate():
+        if thread.name == "backup-discard":
+            thread.join(30)
+    assert _names(root) == []
+
+
 def test_a_stopped_backup_keeps_its_links_for_the_next(tmp_path, monkeypatch):
     class Stop(Exception):
         pass

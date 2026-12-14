@@ -943,14 +943,15 @@ def run_backup(
     process that ends right after calls :func:`sweep_deleted` to wait."""
     check = cancel or _no_cancel
     staging = target.staging_dir()
-    _check_free_space(
-        paths, staging or Path(tempfile.gettempdir()), margin_pct=space_margin_pct, cancel=check
-    )
     if staging is not None:
         with _working_in(staging, check):
-            _resume_removals(staging)
             spare = staging / SPARE_BARS if disk.same_disk(paths.bars_root, staging) else None
+            # Before the space check: what a dead run left behind may be what
+            # fills the disk, and a refused backup would never clear it.
+            _resume_removals(staging, spare)
+            _check_free_space(paths, staging, margin_pct=space_margin_pct, cancel=check)
             return _run_backup(paths, target, retention, staging, lake, now, check, held, spare)
+    _check_free_space(paths, Path(tempfile.gettempdir()), margin_pct=space_margin_pct, cancel=check)
     tmp = Path(tempfile.mkdtemp(prefix="stonks-backup-"))
     try:
         return _run_backup(paths, target, retention, tmp, lake, now, check, held, None)
@@ -988,6 +989,9 @@ def _run_backup(
         # The links of a backup that failed its check are not used again.
         discard(local, spare=None if report is not None and not report.ok else spare)
         raise
+    # On another disk the spare would be a whole copy of the bars, and without
+    # Parquet bars it would keep old files alive: nothing ever takes it.
+    reusable = spare is not None and bool((read_manifest(local)["lake"] or {}).get("bars"))
     ref = target.put(local)
     pruned: list[str] = []
     with progress_step("prune", "Removing old backups"):
@@ -998,6 +1002,8 @@ def _run_backup(
                 check()
                 if target.retire(old.id, cancel=check):
                     pruned.append(old.id)
+        if not reusable:
+            discard(staging / SPARE_BARS)
     _log.info("backup.stored", backup_id=ref.id, pruned=pruned)
     return BackupRunResult(ref=ref, pruned=pruned)
 
@@ -1016,8 +1022,8 @@ def prepare_backup(
     if root is None or not bars_root.is_dir() or not disk.same_disk(bars_root, root):
         return None
     with _working_in(root, check):
-        _resume_removals(root)
         spare = root / SPARE_BARS
+        _resume_removals(root, spare)
         spare.mkdir(mode=0o700, exist_ok=True)
         _owner_only(spare, 0o700)
         return _link_bars(bars_root, spare, check)
@@ -1048,17 +1054,20 @@ def _working_in(root: Path, cancel: Cancel) -> Iterator[None]:
         lock.release()
 
 
-def _resume_removals(root: Path) -> None:
+def _resume_removals(root: Path, spare: Path | None) -> None:
     """Go on removing, in the background, what an earlier run left behind:
     ``.deleting`` folders, and the ``.partial`` folder of a process that died.
-    Called under the work lock, so no backup is being made there."""
+    Called under the work lock, so no backup is being made there. Without a
+    ``spare`` (the bars are on another disk) no links are kept."""
+    if spare is None:
+        discard(root / SPARE_BARS)
     for path in sorted(root.iterdir()):
         if not path.is_dir() or path.is_symlink():
             continue
         if path.name.endswith(PARTIAL_SUFFIX) and _ID_RE.match(
             path.name.removesuffix(PARTIAL_SUFFIX)
         ):
-            discard(path, spare=root / SPARE_BARS)
+            discard(path, spare=spare)
         elif path.name.endswith(DELETING_SUFFIX):
             _remove_later(path)
 

@@ -585,7 +585,7 @@ Measured on a synthetic store of 70,000 bar files in 5,000 series on the owner's
 
 The time grows with the number of files. At 4.3 million files these figures come to about 70 minutes before and 8 minutes now with a spare. The full lake itself was not measured.
 
-Only one backup works in the folder at a time (`.backup.lock`). A second one waits for it. You can delete `bars.spare` by hand while no backup runs: the next backup then links everything again. It takes no room for data, only the folder entries of one backup.
+Only one backup works in the folder at a time (`.backup.lock`). A second one waits for it. You can delete `bars.spare` by hand while no backup runs: the next backup then links everything again. It takes no room for data, only the folder entries of one backup. When the backups sit on another disk, or the bars are not in the Parquet store, no spare is kept.
 
 Before a backup writes anything it checks the free space on its disk. It needs room for the state DB, the lake, their WAL files and the artifacts, plus the Parquet bars when they sit on another disk (on the same disk they are hard links), plus `[backup] space_margin_pct` (10). When the disk is too small the backup fails with a sentence that names the space it needs and the space that is free. Older backups are kept.
 
