@@ -4,14 +4,25 @@
 from __future__ import annotations
 
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 from structlog.testing import capture_logs
 
-from stonks.api import create_app
+from stonks.api import create_app, errors, request_log
 from stonks.app.context import AppContext
 from stonks.app.services import Services
-from stonks.logging import get_logger
+from stonks.logging import configure_logging, get_logger
 from tests.integration.app.test_api import AUTH, LOOPBACK
+
+
+@pytest.fixture(autouse=True)
+def _fresh_logging(monkeypatch):
+    """An earlier test in the same worker may have set the level to ERROR (the
+    benchmark tools do) or left these loggers cached with other processors.
+    ``capture_logs`` would then miss the lines."""
+    configure_logging(level="INFO")
+    monkeypatch.setattr(request_log, "_log", structlog.get_logger("stonks.api"))
+    monkeypatch.setattr(errors, "_log", structlog.get_logger("stonks.api.errors"))
 
 
 @pytest.fixture
@@ -69,8 +80,6 @@ def test_an_unhandled_error_still_returns_the_id(app, client):
 
 
 def test_lines_written_inside_a_request_carry_its_id(app, client):
-    import structlog
-
     seen = {}
 
     @app.get("/api/inside")
