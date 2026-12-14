@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Help when your code does not work"
+el = "Βοήθεια όταν ο κωδικός σας δεν δουλεύει"
+
+[body]
+en = "If the code from your phone keeps failing, its clock may be off. Stonks now tells you so after three tries and says how to fix it. After 100 wrong codes in a row, codes stop working for that account until the sign-in is reset."
+el = "Αν ο κωδικός από το τηλέφωνό σας αποτυγχάνει συνεχώς, το ρολόι του ίσως δεν είναι σωστό. Το Stonks σας το λέει πλέον μετά από τρεις προσπάθειες και εξηγεί πώς να το διορθώσετε. Μετά από 100 λάθος κωδικούς στη σειρά, οι κωδικοί παύουν να ισχύουν για αυτόν τον λογαριασμό μέχρι να γίνει επαναφορά."

@@ -29,19 +29,19 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 151 | 11 | 8 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 103 | 20 | 25 | 0 |
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 127 | 17 | 26 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 139 | 32 | 21 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 144 | 28 | 20 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 139 | 13 | 5 | 0 |
 | [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 152 | 21 | 7 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 164 | 21 | 6 | 0 |
-| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 109 | 17 | 37 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 172 | 15 | 4 | 0 |
+| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 110 | 16 | 37 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 158 | 26 | 7 | 0 |
-| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 151 | 23 | 18 | 0 |
-| [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 128 | 51 | 16 | 0 |
-| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 180 | 17 | 42 | 0 |
-| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 132 | 23 | 10 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 99 | 37 | 20 | 0 |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 157 | 17 | 18 | 0 |
+| [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 132 | 47 | 16 | 0 |
+| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 187 | 15 | 37 | 0 |
+| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 135 | 22 | 8 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 107 | 33 | 16 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **2992** | **2035** | **838** | **119** | **1932** | **329** | **248** | **483** |
+| **Total** | | **2992** | **2035** | **838** | **119** | **1974** | **301** | **234** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

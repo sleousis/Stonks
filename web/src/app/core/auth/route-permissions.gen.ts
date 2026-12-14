@@ -168,6 +168,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/settings/system': 'settings.read',
   'GET /api/settings/system/{key}': 'settings.read',
   'GET /api/status/components': 'status.read',
+  'GET /api/status/service-levels': 'operations.run',
   'GET /api/strategies/{strategy_id}/history/export': 'audit.read',
   'GET /api/strategies/inventory/export': 'audit.read',
   'GET /api/stream/engine': 'operations.run',

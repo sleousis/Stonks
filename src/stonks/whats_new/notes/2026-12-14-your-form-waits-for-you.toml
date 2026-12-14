@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Your half-filled form waits for you"
+el = "Η μισοτελειωμένη φόρμα σας σας περιμένει"
+
+[body]
+en = "If you are signed out while you fill in a form, what you typed comes back after you sign in, on the same page. Nothing is sent until you send it. Passwords, codes and keys are never kept."
+el = "Αν αποσυνδεθείτε ενώ συμπληρώνετε μια φόρμα, όσα γράψατε επιστρέφουν αφού συνδεθείτε, στην ίδια σελίδα. Τίποτα δεν στέλνεται μέχρι να το στείλετε εσείς. Κωδικοί πρόσβασης, κωδικοί επιβεβαίωσης και κλειδιά δεν κρατιούνται ποτέ."

@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "See that your tap worked"
+el = "Δείτε ότι το πάτημά σας έπιασε"
+
+[body]
+en = "The button you press now shows that it is working. If it takes longer than a second, Stonks tells you what it is doing."
+el = "Το κουμπί που πατάτε δείχνει πλέον ότι δουλεύει. Αν πάρει πάνω από ένα δευτερόλεπτο, το Stonks σας λέει τι κάνει."

@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "You sign in once more after this update"
+el = "Συνδέεστε ξανά μία φορά μετά από αυτή την ενημέρωση"
+
+[body]
+en = "We made the way your browser stays signed in safer, so Stonks asked everyone to sign in again, once. Your account and your settings did not change."
+el = "Κάναμε πιο ασφαλή τον τρόπο που ο περιηγητής σας μένει συνδεδεμένος, οπότε το Stonks ζήτησε από όλους να συνδεθούν ξανά, μία φορά. Ο λογαριασμός και οι ρυθμίσεις σας δεν άλλαξαν."

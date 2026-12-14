@@ -1,0 +1,10 @@
+kind = "new"
+link = "/profile"
+
+[title]
+en = "See where your API tokens are used"
+el = "Δείτε πού χρησιμοποιούνται τα API token σας"
+
+[body]
+en = "If you let another program use Stonks with a token, your profile now shows the last 20 times it was used and from where. It also points out tokens nobody used for 90 days, so you can remove them."
+el = "Αν αφήνετε ένα άλλο πρόγραμμα να χρησιμοποιεί το Stonks με ένα token, το προφίλ σας δείχνει πλέον τις τελευταίες 20 χρήσεις του και από πού έγιναν. Δείχνει επίσης τα token που δεν χρησιμοποίησε κανείς για 90 ημέρες, για να τα αφαιρέσετε."

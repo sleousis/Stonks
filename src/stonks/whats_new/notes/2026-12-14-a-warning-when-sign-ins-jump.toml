@@ -1,0 +1,10 @@
+kind = "new"
+audience = "admins"
+
+[title]
+en = "A warning when sign-ins jump"
+el = "Προειδοποίηση όταν οι συνδέσεις αυξάνονται απότομα"
+
+[body]
+en = "Stonks now warns you when far more people than usual sign up, fail to sign in or send too many requests within a few minutes. The warning shows the number only, never who."
+el = "Το Stonks σας προειδοποιεί πλέον όταν μέσα σε λίγα λεπτά πολύ περισσότεροι από το συνηθισμένο εγγράφονται, αποτυγχάνουν να συνδεθούν ή στέλνουν υπερβολικά πολλά αιτήματα. Η προειδοποίηση δείχνει μόνο τον αριθμό, ποτέ ποιοι είναι."

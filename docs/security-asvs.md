@@ -6,8 +6,8 @@ Last review: after release 1.0.0 on 2026-12-13.
 
 | Status | Items | Meaning |
 | --- | --- | --- |
-| met | 149 | the code or test named proves it |
-| gap | 59 | not there yet, or only partly. The row says what is missing |
+| met | 151 | the code or test named proves it |
+| gap | 57 | not there yet, or only partly. The row says what is missing |
 | n/a | 45 | Stonks has no such part. The row says why |
 
 This is our own review, not an outside audit. A gap is a fact to plan from, not a promise of a date.
@@ -72,9 +72,9 @@ This is our own review, not an outside audit. A gap is a fact to plan from, not 
 | --- | --- | --- | --- | --- |
 | 3.2.1 | L1 | A response is never shown in the wrong context | met | `tests/integration/app/test_api_csp.py`, `tests/integration/app/multiuser/test_assistant_chat_security.py` |
 | 3.2.2 | L1 | Text is shown as text | met | Angular binds text. The HTML bindings all pass the sanitizer. `web/src/app/shared/markdown/sanitize.ts` |
-| 3.3.1 | L1 | Cookies are Secure and prefixed | gap | Both cookies are Secure, but the names `stonks_session` and `stonks_csrf` have no `__Host-` or `__Secure-` prefix |
+| 3.3.1 | L1 | Cookies are Secure and prefixed | met | `__Host-stonks_session` and `__Host-stonks_csrf`. `src/stonks/api/cookies.py`, `tests/integration/app/test_api_auth_hardening.py` |
 | 3.3.2 | L2 | SameSite fits the cookie | met | Lax on both. `tests/integration/app/test_api_auth.py` |
-| 3.3.3 | L2 | Cookies use the `__Host-` prefix | gap | As 3.3.1 |
+| 3.3.3 | L2 | Cookies use the `__Host-` prefix | met | As 3.3.1. `src/stonks/api/cookies.py` |
 | 3.3.4 | L2 | The session cookie is HttpOnly | met | `tests/integration/app/test_api_auth.py` |
 | 3.4.1 | L1 | HSTS on every response | gap | Caddy sends it for one year with subdomains (`deploy/Caddyfile`). An install served without Caddy sends none |
 | 3.4.2 | L1 | CORS allows only known origins | met | Off on servers, one fixed origin in the dev profile. `src/stonks/api/app.py` |
