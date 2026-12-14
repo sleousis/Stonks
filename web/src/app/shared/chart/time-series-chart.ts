@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { formatMoney, formatNumber, formatPercent, formatPoint } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -20,7 +20,6 @@ import {
   type ChartHandle,
   type ChartSeries,
   type ChartTheme,
-  type ChartValueFormat,
   type CrosshairReadout,
 } from './chart-engine';
 import { readChartTheme } from './chart-theme';
@@ -33,7 +32,7 @@ import { readChartTheme } from './chart-theme';
  *   <app-time-series-chart
  *     ariaLabel="Portfolio value and drawdown"
  *     [summary]="chartSummary()"
- *     [series]="[{ id: 'equity', label: 'Value', kind: 'line', color: 'brass', format: 'money', points }]"
+ *     [series]="[{ id: 'equity', label: 'Value', kind: 'line', color: 'brass', format: 'money', currency, points }]"
  *   />
  */
 @Component({
@@ -204,6 +203,8 @@ export class TimeSeriesChart {
   readonly summary = input<string | null>(null);
   /** Plot height in px on tablet/desktop; phones use 80%. */
   readonly height = input(280);
+  /** The exchange's zone, so an intraday point shows its local time too. */
+  readonly exchangeZone = input<string | null>(null);
 
   private readonly plot = viewChild.required<ElementRef<HTMLElement>>('plot');
   private readonly loadEngine = inject(CHART_ENGINE);
@@ -214,7 +215,10 @@ export class TimeSeriesChart {
   /** The engine chunk failed to load (often right after a deploy). */
   protected readonly failed = signal(false);
 
-  protected readonly readoutTime = computed(() => this.readout().time?.slice(0, 16) ?? null);
+  protected readonly readoutTime = computed(() => {
+    const time = this.readout().time;
+    return time ? formatPoint(time, this.exchangeZone()) : null;
+  });
   protected readonly legend = computed(() => {
     const values = this.readout().values;
     return this.series().map((s) => {
@@ -225,7 +229,7 @@ export class TimeSeriesChart {
         label: s.label,
         color: s.color,
         dashed: !!s.dashed,
-        value: fmt(value, s.format),
+        value: fmt(value, s),
       };
     });
   });
@@ -264,9 +268,10 @@ export class TimeSeriesChart {
   }
 }
 
-function fmt(value: number | undefined, format: ChartValueFormat | undefined): string {
+function fmt(value: number | undefined, series: ChartSeries): string {
+  const { format } = series;
   if (value === undefined) return '–';
-  if (format === 'money') return formatMoney(value);
+  if (format === 'money') return formatMoney(value, { currency: series.currency });
   if (format === 'percent') return formatPercent(value);
   return formatNumber(value, { digits: 2 });
 }

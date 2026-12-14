@@ -10,7 +10,7 @@ import type { Page, ShadowPnlSummary, StrategySummary } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, tick } from '../../../testing/http';
-import { STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
+import { STRATEGY_METADATA, figures, paper } from '../../../testing/strategy-fixtures';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { StrategiesPage, asView } from './strategies.page';
 
@@ -46,12 +46,13 @@ const PAPER: ShadowPnlSummary[] = [
     strategy_id: 'buyhold-spy',
     strategy_name: null,
     status: 'shadow',
-    days: 23,
-    first_day: '2026-09-01',
+    days: 70,
+    first_day: '2026-06-18',
     latest_day: '2026-09-24',
     cumulative_return: 0.0412,
     max_drawdown: -0.031,
     total_value: 10412,
+    figures: figures({ first_day: '2026-06-18', as_of: '2026-09-24' }),
   },
 ];
 
@@ -98,7 +99,7 @@ function curve(id: string) {
 
 /** The ranking the All view reads for its decision pills. */
 const BOARD = {
-  sort: 'return',
+  sort: 'verdict',
   as_of: '2026-09-24',
   rows: [
     {
@@ -107,7 +108,8 @@ const BOARD = {
       strategy_name: null,
       class_path: 'stonks.strategies.momentum.MomentumStrategy',
       status: 'active',
-      paper: { total_return: null, max_drawdown: null, sharpe: null, days: 0, trades: 0 },
+      paper: paper({ days: 0, total_return: null, max_drawdown: null, sharpe: null }),
+      figures: figures({ days: 0, first_day: null, as_of: null }),
       book_trades: 0,
       live_since: null,
       survival_passed: 0,
@@ -154,6 +156,7 @@ describe('StrategiesPage', () => {
 
   /** Paper summaries answer on their own; `paperFails` makes them fail. */
   let paperFails = false;
+  let summaries = PAPER;
   async function settle(): Promise<void> {
     for (let i = 0; i < 4; i++) {
       await tick(5);
@@ -164,7 +167,7 @@ describe('StrategiesPage', () => {
             { status: 500, statusText: 'Server Error' },
           );
         } else {
-          req.flush(page(PAPER));
+          req.flush(page(summaries));
         }
       }
       for (const req of controller.match(isSubs)) req.flush(page(SUBS));
@@ -267,7 +270,65 @@ describe('StrategiesPage', () => {
     )!;
     expect(row.textContent).toContain('+4.12%');
     expect(row.textContent).toContain('-3.10%');
-    expect(row.textContent).toContain('23');
+    expect(row.textContent).toContain('70');
+    // The return says where it was earned and when (REQ-UX-DATA-5).
+    expect(row.querySelector('app-strategy-return')!.textContent).toMatch(/Paper, .* to .*2026/);
+  });
+
+  it('shows the day count instead of the return while it is too early (REQ-STRAT-STATE-4)', async () => {
+    summaries = [{ ...PAPER[0], days: 23, figures: figures({ days: 23, too_early: true }) }];
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    summaries = PAPER;
+    const row = Array.from(el.querySelectorAll('tbody tr')).find((tr) =>
+      tr.textContent?.includes('buyhold-spy'),
+    )!;
+    expect(row.textContent).toContain('Day 23 of at least 63');
+    expect(row.textContent).not.toContain('+4.12%');
+    expect(row.textContent).not.toContain('-3.10%');
+  });
+
+  it('tags old figures with the reason (REQ-STRAT-STATE-5)', async () => {
+    const old = figures({ stale: true, stale_reason: 'halted' });
+    summaries = [{ ...PAPER[0], figures: old }];
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    summaries = PAPER;
+    expect(el.querySelector('app-strategy-return app-status-pill')!.textContent).toContain(
+      'Stale: trading stopped',
+    );
+  });
+
+  it('puts the return and its trend line on the right on phones (REQ-STRAT-UI-6)', async () => {
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    const row = el.querySelector('tbody tr')!;
+    const figure = [...row.querySelectorAll('td.cell-figure')];
+    expect(figure).toHaveLength(2);
+    expect(figure[0].querySelector('app-strategy-return')).not.toBeNull();
+    const inline = [...row.querySelectorAll('td.cell-inline')].map((td) => td.textContent ?? '');
+    expect(inline).toHaveLength(2);
+    expect(inline.join(' ')).toMatch(/Approved|Needs more data|Retired/);
+    expect(inline.join(' ')).toMatch(/Paper|Not followed/);
+  });
+
+  it('keeps the list when a refresh fails, with one line and Try again (REQ-STRAT-STATE-6)', async () => {
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    const inside = fixture.componentInstance as unknown as { strategies: { reload(): void } };
+    inside.strategies.reload();
+    (await nextRequest(controller, '/api/strategies')).flush(
+      { title: 'x', status: 503 },
+      { status: 503, statusText: 'x' },
+    );
+    await settle();
+    expect(rowIds()).toHaveLength(3);
+    expect(el.querySelector('app-error-state')).toBeNull();
+    el.querySelector<HTMLButtonElement>('app-refresh-note button')!.click();
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    expect(el.querySelector('app-refresh-note')).toBeNull();
   });
 
   it('keeps the list when the paper results fail', async () => {
@@ -340,7 +401,8 @@ describe('StrategiesPage', () => {
     await settle();
     expect(el.querySelector('.summary-strip')).toBeNull();
     expect(el.querySelector('.standfirst')?.textContent).toContain('1 approved, 1 on trial.');
-    expect(el.querySelector('.standfirst')?.textContent).toContain('leads at +4.12%');
+    // No leader by return (REQ-STRAT-INV-8).
+    expect(el.querySelector('.standfirst')?.textContent).not.toContain('%');
   });
 
   it('shows one decision pill per row, from the approval check (F14)', async () => {
@@ -433,7 +495,9 @@ describe('StrategiesPage', () => {
       { status: 503, statusText: 'Service Unavailable' },
     );
     await settle();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('state store is locked');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'State store is locked. Wait a moment, then try again.',
+    );
   });
 
   it('offers All, Ranked and On trial, and To review only to those who may approve (F2)', async () => {

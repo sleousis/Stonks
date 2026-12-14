@@ -38,6 +38,7 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import StrategyNamed
@@ -56,6 +57,7 @@ from stonks.production.tickets import (
     get_ticket,
     list_tickets,
 )
+from stonks.scheduling.calendar import exchange_zone
 from stonks.store.state import SqliteState
 
 TicketStatusName = Literal[
@@ -91,7 +93,7 @@ def _scope(who: Who) -> Scope:
     return who.scope if isinstance(who, Principal) else who
 
 
-class TicketView(StrategyNamed, BookStamped):
+class TicketView(StrategyNamed, BookStamped, Priced):
     """One order ticket: the order a live book decided, why, and what
     became of it."""
 
@@ -249,19 +251,9 @@ def _view(
         )
         if costs is not None
         else None,
-        exchange_time_zone=_exchange_zone(t.ticker),
+        exchange_time_zone=exchange_zone(t.ticker),
         **stamps.get(t.portfolio_id, t.strategy_id).fields(),
     )
-
-
-def _exchange_zone(ticker: str) -> str | None:
-    """The ticker's exchange time zone, or None when no calendar knows it."""
-    from stonks.scheduling.calendar import UnknownCalendarError, calendar_for_ticker
-
-    try:
-        return calendar_for_ticker(ticker).time_zone
-    except (UnknownCalendarError, ValueError):
-        return None
 
 
 @contextmanager
@@ -313,10 +305,12 @@ class TicketService:
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
-            return [
+            views = [
                 _view(t, names, costs, stamps=stamps, shared=theirs.get(t.portfolio_id))
                 for t in tickets
             ]
+        price_views(self._ctx, views)
+        return views
 
     def get(self, principal: Who, ticket_id: str) -> TicketView:
         _allow(principal, Permission.READ)
@@ -327,7 +321,9 @@ class TicketService:
             if ticket.portfolio_id not in names and theirs is None:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
             stamps = BookStamps(state, self._ctx.settings)
-            return _view(ticket, names, self._costs(), stamps=stamps, shared=theirs)
+            view = _view(ticket, names, self._costs(), stamps=stamps, shared=theirs)
+        price_views(self._ctx, [view])
+        return view
 
     def summary(self, principal: Principal) -> TicketSummary:
         require(principal, Permission.READ)
@@ -397,7 +393,9 @@ class TicketService:
                 )
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
-            return TicketList(items=[_view(t, names, costs, stamps=stamps) for t in tickets])
+            views = [_view(t, names, costs, stamps=stamps) for t in tickets]
+        price_views(self._ctx, views)
+        return TicketList(items=views)
 
     # ---- the submit job --------------------------------------------------------------
 

@@ -2,7 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { RouterLink } from '@angular/router';
 
 import type { FillView } from '../../api/models';
-import { formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import {
+  formatDateTime,
+  formatMoney,
+  formatPrice,
+  formatNumber,
+  formatQuantity,
+} from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -11,6 +17,11 @@ import {
   DetailGroups,
   type DetailItem,
 } from '../../shared/ui/data-table/row-detail';
+
+/** What the fee was charged in: the broker's currency, else the fill's own. */
+export function feeCurrency(f: FillView): string | null {
+  return f.fee_currency ?? f.currency ?? null;
+}
 
 /**
  * A commission charged in another currency, in the portfolio's own at the
@@ -81,11 +92,11 @@ export class FillSource {
       {
         title: t('Fill'),
         items: [
-          { label: t('Quantity'), text: formatNumber(f.quantity, { digits: 6 }), figure: true },
-          { label: t('Price'), text: formatMoney(f.price), figure: true },
+          { label: t('Quantity'), text: formatQuantity(f.quantity), figure: true },
+          { label: t('Price'), text: formatPrice(f.price, f.currency), figure: true },
           {
             label: t('Fee'),
-            text: formatMoney(f.fee, { currency: f.fee_currency ?? undefined }),
+            text: formatMoney(f.fee, { currency: feeCurrency(f) }),
             figure: true,
           },
           ...feeInBookCurrency(f, this.book.current()?.base_currency),

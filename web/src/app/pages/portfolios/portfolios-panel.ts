@@ -379,7 +379,7 @@ export class PortfoliosPanel {
         made.initial_cash != null
           ? t('Opened {name} with {cash}. Follow a strategy on it to trade it.', {
               name: made.name,
-              cash: formatMoney(made.initial_cash),
+              cash: formatMoney(made.initial_cash, { currency: made.base_currency }),
             })
           : t('Opened {name}. Follow a strategy on it to trade it.', { name: made.name }),
       );

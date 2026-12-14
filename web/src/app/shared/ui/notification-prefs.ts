@@ -14,6 +14,7 @@ import type { PreferenceItem, PreferencesView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { TelegramService } from '../../api/telegram.service';
 import { SessionService } from '../../core/auth/session.service';
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -752,6 +753,7 @@ export class NotificationPrefs {
   private readonly toasts = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
   private readonly session = inject(SessionService);
+  private readonly formFocus = inject(FormFocusService);
   private readonly telegram = inject(TelegramService);
 
   /** Which panels to show; all of them when not set. */
@@ -958,6 +960,7 @@ export class NotificationPrefs {
     const url = this.webhookUrl().trim();
     if (!/^https:\/\/[^/\s]+/i.test(url)) {
       this.webhookError.set(t('Enter an address that starts with https://'));
+      this.formFocus.fail('webhook-url');
       return;
     }
     this.webhookError.set(null);
@@ -978,6 +981,7 @@ export class NotificationPrefs {
     const address = this.alertEmail().trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
       this.alertEmailError.set(t('Enter an email address like name@example.com.'));
+      this.formFocus.fail('alert-email');
       return;
     }
     this.alertEmailError.set(null);
@@ -1072,7 +1076,9 @@ export class NotificationPrefs {
         this.toasts.info(t('One test a minute. Wait a moment, then send another.'));
       } else {
         this.toasts.error(
-          err instanceof ApiError ? err.message : t('Could not send the test notification.'),
+          err instanceof ApiError
+            ? err.message
+            : t('Could not send the test notification. Try again in a minute.'),
         );
       }
     } finally {

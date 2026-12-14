@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 
 import { provideFakeChart } from '../../../../testing/fake-chart';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
+import { activeFormat, browserFormat } from '../../../core/format/format';
 import { ANNOUNCER, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { newMessage } from './chat-state';
@@ -43,6 +44,11 @@ function setup() {
 }
 
 describe('Transcript', () => {
+  beforeEach(() =>
+    activeFormat.set({ locale: 'en-GB', timeZone: 'Europe/Berlin', dateStyle: 'iso' }),
+  );
+  afterEach(() => activeFormat.set(browserFormat()));
+
   it('CHAT-A11Y-1: the transcript is a role=log region with aria-live off', () => {
     const { el } = setup();
     const log = el.querySelector('[role="log"]')!;

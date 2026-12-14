@@ -1,0 +1,10 @@
+kind = "better"
+link = "/going-live"
+
+[title]
+en = "Bringing in trades is all or nothing"
+el = "Η εισαγωγή συναλλαγών γίνεται ολόκληρη ή καθόλου"
+
+[body]
+en = "If something goes wrong while you bring in trades from a file, nothing is added by halves. Stonks tells you that nothing was imported, and you can safely try again."
+el = "Αν κάτι πάει στραβά ενώ φέρνετε συναλλαγές από αρχείο, τίποτα δεν μπαίνει μισό. Το Stonks σας λέει ότι δεν έγινε καμία εισαγωγή και μπορείτε να δοκιμάσετε ξανά με ασφάλεια."

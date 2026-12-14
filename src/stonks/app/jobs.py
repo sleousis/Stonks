@@ -947,6 +947,7 @@ class ProgressWriter:
         self._jobs: dict[str, _Watch] = {}
         self._guard = threading.Lock()
         self._stop = threading.Event()
+        self._draining = False
         self._thread: threading.Thread | None = None
 
     def add(self, ctx: JobContext) -> None:
@@ -976,8 +977,25 @@ class ProgressWriter:
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=5)
 
+    def drain(self) -> None:
+        """End the thread once no job runs, without waiting for it. Running
+        jobs keep their progress writes until they end."""
+        with self._guard:
+            self._draining = True
+
+    def _drained(self) -> bool:
+        """True when the thread may end. It is forgotten under the guard, so
+        a job added right after gets a new one from :meth:`start`."""
+        with self._guard:
+            if not self._draining or self._jobs:
+                return False
+            self._thread = None
+            return True
+
     def _loop(self) -> None:
         while not self._stop.wait(self.interval):
+            if self._drained():
+                return
             self.tick()
             hook = self.on_tick
             if hook is not None:
@@ -1722,6 +1740,8 @@ class JobRunner:
             for executor in executors:
                 executor.shutdown(wait=True)
             self._writer.stop()
+        else:
+            self._writer.drain()
 
     # ---- internals ---------------------------------------------------------
 

@@ -138,6 +138,7 @@ def test_calendar_scopes(client, people, books):
     assert mine["tickers"] == ["UP.US"]
     assert [e["ticker"] for e in mine["earnings"]] == ["UP.US"]
     assert mine["earnings"][0]["name"] == "Up Corp"
+    assert mine["earnings"][0]["exchange_time_zone"] == "America/New_York"
     assert mine["dividends"] == []
     assert {e["event_type"] for e in mine["economic"]} == {"CPI", "ZEW"}
 

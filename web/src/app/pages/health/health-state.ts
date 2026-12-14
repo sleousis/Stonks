@@ -592,7 +592,7 @@ export function schedulerCheck(
       state: 'not_run',
       level: 'good',
       label: t('Not checked'),
-      detail: t('Could not read the schedule.'),
+      detail: t('Could not read the schedule. Reload the page to try again.'),
       headline: null,
     };
   }

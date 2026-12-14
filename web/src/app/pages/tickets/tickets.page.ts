@@ -21,7 +21,14 @@ import type { OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatDate, formatMoney, formatNumber, marketDateTime } from '../../core/format/format';
+import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPrice,
+  formatQuantity,
+  marketDateTime,
+} from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
@@ -225,7 +232,7 @@ type Group = TicketRun;
                               }
                               <span
                                 >{{ 'Decided at' | t }}
-                                <span class="num">{{ money(t.reference_price, t) }}</span></span
+                                <span class="num">{{ price(t.reference_price, t) }}</span></span
                               >
                               @if (scoreText(t); as s) {
                                 <span
@@ -271,7 +278,7 @@ type Group = TicketRun;
                             <span class="cell-label">{{ 'Price' | t }}</span>
                             @if (t.limit_price) {
                               {{ 'Limit' | t }}
-                              <span class="num">{{ money(t.limit_price, t) }}</span>
+                              <span class="num">{{ price(t.limit_price, t) }}</span>
                             } @else {
                               {{ 'At the open' | t }}
                             }
@@ -805,9 +812,9 @@ export class TicketsPage {
       label: msg('About'),
       format: 'money',
       mobile: 'figure',
-      currency: (t) => this.currencyOf(t.portfolio_id),
+      currency: (t) => t.currency,
     },
-    { key: 'quantity', label: msg('Quantity'), format: 'number' },
+    { key: 'quantity', label: msg('Quantity'), format: 'quantity' },
     { key: 'portfolio_name', label: msg('Portfolio') },
     {
       key: 'decided_by',
@@ -825,14 +832,12 @@ export class TicketsPage {
   protected readonly hold = (t: TicketView) => holdWords(t.hold);
   protected readonly rules = ruleLines;
   protected readonly strategyName = (t: TicketView) => rowStrategyName(t);
-  /** Money in the ticket's portfolio currency (USD while the list is unknown). */
-  protected readonly money = (v: number | null | undefined, t?: { portfolio_id: string }) =>
-    formatMoney(v, { currency: t ? this.currencyOf(t.portfolio_id) : undefined });
-
-  private currencyOf(portfolioId: string): string | undefined {
-    return this.portfolios.options().find((p) => p.id === portfolioId)?.base_currency;
-  }
-  protected readonly qty = (v: number) => formatNumber(v);
+  /** Money in the currency the ticket's instrument trades in. */
+  protected readonly money = (v: number | null | undefined, t: Pick<TicketView, 'currency'>) =>
+    formatMoney(v, { currency: t.currency });
+  protected readonly price = (v: number | null | undefined, t: Pick<TicketView, 'currency'>) =>
+    formatPrice(v, t.currency);
+  protected readonly qty = formatQuantity;
   protected readonly date = formatDate;
   protected readonly sendBy = marketDateTime;
 

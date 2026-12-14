@@ -1491,6 +1491,10 @@ export type BacktestResult = {
      */
     calmar?: number | null;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Drawdown
      */
     drawdown?: Array<EquityPoint>;
@@ -1663,6 +1667,10 @@ export type BarSeries = {
      * The day of the last bar; null with no bars (REQ-API-CORE-18).
      */
     readonly data_as_of: string | null;
+    /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
     /**
      * Interval
      */
@@ -3063,6 +3071,12 @@ export type ChannelStateView = {
  */
 export type ChartFillView = {
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Filled At
      */
     filled_at: string;
@@ -3092,6 +3106,10 @@ export type ChartFillView = {
      * The strategy's plain title (a starter's), or null: the console names it from the id.
      */
     strategy_name?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
 };
 
 /**
@@ -3144,6 +3162,10 @@ export type ChartView = {
      * Bars
      */
     bars: Array<BarView>;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Data As Of
      *
@@ -4319,6 +4341,10 @@ export type CoveredCallRowView = {
      * Contracts
      */
     contracts?: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Days
      */
@@ -6289,6 +6315,10 @@ export type EarningsEvent = {
      */
     eps_estimate?: number | null;
     /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Name
      */
     name?: string | null;
@@ -6300,6 +6330,10 @@ export type EarningsEvent = {
      * Report Date
      */
     report_date: string;
+    /**
+     * Session Edge At
+     */
+    session_edge_at?: string | null;
     /**
      * Surprise Percent
      */
@@ -7806,6 +7840,12 @@ export type FilingEvent = {
  * FillView
  */
 export type FillView = {
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Fee
      */
@@ -10379,6 +10419,12 @@ export type JournalEntryView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Decided At
      */
     decided_at: string | null;
@@ -11315,6 +11361,7 @@ export type LeaderboardRow = {
      * Class Path
      */
     class_path: string;
+    figures: StrategyFigures;
     /**
      * Golive Passed
      */
@@ -11371,7 +11418,7 @@ export type LeaderboardView = {
     /**
      * Sort
      */
-    sort: 'sharpe' | 'return' | 'drawdown' | 'trades';
+    sort: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
 };
 
 /**
@@ -12784,6 +12831,12 @@ export type ManualOrderResult = {
      */
     client_id: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Duplicate
      *
      * The client id was placed before.
@@ -13324,6 +13377,10 @@ export type MeView = {
      * Scopes
      */
     scopes: Array<ApiScope>;
+    /**
+     * Timezone
+     */
+    timezone?: string | null;
     /**
      * Toolsets
      */
@@ -13984,7 +14041,7 @@ export type ModelStateView = {
     /**
      * State Text
      *
-     * What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42", "Locked by your admin".
+     * What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42 Berlin time", "Locked by your admin".
      */
     state_text: string;
     /**
@@ -14371,7 +14428,7 @@ export type OptionChainView = {
     /**
      * Currency
      */
-    currency?: string;
+    currency?: string | null;
     /**
      * Days To Expiry
      */
@@ -14522,6 +14579,10 @@ export type OptionPayoffView = {
      * Cost
      */
     cost: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Legs
      */
@@ -14755,6 +14816,10 @@ export type OptionsBacktestView = {
      * Cagr
      */
     cagr?: number | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Days
      */
@@ -15071,6 +15136,12 @@ export type OrderDraftView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Decided At
      */
     decided_at: string | null;
@@ -15375,6 +15446,12 @@ export type OrderView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Filled Quantity
      */
@@ -18114,6 +18191,12 @@ export type PlanLineView = {
      */
     cost_bps: number | null;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Current Quantity
      */
     current_quantity: number;
@@ -19952,6 +20035,10 @@ export type PriceAlertEventView = {
      */
     created_at: string;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Detail
      */
     detail: string;
@@ -20097,6 +20184,10 @@ export type PriceAlertView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Enabled
      */
@@ -20637,6 +20728,10 @@ export type ProgressStep = {
  */
 export type PromotionChecklistView = {
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Dsr
      */
     dsr?: number | null;
@@ -20961,6 +21056,12 @@ export type QuarantinedBarView = {
      * Close
      */
     close: number | null;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * High
      */
@@ -23962,6 +24063,12 @@ export type ShadowDecisionView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Id
      */
     id: number;
@@ -24008,6 +24115,10 @@ export type ShadowDecisionView = {
  */
 export type ShadowOutcomeView = {
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Decisions
      */
     decisions?: number;
@@ -24048,9 +24159,14 @@ export type ShadowPnlSummary = {
      */
     cumulative_return: number | null;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Days
      */
     days: number;
+    figures?: StrategyFigures | null;
     /**
      * First Day
      */
@@ -24435,6 +24551,10 @@ export type SignupRequest = {
      * Password
      */
     password: string;
+    /**
+     * Timezone
+     */
+    timezone?: string | null;
     /**
      * Website
      */
@@ -25261,6 +25381,14 @@ export type StatusChangeView = {
      */
     actor: string;
     /**
+     * Actor Name
+     */
+    actor_name?: string | null;
+    /**
+     * Automatic
+     */
+    automatic?: boolean;
+    /**
      * Created At
      */
     created_at: string;
@@ -25554,6 +25682,7 @@ export type StrategyDetail = {
     params: {
         [key: string]: unknown;
     };
+    provenance?: StrategyProvenance;
     quit_rule: QuitRuleView;
     /**
      * Retrainable
@@ -25586,6 +25715,80 @@ export type StrategyDetail = {
 };
 
 /**
+ * StrategyFigures
+ *
+ * How to read the result figures of one strategy.
+ */
+export type StrategyFigures = {
+    /**
+     * As Of
+     *
+     * Newest day the figures cover.
+     */
+    as_of?: string | null;
+    /**
+     * Days
+     *
+     * Days with a value.
+     */
+    days?: number;
+    /**
+     * First Day
+     *
+     * First day the figures cover.
+     */
+    first_day?: string | null;
+    /**
+     * Min Days
+     *
+     * Days the go-live check needs before the figures mean anything.
+     */
+    min_days?: number;
+    /**
+     * Source
+     *
+     * Where the return was earned: backtest, paper (no real money) or live.
+     */
+    source?: 'backtest' | 'paper' | 'live';
+    /**
+     * Stale
+     *
+     * Older than one trading day.
+     */
+    stale?: boolean;
+    /**
+     * Stale Reason
+     *
+     * Why they are old, when known.
+     */
+    stale_reason?: 'run_failed' | 'book_failed' | 'halted' | 'data_missing' | 'no_run' | null;
+    /**
+     * Too Early
+     *
+     * On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio.
+     */
+    too_early?: boolean;
+    /**
+     * Trials
+     *
+     * Lab trials run on its class before it was registered.
+     */
+    trials?: number | null;
+    /**
+     * Unavailable
+     *
+     * The figures could not be worked out for this strategy.
+     */
+    unavailable?: boolean;
+    /**
+     * Unavailable Detail
+     *
+     * Why they are unavailable (admins only).
+     */
+    unavailable_detail?: string | null;
+};
+
+/**
  * StrategyMetadataView
  *
  * The strategy's hypothesis card and capability hooks (BL-26).
@@ -25611,6 +25814,39 @@ export type StrategyMetadataView = {
      * Required History Bars
      */
     required_history_bars: number;
+};
+
+/**
+ * StrategyProvenance
+ *
+ * Where a strategy came from: the lab run that registered it. Every
+ * field is null when nothing is on record.
+ */
+export type StrategyProvenance = {
+    /**
+     * Hypothesis
+     */
+    hypothesis?: string | null;
+    /**
+     * Lab Run Id
+     */
+    lab_run_id?: string | null;
+    /**
+     * Premortem
+     */
+    premortem?: string | null;
+    /**
+     * Tested From
+     */
+    tested_from?: string | null;
+    /**
+     * Tested To
+     */
+    tested_to?: string | null;
+    /**
+     * Trials
+     */
+    trials?: number | null;
 };
 
 /**
@@ -27552,9 +27788,14 @@ export type TearSheetView = {
      */
     book_trades: number;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Curve
      */
     curve: Array<PnlRowView>;
+    figures: StrategyFigures;
     golive: GoLiveReport | null;
     /**
      * Live Since
@@ -28042,6 +28283,12 @@ export type TicketView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Decided At
      */
     decided_at: string | null;
@@ -28201,6 +28448,30 @@ export type TicketView = {
     what_if: {
         [key: string]: unknown;
     } | null;
+};
+
+/**
+ * TimezoneRequest
+ */
+export type TimezoneRequest = {
+    /**
+     * Only If Unset
+     */
+    only_if_unset?: boolean;
+    /**
+     * Timezone
+     */
+    timezone: string;
+};
+
+/**
+ * TimezoneView
+ */
+export type TimezoneView = {
+    /**
+     * Timezone
+     */
+    timezone: string;
 };
 
 /**
@@ -28650,6 +28921,12 @@ export type TradePlanView = {
      * Cash
      */
     cash: number;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Entry Is Close
      *
@@ -30633,6 +30910,10 @@ export type BarSeriesWritable = {
      */
     currency?: string | null;
     /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Interval
      */
     interval: string;
@@ -30712,6 +30993,10 @@ export type ChartViewWritable = {
      * Bars
      */
     bars: Array<BarView>;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Fills
      */
@@ -36119,6 +36404,55 @@ export type GetMyRealMoneyResponses = {
 };
 
 export type GetMyRealMoneyResponse = GetMyRealMoneyResponses[keyof GetMyRealMoneyResponses];
+
+export type SetMyTimezoneData = {
+    body: TimezoneRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/timezone';
+};
+
+export type SetMyTimezoneErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetMyTimezoneError = SetMyTimezoneErrors[keyof SetMyTimezoneErrors];
+
+export type SetMyTimezoneResponses = {
+    /**
+     * Successful Response
+     */
+    200: TimezoneView;
+};
+
+export type SetMyTimezoneResponse = SetMyTimezoneResponses[keyof SetMyTimezoneResponses];
 
 export type StartMfaEnrolmentData = {
     body?: never;
@@ -55367,9 +55701,9 @@ export type GetLeaderboardData = {
         /**
          * Sort
          *
-         * rank by paper Sharpe, total return, drawdown or trades
+         * rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)
          */
-        sort?: 'sharpe' | 'return' | 'drawdown' | 'trades';
+        sort?: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
         /**
          * Include Retired
          *

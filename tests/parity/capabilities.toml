@@ -1770,6 +1770,15 @@ cli = { limited = "a console preference; the shell has no language" }
 mcp = { limited = "a console preference, set from a browser session" }
 
 [[capability]]
+id = "auth.timezone"
+domain = "accounts"
+title = "Set your time zone"
+routes = ["PUT /api/auth/me/timezone"]
+console = "setMyTimezone"
+cli = { limited = "a personal preference; the shell acts as admin and prints UTC" }
+mcp = { limited = "a personal preference, set from a browser session" }
+
+[[capability]]
 id = "auth.password"
 domain = "accounts"
 title = "Change your own password"

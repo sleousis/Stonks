@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "Approved twice, sent once"
+el = "Δύο εγκρίσεις, μία αποστολή"
+
+[body]
+en = "If you approve the same order on your phone and on your computer, it is sent only once. The second screen tells you that it was already approved, and when."
+el = "Αν εγκρίνετε την ίδια εντολή στο κινητό και στον υπολογιστή σας, στέλνεται μόνο μία φορά. Η δεύτερη οθόνη σας λέει ότι έχει ήδη εγκριθεί, και πότε."

@@ -3,6 +3,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
+import { browserFormat } from '../../core/format/format';
 import { nextRequest, tick } from '../../../testing/http';
 import { SignupPage } from './signup.page';
 import { SignupState } from './signup-state';
@@ -128,6 +129,7 @@ describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
       accept_risk: true,
       website: '',
       captcha_token: null,
+      timezone: browserFormat().timeZone, // REQ-ACCT-ID-9
     });
     req.flush({ status: 'check_email' }, { status: 202, statusText: 'Accepted' });
     await settle();

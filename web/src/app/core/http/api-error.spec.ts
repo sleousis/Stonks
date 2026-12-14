@@ -11,7 +11,9 @@ describe('toApiError', () => {
     expect(err.status).toBe(409);
     // The title comes from the status, never the server's HTTP name (ux-ease, Copy rules).
     expect(err.title).toBe('This was not done');
-    expect(err.message).toBe('strategy is already active');
+    expect(err.message).toBe(
+      'Strategy is already active. Reload the page to see where it stands, then try again.',
+    );
   });
 
   it('keeps the whole problem body for extra fields', () => {
@@ -85,7 +87,7 @@ describe('toApiError', () => {
       { status: 409 },
     );
     expect(err.message).not.toMatch(/pf_|sub_|tk_|[0-9a-f]{8,}/);
-    expect(err.message).toContain('portfolio already follows');
+    expect(err.message).toMatch(/portfolio already follows/i);
     expect(err.message).not.toMatch(/\s{2,}|\(\s*\)|\(\s*,/);
   });
 
@@ -129,7 +131,7 @@ describe('toApiError', () => {
     expect(err.isAuth).toBe(true);
     // The title says what to do; the message is not repeated.
     expect(err.title).toBe('Sign in again');
-    expect(err.message).toBe('missing or invalid bearer token');
+    expect(err.message).toBe('Missing or invalid bearer token. Sign in again.');
   });
 
   it('reads the auth code at the start of the detail and says it plainly', () => {
@@ -160,7 +162,12 @@ describe('toApiError', () => {
         'csrf_failed',
         'Your session is out of date. Reload the page.',
       ],
-      [403, 'forbidden: users.read is not allowed', 'forbidden', 'Your role cannot do this.'],
+      [
+        403,
+        'forbidden: users.read is not allowed',
+        'forbidden',
+        'Your role cannot do this. Ask an admin if you need it.',
+      ],
     ];
     for (const [status, detail, code, message] of cases) {
       const body = { title: 'x', status, detail };
@@ -237,7 +244,7 @@ describe('toApiError', () => {
     const body = { title: 'Service Unavailable', status: 503, detail: 'the lake is busy' };
     const err = toApiError(new HttpErrorResponse({ status: 503, error: body }));
     expect(err.isNetwork).toBe(false);
-    expect(err.message).toBe('the lake is busy');
+    expect(err.message).toBe('The lake is busy. Wait a moment, then try again.');
   });
 
   it('says what became of a write that lost its connection', () => {
@@ -276,12 +283,14 @@ describe('toApiError', () => {
     const body = { title: 'Conflict', status: 409, detail: 'gate refused', code: 'gate_failed' };
     const err = toApiError(body);
     expect(err.code).toBe('gate_failed');
-    expect(err.message).toBe('gate refused');
+    expect(err.message).toBe(
+      'Gate refused. Reload the page to see where it stands, then try again.',
+    );
   });
 
   it('uses a plain-text error body, unless it is only a status name', () => {
     expect(toApiError('broker is down', new HttpErrorResponse({ status: 409 })).message).toBe(
-      'broker is down',
+      'Broker is down. Reload the page to see where it stands, then try again.',
     );
     const err = toApiError('conflict', new HttpErrorResponse({ status: 409 }));
     expect(err.message).toBe('Nothing was changed. Reload the page and try again.');
@@ -293,7 +302,9 @@ describe('toApiError', () => {
       status: 503,
       error: { title: 'Service Unavailable', status: 503, detail: 'API token not configured' },
     });
-    expect(toApiError(res).message).toBe('API token not configured');
+    expect(toApiError(res).message).toBe(
+      'API token not configured. Wait a moment, then try again.',
+    );
   });
 });
 
@@ -301,7 +312,8 @@ describe('errorMessage', () => {
   it('handles ApiError, Error and unknown values', () => {
     expect(errorMessage(new ApiError(409, 'Conflict', 'already active'))).toBe('already active');
     expect(errorMessage(new Error('boom'))).toBe('boom');
-    expect(errorMessage(42)).toBe('Something went wrong.');
+    expect(errorMessage(42)).toBe('Something went wrong. Reload the page and try again.');
+    expect(errorMessage(new TypeError('x is undefined'))).toBe(errorMessage(42));
   });
 });
 
@@ -322,7 +334,9 @@ describe('codeCopy (REQ-API-ERR-6)', () => {
     );
     expect(err.code).toBe('lake_busy');
     expect(err.message).toBe(codeCopy('lake_busy'));
-    expect(err.message).toContain('Retry-After');
+    expect(err.message).toBe(
+      'The market data store is busy with another write. Wait a moment, then try again.',
+    );
   });
 
   it('keeps the status wording for a generic code and the server sentence when there is one', () => {
@@ -339,7 +353,9 @@ describe('codeCopy (REQ-API-ERR-6)', () => {
       { title: 'Service Unavailable', status: 503, code: 'timeout', detail: 'it may still finish' },
       { status: 503 },
     );
-    expect(told.message).toBe('it may still finish');
+    expect(told.message).toBe(
+      'It may still finish. Reload in a moment to see whether it went through before you try again.',
+    );
     expect(codeCopy('no_such_code')).toBeNull();
   });
 });
