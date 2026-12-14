@@ -14757,6 +14757,18 @@
             "description": "Null when the result has too few trades to judge.",
             "title": "Calmar"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+            "title": "Currency"
+          },
           "equity": {
             "items": {
               "$ref": "#/components/schemas/EquityPoint"
@@ -14931,6 +14943,18 @@
             },
             "title": "Comparisons",
             "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+            "title": "Currency"
           },
           "data_until": {
             "anyOf": [

@@ -172,6 +172,11 @@ class FlowComparison(BaseModel):
     sortino: FiniteFloat = Field(description="Null when the result has too few trades to judge.")
     calmar: FiniteFloat = Field(description="Null when the result has too few trades to judge.")
     equity: list[EquityPoint]
+    currency: str | None = Field(
+        default=None,
+        description="The unit of the curves: the currency the tested stocks are priced in, such "
+        "as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+    )
 
 
 class FlowLuck(BaseModel):
@@ -213,6 +218,11 @@ class FlowResultView(BaseModel):
     tunable_numbers: int = Field(description="How many numbers of the rules can be tuned.")
     data_until: date | None = Field(description="The last day the result read.")
     luck: FlowLuck | None = Field(description="Null when there is nothing to judge.")
+    currency: str | None = Field(
+        default=None,
+        description="The unit of the curves: the currency the tested stocks are priced in, such "
+        "as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+    )
 
 
 @dataclass(frozen=True)
@@ -275,14 +285,17 @@ def flow_result(
     costs_off: bool = False,
     survived: bool | None = None,
     on_trial: bool = False,
+    currency: str | None = None,
 ) -> FlowResultView:
     """The summary of ``report``. ``survived`` is the verdict of a lab run's
-    robustness tests, ``None`` for a backtest."""
+    robustness tests, ``None`` for a backtest. ``currency`` is the unit of
+    every curve (:func:`stonks.app.lab_outcome.price_currency`): holding
+    starts at the strategy's own first value."""
     stats = report.trade_stats
     dates = list(report.equity_dates)
     first, last = (_day(dates[0]), _day(dates[-1])) if dates else (None, None)
     judged = report_judged(report)
-    comparisons = _comparisons(holding, judged, report.periods_per_year)
+    comparisons = _comparisons(holding, judged, report.periods_per_year, currency)
     luck = _luck(report, check.n_tries) if judged else None
     verdict = _verdict(
         report, luck=luck, comparisons=comparisons, check=check, costs_off=costs_off, judged=judged
@@ -321,6 +334,7 @@ def flow_result(
         tunable_numbers=tunable_numbers(flow.rule.spec),
         data_until=last,
         luck=luck,
+        currency=currency,
     )
 
 
@@ -358,7 +372,9 @@ def unjudged_benchmark(bench: BenchmarkStatsView | None) -> BenchmarkStatsView |
     return bench.model_copy(update=dict.fromkeys(yearly))
 
 
-def _comparisons(holding: Holding, judged: bool, per_year: float) -> list[FlowComparison]:
+def _comparisons(
+    holding: Holding, judged: bool, per_year: float, currency: str | None
+) -> list[FlowComparison]:
     def ratio(value: float) -> float | None:
         return finite(value) if judged else None
 
@@ -385,6 +401,7 @@ def _comparisons(holding: Holding, judged: bool, per_year: float) -> list[FlowCo
                 sortino=ratio(metrics.sortino(returns, per_year)),
                 calmar=ratio(metrics.calmar(yearly, worst)),
                 equity=curve_points(curve.dates, values),
+                currency=currency,
             )
         )
     return out

@@ -8030,6 +8030,12 @@ export type FlowComparison = {
      */
     calmar: number | null;
     /**
+     * Currency
+     *
+     * The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.
+     */
+    currency?: string | null;
+    /**
      * Equity
      */
     equity: Array<EquityPoint>;
@@ -8129,6 +8135,12 @@ export type FlowResultView = {
      * Comparisons
      */
     comparisons: Array<FlowComparison>;
+    /**
+     * Currency
+     *
+     * The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.
+     */
+    currency?: string | null;
     /**
      * Data Until
      *

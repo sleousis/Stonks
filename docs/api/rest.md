@@ -4143,6 +4143,7 @@ What holding made over the same days. Holding is shown without trading costs, wh
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `calmar` | number \| null | yes | Null when the result has too few trades to judge. |
+| `currency` | string \| null | no | The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
 | `kind` | "names" \| "market" | yes | names: equal parts of the tested stocks, bought once. market: the benchmark. |
 | `made` | number \| null | yes |  |
@@ -4178,6 +4179,7 @@ The one next step, and why.
 |-------|------|----------|-------------|
 | `calmar` | number \| null | yes | Null when it has too few trades to judge. |
 | `comparisons` | list[[FlowComparison](#flowcomparison)] | yes |  |
+| `currency` | string \| null | no | The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
 | `data_until` | date \| null | yes | The last day the result read. |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes | The value over time, at most 250 points. |
 | `judged` | boolean | yes | False when it has under 30 finished trades or under a year. Yearly return, Sharpe and win rate are then null everywhere in the result. |

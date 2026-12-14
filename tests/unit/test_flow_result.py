@@ -155,6 +155,15 @@ def test_both_comparisons_stand_beside_the_result():
         assert [p.timestamp for p in other.equity] == stamps
 
 
+def test_every_curve_names_its_currency():
+    """The curves start at the strategy's own value, so all are in the
+    currency its stocks are priced in. Unknown or mixed says null."""
+    result = _summary(names=0.3, market=0.2, currency="GBX")
+    assert result.currency == "GBX"
+    assert [c.currency for c in result.comparisons] == ["GBX", "GBX"]
+    assert _summary().currency is None
+
+
 def test_a_test_without_costs_is_told_to_turn_them_on():
     result = _summary(_report(sharpe=3.0), costs_off=True)
     assert (result.verdict.code, result.next.code) == ("costs_off", "costs_on")

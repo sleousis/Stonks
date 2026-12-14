@@ -1147,6 +1147,7 @@ def _execute_lab_run(
         fitted = keep_fitted(StrategyRegistry(state=state, artifacts_dir=artifacts), result)
     summary: FlowResultView | None = None
     if flow is not None and check is not None:
+        names = _requested_universe(request, lake)
         summary = flow_result(
             validation,
             flow=flow,
@@ -1154,13 +1155,14 @@ def _execute_lab_run(
             holding=holding_curves(
                 dataset.lake,
                 validation,
-                universe=_requested_universe(request, lake),
+                universe=names,
                 interval=interval,
                 market=DEFAULT_BENCHMARK,
             ),
             costs_off=costs_are_zero(lab_costs(settings, request.cost_model)),
             survived=result.verdict == "pass",
             on_trial=registered is not None,
+            currency=price_currency(dataset.lake, names),
         )
     return LabExecution(
         result=result,
@@ -1554,6 +1556,7 @@ def counted_backtest(
                 check=check,
                 holding=holding,
                 costs_off=_backtest_costs_zero(settings, request),
+                currency=price_currency(lake, names),
             )
     return CountedBacktest(report, interval, request, watch.check, summary)
 
