@@ -35,6 +35,8 @@ class RetentionSettings(BaseModel):
     #: Days of end-of-day option quotes kept (REQ-ADV-OPTDATA-16). 0 keeps
     #: every day: the history is research data, so pruning is opt in.
     option_quote_days: int = Field(default=0, ge=0, le=36500)
+    #: Days of API availability readings kept (docs/slo.md).
+    slo_sample_days: int = Field(default=400, ge=100, le=3650)
     #: Months without a sign-in before an account counts as dormant.
     dormant_months: int = Field(default=24, ge=6, le=240)
     #: Days between the dormant warning and the erasure.

@@ -802,6 +802,16 @@ def strategy_reviews_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", detail)
 
 
+@register_action("slo_report")
+def slo_report_action(ctx: RunContext) -> JobOutcome:
+    """Warn the admins of a spent error budget, once a quarter per service
+    level, and send the 28-day results once a week (docs/slo.md)."""
+    from stonks.slo.job import run_job
+
+    status, detail = run_job(ctx.settings, ctx.now)
+    return JobOutcome(status, detail)
+
+
 @register_action("pnl_agreement")
 def pnl_agreement_action(ctx: RunContext) -> JobOutcome:
     """Compare each book's realised P&L of the year so far in the journal

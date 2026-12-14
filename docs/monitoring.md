@@ -164,6 +164,10 @@ History lives in `data\history.sqlite` under the install folder, never under the
 
 `python -m stonks.platform_monitor once --config <file>` prints one full reading from a console, for a manual check.
 
+## Targets
+
+The service levels (trading run, price update, availability, alerts) and their error budgets are measured inside the app, not by this watcher. See [slo.md](slo.md).
+
 ## Cost
 
 Measured on the owner PC: about 78 MB working set and 54 MB private memory, under the 300 MB budget for all monitoring parts. The process imports only the standard library, psutil, pydantic and NVML (a test checks it), so a bad app release cannot break its watcher.

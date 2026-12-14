@@ -30,6 +30,7 @@ from stonks.production.health import HealthCheck
 from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_of
 from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.slo.service import ServiceLevelsView, board
 from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
 
@@ -351,6 +352,11 @@ class OperationsService:
         return [
             HealthCheckView(name="signup_email", ok=False, detail="; ".join(problems), warning=True)
         ]
+
+    def service_levels(self) -> ServiceLevelsView:
+        """The written service levels and their results (REQ-OPS-OBS-9)."""
+        with self._ctx.state() as state:
+            return board(state, self._ctx.settings, datetime.now(UTC))
 
     # ---- P&L ---------------------------------------------------------------
 

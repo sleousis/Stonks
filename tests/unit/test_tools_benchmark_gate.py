@@ -253,3 +253,52 @@ def test_out_writes_an_entry_ready_for_the_baseline(tmp_path, monkeypatch):
     assert gate.main(["--baseline", str(base), "--machine", "m", "--out", str(out)]) == 0
     written = json.loads(out.read_text())
     assert written["m"]["units"] == {"tick": 1.0, "risk": 0.5}
+
+
+# ---- lab time, memory and the load target (REQ-QUAL-PERF-6, -9, REQ-OPS-PERF-11) -----------
+
+
+def test_the_capacity_cases_carry_the_written_budgets_and_only_warn():
+    by_name = {c.name: c for c in gate.CASES}
+    assert by_name["lab"].budget == 120.0  # REQ-QUAL-PERF-6
+    assert (by_name["api_idle"].budget, by_name["api_idle"].unit) == (400.0, "MB")
+    assert by_name["api_lab"].budget == 450.0  # 400 idle plus 50 per running job
+    assert by_name["sign_in"].budget == 2.0
+    assert by_name["today"].budget == 0.15
+    assert by_name["tick_load"].budget == 5.0
+    for name in ("lab", "api_idle", "api_lab", "sign_in", "today", "tick_load"):
+        assert not by_name[name].blocks  # QUAL11: warn, never block
+
+
+def test_memory_is_compared_without_the_calibration():
+    case = gate.Case("api_idle", 1.2, False, 400.0, lambda: 1.0, unit="MB")
+    base = {"calibration": 1.0, "units": {"api_idle": 250.0}}
+    # A machine twice as slow holds the same memory.
+    run = gate.Run(calibration=2.0, seconds={"api_idle": 255.0}, plain={"api_idle"})
+    [ok] = gate.compare([case], run, base)
+    assert ok.level == "ok" and ok.ratio == pytest.approx(1.02)
+    run.seconds["api_idle"] = 420.0
+    [over] = gate.compare([case], run, base)
+    assert over.level == "warn"
+    assert "over the 1.20x limit" in over.message and "over its 400.00 MB budget" in over.message
+
+
+def test_a_home_pc_budget_is_not_judged_on_a_ci_runner():
+    case = gate.Case("lab", 1.5, False, 120.0, lambda: 1.0, home_budget=True)
+    run = gate.Run(calibration=1.0, seconds={"lab": 300.0})
+    base = {"calibration": 1.0, "units": {"lab": 290.0}}
+    assert gate.compare([case], run, base, home=False)[0].level == "ok"
+    assert gate.compare([case], run, base, home=True)[0].level == "warn"
+
+
+def test_a_warning_case_that_cannot_run_is_told_and_never_blocks(monkeypatch):
+    def broken() -> float:
+        raise RuntimeError("no server")
+
+    monkeypatch.setattr(gate, "calibrate", lambda: 1.0)
+    warns = gate.Case("today", 1.5, False, 0.15, broken)
+    run = gate.measure([warns])
+    [finding] = gate.compare([warns], run, {})
+    assert finding.level == "warn" and "no server" in finding.message
+    with pytest.raises(RuntimeError):
+        gate.measure([gate.Case("tick", 1.25, True, None, broken)])

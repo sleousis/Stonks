@@ -1277,6 +1277,20 @@ monitor_url = "http://127.0.0.1:8096"   # env STONKS_MONITOR_URL
 timeout_seconds = 5
 backup_warning = true                   # newest backup older than [status_board] backup_late_hours
 
+[slo]
+# The written service level targets (docs/slo.md), measured on the machine
+# Stonks runs on. A missed target warns the admins. It never blocks a release.
+enabled = true
+window_days = 28                # what the console shows
+calendar = "XNYS"               # whose sessions are market hours
+tick_objective = 0.99           # sessions whose trading run met its deadline
+ingest_objective = 0.99         # sessions whose price update met its deadline
+availability_objective = 0.995  # market-hour minutes the app answered
+alert_objective = 0.99          # alerts sent within alert_minutes
+alert_minutes = 5
+probe_timeout_seconds = 5
+# probe_url = "http://127.0.0.1:8000"   # default: STONKS_API_URL, else this machine
+
 [status_board]
 # GET /api/status/components: each component's state for the public status
 # page that runs outside the app (deploy/status). It reads the route with a

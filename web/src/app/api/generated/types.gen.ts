@@ -23368,6 +23368,82 @@ export type SentimentDay = {
 };
 
 /**
+ * ServiceLevelView
+ */
+export type ServiceLevelView = {
+    /**
+     * Budget Allowed
+     */
+    budget_allowed: number;
+    /**
+     * Budget Missed
+     */
+    budget_missed: number;
+    /**
+     * Budget Used
+     */
+    budget_used: number | null;
+    /**
+     * Good
+     */
+    good: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Objective
+     */
+    objective: number;
+    /**
+     * Promise
+     */
+    promise: string;
+    /**
+     * Result
+     */
+    result: number | null;
+    /**
+     * State
+     */
+    state: 'met' | 'below' | 'spent' | 'no_data' | 'off';
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Unit
+     */
+    unit: 'sessions' | 'minutes' | 'alerts';
+};
+
+/**
+ * ServiceLevelsView
+ */
+export type ServiceLevelsView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Levels
+     */
+    levels: Array<ServiceLevelView>;
+    /**
+     * Quarter
+     */
+    quarter: string;
+    /**
+     * Window Days
+     */
+    window_days: number;
+};
+
+/**
  * SessionTimesView
  */
 export type SessionTimesView = {
@@ -53914,6 +53990,47 @@ export type GetStatusPageResponses = {
 };
 
 export type GetStatusPageResponse = GetStatusPageResponses[keyof GetStatusPageResponses];
+
+export type GetServiceLevelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/service-levels';
+};
+
+export type GetServiceLevelsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetServiceLevelsError = GetServiceLevelsErrors[keyof GetServiceLevelsErrors];
+
+export type GetServiceLevelsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ServiceLevelsView;
+};
+
+export type GetServiceLevelsResponse = GetServiceLevelsResponses[keyof GetServiceLevelsResponses];
 
 export type ListStrategiesData = {
     body?: never;

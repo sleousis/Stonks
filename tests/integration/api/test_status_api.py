@@ -166,3 +166,33 @@ def test_a_signed_in_person_reads_what_is_down(app, http, auth, settings):
 def test_the_status_token_does_not_read_the_outages(app, probe_token):
     with TestClient(app, client=("203.0.113.7", 50000)) as http:
         assert http.get("/api/status/outages", headers=_h(probe_token)).status_code == 403
+
+
+# ---- the service levels (REQ-OPS-OBS-9) -------------------------------------------------
+
+
+def test_an_admin_reads_the_service_levels(http, auth, settings):
+    token = _token(auth, settings, "admin@example.com", Role.ADMIN, ["read", "admin"])
+    resp = http.get("/api/status/service-levels", headers=_h(token))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["window_days"] == 28
+    levels = {v["key"]: v for v in body["levels"]}
+    assert {k: v["objective"] for k, v in levels.items()} == {
+        "tick_on_time": 0.99,
+        "ingest_on_time": 0.99,
+        "api_availability": 0.995,
+        "alert_delivery": 0.99,
+    }
+
+
+@pytest.mark.parametrize(
+    ("role", "scopes"), [(Role.VIEWER, ["read"]), (Role.TRADER, ["read", "lab"])]
+)
+def test_only_admins_read_the_service_levels(http, auth, settings, role, scopes):
+    token = _token(auth, settings, f"{role.value}@example.com", role, scopes)
+    assert http.get("/api/status/service-levels", headers=_h(token)).status_code == 403
+
+
+def test_the_status_token_cannot_read_the_service_levels(http, probe_token):
+    assert http.get("/api/status/service-levels", headers=_h(probe_token)).status_code == 403

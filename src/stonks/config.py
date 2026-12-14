@@ -70,6 +70,7 @@ from stonks.sandbox.settings import SandboxSettings
 from stonks.scheduling.config import SchedulerConfig
 from stonks.screener.settings import ScreenerSettings
 from stonks.signup.settings import SignupSettings
+from stonks.slo.settings import SloSettings
 from stonks.status_board.settings import StatusBoardConfig
 from stonks.store.audit import AuditTolerances
 from stonks.store.bars import BarBackend
@@ -1005,6 +1006,8 @@ class Settings(BaseSettings):
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
+    # ``[slo]``: the written service level targets (docs/slo.md).
+    slo: SloSettings = Field(default_factory=SloSettings)
     # ``[retention]``: how long each kind of record is kept (docs/retention.md).
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
     # ``[sandbox]``: the limits code strategies run under (REQ-STRAT-CODE-7).

@@ -25,6 +25,11 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
   broker answers at once, so the case times Stonks and not the broker.
 - ``reads_lab`` and ``reads_people`` (``tools/load_jobs.py``) only warn too:
   read times while lab runs work in the API (REQ-OPS-PERF-3, REQ-API-OPS-7).
+- ``lab``, ``api_idle`` and ``api_lab`` (memory), ``sign_in``, ``today`` and
+  ``tick_load`` (the load target of ``tools/load_target.py``) only warn too
+  (REQ-QUAL-PERF-6, REQ-QUAL-PERF-9, REQ-OPS-PERF-11, owner decision QUAL11).
+  Their time budgets are the owner's home PC's, so a GitHub runner compares
+  them with its own baseline only. Memory is never calibrated.
 
 A case over its limit is measured once more, calibration included, and
 keeps its better time, so one noisy moment on a shared runner does not fail
@@ -54,13 +59,18 @@ import numpy as np
 import pandas as pd
 
 from tools.load_jobs import LAB_P95_MS, PEOPLE_RATIO, JobsReport, bench_load_jobs
+from tools.load_target import TARGET, LoadReport
 
 DEFAULT_BASELINE = Path(__file__).with_name("benchmark_baseline.json")
 
 #: Slowdowns smaller than this many seconds are noise, whatever the ratio.
 NOISE_FLOOR_SECONDS = 0.005
 
+#: Growth of resident memory smaller than this is noise.
+NOISE_FLOOR_MB = 15.0
+
 Level = Literal["ok", "warn", "fail", "new"]
+Unit = Literal["s", "MB", "x"]
 
 
 @dataclass(frozen=True)
@@ -70,12 +80,13 @@ class Case:
     limit: float
     #: Over the limit fails the gate (else it warns).
     blocks: bool
-    #: Seconds the case should stay under on any machine (warns), or None.
+    #: What the case should stay under, in ``unit`` (warns), or None.
     budget: float | None
-    #: Seconds of one measurement (the section's best time).
+    #: One measurement in ``unit`` (the section's best time).
     measure: Callable[[], float]
-    #: ``x`` is a plain ratio, judged by its budget only.
-    unit: Literal["s", "x"] = "s"
+    #: ``MB`` is compared as it is, seconds by the machine's speed. ``x`` is a
+    #: plain ratio, judged by its budget only.
+    unit: Unit = "s"
     #: The budget is written for the owner's PC: CI does not judge it.
     home_budget: bool = False
 
@@ -169,6 +180,36 @@ def _load_jobs() -> JobsReport:
     return report
 
 
+def _lab() -> float:
+    from tools.benchmark import bench_lab
+
+    return bench_lab(("promotion",), workers=4)[0]["seconds"]
+
+
+@functools.cache
+def _memory() -> dict[str, float]:
+    from tools.benchmark import bench_memory
+
+    out = bench_memory()
+    if out["idle_mb"] is None or out["with_lab_mb"] is None:
+        raise RuntimeError(f"the API's memory could not be read: {out}")
+    return out
+
+
+@functools.cache
+def _load() -> LoadReport:
+    from tools.load_target import bench_load
+
+    return bench_load()
+
+
+def _today_seconds() -> float:
+    report = _load()
+    if report.today.errors or report.today_during_tick.errors or report.tick_status != "succeeded":
+        raise RuntimeError(f"the load test did not run clean: {report}")
+    return max(report.today.p95_ms, report.today_during_tick.p95_ms) / 1000
+
+
 CASES: tuple[Case, ...] = (
     Case("tick", 1.25, blocks=True, budget=None, measure=_tick),
     Case("tick_20_strategies", 1.25, blocks=True, budget=5.0, measure=_tick_20_strategies),
@@ -204,16 +245,44 @@ CASES: tuple[Case, ...] = (
         # A shared runner has too few cores for two jobs, a server and ten people.
         home_budget=True,
     ),
+    Case("lab", 1.5, blocks=False, budget=120.0, measure=_lab, home_budget=True),
+    Case("api_idle", 1.2, False, 400.0, lambda: _memory()["idle_mb"], unit="MB"),
+    Case("api_lab", 1.2, False, 450.0, lambda: _memory()["with_lab_mb"], unit="MB"),
+    Case(
+        "sign_in",
+        1.5,
+        False,
+        TARGET.sign_in_p95_ms / 1000,
+        lambda: _load().sign_in_p95_ms / 1000,
+        home_budget=True,
+    ),
+    Case("today", 1.5, False, TARGET.today_p95_ms / 1000, _today_seconds, home_budget=True),
+    Case(
+        "tick_load",
+        1.5,
+        False,
+        TARGET.tick_seconds,
+        lambda: _load().tick_seconds,
+        home_budget=True,
+    ),
 )
 
 
 @dataclass
 class Run:
     calibration: float
+    #: Each case's measurement, in seconds (or MB for a memory case).
     seconds: dict[str, float] = field(default_factory=dict)
+    #: The memory cases: never divided by the calibration.
+    plain: set[str] = field(default_factory=set)
+    #: Warning cases that could not be measured, and why.
+    broken: dict[str, str] = field(default_factory=dict)
+
+    def scale(self, name: str) -> float:
+        return 1.0 if name in self.plain else self.calibration
 
     def units(self, name: str) -> float:
-        return self.seconds[name] / self.calibration
+        return self.seconds[name] / self.scale(name)
 
 
 @dataclass(frozen=True)
@@ -263,7 +332,15 @@ def calibrate(repeats: int = 5) -> float:
 def measure(cases: Sequence[Case]) -> Run:
     run = Run(calibration=calibrate())
     for case in cases:
-        run.seconds[case.name] = case.measure()
+        if case.unit != "s":
+            run.plain.add(case.name)
+        try:
+            run.seconds[case.name] = case.measure()
+        except Exception as exc:
+            if case.blocks:
+                raise
+            # A warning case that cannot run is told, and never blocks.
+            run.broken[case.name] = f"{type(exc).__name__}: {exc}"
     return run
 
 
@@ -276,7 +353,13 @@ def compare(
     units: Mapping[str, float] = baseline.get("units", {})
     findings = []
     for case in cases:
+        if case.name in run.broken:
+            why = run.broken[case.name]
+            message = f"{case.name}: not measured, {why}"
+            findings.append(Finding(case.name, "warn", 0.0, None, message))
+            continue
         seconds = run.seconds[case.name]
+        floor = NOISE_FLOOR_MB if case.unit == "MB" else NOISE_FLOOR_SECONDS
         notes: list[str] = []
         level: Level = "ok"
         ratio = None
@@ -288,13 +371,13 @@ def compare(
         else:
             ratio = run.units(case.name) / units[case.name]
             # The baseline's time scaled to this machine's speed.
-            expected = units[case.name] * run.calibration
-            if ratio > case.limit and seconds - expected > NOISE_FLOOR_SECONDS:
+            expected = units[case.name] * run.scale(case.name)
+            if ratio > case.limit and seconds - expected > floor:
                 level = "fail" if case.blocks else "warn"
                 notes.append(f"{ratio:.2f}x its baseline, over the {case.limit:.2f}x limit")
             else:
                 notes.append(f"{ratio:.2f}x its baseline")
-        judged = home or not case.home_budget
+        judged = case.budget is not None and (home or not case.home_budget)
         if judged and case.budget is not None and seconds > case.budget:
             notes.append(f"over its {case.budget:.2f} {case.unit} budget")
             if level in ("ok", "new"):

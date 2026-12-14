@@ -295,6 +295,7 @@ def start_in_process_scheduler(
         SchedulerAlreadyRunningError,
         acquire_scheduler_lock,
     )
+    from stonks.slo.probe import api_probe_from_settings
 
     config = config or scheduler_config_from(settings)
     if not config.enabled:
@@ -326,7 +327,10 @@ def start_in_process_scheduler(
                 specs,
                 store,
                 notifier,
-                extra_checks=[engine_deadman_from_settings(settings, store, notifier)],
+                extra_checks=[
+                    engine_deadman_from_settings(settings, store, notifier),
+                    api_probe_from_settings(settings),
+                ],
             )
         },
         name="stonks-scheduler",
@@ -576,6 +580,14 @@ def in_process_platform_alerts(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import platform_alerts_action
 
     return platform_alerts_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("slo_report")
+def in_process_slo_report(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import slo_report_action
+
+    return slo_report_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("pnl_agreement")

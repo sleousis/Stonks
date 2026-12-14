@@ -1464,6 +1464,15 @@ cli = { limited = "stonks health says what is down" }
 mcp = { limited = "a console line only; the health report tool covers it" }
 
 [[capability]]
+id = "ops.service_levels"
+domain = "ops"
+title = "The written service levels with their 28-day result and the quarter's error budget"
+routes = ["GET /api/status/service-levels"]
+console = "getServiceLevels"
+cli = { limited = "the weekly service level report to the admins carries the same results" }
+mcp = { limited = "an operator view for admins, the weekly report carries the same results" }
+
+[[capability]]
 id = "status.page_link"
 domain = "ops"
 title = "Where the public status page is, for the console's link"

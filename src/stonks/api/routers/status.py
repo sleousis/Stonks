@@ -16,6 +16,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.status_board import OutagesView, StatusComponentsView, StatusPageView
 from stonks.auth import Permission
+from stonks.slo.service import ServiceLevelsView
 
 #: Mounted behind :func:`~stonks.api.deps.require_token`.
 router = APIRouter(
@@ -62,6 +63,21 @@ def status_outages(services: ServicesDep, caller: SignedInDep) -> OutagesView:
     broker outage is listed for admins and for people with a broker
     portfolio only. It answers within about a second from the last readings."""
     return services.status_board.outages(caller.scope if caller is not None else None)
+
+
+@page_router.get(
+    "/service-levels",
+    response_model=ServiceLevelsView,
+    operation_id="getServiceLevels",
+    summary="The written service levels, their 28-day result and error budget",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def service_levels(services: ServicesDep) -> ServiceLevelsView:
+    """Each service level (docs/slo.md) with its target, the share that was
+    good over the last 28 days, and how much of this calendar quarter's
+    error budget is used. Admins only. A missed target warns and never
+    blocks anything."""
+    return services.operations.service_levels()
 
 
 @page_router.get(
