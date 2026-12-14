@@ -95,6 +95,8 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     page = admin.go("/admin/users")
     expect(page.get_by_role("heading", level=1)).to_have_text("People")
     admin.check_page("users")
+    # The table shows 50 people a page, and other tests add people too.
+    page.get_by_role("searchbox").fill(f"pat-{viewport}@e2e.test")
 
     # Add a person: the form checks every field before it sends anything.
     page.get_by_role("button", name="Add person").click()
@@ -139,6 +141,7 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
 
     # Disable: they are signed out, and cannot sign in.
     page = admin.go("/admin/users")
+    page.get_by_role("searchbox").fill(email)
     # Active needs no pill (and shows once above the table when everyone is).
     expect(_row(admin, email)).not_to_contain_text("No authenticator")
     _person_action(admin, name, "Disable")

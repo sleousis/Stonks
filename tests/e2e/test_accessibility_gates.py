@@ -140,3 +140,16 @@ def test_colour_only(show):
         '<b style="color:var(--down)">US$120.00</b><b style="color:var(--down)">-US$120.00</b>'
     )
     assert len(a11y.colour_only(page)) == 1
+
+
+def test_a_ring_the_page_clears_a_frame_later_still_counts(show):
+    """The assistant's box draws its own ring, and has focus when it opens."""
+    page = show(
+        "<style>#box.on{outline:3px solid blue} #box textarea{outline:none}</style>"
+        '<div id="box" class="on"><textarea aria-label="Ask"'
+        " onfocus=\"this.parentElement.className = 'on'\""
+        " onblur=\"requestAnimationFrame(() => (this.parentElement.className = ''))\""
+        "></textarea></div>"
+    )
+    page.locator("textarea").focus()
+    assert a11y.keyboard_walk(page) == []

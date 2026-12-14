@@ -40,6 +40,8 @@ def test_an_admin_finds_out_why_a_person_cannot_sign_in_and_fixes_it(browse, sta
     allow_step_up(admin)
     admin.guard.expect_refusal(403, r"/api/people/[^/]+/unlock$", "a stale code asks for a new one")
     page = admin.go("/admin/users")
+    # The table shows 50 people a page, and other tests add people too.
+    page.get_by_role("searchbox").fill(person.email)
     row = page.locator("main tr", has_text=person.email)
     expect(row).to_contain_text("Cannot sign in")
     row.get_by_role("link", name=name, exact=True).click()

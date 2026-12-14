@@ -122,7 +122,7 @@ def sideways_scroll(page: Page) -> list[str]:
 #: moves focus itself (tabs, menus, lists). ``look`` reads what a focus ring
 #: changes, on the control, its label, its box and its marks, so a ring is a
 #: difference from the same control without focus.
-_WALK_SETUP = """() => {
+_WALK_SETUP = """async () => {
   const all = [...document.querySelectorAll(
     'a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex], [contenteditable=true]')];
   const groups = new Set();
@@ -147,6 +147,9 @@ _WALK_SETUP = """() => {
     || e.id || e.getAttribute('name') || '').trim().replaceAll(/\\s+/g, ' ').slice(0, 40)}"`;
   // Start Tab at the very top, wherever the page put focus.
   document.activeElement?.blur?.();
+  // A ring the page draws itself (a class on the box) goes a frame later, and
+  // the look at rest must not have it.
+  for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
   const still = new Map(all.map((e) => [e, look(e)]));
   const top = document.createElement('span');
   top.tabIndex = -1;
