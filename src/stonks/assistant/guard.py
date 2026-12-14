@@ -169,7 +169,7 @@ def gate_for(
         if frozen is not None:
             return Gate(True, False, frozen[0], f"frozen: {frozen[1]}")
         if kill_in_force(state, user_id, now):
-            return Gate(True, False, None, "the kill switch is on")
+            return Gate(True, False, None, "Stop trading is on")
     except Exception as exc:
         _log.error("assistant.gate_failed", user_id=user_id, error=str(exc))
         return Gate(True, False, None, "the safety check failed")

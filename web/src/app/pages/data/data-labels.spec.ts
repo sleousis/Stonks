@@ -50,7 +50,7 @@ describe('data labels', () => {
 
   it('says who last wrote a price series (REQ-DATA-STORE-13)', () => {
     expect(writerLabel('yahoo')).toBe('Yahoo Finance');
-    expect(writerLabel('stream')).toBe('Live prices');
+    expect(writerLabel('stream')).toBe('Price stream');
     expect(writerLabel('aggregate:15m')).toBe('Built from stored prices (15 minutes)');
     expect(writerLabel('quarantine_release')).toBe('A price an admin released');
     expect(writerLabel('unknown')).toBe('Not recorded');

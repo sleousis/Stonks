@@ -619,7 +619,7 @@ describe('SchedulePage', () => {
       expect(track).toHaveBeenCalledWith('job_r', expect.anything());
       const outcome = el.querySelector('.outcome')!;
       expect(outcome.textContent).toContain('/data/restores/r1');
-      expect(outcome.textContent).toContain('The live data was not touched.');
+      expect(outcome.textContent).toContain('The data in use was not touched.');
       expect(outcome.querySelectorAll('ol li').length).toBe(2);
       expect(success).toHaveBeenCalledWith('Restored the backup into a new folder.');
     });

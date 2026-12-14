@@ -741,7 +741,7 @@ export function orderLines(
     }
     .label {
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       font-weight: var(--weight-label);
     }
     .pair {

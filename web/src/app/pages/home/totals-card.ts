@@ -107,18 +107,18 @@ export class TotalsCard {
   private group(kind: 'paper' | 'live') {
     return this.totals.hasValue() ? this.totals.value()[kind] : undefined;
   }
+  private counted(kind: 'paper' | 'live'): string {
+    const n = this.group(kind)?.portfolios ?? 0;
+    return n === 1 ? t('1 portfolio') : t('{n} portfolios', { n: formatNumber(n) });
+  }
   protected readonly liveValue = computed(() =>
     formatMoney(this.group('live')?.total_value ?? 0, { currency: this.currency() }),
   );
   protected readonly paperValue = computed(() =>
     formatMoney(this.group('paper')?.total_value ?? 0, { currency: this.currency() }),
   );
-  protected readonly liveDetail = computed(
-    () => `${formatNumber(this.group('live')?.portfolios ?? 0)} books`,
-  );
-  protected readonly paperDetail = computed(
-    () => `${formatNumber(this.group('paper')?.portfolios ?? 0)} books`,
-  );
+  protected readonly liveDetail = computed(() => this.counted('live'));
+  protected readonly paperDetail = computed(() => this.counted('paper'));
   protected readonly missing = computed(() =>
     this.totals.hasValue() ? (this.totals.value().fx_missing ?? []).join(', ') : '',
   );

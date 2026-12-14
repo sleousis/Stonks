@@ -219,7 +219,11 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
                     <details>
                       <summary>
                         <span class="disclosure-chev" aria-hidden="true"></span
-                        >{{ 'What the assistant proposed ({n} fields)' | t: { n: p.args.length } }}
+                        >{{
+                          p.args.length === 1
+                            ? ('What the assistant proposed (1 field)' | t)
+                            : ('What the assistant proposed ({n} fields)' | t: { n: p.args.length })
+                        }}
                       </summary>
                       <dl class="args">
                         @for (a of p.args; track a.key) {

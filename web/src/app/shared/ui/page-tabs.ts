@@ -205,7 +205,7 @@ export interface PageTab {
       border: 1px solid var(--rule);
       border-radius: var(--r-pill);
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
     }
     :host([data-variant='sub']) .tab.active {
       border-color: var(--ink);

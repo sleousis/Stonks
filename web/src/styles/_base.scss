@@ -210,7 +210,7 @@ textarea {
 
   .minor {
     color: inherit;
-    font-size: 0.6em;
+    font-size: max(var(--text-2xs), 0.6em);
   }
 }
 
@@ -377,7 +377,7 @@ html {
   }
   html,
   body {
-    background: #fff;
+    background: var(--paper);
   }
   body {
     -webkit-print-color-adjust: exact;

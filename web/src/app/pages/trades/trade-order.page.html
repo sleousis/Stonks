@@ -29,7 +29,9 @@
         <app-side-tag [side]="e.side" />
         <h2 id="ticket-title" class="ticket-title">
           <span class="mono">{{ e.ticker }}</span>
-          <span class="muted num-text">{{ '{n} shares' | t: { n: (e.quantity | num) } }}</span>
+          <span class="muted num-text">{{
+            e.quantity === 1 ? ('1 share' | t) : ('{n} shares' | t: { n: (e.quantity | num) })
+          }}</span>
         </h2>
         <span class="head-end">
           @let st = statusView(e.status);
@@ -118,7 +120,7 @@
               <dd class="num mono">{{ bps(s.expected_bps) }}</dd>
             </div>
             <div>
-              <dt>{{ 'Live fill against a backtest fill' | t }}</dt>
+              <dt>{{ 'Your fill against a backtest fill' | t }}</dt>
               <dd class="num mono">{{ bps(s.convention_bps) }}</dd>
             </div>
             <div>

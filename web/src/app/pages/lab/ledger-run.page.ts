@@ -266,8 +266,12 @@ export class LedgerRunPage {
     const r = this.run.value();
     const n = r.tickers ?? 0;
     const basket = r.universe_id
-      ? t('the {id} universe ({n} tickers)', { id: r.universe_id, n })
-      : t('{n} tickers', { n });
+      ? n === 1
+        ? t('the {id} universe (1 ticker)', { id: r.universe_id })
+        : t('the {id} universe ({n} tickers)', { id: r.universe_id, n })
+      : n === 1
+        ? t('1 ticker')
+        : t('{n} tickers', { n });
     const window =
       r.start && r.end ? `, ${t('{start} to {end}', { start: r.start, end: r.end })}` : '';
     const bars = r.interval ? `, ${t('{interval} bars', { interval: r.interval })}` : '';

@@ -97,7 +97,7 @@
         </header>
         @if (live.error()) {
           <p class="section-body muted">
-            {{ "Each strategy's part shows once live risk loads." | t }}
+            {{ "Each strategy's part shows once the current risk loads." | t }}
           </p>
         } @else if (!live.hasValue()) {
           <app-loading-state [label]="'Loading each strategy\'s part' | t" [rows]="3" />
@@ -137,12 +137,12 @@
         <div class="section-body">
           @if (live.error(); as err) {
             <app-error-state
-              [title]="'Could not load live risk' | t"
+              [title]="'Could not load the current risk' | t"
               [error]="err"
               (retry)="live.reload()"
             />
           } @else if (!live.hasValue()) {
-            <app-loading-state [label]="'Loading live risk' | t" [rows]="4" />
+            <app-loading-state [label]="'Loading the current risk' | t" [rows]="4" />
           } @else if (!live.value().portfolio) {
             <app-empty-state
               [title]="'No risk readings yet' | t"

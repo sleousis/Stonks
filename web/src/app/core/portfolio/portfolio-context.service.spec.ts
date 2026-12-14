@@ -46,6 +46,12 @@ describe('PortfolioContextService', () => {
     expect(ctx.query()).toEqual({});
   });
 
+  it('names a portfolio, and never says the id of one it does not know', async () => {
+    await load();
+    expect(ctx.nameOf('pf_b')).toBe('Second');
+    expect(ctx.nameOf('pf_someone_else')).toBe('Portfolio');
+  });
+
   it('sends the picked portfolio and remembers it', async () => {
     await load();
     ctx.select('pf_b');

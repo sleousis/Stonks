@@ -12,6 +12,7 @@ from typing import Any
 
 from stonks.app.drain_participants._base import BaseParticipant
 from stonks.autodeploy.contract import DrainItem, DrainStatus
+from stonks.core.progress import counted
 
 
 class NotifyParticipant(BaseParticipant):
@@ -40,7 +41,7 @@ class NotifyParticipant(BaseParticipant):
             DrainItem(
                 participant=self.name,
                 kind="notifications",
-                label=f"{sending} notification(s) being sent",
+                label=f"{counted(sending, 'notification')} being sent",
                 state="busy",
             )
         ]

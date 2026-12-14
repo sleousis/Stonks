@@ -161,7 +161,7 @@ def test_ingest_cancel_preview_says_what_a_cancel_does():
     assert "ticker in flight" in out["warnings"][0]
 
     queued = ingest_cancel_preview({**job, "status": "queued"})
-    assert queued["warnings"] == ["the ingest has not started: it will not run"]
+    assert queued["warnings"] == ["the data update has not started: it will not run"]
 
     other = ingest_cancel_preview({**job, "kind": "tick"})
     assert "not an ingest" in other["warnings"][0]

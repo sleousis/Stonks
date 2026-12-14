@@ -211,9 +211,9 @@ class CommandHandler:
                 "SELECT started_at, status FROM tick_runs ORDER BY started_at DESC LIMIT 1"
             )
         if ticks:
-            lines.append(f"Last tick: {ticks[0]['status']} at {ticks[0]['started_at'][:16]}")
+            lines.append(f"Last trading run: {ticks[0]['status']} at {ticks[0]['started_at'][:16]}")
         else:
-            lines.append("No tick has run yet.")
+            lines.append("No trading run yet.")
         try:
             pid = self._book(principal)
         except AppError:

@@ -63,7 +63,7 @@ ROUTE_READS: tuple[RouteRead, ...] = (
     RouteRead(
         "list_survival_presets",
         "/api/lab/survival-presets",
-        "The named survival suites (quick, standard, promotion) and the tests in each.",
+        "The named survival suites (`quick`, `standard`, `promotion`) and the tests in each.",
     ),
     RouteRead(
         "whoami",
@@ -85,13 +85,13 @@ ROUTE_READS: tuple[RouteRead, ...] = (
     RouteRead(
         "get_broker",
         "/api/brokers",
-        "The broker production ticks trade through: kind (simulated/alpaca), paper, "
+        "The broker trading runs trade through: kind (simulated/alpaca), paper, "
         "allow_live and whether credentials are configured (keys are never shown). Read-only.",
     ),
     RouteRead(
         "list_sources",
         "/api/sources",
-        "Market-data sources an ingest can name, which is the default, and whether each "
+        "Market-data sources a data update can name, which is the default, and whether each "
         "is configured.",
     ),
     RouteRead(
@@ -116,7 +116,7 @@ def register(t: ToolContext) -> None:
     async def list_portfolio_snapshots(
         portfolio_id: PortfolioId = None, limit: Limit = 50, offset: Offset = 0
     ) -> dict[str, Any]:
-        """Portfolio history: one snapshot per production tick, newest first."""
+        """Portfolio history: one snapshot per trading run, newest first."""
         return await t.get(
             "/api/portfolio/snapshots",
             {"portfolio_id": portfolio_id, "limit": limit, "offset": offset},
@@ -144,8 +144,8 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_strategy_history(strategy_id: str) -> dict[str, Any]:
-        """A strategy's audited status changes (actor, reason, override, go-live
-        result), oldest first."""
+        """A strategy's audited status changes (actor, reason, override, approval
+        check result), oldest first."""
         return items(await t.get(f"/api/strategies/{seg(strategy_id)}/history"))
 
     @server.tool(annotations=READ)
@@ -256,7 +256,7 @@ def register(t: ToolContext) -> None:
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
-        """Orders placed by production ticks, newest first, with optional filters."""
+        """Orders placed by trading runs, newest first, with optional filters."""
         return await t.get(
             "/api/orders",
             {
@@ -296,13 +296,13 @@ def register(t: ToolContext) -> None:
     async def list_ticks(
         status: str | None = None, limit: Limit = 50, offset: Offset = 0
     ) -> dict[str, Any]:
-        """Production tick runs, newest first. Summaries show the global
+        """Trading runs, newest first. Summaries show the global
         outcome and the parts about your own portfolios only."""
         return await t.get("/api/ticks", {"status": status, "limit": limit, "offset": offset})
 
     @server.tool(annotations=READ)
     async def get_tick(tick_id: str, portfolio_id: PortfolioId = None) -> dict[str, Any]:
-        """One production tick run with the orders it placed in your
+        """One trading run with the orders it placed in your
         portfolios (or in ``portfolio_id`` only)."""
         return await t.get(f"/api/ticks/{seg(tick_id)}", {"portfolio_id": portfolio_id})
 
@@ -313,7 +313,7 @@ def register(t: ToolContext) -> None:
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
-        """Market-data ingest runs (source, kind, tickers ok/failed, status)."""
+        """Market-data updates (source, kind, tickers ok/failed, status)."""
         return await t.get(
             "/api/ingest/runs", {"kind": kind, "status": status, "limit": limit, "offset": offset}
         )
@@ -379,12 +379,15 @@ def register(t: ToolContext) -> None:
         status: JobStatus | None = None,
         kind: Annotated[
             str | None,
-            Field(description="backtest, lab_run, ingest, tick, studio_backtest, studio_lab_run"),
+            Field(
+                description="`backtest`, `lab_run`, `ingest`, `tick`, `studio_backtest`, "
+                "`studio_lab_run`"
+            ),
         ] = None,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
-        """Background jobs (backtests, lab runs, ingests, ticks), newest first."""
+        """Background jobs (backtests, lab runs, data updates, trading runs), newest first."""
         return await t.get(
             "/api/jobs", {"status": status, "kind": kind, "limit": limit, "offset": offset}
         )
@@ -411,7 +414,7 @@ def register(t: ToolContext) -> None:
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
-        """Virtual orders shadow strategies placed (never sent to a broker), newest first."""
+        """Orders of the test books of strategies on trial (never sent to a broker), newest first."""
         return await t.get(
             "/api/shadow/decisions",
             {
@@ -427,15 +430,15 @@ def register(t: ToolContext) -> None:
     async def list_shadow_pnl(
         since: Since = None, limit: Limit = 50, offset: Offset = 0
     ) -> dict[str, Any]:
-        """Latest value, return and worst drawdown of every shadow strategy's
-        virtual portfolio."""
+        """Latest value, return and worst drawdown of the test book of every
+        strategy on trial."""
         return await t.get(
             "/api/shadow/pnl", {"since": iso(since), "limit": limit, "offset": offset}
         )
 
     @server.tool(annotations=READ)
     async def get_shadow_pnl(strategy_id: str, since: Since = None) -> dict[str, Any]:
-        """Daily P&L of one shadow strategy's virtual portfolio."""
+        """Daily P&L of the test book of one strategy on trial."""
         return await t.get(f"/api/shadow/strategies/{seg(strategy_id)}/pnl", {"since": iso(since)})
 
     @server.tool(annotations=READ)
@@ -445,7 +448,7 @@ def register(t: ToolContext) -> None:
             IsoDate | None, Field(description="first day of the paper period, default all")
         ] = None,
     ) -> dict[str, Any]:
-        """The go-live gate for one strategy: every check of its paper period
+        """The approval check for one strategy: every check of its paper period
         (days, trades, drawdown, Sharpe against the backtest, MinTRL, ...)
         with its value, limit and pass or fail, and the verdict. Read it
         before promote_strategy: an override skips exactly these checks."""
@@ -507,22 +510,22 @@ def register(t: ToolContext) -> None:
         ] = None,
     ) -> dict[str, Any]:
         """Operational health (every `stonks health` check): bar freshness, stuck
-        ticks and ingest runs, recent ingest failures; see `healthy`."""
+        trading runs and data updates, recent data update failures; see `healthy`."""
         return await t.get("/api/health/report", {"tickers": tickers})
 
     @server.tool(annotations=READ)
     async def get_price_check() -> dict[str, Any] | None:
         """The newest second-source price check: each held and signalled
         ticker's vendor close and adjusted return against a second source,
-        and the tickers whose opening orders the tick holds (`held`). Null
+        and the tickers whose opening orders the trading run holds (`held`). Null
         before the first check."""
         return await t.get("/api/health/price-check")
 
     @server.tool(annotations=READ)
     async def get_stream_status() -> dict[str, Any]:
-        """The live intraday engine: live or not, its market, the dead-man
+        """The intraday engine: running or not, its market, the dead-man
         (`silent` after no bar close for `deadman_minutes` in market hours), the
-        stream (connected, last event age, bars built, late ticks), dispatch lag
+        stream (connected, last event age, bars built, late prices), dispatch lag
         and event to order latency. `engine_state` is `off`, `not_started`,
         `starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`
         and `streaming_note` say in one sentence what that means. `engines` is

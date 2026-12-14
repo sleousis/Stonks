@@ -220,6 +220,11 @@ jobs:
       # docs, nothing says Stonks is closed to strangers, every cited principle exists.
       - name: Words in the docs, pages and prompts
         run: uv run python -m tools.text_gate
+      # REQ-UX-COPY-1, COPY-4, COPY-6, REQ-UX-MONEY-5: CLI help, alerts,
+      # Telegram, the assistant, MCP and the traders' guides use the
+      # vocabulary's words. The console's own check runs in `npm run lint`.
+      - name: Trader words outside the console
+        run: uv run python -m tools.copy_check
       # REQ-OPS-CI-14: the changelog names each migration that cannot be undone.
       - name: One-way migrations are marked in the changelog
         run: uv run python -m tools.one_way_check

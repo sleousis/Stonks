@@ -307,7 +307,7 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
     }
     .corner {
       text-align: start;
-      font-size: 0.7rem;
+      font-size: var(--text-2xs);
       line-height: 1.2;
     }
     .axis-y,

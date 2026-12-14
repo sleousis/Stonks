@@ -92,7 +92,9 @@ export interface CheckListItem {
                 {{
                   c.failuresLabel
                     ? (c.failuresLabel | t)
-                    : ('Show the {count} failures' | t: { count: c.failures!.length })
+                    : c.failures!.length === 1
+                      ? ('Show the 1 failure' | t)
+                      : ('Show the {count} failures' | t: { count: c.failures!.length })
                 }}
               </summary>
               <ul>

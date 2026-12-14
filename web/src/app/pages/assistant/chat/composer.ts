@@ -451,7 +451,7 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
     }
     @media (pointer: coarse) {
       .field {
-        font-size: 16px;
+        font-size: var(--text-lg);
       }
     }
     .bar {

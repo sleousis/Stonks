@@ -213,7 +213,7 @@ thead th {
 .c-trial {
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   padding-left: 0;
   background: var(--bg);
 }

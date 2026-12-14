@@ -155,7 +155,7 @@
   > label,
   > .label {
     color: var(--ink-2);
-    font-size: 0.8125rem;
+    font-size: var(--text-compact);
     font-weight: var(--weight-label);
   }
 
@@ -383,7 +383,7 @@ select.input {
   border-radius: var(--r-pill);
   background: none;
   color: var(--ink-2);
-  font-size: 0.8125rem;
+  font-size: var(--text-compact);
   font-weight: var(--weight-label);
   text-decoration: none;
   white-space: nowrap;

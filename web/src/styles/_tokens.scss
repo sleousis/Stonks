@@ -47,6 +47,7 @@
   --text-2xs: 0.6875rem; // 11px: stamps, count badges
   --text-xs: 0.75rem; // 12px: table headers, meta, axis, chips
   --text-sm: 0.78125rem; // 12.5px: secondary row text, helpers
+  --text-compact: 0.8125rem; // 13px: group labels and compact buttons
   --text-md: 0.84375rem; // 13.5px: table cells, controls
   --text-body: 0.875rem; // 14px: body
   --text-lead: 0.9375rem; // 15px: the standfirst under a title
@@ -54,6 +55,8 @@
   --text-stat: 1.375rem; // 22px: summary strip figures (mono)
   --text-title: 2.125rem; // 34px: page titles
   --text-figure: 3.25rem; // 52px: the headline figure (condensed, --font-figure)
+  --text-figure-fluid: clamp(1.75rem, 9.5vw, 2.5rem); // 28 to 40px: a headline figure in a card
+  --text-display: clamp(2.25rem, 1.1rem + 3.6vw, 4rem); // 36 to 64px: the landing thesis
   --leading-tight: 1.15;
   --leading-body: 1.5;
   --weight-regular: 400;
@@ -115,7 +118,11 @@
   --dur-count: 700ms; // headline figure count-up
   --dur-flap: 90ms; // one half of a split-flap cell: fold, then land
 
-  // Layers: the only z-index values.
+  // Layers: the only z-index values. The first three order things inside one
+  // component, the rest lie over the page.
+  --z-base: 0;
+  --z-raised: 1;
+  --z-float: 5; // a readout or a list over its own component
   --z-sticky: 20; // chrome, rail, bottom nav
   --z-menu: 40;
   --z-sheet: 60;
@@ -165,6 +172,7 @@
   --halt-rule: #9b2a30;
   --on-halt: #ffffff;
   --on-halt-muted: #f2c4c6;
+  --paper: #ffffff; // printed pages, in both themes
   --scrim: rgb(7 8 11 / 50%);
   --chart-fill: rgb(42 62 224 / 16%);
 
@@ -175,10 +183,18 @@
   --chrome-ink: #e8ebf0;
   --chrome-muted: #9aa3b1;
   --chrome-accent: #8d9bff;
+  --on-chrome-accent: #0a0e1f; // 7.5 on chrome-accent
+  --chrome-up: #3fd29a; // the market is open
+  --chrome-split: rgb(0 0 0 / 55%); // the hairline of a split-flap cell
   // The brand mark and avatars on the chrome bar. Same in both themes.
   --brand: #4f61ff;
+  --on-brand: #ffffff;
   --chrome-stop: #ff8a8a;
   --chrome-stop-line: #c4434a;
+  --chrome-stop-hover: #2a1416;
+  --chrome-stop-fill: #a6242b; // the solid Stop on phones
+  --chrome-halted: #5a1418;
+  --halt-hover: rgb(255 255 255 / 12%); // over the red rail
   // Orange on the ink rail (never brass): the scheduler is stopped. 8.9 on chrome.
   --chrome-warn: #ffa05a;
 

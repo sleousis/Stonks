@@ -113,6 +113,7 @@ export function benchmarkFigures(b: BenchmarkStatsView): Figure[] {
 export function benchmarkName(b: BenchmarkStatsView): string {
   if (b.spec.toUpperCase() === 'EW' || b.name.toUpperCase() === 'EW') {
     const n = b.members?.length ?? 0;
+    if (n === 1) return t('Equal-weight universe (1 ticker)');
     return n ? t('Equal-weight universe ({n} tickers)', { n }) : t('Equal-weight universe');
   }
   return b.name || b.spec;

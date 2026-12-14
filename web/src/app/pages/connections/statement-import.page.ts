@@ -261,7 +261,10 @@ const MAX_FILE_BYTES = 5_000_000;
               @if (filename(); as name) {
                 <strong>{{ name }}</strong>
                 <span>{{
-                  '{n} lines. Drop or choose another file to replace it.' | t: { n: lineCount() }
+                  lineCount() === 1
+                    ? ('1 line. Drop or choose another file to replace it.' | t)
+                    : ('{n} lines. Drop or choose another file to replace it.'
+                      | t: { n: lineCount() })
                 }}</span>
               } @else {
                 <strong>{{ 'Drop the CSV file here' | t }}</strong>
@@ -284,7 +287,8 @@ const MAX_FILE_BYTES = 5_000_000;
           </div>
           <span id="imp-file-hint" class="visually-hidden">
             @if (filename()) {
-              {{ filename() }}, {{ '{n} lines.' | t: { n: lineCount() } }}
+              {{ filename() }},
+              {{ lineCount() === 1 ? ('1 line.' | t) : ('{n} lines.' | t: { n: lineCount() }) }}
             } @else {
               {{ 'The file stays in your browser until you preview it.' | t }}
             }
@@ -619,13 +623,13 @@ const MAX_FILE_BYTES = 5_000_000;
           @for (i of imports.value(); track i.id) {
             <li class="import" [class.undone]="i.undone_at">
               <div class="import-text">
-                <span class="import-name">{{ i.filename || i.id }}</span>
+                <span class="import-name">{{ i.filename || ('A file with no name' | t) }}</span>
                 <span class="hint">
                   {{
                     '{portfolio}: {added} added, {duplicate} already there, {skipped} skipped.'
                       | t
                         : {
-                            portfolio: i.portfolio_name || i.portfolio_id,
+                            portfolio: i.portfolio_name || ('a portfolio' | t),
                             added: i.rows_added,
                             duplicate: i.rows_duplicate,
                             skipped: i.rows_skipped,

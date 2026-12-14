@@ -187,7 +187,7 @@ def _strategies_section(data: ReportData) -> str:
     parts = ["<h2 class='group'>Strategies</h2>"]
     if data.unknown_strategy_ids:
         parts.append(
-            '<p class="warn">unknown strategy id(s): '
+            '<p class="warn">unknown strategies: '
             + _e(", ".join(data.unknown_strategy_ids))
             + "</p>"
         )

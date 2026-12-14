@@ -222,7 +222,9 @@
           <h2 id="history-title">{{ 'Membership history' | t }}</h2>
           @if (history.hasValue()) {
             <span class="muted num-text">{{
-              '{n} spans' | t: { n: (history.value().total | num: { digits: 0 }) }
+              history.value().total === 1
+                ? ('1 span' | t)
+                : ('{n} spans' | t: { n: (history.value().total | num: { digits: 0 }) })
             }}</span>
           }
         </div>

@@ -475,11 +475,19 @@
                     </div>
                     <div>
                       <dt>{{ 'Horizon' | t }} <app-help-tip term="label_horizon" /></dt>
-                      <dd>{{ '{n} periods' | t: { n: r.horizon } }}</dd>
+                      <dd>
+                        {{
+                          r.horizon === 1 ? ('1 period' | t) : ('{n} periods' | t: { n: r.horizon })
+                        }}
+                      </dd>
                     </div>
                     <div>
                       <dt>{{ 'History needed' | t }}</dt>
-                      <dd>{{ '{n} periods' | t: { n: r.history } }}</dd>
+                      <dd>
+                        {{
+                          r.history === 1 ? ('1 period' | t) : ('{n} periods' | t: { n: r.history })
+                        }}
+                      </dd>
                     </div>
                   </dl>
                 </div>

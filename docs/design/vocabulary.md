@@ -30,7 +30,7 @@ flowchart LR
 |---|---|---|---|
 | Strategy status | (studio draft) | Draft | Being built. Not tested by the system yet. |
 | | `shadow` | On trial | The system paper-tests it on its own test book every run. |
-| | `active` | Approved | It passed the go-live check. People can follow it. |
+| | `active` | Approved | It passed the approval check. People can follow it. |
 | | `retired` | Retired | It no longer decides. |
 | Follow mode | `notify` | Alerts only | You get its signals. Nothing trades. |
 | | `paper` | Paper | It trades your paper portfolio. No real money. |
@@ -66,6 +66,9 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 | Live settings (a broker portfolio's settings page) | Real-money settings |
 | Live safeguards | Safeguards |
 | Kill switch (in what people read) | Stop trading |
+| Go-live check, go-live gate | Approval check |
+| Ingest (loading market data) | Data update |
+| Live prices, live risk (not real money) | Real-time prices, current risk |
 | The path to real money for one portfolio | Going live (the checklist page) |
 | Live engine (the intraday engine page) | Intraday engine |
 | Studio (in the menu) | Build a strategy (the page keeps the title Studio) |

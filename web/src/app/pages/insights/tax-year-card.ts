@@ -34,7 +34,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           <p class="owed">
             <span class="big headline-figure">{{ money(y.estimated_tax, y.base_currency) }}</span>
             <span class="muted">{{
-              'estimated on {n} sales in {year}' | t: { n: num(y.disposals), year: y.year }
+              y.disposals === 1
+                ? ('estimated on 1 sale in {year}' | t: { year: y.year })
+                : ('estimated on {n} sales in {year}' | t: { n: num(y.disposals), year: y.year })
             }}</span>
           </p>
           <dl class="sums">
@@ -63,8 +65,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           @if (y.unconverted > 0) {
             <p class="muted">
               {{
-                '{n} sales are left out: no exchange rate converts them.'
-                  | t: { n: num(y.unconverted) }
+                y.unconverted === 1
+                  ? ('1 sale is left out: no exchange rate converts it.' | t)
+                  : ('{n} sales are left out: no exchange rate converts them.'
+                    | t: { n: num(y.unconverted) })
               }}
             </p>
           }
@@ -86,7 +90,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
       gap: var(--space-2);
     }
     .big {
-      font-size: 40px;
+      font-size: var(--text-figure-fluid);
     }
     .owed {
       margin-bottom: var(--space-4);

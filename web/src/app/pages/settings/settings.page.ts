@@ -138,9 +138,10 @@ export class SettingsPage {
           ? t('Alpaca broker on a paper account. {ready} of {total} data sources set up.', values)
           : t('Alpaca broker on a live account. {ready} of {total} data sources set up.', values);
       }
-      return b.paper
-        ? t('Simulated broker on a paper account. {ready} of {total} data sources set up.', values)
-        : t('Simulated broker on a live account. {ready} of {total} data sources set up.', values);
+      return t(
+        'Simulated broker, paper money only. {ready} of {total} data sources set up.',
+        values,
+      );
     }
     return t(SECTION_WORDS[section]);
   });

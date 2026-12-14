@@ -122,7 +122,11 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
                   </p>
                 } @else {
                   <p class="muted">
-                    {{ 'Over the same {n} days, from the same cash.' | t: { n: b.days } }}
+                    {{
+                      b.days === 1
+                        ? ('Over the same day, from the same cash.' | t)
+                        : ('Over the same {n} days, from the same cash.' | t: { n: b.days })
+                    }}
                   </p>
                 }
                 <dl class="bars">
