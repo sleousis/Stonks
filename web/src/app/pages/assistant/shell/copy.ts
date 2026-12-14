@@ -158,7 +158,7 @@ export const COPY: typeof EN = new Proxy(EN, {
 
 export type CopyId = keyof typeof COPY;
 
-/** 18:42 in the person's zone (default Europe/Berlin). */
+/** 18:42 in the person's zone. */
 export function hhmm(epochMs: number, timeZone = personZone(), locale = 'en-GB'): string {
   try {
     return new Intl.DateTimeFormat(locale, {

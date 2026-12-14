@@ -9398,5 +9398,6 @@
   "Wait for one to run, or remove one.": "Περιμένετε να σταλεί ένα ή αφαιρέστε ένα.",
   "Wait for the approval email.": "Περιμένετε το email έγκρισης.",
   "The risk limits refuse this order. Each limit is listed below. Change the order to fit them.": "Τα όρια κινδύνου απορρίπτουν αυτή την εντολή. Κάθε όριο αναφέρεται παρακάτω. Αλλάξτε την εντολή ώστε να είναι μέσα στα όρια.",
-  "The risk limits allow {allowed} of the {asked} you asked for. Accept the smaller order, or change yours.": "Τα όρια κινδύνου επιτρέπουν {allowed} από τα {asked} που ζητήσατε. Δεχτείτε τη μικρότερη εντολή ή αλλάξτε τη δική σας."
+  "The risk limits allow {allowed} of the {asked} you asked for. Accept the smaller order, or change yours.": "Τα όρια κινδύνου επιτρέπουν {allowed} από τα {asked} που ζητήσατε. Δεχτείτε τη μικρότερη εντολή ή αλλάξτε τη δική σας.",
+  "Time zone changed": "Η ζώνη ώρας άλλαξε"
 }

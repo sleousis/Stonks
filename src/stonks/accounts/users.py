@@ -120,7 +120,6 @@ class UserRepository:
         other alone, so a browser never overrides a choice."""
         if known_zone(timezone) is None:
             raise ValueError(f"unknown time zone {timezone[:64]!r}")
-        before = self.get(user_id)
         with self._state.transaction():
             unset = " AND timezone_set_at IS NULL" if only_if_unset else ""
             cur = self._state.execute(
@@ -128,13 +127,9 @@ class UserRepository:
                 [timezone, iso_now(), user_id],
             )
             if cur.rowcount:
-                self._audit.record(
-                    actor,
-                    "user.timezone",
-                    "user",
-                    user_id,
-                    details={"from": before.timezone, "to": timezone},
-                )
+                # Where someone is, is personal data: it goes with the account
+                # (REQ-ACCT-ID-12), so the row that stays never names the zone.
+                self._audit.record(actor, "user.timezone", "user", user_id)
         return self.get(user_id)
 
     def pause_trading_follows(self, user_id: str, reason: str, *, actor: str) -> int:
