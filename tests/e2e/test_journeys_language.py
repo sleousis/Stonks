@@ -91,7 +91,13 @@ def test_the_account_menu_and_palette_switch_and_the_account_remembers(browse, s
 
     page.locator("button[data-account-button]").click()
     menu = page.locator("#account-menu")
-    menu.get_by_role("radiogroup", name="Language").get_by_role("radio", name="Ελληνικά").click()
+    # The account is saved in the background: wait for that save, not a guess.
+    with page.expect_response(
+        lambda r: r.url.endswith("/api/auth/me/language") and r.request.method == "PUT"
+    ):
+        menu.get_by_role("radiogroup", name="Language").get_by_role(
+            "radio", name="Ελληνικά"
+        ).click()
     expect(page.locator("html")).to_have_attribute("lang", "el")
     expect(menu.get_by_role("button", name="Αποσύνδεση")).to_be_visible()
     # The form keeps the draft: the page re-rendered in place, nothing reloaded.
