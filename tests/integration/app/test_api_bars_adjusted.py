@@ -3,15 +3,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import pytest
 
-from stonks.app.market import BarView, adjust_bar
+from stonks.app.market import adjust_prices
 from tests.integration.app.test_api import AUTH
 
 
-def _bar(**prices: float | None) -> BarView:
+def _prices(**prices: float | None) -> dict[str, float | None]:
     base: dict[str, float | None] = {
         "open": 100.0,
         "high": 110.0,
@@ -20,20 +18,22 @@ def _bar(**prices: float | None) -> BarView:
         "adj_close": 50.0,
         "volume": 1000.0,
     }
-    return BarView(timestamp=datetime(2026, 3, 2, tzinfo=UTC), **{**base, **prices})
+    return {**base, **prices}
 
 
 def test_adjusting_scales_open_high_low_close_by_the_adjusted_close():
-    bar = adjust_bar(_bar())
-    assert (bar.open, bar.high, bar.low, bar.close) == (50.0, 55.0, 45.0, 50.0)
-    assert bar.adj_close == 50.0
-    assert bar.volume == 1000.0  # as traded
+    bar = _prices()
+    adjust_prices(bar)
+    assert (bar["open"], bar["high"], bar["low"], bar["close"]) == (50.0, 55.0, 45.0, 50.0)
+    assert bar["adj_close"] == 50.0
+    assert bar["volume"] == 1000.0  # as traded
 
 
 @pytest.mark.parametrize("missing", [{"adj_close": None}, {"close": None}, {"close": 0.0}])
 def test_a_bar_without_both_closes_keeps_its_prices(missing):
-    bar = _bar(**missing)
-    assert adjust_bar(bar) == bar
+    bar = _prices(**missing)
+    adjust_prices(bar)
+    assert bar == _prices(**missing)
 
 
 def test_market_bars_are_adjusted_by_default_and_raw_on_request(client):
