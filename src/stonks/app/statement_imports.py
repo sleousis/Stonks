@@ -16,6 +16,16 @@ them like any synced account.
   again, so importing the same file twice changes nothing.
 - **Undo.** Every commit is one ``statement_imports`` row, and the rows it
   added carry its id. Undo deletes exactly those and rebuilds the holdings.
+  It is refused, with the reason, when something depends on those rows: a
+  later import that skipped some of them as already imported (recorded in
+  ``statement_import_duplicates``), or a journal review on a trade the
+  import opened. The trader may confirm the named effects and undo anyway
+  (REQ-BOOKS-IMP-16). Tax lot picks name Stonks fills, never imported rows,
+  so no pick can depend on an import.
+- **Saved mappings.** A person names a column mapping and the header row
+  it reads (``statement_mappings``). The next file with the same headers,
+  sent with no mapping, is read with it, or a request names one by id
+  (REQ-BOOKS-IMP-11).
 - **Broker presets.** A known broker export (DEGIRO Transactions, Account
   statement and Portfolio) needs no mapping: its headers are recognised in
   every language the broker writes, and instruments map to tickers by ISIN
@@ -44,10 +54,10 @@ import hashlib
 import json
 import secrets
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, overload
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -61,6 +71,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.activity_match import CSV_PROVIDER, activity_key, synced_keys
 from stonks.connections.base import Activity
+from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.connections.statement_csv import (
     ColumnMapping,
     ParsedRow,
@@ -91,8 +102,11 @@ PREVIEW_ROWS = 200
 _NEVER = "9999-12-31T00:00:00+00:00"
 
 RowStatus = Literal["new", "duplicate", "skipped"]
+UndoEffectKind = Literal["later_import", "journal_review"]
 #: ``preset`` value that asks for detection from the headers.
 AUTO = "auto"
+#: Saved column mappings one person may keep.
+MAX_SAVED_MAPPINGS = 50
 #: ``preset`` value that skips the presets: map the columns (or guess them).
 NO_PRESET = "none"
 
@@ -118,6 +132,12 @@ class StatementImportRequest(BaseModel):
     as_of: date | None = Field(
         default=None, description="The day a holdings export describes; blank is today."
     )
+    saved_mapping: str | None = Field(
+        default=None,
+        max_length=64,
+        description="The id of one of your saved column mappings. Blank with no mapping"
+        " uses a saved mapping whose headers match the file, if any.",
+    )
     portfolio_id: str | None = Field(default=None, max_length=64)
     new_portfolio: str | None = Field(default=None, min_length=1, max_length=80)
     #: The currency of a new portfolio.
@@ -129,7 +149,68 @@ class StatementImportRequest(BaseModel):
             raise ValueError("give a portfolio_id or a new_portfolio name, not both")
         if self.mapping is not None and self.preset not in (None, AUTO, NO_PRESET):
             raise ValueError("give a column mapping or a preset, not both")
+        if self.saved_mapping is not None and (
+            self.mapping is not None or self.preset not in (None, NO_PRESET)
+        ):
+            raise ValueError("give a saved mapping, a column mapping or a preset, only one")
         return self
+
+
+class SavedMappingRequest(BaseModel):
+    """A column mapping to keep under a name, with the header row of the
+    file it reads."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=60)
+    headers: list[str] = Field(min_length=1, max_length=200)
+    mapping: ColumnMapping
+
+    @model_validator(mode="after")
+    def _columns_in_headers(self) -> Self:
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("name the mapping")
+        self.headers = [h.strip()[:200] for h in self.headers]
+        missing = [c for c in self.mapping.columns() if c not in self.headers]
+        if missing:
+            raise ValueError(f"no column named {', '.join(repr(m) for m in missing)} in headers")
+        return self
+
+
+class SavedMappingRef(BaseModel):
+    id: str
+    name: str
+
+
+class SavedMappingView(BaseModel):
+    id: str
+    name: str
+    headers: list[str]
+    mapping: ColumnMapping
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+    last_used_at: UtcDatetime | None
+
+
+class UndoEffect(BaseModel):
+    """Something besides the import's own rows that an undo changes."""
+
+    kind: UndoEffectKind
+    #: Rows (or reviews) affected.
+    rows: int
+    #: The plain sentence the refusal names.
+    message: str
+    #: The later import, for ``later_import``.
+    import_id: str | None = None
+
+
+class UndoCheck(BaseModel):
+    """What undoing an import would change besides its own rows. Empty
+    effects: the undo goes through without a confirmation."""
+
+    import_id: str
+    effects: list[UndoEffect]
 
 
 class StatementRowView(BaseModel):
@@ -194,6 +275,8 @@ class StatementPreview(BaseModel):
     unmapped: list[str]
     #: The newest earlier import that holds this file's duplicate rows.
     duplicates_in: DuplicateSource | None = None
+    #: The saved column mapping that read the file, if one did.
+    saved_mapping: SavedMappingRef | None = None
 
 
 class StatementImportView(BaseModel):
@@ -292,13 +375,118 @@ class StatementImportService:
             for p in preset_registry.presets()
         ]
 
+    # ---- saved mappings ----------------------------------------------------------------
+
+    def mappings(self, principal: Principal) -> list[SavedMappingView]:
+        """Your saved column mappings, by name."""
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT * FROM statement_mappings WHERE user_id = ? ORDER BY name, id",
+                [principal.user_id],
+            )
+        return [_mapping_view(r) for r in rows]
+
+    def save_mapping(self, principal: Principal, body: SavedMappingRequest) -> SavedMappingView:
+        """Keep a column mapping under a name (409 when the name is taken or
+        you already keep :data:`MAX_SAVED_MAPPINGS`)."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        scope = _person(principal)
+        now = _iso(self._clock())
+        mapping_id = f"map_{secrets.token_hex(6)}"
+        with self._ctx.state() as state, state.transaction():
+            if state.sql(
+                "SELECT 1 FROM statement_mappings WHERE user_id = ? AND name = ?",
+                [scope.user_id, body.name],
+            ):
+                raise ConflictError(f"you already have a mapping named {body.name!r}")
+            kept = state.sql(
+                "SELECT COUNT(*) FROM statement_mappings WHERE user_id = ?", [scope.user_id]
+            )[0][0]
+            if kept >= MAX_SAVED_MAPPINGS:
+                raise ConflictError(
+                    f"You already keep {kept} saved mappings. Delete one before you save another."
+                )
+            state.execute(
+                "INSERT INTO statement_mappings (id, user_id, name, headers_json, mapping_json,"
+                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    mapping_id,
+                    scope.user_id,
+                    body.name,
+                    json.dumps(body.headers),
+                    body.mapping.model_dump_json(),
+                    now,
+                    now,
+                ],
+            )
+            AuditLog(state).record(
+                scope.actor,
+                "statement.mapping.save",
+                "statement_mapping",
+                mapping_id,
+                details={"name": body.name},
+            )
+            rows = state.sql("SELECT * FROM statement_mappings WHERE id = ?", [mapping_id])
+        return _mapping_view(rows[0])
+
+    def delete_mapping(self, principal: Principal, mapping_id: str) -> None:
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        scope = _person(principal)
+        with self._ctx.state() as state, state.transaction():
+            gone = state.execute(
+                "DELETE FROM statement_mappings WHERE id = ? AND user_id = ?",
+                [mapping_id, scope.user_id],
+            ).rowcount
+            if not gone:
+                raise NotFoundError(f"no saved mapping with id {mapping_id!r}")
+            AuditLog(state).record(
+                scope.actor, "statement.mapping.delete", "statement_mapping", mapping_id
+            )
+
+    @overload
+    def _saved(self, user_id: str, *, mapping_id: str) -> tuple[SavedMappingRef, ColumnMapping]: ...
+
+    @overload
+    def _saved(
+        self, user_id: str, *, headers: list[str]
+    ) -> tuple[SavedMappingRef, ColumnMapping] | None: ...
+
+    def _saved(
+        self, user_id: str, *, mapping_id: str | None = None, headers: list[str] | None = None
+    ) -> tuple[SavedMappingRef, ColumnMapping] | None:
+        """One of your saved mappings: by id (404 when not yours), or the
+        most recently used one saved from a file with exactly ``headers``."""
+        with self._ctx.state() as state:
+            if mapping_id is not None:
+                rows = state.sql(
+                    "SELECT * FROM statement_mappings WHERE id = ? AND user_id = ?",
+                    [mapping_id, user_id],
+                )
+                if not rows:
+                    raise NotFoundError(f"no saved mapping with id {mapping_id!r}")
+            else:
+                rows = [
+                    r
+                    for r in state.sql(
+                        "SELECT * FROM statement_mappings WHERE user_id = ?"
+                        " ORDER BY COALESCE(last_used_at, updated_at) DESC, id",
+                        [user_id],
+                    )
+                    if json.loads(r["headers_json"]) == headers
+                ]
+                if not rows:
+                    return None
+        view = _mapping_view(rows[0])
+        return SavedMappingRef(id=view.id, name=view.name), view.mapping
+
     # ---- preview and import ------------------------------------------------------------
 
     def preview(self, principal: Principal, body: StatementImportRequest) -> StatementPreview:
         """What an import would do. Writes nothing."""
         require(principal, Permission.PORTFOLIO_MANAGE)
         scope = _person(principal)
-        reading = self._read(body)
+        reading = self._read(body, scope.user_id)
         with self._ctx.state() as state:
             if body.portfolio_id is not None:
                 self._target(state, scope, body.portfolio_id)
@@ -315,6 +503,7 @@ class StatementImportService:
                 preview.duplicates_in = self._duplicate_source(
                     state, scope.user_id, ids, holdings=reading.kind == "holdings"
                 )
+        preview.saved_mapping = reading.saved
         return preview
 
     def commit(self, principal: Principal, body: StatementImportRequest) -> StatementImportView:
@@ -322,9 +511,14 @@ class StatementImportService:
         never written."""
         require(principal, Permission.PORTFOLIO_MANAGE)
         scope = _person(principal)
-        reading = self._read(body)
+        reading = self._read(body, scope.user_id)
         now = self._clock()
         with self._ctx.state() as state, state.transaction():
+            if reading.saved is not None:
+                state.execute(
+                    "UPDATE statement_mappings SET last_used_at = ? WHERE id = ?",
+                    [_iso(now), reading.saved.id],
+                )
             connection_id = self._connection(state, scope, now)
             if body.portfolio_id is not None:
                 portfolio_id, account_id = self._target(state, scope, body.portfolio_id)
@@ -362,14 +556,18 @@ class StatementImportService:
         body: StatementImportRequest,
         now: datetime,
     ) -> int:
-        known = self._known(state, target.user_id)
+        holders = self._known_by_import(state, target.user_id)
+        known = set(holders)
         synced = synced_keys(state, target.user_id)
         new = [r.activity for r in reading.rows if r.activity is not None]
         fresh: list[Activity] = []
+        held_by: list[str] = []
         for a in new:
             if a.provider_activity_id not in known and activity_key(a) not in synced:
                 known.add(a.provider_activity_id)
                 fresh.append(a)
+            elif a.provider_activity_id in holders:
+                held_by.append(holders[a.provider_activity_id])
         if not fresh:
             raise ConflictError("nothing new to import: every row is a duplicate or skipped")
         days = sorted(a.trade_date for a in fresh if a.trade_date)
@@ -410,6 +608,7 @@ class StatementImportService:
                     import_id,
                 ],
             )
+        _record_duplicates(state, import_id, held_by)
         return len(fresh)
 
     def _commit_holdings(
@@ -424,8 +623,13 @@ class StatementImportService:
         parsed = reading.parsed
         assert parsed is not None
         as_of = reading.as_of or now.date()
-        known = self._known_holdings(state, target.user_id)
-        fresh = [h for h in parsed.holdings if _holding_id(as_of, h) not in known]
+        holders = self._known_holdings_by_import(state, target.user_id)
+        fresh = [h for h in parsed.holdings if _holding_id(as_of, h) not in holders]
+        held_by = [
+            holders[_holding_id(as_of, h)]
+            for h in parsed.holdings
+            if _holding_id(as_of, h) in holders
+        ]
         if not fresh:
             raise ConflictError("nothing new to import: these holdings are already imported")
         _insert_import(
@@ -462,10 +666,24 @@ class StatementImportService:
                     1 if h.is_cash else 0,
                 ],
             )
+        _record_duplicates(state, import_id, held_by)
         return len(fresh)
 
-    def undo(self, principal: Principal, import_id: str) -> StatementImportView:
-        """Remove exactly the rows one import added, and rebuild the holdings."""
+    def undo_check(self, principal: Principal, import_id: str) -> UndoCheck:
+        """What undoing the import would change besides its own rows."""
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            view = self._get(state, principal.user_id, import_id)
+            effects = [] if view.undone_at is not None else _undo_effects(state, view)
+        return UndoCheck(import_id=import_id, effects=effects)
+
+    def undo(
+        self, principal: Principal, import_id: str, *, confirm: bool = False
+    ) -> StatementImportView:
+        """Remove exactly the rows one import added, and rebuild the holdings.
+
+        Refused (409) when a later import or a journal review depends on
+        the rows, naming each effect, unless ``confirm`` (REQ-BOOKS-IMP-16)."""
         require(principal, Permission.PORTFOLIO_MANAGE)
         scope = _person(principal)
         now = self._clock()
@@ -473,6 +691,17 @@ class StatementImportService:
             view = self._get(state, scope.user_id, import_id)
             if view.undone_at is not None:
                 raise ConflictError("that import is already undone")
+            effects = _undo_effects(state, view)
+            if effects and not confirm:
+                raise ConflictError(
+                    " ".join(
+                        [
+                            "Undoing this import changes more than its own rows.",
+                            *(e.message for e in effects),
+                            "Confirm to undo it anyway.",
+                        ]
+                    )
+                )
             state.execute("DELETE FROM broker_activities WHERE import_id = ?", [import_id])
             state.execute("DELETE FROM statement_import_holdings WHERE import_id = ?", [import_id])
             state.execute(
@@ -485,7 +714,10 @@ class StatementImportService:
                 "statement_import",
                 import_id,
                 portfolio_id=view.portfolio_id,
-                details={"rows_removed": view.rows_added},
+                details={
+                    "rows_removed": view.rows_added,
+                    "confirmed_effects": [e.model_dump() for e in effects],
+                },
             )
             return self._get(state, scope.user_id, import_id)
 
@@ -548,12 +780,16 @@ class StatementImportService:
 
     # ---- helpers -----------------------------------------------------------------------
 
-    def _read(self, body: StatementImportRequest) -> _Reading:
-        """Read the file with the mapping, else the named preset, else a
-        preset known from the headers, else a mapping guessed from them."""
+    def _read(self, body: StatementImportRequest, user_id: str) -> _Reading:
+        """Read the file with the mapping, else the named saved mapping, else
+        the named preset, else a preset known from the headers, else a saved
+        mapping with the file's headers, else a mapping guessed from them."""
         try:
             if body.mapping is not None:
                 return _Reading(body.mapping, False, parse_statement(body.content, body.mapping))
+            if body.saved_mapping is not None:
+                ref, mapping = self._saved(user_id, mapping_id=body.saved_mapping)
+                return _Reading(mapping, False, parse_statement(body.content, mapping), saved=ref)
             chosen: StatementPreset | None = None
             if body.preset == NO_PRESET:
                 chosen = None
@@ -567,6 +803,10 @@ class StatementImportService:
                 return _Reading(None, False, parsed.rows, chosen, parsed, body.as_of)
             if body.preset == AUTO:
                 raise StatementError("no broker preset knows these headers; map the columns")
+            found_saved = self._saved(user_id, headers=read_headers(body.content))
+            if found_saved is not None:
+                ref, mapping = found_saved
+                return _Reading(mapping, False, parse_statement(body.content, mapping), saved=ref)
             mapping = guess_mapping(read_headers(body.content))
             return _Reading(mapping, True, parse_statement(body.content, mapping))
         except StatementError as exc:
@@ -583,6 +823,30 @@ class StatementImportService:
                 " JOIN broker_connections c ON c.id = a.connection_id"
                 " WHERE c.user_id = ? AND c.provider = ?",
                 [user_id, CSV_PROVIDER],
+            )
+        }
+
+    @staticmethod
+    def _known_by_import(state: SqliteState, user_id: str) -> dict[str, str]:
+        """Each imported row id of yours and the import that added it."""
+        return {
+            r[0]: r[1]
+            for r in state.sql(
+                "SELECT a.provider_activity_id, a.import_id FROM broker_activities a"
+                " JOIN broker_connections c ON c.id = a.connection_id"
+                " WHERE c.user_id = ? AND c.provider = ?",
+                [user_id, CSV_PROVIDER],
+            )
+        }
+
+    @staticmethod
+    def _known_holdings_by_import(state: SqliteState, user_id: str) -> dict[str, str]:
+        return {
+            r[0]: r[1]
+            for r in state.sql(
+                "SELECT h.row_id, h.import_id FROM statement_import_holdings h"
+                " JOIN statement_imports i ON i.id = h.import_id WHERE i.user_id = ?",
+                [user_id],
             )
         }
 
@@ -736,10 +1000,80 @@ class _Reading:
     preset: StatementPreset | None = None
     parsed: PresetParse | None = None
     as_of: date | None = None
+    #: The saved mapping that read the file.
+    saved: SavedMappingRef | None = None
 
     @property
     def kind(self) -> PresetKind:
         return self.parsed.kind if self.parsed is not None else "activities"
+
+
+def _mapping_view(row: sqlite3.Row) -> SavedMappingView:
+    return SavedMappingView(
+        id=row["id"],
+        name=row["name"],
+        headers=json.loads(row["headers_json"]),
+        mapping=ColumnMapping.model_validate_json(row["mapping_json"]),
+        created_at=datetime.fromisoformat(row["created_at"]),
+        updated_at=datetime.fromisoformat(row["updated_at"]),
+        last_used_at=datetime.fromisoformat(row["last_used_at"]) if row["last_used_at"] else None,
+    )
+
+
+def _record_duplicates(state: SqliteState, import_id: str, held_by: Sequence[str | None]) -> None:
+    """Which earlier imports hold the rows this one skipped as duplicates."""
+    counts: dict[str, int] = {}
+    for holder in held_by:
+        if holder and holder != import_id:
+            counts[holder] = counts.get(holder, 0) + 1
+    for holder, rows in sorted(counts.items()):
+        state.execute(
+            "INSERT INTO statement_import_duplicates (import_id, of_import_id, rows)"
+            " VALUES (?, ?, ?)",
+            [import_id, holder, rows],
+        )
+
+
+def _undo_effects(state: SqliteState, view: StatementImportView) -> list[UndoEffect]:
+    """What undoing ``view`` changes besides its own rows (REQ-BOOKS-IMP-16):
+    later live imports that skipped some of its rows as duplicates, and
+    journal reviews on trades its activities opened."""
+    effects: list[UndoEffect] = []
+    for r in state.sql(
+        "SELECT d.import_id, d.rows, i.filename, i.created_at FROM statement_import_duplicates d"
+        " JOIN statement_imports i ON i.id = d.import_id"
+        " WHERE d.of_import_id = ? AND i.undone_at IS NULL ORDER BY i.created_at, i.id",
+        [view.id],
+    ):
+        name = r["filename"] or r["import_id"]
+        day = datetime.fromisoformat(r["created_at"]).date().isoformat()
+        rows = int(r["rows"])
+        effects.append(
+            UndoEffect(
+                kind="later_import",
+                rows=rows,
+                import_id=r["import_id"],
+                message=f"The later import {name} of {day} skipped {rows}"
+                f" {'row' if rows == 1 else 'rows'} as already imported here, and"
+                f" {'it leaves' if rows == 1 else 'they leave'} your books with this undo.",
+            )
+        )
+    reviews = state.sql(
+        "SELECT COUNT(*) FROM trade_annotations WHERE portfolio_id = ? AND trade_id IN"
+        " (SELECT ? + id FROM broker_activities WHERE import_id = ?)",
+        [view.portfolio_id, ACTIVITY_ID_BASE, view.id],
+    )[0][0]
+    if reviews:
+        n = int(reviews)
+        effects.append(
+            UndoEffect(
+                kind="journal_review",
+                rows=n,
+                message=f"{n} journal {'review is' if n == 1 else 'reviews are'} on trades this"
+                " import opened. They stay, kept apart as orphaned reviews.",
+            )
+        )
+    return effects
 
 
 def _holding_id(as_of: date, holding: ParsedHolding) -> str:

@@ -201,7 +201,16 @@ describe('PortfolioCard', () => {
     expect(change).toContain('+$25.00');
     expect(change).toContain('+2.50%');
     expect(change).not.toContain('today');
+    expect(el.querySelector('.change .stale')).toBeNull(); // not marked unless the API says so
     expect(change).toMatch(/on \w+day/);
+  });
+
+  it('marks the figure stale when its prices are over a trading day old (REQ-PORT-PNL-13)', async () => {
+    const books = [book({ id: 'pf_1', name: 'Paper', is_default: true })];
+    const old = await render(books, '2026-12-01', { pnl: { stale: true, as_of: '2026-12-01' } });
+    const marker = old.querySelector('.change .stale');
+    expect(marker?.textContent?.trim()).toBe('Stale');
+    expect(marker?.getAttribute('title')).toContain('Prices from');
   });
 
   it('with no portfolio offers to open one and hides Details (UX-13)', async () => {

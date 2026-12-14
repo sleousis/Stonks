@@ -21,7 +21,7 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime, UtcInput
 from stonks.app.strategy_names import strategy_title
 from stonks.app.universes import LAKE_WRITE_LANE
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.core.types import AssetClass
@@ -96,6 +96,16 @@ class TickRunView(BaseModel):
     finished_at: UtcDatetime | None
     status: TickStatus
     summary: dict[str, Any] | None
+    settings_hash: str | None = Field(
+        default=None,
+        description="SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). "
+        "Null for rows that predate it.",
+    )
+    settings_overrides: dict[str, Any] | None = Field(
+        default=None,
+        description="The console setting overrides in force when the tick ran (never secrets). "
+        "Admins only, null for everyone else.",
+    )
 
 
 class TickRunDetail(TickRunView):
@@ -151,6 +161,7 @@ class TickService:
         clause = " WHERE status = ?" if status else ""
         params: list[Any] = [status] if status else []
         visible = self._visible(who)
+        overrides = _reads_settings(who)
         with self._ctx.state() as state:
             total = int(state.sql(f"SELECT COUNT(*) FROM tick_runs{clause}", params)[0][0])
             rows = state.sql(
@@ -159,7 +170,7 @@ class TickService:
                 [*params, limit, offset],
             )
         return Page[TickRunView](
-            items=[_row_to_view(r, visible) for r in rows],
+            items=[_row_to_view(r, visible, show_overrides=overrides) for r in rows],
             total=total,
             limit=limit,
             offset=offset,
@@ -183,7 +194,8 @@ class TickService:
                 books = _order_books(state, tick_id)
         orders = [o for pid in books for o in self._all_orders(tick_id, pid)]
         orders.sort(key=lambda o: str(o.created_at), reverse=True)
-        return TickRunDetail(**_row_to_view(rows[0], visible).model_dump(), orders=orders)
+        view = _row_to_view(rows[0], visible, show_overrides=_reads_settings(who))
+        return TickRunDetail(**view.model_dump(), orders=orders)
 
     def _all_orders(self, tick_id: str, portfolio_id: str) -> list[OrderView]:
         """Every order of the tick in one book, page by page (no hard cap)."""
@@ -354,7 +366,17 @@ def _id_date(tick_id: str) -> str | None:
     return m.group(1) if m else None
 
 
-def _row_to_view(row: Any, visible: set[str] | None) -> TickRunView:
+def _reads_settings(who: Who) -> bool:
+    """True when ``who`` may read the console's system settings: a service,
+    or a principal with ``settings.read`` (admins)."""
+    if isinstance(who, Principal):
+        return who.scope.is_service or allowed(who, Permission.SETTINGS_READ)
+    return who.is_service
+
+
+def _row_to_view(
+    row: Any, visible: set[str] | None, *, show_overrides: bool = False
+) -> TickRunView:
     summary = row["summary_json"]
     if summary is not None:
         parsed = json.loads(summary)
@@ -367,7 +389,23 @@ def _row_to_view(row: Any, visible: set[str] | None) -> TickRunView:
         finished_at=row["finished_at"],
         status=row["status"],
         summary=None if summary is None else scope_summary(json.loads(summary), visible),
+        settings_hash=_column(row, "settings_hash"),
+        settings_overrides=(
+            _overrides(_column(row, "settings_overrides_json")) if show_overrides else None
+        ),
     )
+
+
+def _column(row: Any, name: str) -> Any:
+    """``row[name]``, or ``None`` on a row from before the column existed."""
+    try:
+        return row[name]
+    except (IndexError, KeyError):
+        return None
+
+
+def _overrides(raw: str | None) -> dict[str, Any] | None:
+    return json.loads(raw) if raw else None
 
 
 def _order_books(state: Any, tick_id: str) -> list[str]:

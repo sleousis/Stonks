@@ -5,6 +5,7 @@ with its typed confirmation, and tenant isolation."""
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -143,6 +144,31 @@ def test_status_today_and_positions_stamp_and_name_each_book(client, people, app
     api.push(1, "/positions")
     bot.poll_once(timeout=0)
     assert f"LIVE · alice book ({books['alice']})" in api.replies(1)[-1]
+
+
+def test_hidden_amounts_stay_out_of_every_reply(client, people, app, books):
+    """REQ-BOOKS-INT-5: the bot's replies go to Telegram too."""
+    bot, api = _bot(app)
+    api.push(1, f"/link {_code(client, people, 'alice')}")
+    commands = ("/status", "/today", "/positions")
+    for command in commands:
+        api.push(1, command)
+    bot.poll_once()
+    shown = api.replies(1)[-3:]
+    assert any(" USD" in r or " EUR" in r for r in shown)
+    hidden = client.put(
+        "/api/notifications/privacy",
+        json={"hide_amounts": True},
+        headers=people["alice"]["headers"],
+    )
+    assert hidden.status_code == 200, hidden.text
+    for command in commands:
+        api.push(1, command)
+    bot.poll_once()
+    for before, reply in zip(shown, api.replies(1)[-3:], strict=True):
+        assert not re.search(r"\d\.\d{2}\b(?!%)", reply), reply
+        assert ("\u2022\u2022\u2022" in reply) == bool(re.search(r"\d\.\d{2}\b(?!%)", before))
+    assert "ALICEONLY.US: 3" in api.replies(1)[-1]
 
 
 def test_kill_needs_the_typed_confirmation(client, people, app, books, settings):

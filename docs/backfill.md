@@ -60,7 +60,7 @@ auto_start = true      # start it when the app starts
 daily_budget = 95000
 ```
 
-or `STONKS_BACKFILL_IN_APP=true` and `STONKS_BACKFILL_AUTO_START=true` in `.env`. Then start, pause and resume it from the CLI (it asks the running app) or the API. Both need an admin, so set `STONKS_API_TOKEN`:
+or `STONKS_BACKFILL_IN_APP=true` and `STONKS_BACKFILL_AUTO_START=true` in `.env`. Then start, pause and resume it from the CLI (it asks the running app) or the API. Both need an admin, so set `STONKS_CLI_TOKEN` to a personal API token with the admin scope:
 
 ```bash
 uv run stonks ingest backfill start [--phases daily,actions --exchanges US --budget 50000]

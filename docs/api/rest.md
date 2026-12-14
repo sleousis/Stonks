@@ -389,6 +389,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/ingest/backfill/status` | Get Backfill Status | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
 | POST | `/api/ingest/backfill/topup` | Start Backfill Topup | `operations.run` | [BackfillTopupRequest](#backfilltopuprequest) | [Job](#job) |
 | GET | `/api/ingest/backfill/topup/{job_id}/result` | Get Backfill Topup Result | sign-in |  | [BackfillTopupView](#backfilltopupview) |
+| POST | `/api/ingest/jobs/{job_id}/cancel` | Cancel Ingest | `operations.run` |  | [Job](#job) |
 | GET | `/api/ingest/jobs/{job_id}/result` | Get Ingest Result | sign-in |  | [IngestResultView](#ingestresultview) |
 | GET | `/api/ingest/runs` | List Runs | sign-in |  | [Page_IngestRunView_](#page_ingestrunview_) |
 | POST | `/api/ingest/runs` | Start Ingest | `operations.run` | [IngestRequest](#ingestrequest) | [Job](#job) |
@@ -530,6 +531,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
+| PUT | `/api/notifications/privacy` | Set Notification Privacy | `notifications.self` | [PrivacyUpdate](#privacyupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.self` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/read` | Mark Read | `data.read` | [MarkReadRequest](#markreadrequest) | [MarkReadView](#markreadview) |
 | POST | `/api/notifications/test` | Send Test | `data.read` |  | [TestNotificationView](#testnotificationview) |
@@ -624,6 +626,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/decisions` | List Trade Decisions | `data.read` |  | [Page_TradeDecisionView_](#page_tradedecisionview_) |
 | GET | `/api/portfolio` | Get Portfolio | sign-in |  | [PortfolioView](#portfolioview) |
+| GET | `/api/portfolio/construction` | Get Construction | sign-in |  | [ConstructionView](#constructionview) |
 | GET | `/api/portfolio/snapshots` | List Snapshots | sign-in |  | [Page_SnapshotView_](#page_snapshotview_) |
 | GET | `/api/portfolio/totals` | Get Totals | `portfolio.totals` |  | [PortfolioTotalsView](#portfoliototalsview) |
 | GET | `/api/portfolios` | List Portfolios | `data.read` |  | [Page_PortfolioSummaryView_](#page_portfoliosummaryview_) |
@@ -743,10 +746,14 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/statement-imports` | List Statement Imports | sign-in |  | [Page_StatementImportView_](#page_statementimportview_) |
 | POST | `/api/statement-imports` | Commit Statement Import | `portfolio.manage` | [StatementImportRequest](#statementimportrequest) | [StatementImportView](#statementimportview) |
+| GET | `/api/statement-imports/mappings` | List Statement Mappings | sign-in |  | list[[SavedMappingView](#savedmappingview)] |
+| POST | `/api/statement-imports/mappings` | Save Statement Mapping | `portfolio.manage` | [SavedMappingRequest](#savedmappingrequest) | [SavedMappingView](#savedmappingview) |
+| DELETE | `/api/statement-imports/mappings/{mapping_id}` | Delete Statement Mapping | `portfolio.manage` |  |  |
 | GET | `/api/statement-imports/presets` | List Statement Presets | sign-in |  | list[[StatementPresetView](#statementpresetview)] |
 | POST | `/api/statement-imports/preview` | Preview Statement Import | `portfolio.manage` | [StatementImportRequest](#statementimportrequest) | [StatementPreview](#statementpreview) |
 | POST | `/api/statement-imports/symbols` | Map Statement Symbol | `portfolio.manage` | [SymbolMappingRequest](#symbolmappingrequest) | [SymbolMappingView](#symbolmappingview) |
 | POST | `/api/statement-imports/{import_id}/undo` | Undo Statement Import | `portfolio.manage` |  | [StatementImportView](#statementimportview) |
+| GET | `/api/statement-imports/{import_id}/undo-check` | Check Statement Import Undo | sign-in |  | [UndoCheck](#undocheck) |
 
 ## statements endpoints
 
@@ -783,8 +790,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/stream/engine` | Get Engine Control | `operations.run` |  | [EngineControlView](#enginecontrolview) |
 | GET | `/api/stream/engine-books` | List Engine Books | `data.read` |  | [EngineBooksView](#enginebooksview) |
 | POST | `/api/stream/engine-books/{book_id}/stop` | Stop Engine Book | `killswitch.user` | [StopEngineBookRequest](#stopenginebookrequest) | [EngineBookView](#enginebookview) |
+| GET | `/api/stream/engine/history` | List Engine History | `operations.run` |  | [EngineHistoryView](#enginehistoryview) |
+| POST | `/api/stream/engine/start` | Start Engine | `operations.run` | [EngineControlRequest](#enginecontrolrequest) | [EngineControlView](#enginecontrolview) |
+| POST | `/api/stream/engine/stop` | Stop Engine | `operations.run` | [EngineControlRequest](#enginecontrolrequest) | [EngineControlView](#enginecontrolview) |
 | GET | `/api/stream/status` | Get Stream Status | `data.read` |  | [StreamStatusView](#streamstatusview) |
 
 ## studio endpoints
@@ -871,6 +882,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/symbol-changes` | List Symbol Changes | `operations.run` |  | [Page_SymbolChangeView_](#page_symbolchangeview_) |
+| POST | `/api/symbol-changes` | Add Symbol Change | `operations.run` | [SymbolChangeCreate](#symbolchangecreate) | [SymbolChangeView](#symbolchangeview) |
+| DELETE | `/api/symbol-changes` | Remove Symbol Change | `operations.run` | [SymbolChangeDelete](#symbolchangedelete) | [SymbolChangeView](#symbolchangeview) |
 | GET | `/api/universes` | List Universes | sign-in |  | [Page_UniverseView_](#page_universeview_) |
 | POST | `/api/universes` | Create Universe | `lab.run` | [UniverseCreate](#universecreate) | [UniverseView](#universeview) |
 | GET | `/api/universes/ensure/{job_id}/result` | Get Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
@@ -2219,6 +2233,31 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 | `kind` | "terms" \| "privacy" \| "risk" | yes |  |
 | `version` | integer | yes |  |
 
+### ConstructionKnobView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changed` | boolean | no |  |
+| `name` | string | yes |  |
+| `previous` | any | no |  |
+| `value` | any | no |  |
+
+### ConstructionView
+
+How the latest trading run built the portfolio: the constructor, every knob value, and the knobs that changed since the run before with old and new value (REQ-PORT-CON-16). ``recorded`` is false until a run recorded one.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+| `knobs` | list[[ConstructionKnobView](#constructionknobview)] | no |  |
+| `method` | string \| null | no |  |
+| `method_changed` | boolean | no |  |
+| `portfolio_id` | string | yes |  |
+| `previous_as_of` | date \| null | no |  |
+| `previous_tick_id` | string \| null | no |  |
+| `recorded` | boolean | yes |  |
+| `tick_id` | string \| null | no |  |
+
 ### ContextRef
 
 | Field | Type | Required | Description |
@@ -2482,6 +2521,7 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 | `change_pct` | number \| null | yes | change / the previous value (0.01 = +1%). |
 | `day` | date | yes | The trading day of the latest snapshot. |
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
+| `stale` | boolean | no | The newest price behind the figure (``day``) is older than one trading day (REQ-PORT-PNL-13). |
 | `value` | number | yes | The book's value at the latest snapshot. |
 
 ### DayNoteRequest
@@ -3086,6 +3126,39 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `engine_enabled` | boolean | yes |  |
 | `items` | list[[EngineBookView](#enginebookview)] | yes |  |
 
+### EngineControlRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes |  |
+
+### EngineControlView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `books` | integer | yes |  |
+| `crash_limit` | integer | yes |  |
+| `crash_limit_reached` | boolean | yes |  |
+| `crash_window_minutes` | number | yes |  |
+| `enabled` | boolean | yes |  |
+| `latest_run` | [EngineRunView](#enginerunview) \| null | no |  |
+| `recent_crashes` | integer | yes |  |
+| `running` | boolean | yes |  |
+
+### EngineEventView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `actor` | string | yes |  |
+| `at` | string | yes |  |
+| `book_id` | string \| null | no |  |
+| `details` | object | no |  |
+| `id` | integer | yes |  |
+| `kind` | string | yes |  |
+| `portfolio_id` | string \| null | no |  |
+| `reason` | string | yes |  |
+| `run_id` | string \| null | no |  |
+
 ### EngineHaltView
 
 | Field | Type | Required | Description |
@@ -3095,6 +3168,13 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `kind` | string | yes |  |
 | `reason` | string | yes |  |
 | `scope` | string | yes |  |
+
+### EngineHistoryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[EngineEventView](#engineeventview)] | yes |  |
+| `next_before_id` | integer \| null | no |  |
 
 ### EngineOrderView
 
@@ -3107,6 +3187,18 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `status` | string | yes |  |
 | `ticker` | string | yes |  |
 
+### EngineRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `error` | string \| null | no |  |
+| `finished_at` | string \| null | no |  |
+| `id` | string | yes |  |
+| `mode` | string | yes |  |
+| `session_date` | date | yes |  |
+| `started_at` | string | yes |  |
+| `status` | string | yes |  |
+
 ### EngineView
 
 | Field | Type | Required | Description |
@@ -3115,6 +3207,9 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `bars` | integer | yes |  |
 | `calendar` | string | yes |  |
 | `deadman` | "ok" \| "silent" \| "closed" \| "stopped" | yes |  |
+| `decision_budget_breaches` | integer | no |  |
+| `decision_budget_seconds` | number \| null | no |  |
+| `decision_step` | [LatencyView](#latencyview) \| null | no |  |
 | `delayed_data` | boolean | no |  |
 | `dispatch_lag` | [LatencyView](#latencyview) | yes |  |
 | `engine_id` | string | yes |  |
@@ -5375,6 +5470,17 @@ Migrations by store: file stems (``"068_drain"``) or the version numbers the sto
 | `lake` | list[string] | no |  |
 | `state` | list[string] | no |  |
 
+### MissedRunView
+
+A scheduled trading run that did not finish within :data:`MISSED_RUN_GRACE` of its due time (REQ-PORT-TICK-19).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `due_at` | date-time | yes |  |
+| `job` | string | yes |  |
+| `reason` | string | yes |  |
+
 ### MistakeFlagView
 
 | Field | Type | Required | Description |
@@ -6496,6 +6602,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_SymbolChangeView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SymbolChangeView](#symbolchangeview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_TickRun_
 
 | Field | Type | Required | Description |
@@ -7105,6 +7220,32 @@ Realised P&L of closed legs by exit day, ISO week and month.
 | `weeks` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
 | `worst_day` | string \| null | yes |  |
 
+### PnlCorrectionView
+
+A past day whose value changed after it was first recorded: that day and the next were recomputed (REQ-PORT-PNL-19).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `change` | number | yes |  |
+| `day` | date | yes |  |
+| `new_value` | number | yes |  |
+| `previous_value` | number | yes |  |
+| `recorded_at` | date-time | yes |  |
+| `source` | string | yes |  |
+| `tick_id` | string \| null | no |  |
+
+### PnlCostSplitView
+
+What the book's value change over the rows is made of. Costs are positive: ``market - fees - financing - slippage = total``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fees` | number | yes |  |
+| `financing` | number | yes |  |
+| `market` | number \| null | yes |  |
+| `slippage` | number | yes |  |
+| `total` | number \| null | yes |  |
+
 ### PnlRowView
 
 | Field | Type | Required | Description |
@@ -7123,14 +7264,18 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
 | `base_currency` | string \| null | no |  |
 | `base_rows` | list[[PnlRowView](#pnlrowview)] \| null | no |  |
+| `corrections` | list[[PnlCorrectionView](#pnlcorrectionview)] | no |  |
+| `costs` | [PnlCostSplitView](#pnlcostsplitview) \| null | no |  |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |
 | `rows` | list[[PnlRowView](#pnlrowview)] | yes |  |
+| `stale` | boolean | no |  |
 | `strategy_id` | string \| null | yes |  |
 | `twr` | number \| null | no |  |
 
@@ -7315,6 +7460,7 @@ Only what is given changes.
 | `channels` | list[string] | yes |  |
 | `economic_alerts` | [EconomicAlertsView](#economicalertsview) \| null | no |  |
 | `event_alerts` | list[[EventAlertSwitchView](#eventalertswitchview)] | no |  |
+| `hide_amounts` | boolean | no |  |
 | `preferences` | list[[PreferenceItem](#preferenceitem)] | yes |  |
 | `quiet_end` | string \| null | yes |  |
 | `quiet_start` | string \| null | yes |  |
@@ -7551,6 +7697,14 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `status` | string | yes |  |
 | `tickers_checked` | integer | yes |  |
 | `tickers_compared` | integer | yes |  |
+
+### PrivacyUpdate
+
+Hide money amounts in what web push, Telegram, email and the webhook send you (REQ-BOOKS-INT-5).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `hide_amounts` | boolean | yes |  |
 
 ### ProbeView
 
@@ -8547,6 +8701,35 @@ Type: "viewer" \| "trader" \| "admin"
 | `status` | object \| null | no | The run's last stonks.status value (the true phase). |
 | `usage` | object \| null | no | The run's last stonks.usage value. |
 
+### SavedMappingRef
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+
+### SavedMappingRequest
+
+A column mapping to keep under a name, with the header row of the file it reads.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `headers` | list[string] | yes |  |
+| `mapping` | [ColumnMapping](#columnmapping) | yes |  |
+| `name` | string | yes |  |
+
+### SavedMappingView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `headers` | list[string] | yes |  |
+| `id` | string | yes |  |
+| `last_used_at` | date-time \| null | yes |  |
+| `mapping` | [ColumnMapping](#columnmapping) | yes |  |
+| `name` | string | yes |  |
+| `updated_at` | date-time | yes |  |
+
 ### SavedScreenCreate
 
 | Field | Type | Required | Description |
@@ -8581,6 +8764,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `hosted` | boolean | yes |  |
 | `jobs` | list[[ScheduledJobView](#scheduledjobview)] | yes |  |
 | `market` | [MarketSessionsView](#marketsessionsview) \| null | no |  |
+| `missed_trading_run` | [MissedRunView](#missedrunview) \| null | no |  |
 | `recent` | list[[ScheduledRunView](#scheduledrunview)] | yes |  |
 | `running` | boolean \| null | no |  |
 
@@ -9261,6 +9445,7 @@ A CSV to preview or import, into ``portfolio_id`` (a broker portfolio of yours) 
 | `new_portfolio` | string \| null | no |  |
 | `portfolio_id` | string \| null | no |  |
 | `preset` | string \| null | no | A broker export preset id (GET /api/statement-imports/presets), 'auto' to find one from the headers, or 'none' to map the columns. Blank with no mapping also finds a preset first. |
+| `saved_mapping` | string \| null | no | The id of one of your saved column mappings. Blank with no mapping uses a saved mapping whose headers match the file, if any. |
 
 ### StatementImportView
 
@@ -9314,6 +9499,7 @@ A broker export Stonks reads without a mapping.
 | `preset` | string \| null | no |  |
 | `preset_label` | string \| null | no |  |
 | `rows` | list[[StatementRowView](#statementrowview)] | yes |  |
+| `saved_mapping` | [SavedMappingRef](#savedmappingref) \| null | no |  |
 | `skipped` | integer | yes |  |
 | `total` | integer | yes |  |
 | `unmapped` | list[string] | yes |  |
@@ -9571,6 +9757,7 @@ How many registered strategies are in each lifecycle status.
 |-------|------|----------|-------------|
 | `backfills_failed` | integer | yes |  |
 | `backfills_ok` | integer | yes |  |
+| `bars_quarantined` | integer | no |  |
 | `bars_written` | integer | yes |  |
 | `connected` | boolean | yes |  |
 | `connected_at` | date-time \| null | yes |  |
@@ -9578,19 +9765,26 @@ How many registered strategies are in each lifecycle status.
 | `delayed_events` | integer | no |  |
 | `delayed_only` | boolean | no |  |
 | `disconnects` | integer | yes |  |
+| `future_ticks` | integer | no |  |
 | `gaps` | integer | yes |  |
 | `last_error` | string \| null | yes |  |
 | `last_event_age_seconds` | number \| null | yes |  |
 | `last_event_at` | date-time \| null | yes |  |
 | `late_ticks` | integer | yes |  |
+| `recording` | string | no |  |
 | `source` | string | yes |  |
 | `state` | string | yes |  |
+| `symbol_limit` | integer \| null | no |  |
+| `symbols` | integer | no |  |
+| `symbols_refused` | integer | no |  |
+| `tickers` | list[string] \| null | no |  |
 | `write_errors` | integer | yes |  |
 
 ### StreamStatusView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `app_stream` | [StreamHealthView](#streamhealthview) \| null | no |  |
 | `as_of` | date-time | yes |  |
 | `deadman_minutes` | integer | yes |  |
 | `engines` | list[[EngineView](#engineview)] | yes |  |
@@ -9848,6 +10042,39 @@ One model switch with the time of each phase (CHAT-MODEL-2).
 | `to_model` | string \| null | yes | The catalog id of the target; null: none (unload). |
 | `wait_seconds` | number \| null | yes | Estimated wait before it starts. |
 | `waiting_for_other_chat` | boolean | yes | Another chat holds the model now. |
+
+### SymbolChangeCreate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `new_symbol` | string | yes |  |
+| `old_symbol` | string | yes |  |
+| `reason` | string | yes |  |
+| `valid_from` | date \| null | no |  |
+| `valid_to` | date | yes |  |
+
+### SymbolChangeDelete
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `old_symbol` | string | yes |  |
+| `reason` | string | yes |  |
+| `source` | string | yes |  |
+| `valid_to` | date | yes |  |
+
+### SymbolChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `added_by` | string \| null | no |  |
+| `known_at` | date-time \| null | no |  |
+| `new_symbol` | string | yes |  |
+| `note` | string \| null | no |  |
+| `old_symbol` | string | yes |  |
+| `removable` | boolean | yes |  |
+| `source` | string | yes |  |
+| `valid_from` | date \| null | no |  |
+| `valid_to` | date | yes |  |
 
 ### SymbolMappingRequest
 
@@ -10145,6 +10372,8 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | `as_of` | date \| null | no | The trading date the tick ran for (null for rows that predate it). |
 | `finished_at` | date-time \| null | yes |  |
 | `id` | string | yes |  |
+| `settings_hash` | string \| null | no | SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it. |
+| `settings_overrides` | object \| null | no | The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else. |
 | `started_at` | date-time | yes |  |
 | `status` | "running" \| "ok" \| "partial" \| "error" | yes |  |
 | `summary` | [TickSummary](#ticksummary) \| null | yes |  |
@@ -10157,6 +10386,8 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | `finished_at` | date-time \| null | yes |  |
 | `id` | string | yes |  |
 | `orders` | list[[OrderView](#orderview)] | yes |  |
+| `settings_hash` | string \| null | no | SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it. |
+| `settings_overrides` | object \| null | no | The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else. |
 | `started_at` | date-time | yes |  |
 | `status` | "running" \| "ok" \| "partial" \| "error" | yes |  |
 | `summary` | [TickSummary](#ticksummary) \| null | yes |  |
@@ -10600,6 +10831,26 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | `thinking` | boolean | no | The turn ran with thinking on. |
 | `thought_while_off` | boolean | no | The model thought although thinking was off. |
 | `trace` | list[object] | yes |  |
+
+### UndoCheck
+
+What undoing an import would change besides its own rows. Empty effects: the undo goes through without a confirmation.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `effects` | list[[UndoEffect](#undoeffect)] | yes |  |
+| `import_id` | string | yes |  |
+
+### UndoEffect
+
+Something besides the import's own rows that an undo changes.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `import_id` | string \| null | no |  |
+| `kind` | "later_import" \| "journal_review" | yes |  |
+| `message` | string | yes |  |
+| `rows` | integer | yes |  |
 
 ### UniverseCreate
 

@@ -1452,6 +1452,83 @@
    }
   }
  },
+ "cancel_ingest:preview": {
+  "preview": true,
+  "applied": false,
+  "job_id": "s1",
+  "status": "shadow",
+  "kind": null,
+  "source": null,
+  "ticker_count": 0,
+  "exchange": null,
+  "warnings": [
+   "job is a exchange job, not an ingest; applying fails (404)",
+   "the job already ended (shadow); applying fails (409)"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "cancel_ingest:confirm": {
+  "preview": false,
+  "applied": true,
+  "job": {
+   "method": "POST",
+   "path": "/api/ingest/jobs/j1/cancel",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
  "delete_price_alert:preview": {
   "preview": true,
   "applied": false,

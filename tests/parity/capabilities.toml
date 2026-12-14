@@ -30,6 +30,15 @@ cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamen
 mcp = "run_ingest"
 
 [[capability]]
+id = "ingest.cancel"
+domain = "data"
+title = "Cancel an ingest: a queued one never runs, a running one stops after the ticker in flight"
+routes = ["POST /api/ingest/jobs/{job_id}/cancel"]
+console = "cancelIngest"
+cli = { limited = "n/a: Ctrl-C stops an ingest the CLI runs" }
+mcp = "cancel_ingest"
+
+[[capability]]
 id = "ingest.bulk"
 domain = "data"
 title = "Ingest macro, DeFi TVL, exchanges, fund holdings, stock borrow rates and SEC EDGAR filings, derive intervals"
@@ -282,6 +291,15 @@ routes = ["POST /api/universes/index-history"]
 console = "importIndexHistory"
 cli = "stonks universe import-index"
 mcp = "import_index_history"
+
+[[capability]]
+id = "universes.symbol_changes"
+domain = "universes"
+title = "List, add and remove symbol change rows with a reason (admins)"
+routes = ["GET /api/symbol-changes", "POST /api/symbol-changes", "DELETE /api/symbol-changes"]
+console = "addSymbolChange"
+cli = { limited = "admin data repair, done in the console or the API" }
+mcp = { limited = "admin data repair, never from the assistant" }
 
 # ---- lab and research --------------------------------------------------------------
 
@@ -807,6 +825,15 @@ routes = ["GET /api/pnl"]
 console = "getPnl"
 cli = "stonks pnl"
 mcp = "get_pnl"
+
+[[capability]]
+id = "portfolio.construction"
+domain = "portfolio"
+title = "How the last trading run built a portfolio, and what changed"
+routes = ["GET /api/portfolio/construction"]
+console = "getPortfolioConstruction"
+cli = { limited = "trader reads live in the console" }
+mcp = { limited = "the console shows it, the assistant reads the portfolio itself" }
 
 [[capability]]
 id = "portfolio.totals"
@@ -1453,9 +1480,9 @@ mcp = ["get_notification_preferences", "set_event_alerts"]
 [[capability]]
 id = "notifications.settings"
 domain = "notifications"
-title = "Quiet hours, personal webhook and its signing secret, a confirmed alert address"
-routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/webhook", "POST /api/notifications/webhook/secret", "PUT /api/notifications/alert-email", "DELETE /api/notifications/alert-email", "POST /api/auth/alert-email/confirm"]
-console = ["setQuietHours", "setNotificationWebhook", "rotateWebhookSecret", "setAlertEmail", "clearAlertEmail", "confirmAlertEmail"]
+title = "Quiet hours, hidden money amounts, personal webhook and its signing secret, a confirmed alert address"
+routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/privacy", "PUT /api/notifications/webhook", "POST /api/notifications/webhook/secret", "PUT /api/notifications/alert-email", "DELETE /api/notifications/alert-email", "POST /api/auth/alert-email/confirm"]
+console = ["setQuietHours", "setNotificationPrivacy", "setNotificationWebhook", "rotateWebhookSecret", "setAlertEmail", "clearAlertEmail", "confirmAlertEmail"]
 cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
@@ -1870,6 +1897,15 @@ cli = ["stonks users bootstrap", "python -m stonks.auth bootstrap-admin", "pytho
 mcp = { limited = "operator setup before anyone can sign in" }
 
 [[capability]]
+id = "security.rewrap"
+domain = "accounts"
+title = "Rotate the master key: seal every stored secret again under the new one"
+routes = []
+console = { limited = "needs the master keys, which only the server's shell has (docs/security.md)" }
+cli = "stonks security rewrap"
+mcp = { limited = "needs the master keys, never from the assistant" }
+
+[[capability]]
 id = "subscriptions.list"
 domain = "accounts"
 title = "My subscriptions"
@@ -1951,6 +1987,15 @@ routes = ["GET /api/stream/engine-books", "POST /api/stream/engine-books/{book_i
 console = ["listEngineBooks", "stopEngineBook"]
 cli = { limited = "stonks halts kill --scope portfolio stops the same book's portfolio" }
 mcp = { limited = "stopping a book stays with a person in the console; get_stream_status reads the engine" }
+
+[[capability]]
+id = "health.engine_control"
+domain = "health"
+title = "Start and stop the intraday engine with a reason, and read its history (PROC-7, IMON-12)"
+routes = ["GET /api/stream/engine", "POST /api/stream/engine/start", "POST /api/stream/engine/stop", "GET /api/stream/engine/history"]
+console = ["getEngineControl", "startEngine", "stopEngine", "listEngineHistory"]
+cli = ["python -m stonks.engine run", "python -m stonks.engine stop", "python -m stonks.engine status"]
+mcp = { limited = "starting or stopping the engine stays with an admin in the console" }
 
 [[capability]]
 id = "health.api"
@@ -2962,6 +3007,7 @@ routes = [
   "GET /api/statement-imports/presets",
   "POST /api/statement-imports/preview",
   "POST /api/statement-imports",
+  "GET /api/statement-imports/{import_id}/undo-check",
   "POST /api/statement-imports/{import_id}/undo",
 ]
 console = [
@@ -2969,9 +3015,23 @@ console = [
   "listStatementPresets",
   "previewStatementImport",
   "commitStatementImport",
+  "checkStatementImportUndo",
   "undoStatementImport",
 ]
 cli = ["stonks imports preview", "stonks imports commit", "stonks imports list", "stonks imports undo", "stonks imports presets"]
+mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
+
+[[capability]]
+id = "statements.mappings"
+domain = "portfolio"
+title = "Saved column mappings for CSV statements: list, save and delete"
+routes = [
+  "GET /api/statement-imports/mappings",
+  "POST /api/statement-imports/mappings",
+  "DELETE /api/statement-imports/mappings/{mapping_id}",
+]
+console = ["listStatementMappings", "saveStatementMapping", "deleteStatementMapping"]
+cli = ["stonks imports mappings", "stonks imports save-mapping", "stonks imports delete-mapping"]
 mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
 
 [[capability]]

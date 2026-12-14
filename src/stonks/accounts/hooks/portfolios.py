@@ -3,8 +3,10 @@ pseudonymous id for the tax and journal history (Owner ACCT5). Simulated
 ones are archived and renamed ``Deleted portfolio <id>``; a broker
 portfolio keeps its name for the broker's statements.
 
-Export holds the portfolios and every table keyed by ``portfolio_id``
-that no other hook answers for (orders, fills, snapshots, tickets, ...).
+Export holds the portfolios and every table keyed by ``portfolio_id`` or
+``connection_id`` that no other hook answers for (orders, fills,
+snapshots, broker accounts and activities, ...). A broker account in no
+portfolio yet is theirs through its connection.
 """
 
 from __future__ import annotations
@@ -12,6 +14,12 @@ from __future__ import annotations
 from typing import ClassVar
 
 from stonks.accounts.hooks.base import AccountDataHook, EraseContext, ExportContext, Rows
+
+#: The column that makes a row the person's, and the ids they own.
+_THROUGH = {
+    "portfolio_id": "SELECT id FROM portfolios WHERE owner_id = ?",
+    "connection_id": "SELECT id FROM broker_connections WHERE user_id = ?",
+}
 
 
 class PortfoliosHook(AccountDataHook):
@@ -40,6 +48,9 @@ class PortfoliosHook(AccountDataHook):
             if table in ctx.claimed or table in out:
                 continue
             cols = ctx.columns(table)
-            if "portfolio_id" in cols and not ({"user_id", "owner_id"} & cols):
-                out[table] = ctx.by_portfolio(table)
+            if {"user_id", "owner_id"} & cols:
+                continue
+            parts = [f"{c} IN ({owned})" for c, owned in _THROUGH.items() if c in cols]
+            if parts:
+                out[table] = ctx.rows(table, " OR ".join(parts), [ctx.user_id] * len(parts))
         return out

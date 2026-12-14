@@ -1,0 +1,11 @@
+kind = "new"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Stop a data update you started"
+el = "Σταματήστε μια ενημέρωση δεδομένων"
+
+[body]
+en = "A data update that takes too long can now be stopped from its page. What it already saved stays."
+el = "Μια ενημέρωση δεδομένων που αργεί πολύ μπορεί πλέον να σταματήσει από τη σελίδα της. Όσα έχει ήδη αποθηκεύσει μένουν."

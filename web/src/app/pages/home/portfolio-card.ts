@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 
 import {
+  formatDate,
   formatMoney,
   formatNumber,
   formatPercent,
@@ -144,6 +145,15 @@ export { splitMoney } from '../../core/format/format';
               <span class="when">{{ dayPhrase() }}</span>
             } @else {
               <span class="when">{{ 'No change yet' | t }}</span>
+            }
+            @if (stale(); as day) {
+              <!-- REQ-PORT-PNL-13: the newest price is over a trading day old. -->
+              <span
+                class="pill stale"
+                data-tone="warn"
+                [title]="'Prices from {day}' | t: { day }"
+                >{{ 'Stale' | t }}</span
+              >
             }
           </p>
           @if (returnsLine(); as line) {
@@ -493,6 +503,11 @@ export class PortfolioCard {
   });
   protected readonly dayTone = computed(() => toneClass(this.day()?.change));
   protected readonly dayPhrase = computed(() => sessionPhrase(this.day()?.day));
+  /** The as-of day when the newest price behind the figure is stale (REQ-PORT-PNL-13). */
+  protected readonly stale = computed(() => {
+    const s = this.series();
+    return s?.stale && s.as_of ? formatDate(s.as_of) : null;
+  });
 
   protected readonly curve = computed<EquityPoint[]>(() =>
     inRange(this.series()?.rows ?? [], this.range()).map((r) => ({

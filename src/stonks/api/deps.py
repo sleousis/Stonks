@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import hmac
 import ipaddress
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -158,7 +158,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
         return cached
     auth = get_auth(request)
     if creds is not None:
-        principal = auth.principal_for_bearer(creds.credentials)
+        principal = auth.principal_for_bearer(creds.credentials, ip=client_ip(request))
     elif request.cookies.get(SESSION_COOKIE):
         principal = auth.principal_for_session(
             request.cookies.get(SESSION_COOKIE),
@@ -371,6 +371,33 @@ def require_permission(permission: Permission) -> Callable[..., None]:
 def needs(permission: Permission) -> list[Any]:
     """``dependencies=needs(Permission.X)`` on a route decorator."""
     return [Depends(require_permission(permission))]
+
+
+def busy_slot(kind: Literal["import", "export"]) -> Any:
+    """``Depends(busy_slot("import"))``: the request holds one of the
+    person's slots of that kind while it runs (REQ-BOOKS-LIM-2), and a
+    request over ``[api] imports_at_once_per_person`` or
+    ``exports_at_once_per_person`` answers 429 with ``Retry-After``."""
+
+    def dependency(request: Request, principal: PrincipalDep) -> Iterator[None]:
+        slots = getattr(request.app.state, "person_slots", None)
+        if slots is None:
+            yield
+            return
+        cfg = get_api_config(request)
+        limit = (
+            cfg.imports_at_once_per_person if kind == "import" else cfg.exports_at_once_per_person
+        )
+        release = slots.take(
+            kind, principal.user_id, limit, retry_after=cfg.busy_retry_after_seconds
+        )
+        try:
+            yield
+        finally:
+            release()
+
+    dependency.__name__ = f"busy_{kind}_slot"
+    return Depends(dependency)
 
 
 def permission_of(call: object) -> Permission | None:

@@ -3281,6 +3281,75 @@ export type ConsentView = {
 };
 
 /**
+ * ConstructionKnobView
+ */
+export type ConstructionKnobView = {
+    /**
+     * Changed
+     */
+    changed?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Previous
+     */
+    previous?: unknown;
+    /**
+     * Value
+     */
+    value?: unknown;
+};
+
+/**
+ * ConstructionView
+ *
+ * How the latest trading run built the portfolio: the constructor, every
+ * knob value, and the knobs that changed since the run before with old
+ * and new value (REQ-PORT-CON-16). ``recorded`` is false until a run
+ * recorded one.
+ */
+export type ConstructionView = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
+     * Knobs
+     */
+    knobs?: Array<ConstructionKnobView>;
+    /**
+     * Method
+     */
+    method?: string | null;
+    /**
+     * Method Changed
+     */
+    method_changed?: boolean;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Previous As Of
+     */
+    previous_as_of?: string | null;
+    /**
+     * Previous Tick Id
+     */
+    previous_tick_id?: string | null;
+    /**
+     * Recorded
+     */
+    recorded: boolean;
+    /**
+     * Tick Id
+     */
+    tick_id?: string | null;
+};
+
+/**
  * ContextRef
  */
 export type ContextRef = {
@@ -4039,6 +4108,12 @@ export type DayChangeView = {
      * The day the change is measured from (null with one day of history or across a gap longer than a long weekend).
      */
     previous_day: string | null;
+    /**
+     * Stale
+     *
+     * The newest price behind the figure (``day``) is older than one trading day (REQ-PORT-PNL-13).
+     */
+    stale?: boolean;
     /**
      * Value
      *
@@ -5686,6 +5761,95 @@ export type EngineBooksView = {
 };
 
 /**
+ * EngineControlRequest
+ */
+export type EngineControlRequest = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * EngineControlView
+ */
+export type EngineControlView = {
+    /**
+     * Books
+     */
+    books: number;
+    /**
+     * Crash Limit
+     */
+    crash_limit: number;
+    /**
+     * Crash Limit Reached
+     */
+    crash_limit_reached: boolean;
+    /**
+     * Crash Window Minutes
+     */
+    crash_window_minutes: number;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    latest_run?: EngineRunView | null;
+    /**
+     * Recent Crashes
+     */
+    recent_crashes: number;
+    /**
+     * Running
+     */
+    running: boolean;
+};
+
+/**
+ * EngineEventView
+ */
+export type EngineEventView = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Book Id
+     */
+    book_id?: string | null;
+    /**
+     * Details
+     */
+    details?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+};
+
+/**
  * EngineHaltView
  */
 export type EngineHaltView = {
@@ -5709,6 +5873,20 @@ export type EngineHaltView = {
      * Scope
      */
     scope: string;
+};
+
+/**
+ * EngineHistoryView
+ */
+export type EngineHistoryView = {
+    /**
+     * Items
+     */
+    items: Array<EngineEventView>;
+    /**
+     * Next Before Id
+     */
+    next_before_id?: number | null;
 };
 
 /**
@@ -5742,6 +5920,40 @@ export type EngineOrderView = {
 };
 
 /**
+ * EngineRunView
+ */
+export type EngineRunView = {
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Mode
+     */
+    mode: string;
+    /**
+     * Session Date
+     */
+    session_date: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
  * EngineView
  */
 export type EngineView = {
@@ -5761,6 +5973,15 @@ export type EngineView = {
      * Deadman
      */
     deadman: 'ok' | 'silent' | 'closed' | 'stopped';
+    /**
+     * Decision Budget Breaches
+     */
+    decision_budget_breaches?: number;
+    /**
+     * Decision Budget Seconds
+     */
+    decision_budget_seconds?: number | null;
+    decision_step?: LatencyView | null;
     /**
      * Delayed Data
      */
@@ -12257,6 +12478,31 @@ export type Migrations = {
 };
 
 /**
+ * MissedRunView
+ *
+ * A scheduled trading run that did not finish within
+ * :data:`MISSED_RUN_GRACE` of its due time (REQ-PORT-TICK-19).
+ */
+export type MissedRunView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Due At
+     */
+    due_at: string;
+    /**
+     * Job
+     */
+    job: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * MistakeFlagView
  */
 export type MistakeFlagView = {
@@ -15289,6 +15535,28 @@ export type PageSwitchView = {
 };
 
 /**
+ * Page[SymbolChangeView]
+ */
+export type PageSymbolChangeView = {
+    /**
+     * Items
+     */
+    items: Array<SymbolChangeView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[TickRun]
  */
 export type PageTickRun = {
@@ -16936,6 +17204,72 @@ export type PnlCalendarView = {
 };
 
 /**
+ * PnlCorrectionView
+ *
+ * A past day whose value changed after it was first recorded: that
+ * day and the next were recomputed (REQ-PORT-PNL-19).
+ */
+export type PnlCorrectionView = {
+    /**
+     * Change
+     */
+    change: number;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * New Value
+     */
+    new_value: number;
+    /**
+     * Previous Value
+     */
+    previous_value: number;
+    /**
+     * Recorded At
+     */
+    recorded_at: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Tick Id
+     */
+    tick_id?: string | null;
+};
+
+/**
+ * PnlCostSplitView
+ *
+ * What the book's value change over the rows is made of. Costs are
+ * positive: ``market - fees - financing - slippage = total``.
+ */
+export type PnlCostSplitView = {
+    /**
+     * Fees
+     */
+    fees: number;
+    /**
+     * Financing
+     */
+    financing: number;
+    /**
+     * Market
+     */
+    market: number | null;
+    /**
+     * Slippage
+     */
+    slippage: number;
+    /**
+     * Total
+     */
+    total: number | null;
+};
+
+/**
  * PnlRowView
  */
 export type PnlRowView = {
@@ -16977,6 +17311,10 @@ export type PnlRowView = {
  */
 export type PnlSeries = {
     /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
      * Base Currency
      */
     base_currency?: string | null;
@@ -16984,6 +17322,11 @@ export type PnlSeries = {
      * Base Rows
      */
     base_rows?: Array<PnlRowView> | null;
+    /**
+     * Corrections
+     */
+    corrections?: Array<PnlCorrectionView>;
+    costs?: PnlCostSplitView | null;
     day_change?: DayChangeView | null;
     /**
      * Fx Missing
@@ -17005,6 +17348,10 @@ export type PnlSeries = {
      * Rows
      */
     rows: Array<PnlRowView>;
+    /**
+     * Stale
+     */
+    stale?: boolean;
     /**
      * Strategy Id
      */
@@ -17576,6 +17923,10 @@ export type PreferencesView = {
      * Event Alerts
      */
     event_alerts?: Array<EventAlertSwitchView>;
+    /**
+     * Hide Amounts
+     */
+    hide_amounts?: boolean;
     /**
      * Preferences
      */
@@ -18280,6 +18631,19 @@ export type PriceCheckView = {
      * Tickers Compared
      */
     tickers_compared: number;
+};
+
+/**
+ * PrivacyUpdate
+ *
+ * Hide money amounts in what web push, Telegram, email and the webhook
+ * send you (REQ-BOOKS-INT-5).
+ */
+export type PrivacyUpdate = {
+    /**
+     * Hide Amounts
+     */
+    hide_amounts: boolean;
 };
 
 /**
@@ -20889,6 +21253,69 @@ export type RunningTurnView = {
 };
 
 /**
+ * SavedMappingRef
+ */
+export type SavedMappingRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * SavedMappingRequest
+ *
+ * A column mapping to keep under a name, with the header row of the
+ * file it reads.
+ */
+export type SavedMappingRequest = {
+    /**
+     * Headers
+     */
+    headers: Array<string>;
+    mapping: ColumnMapping;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * SavedMappingView
+ */
+export type SavedMappingView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Headers
+     */
+    headers: Array<string>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: string | null;
+    mapping: ColumnMapping;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
  * SavedScreenCreate
  */
 export type SavedScreenCreate = {
@@ -20952,6 +21379,7 @@ export type ScheduleView = {
      */
     jobs: Array<ScheduledJobView>;
     market?: MarketSessionsView | null;
+    missed_trading_run?: MissedRunView | null;
     /**
      * Recent
      */
@@ -22750,6 +23178,12 @@ export type StatementImportRequest = {
      * A broker export preset id (GET /api/statement-imports/presets), 'auto' to find one from the headers, or 'none' to map the columns. Blank with no mapping also finds a preset first.
      */
     preset?: string | null;
+    /**
+     * Saved Mapping
+     *
+     * The id of one of your saved column mappings. Blank with no mapping uses a saved mapping whose headers match the file, if any.
+     */
+    saved_mapping?: string | null;
 };
 
 /**
@@ -22908,6 +23342,7 @@ export type StatementPreview = {
      * Rows
      */
     rows: Array<StatementRowView>;
+    saved_mapping?: SavedMappingRef | null;
     /**
      * Skipped
      */
@@ -23600,6 +24035,10 @@ export type StreamHealthView = {
      */
     backfills_ok: number;
     /**
+     * Bars Quarantined
+     */
+    bars_quarantined?: number;
+    /**
      * Bars Written
      */
     bars_written: number;
@@ -23628,6 +24067,10 @@ export type StreamHealthView = {
      */
     disconnects: number;
     /**
+     * Future Ticks
+     */
+    future_ticks?: number;
+    /**
      * Gaps
      */
     gaps: number;
@@ -23648,6 +24091,10 @@ export type StreamHealthView = {
      */
     late_ticks: number;
     /**
+     * Recording
+     */
+    recording?: string;
+    /**
      * Source
      */
     source: string;
@@ -23655,6 +24102,22 @@ export type StreamHealthView = {
      * State
      */
     state: string;
+    /**
+     * Symbol Limit
+     */
+    symbol_limit?: number | null;
+    /**
+     * Symbols
+     */
+    symbols?: number;
+    /**
+     * Symbols Refused
+     */
+    symbols_refused?: number;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string> | null;
     /**
      * Write Errors
      */
@@ -23665,6 +24128,7 @@ export type StreamHealthView = {
  * StreamStatusView
  */
 export type StreamStatusView = {
+    app_stream?: StreamHealthView | null;
     /**
      * As Of
      */
@@ -24460,6 +24924,96 @@ export type SwitchView = {
      * Another chat holds the model now.
      */
     waiting_for_other_chat: boolean;
+};
+
+/**
+ * SymbolChangeCreate
+ */
+export type SymbolChangeCreate = {
+    /**
+     * New Symbol
+     */
+    new_symbol: string;
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Valid From
+     */
+    valid_from?: string | null;
+    /**
+     * Valid To
+     */
+    valid_to: string;
+};
+
+/**
+ * SymbolChangeDelete
+ */
+export type SymbolChangeDelete = {
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Valid To
+     */
+    valid_to: string;
+};
+
+/**
+ * SymbolChangeView
+ */
+export type SymbolChangeView = {
+    /**
+     * Added By
+     */
+    added_by?: string | null;
+    /**
+     * Known At
+     */
+    known_at?: string | null;
+    /**
+     * New Symbol
+     */
+    new_symbol: string;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Removable
+     */
+    removable: boolean;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Valid From
+     */
+    valid_from?: string | null;
+    /**
+     * Valid To
+     */
+    valid_to: string;
 };
 
 /**
@@ -25348,6 +25902,20 @@ export type TickRun = {
      */
     id: string;
     /**
+     * Settings Hash
+     *
+     * SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it.
+     */
+    settings_hash?: string | null;
+    /**
+     * Settings Overrides
+     *
+     * The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else.
+     */
+    settings_overrides?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Started At
      */
     started_at: string;
@@ -25380,6 +25948,20 @@ export type TickRunWithOrders = {
      * Orders
      */
     orders: Array<OrderView>;
+    /**
+     * Settings Hash
+     *
+     * SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it.
+     */
+    settings_hash?: string | null;
+    /**
+     * Settings Overrides
+     *
+     * The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else.
+     */
+    settings_overrides?: {
+        [key: string]: unknown;
+    } | null;
     /**
      * Started At
      */
@@ -26696,6 +27278,47 @@ export type TurnView = {
     trace: Array<{
         [key: string]: unknown;
     }>;
+};
+
+/**
+ * UndoCheck
+ *
+ * What undoing an import would change besides its own rows. Empty
+ * effects: the undo goes through without a confirmation.
+ */
+export type UndoCheck = {
+    /**
+     * Effects
+     */
+    effects: Array<UndoEffect>;
+    /**
+     * Import Id
+     */
+    import_id: string;
+};
+
+/**
+ * UndoEffect
+ *
+ * Something besides the import's own rows that an undo changes.
+ */
+export type UndoEffect = {
+    /**
+     * Import Id
+     */
+    import_id?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'later_import' | 'journal_review';
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Rows
+     */
+    rows: number;
 };
 
 /**
@@ -40262,6 +40885,52 @@ export type GetBackfillTopupResultResponses = {
 
 export type GetBackfillTopupResultResponse = GetBackfillTopupResultResponses[keyof GetBackfillTopupResultResponses];
 
+export type CancelIngestData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/ingest/jobs/{job_id}/cancel';
+};
+
+export type CancelIngestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CancelIngestError = CancelIngestErrors[keyof CancelIngestErrors];
+
+export type CancelIngestResponses = {
+    /**
+     * Successful Response
+     */
+    200: Job;
+};
+
+export type CancelIngestResponse = CancelIngestResponses[keyof CancelIngestResponses];
+
 export type GetIngestResultData = {
     body?: never;
     path: {
@@ -44158,6 +44827,47 @@ export type UpdateNotificationPreferencesResponses = {
 
 export type UpdateNotificationPreferencesResponse = UpdateNotificationPreferencesResponses[keyof UpdateNotificationPreferencesResponses];
 
+export type SetNotificationPrivacyData = {
+    body: PrivacyUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/privacy';
+};
+
+export type SetNotificationPrivacyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetNotificationPrivacyError = SetNotificationPrivacyErrors[keyof SetNotificationPrivacyErrors];
+
+export type SetNotificationPrivacyResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type SetNotificationPrivacyResponse = SetNotificationPrivacyResponses[keyof SetNotificationPrivacyResponses];
+
 export type SetQuietHoursData = {
     body: QuietHoursUpdate;
     path?: never;
@@ -46499,6 +47209,54 @@ export type GetPortfolioResponses = {
 };
 
 export type GetPortfolioResponse = GetPortfolioResponses[keyof GetPortfolioResponses];
+
+export type GetPortfolioConstructionData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/portfolio/construction';
+};
+
+export type GetPortfolioConstructionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioConstructionError = GetPortfolioConstructionErrors[keyof GetPortfolioConstructionErrors];
+
+export type GetPortfolioConstructionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConstructionView;
+};
+
+export type GetPortfolioConstructionResponse = GetPortfolioConstructionResponses[keyof GetPortfolioConstructionResponses];
 
 export type ListPortfolioSnapshotsData = {
     body?: never;
@@ -50371,6 +51129,136 @@ export type CommitStatementImportResponses = {
 
 export type CommitStatementImportResponse = CommitStatementImportResponses[keyof CommitStatementImportResponses];
 
+export type ListStatementMappingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/statement-imports/mappings';
+};
+
+export type ListStatementMappingsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListStatementMappingsError = ListStatementMappingsErrors[keyof ListStatementMappingsErrors];
+
+export type ListStatementMappingsResponses = {
+    /**
+     * Response Liststatementmappings
+     *
+     * Successful Response
+     */
+    200: Array<SavedMappingView>;
+};
+
+export type ListStatementMappingsResponse = ListStatementMappingsResponses[keyof ListStatementMappingsResponses];
+
+export type SaveStatementMappingData = {
+    body: SavedMappingRequest;
+    path?: never;
+    query?: never;
+    url: '/api/statement-imports/mappings';
+};
+
+export type SaveStatementMappingErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SaveStatementMappingError = SaveStatementMappingErrors[keyof SaveStatementMappingErrors];
+
+export type SaveStatementMappingResponses = {
+    /**
+     * Successful Response
+     */
+    201: SavedMappingView;
+};
+
+export type SaveStatementMappingResponse = SaveStatementMappingResponses[keyof SaveStatementMappingResponses];
+
+export type DeleteStatementMappingData = {
+    body?: never;
+    path: {
+        /**
+         * Mapping Id
+         */
+        mapping_id: string;
+    };
+    query?: never;
+    url: '/api/statement-imports/mappings/{mapping_id}';
+};
+
+export type DeleteStatementMappingErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteStatementMappingError = DeleteStatementMappingErrors[keyof DeleteStatementMappingErrors];
+
+export type DeleteStatementMappingResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteStatementMappingResponse = DeleteStatementMappingResponses[keyof DeleteStatementMappingResponses];
+
 export type ListStatementPresetsData = {
     body?: never;
     path?: never;
@@ -50504,7 +51392,14 @@ export type UndoStatementImportData = {
          */
         import_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Confirm
+         *
+         * Undo even when the undo check names effects.
+         */
+        confirm?: boolean;
+    };
     url: '/api/statement-imports/{import_id}/undo';
 };
 
@@ -50541,6 +51436,52 @@ export type UndoStatementImportResponses = {
 };
 
 export type UndoStatementImportResponse = UndoStatementImportResponses[keyof UndoStatementImportResponses];
+
+export type CheckStatementImportUndoData = {
+    body?: never;
+    path: {
+        /**
+         * Import Id
+         */
+        import_id: string;
+    };
+    query?: never;
+    url: '/api/statement-imports/{import_id}/undo-check';
+};
+
+export type CheckStatementImportUndoErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckStatementImportUndoError = CheckStatementImportUndoErrors[keyof CheckStatementImportUndoErrors];
+
+export type CheckStatementImportUndoResponses = {
+    /**
+     * Successful Response
+     */
+    200: UndoCheck;
+};
+
+export type CheckStatementImportUndoResponse = CheckStatementImportUndoResponses[keyof CheckStatementImportUndoResponses];
 
 export type ListStatementFlagsData = {
     body?: never;
@@ -51636,6 +52577,47 @@ export type SwapModelVersionResponses = {
 
 export type SwapModelVersionResponse = SwapModelVersionResponses[keyof SwapModelVersionResponses];
 
+export type GetEngineControlData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/stream/engine';
+};
+
+export type GetEngineControlErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetEngineControlError = GetEngineControlErrors[keyof GetEngineControlErrors];
+
+export type GetEngineControlResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineControlView;
+};
+
+export type GetEngineControlResponse = GetEngineControlResponses[keyof GetEngineControlResponses];
+
 export type ListEngineBooksData = {
     body?: never;
     path?: never;
@@ -51727,6 +52709,138 @@ export type StopEngineBookResponses = {
 };
 
 export type StopEngineBookResponse = StopEngineBookResponses[keyof StopEngineBookResponses];
+
+export type ListEngineHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Before Id
+         */
+        before_id?: number | null;
+    };
+    url: '/api/stream/engine/history';
+};
+
+export type ListEngineHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListEngineHistoryError = ListEngineHistoryErrors[keyof ListEngineHistoryErrors];
+
+export type ListEngineHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineHistoryView;
+};
+
+export type ListEngineHistoryResponse = ListEngineHistoryResponses[keyof ListEngineHistoryResponses];
+
+export type StartEngineData = {
+    body: EngineControlRequest;
+    path?: never;
+    query?: never;
+    url: '/api/stream/engine/start';
+};
+
+export type StartEngineErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartEngineError = StartEngineErrors[keyof StartEngineErrors];
+
+export type StartEngineResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineControlView;
+};
+
+export type StartEngineResponse = StartEngineResponses[keyof StartEngineResponses];
+
+export type StopEngineData = {
+    body: EngineControlRequest;
+    path?: never;
+    query?: never;
+    url: '/api/stream/engine/stop';
+};
+
+export type StopEngineErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopEngineError = StopEngineErrors[keyof StopEngineErrors];
+
+export type StopEngineResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineControlView;
+};
+
+export type StopEngineResponse = StopEngineResponses[keyof StopEngineResponses];
 
 export type GetStreamStatusData = {
     body?: never;
@@ -52647,6 +53761,140 @@ export type UpdateSubscriptionResponses = {
 };
 
 export type UpdateSubscriptionResponse = UpdateSubscriptionResponses[keyof UpdateSubscriptionResponses];
+
+export type RemoveSymbolChangeData = {
+    body: SymbolChangeDelete;
+    path?: never;
+    query?: never;
+    url: '/api/symbol-changes';
+};
+
+export type RemoveSymbolChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RemoveSymbolChangeError = RemoveSymbolChangeErrors[keyof RemoveSymbolChangeErrors];
+
+export type RemoveSymbolChangeResponses = {
+    /**
+     * Successful Response
+     */
+    200: SymbolChangeView;
+};
+
+export type RemoveSymbolChangeResponse = RemoveSymbolChangeResponses[keyof RemoveSymbolChangeResponses];
+
+export type ListSymbolChangesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/symbol-changes';
+};
+
+export type ListSymbolChangesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListSymbolChangesError = ListSymbolChangesErrors[keyof ListSymbolChangesErrors];
+
+export type ListSymbolChangesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSymbolChangeView;
+};
+
+export type ListSymbolChangesResponse = ListSymbolChangesResponses[keyof ListSymbolChangesResponses];
+
+export type AddSymbolChangeData = {
+    body: SymbolChangeCreate;
+    path?: never;
+    query?: never;
+    url: '/api/symbol-changes';
+};
+
+export type AddSymbolChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AddSymbolChangeError = AddSymbolChangeErrors[keyof AddSymbolChangeErrors];
+
+export type AddSymbolChangeResponses = {
+    /**
+     * Successful Response
+     */
+    201: SymbolChangeView;
+};
+
+export type AddSymbolChangeResponse = AddSymbolChangeResponses[keyof AddSymbolChangeResponses];
 
 export type GetTaxDividendYearData = {
     body?: never;

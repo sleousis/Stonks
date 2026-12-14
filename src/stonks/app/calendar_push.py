@@ -104,7 +104,7 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def _aad(user_id: str, provider: str) -> str:
+def push_link_aad(user_id: str, provider: str) -> str:
     return f"calendar_push:{provider}:{user_id}"
 
 
@@ -171,7 +171,7 @@ class CalendarPushService:
         if box is None:
             raise PushError("the encryption keys are not set on this server")
         return box.open(
-            link["refresh_token_enc"], aad=_aad(link["user_id"], link["provider"])
+            link["refresh_token_enc"], aad=push_link_aad(link["user_id"], link["provider"])
         ).decode()
 
     # ---- reads --------------------------------------------------------------
@@ -254,7 +254,7 @@ class CalendarPushService:
             )
         except PushError as exc:
             raise ConflictError(str(exc)) from None
-        sealed = box.seal(token.encode(), aad=_aad(principal.user_id, name)).token
+        sealed = box.seal(token.encode(), aad=push_link_aad(principal.user_id, name)).token
         old = self._link(principal.user_id)
         with self._ctx.state() as state:
             state.execute("DELETE FROM calendar_push_links WHERE user_id = ?", [principal.user_id])

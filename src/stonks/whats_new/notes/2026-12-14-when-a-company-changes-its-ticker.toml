@@ -1,0 +1,11 @@
+kind = "new"
+link = "/universes"
+audience = "admins"
+
+[title]
+en = "When a company changes its ticker"
+el = "Όταν μια εταιρεία αλλάζει σύμβολο"
+
+[body]
+en = "You can tell Stonks that a company now trades under a new ticker, like FB that became META. Lists that follow an index then find its price history after their next refresh."
+el = "Μπορείτε να πείτε στο Stonks ότι μια εταιρεία έχει πλέον νέο σύμβολο, όπως το FB που έγινε META. Οι λίστες που ακολουθούν έναν δείκτη βρίσκουν τότε το ιστορικό τιμών της μετά την επόμενη ανανέωση."

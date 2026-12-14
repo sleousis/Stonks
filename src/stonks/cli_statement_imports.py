@@ -3,10 +3,13 @@
 
 ``preview`` shows each row as new, duplicate or skipped and writes
 nothing. ``commit`` imports the new rows, ``list`` shows your imports and
-``undo`` removes exactly the rows one import added, ``map`` gives an
+``undo`` removes exactly the rows one import added (``--confirm`` when a
+later import or a journal review depends on them), ``map`` gives an
 uncovered instrument a ticker by hand, and ``presets`` lists
 the broker exports read without a mapping (``--preset degiro_transactions``,
-or found from the headers). Commands act as the owner unless ``--user``
+or found from the headers). ``save-mapping`` keeps a column mapping under a
+name for the next file with the same headers, ``mappings`` lists them and
+``delete-mapping`` forgets one. Commands act as the owner unless ``--user``
 names someone."""
 
 from __future__ import annotations
@@ -40,6 +43,10 @@ _PRESET = typer.Option(
 _AS_OF = typer.Option(
     None, "--as-of", help="the day a holdings export (DEGIRO Portfolio) describes; default today"
 )
+_SAVED = typer.Option(
+    None, "--saved-mapping", help="the id of a saved column mapping (see `stonks imports mappings`)"
+)
+_HEADERS_FILE = typer.Option(..., "--file", help="a CSV file whose headers the mapping reads")
 _PORTFOLIO = typer.Option(None, "--portfolio", help="a portfolio made by an earlier import")
 _NEW = typer.Option(None, "--new", help="import into a new portfolio with this name")
 _CURRENCY = typer.Option("USD", "--currency", help="currency of a new portfolio")
@@ -60,6 +67,7 @@ def _request(
     currency: str,
     preset: str | None = None,
     as_of: str | None = None,
+    saved_mapping: str | None = None,
 ) -> Any:
     from stonks.app.statement_imports import StatementImportRequest
 
@@ -75,6 +83,7 @@ def _request(
         "currency": currency,
         "preset": preset,
         "as_of": as_of,
+        "saved_mapping": saved_mapping,
     }
     if mapping is not None:
         try:
@@ -93,14 +102,17 @@ def preview(
     currency: str = _CURRENCY,
     preset: str | None = _PRESET,
     as_of: str | None = _AS_OF,
+    saved_mapping: str | None = _SAVED,
     user: str | None = _USER,
 ) -> None:
     """Show what an import would do. Writes nothing."""
-    request = _request(file, mapping, portfolio, new, currency, preset, as_of)
+    request = _request(file, mapping, portfolio, new, currency, preset, as_of, saved_mapping)
     context, service = _service()
     out = call(lambda: service.preview(cli_principal(context, user), request))
     if out.preset_label:
         Console().print(f"read as {out.preset_label} ({out.locale})")
+    elif out.saved_mapping is not None:
+        Console().print(f"read with your saved mapping {out.saved_mapping.name!r}")
     elif out.guessed and out.mapping is not None:
         Console().print(f"guessed mapping: {out.mapping.model_dump_json(exclude_defaults=True)}")
     table = Table(title=f"{out.new} new, {out.duplicate} duplicate, {out.skipped} skipped")
@@ -133,10 +145,11 @@ def commit(
     currency: str = _CURRENCY,
     preset: str | None = _PRESET,
     as_of: str | None = _AS_OF,
+    saved_mapping: str | None = _SAVED,
     user: str | None = _USER,
 ) -> None:
     """Import the new rows of a CSV statement."""
-    request = _request(file, mapping, portfolio, new, currency, preset, as_of)
+    request = _request(file, mapping, portfolio, new, currency, preset, as_of, saved_mapping)
     context, service = _service()
     out = call(lambda: service.commit(cli_principal(context, user), request))
     Console().print(
@@ -184,11 +197,73 @@ def list_imports(user: str | None = _USER) -> None:
 
 
 @app.command("undo")
-def undo(import_id: str = typer.Argument(...), user: str | None = _USER) -> None:
-    """Remove exactly the rows one import added."""
+def undo(
+    import_id: str = typer.Argument(...),
+    confirm: bool = typer.Option(
+        False, "--confirm", help="undo even when a later import or a journal review depends on it"
+    ),
+    user: str | None = _USER,
+) -> None:
+    """Remove exactly the rows one import added. Refused, with the reason,
+    when a later import or a journal review depends on them."""
     context, service = _service()
-    out = call(lambda: service.undo(cli_principal(context, user), import_id))
+    out = call(lambda: service.undo(cli_principal(context, user), import_id, confirm=confirm))
     Console().print(f"undid {out.id}: {out.rows_added} rows removed")
+
+
+@app.command("save-mapping")
+def save_mapping(
+    name: str = typer.Argument(..., help="a name for the mapping"),
+    file: Path = _HEADERS_FILE,
+    mapping: str = typer.Option(..., "--mapping", help="the column mapping as JSON"),
+    user: str | None = _USER,
+) -> None:
+    """Keep a column mapping under a name. The next file with the same
+    headers is read with it."""
+    from stonks.app.statement_imports import SavedMappingRequest
+    from stonks.connections.statement_csv import read_headers
+
+    try:
+        headers = read_headers(file.read_text(encoding="utf-8-sig"))
+        parsed = json.loads(mapping)
+    except OSError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--file") from None
+    except json.JSONDecodeError as exc:
+        raise typer.BadParameter(f"not JSON: {exc}", param_hint="--mapping") from None
+    body = call(
+        lambda: SavedMappingRequest.model_validate(
+            {"name": name, "headers": headers, "mapping": parsed}
+        )
+    )
+    context, service = _service()
+    out = call(lambda: service.save_mapping(cli_principal(context, user), body))
+    Console().print(f"saved mapping {out.id} as {out.name!r}")
+
+
+@app.command("mappings")
+def list_mappings(user: str | None = _USER) -> None:
+    """Your saved column mappings."""
+    context, service = _service()
+    rows = call(lambda: service.mappings(cli_principal(context, user)))
+    if not rows:
+        Console().print("no saved mappings")
+        return
+    table = Table(title="saved mappings")
+    for col in ("id", "name", "headers", "last used"):
+        table.add_column(col, overflow="fold")
+    for m in rows:
+        table.add_row(
+            m.id, m.name, ", ".join(m.headers), str(m.last_used_at.date()) if m.last_used_at else ""
+        )
+    Console().print(table)
+
+
+@app.command("delete-mapping")
+def delete_mapping(mapping_id: str = typer.Argument(...), user: str | None = _USER) -> None:
+    """Forget one of your saved mappings."""
+    context, service = _service()
+    call(lambda: service.delete_mapping(cli_principal(context, user), mapping_id))
+    Console().print(f"deleted mapping {mapping_id}")
 
 
 @app.command("map")

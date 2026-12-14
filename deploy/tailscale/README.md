@@ -32,7 +32,7 @@ STONKS_BIND_IP=100.x.y.z
 
 ## Removing a trader
 
-Remove the user (or their device) in the Tailscale admin console. Their access ends at once. Also rotate `STONKS_API_TOKEN` if they knew it (see `docs/deploy.md`, Secrets).
+Remove the user (or their device) in the Tailscale admin console. Their access ends at once. Also empty the old `STONKS_API_TOKEN` if they knew it, and revoke any API token they used (see `docs/deploy.md`, Secrets).
 
 ## Alternative: Cloudflare Tunnel
 

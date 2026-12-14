@@ -1,6 +1,7 @@
 """CSV downloads (roadmap 13.12). Each route answers ``text/csv`` as an
 attachment. Portfolio files are about one of your portfolios (404
-otherwise); lab trials need ``lab.run``."""
+otherwise); lab trials need ``lab.run``. A person runs at most ``[api]
+exports_at_once_per_person`` at once (429 over it)."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
 
-from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, busy_slot, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.exports import CsvExport, ExportKind, ExportService, filename
@@ -20,6 +21,8 @@ router = APIRouter(
     prefix="/api/exports",
     tags=["exports"],
     responses=PROBLEM_RESPONSES,
+    # Each download holds one of the person's export slots (REQ-BOOKS-LIM-2).
+    dependencies=[busy_slot("export")],
 )
 
 _CSV: dict[int | str, dict[str, Any]] = {

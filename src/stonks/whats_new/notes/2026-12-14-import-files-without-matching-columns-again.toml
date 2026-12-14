@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "Match your broker's columns once"
+el = "Αντιστοιχίστε τις στήλες μία φορά"
+
+[body]
+en = "When you bring in trades from a file, you can save how its columns match. The next file with the same columns is read by itself. Undo also warns you first if a later import or a journal review depends on those trades."
+el = "Όταν φέρνετε συναλλαγές από αρχείο, μπορείτε να αποθηκεύσετε πώς αντιστοιχούν οι στήλες του. Το επόμενο αρχείο με τις ίδιες στήλες διαβάζεται μόνο του. Η αναίρεση σας προειδοποιεί πρώτα, αν μια νεότερη εισαγωγή ή μια αξιολόγηση στο ημερολόγιο βασίζεται σε αυτές τις συναλλαγές."

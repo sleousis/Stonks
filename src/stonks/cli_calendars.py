@@ -26,20 +26,21 @@ _PORTFOLIO = typer.Option(None, "--portfolio", help="one portfolio id (scope hol
 
 
 def cli_principal(context: Any, user: str | None) -> Any:
-    """The owner as an admin, or the named user with their role's rights."""
-    from stonks.accounts import DEFAULT_OWNER_ID, NotFound, Role, UserRepository
+    """The shell's admin (the owner, or ``stonks --as``), or the named user
+    with their role's rights."""
+    from stonks.accounts import NotFound, UserRepository
     from stonks.auth import Principal
     from stonks.auth.principal import ROLE_SCOPES
 
-    user_id, role = DEFAULT_OWNER_ID, Role.ADMIN
-    if user is not None:
-        with context.state() as state:
-            users = UserRepository(state)
-            try:
-                found = users.get_by_email(user) if "@" in user else users.get(user)
-            except NotFound:
-                raise typer.BadParameter(f"no user {user!r}", param_hint="--user") from None
-        user_id, role = found.id, found.role
+    if user is None:
+        return cli_common.shell_principal()
+    with context.state() as state:
+        users = UserRepository(state)
+        try:
+            found = users.get_by_email(user) if "@" in user else users.get(user)
+        except NotFound:
+            raise typer.BadParameter(f"no user {user!r}", param_hint="--user") from None
+    user_id, role = found.id, found.role
     return Principal.create(
         user_id=user_id,
         kind="human",

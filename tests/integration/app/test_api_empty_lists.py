@@ -22,6 +22,7 @@ NOT_EMPTY_WHEN_FRESH: dict[str, str] = {
     "/api/auth/toolsets": "the built-in tool sets",
     "/api/portfolios": "the default portfolio",
     "/api/portfolios/trading-modes": "the default portfolio",
+    "/api/symbol-changes": "the symbol changes bundled with the app",
 }
 
 #: Paged routes this token cannot read on a fresh workspace, with why. Their

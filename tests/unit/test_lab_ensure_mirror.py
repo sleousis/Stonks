@@ -51,3 +51,65 @@ def test_a_job_without_a_tree_is_skipped():
     with tracking(parent), step("ensure", "Fetching missing data") as ensure:
         mirror_job_progress(ensure, SimpleNamespace(progress_tree=None), "Data job j1")
         assert _node(parent.snapshot(), "ensure")["children"] == []
+
+
+# ---- REQ-DATA-ENS-8: the report in plain words before the run uses the data ----------
+
+
+def _report(**kw):
+    from datetime import date
+
+    from stonks.ingest.ensure import EnsureReport
+
+    base = {
+        "interval": "1d",
+        "start": date(2020, 1, 1),
+        "end": date(2025, 1, 1),
+        "source": "eodhd",
+        "tickers_requested": 10,
+        "tickers_up_to_date": 6,
+        "tickers_fetched": 3,
+        "tickers_failed": 1,
+    }
+    return EnsureReport(**{**base, **kw})
+
+
+def test_the_ensure_sentence_counts_fetched_skipped_clipped_and_failed():
+    from datetime import date
+
+    from stonks.ingest.ensure import ensure_sentence
+
+    assert ensure_sentence(_report()) == (
+        "Fetched 3 of 10 tickers. 6 were already up to date. 1 failed."
+    )
+    clipped = ensure_sentence(_report(clipped_start=date(2024, 1, 2)))
+    assert clipped.endswith(
+        "The data plan starts history on 2024-01-02, so earlier dates were left out."
+    )
+    assert ensure_sentence(_report(tickers_fetched=0, tickers_up_to_date=10, tickers_failed=0)) == (
+        "All 10 tickers were already up to date."
+    )
+
+
+def test_the_ensure_step_ends_with_the_report_sentence():
+    from stonks.app.lab import show_ensure_report
+
+    parent = ProgressTracker(label="lab_run")
+    parent.start()
+    job = SimpleNamespace(result=_report().model_dump(mode="json"))
+    with tracking(parent), step("ensure", "Fetching missing data") as ensure:
+        show_ensure_report(ensure, job)
+        doc = parent.snapshot()
+    assert _node(doc, "ensure")["detail"] == (
+        "Fetched 3 of 10 tickers. 6 were already up to date. 1 failed."
+    )
+
+
+def test_an_unreadable_report_leaves_the_step_as_it_was():
+    from stonks.app.lab import show_ensure_report
+
+    parent = ProgressTracker()
+    parent.start()
+    with tracking(parent), step("ensure", "Fetching missing data", detail="Data job j1") as ensure:
+        show_ensure_report(ensure, SimpleNamespace(result={"nope": 1}))
+        assert _node(parent.snapshot(), "ensure")["detail"] == "Data job j1"

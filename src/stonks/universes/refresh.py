@@ -31,6 +31,7 @@ from stonks.universes.base import (
 )
 from stonks.universes.instruments import apply_symbol_changes
 from stonks.universes.member_keys import MemberKeyResolver, default_member_key_resolver
+from stonks.universes.membership_audit import MemberDiff
 from stonks.universes.registry import build_index_source, provider_for
 from stonks.universes.store import UniverseStore
 
@@ -73,6 +74,14 @@ class RefreshResult:
     spans: int
     refreshed_at: datetime | None
     warnings: list[str] = field(default_factory=list)
+    #: Members on the refresh date that were not before it, and the ones
+    #: that left (REQ-DATA-UNI-10: the audit row lists both).
+    added: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+
+    @property
+    def diff(self) -> MemberDiff:
+        return MemberDiff(added=tuple(self.added), removed=tuple(self.removed))
 
 
 def refresh_universe(
@@ -146,6 +155,7 @@ def _refresh(
         out.spans = resolved.spans
         out.warnings.extend(resolved.warnings)
     with lake.transaction():
+        before = lake.members_as_of(universe_id, ctx.as_of)
         if out.profiles:
             lake.upsert_instrument_profile(_rows_to_df(out.profiles))
         if out.index_history is not None:
@@ -155,6 +165,7 @@ def _refresh(
         tickers = {s.ticker for s in out.spans}
         current = {s.ticker for s in out.spans if s.end_date is None or s.end_date > ctx.as_of}
         store.mark_refreshed(universe_id, len(tickers))
+        diff = MemberDiff.between(before, lake.members_as_of(universe_id, ctx.as_of))
     for warning in out.warnings:
         _log.warning("universe.refresh.warning", universe_id=universe_id, warning=warning)
     _log.info(
@@ -172,4 +183,6 @@ def _refresh(
         spans=n_spans,
         refreshed_at=store.get(universe_id).refreshed_at,
         warnings=list(out.warnings),
+        added=list(diff.added),
+        removed=list(diff.removed),
     )

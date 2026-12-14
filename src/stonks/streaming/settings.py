@@ -107,6 +107,9 @@ class StreamRecordSettings(BaseModel):
     #: A chunk file is written after this many events or seconds.
     chunk_events: int = Field(default=5000, ge=1)
     chunk_seconds: float = Field(default=60.0, gt=0)
+    #: Day folders (one per UTC session day) older than this many days are
+    #: removed when recording starts and at each new day. 0 keeps them all.
+    retain_days: int = Field(default=30, ge=0)
 
 
 class StreamMonitorSettings(BaseModel):
@@ -131,6 +134,21 @@ class StreamingSettings(BaseModel):
     #: A registered streaming source (``python -m stonks.streaming sources``).
     source: str = "eodhd"
     tickers: list[str] = Field(default_factory=list)
+    #: The most symbols one stream subscribes (vendor connection limits: an
+    #: EODHD websocket takes 50 by default). Extra tickers are refused with
+    #: a logged reason and shown in the stream status.
+    max_symbols: int = Field(default=50, ge=1)
+    #: Run the ingest quality checks (``[ingest.quality]``) on streamed bars.
+    #: Rejected bars go to ``quarantined_bars``, never to the bars.
+    quality: bool = True
+    #: A tick stamped more than this far ahead of the clock is dropped and
+    #: counted (a vendor clock that runs ahead, a bad timestamp). ``None``
+    #: turns the check off (a replay on a clock it does not drive).
+    future_tolerance_seconds: float | None = Field(default=5.0, ge=0)
+    #: Run the stream inside ``stonks serve``, writing bars through the
+    #: app's ``lake_write`` lane, so it works beside the app on the DuckDB
+    #: bar table. Off: ``python -m stonks.streaming run`` owns the lake.
+    run_in_app: bool = False
     #: The exchange calendar that says when a silent stream is stale.
     calendar: str = "XNYS"
     #: ``trades`` builds bars from trades only, ``quotes`` from the last

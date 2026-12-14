@@ -8,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar
 from stonks.ingest.quality import BarQualityChecker, quarantined_bars
-from stonks.streaming.writer import BarWriter, lake_quarantine
+from stonks.streaming.quality import StreamQualityGate, lake_quarantine
+from stonks.streaming.writer import BarWriter
 
 M0 = datetime(2026, 9, 28, 13, 30, tzinfo=UTC)
 LO, HI = datetime(2026, 1, 1), datetime(2027, 1, 1)
@@ -34,8 +35,11 @@ def _steady(first: int, count: int) -> list[StreamBar]:
 def _writer(lake, *, sink: bool = True) -> BarWriter:
     return BarWriter(
         lake.bar_store,
-        quality=BarQualityChecker(),
-        quarantine=lake_quarantine(lake, source="eodhd_ws") if sink else None,
+        quality=StreamQualityGate(
+            BarQualityChecker(),
+            quarantine=lake_quarantine(lake) if sink else None,
+            source="eodhd_ws",
+        ),
     )
 
 
@@ -106,4 +110,4 @@ def test_build_runner_checks_quality_when_it_has_the_lake(lake, tmp_path):
     runner = build_runner(settings, lake=lake)
     assert runner.writer is not None
     assert runner.writer.quality is not None
-    assert runner.writer.quarantine is not None
+    assert runner.writer.quality.quarantine is not None

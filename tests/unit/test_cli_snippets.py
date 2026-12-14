@@ -12,6 +12,9 @@ def _tree():
     ingest = typer.Typer()
     app.add_typer(ingest, name="ingest")
 
+    @app.callback()
+    def root(as_admin: str = typer.Option("", "--as"), quiet: bool = False) -> None: ...
+
     @ingest.command("prices")
     def prices(tickers: str = typer.Option("", "--tickers"), since: str = "") -> None: ...
 
@@ -68,6 +71,15 @@ def test_placeholders_brackets_and_alternatives_pass():
         "```\n"
     )
     assert _problems(text) == []
+
+
+def test_options_of_the_program_itself_come_before_the_command():
+    assert _problems("`stonks --as ann@example.com health --notify`") == []
+    assert _problems("`stonks --quiet --as=ann@example.com health --notify`") == []
+    assert _problems("`stonks --as ann@example.com health --bad`") == [
+        "`stonks health` has no option `--bad`"
+    ]
+    assert _problems("`stonks --who ann@example.com health`") == ["`stonks` has no option `--who`"]
 
 
 def test_an_unknown_alternative_fails():

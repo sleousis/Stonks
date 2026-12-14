@@ -38,7 +38,7 @@ from stonks.api.deps import (
 )
 from stonks.api.errors import PROBLEM_MEDIA_TYPE, install_error_handlers
 from stonks.api.idempotency import IdempotencyMiddleware
-from stonks.api.limits import BodyLimitMiddleware, RateCeiling
+from stonks.api.limits import BodyLimitMiddleware, PersonSlots, RateCeiling
 from stonks.api.routers import (
     API_ROUTERS,
     METRICS_ROUTERS,
@@ -105,6 +105,8 @@ def create_app(
         # The full backfill when [ingest.backfill] run_in_app (and
         # auto_start, or it was running when the app stopped).
         svc.backfill.start_hosted()
+        # The stream when [streaming] enabled and run_in_app.
+        svc.stream_host.start_hosted()
         # Held, parked and queued jobs start after the app serves (CD-57).
         svc.drain.resume_after_start()
 
@@ -128,6 +130,16 @@ def create_app(
         # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
         set_drain_port(app_drain_port(svc))
         _log.info("api.started", host=cfg.host, port=cfg.port)
+        if cfg.token is not None:
+            # REQ-ACCT-TOK-10: the shared token is accepted only with this
+            # warning, and stops after its last version.
+            _log.warning(
+                "auth.legacy_token_configured",
+                accepted=svc.auth.legacy_token_accepted(),
+                last_version=settings.auth.legacy_token_last_version,
+                detail="STONKS_API_TOKEN is deprecated. Switch every client to a "
+                "personal API token (stk_...)",
+            )
         stop = anyio.Event()
         try:
             async with anyio.create_task_group() as tg:
@@ -172,6 +184,8 @@ def create_app(
     # The one safety ceiling per credential (stonks.api.limits) and the kept
     # answers of POSTs with an Idempotency-Key (stonks.app.idempotency).
     app.state.rate_ceiling = RateCeiling()
+    # Books work in flight per person (REQ-BOOKS-LIM-2).
+    app.state.person_slots = PersonSlots()
     app.state.idempotency = IdempotencyStore(
         lambda: svc.context.settings.state.path,
         hours=lambda: svc.context.settings.api.idempotency_hours,

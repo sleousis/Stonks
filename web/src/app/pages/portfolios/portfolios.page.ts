@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PageHeader } from '../../shared/ui/page-header';
+import { ConstructionPanel } from './construction-panel';
 import { EngineBooksPanel } from './engine-books-panel';
 import { PortfoliosPanel } from './portfolios-panel';
 
@@ -13,7 +14,7 @@ import { PortfoliosPanel } from './portfolios-panel';
 @Component({
   selector: 'app-portfolios-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PageHeader, PortfoliosPanel, EngineBooksPanel],
+  imports: [TranslatePipe, PageHeader, PortfoliosPanel, ConstructionPanel, EngineBooksPanel],
   template: `
     <app-page-header
       [title]="'Portfolios' | t"
@@ -22,6 +23,7 @@ import { PortfoliosPanel } from './portfolios-panel';
       "
     />
     <app-portfolios-panel />
+    <app-construction-panel />
     <app-engine-books-panel />
   `,
   styles: `

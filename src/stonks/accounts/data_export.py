@@ -11,6 +11,11 @@ universe definitions from the lake, and a ``README.txt``. The link works
 for 24 hours, then the ``account_cleanup`` job deletes the file. A notice
 goes to the person's in-app feed when it is ready.
 
+The archive covers all of a person's books data (REQ-BOOKS-SEC-5): trades
+and other broker activities, journal reviews with their history and
+pictures, cash flows, imports and saved mappings, and tax settings and lot
+picks. A stored picture is a file of its own in the zip.
+
 An admin exports one person's data with ``stonks users export``
 (REQ-ACCT-ID-11): the same :meth:`DataExportService.build`, so the same
 file.
@@ -18,7 +23,6 @@ file.
 
 from __future__ import annotations
 
-import base64
 import csv
 import io
 import json
@@ -81,23 +85,15 @@ def _iso(ts: datetime) -> str:
     return ts.astimezone(UTC).isoformat(timespec="seconds")
 
 
-def _plain(value: Any) -> str:
-    """A value JSON has no type for: bytes as base64, the rest as text."""
-    if isinstance(value, bytes):
-        return base64.b64encode(value).decode("ascii")
-    return str(value)
-
-
 def _csv(rows: Rows) -> str:
-    """One table as CSV: a header of every column seen, bytes as base64."""
+    """One table as CSV: a header of every column seen."""
     columns: list[str] = []
     for row in rows:
         columns += [k for k in row if k not in columns]
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=columns, lineterminator="\n")
     writer.writeheader()
-    for row in rows:
-        writer.writerow({k: _plain(v) if isinstance(v, bytes) else v for k, v in row.items()})
+    writer.writerows(rows)
     return buf.getvalue()
 
 
@@ -139,6 +135,13 @@ factor's secret, broker credentials and push device keys.
 - portfolios, orders, fills and the other portfolio files: your
   portfolios and their orders, fills, snapshots and journal.
 - universe_access and universe_definitions: the universes you made.
+- Your books: trades and other activities from brokers and CSV imports
+  (broker_activities), journal reviews and their history
+  (trade_annotations, trade_review_versions, trade_labels) with their
+  pictures as image files (journal_review_images), cash flows
+  (portfolio_cash_flows), imports and saved mappings (statement_imports,
+  statement_import_holdings, statement_mappings), and tax settings and
+  lot picks (portfolio_tax_settings, tax_lot_picks).
 - audit_log: the security log of your own actions.
 
 The link to this file works for 24 hours after it was made.
@@ -380,9 +383,23 @@ class DataExportService:
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("README.txt", README.format(when=_iso(self._now()), user_id=user_id))
             for table, rows in sorted(payload.items()):
-                zf.writestr(f"{table}.json", json.dumps(rows, indent=2, default=_plain))
-                zf.writestr(f"csv/{table}.csv", _csv(rows))
+                plain = [self._files_out(zf, table, n, row) for n, row in enumerate(rows, 1)]
+                zf.writestr(f"{table}.json", json.dumps(plain, indent=2, default=str))
+                zf.writestr(f"csv/{table}.csv", _csv(plain))
         return buf.getvalue()
+
+    @staticmethod
+    def _files_out(zf: zipfile.ZipFile, table: str, n: int, row: dict[str, Any]) -> dict[str, Any]:
+        """The row with each stored file (a journal picture) written to the
+        zip as that file, and its path in the row."""
+        out = dict(row)
+        for column, value in row.items():
+            if isinstance(value, bytes):
+                kind = str(row.get("content_type") or "").partition("/")[2]
+                name = f"{table}/{row.get('id') or n}.{kind or 'bin'}"
+                zf.writestr(name, value)
+                out[column] = name
+        return out
 
     # ---- cleanup -------------------------------------------------------------------
 

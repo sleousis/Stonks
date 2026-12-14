@@ -178,7 +178,10 @@ def test_an_import_undo_leaves_the_review_orphaned_and_on_no_other_trade(client,
     assert client.get("/api/journal/orphaned-reviews", params={"portfolio_id": pid},
                       headers=alice).json()["items"] == []  # fmt: skip
 
-    undone = client.post(f"/api/statement-imports/{made.json()['id']}/undo", headers=alice)
+    # the review depends on the import, so the undo asks first (REQ-BOOKS-IMP-16)
+    undo = f"/api/statement-imports/{made.json()['id']}/undo"
+    assert client.post(undo, headers=alice).status_code == 409
+    undone = client.post(undo, params={"confirm": True}, headers=alice)
     assert undone.status_code == 200, undone.text
     assert _trades(client, alice, pid) == []
     gone = client.get(

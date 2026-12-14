@@ -15,7 +15,6 @@ import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { IngestService } from '../../api/ingest.service';
-import { JobsApiService } from '../../api/jobs-api.service';
 import type { IngestResultView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -42,7 +41,9 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
 
 /**
  * "Update data": a form, a confirm step, then the job's live progress in
- * <app-job-progress> (Cancel while queued). Needs `operations.run` (admins);
+ * <app-job-progress> (Cancel while queued, or while running: it then stops
+ * after the ticker in flight is stored). The form keeps what was typed, so
+ * a failed update can be tried again as it was. Needs `operations.run` (admins);
  * others see the button off with the reason. A failed result read after the
  * job succeeds shows an inline error with Try again.
  */
@@ -158,7 +159,7 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
 
       @if (job(); as j) {
         <app-job-progress [label]="'Data update' | t" [handle]="j" [result]="resultRead">
-          @if (j.status() === 'queued') {
+          @if (canCancel(j)) {
             <button
               jobActions
               type="button"
@@ -179,7 +180,6 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
 })
 export class IngestPanel {
   private readonly ingestApi = inject(IngestService);
-  private readonly jobsApi = inject(JobsApiService);
   private readonly jobs = inject(JobsService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
@@ -312,11 +312,21 @@ export class IngestPanel {
     }
   }
 
-  /** Cancel a queued update, after asking. */
+  /** Queued, or running and not yet asked to stop (REQ-DATA-ING-8). */
+  protected canCancel(j: JobHandle): boolean {
+    const status = j.status();
+    if (status === 'queued') return true;
+    return status === 'running' && j.cancellable?.() === true && !j.cancelRequested?.();
+  }
+
+  /** Cancel an update, after asking. */
   protected async cancel(j: JobHandle): Promise<void> {
     const ok = await this.confirm.confirm({
       title: t('Cancel this data update?'),
-      message: t('It has not started yet and will not run.'),
+      message:
+        j.status() === 'running'
+          ? t('It stops once the ticker it is fetching is stored. Tickers already stored stay.')
+          : t('It has not started yet and will not run.'),
       confirmLabel: t('Cancel update'),
       cancelLabel: t('Keep running'),
       tone: 'danger',
@@ -325,7 +335,7 @@ export class IngestPanel {
     this.cancelling.set(true);
     try {
       // The job then ends as cancelled, and run() says so.
-      await this.jobsApi.cancel(j.jobId);
+      await this.ingestApi.cancel(j.jobId);
     } catch {
       // Toasted by the error interceptor.
     } finally {

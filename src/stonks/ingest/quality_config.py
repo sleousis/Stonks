@@ -80,6 +80,23 @@ class DataQualityConfig(BaseModel):
     # turns the rule off.
     stale_bulk_share: float | None = Field(default=0.8, gt=0, le=1)
     stale_bulk_min_tickers: int = Field(default=50, ge=1)
+    # REQ-DATA-ING-11: a bar run that stores bars for fewer than
+    # ``(1 - volume_drop_tolerance)`` of the tickers it asked for raises a
+    # ``volume_drop`` warning and an alert. Runs under
+    # ``volume_drop_min_tickers`` tickers are not judged. A tolerance of 1
+    # turns the check off.
+    volume_drop_tolerance: float = Field(default=0.5, ge=0, le=1)
+    volume_drop_min_tickers: int = Field(default=20, ge=1)
+
+
+class IngestRequestLimits(BaseModel):
+    """Bounds on one ingest request (``[ingest.requests]``,
+    REQ-DATA-ING-14). A larger request is refused with 422 naming the
+    limit, so one call can never queue an unbounded job."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_tickers: int = Field(default=5000, ge=1)
 
 
 class FallbackConfig(BaseModel):

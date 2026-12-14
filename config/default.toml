@@ -84,6 +84,9 @@ model_books = "all"
 # through [backtest.execution] and [backtest.costs], as a backtest does. The
 # next tick books it. "close": fill at once at the latest close (old).
 paper_fills = "next_open"
+# A tick that runs longer than this sends one admin alert. It never stops the
+# tick. Each tick records its seconds per phase and per book in its summary.
+tick_budget_minutes = 10.0
 # true: trade one book per portfolio from its paper/auto subscriptions (and
 # record notify-mode signals). A promotion subscribes pf_default to the
 # strategy, so the default book still trades every active strategy.
@@ -617,6 +620,17 @@ delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leav
 stale_after_seconds = 60
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
+max_symbols = 50          # subscribe at most this many, refuse and log the rest
+quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
+future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
+run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
+
+[streaming.record]
+# Save every stream event to Parquet, one folder per UTC day. A full disk
+# stops the recording with an alert while the stream goes on.
+enabled = false
+dir = "data/streams"
+retain_days = 30          # remove day folders older than this (0 keeps all)
 
 [engine]
 # The intraday engine process (roadmap 21.2.5, docs/design/intraday.md).
@@ -637,6 +651,9 @@ start_before_open_minutes = 15     # engine_start fires at open minus this
 stop_after_close_minutes = 10      # engine_stop fires, and the process stops, at close plus this
 stale_after_seconds = 180          # no new entries on a ticker with no bar for this long
 stop_timeout_seconds = 60
+decision_budget_seconds = 5        # every book's decision step for one bar close; a breach is logged and counted
+crash_limit = 3                    # this many crashes within crash_window_minutes stop every start
+crash_window_minutes = 10          # and halt the engine books until an admin clears them
 [streaming.monitor]
 # Engine monitoring (roadmap 21.3.4): stream and engine metrics on /metrics,
 # the live panel, and the engine dead-man in the scheduler's watchdog.
@@ -869,6 +886,12 @@ startup_wait_seconds = 60
 # session or token (429 with Retry-After over it). No per-person quotas.
 # 0 turns it off.
 rate_ceiling_per_minute = 600
+# Books work one person may run at a time: statement imports (preview and
+# commit) and CSV or tax exports. One more answers 429 with Retry-After.
+# 0 turns a limit off.
+imports_at_once_per_person = 3
+exports_at_once_per_person = 10
+busy_retry_after_seconds = 10
 # Bodies over 10 MB, uploads over 50 MB, answer 413.
 max_body_bytes = 10485760
 max_upload_bytes = 52428800
@@ -901,6 +924,9 @@ passkeys_enabled = true           # passkeys and phone biometrics as the second 
 # passkey_rp_id = "stonks.example.ts.net"   # unset: the host name the browser used
 passkey_rp_name = "Stonks"
 passkey_origins = []              # empty: the request's own origin on that site
+# The shared STONKS_API_TOKEN works up to this version and stops after it
+# (owner decision ACCT3). Use a personal API token (stk_...) instead.
+legacy_token_last_version = "1.0.0"
 
 [accounts]
 # Admin totals convert every book to this currency and show paper and

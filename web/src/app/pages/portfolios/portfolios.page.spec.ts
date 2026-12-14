@@ -30,6 +30,11 @@ describe('PortfoliosPage', () => {
       engine_enabled: false,
       items: [],
     });
+    (await nextRequest(controller, '/api/portfolio/construction')).flush({
+      portfolio_id: 'pf_1',
+      recorded: false,
+      knobs: [],
+    });
     await tick();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;

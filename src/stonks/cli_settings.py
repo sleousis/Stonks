@@ -1,7 +1,8 @@
 """``stonks settings``: the system settings an admin may change in the
 console (risk limits, universe, schedule, notification defaults), stored as
 overrides on top of the TOML config. Runs as the operator
-(``service:cli``); every change is audited."""
+(``service:cli``, or the admin named by ``stonks --as``); every change is
+audited."""
 
 from __future__ import annotations
 
@@ -26,9 +27,8 @@ def _service() -> Any:
 
 
 def _operator() -> Any:
-    from stonks.accounts import Scope
-
-    return Scope.service("cli")
+    """``service:cli``, or the admin named by ``stonks --as``."""
+    return cli_common.shell_scope()
 
 
 def _parse(raw: str) -> Any:

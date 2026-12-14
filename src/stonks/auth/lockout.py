@@ -10,7 +10,9 @@ Per account there are two counters. Password failures reset on any
 success. Second-factor failures reset only on a second-factor success, so a
 stolen password can't buy fresh code guesses by logging in again. The third
 counter is the address the tries came from, whoever made them, so one person
-can lock another out at a shared address. A refused try is no failed try, so
+can lock another out at a shared address. Failed bearer tokens have a
+counter of their own per address (:func:`token_locked_for`) and never lock
+a sign-in. A refused try is no failed try, so
 :func:`record_refusal` keeps who was refused where, for the portal.
 """
 
@@ -34,7 +36,11 @@ _ACCOUNT = (
 )
 _ADDRESS = (
     "SELECT created_at FROM login_attempts WHERE ip = ? AND success = 0"
-    " AND address_cleared_at IS NULL AND created_at > ? ORDER BY id"
+    " AND stage <> 'token' AND address_cleared_at IS NULL AND created_at > ? ORDER BY id"
+)
+_TOKEN = (
+    "SELECT created_at FROM login_attempts WHERE ip = ? AND success = 0"
+    " AND stage = 'token' AND created_at > ? ORDER BY id"
 )
 
 #: Refused emails kept per address, so a flood cannot grow the table.
@@ -68,17 +74,39 @@ def locked_for(
 ) -> int | None:
     """Seconds until a try for ``email`` from ``ip`` is allowed, or None
     when it is allowed now."""
-    window = timedelta(minutes=settings.failure_window_minutes)
-    since = _iso(now - window)
+    since = _since(settings, now)
     checks: list[tuple[str, list[str]]] = [(q, [email, since, email]) for q in _ACCOUNT]
     if ip:
         checks.append((_ADDRESS, [ip, since]))
     for query, params in checks:
-        rows = state.sql(query, params)
-        if len(rows) >= settings.max_failures:
-            oldest = datetime.fromisoformat(rows[-settings.max_failures]["created_at"])
-            return int((oldest + window - now).total_seconds()) + 1
+        wait = _wait(state, settings, now, query, params)
+        if wait is not None:
+            return wait
     return None
+
+
+def token_locked_for(
+    state: SqliteState, settings: AuthSettings, now: datetime, *, ip: str
+) -> int | None:
+    """Seconds until another failed bearer token from ``ip`` is answered as
+    such, or None. Same limit and window as a sign-in (REQ-API-AUTH-19)."""
+    return _wait(state, settings, now, _TOKEN, [ip, _since(settings, now)])
+
+
+def _since(settings: AuthSettings, now: datetime) -> str:
+    return _iso(now - timedelta(minutes=settings.failure_window_minutes))
+
+
+def _wait(
+    state: SqliteState, settings: AuthSettings, now: datetime, query: str, params: list[str]
+) -> int | None:
+    """Seconds until the failures ``query`` finds drop under the limit."""
+    rows = state.sql(query, params)
+    if len(rows) < settings.max_failures:
+        return None
+    oldest = datetime.fromisoformat(rows[-settings.max_failures]["created_at"])
+    window = timedelta(minutes=settings.failure_window_minutes)
+    return int((oldest + window - now).total_seconds()) + 1
 
 
 def record_refusal(
@@ -148,7 +176,7 @@ def clear(state: SqliteState, settings: AuthSettings, now: datetime, email: str)
             continue
         tries += state.execute(
             "UPDATE login_attempts SET address_cleared_at = ? WHERE ip = ? AND success = 0"
-            " AND address_cleared_at IS NULL AND created_at > ?",
+            " AND stage <> 'token' AND address_cleared_at IS NULL AND created_at > ?",
             [stamp, ip, since],
         ).rowcount
         opened += 1

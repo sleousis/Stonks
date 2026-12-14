@@ -110,7 +110,7 @@ uv run stonks ingest borrow [--markets usa,uk]   # IBKR short stock files into b
 uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_holdings (look-through, docs/look-through.md)
 uv run stonks ingest edgar --tickers AAPL.US [--kinds filings,insiders,holdings --filers CIK]   # SEC filings, needs [sources.edgar] user_agent
 uv run stonks cash-flows record|list --user E --portfolio ID   # deposits and withdrawals (TWR, MWR)
-uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID | map SYMBOL TICKER | presets   # CSV statements (23.17), DEGIRO presets
+uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID [--confirm] | save-mapping NAME | mappings | map SYMBOL TICKER | presets   # CSV statements (23.17), DEGIRO presets
 uv run stonks assistant eval [--base-url URL --model M] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
 
 # Servers
@@ -128,6 +128,9 @@ uv run stonks starter install|list   # three simple strategies On trial and a sm
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
+uv run stonks users reset-2fa --all   # lost master key: everyone enrols again, asks for typed words
+uv run stonks --as ADMIN_EMAIL COMMAND ...   # act as a named admin, so audit rows name them
+uv run stonks security rewrap [--dry-run]   # rotate STONKS_SECRET_KEYS (docs/security.md)
 uv run stonks users deploy-token --email E --out FILE   # the home PC deployer's token (Deployer only), written to a new file, never printed
 uv run stonks users signups [--pending] | approve --email E | delete --email E --reason "..." --yes | export --email E --out FILE   # open sign-up (docs/signup.md)
 
@@ -181,7 +184,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - **Upserts never erase.** Statement upserts use `COALESCE(EXCLUDED.col, table.col)`, so a NULL never overwrites a stored value but a real restated value does. A fund holdings upsert replaces a whole `(fund, as_of, source)` list and marks missing holdings `removed`.
 - **Bars.** `bars (ticker, timestamp, interval, ...)` holds every interval. `prices` is a read-only view of `interval='1d'`. Bars sit behind the `BarStore` seam: the DuckDB table or hive-partitioned Parquet under `<lake dir>/bars`, recorded in `lake_settings.bars_backend`.
 - **Instruments.** `instruments` (renamed from `tickers`) carries `asset_class` and the domain identifiers. The EODHD ticker (`AAPL.US`) is one access key among many.
-- **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events`, `assistant_tool_audit` and `controls_reviews` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete. `order_overrides` allows one update, the use, and refuses every delete. `lab_runs` and their `lab_trials` refuse every update and delete once the run has its verdict (migration 098, P2).
+- **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events`, `assistant_tool_audit`, `controls_reviews` and `engine_events`, `pnl_corrections` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete. `order_overrides` allows one update, the use, and refuses every delete. `lab_runs` and their `lab_trials` refuse every update and delete once the run has its verdict (migration 098, P2).
 - **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry` resets it.
 - **Error columns.** `jobs.error` and `lab_runs.error` hold a plain sentence for everyone. `*.error_detail` holds the raw error and is returned to admins only.
 

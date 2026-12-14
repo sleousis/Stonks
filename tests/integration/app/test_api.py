@@ -73,7 +73,11 @@ def _operations(app):
             yield method.upper(), path, op
 
 
-def test_every_mutating_route_requires_token(app, client):
+def test_every_mutating_route_requires_token(app, client, monkeypatch):
+    # One bad token per route from one address: past the per-IP limit the
+    # answer is 429 (tests/integration/auth/test_keys_tokens.py), and this
+    # test checks the 401 of each route.
+    monkeypatch.setattr(app.state.services.auth.settings, "max_failures", 10_000)
     # Sign-in and sign-out check their own credentials (tests/.../test_api_auth.py).
     # Open sign-up and the reset link have no principal yet (open-signup.md 8.5).
     public = {

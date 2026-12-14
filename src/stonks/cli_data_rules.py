@@ -20,9 +20,6 @@ data_app = typer.Typer(help="Data rules: quarantined bars", no_args_is_help=True
 quarantine_app = typer.Typer(help="Bars the ingest checks kept out", no_args_is_help=True)
 data_app.add_typer(quarantine_app, name="quarantine")
 
-#: The actor on audit rows the shell writes.
-SHELL_ACTOR = "service:cli"
-
 
 def _context() -> Any:
     """The app context. Nothing here migrates the state."""
@@ -94,7 +91,7 @@ def quarantine_release(
     if len(reason.strip()) < 3:
         raise typer.BadParameter("give a reason of at least 3 characters")
     try:
-        view = release_quarantined(_context(), SHELL_ACTOR, bar_id, reason.strip())
+        view = release_quarantined(_context(), cli_common.shell_actor(), bar_id, reason.strip())
     except AppError as exc:
         raise typer.BadParameter(str(exc)) from None
     Console().print(f"released {view.ticker} {view.timestamp} ({view.interval})")

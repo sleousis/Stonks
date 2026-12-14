@@ -37,6 +37,8 @@ def make_service(
     clock: Callable[[], datetime] | None = None,
     legacy: str | None = None,
     box: SecretBox | None = None,
+    settings: AuthSettings | None = None,
+    version: Callable[[], str] | None = None,
 ) -> AuthService:
     @contextmanager
     def factory():
@@ -45,11 +47,12 @@ def make_service(
 
     return AuthService(
         factory,
-        settings=AuthSettings(),
+        settings=settings or AuthSettings(),
         hasher=FAST_HASHER,
         box=box or SecretBox(KeyRing.parse(f"k1:{generate_key()}")),
         legacy_token=lambda: legacy,
         clock=clock or Clock(),
+        version=version,
     )
 
 

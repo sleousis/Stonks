@@ -26,10 +26,16 @@ Findings that can be real are **warnings**: reported and alerted on, never dropp
 | `flat_price_streak` | 10 or more unchanged closes in a row. |
 | `zero_volume_streak` | 5 or more zero-volume bars in a row. |
 | `calendar_gap` | Sessions missing against the market calendar (only when a calendar is wired in). |
+| `volume_drop` | The whole run stored bars for fewer than half the tickers it asked for (runs of 20 tickers or more). Check the vendor before trusting the day. |
+| `schema_drift` | The vendor answer lost a field Stonks expects, such as `date` or `close`. That ticker stores nothing until the adapter is fixed. |
 
 Splits are checked against the lake's `stock_splits` (and the vendor's adjusted close) before a move counts, so a 4:1 split is neither a spike nor a warning. Ingest `metadata` for the ticker to record its splits.
 
-Each run stores its summary in `ingest_runs.quality_json` (bars checked and quarantined, counts by reason and warning, and which tickers a fallback source supplied). An alert goes out through the notifier when a run quarantines a bar, when 5 or more tickers carry warnings, or when a fallback source was used. Thresholds live under `[ingest.quality]`.
+Each run stores its summary in `ingest_runs.quality_json` (bars checked and quarantined, counts by reason and warning, and which tickers a fallback source supplied). An alert goes out through the notifier when a run quarantines a bar, when 5 or more tickers carry warnings, when a fallback source was used, and on every `volume_drop` or `schema_drift`. Thresholds live under `[ingest.quality]` (`volume_drop_tolerance`, `volume_drop_min_tickers`).
+
+## Stopping an update
+
+An admin can cancel a running data update from the Data page, `POST /api/ingest/jobs/{job_id}/cancel` or the MCP tool `cancel_ingest`. It stops once the ticker in flight is stored, the tickers before it stay, and the run reads `cancelled`. Starting, cancelling and a failure each write an audit row. One request takes at most `[ingest.requests] max_tickers` tickers (5000 by default) and no date in the future.
 
 ## Fallback source
 

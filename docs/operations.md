@@ -22,7 +22,7 @@ Stonks 1.0.0 runs on the owner's Windows PC, not on a server. A hidden scheduled
 Rules for this setup:
 
 - The app is the lake's only writer, and DuckDB lets no other process open the lake while it runs. CLI commands that use the lake go through `--server` or the API, or wait until the task is stopped.
-- Commands for this app need `$env:STONKS_DATA_DIR` set to the same folder, and an admin `STONKS_API_TOKEN` when they call the app.
+- Commands for this app need `$env:STONKS_DATA_DIR` set to the same folder, and an admin's personal API token in `STONKS_CLI_TOKEN` when they call the app.
 - Every restart goes through Prepare for restart (the drain, `POST /api/ops/drain`): new jobs are held, data jobs (ingest, ensure, top-up, calendars) park after the ticker in hand and keep the tickers left, the backfill finishes its unit and stops, a lab run is waited for (with `long_jobs = "checkpoint"` it parks after its current trial and never repeats a finished one), chat streams pause between two events, and new orders are refused until the update is over. A tick running or due, a submit window, the intraday engine or a restore refuses the drain. Once drained the app exits with code 75 and its launcher starts it again; held and parked work resumes and admins get one notice listing it. See [design/auto-deploy.md](design/auto-deploy.md#12-graceful-drain-restart-without-losing-anything).
 - The task starts at sign-in, so the PC must stay on and signed in for the daily jobs.
 - The start script sets `STONKS_SCHEDULER_BACKEND=in_process`, so the app runs the scheduled jobs. Without it no job fires on its own.
@@ -108,6 +108,12 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 - Each book's tick summary lists the session of the bar every price came from (`bar_sessions`). When the scheduler's `ingest_prices` run for the tick's session did not succeed, the tick summary says so in one sentence (`prices_job`).
 - A book with nothing to trade, such as a first-time user's portfolio with no follows, ends with the decision "nothing to trade", never an error.
 - A portfolio can be archived only with no working orders, no waiting tickets and no live stage above `sim_paper`.
+### What each tick records
+
+- **Timings.** The tick summary holds `timings`: seconds per phase (signals, portfolios, models, hooks) and per book. A real tick that runs longer than `[production] tick_budget_minutes` (10) sends one warning to the admin alerts. It never stops the tick.
+- **Settings.** Each `tick_runs` row stores `settings_hash`, the SHA-256 of the effective settings (TOML plus console overrides, secrets masked), and `settings_overrides_json`, the overrides in force. Two ticks with the same hash ran with the same settings.
+- **Construction.** Each `portfolio_runs` row stores the book's constructor and knob values. Portfolio > Portfolios shows the latest run's knobs and the ones that changed since the run before.
+- **P&L corrections.** When a later snapshot changes a past day's value (such as a rerun of that day), a `pnl_corrections` row records the old and new value, the writer and the time. The P&L reads the newest snapshot per day, so that day and the next recompute. Portfolio overview lists the corrected days. A fill that arrives late does not restate the days before it was booked yet: it shows on the day it is booked.
 
 ### First run: the starter set
 
@@ -275,6 +281,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 ### Dead-man checks
 
 - **Deadlines.** A watchdog checks every `watchdog_seconds` that each job with `deadline_minutes` succeeded (or was skipped) in time. A miss sends one error alert, recorded in `scheduler_deadline_alerts` so restarts don't repeat it. A job that has never run (just added or switched on) is only watched from the scheduler's start.
+- **Missed trading run on Today.** A trading run that has not finished 15 minutes after its due time shows on Today with the reason (did not start, still running or failed). `GET /api/schedule` carries it as `missed_trading_run`.
 - **Pings.** With `ping_url_env`, a job POSTs `<url>/start`, then `<url>` or `<url>/fail`. The external monitor alerts when pings stop, which also covers a dead scheduler or server. Logs show only `scheme://host/***`.
 - **Engine dead-man.** The same watchdog checks each live intraday engine. When no bar close was dispatched for `[streaming.monitor] deadman_minutes` (5) while the engine's market is open, it sends one error alert per silent stretch. Silence counts from the last bar close, the engine's start or today's open, whichever is latest. A stopped engine or a closed market never alerts. The alert is recorded in `scheduler_deadline_alerts` as job `engine:<id>`, so restarts don't repeat it. `python -m stonks.scheduling check` runs it once too.
 
@@ -360,6 +367,16 @@ The intraday engine runs in its own process. Its monitor writes one `engine_stat
 - `rate(stonks_engine_handler_errors_total[5m]) > 0`.
 
 Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_seconds` and `publish_seconds`.
+
+Two more families measure the decision step: `stonks_engine_decision_step_seconds` (histogram), the wall time all books took on one bar close, and `stonks_engine_decision_budget_breaches_total`, the closes past `[engine] decision_budget_seconds` (5). A breach is logged as `engine.decision_budget_breached` and never stops the engine.
+
+### Starting, stopping and the engine history
+
+An admin starts and stops the engine on Intraday engine (`/live`) under Engine control, or with `POST /api/stream/engine/start` and `POST /api/stream/engine/stop`. Each needs a reason, which goes to the audit log and the engine history. The same page lists the history: every start, stop, crash, flatten and halt with the time, who and why (`GET /api/stream/engine/history`). `python -m stonks.engine run` and `stop` still work and write the history too.
+
+**Crash limit.** Three crashed or failed runs within 10 minutes (`[engine] crash_limit`, `crash_window_minutes`) stop every further start, open an operational halt on each engine book and alert the admins. Find the cause in `engine.log`, clear the halts in Stop and resume, and start the engine again once the window has passed.
+
+**Restores.** A restore refuses to run while the engine runs. Stop it first.
 
 ### Replaying a session
 
@@ -510,7 +527,7 @@ The `restore_drill` job runs on every install. Without a bucket it restores the 
 
 Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at least 7 years). Orders, fills, tickets, halts, stage changes, kill switch drills and reconcile reports stay in the state DB for good: a database trigger refuses any delete, so no retention job can remove them, and every backup holds the whole state DB. Backup pruning only removes old backup folders, never rows. An account deletion keeps orders and fills under a pseudonymous id.
 
-`stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin `STONKS_API_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
+`stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin's personal API token in `STONKS_CLI_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
 
 ### Backups off the machine
 
@@ -704,6 +721,8 @@ Quiet hours hold everything but high urgency. Only halts, rejected orders, drift
 
 Every role manages its own push devices, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
 
+Hide money amounts in Telegram answers too is one switch per person in the alert settings (`PUT /api/notifications/privacy`). It also masks amounts in the answers to Telegram commands, numbers written like money with no currency beside them, and messages that quiet hours still hold. Tickers, quantities and percentages stay, and so do the public market prices in price alerts. The in-app feed keeps the amounts, where privacy mode on the device hides them. The two switches are separate.
+
 ### Retention and clearing the feed
 
 The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
@@ -768,7 +787,10 @@ For a broker with no connection, bring its history in from the CSV file it expor
 - The preview writes nothing. It shows each row as new, already imported or skipped, with the reason.
 - Rows land in `broker_activities` on one CSV connection per person that never syncs, plus a `sync` snapshot of the holdings the trades add up to. Insights, cash flows and tax reports read them like a synced account.
 - Each row has a stable id, so importing the same file twice adds nothing. Two identical fills in one file stay two rows.
-- Undo removes exactly the rows one import added and rebuilds the holdings.
+- Undo removes exactly the rows one import added and rebuilds the holdings. It is refused when a later import skipped some of those rows as already imported, or when a journal review is on a trade the import opened. The answer names each effect, and you can confirm to undo anyway (`--confirm`).
+- Save a column mapping under a name, and the next file with the same headers is read with it. Naming a mapping by hand, a broker preset or another saved mapping goes first. A person keeps at most 50.
+- One person runs at most 3 imports and 10 exports at a time. One more answers 429 with a wait time (`[api] imports_at_once_per_person`, `exports_at_once_per_person`, `busy_retry_after_seconds`).
+- `uv run python -m tools.benchmark imports` times a file of 20,000 rows and warns when the preview takes over 10 s or the commit over 30 s.
 - An import is all or nothing. The rows, the import record, a new portfolio and the holdings are written together. If anything fails, nothing is kept, and importing the same file again is safe.
 - The uploaded file is not kept, after an import or a cancel. Stonks stores only the rows it read and the file's SHA-256 (`content_sha256` on the import).
 - An instrument no ticker maps to stays in the portfolio by its ISIN or symbol, with its value. Map it by hand later with `stonks imports map` or `POST /api/statement-imports/symbols`. Every imported row of yours with that symbol gets the ticker and the holdings are rebuilt. Nothing is imported again.
@@ -776,7 +798,8 @@ For a broker with no connection, bring its history in from the CSV file it expor
 ```bash
 uv run stonks imports preview FILE --new "Old broker" [--mapping JSON] [--currency EUR]
 uv run stonks imports commit FILE --portfolio PF_ID [--mapping JSON]
-uv run stonks imports list | undo IMPORT_ID
+uv run stonks imports list | undo IMPORT_ID [--confirm]
+uv run stonks imports save-mapping NAME --file FILE --mapping JSON | mappings | delete-mapping ID
 uv run stonks imports map US0378331005 AAPL.US   # an uncovered instrument, by hand
 uv run stonks imports presets        # broker exports read without a mapping
 ```

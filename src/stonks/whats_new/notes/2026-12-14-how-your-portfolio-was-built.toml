@@ -1,0 +1,10 @@
+kind = "new"
+link = "/portfolios"
+
+[title]
+en = "See how your portfolio was built"
+el = "Δείτε πώς στήθηκε το χαρτοφυλάκιό σας"
+
+[body]
+en = "Each portfolio now shows the rules the last trading run used to decide how much to hold, and which of them changed since the run before."
+el = "Κάθε χαρτοφυλάκιο δείχνει πλέον τους κανόνες με τους οποίους η τελευταία εκτέλεση συναλλαγών αποφάσισε πόσο να κρατήσει, και ποιοι άλλαξαν από την προηγούμενη."

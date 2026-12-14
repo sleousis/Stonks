@@ -349,6 +349,26 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                 }
               </div>
             </fieldset>
+            <!-- Money stays out of what leaves Stonks (REQ-BOOKS-INT-5). -->
+            <fieldset class="quiet">
+              <legend class="visually-hidden">{{ 'Amounts in notifications' | t }}</legend>
+              <label class="kind">
+                <input
+                  type="checkbox"
+                  aria-describedby="hide-amounts-hint"
+                  [checked]="view()?.hide_amounts ?? false"
+                  [disabled]="selfLocked()"
+                  (change)="setHideAmounts($event)"
+                />
+                <span>{{ 'Hide money amounts in Telegram answers too' | t }}</span>
+              </label>
+              <p id="hide-amounts-hint" class="hint">
+                {{
+                  'Notifications never state amounts from your portfolios. Turn this on to hide amounts in the answers to your Telegram commands too, and any number written like money. The Inbox here keeps them.'
+                    | t
+                }}
+              </p>
+            </fieldset>
           </div>
         </section>
       }
@@ -863,6 +883,13 @@ export class NotificationPrefs {
       this.api.updatePreferences({ event_alerts: [{ topic, enabled }] }),
     );
     if (!saved) box.checked = !enabled;
+  }
+
+  protected async setHideAmounts(event: Event): Promise<void> {
+    const box = event.target as HTMLInputElement;
+    const hidden = box.checked;
+    const saved = await this.save(() => this.api.setPrivacy({ hide_amounts: hidden }));
+    if (!saved) box.checked = !hidden;
   }
 
   protected async setImportance(event: Event): Promise<void> {

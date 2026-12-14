@@ -100,6 +100,21 @@ class TooManyAttempts(AuthError):
         )
 
 
+class StateBusy(AuthError):
+    """The account database is held by another writer past its busy
+    timeout (REQ-ACCT-OPS-5): 503 with ``Retry-After``, never a hang."""
+
+    title = "Service Unavailable"
+    http_status = 503
+    code = "busy"
+
+    def __init__(self, retry_after_seconds: int = 5) -> None:
+        super().__init__(
+            "the account database is busy, try again in a few seconds",
+            headers={"Retry-After": str(max(1, int(retry_after_seconds)))},
+        )
+
+
 class AuthNotConfigured(ConfigurationError):
     """A secret the auth layer needs (STONKS_API_TOKEN, STONKS_SECRET_KEYS) is missing."""
 

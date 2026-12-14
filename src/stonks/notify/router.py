@@ -31,6 +31,9 @@ What the channels send never states an amount of money
 (REQ-NOTIF-TRADE-7, REQ-QUAL-PRIV-9): the outbox title and body go through
 :func:`outgoing_text`. The feed keeps the full text, since it is read
 inside the signed-in console.
+A person who turns on hidden amounts (REQ-BOOKS-INT-5) also gets numbers
+written like money with no currency masked, in every category but the
+market ones.
 
 Quiet hours are applied at delivery time by the worker, so a change to a
 user's quiet hours affects everything still queued. Title and body are
@@ -49,7 +52,7 @@ from typing import Literal, get_args
 from urllib.parse import quote
 
 from stonks.logging import get_logger
-from stonks.notify.amounts import MARKET_CATEGORIES, hide_amounts
+from stonks.notify.amounts import MARKET_CATEGORIES, hide_amounts, hide_for_category
 from stonks.notify.channels import Channel
 from stonks.notify.events import (
     BODY_MAX,
@@ -224,6 +227,11 @@ class NotificationRouter:
             )
             if seen:
                 return None
+        sent_title = outgoing_text(stamped_title(title, live), event.category)
+        sent_body = outgoing_text(body, event.category)
+        if self._prefs.settings(user_id).hide_amounts:
+            sent_title = hide_for_category(sent_title, event.category)
+            sent_body = hide_for_category(sent_body, event.category)
         try:
             nid = self._state.execute(
                 "INSERT INTO notification_outbox (user_id, category, level, urgency, title, body,"
@@ -234,8 +242,8 @@ class NotificationRouter:
                     event.category,
                     event.level,
                     event.urgency,
-                    outgoing_text(stamped_title(title, live), event.category),
-                    outgoing_text(body, event.category),
+                    sent_title,
+                    sent_body,
                     event.deep_link,
                     event.strategy_id,
                     event.portfolio_id,

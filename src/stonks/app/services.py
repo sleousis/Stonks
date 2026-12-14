@@ -64,6 +64,7 @@ from stonks.app.screener import ScreenerService
 from stonks.app.signals import SignalService
 from stonks.app.status_board import StatusBoardService
 from stonks.app.strategies import StrategyService
+from stonks.app.stream_host import StreamHostService
 from stonks.app.stream_tokens import IssuedStreamToken, StreamTokenSigner
 from stonks.app.studio import RuleStrategySource, StudioService
 from stonks.app.subscriptions import SubscriptionService
@@ -199,21 +200,29 @@ class JobService:
         check_owner(job.owner_id, principal, f"no job with id {job_id!r}")
         return job if sees_all(principal) else _without_detail(job)
 
-    def cancel(self, job_id: str, principal: Principal | None = None) -> Job:
-        """Cancel a queued job, or ask a running cancellable one (lab run)
-        to stop at its next checkpoint; otherwise ``ConflictError``.
+    def cancel(
+        self, job_id: str, principal: Principal | None = None, *, kind: str | None = None
+    ) -> Job:
+        """Cancel a queued job, or ask a running cancellable one (lab run,
+        ingest) to stop at its next checkpoint; otherwise ``ConflictError``.
         Operator jobs (ticks, ingests, backups) need
-        ``Permission.OPERATIONS_RUN``; ``principal=None`` is in-process."""
+        ``Permission.OPERATIONS_RUN``; ``principal=None`` is in-process.
+        With ``kind``, a job of another kind is ``NotFoundError`` (the
+        ingest's own cancel route). The kind's cancel hook then runs (the
+        ingest writes its audit row)."""
+        found = self.get(job_id, principal)
+        if kind is not None and found.kind != kind:
+            raise NotFoundError(f"no {kind} job with id {job_id!r}")
         if principal is not None:
-            kind = self.get(job_id, principal).kind
             require(
                 principal,
                 Permission.OPERATIONS_RUN
-                if self._runner.is_operation(kind)
+                if self._runner.is_operation(found.kind)
                 else Permission.LAB_RUN,
             )
         job = self._runner.cancel(job_id)
         _log.info("job.cancel", job_id=job_id, status=job.status)
+        self._runner.after_cancel(job, principal.actor if principal is not None else "service:app")
         return job
 
     def submit(self, kind: str, params: dict[str, Any], principal: Principal | None = None) -> Job:
@@ -337,6 +346,9 @@ class Services:
     #: Prepare for restart: the graceful drain every restart uses
     #: (docs/design/auto-deploy.md section 12).
     drain: DrainController = field(init=False)
+    #: The stream inside the app (``[streaming] run_in_app``), writing
+    #: through the lake-writer lane (REQ-ADV-STREAM-13).
+    stream_host: StreamHostService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -519,6 +531,7 @@ class Services:
         services.platform = build_platform_service(lambda: context.base_settings.platform)
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
+        services.stream_host = StreamHostService(context, runner)
         return services
 
     def start(self) -> None:
@@ -562,7 +575,9 @@ class Services:
             _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
-        # the backfill stores its batch in flight first, through the lane
+        # the stream writes its finished bars and the backfill its batch in
+        # flight first, both through the lane
+        self.stream_host.stop_hosted()
         self.backfill.stop_hosted()
         # Jobs that never started stay queued and start after the next
         # start; nothing is cancelled by a stop (section 12).

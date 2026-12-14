@@ -1,0 +1,70 @@
+@use 'breakpoints' as bp;
+
+.form-grid {
+  max-width: none;
+  margin-bottom: var(--space-5);
+}
+
+.span-all {
+  grid-column: 1 / -1;
+}
+
+.intro {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-sm);
+  max-width: 70ch;
+}
+
+.list-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.change {
+  display: grid;
+  grid-template-columns: minmax(12rem, auto) auto 1fr auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+
+  @include bp.phone {
+    grid-template-columns: 1fr auto;
+
+    .who {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.who {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.btn {
+  min-height: var(--touch-min);
+}
+
+.bundled {
+  margin-top: var(--space-4);
+
+  summary {
+    min-height: var(--touch-min);
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-size: var(--text-sm);
+  }
+}

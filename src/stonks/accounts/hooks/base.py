@@ -64,6 +64,8 @@ class EraseContext(_Tables):
     data_dir: Path | None = None
     #: Files and folders removed once the transaction has committed.
     files: list[Path] = field(default_factory=list)
+    #: What a hook adds to the ``account.deleted`` audit row.
+    details: dict[str, Any] = field(default_factory=dict)
 
     def portfolios(self) -> list[Any]:
         """The person's portfolios (``id``, ``kind``)."""

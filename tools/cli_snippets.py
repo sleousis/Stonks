@@ -139,6 +139,17 @@ def _option_names(command: Any) -> set[str]:
     return names
 
 
+def _option_width(command: Any, word: str) -> int | None:
+    """How many words ``word`` and its value take on ``command``, or
+    ``None`` when ``command`` has no such option."""
+    name = word.split("=", 1)[0]
+    for param in getattr(command, "params", []):
+        if name in [*getattr(param, "opts", []), *getattr(param, "secondary_opts", [])]:
+            takes_value = not getattr(param, "is_flag", False) and "=" not in word
+            return 2 if takes_value else 1
+    return None
+
+
 def _passes_through(command: Any) -> bool:
     settings = getattr(command, "context_settings", None) or {}
     return bool(settings.get("ignore_unknown_options") or settings.get("allow_extra_args"))
@@ -155,7 +166,15 @@ def check(snippet: Snippet, root: Any) -> list[Problem]:
     # Walk the subcommands.
     while index < len(words) and hasattr(command, "commands"):
         word = words[index]
-        if word.startswith("-") or _placeholder(word):
+        if word.startswith("-"):
+            # The group's own options come before the subcommand:
+            # ``stonks --as ann@example.com users list``.
+            width = _option_width(command, word)
+            if width is None:
+                break
+            index += width
+            continue
+        if _placeholder(word):
             break
         choices = [part for part in word.split("|") if part]
         unknown = [c for c in choices if c not in command.commands]

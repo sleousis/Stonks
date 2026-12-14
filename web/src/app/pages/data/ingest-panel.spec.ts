@@ -166,7 +166,7 @@ describe('IngestPanel', () => {
     cancel().click();
     await tick();
     confirm.request()!.resolve(true);
-    const post = await nextRequest(http, '/api/jobs/job_1/cancel', 'POST');
+    const post = await nextRequest(http, '/api/ingest/jobs/job_1/cancel', 'POST');
     post.flush(job('cancelled'));
     // Let polling see the cancelled job so the handle settles.
     for (const r of http.match((req) => req.url.endsWith('/api/jobs/job_1'))) {
@@ -299,6 +299,46 @@ describe('IngestPanel', () => {
     await tick();
     fixture.detectChanges();
     expect(el.textContent!.match(/vendor down/g)?.length).toBe(1);
+    // REQ-DATA-SURF-9: the form keeps its input, so Try again is one click
+    expect(el.querySelector<HTMLSelectElement>('#ingest-kind')!.value).toBe('intraday');
+    expect(el.querySelector<HTMLSelectElement>('#ingest-interval')!.value).toBe('5m');
+  });
+
+  it('a running update can be cancelled and says it stops after the ticker in flight', async () => {
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
+    submit();
+    await tick();
+    confirm.request()!.resolve(true);
+    (await nextRequest(http, '/api/ingest/runs', 'POST')).flush(job('queued'), {
+      status: 202,
+      statusText: 'Accepted',
+    });
+    (await nextRequest(http, '/api/jobs/job_1')).flush({ ...job('running'), cancellable: true });
+    await tick(5);
+    fixture.detectChanges();
+    const cancel = [...el.querySelectorAll<HTMLButtonElement>('.job button')].find(
+      (b) => b.textContent?.trim() === 'Cancel',
+    )!;
+    expect(cancel).toBeTruthy();
+    cancel.click();
+    await tick();
+    const ask = confirm.request()!;
+    expect(ask.message).toContain('stops once the ticker it is fetching is stored');
+    ask.resolve(true);
+    const post = await nextRequest(http, '/api/ingest/jobs/job_1/cancel', 'POST');
+    post.flush({ ...job('running'), cancellable: true, cancel_requested: true });
+    for (const r of http.match((req) => req.url.endsWith('/api/jobs/job_1'))) {
+      r.flush(job('cancelled'));
+    }
+  });
+
+  it('refuses dates in the future before asking', async () => {
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
+    set('ingest-until', '2999-01-01');
+    submit();
+    await tick();
+    expect(el.textContent).toContain('Dates cannot be in the future.');
+    expect(confirm.request()).toBeNull();
   });
 
   it('never says ingest, and names providers', () => {

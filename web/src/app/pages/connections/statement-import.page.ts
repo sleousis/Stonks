@@ -13,9 +13,11 @@ import type {
   ColumnMapping,
   StatementImportRequest,
   StatementImportView,
+  SavedMappingView,
   StatementPresetView,
   StatementPreview,
   StatementRowView,
+  UndoEffect,
 } from '../../api/models';
 import { StatementImportsService } from '../../api/statement-imports.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -396,6 +398,8 @@ const MAX_FILE_BYTES = 5_000_000;
           <h2 id="map-title">{{ '2. Which column is which' | t }}</h2>
           @if (guessed()) {
             <span class="hint">{{ 'A first guess from the headers. Check it.' | t }}</span>
+          } @else if (savedName(); as name) {
+            <span class="hint">{{ 'Read with your saved mapping {name}.' | t: { name } }}</span>
           }
         </div>
         <div class="panel-body form">
@@ -482,6 +486,32 @@ const MAX_FILE_BYTES = 5_000_000;
               {{ 'Not understood: {values}' | t: { values: badTypes().join(', ') } }}
             </p>
           }
+          <!-- A named mapping reads the next file with the same columns (REQ-BOOKS-IMP-11). -->
+          <div class="save-mapping">
+            <div class="field">
+              <label for="imp-map-name">{{ 'Save this mapping as' | t }}</label>
+              <input
+                id="imp-map-name"
+                class="input"
+                maxlength="60"
+                aria-describedby="imp-map-name-hint"
+                [placeholder]="'e.g. Old broker' | t"
+                [value]="mappingName()"
+                (input)="mappingName.set($any($event.target).value)"
+              />
+              <span id="imp-map-name-hint" class="hint">{{
+                'The next file with the same columns is read with it.' | t
+              }}</span>
+            </div>
+            <button
+              type="button"
+              class="btn"
+              [disabled]="!mappingName().trim() || !canImport() || !!busy()"
+              (click)="saveMapping()"
+            >
+              {{ busy() === 'save' ? ('Saving…' | t) : ('Save mapping' | t) }}
+            </button>
+          </div>
         </div>
       </section>
     }
@@ -620,6 +650,34 @@ const MAX_FILE_BYTES = 5_000_000;
         </ul>
       }
     </section>
+
+    <!-- A saved mapping reads later files by itself, so it can be removed here. -->
+    @if (savedMappings().length) {
+      <section class="panel" aria-labelledby="saved-title">
+        <div class="panel-head">
+          <h2 id="saved-title">{{ 'Saved mappings' | t }}</h2>
+        </div>
+        <ul class="panel-body imports">
+          @for (m of savedMappings(); track m.id) {
+            <li class="import">
+              <div class="import-text">
+                <span class="import-name">{{ m.name }}</span>
+                <span class="hint">{{ m.headers.join(', ') }}</span>
+              </div>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                [attr.aria-label]="'Delete {name}' | t: { name: m.name }"
+                [disabled]="!canImport() || !!busy()"
+                (click)="deleteMapping(m)"
+              >
+                {{ 'Delete' | t }}
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -753,6 +811,17 @@ const MAX_FILE_BYTES = 5_000_000;
         flex: 1 1 100%;
       }
     }
+    .save-mapping {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: var(--space-3, 12px);
+      margin-top: var(--space-4, 16px);
+    }
+    .save-mapping .field {
+      flex: 1 1 16rem;
+      margin: 0;
+    }
     .more summary {
       display: inline-flex;
       align-items: center;
@@ -845,9 +914,17 @@ export class StatementImportPage {
   /** The request the shown preview was made from; Import sends only this. */
   private previewed: string | null = null;
   protected readonly error = signal<string | null>(null);
-  protected readonly busy = signal<'preview' | 'commit' | 'undo' | null>(null);
+  protected readonly busy = signal<'preview' | 'commit' | 'undo' | 'save' | 'delete' | null>(null);
+  /** The saved mapping the last preview was read with. */
+  protected readonly savedName = signal<string | null>(null);
+  /** The name to save the current mapping under. */
+  protected readonly mappingName = signal('');
 
   protected readonly imports = resource({ loader: () => this.api.list() });
+  protected readonly mappings = resource({ loader: () => this.api.mappings() });
+  protected readonly savedMappings = computed<SavedMappingView[]>(() =>
+    this.mappings.hasValue() ? this.mappings.value() : [],
+  );
   protected readonly presets = resource({ loader: () => this.api.presets() });
   protected readonly presetList = computed<StatementPresetView[]>(() =>
     this.presets.hasValue() ? this.presets.value() : [],
@@ -1019,6 +1096,7 @@ export class StatementImportPage {
       // A broker preset reads the columns itself: nothing to map.
       this.headers.set(out.mapping ? out.headers : []);
       this.guessed.set(out.guessed);
+      this.savedName.set(out.saved_mapping?.name ?? null);
       this.result.set(out);
       this.previewed = JSON.stringify(this.body());
     } catch (e) {
@@ -1066,20 +1144,97 @@ export class StatementImportPage {
     }
   }
 
+  protected async saveMapping(): Promise<void> {
+    const mapping = this.body().mapping;
+    if (!mapping) return;
+    this.busy.set('save');
+    this.error.set(null);
+    try {
+      const saved = await this.api.saveMapping({
+        name: this.mappingName().trim(),
+        headers: this.headers(),
+        mapping,
+      });
+      this.savedName.set(saved.name);
+      this.mappingName.set('');
+      this.mappings.reload();
+      this.toasts.success(
+        t('The next file with these columns is read with {name}.', { name: saved.name }),
+        t('Mapping saved'),
+      );
+    } catch (e) {
+      this.error.set(e instanceof Error ? e.message : t('Could not save the mapping.'));
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  protected async deleteMapping(m: SavedMappingView): Promise<void> {
+    const ok = await this.confirm.confirm({
+      title: t('Delete {name}?', { name: m.name }),
+      message: t('Files with these columns are no longer read with it. Your imports stay.'),
+      confirmLabel: t('Delete'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    this.busy.set('delete');
+    try {
+      await this.api.deleteMapping(m.id);
+      this.mappings.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** One effect of an undo in words (REQ-BOOKS-IMP-16). */
+  protected effectText(e: UndoEffect): string {
+    if (e.kind === 'later_import') {
+      const later = this.imports.hasValue()
+        ? this.imports.value().find((x) => x.id === e.import_id)
+        : undefined;
+      return t(
+        'The later import {file} skipped {n} of these rows as already imported. They leave your books too.',
+        { file: later?.filename || e.import_id || '', n: e.rows },
+      );
+    }
+    if (e.rows === 1) {
+      return t(
+        'A journal review is on a trade this import opened. It stays, kept apart as an orphaned review.',
+      );
+    }
+    return t(
+      '{n} journal reviews are on trades this import opened. They stay, kept apart as orphaned reviews.',
+      { n: e.rows },
+    );
+  }
+
   protected async undo(i: StatementImportView): Promise<void> {
+    this.busy.set('undo');
+    let effects: UndoEffect[];
+    try {
+      effects = (await this.api.undoCheck(i.id)).effects;
+    } catch {
+      // The error interceptor already showed the API's message.
+      this.busy.set(null);
+      return;
+    }
+    this.busy.set(null);
+    const base = t(
+      'The {n} rows it added go, and the holdings are worked out again. You can import the file again later.',
+      { n: i.rows_added },
+    );
     const ok = await this.confirm.confirm({
       title: t('Undo the import of {file}?', { file: i.filename || i.id }),
-      message: t(
-        'The {n} rows it added go, and the holdings are worked out again. You can import the file again later.',
-        { n: i.rows_added },
-      ),
-      confirmLabel: t('Undo import'),
+      message: [base, ...effects.map((e) => this.effectText(e))].join(' '),
+      confirmLabel: effects.length ? t('Undo anyway') : t('Undo import'),
       tone: 'danger',
     });
     if (!ok) return;
     this.busy.set('undo');
     try {
-      await this.api.undo(i.id);
+      await this.api.undo(i.id, effects.length > 0);
       this.imports.reload();
     } catch {
       // The error interceptor already showed the API's message.

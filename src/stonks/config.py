@@ -32,7 +32,12 @@ from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
-from stonks.ingest.quality_config import AnswerGuardConfig, DataQualityConfig, FallbackConfig
+from stonks.ingest.quality_config import (
+    AnswerGuardConfig,
+    DataQualityConfig,
+    FallbackConfig,
+    IngestRequestLimits,
+)
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings
@@ -499,6 +504,9 @@ class ProductionConfig(BaseModel):
     # pool starts only for at least ``parallel_min_estimates`` estimates.
     scoring_workers: int = Field(default=0, ge=0)
     parallel_min_estimates: int = Field(default=2000, ge=1)
+    # A tick that runs longer than this sends one admin alert
+    # (REQ-PORT-TICK-21). It never stops the tick.
+    tick_budget_minutes: float = Field(default=10.0, gt=0)
     # ``[production.quit_rule]`` (BL-29): alert (and with auto_demote, move
     # to shadow) an active strategy whose attributed drawdown passes
     # quit_multiple x its backtest drawdown.
@@ -675,6 +683,13 @@ class ApiConfig(BaseModel):
     # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
     # 0 turns the ceiling off. Env: STONKS_API_RATE_CEILING_PER_MINUTE.
     rate_ceiling_per_minute: int = Field(default=600, ge=0)
+    # Books work one person may run at a time (REQ-BOOKS-LIM-2): statement
+    # import previews and commits, and CSV or tax exports. One more answers
+    # 429 ``rate_limited`` with Retry-After ``busy_retry_after_seconds``.
+    # 0 turns a limit off.
+    imports_at_once_per_person: int = Field(default=3, ge=0)
+    exports_at_once_per_person: int = Field(default=10, ge=0)
+    busy_retry_after_seconds: int = Field(default=10, ge=1, le=600)
     # Request bodies over this answer 413 ``too_large`` (REQ-API-OPS-3).
     max_body_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
     # Uploads (multipart bodies: statement imports, files) may be this large.
@@ -766,6 +781,10 @@ class AuthConfig(BaseModel):
     #: Exact origins (``https://host[:port]``) allowed to use passkeys.
     #: Empty: the origin of the request, when it belongs to the site above.
     passkey_origins: list[str] = Field(default_factory=list)
+    #: The last Stonks version that accepts the shared ``STONKS_API_TOKEN``
+    #: (owner decision ACCT3, REQ-ACCT-TOK-10). A later version refuses it,
+    #: so the next release ends it. People and clients use personal tokens.
+    legacy_token_last_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+$")
 
 
 class AccountsConfig(BaseModel):
@@ -884,6 +903,8 @@ class IngestConfig(BaseModel):
 
     quality: DataQualityConfig = DataQualityConfig()
     fallback: FallbackConfig = FallbackConfig()
+    #: ``[ingest.requests]``: bounds on one ingest request (REQ-DATA-ING-14).
+    requests: IngestRequestLimits = IngestRequestLimits()
     #: ``[ingest.backfill]``: the resumable vendor backfill (docs/backfill.md).
     backfill: BackfillSettings = BackfillSettings()
 
