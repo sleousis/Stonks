@@ -1662,7 +1662,8 @@ each of your portfolios with its PAPER or LIVE stamp (`GET /api/data/holds`,
 your live portfolios holds. An empty page names one step, by role
 (`pages/data/empty-data.ts`): an admin adds a key and loads prices, anyone
 else asks an admin. Raw errors sit in `<app-admin-detail>`, which shows only
-when the API sent `error_detail`, so only admins see it.
+when the API sent `error_detail` and the person is an admin. It is closed
+at first and has a Copy button. Never print a raw error another way.
 
 Admins find Universes in the System group of the menu. The Data page links
 to it, and so do the screener and the lab forms. Anyone signed in can open
@@ -1765,7 +1766,16 @@ fills in a form that ends in a 403. The server still decides.
   code when the API wants one.
 - `SessionService.can('strategy.go_live')` and `whyNot(...)`. Put
   `<app-permission-note permission="...">` after a disabled action: it
-  prints "Admins only." and renders nothing when allowed.
+  prints "Admins only." and renders nothing when allowed. When the action is
+  hidden instead, name it: `[action]="exportAction"` prints "Full history as
+  a file: Admins only.".
+- A viewer gets "Request trader access" in the note when a trader may do the
+  action (`core/auth/trader-access.service.ts`). Once asked, the note links to
+  Trader access in the profile (`/profile#access`), which shows the state:
+  Sent, Granted, or Declined with the admin's reason. People lists who waits
+  on top, with Make trader and Decline. See [people.md](people.md).
+- `tests/unit/test_console_permission_notes.py` fails when a component gates
+  by role and has no note, unless it is on the list there with a reason.
   `route-permissions.gen.ts` supplies the permission names, and
   `permissions.spec.ts` fails if a route's permission has no rule.
 - The account menu behind the avatar shows the user's name and role.

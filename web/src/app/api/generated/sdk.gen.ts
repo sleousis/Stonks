@@ -19,6 +19,46 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 /**
+ * List Access Requests
+ *
+ * Who waits for trader access, the oldest request first. To say yes,
+ * change the person's role. Each call is written to the audit log.
+ */
+export const listAccessRequests = <ThrowOnError extends boolean = false>(options?: Options<ListAccessRequestsData, ThrowOnError>): RequestResult<ListAccessRequestsResponses, ListAccessRequestsErrors, ThrowOnError> => (options?.client ?? client).get<ListAccessRequestsResponses, ListAccessRequestsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/access-requests',
+    ...options
+});
+
+/**
+ * Request Trader Access
+ *
+ * Ask the admins to make you a trader. Viewers only (409 for anyone who
+ * can trade already), once a week (429 with ``Retry-After``).
+ */
+export const requestTraderAccess = <ThrowOnError extends boolean = false>(options?: Options<RequestTraderAccessData, ThrowOnError>): RequestResult<RequestTraderAccessResponses, RequestTraderAccessErrors, ThrowOnError> => (options?.client ?? client).post<RequestTraderAccessResponses, RequestTraderAccessErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/access-requests',
+    ...options
+});
+
+/**
+ * Decline Access Request
+ *
+ * Decline a request with a reason. The person is told, and reads the
+ * reason in their profile. 409 once it was answered.
+ */
+export const declineAccessRequest = <ThrowOnError extends boolean = false>(options: Options<DeclineAccessRequestData, ThrowOnError>): RequestResult<DeclineAccessRequestResponses, DeclineAccessRequestErrors, ThrowOnError> => (options.client ?? client).post<DeclineAccessRequestResponses, DeclineAccessRequestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/access-requests/{request_id}/decline',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Delete My Account
  *
  * Delete your account (type ``DELETE`` and your password, fresh second

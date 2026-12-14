@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 
 import { type ConsentItem, type LegalKind, dueConsents } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
-import type { MeView, MfaCodeRequest } from '../../api/models';
+import type { AccessRequestView, MeView, MfaCodeRequest } from '../../api/models';
 import { forgetKeptForm } from '../forms/kept-form';
 import { ApiError } from '../http/api-error';
 import { AuthTokenService } from './auth-token.service';
@@ -263,6 +263,11 @@ export class SessionService {
     this.csrf.set(null);
     this.markSignedOut();
     this.hardNavigate(to);
+  }
+
+  /** The request for trader access this person just sent (REQ-UX-ROLE-10). */
+  noteAccessRequest(request: AccessRequestView): void {
+    this.meSignal.update((me) => (me ? { ...me, access_request: request } : me));
   }
 
   /** The API said the session is gone (expired, revoked). */

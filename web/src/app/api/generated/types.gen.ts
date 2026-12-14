@@ -45,6 +45,34 @@ export type AcceptedView = {
 };
 
 /**
+ * AccessRequestView
+ *
+ * The last request for trader access.
+ */
+export type AccessRequestView = {
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Next At
+     */
+    next_at: string;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Sent At
+     */
+    sent_at: string;
+    /**
+     * Status
+     */
+    status: 'sent' | 'granted' | 'declined';
+};
+
+/**
  * AccountProfileBody
  */
 export type AccountProfileBody = {
@@ -4807,6 +4835,16 @@ export type DayNoteView = {
      * Updated By
      */
     updated_by: string;
+};
+
+/**
+ * DeclineAccessRequest
+ */
+export type DeclineAccessRequest = {
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -13561,6 +13599,7 @@ export type MeUpdateRequest = {
  * MeView
  */
 export type MeView = {
+    access_request?: AccessRequestView | null;
     /**
      * Display Name
      */
@@ -17355,6 +17394,28 @@ export type PageVersionEventView = {
      * Items
      */
     items: Array<VersionEventView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[WaitingRequestView]
+ */
+export type PageWaitingRequestView = {
+    /**
+     * Items
+     */
+    items: Array<WaitingRequestView>;
     /**
      * Limit
      */
@@ -30551,6 +30612,30 @@ export type VersionView = {
 };
 
 /**
+ * WaitingRequestView
+ *
+ * Someone waiting for an answer.
+ */
+export type WaitingRequestView = {
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Sent At
+     */
+    sent_at: string;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * WalkForwardConfig
  *
  * Walk-forward settings. ``test_days=None`` splits the dataset's
@@ -31590,6 +31675,157 @@ export type WebhookUpdateWritable = {
      */
     url?: string | null;
 };
+
+export type ListAccessRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/access-requests';
+};
+
+export type ListAccessRequestsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAccessRequestsError = ListAccessRequestsErrors[keyof ListAccessRequestsErrors];
+
+export type ListAccessRequestsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageWaitingRequestView;
+};
+
+export type ListAccessRequestsResponse = ListAccessRequestsResponses[keyof ListAccessRequestsResponses];
+
+export type RequestTraderAccessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/access-requests';
+};
+
+export type RequestTraderAccessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestTraderAccessError = RequestTraderAccessErrors[keyof RequestTraderAccessErrors];
+
+export type RequestTraderAccessResponses = {
+    /**
+     * Successful Response
+     */
+    201: AccessRequestView;
+};
+
+export type RequestTraderAccessResponse = RequestTraderAccessResponses[keyof RequestTraderAccessResponses];
+
+export type DeclineAccessRequestData = {
+    body: DeclineAccessRequest;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: number;
+    };
+    query?: never;
+    url: '/api/access-requests/{request_id}/decline';
+};
+
+export type DeclineAccessRequestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeclineAccessRequestError = DeclineAccessRequestErrors[keyof DeclineAccessRequestErrors];
+
+export type DeclineAccessRequestResponses = {
+    /**
+     * Successful Response
+     */
+    200: AccessRequestView;
+};
+
+export type DeclineAccessRequestResponse = DeclineAccessRequestResponses[keyof DeclineAccessRequestResponses];
 
 export type DeleteMyAccountData = {
     body: DeleteAccountRequest;
