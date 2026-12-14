@@ -106,11 +106,13 @@ def _fire_a_price_alert(stack: Stack, admin: Visit, trader: Visit, name: str) ->
     put = trader.api("PUT", "/api/notifications/preferences", data={"preferences": prefs})
     assert put.ok, put.text()
     bars = trader.api("GET", "/api/charts/AAA.US?limit=2").json()["bars"]
-    level = round((bars[-2]["close"] + bars[-1]["close"]) / 2, 4)
+    before, last = bars[-2]["close"], bars[-1]["close"]
+    level = round((before + last) / 2, 4)
+    condition = "crosses_above" if last > before else "crosses_below"
     made = trader.api(
         "POST",
         "/api/price-alerts",
-        data={"condition": "crosses_above", "ticker": "AAA.US", "level": level, "name": name},
+        data={"condition": condition, "ticker": "AAA.US", "level": level, "name": name},
     )
     assert made.ok, made.text()
     ran = admin.api("POST", "/api/price-alerts/evaluate", data={})
@@ -122,9 +124,7 @@ def _open_signed_out(v: Visit, url: str, person: Person) -> Page:
     password, then the code."""
     page = v.page
     page.goto(url)
-    page.wait_for_url(re.compile(r"/(landing|login)"))
-    if "/landing" in page.url:
-        page.get_by_role("link", name=re.compile("^(Sign in|Log in)")).first.click()
+    expect(page).to_have_url(re.compile(r"/landing"))
     page.get_by_label("Email").fill(person.email)
     page.get_by_label("Password").fill(person.password)
     page.get_by_role("button", name="Sign in").click()
@@ -145,9 +145,9 @@ def test_a_message_link_opens_its_item_after_sign_in_and_code(browse, stack, mai
     _fire_a_price_alert(stack, browse(stack.admin), browse(stack.trader), name)
 
     telegram = _wait_for(
-        lambda: [m["text"] for m in read_sent(Path(stack.env[LOG_ENV]))], f"({name})"
+        lambda: [m["text"] for m in read_sent(Path(stack.env[LOG_ENV]))], f"{name}:"
     )
-    email = _wait_for(mail.texts, f"({name})")
+    email = _wait_for(mail.texts, f"{name}:")
 
     for text in (telegram, email):
         v: Visit = browse()
@@ -159,14 +159,17 @@ def test_a_message_link_opens_its_item_after_sign_in_and_code(browse, stack, mai
         title, _, body = text.strip().partition("\n")
         expect(callout).to_contain_text(title.strip())
         expect(callout).to_contain_text(body.strip().splitlines()[0])
-        expect(callout.locator("mark")).to_contain_text(f"{name}: Rises above")
+        expect(callout.locator("mark")).to_contain_text(
+            re.compile(rf"{name}: (Rises above|Falls below)")
+        )
         expect(callout).to_contain_text("Price at the alert")
         expect(callout).to_contain_text("Last close")
 
     # Place order: the ticker is filled in, the side and the size are not.
     v.check_page("notice-link-chart")
     callout.get_by_role("link", name="Place order").click()
-    expect(page.locator("app-ticker-input")).to_contain_text("AAA.US")
+    expect(page).to_have_url(re.compile(r"/orders/new\?"))
+    expect(page.locator('app-ticker-input[idprefix="mo-ticker"]')).to_contain_text("AAA.US")
     expect(page.locator(".from-alert")).to_contain_text("Price at the alert")
     expect(
         page.get_by_role("radiogroup", name="Side").locator('[aria-checked="true"]')
