@@ -17,9 +17,11 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.reasons import LongReason
 from stonks.app.serialize import UtcText
 from stonks.app.strategies import FailingCheck
 from stonks.app.strategy_access import require_manager
@@ -161,13 +163,13 @@ class RetrainResultView(BaseModel):
 
 
 class VersionChangeRequest(BaseModel):
-    """Body of a swap or a reject. A reject needs ``reason``. A swap without
-    a passing check needs ``override`` plus a ``reason`` of at least 20
-    characters."""
+    """Body of a swap or a reject. Both need a ``reason``. A swap
+    without a passing check needs ``override`` plus a ``reason`` of at least
+    20 characters."""
 
     model_config = ConfigDict(extra="forbid")
 
-    reason: str | None = Field(default=None, max_length=2_000)
+    reason: LongReason
     override: bool = False
 
 
@@ -260,14 +262,22 @@ class ModelVersionService:
                 f"{strategy_id} v{version}",
             )
             try:
-                event = versions.swap(
-                    strategy_id,
-                    version,
-                    actor=actor,
-                    reason=reason,
-                    check_report=report,
-                    override=override,
-                )
+                with state.transaction():
+                    event = versions.swap(
+                        strategy_id,
+                        version,
+                        actor=actor,
+                        reason=reason,
+                        check_report=report,
+                        override=override,
+                    )
+                    _audit(
+                        state,
+                        event.actor,
+                        "model_version.swap",
+                        strategy_id,
+                        {"version": version, "reason": reason, "override": event.override},
+                    )
             except SwapRefused as exc:
                 failing = [c for c in report.checks if not c.passed]
                 raise SwapRefusedError(
@@ -322,10 +332,20 @@ class ModelVersionService:
             self._guard(state, principal, strategy_id)
             versions = self._on(state)
             try:
-                _found(
-                    lambda: versions.reject(strategy_id, version, actor=actor, reason=reason or ""),
-                    f"{strategy_id} v{version}",
-                )
+                with state.transaction():
+                    _found(
+                        lambda: versions.reject(
+                            strategy_id, version, actor=actor, reason=reason or ""
+                        ),
+                        f"{strategy_id} v{version}",
+                    )
+                    _audit(
+                        state,
+                        actor,
+                        "model_version.reject",
+                        strategy_id,
+                        {"version": version, "reason": reason},
+                    )
             except GovernanceError as exc:
                 raise ValidationError(str(exc)) from None
             return _view(versions.get(strategy_id, version))
@@ -414,6 +434,11 @@ def _production_universe(lake: Any, settings: Any, as_of: date) -> list[str]:
     except Exception as exc:  # an unrefreshed universe: fit on the lab universes only
         _log.warning("model_version.universe_unresolved", universe_id=configured, error=str(exc))
         return []
+
+
+def _audit(state: Any, actor: str, action: str, strategy_id: str, details: dict[str, Any]) -> None:
+    """The ``audit_log`` twin of a ``model_version_events`` row."""
+    AuditLog(state).record(actor, action, "strategy", strategy_id, details=details)
 
 
 def _view(v: ModelVersion) -> ModelVersionView:

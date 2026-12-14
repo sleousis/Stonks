@@ -397,6 +397,7 @@ def _offered(cls: Any) -> frozenset[Any]:
     from stonks.connections.settings import ConnectionsConfig
 
     try:
+        # transaction-io: one small local settings file, never the network
         return cls.capabilities_for(ConnectionsConfig.load())
     except Exception:
         return cls.capabilities

@@ -327,6 +327,7 @@ def api_tick(ctx: RunContext) -> JobOutcome:
         "scoped": job_is_scoped(ctx),
         "bars_due_at": ctx.fire.scheduled_for.isoformat(),
         "dry_run": bool(ctx.params.get("dry_run", False)),
+        "reason": f"scheduled job {ctx.spec.name}",
     }
     job_id, status, error, result = _run_job(
         ex, "/api/ticks", body, "/api/ticks/jobs/{job_id}/result"

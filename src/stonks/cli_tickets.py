@@ -133,6 +133,7 @@ def show(
 @app.command("approve")
 def approve(
     ticket_ids: list[str] = _TICKET_IDS,
+    reason: str = typer.Option(..., "--reason", help="why (kept with the tickets, audited)"),
     user: str | None = _USER,
 ) -> None:
     """Approve tickets that wait (all or none). Asks you to type APPROVE
@@ -145,7 +146,7 @@ def approve(
         )
     context, service = _service()
     who = _who(context, user)
-    body = call(lambda: TicketApproval(ticket_ids=ticket_ids))
+    body = call(lambda: TicketApproval(ticket_ids=ticket_ids, reason=reason))
     typed = typer.prompt(f"Type {APPROVE_PHRASE} to approve {len(ticket_ids)} ticket(s)")
     done = call(lambda: service.approve(who, body, confirmation=typed))
     console.print(f"[green]approved {len(done.items)}[/green]: sent in their submit window")

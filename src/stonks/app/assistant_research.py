@@ -40,6 +40,7 @@ from stonks.app.lab import LabRunRequest, LabService
 from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategies import StrategyService
+from stonks.app.universe_access import UniverseAccess
 from stonks.assistant import guard
 from stonks.assistant.research import (
     LabExecutor,
@@ -372,7 +373,9 @@ class ResearchService:
         self._model_factory = model_factory
         self._clock = clock or (lambda: datetime.now(UTC))
         self._store = ResearchStore(context.state)
-        runner.register(RESEARCH_JOB, self._handle, cancellable=True, restart="wait")
+        # A session is one conversation with the model: it cannot start again
+        # from the middle, so a restart always waits for it.
+        runner.register(RESEARCH_JOB, self._handle, cancellable=True, restart="wait", parks=False)
 
     @property
     def config(self) -> AssistantConfig:
@@ -401,6 +404,8 @@ class ResearchService:
             raise ConflictError(
                 f"your assistant is frozen until {gate.frozen_until}: {gate.reason}"
             )
+        if body.universe_id is not None:
+            UniverseAccess(self._ctx).check_read(principal, body.universe_id)
         budget = _Budget(
             max_trials=_lower(body.max_trials, research.max_trials),
             max_proposals=_lower(body.max_proposals, research.max_proposals),

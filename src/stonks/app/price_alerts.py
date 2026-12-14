@@ -71,6 +71,9 @@ class PriceAlertView(BaseModel):
     last_fired_at: UtcDatetime | None = None
     #: How many times the rule has fired.
     times_fired: int = 0
+    #: Alerts read daily closes, not live prices: the check runs this many
+    #: minutes after the session close, or ``None`` when no such job is on.
+    check_minutes_after_close: int | None = None
     created_at: UtcDatetime
     updated_at: UtcDatetime
 
@@ -187,6 +190,8 @@ def _view(
     row: sqlite3.Row,
     seen: dict[str, dict[str, Any]],
     fired: tuple[datetime | None, int] = (None, 0),
+    *,
+    check_after: int | None,
 ) -> PriceAlertView:
     r = dict(row)
     return PriceAlertView(
@@ -206,6 +211,7 @@ def _view(
         last_seen=seen,
         last_fired_at=fired[0],
         times_fired=fired[1],
+        check_minutes_after_close=check_after,
         created_at=_aware(r["created_at"]),
         updated_at=_aware(r["updated_at"]),
     )
@@ -236,14 +242,19 @@ class PriceAlertService:
             ids = [r["id"] for r in rows]
             seen = self._seen(state, ids)
             fired = self._fired(state, ids)
-        return [_view(r, seen.get(r["id"], {}), fired.get(r["id"], (None, 0))) for r in rows]
+        after = self.check_after()
+        return [
+            _view(r, seen.get(r["id"], {}), fired.get(r["id"], (None, 0)), check_after=after)
+            for r in rows
+        ]
 
     def get(self, principal: Principal, alert_id: str) -> PriceAlertView:
         require(principal, Permission.READ)
         with self._ctx.state() as state:
             row = self._owned(state, principal, alert_id)
             seen = self._seen(state, [alert_id]).get(alert_id, {})
-            return _view(row, seen, self._fired(state, [alert_id]).get(alert_id, (None, 0)))
+            fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
+            return _view(row, seen, fired, check_after=self.check_after())
 
     def create(self, principal: Principal, body: PriceAlertCreate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -253,6 +264,7 @@ class PriceAlertService:
         self._check_end(body.expires_on)
         now = iso_now()
         rid = f"pal_{secrets.token_hex(6)}"
+        after = self.check_after()  # may read a settings file: not inside the write
         with self._ctx.state() as state, state.transaction():
             count = int(
                 state.sql(
@@ -293,10 +305,11 @@ class PriceAlertService:
                     body.expires_on.isoformat() if body.expires_on else None,
                 ],
             )
-            return _view(self._owned(state, principal, rid), {})
+            return _view(self._owned(state, principal, rid), {}, check_after=after)
 
     def update(self, principal: Principal, alert_id: str, body: PriceAlertUpdate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
+        after = self.check_after()
         with self._ctx.state() as state, state.transaction():
             row = dict(self._owned(state, principal, alert_id))
             fields = body.model_fields_set
@@ -338,7 +351,8 @@ class PriceAlertService:
                 state.execute("DELETE FROM price_alert_state WHERE rule_id = ?", [alert_id])
             seen = self._seen(state, [alert_id]).get(alert_id, {})
             fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
-            return _view(self._owned(state, principal, alert_id), seen, fired)
+            row = self._owned(state, principal, alert_id)
+            return _view(row, seen, fired, check_after=after)
 
     def delete(self, principal: Principal, alert_id: str) -> None:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -401,6 +415,12 @@ class PriceAlertService:
         from stonks.notify.router import configured_router
 
         return configured_router(state).publish
+
+    def check_after(self) -> int | None:
+        """Minutes after the session close the check runs (REQ-NOTIF-PRICE-11)."""
+        from stonks.scheduling.config import minutes_after_close, scheduler_config_from
+
+        return minutes_after_close(scheduler_config_from(self._ctx.settings), "price_alerts")
 
     # ---- helpers -----------------------------------------------------------------------
 

@@ -113,6 +113,11 @@
                 <span class="stale">{{ 'Changed since' | t }}</span>
               }
             }
+            @if (u.refresh_failed_at) {
+              <span class="stale failed" [title]="u.refresh_error ?? ''">{{
+                'Last refresh failed' | t
+              }}</span>
+            }
           </ng-template>
         </app-data-table>
       }

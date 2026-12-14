@@ -50,6 +50,7 @@ from __future__ import annotations
 import contextvars
 import os
 import socket
+import sqlite3
 import threading
 import uuid
 from collections.abc import Callable, Sequence
@@ -73,6 +74,10 @@ from stonks.scheduling.runs import RunStore
 from stonks.scheduling.triggers import Fire
 
 _log = get_logger("stonks.scheduling.scheduler")
+
+#: How often a run's last write is tried again while the state DB cannot be
+#: written (a full disk, a long lock).
+FINISH_RETRY_SECONDS = 30.0
 
 
 class Clock(Protocol):
@@ -209,6 +214,7 @@ class Scheduler:
         self._overrun: dict[str, threading.Thread] = {}
         #: Guards the catch-up list and the cursors the lanes share.
         self._plan_lock = threading.Lock()
+        self.finish_retry_seconds = FINISH_RETRY_SECONDS
         if executor is None:
             from stonks.scheduling.local import LocalExecutor
 
@@ -403,9 +409,7 @@ class Scheduler:
         finally:
             self._running.pop(spec.lane, None)
         error = outcome.detail.get("error") if outcome.status == "failed" else None
-        self.store.finish(
-            run_id, outcome.status, now=self.clock.now(), detail=outcome.detail, error=error
-        )
+        self._finish(run_id, outcome, error)
         log.info("scheduler.run_finished", status=outcome.status)
         if spec.ping_url:
             event = "fail" if outcome.status == "failed" else "success"
@@ -431,6 +435,41 @@ class Scheduler:
                 )
             )
         return RunResult(spec.name, run_id, fire, outcome.status, catch_up, outcome.detail)
+
+    def _finish(self, run_id: str, outcome: JobOutcome, error: Any) -> None:
+        """Close the run's row. A state DB that cannot be written (a full
+        disk, a long lock) never loses the outcome: the write is tried again
+        every :data:`FINISH_RETRY_SECONDS` until it lands, so the row does
+        not stay ``running`` (REQ-OPS-XC-13). A stop before that leaves it
+        to ``recover_interrupted``."""
+        finished_at = self.clock.now()
+
+        def write() -> None:
+            self.store.finish(
+                run_id, outcome.status, now=finished_at, detail=outcome.detail, error=error
+            )
+
+        def later() -> None:
+            timer = threading.Timer(self.finish_retry_seconds, again)
+            timer.daemon = True
+            timer.start()
+
+        def again() -> None:
+            if self.stopping:
+                return
+            try:
+                write()
+            except sqlite3.Error as exc:
+                _log.warning("scheduler.finish_still_failing", run_id=run_id, error=str(exc))
+                later()
+            else:
+                _log.info("scheduler.finished_late", run_id=run_id)
+
+        try:
+            write()
+        except sqlite3.Error as exc:
+            _log.error("scheduler.finish_failed", run_id=run_id, error=str(exc))
+            later()
 
     def _execute_with_retries(
         self, spec: JobSpec, fire: Fire, run_id: str, now: datetime, log: Any
@@ -553,7 +592,12 @@ class Scheduler:
             )
         except Exception as exc:
             log.error("scheduler.run_raised", error=str(exc), error_type=type(exc).__name__)
-            return JobOutcome("failed", {"error": f"{type(exc).__name__}: {exc}"})
+            from stonks.store.failures import storage_failure
+
+            # a full disk, a held lock or a lost database reads as a plain
+            # sentence (REQ-OPS-XC-13); the log keeps the raw error
+            error = storage_failure(exc) or f"{type(exc).__name__}: {exc}"
+            return JobOutcome("failed", {"error": error})
 
     def _current_settings(self, log: Any) -> Any:
         if self._settings_provider is None:

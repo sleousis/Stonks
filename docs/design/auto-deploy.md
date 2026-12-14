@@ -135,7 +135,7 @@ stateDiagram-v2
 10. **Swap** (CD-19, CD-54): `POST /api/ops/drain/exit`; the app shuts down normally with exit code 75. Wait for the process tree to exit and port 8001 to free. Write `previous.json` and then `current.json`, delete `hold`; the launcher loop starts the new release. A process still alive 60 s after the exit request is never killed: the deployer undrains it if it answers, removes `hold`, defers and alerts.
 11. **Health gate** (CD-20): `/api/health` 200 within 60 s of `serve` starting (the `db init` time before it is measured separately, limit 10 min), then `GET /api/deploy/readiness` reports the new sha and every migration in the release applied, then 2 minutes with no crash and health still 200.
 12. **Done.** `POST /api/ops/drain/release` lets the new app resume what was parked and held (section 12.7, CD-24, CD-58, CD-62); a release that fails the gate never starts that work, so a rollback cannot cut it a second time. The `done` notice lists what was paused and what resumed, from the app's resume report. History record, prune old releases (keep 5 plus current, previous and the deployer's own).
-13. **Gate failed.** No migration applied: start the previous release and gate it (CD-21). A migration applied: leave the app stopped and alert (CD-22, section 7).
+13. **Gate failed.** No migration applied: start the previous release and gate it (CD-21). When that fails too, alert and try it again after 5, 10, 20 ... at most 60 minutes (`rollback_retry.json`). A migration applied: leave the app stopped and alert (CD-22, section 7).
 
 Every step writes `journal.jsonl` before it starts and after it ends, so a crash or reboot resumes at the right step (CD-34).
 
@@ -171,6 +171,7 @@ Old code on a migrated store can corrupt data or crash in ways the gate does not
 | `POST /api/ops/drain` `{origin, reason, deadline_s, expiry_s}`, `GET /api/ops/drain`, `POST /api/ops/drain/cancel`, `POST /api/ops/drain/exit` | the app's own drain (section 12), shared with the console Restart; the drain ends by itself at its expiry |
 | `GET /api/ops/drain/resume-report` | after a start: what was paused and what resumed, for the `done` notice |
 | `POST /api/deploy/notice` `{deploy_id, kind, sha, pr, title, reason}` | admins' Telegram and push, idempotent on `(deploy_id, kind)` |
+| `POST /api/deploy/audit` | a restore and roll back run on the PC while the app was down, written once to the audit log |
 | `POST /api/deploy/banner` `{eta_seconds}` | the heads-up banner |
 | `GET /api/deploy/roster` | admin Telegram chat ids, cached in `roster.json` for app-down alerts |
 | existing `POST /api/backups` | reused, the token's permission covers it |
@@ -405,7 +406,9 @@ Lane B shipped the drain with these choices. Each is narrower than the plan abov
 | Plan | Built | Why |
 |---|---|---|
 | `held` and `parked` job statuses | Rows stay `queued`; `jobs.held_at`, `jobs.parked_at` and `jobs.resume_json` mark them (migration 081) | No rebuild of the `status` CHECK on a large table |
-| Lab runs park and feed finished trials back to the tuner | With `long_jobs = "checkpoint"` a lab run is asked to stop at its next trial and parks; after the start it runs again from the beginning | Trial reuse needs tuner support that is not there yet. The default `wait` never stops a lab run. |
+| Lab runs park and feed finished trials back to the tuner | With `long_jobs = "checkpoint"` a lab run parks after its current trial. Its finished trials are kept beside the ledger (`lab/trial_memory.py`). After the start the tuner runs again and each candidate with the same params and seed is answered from them, in the same ledger run. No tuner declares `resumable`. | Every tuner is deterministic, so it proposes the same candidates and ends with the same winner. New data or other options start a new ledger run, because the old scores no longer hold. |
+| Sweeps and data jobs | A sweep keeps its finished rows and goes on with the combinations left. Ingest, ensure, top-up and calendar jobs park after the ticker or calendar in hand, with one `ingest_runs` row per part (`app/part_cursor.py`). A universe refresh is one batch with one write, so it either has not started or runs to its end. | |
+| The deployer asks a drained app to exit | Also `exit_when_drained`: the console Restart and `stonks ops restart` start a drain that the app leaves by itself | Nobody has to keep a page or a shell open |
 | Orders during a drain become held drafts | A new manual order is not sent. It is kept as an order draft (409 `order_held` with `held_draft_id`), and its owner approves it in Approvals after the update. Approval is refused while draining, and the price is checked fresh against the band then. A change to an order already at the broker is refused with 409, and so is approving an order ticket (it keeps waiting). | A draft is only placed by its owner, so nothing is sent late by itself (P49) |
 | A paused chat turn continues on the server | The stream stops between two events with `event: paused`; the message is sent again after the update | No server-side continuation exists yet. A tool never stops in the middle. |
 | A Telegram participant | None: the bot poller stops with the normal shutdown and keeps its offset | It holds nothing a restart can lose |

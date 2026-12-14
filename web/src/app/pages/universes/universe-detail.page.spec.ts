@@ -391,6 +391,68 @@ describe('UniverseDetailPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/universes']);
   });
 
+  it('lists what uses the universe when a delete is refused, as plain text', async () => {
+    button('Delete')!.click();
+    const del = await nextRequest(http, '/api/universes/us-big', 'DELETE');
+    del.flush(
+      {
+        title: 'Universe in use',
+        status: 409,
+        detail: 'in use',
+        code: 'universe_in_use',
+        used_by: [
+          { kind: 'production', id: 'production.universe' },
+          { kind: 'strategy', id: 'mom_1', status: 'active' },
+          { kind: 'universe', id: 'cheap', name: '<img src=x onerror=alert(1)>' },
+          { kind: 'screen_alert' },
+        ],
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    const items = [...el.querySelectorAll('.used-by li')].map((li) => li.textContent?.trim());
+    expect(items).toEqual([
+      'The daily trading run',
+      'Strategy mom_1',
+      'Rule universe <img src=x onerror=alert(1)>',
+      'A screen alert of another person',
+    ]);
+    expect(el.querySelector('.used-by img')).toBeNull();
+  });
+
+  async function reloadAs(view: Partial<UniverseView>): Promise<void> {
+    fixture.componentInstance['universe'].reload();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/universes/us-big')).flush({ ...UNIVERSE, ...view });
+    await settle();
+  }
+
+  it('says the last refresh failed, why, and which members stand', async () => {
+    expect(el.querySelector('.refresh-failed')).toBeNull();
+    await reloadAs({
+      refresh_failed_at: '2026-09-26T06:00:00Z',
+      refresh_error: 'The data source did not answer. Try again later.',
+    });
+    const note = el.querySelector('.refresh-failed')!.textContent!;
+    expect(note).toContain('The last refresh did not finish');
+    expect(note).toContain('The data source did not answer.');
+    expect(note).toContain('still those of the last good refresh');
+  });
+
+  it('says so when everyone can read a private universe because it is in use', async () => {
+    expect(el.querySelector('.open-note')).toBeNull();
+    await reloadAs({ shared: false, open_to_all: true });
+    expect(el.querySelector('.open-note')!.textContent).toContain('Everyone who signs in can read');
+  });
+
+  it('shows a name and description from a person as text, never as markup', async () => {
+    await reloadAs({ name: '<b>bold</b>', description: '<script>alert(1)</script>' });
+    const header = el.querySelector('app-page-header')!;
+    expect(header.textContent).toContain('<b>bold</b>');
+    expect(header.textContent).toContain('<script>alert(1)</script>');
+    expect(header.querySelector('b, script')).toBeNull();
+  });
+
   describe('as a trader', () => {
     beforeAll(() => (me = TRADER));
     afterAll(() => (me = ADMIN));

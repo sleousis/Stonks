@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from stonks.accounts.audit import AuditLog
+from stonks.accounts.credential import Credential
 from stonks.assistant.model import ChatMessage, ToolCall
 from stonks.store.state import SqliteState
 
@@ -1020,16 +1022,14 @@ class ChatStore:
             refusal = check(state)
             if refusal is not None:
                 return refusal
-            state.execute(
-                "INSERT INTO audit_log (actor, action, target_kind, target_id, details_json,"
-                " created_at) VALUES (?, ?, 'assistant_tool_call', ?, ?, ?)",
-                [
-                    f"user:{user_id}",
-                    WRITE_AUDIT_ACTION,
-                    tool_call_id,
-                    _j({"tool": tool, "conversation_id": conversation_id}),
-                    (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds"),
-                ],
+            AuditLog(state).record(
+                f"user:{user_id}",
+                WRITE_AUDIT_ACTION,
+                "assistant_tool_call",
+                tool_call_id,
+                details={"tool": tool, "conversation_id": conversation_id},
+                credential=Credential("assistant"),
+                at=now,
             )
         return None
 

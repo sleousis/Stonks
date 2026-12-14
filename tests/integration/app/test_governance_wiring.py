@@ -46,7 +46,9 @@ def test_promote_route_short_override_reason_is_422(client, seeded):
 
 
 def test_refused_promotion_is_409_with_failing_checks(client, seeded):
-    resp = client.post(f"/api/strategies/{seeded['shadow_id']}/promote", json={}, headers=AUTH)
+    resp = client.post(
+        f"/api/strategies/{seeded['shadow_id']}/promote", json={"reason": "by hand"}, headers=AUTH
+    )
     assert resp.status_code == 409
     assert "min_days" in resp.json()["detail"]
 
@@ -99,7 +101,9 @@ def test_studio_enable_disable_take_reason_and_override(client):
         headers=AUTH,
     ).json()
     client.post(f"/api/studio/drafts/{draft['id']}/register", headers=AUTH)
-    refused = client.post(f"/api/studio/drafts/{draft['id']}/enable", headers=AUTH)
+    refused = client.post(
+        f"/api/studio/drafts/{draft['id']}/enable", json={"reason": "by hand"}, headers=AUTH
+    )
     assert refused.status_code == 409
     on = client.post(
         f"/api/studio/drafts/{draft['id']}/enable",

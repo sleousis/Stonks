@@ -25,8 +25,8 @@ export class TicketsService {
     return unwrap(getTicketSummary({ headers: silent ? SILENT_HEADERS : undefined }));
   }
 
-  approve(ids: readonly string[]) {
-    return unwrap(approveTickets({ body: { ticket_ids: [...ids] } }));
+  approve(ids: readonly string[], reason: string) {
+    return unwrap(approveTickets({ body: { ticket_ids: [...ids], reason } }));
   }
 
   reject(id: string, reason: string) {

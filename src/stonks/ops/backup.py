@@ -62,7 +62,7 @@ import threading
 import time
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib import metadata
@@ -753,9 +753,12 @@ def _check_component(
 # ---- retention and the scheduled entry point ------------------------------------------
 
 
-def expired_backups(refs: Iterable[BackupRef], policy: BackupRetention) -> list[BackupRef]:
+def expired_backups(
+    refs: Iterable[BackupRef], policy: BackupRetention, *, held: Collection[str] = ()
+) -> list[BackupRef]:
     """Backups the grandfather-father-son ``policy`` no longer keeps (see
-    :class:`BackupRetention`), newest first."""
+    :class:`BackupRetention`), newest first. ``held`` ids always stay: the
+    backups from before an upgrade still on trial (REQ-OPS-DEP-16)."""
     ordered = sorted(refs, key=lambda r: r.created_at, reverse=True)
     if not ordered:
         return []
@@ -775,7 +778,7 @@ def expired_backups(refs: Iterable[BackupRef], policy: BackupRetention) -> list[
                 break
             seen.add(key)
             keep.add(ref.id)
-    return [r for r in ordered if r.id not in keep]
+    return [r for r in ordered if r.id not in keep and r.id not in held]
 
 
 @dataclass(frozen=True)
@@ -793,9 +796,10 @@ def run_backup(
     now: datetime | None = None,
     cancel: Cancel | None = None,
     space_margin_pct: float = 10.0,
+    held: Collection[str] = (),
 ) -> BackupRunResult:
     """Create, verify and store one backup, then prune by ``retention``
-    (``None`` keeps everything). What a scheduled backup job calls. A
+    (``None`` keeps everything, ``held`` ids always stay). What a scheduled backup job calls. A
     backup without the state DB or the lake is refused (and nothing is
     pruned): a restore needs both. So is one its disk cannot hold, before
     anything is written (REQ-OPS-BAK-21). ``cancel`` reaches every step; a
@@ -838,7 +842,7 @@ def run_backup(
         if tmp is None:
             sweep_deleted(staging, check)
         if retention is not None:
-            for old in expired_backups(target.list(), retention):
+            for old in expired_backups(target.list(), retention, held=held):
                 if old.id == ref.id:
                     continue
                 check()
@@ -918,6 +922,8 @@ def run_configured_backup(
     """:func:`run_backup` of the configured stores to the configured target
     with the ``[backup]`` retention (``prune=False`` keeps everything).
     Pass ``lake`` when this process holds it (``stonks serve``)."""
+    from stonks.ops.upgrade_hold import held_for_upgrades
+
     return run_backup(
         DataPaths.from_settings(settings),
         configured_target(settings, dest),
@@ -926,6 +932,7 @@ def run_configured_backup(
         now=now,
         cancel=cancel,
         space_margin_pct=settings.backup.space_margin_pct,
+        held=held_for_upgrades(settings, now=now) if prune else (),
     )
 
 

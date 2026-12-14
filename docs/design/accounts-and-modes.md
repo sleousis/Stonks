@@ -311,6 +311,7 @@ flowchart LR
   - iOS delivers Web Push only to PWAs added to the home screen (16.4+); the UI explains this on iPhone.
 - **Preferences.** `notification_prefs (user_id, category, strategy_id NULL, channel, enabled)` plus `quiet_hours (start, end)` in the user's time zone. During quiet hours `low` and `normal` wait for a morning digest; `high` (halts, auto order failures, kill switch, connection broken) always goes.
 - **Dedupe.** Unique `(user_id, dedupe_key)` in the outbox, e.g. `signal:<strategy>:<ticker>:<kind>:<as_of>`, so a re-run tick sends nothing twice.
+- **Expiry.** A delivery older than its category's TTL is marked `expired` and not sent, on every channel.
 - **Fallbacks.** In-app feed always; if a user has no working push subscription, `high` events go to their webhook when set; admins keep the existing global webhook for `system` events.
 
 ## 8. Auth across UI, API and MCP

@@ -41,6 +41,7 @@ from stonks.app.jobs import Job, JobRunner, JobStore
 from stonks.app.lab import LabService, lab_objectives
 from stonks.app.lab_verify import LabVerifyService
 from stonks.app.lab_workers import LabWorkerService
+from stonks.app.last_known import SlowReads
 from stonks.app.live import LiveService
 from stonks.app.manual_orders import ManualOrdersService
 from stonks.app.market import MarketDataService
@@ -341,6 +342,9 @@ class Services:
     requests: RequestTracker = field(default_factory=RequestTracker)
     order_gate: OrderGate = field(default_factory=OrderGate)
     chat_streams: ChatStreams = field(default_factory=ChatStreams)
+    #: Reads that can stall, bounded and served from their last known value
+    #: (``api/slow_reads.py``, REQ-QUAL-RES-2).
+    slow_reads: SlowReads = field(default_factory=SlowReads)
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -502,6 +506,8 @@ class Services:
             backfill=backfill,
             degraded=degraded,
             deploys=deploys,
+            # the base settings: a slow state file must not delay the bound
+            slow_reads=SlowReads(lambda: context.base_settings.api.slow_read_wait_seconds),
         )
         services.schedule.bind(services)
         services.assistant_chat.app_getter = lambda: services.asgi_app

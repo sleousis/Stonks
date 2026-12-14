@@ -14,9 +14,9 @@ strategy's author or an admin.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
@@ -242,7 +242,7 @@ def enable_draft(
     draft_id: str,
     services: ServicesDep,
     principal: PrincipalDep,
-    body: Annotated[StatusChangeRequest | None, Body()] = None,
+    body: StatusChangeRequest,
 ) -> Draft:
     """Promote the registered strategy to ``active``: the same go-live gate
     as ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``
@@ -250,7 +250,6 @@ def enable_draft(
     factor (step-up), as a promotion does. Another person's draft is a 404:
     approve their strategy on its own page."""
     _guard_code(services, principal, draft_id)
-    body = body or StatusChangeRequest()
     return _call(
         services,
         lambda s: s.enable(
@@ -269,12 +268,11 @@ def disable_draft(
     draft_id: str,
     services: ServicesDep,
     principal: PrincipalDep,
-    body: Annotated[StatusChangeRequest | None, Body()] = None,
+    body: StatusChangeRequest,
 ) -> Draft:
     """Move the registered strategy back to ``shadow``: its author or an
     admin. Needs a ``reason`` (422 without one)."""
     _guard_code(services, principal, draft_id)
-    body = body or StatusChangeRequest()
     return _call(
         services,
         lambda s: s.disable(

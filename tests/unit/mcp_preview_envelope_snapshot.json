@@ -2863,7 +2863,7 @@
   },
   "warnings": [
    "removes the definition and every membership row",
-   "lab runs and ticks that name this universe stop resolving"
+   "refused while the trading run, a strategy, a rule universe or a screen alert uses it"
   ],
   "next_step": "Nothing was changed. Call again with confirm=true to apply."
  },

@@ -62,16 +62,28 @@ describe('My limits on Going live', () => {
   it('saves your own risk limits, percents as fractions', async () => {
     type('#limit-max_weight_per_ticker', '20');
     type('#limit-max_open_positions', '8');
+    type('#limits-reason', 'Smaller bets this month');
     fixture.detectChanges();
     save();
     const req = await nextRequest(http, '/api/risk/limits', 'PUT');
     expect(req.request.body).toEqual({
       limits: { max_weight_per_ticker: 0.2, max_open_positions: 8 },
+      reason: 'Smaller bets this month',
     });
     req.flush(limitsView({ max_weight_per_ticker: 0.2, max_open_positions: 8 }));
     await tick();
     fixture.detectChanges();
     expect(el.querySelector<HTMLInputElement>('#limit-max_weight_per_ticker')!.value).toBe('20');
+  });
+
+  it('asks why before it saves (REQ-API-WRITE-4)', async () => {
+    type('#limit-max_open_positions', '8');
+    fixture.detectChanges();
+    save();
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.error')!.textContent).toContain('Say why.');
+    http.expectNone('/api/risk/limits');
   });
 
   it('refuses a percent over 100 before sending', async () => {

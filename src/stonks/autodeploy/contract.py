@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -39,6 +40,15 @@ def _utc_datetime(value: Any, handler: SerializerFunctionWrapHandler):
 
 #: A time written with its UTC offset in JSON. The Python value is unchanged.
 UtcDatetime = Annotated[datetime, WrapSerializer(_utc_datetime, when_used="json")]
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+#: A time the app receives: one without an offset is read as UTC (a copy of
+#: ``stonks.app.serialize.UtcInput``, REQ-API-CORE-13).
+UtcInput = Annotated[datetime, AfterValidator(_as_utc)]
 
 
 # ---- constants -------------------------------------------------------------
@@ -100,6 +110,8 @@ LAUNCHER_FILE = "control/launcher.json"
 #: ``deploy.toml`` and read by ``run-app.ps1``.
 APP_ENV_FILE = "bin/app-env.json"
 OUTBOX_DIR = "outbox"
+#: Audit records of commands run on the PC while the app was down.
+AUDIT_OUTBOX_DIR = "audit-outbox"
 RELEASES_DIR = "releases"
 #: Written inside each release folder.
 RELEASE_INFO_FILE = "RELEASE.json"
@@ -565,6 +577,26 @@ class DeployNotice(_Model):
     #: the app delivers push only.
     telegram_sent: bool = False
     critical: bool = False
+
+
+class DeployAuditRecord(_Model):
+    """``POST /api/deploy/audit``: an admin command run on the PC while the
+    app was down. Idempotent on ``id`` (REQ-OPS-CD-23)."""
+
+    #: The id of its ``history.jsonl`` record.
+    id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._-]+$")
+    action: Literal["restore_rollback"]
+    #: The Windows account that typed the command.
+    actor: str = Field(min_length=1, max_length=200)
+    outcome: Literal["succeeded", "failed"]
+    reason: str = Field(default="", max_length=2000)
+    #: Why it failed.
+    error: str | None = Field(default=None, max_length=2000)
+    backup_id: str | None = Field(default=None, max_length=200)
+    #: The release it went back to, and the one that was current before.
+    sha: str | None = Field(default=None, max_length=64)
+    from_sha: str | None = Field(default=None, max_length=64)
+    at: UtcInput
 
 
 class BannerRequest(_Model):

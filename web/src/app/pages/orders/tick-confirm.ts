@@ -104,6 +104,9 @@ export function tickTicket(
   };
 }
 
+/** The reason a one-click paper run records. Not translated: the audit log is one language. */
+export const STARTED_BY_HAND = 'Paper run started by hand in the console.';
+
 /** Form values to the API body: blank fields are left to the server's defaults. */
 export function tickRequest(form: { dryRun: boolean; asOf: string; tickers: string }): TickRequest {
   const tickers = form.tickers

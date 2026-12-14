@@ -13,7 +13,7 @@ import pytest
 
 from stonks.app.context import AppContext
 from stonks.app.drain import DrainRefused, wait_until
-from stonks.app.errors import ConflictError
+from stonks.app.errors import ConflictError, ValidationError
 from stonks.app.ingest import IngestRequest
 from stonks.app.services import Services
 from stonks.autodeploy.contract import DrainRequest
@@ -136,10 +136,7 @@ def test_the_deploy_backup_still_runs_while_drained(settings, seeded):
 # ---- an ingest parks between batches ----------------------------------------------------
 
 
-def test_an_ingest_parks_between_batches_and_resumes_with_the_rest(settings, seeded, monkeypatch):
-    import stonks.app.ingest as ingest_mod
-
-    monkeypatch.setattr(ingest_mod, "CHECKPOINT_BATCH", 1)
+def test_an_ingest_parks_between_batches_and_resumes_with_the_rest(settings, seeded):
     tickers = ["AAA.US", "BBB.US", "CCC.US"]
     source = BlockingSource(tickers, hold="AAA.US")
     svc = _fresh(settings, source)
@@ -258,6 +255,163 @@ def test_a_cancellable_long_job_parks_when_asked_to_checkpoint(settings, seeded)
     finally:
         svc.shutdown()
     assert _crash_records(settings) == 0
+
+
+# ---- Restart: the app leaves by itself (REQ-OPS-CD-42, CD-55, CD-56) --------------------
+
+
+def test_a_restart_exits_by_itself_once_drained(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    exits = threading.Event()
+    svc.drain.exit_hook = exits.set
+    started, release = threading.Event(), threading.Event()
+
+    def long_job(params, ctx):
+        started.set()
+        assert release.wait(WAIT)
+
+    svc.runner.register("test_long", long_job, restart="wait")
+    try:
+        svc.runner.submit("test_long", {})
+        assert started.wait(WAIT)
+        request = DrainRequest(origin="console", reason="new disk")
+        status = svc.drain.start(request, actor="user:1", exit_when_drained=True)
+        # no deadline given: the owner's setting, 10 minutes as shipped
+        assert (status.deadline_at - status.started_at).total_seconds() == pytest.approx(600)
+        assert not exits.wait(0.3)
+        release.set()
+        assert exits.wait(WAIT)
+        assert svc.drain.status().state == "exiting"  # type: ignore[union-attr]
+        with SqliteState(settings.state.path) as state:
+            audit = state.sql(
+                "SELECT actor, details_json FROM audit_log WHERE action = 'app.restart'"
+            )
+        assert audit[0]["actor"] == "user:1" and "new disk" in audit[0]["details_json"]
+    finally:
+        release.set()
+        svc.shutdown()
+
+
+def test_a_plain_drain_never_exits_by_itself(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    exits = threading.Event()
+    svc.drain.exit_hook = exits.set
+    try:
+        svc.drain.start(_request(), actor="test")
+        assert wait_until(lambda: _drained(svc), WAIT)
+        assert not exits.wait(1.5)
+        # and a deploy's drain is not turned into a restart
+        with pytest.raises(ConflictError, match="update"):
+            svc.drain.start(
+                DrainRequest(origin="console", reason="x"), actor="t", exit_when_drained=True
+            )
+    finally:
+        svc.shutdown()
+
+
+def test_a_restart_is_refused_on_a_server_that_cannot_come_back(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        with pytest.raises(ConflictError, match="stonks serve"):
+            svc.drain.start(
+                DrainRequest(origin="cli", reason="x"), actor="t", exit_when_drained=True
+            )
+        assert svc.drain.status() is None
+    finally:
+        svc.shutdown()
+
+
+def test_force_leaves_after_its_grace_and_keeps_the_job(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    exits = threading.Event()
+    svc.drain.exit_hook = exits.set
+    svc.drain.force_grace_seconds = 0.2
+    started = threading.Event()
+
+    def lab_like(params, ctx):
+        started.set()
+        while True:
+            ctx.check_cancelled()
+            threading.Event().wait(0.02)
+
+    svc.runner.register("test_lab", lab_like, cancellable=True, restart="wait")
+    try:
+        job = svc.runner.submit("test_lab", {})
+        assert started.wait(WAIT)
+        svc.drain.start(
+            DrainRequest(origin="console", reason="x"), actor="t", exit_when_drained=True
+        )
+        assert not exits.wait(0.3)
+        with pytest.raises(ValidationError):
+            svc.drain.force("stuck", "force restart", actor="t")
+        svc.drain.force("stuck", "FORCE RESTART", actor="t")
+        assert exits.wait(WAIT)
+        assert svc.runner.store.get(job.id).parked
+    finally:
+        svc.shutdown()
+    assert _crash_records(settings) == 0
+
+
+def test_a_lifted_drain_lets_the_unit_in_hand_go_on(settings, seeded):
+    """The restart is called off while a trial runs: the job never stops."""
+    svc = _fresh(settings, FakeDataSource())
+    started, release = threading.Event(), threading.Event()
+    calls: list[str] = []
+
+    def lab_like(params, ctx):
+        calls.append("run")
+        with ctx.whole_units():
+            started.set()
+            assert release.wait(WAIT)
+        ctx.check_cancelled()
+        ctx.check_park(lambda: None)
+        return {"done": True}
+
+    svc.runner.register("test_lab", lab_like, cancellable=True, restart="wait")
+    try:
+        job = svc.runner.submit("test_lab", {})
+        assert started.wait(WAIT)
+        svc.drain.start(_request(long_jobs="checkpoint"), actor="test")
+        svc.drain.cancel("not now")
+        release.set()
+        assert wait_until(lambda: svc.runner.store.get(job.id).status == "succeeded", WAIT)
+        assert calls == ["run"]
+    finally:
+        release.set()
+        svc.shutdown()
+
+
+def test_a_job_that_parks_after_the_drain_was_lifted_starts_again(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    stopping, release = threading.Event(), threading.Event()
+    resumed: list[object] = []
+
+    def slow_stop(params, ctx):
+        resumed.append(ctx.resume)
+        if ctx.resume is not None:
+            return {"done": True}
+        while not ctx.park_requested:
+            threading.Event().wait(0.01)
+        ctx.cursor = {"at": 3}
+        try:
+            ctx.check_park(lambda: None)
+        finally:
+            stopping.set()  # on its way out when the drain is lifted
+            assert release.wait(WAIT)
+
+    svc.runner.register("test_lab", slow_stop, restart="checkpoint")
+    try:
+        job = svc.runner.submit("test_lab", {})
+        assert wait_until(lambda: bool(resumed), WAIT)
+        svc.drain.start(_request(), actor="test")
+        assert stopping.wait(WAIT)
+        svc.drain.cancel("not now")
+        release.set()
+        assert wait_until(lambda: svc.runner.store.get(job.id).status == "succeeded", WAIT)
+        assert resumed == [None, {"at": 3}]
+    finally:
+        release.set()
+        svc.shutdown()
 
 
 # ---- a tick: never restarted into ---------------------------------------------------------

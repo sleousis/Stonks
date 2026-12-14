@@ -20,7 +20,10 @@ for every column to arrive, never for the import to work.
 from __future__ import annotations
 
 import base64
-from collections.abc import Iterable
+import shutil
+import tempfile
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -39,6 +42,9 @@ __all__ = [
     "build_seed",
     "collect_delta",
 ]
+
+#: Folders under the artifacts folder that hold an upload while it is applied.
+STAGING_PREFIX = ".incoming-"
 
 
 class ArtifactFile(BaseModel):
@@ -201,8 +207,45 @@ def apply_rows(
     Imported strategies are ``shadow`` unless ``keep_status`` (the seed a
     worker loads); promotion stays with the governance path. A file is
     written only under the bundle of a strategy imported here, or as the
-    trial matrix of a run in ``rows``."""
+    trial matrix of a run in ``rows``.
+
+    The files are decoded and stored in a staging folder first, so the
+    transaction holds the write lock for row writes and renames only, never
+    for a large upload (REQ-QUAL-RES-5)."""
     artifacts = Path(artifacts_dir)
+    with _staged(artifacts, rows.files) as staged:
+        return _apply(state, artifacts, rows, staged, keep_status=keep_status)
+
+
+@contextmanager
+def _staged(artifacts: Path, files: Sequence[ArtifactFile]) -> Iterator[list[tuple[Path, Path]]]:
+    """Each file's final path (relative) with its copy in a staging folder
+    next to it, on the same disk. The folder is gone afterwards."""
+    if not files:
+        yield []
+        return
+    artifacts.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix=STAGING_PREFIX, dir=artifacts))
+    try:
+        out = []
+        for n, item in enumerate(files):
+            rel = Path(*_safe_relative(item.path).parts)
+            copy = folder / str(n)
+            copy.write_bytes(base64.b64decode(item.content_b64, validate=True))
+            out.append((rel, copy))
+        yield out
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _apply(
+    state: SqliteState,
+    artifacts: Path,
+    rows: ResearchRows,
+    staged: Sequence[tuple[Path, Path]],
+    *,
+    keep_status: bool,
+) -> AppliedRows:
     allowed: set[tuple[str, ...]] = set()
     written: list[str] = []
     runs = trials = 0
@@ -243,12 +286,11 @@ def apply_rows(
                         or_ignore=False,
                     )
         files = 0
-        for item in rows.files:
-            rel = _safe_relative(item.path)
+        for rel, copy in staged:
             if not any(rel.parts[: len(prefix)] == prefix for prefix in allowed):
                 continue  # a file of a skipped strategy, or one no row claims
-            target = artifacts.joinpath(*rel.parts)
+            target = artifacts / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(base64.b64decode(item.content_b64, validate=True))
+            copy.replace(target)
             files += 1
     return AppliedRows(lab_runs=runs, lab_trials=trials, strategies=written, files=files)

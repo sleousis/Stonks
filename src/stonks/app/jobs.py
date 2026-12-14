@@ -106,6 +106,7 @@ from stonks.core.progress import (
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.lab.offload.executor import InProcessLabExecutor, LabExecutor
 from stonks.logging import get_logger
+from stonks.store.failures import storage_failure
 from stonks.store.state import SqliteState
 
 #: The closed set of job states (REQ-API-JOBS-10). ``interrupted``: the
@@ -617,6 +618,26 @@ class JobStore:
             (f for f in found if f.last_progress_at < cutoff), key=lambda f: f.last_progress_at
         )
 
+    def crash_streak(self, kinds: Iterable[str], *, since: datetime) -> int:
+        """How many of the newest finished jobs of ``kinds`` in a row
+        crashed since ``since`` (a job that ended with a plain refusal, or
+        well, ends the streak)."""
+        names = sorted(kinds)
+        marks = ", ".join("?" * len(names))
+        with self._state() as s:
+            rows = s.sql(
+                f"SELECT status, error_detail FROM jobs WHERE kind IN ({marks})"
+                " AND status IN ('succeeded', 'failed') AND finished_at >= ?"
+                " ORDER BY finished_at DESC LIMIT 20",
+                [*names, since.astimezone(UTC).isoformat(timespec="microseconds")],
+            )
+        streak = 0
+        for row in rows:
+            if row["status"] != "failed" or not row["error_detail"]:
+                break
+            streak += 1
+        return streak
+
     def list(
         self,
         *,
@@ -691,12 +712,27 @@ class JobContext:
     #: The cursor this job left when it was parked before a restart, or
     #: ``None`` for a fresh start.
     resume: Any = None
+    #: What is stored as the next :attr:`resume` when the job parks through
+    #: a cancel checkpoint (one that raises no :class:`JobParked` of its
+    #: own). Starts as ``resume``, so a job parked twice never loses its
+    #: place; a handler moves it on as it gets further.
+    cursor: Any = None
+    _whole: int = field(default=0, repr=False)
+    _stop_after_whole: bool = field(default=False, repr=False)
+    #: Past the point of no return: a lifted drain no longer takes it back.
+    _parking: bool = field(default=False, repr=False)
+    #: The row went back to ``queued`` with its cursor.
+    parked: bool = False
     #: Called by :meth:`request_cancel` (see :meth:`interrupting`).
     _interrupters: list[Callable[[], None]] = field(default_factory=list, repr=False)
     _interrupt_guard: threading.Lock = field(default_factory=threading.Lock, repr=False)
     #: Why the app stopped this job (the memory guard), or ``None`` for a
     #: plain cancel. A stopped job ends ``failed`` with this as its error.
     abort_reason: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.cursor is None:
+            self.cursor = self.resume
 
     def progress(self, fraction: float, message: str | None = None) -> None:
         """The legacy call: the overall fraction is at least ``fraction``
@@ -781,17 +817,55 @@ class JobContext:
         if self._cancel.is_set():
             raise JobCancelled(f"job {self.job_id} was cancelled")
 
-    def request_park(self) -> None:
+    def request_park(self, *, stop: bool = False) -> None:
+        """Ask the job to park at its next safe point. ``stop``: its cancel
+        checkpoints are its safe points too, so it also stops there, but
+        never inside :meth:`whole_units` (a trial under way finishes)."""
         self._park.set()
+        if not stop:
+            return
+        with self._interrupt_guard:
+            if self._whole:
+                self._stop_after_whole = True
+                return
+        self.request_cancel()
+
+    @contextmanager
+    def whole_units(self) -> Iterator[None]:
+        """Within the block a park waits for :meth:`check_park`, so the unit
+        under way (a tuning trial) finishes and is kept. A park asked
+        meanwhile stops the job at its next checkpoint after the block."""
+        with self._interrupt_guard:
+            self._whole += 1
+        try:
+            yield
+        finally:
+            with self._interrupt_guard:
+                self._whole -= 1
+                stop = self._stop_after_whole and not self._whole
+                if stop:
+                    self._stop_after_whole = False
+                    self._parking = True
+        if stop:
+            self.request_cancel()
 
     @property
     def park_requested(self) -> bool:
         return self._park.is_set()
 
+    def withdraw_park(self) -> None:
+        """The restart was called off: a job not stopped yet just goes on."""
+        with self._interrupt_guard:
+            if not self.cancel_requested and not self._parking:
+                self._stop_after_whole = False
+                self._park.clear()
+
     def check_park(self, cursor: Callable[[], Any]) -> None:
         """At a safe point: raise :class:`JobParked` with ``cursor()`` when
         the app asked this job to park for a restart."""
-        if self._park.is_set():
+        with self._interrupt_guard:
+            self._parking = self._parking or self._park.is_set()
+        if self._parking:
             raise JobParked(cursor())
 
 
@@ -935,6 +1009,8 @@ class _Registration:
     time_limited: bool = True
     #: Counts toward the per-person cap of heavy work (REQ-QUAL-RES-14).
     fair_share: bool = False
+    #: A ``wait`` job that may park when the owner chose ``checkpoint``.
+    parks: bool = True
 
 
 #: How long a short write waits for its lane before the caller gets a
@@ -945,6 +1021,11 @@ LANE_WAIT_SECONDS = 60.0
 #: Back-off between retries of a job-row write that hit a SQLite error
 #: (typically ``database is locked`` past the 5 s busy timeout).
 DEFAULT_RETRY_DELAYS: tuple[float, ...] = (0.1, 0.5, 2.0)
+
+
+#: How often a job's last write is tried again after the retries above ran
+#: out (a full disk, a lock held for minutes).
+FINISH_RETRY_SECONDS = 30.0
 
 
 class JobRunner:
@@ -1002,6 +1083,7 @@ class JobRunner:
         #: Jobs the start gate held back, waiting for their next try.
         self._deferred: set[str] = set()
         self.gate_retry_seconds = 2.0
+        self.finish_retry_seconds = FINISH_RETRY_SECONDS
         #: Set while the app drains for a restart: new jobs are held.
         self._holding = threading.Event()
         #: The memory guard watching this runner's jobs (:meth:`watch_memory`).
@@ -1044,6 +1126,7 @@ class JobRunner:
         requeue: bool = True,
         time_limited: bool = True,
         fair_share: bool = False,
+        parks: bool = True,
     ) -> None:
         """Register ``handler`` for ``kind``. Jobs sharing a ``lock`` name
         run one at a time on that lock's own worker (e.g. every lake writer
@@ -1059,7 +1142,10 @@ class JobRunner:
         never stop half way (a tick, a restore): the time limit leaves them
         alone (REQ-QUAL-RES-7). ``fair_share`` marks heavy work a person
         starts (a data fetch, an export): the per-person cap counts these
-        (:meth:`set_submit_gate`, REQ-QUAL-RES-14)."""
+        (:meth:`set_submit_gate`, REQ-QUAL-RES-14). ``parks=False``: a
+        ``wait`` kind that cannot start again from a checkpoint (a research
+        session), so a drain always waits for it, and a forced stop ends it
+        cancelled."""
         if restart is not None and restart not in RESTART_POLICIES:
             raise ValueError(f"restart must be one of {RESTART_POLICIES}, got {restart!r}")
         with self._guard:
@@ -1072,6 +1158,7 @@ class JobRunner:
                 requeue=requeue,
                 time_limited=time_limited,
                 fair_share=fair_share,
+                parks=parks,
             )
             if lock is not None and lock not in self._lanes:
                 self._lanes[lock] = PriorityLane(lock)
@@ -1152,14 +1239,15 @@ class JobRunner:
             if reg is None:
                 continue
             park = reg.restart in ("checkpoint", "rerun") or (
-                long_jobs == "checkpoint" and reg.restart == "wait" and reg.cancellable
+                long_jobs == "checkpoint"
+                and reg.restart == "wait"
+                and reg.cancellable
+                and reg.parks
             )
             if not park:
                 continue
-            ctx.request_park()
-            if reg.cancellable and reg.restart != "checkpoint":
-                # The handler's own cancel checkpoints are its safe points.
-                ctx.request_cancel()
+            # A handler's own cancel checkpoints are its safe points.
+            ctx.request_park(stop=reg.cancellable and reg.restart != "checkpoint")
             asked.append(job_id)
         return asked
 
@@ -1169,8 +1257,17 @@ class JobRunner:
         jobs after a start (REQ-OPS-CD-57). A job of a kind this release no
         longer has fails with a plain sentence. ``paused_only`` (a drain
         lifted while the app runs) starts only held and parked rows, never a
-        job :meth:`submit` is dispatching right now."""
+        job :meth:`submit` is dispatching right now. A running job that was
+        asked to park and has not yet just goes on; one already on its way
+        to a checkpoint starts again as soon as it parked (:meth:`_forget`)."""
         self._holding.clear()
+        with self._guard:
+            running = list(self._contexts.values())
+        for ctx in running:
+            ctx.withdraw_park()
+        return self._start_queued(paused_only=paused_only)
+
+    def _start_queued(self, *, paused_only: bool) -> list[Job]:
         started: list[Job] = []
         for job in self._store.queued_local():
             if paused_only and not (job.held or job.parked):
@@ -1538,7 +1635,7 @@ class JobRunner:
                 if keep_queued and reg.restart in ("checkpoint", "rerun"):
                     contexts[job_id].request_park()
                 if reg.cancellable:
-                    if keep_queued:
+                    if keep_queued and reg.parks:
                         contexts[job_id].request_park()
                     contexts[job_id].request_cancel()
         if kept:
@@ -1567,9 +1664,13 @@ class JobRunner:
             if future is not None and self._futures.get(job_id) is not future:
                 return  # the start gate already handed the job a new future
             self._futures.pop(job_id, None)
+            ctx = self._contexts.get(job_id)
             if job_id not in self._deferred:
                 self._contexts.pop(job_id, None)
                 self._queued.pop(job_id, None)
+        if ctx is not None and ctx.parked and not (self.holding or self._stopping.is_set()):
+            # It parked after the drain was lifted: go on now.
+            self._start_queued(paused_only=True)
 
     def _gate_holds(self, job_id: str, kind: str) -> bool:
         """Whether the start gate keeps ``job_id`` waiting now."""
@@ -1638,9 +1739,11 @@ class JobRunner:
         progress_json: str | None = None,
     ) -> bool:
         """Last-resort terminal write: retried, and never raises. When it
-        still fails the row stays non-terminal until the next startup's
-        :meth:`JobStore.recover_interrupted`; streams end on their own
-        because the runner stops tracking the job."""
+        still fails (a full disk, a lock held for long) it is tried again
+        every :data:`FINISH_RETRY_SECONDS` until it lands, so the row does
+        not stay ``running`` (REQ-OPS-XC-13). A stop before that leaves it to
+        the next startup's :meth:`JobStore.recover_interrupted`. Streams end
+        on their own because the runner stops tracking the job."""
         try:
             self._retrying(
                 "finish",
@@ -1663,7 +1766,39 @@ class JobRunner:
                 error=redact_secrets(str(exc), self.secrets()),
                 error_type=type(exc).__name__,
             )
+            if isinstance(exc, sqlite3.Error):
+                self._finish_later(
+                    job_id,
+                    lambda: self._store.finish(
+                        job_id,
+                        status,
+                        result=result,
+                        error=error,
+                        error_detail=error_detail,
+                        progress_json=progress_json,
+                    ),
+                )
             return False
+
+    def _finish_later(self, job_id: str, write: Callable[[], object]) -> None:
+        """Try a terminal write again in the background until it lands."""
+
+        def again() -> None:
+            if self._stopping.is_set():
+                return  # the next start closes the row
+            try:
+                write()
+            except sqlite3.Error as exc:
+                _log.warning("job.finish_still_failing", job_id=job_id, error=str(exc))
+                self._finish_later(job_id, write)
+            except Exception as exc:  # nothing a retry can fix
+                _log.error("job.finish_gave_up", job_id=job_id, error=str(exc))
+            else:
+                _log.info("job.finished_late", job_id=job_id)
+
+        timer = threading.Timer(self.finish_retry_seconds, again)
+        timer.daemon = True
+        timer.start()
 
     def _finish_crashed(self, job_id: str, message: str, progress_json: str | None = None) -> bool:
         """Fail a job that raised an unexpected exception: a plain sentence
@@ -1699,6 +1834,7 @@ class JobRunner:
         except Exception as exc:  # the row stays running; the next start fails it
             log.error("job.park_failed", error=redact_secrets(str(exc), self.secrets()))
             return
+        ctx.parked = True
         log.info("job.parked", cursor=resume is not None)
 
     def _fail(self, job_id: str, ctx: JobContext, log: Any, exc: Exception) -> None:
@@ -1715,7 +1851,15 @@ class JobRunner:
         message = format_exception(exc, self.secrets())
         trace = redact_secrets("".join(traceback.format_exception(exc)), self.secrets())
         log.error("job.crashed", error=message, error_type=type(exc).__name__, traceback=trace)
-        self._finish_crashed(job_id, message, self._frozen(ctx, "failed"))
+        # a full disk, a held lock or a lost database has its own sentence
+        # (REQ-QUAL-RES-10); anything else is a crash on our side
+        self._finish_safely(
+            job_id,
+            "failed",
+            error=storage_failure(exc) or JOB_CRASH_MESSAGE,
+            error_detail=message,
+            progress_json=self._frozen(ctx, "failed"),
+        )
 
     def _abort(self, job_id: str, ctx: JobContext, log: Any) -> None:
         """End a job the app stopped (the memory guard): ``failed`` with
@@ -1875,15 +2019,16 @@ class JobRunner:
             with tracking(ctx.tracker), cancellation(ctx.check_cancelled):
                 result = reg.handler(params, ctx)
         except JobParked as parked:
-            self._park(job_id, ctx, parked.resume, log)
+            self._park(job_id, ctx, ctx.cursor if parked.resume is None else parked.resume, log)
             return
         except JobCancelled:
             if ctx.abort_reason is not None:
                 self._abort(job_id, ctx, log)
                 return
             if ctx.park_requested:
-                # Its cancel checkpoint was the safe point: run it again.
-                self._park(job_id, ctx, None, log)
+                # Its cancel checkpoint was the safe point: run it again,
+                # from the cursor the handler kept (if any).
+                self._park(job_id, ctx, ctx.cursor, log)
                 return
             log.info("job.cancelled_while_running")
             self._finish_safely(
@@ -1905,7 +2050,7 @@ class JobRunner:
                 # sweeps now take that path too): run it again after the
                 # start, never end it cancelled.
                 log.info("job.parked_while_running", interrupted=type(exc).__name__)
-                self._park(job_id, ctx, None, log)
+                self._park(job_id, ctx, ctx.cursor, log)
                 return
             # the cancel interrupted a running call (a lake query, P49)
             log.info("job.cancelled_while_running", interrupted=type(exc).__name__)
@@ -1930,6 +2075,12 @@ class JobRunner:
             )
         except sqlite3.Error as exc:
             log.error("job.finish_failed", status="succeeded", error=str(exc))
+            self._finish_later(
+                job_id,
+                lambda: self._store.finish(
+                    job_id, "succeeded", result=result, progress_json=frozen
+                ),
+            )
             return
         except Exception as exc:  # e.g. unserializable result
             log.error("job.result_unstorable", error=str(exc))

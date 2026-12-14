@@ -612,7 +612,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Create a price alert on a ticker or one of your watchlists. It is\nchecked after each data refresh and sent through your notification\nchannels (push, email, Telegram) with your quiet hours. It fires\nonce and turns itself off unless trigger_mode is every.",
+      "description": "Create a price alert on a ticker or one of your watchlists. It is\nchecked on daily closes, not live prices, after the close is\ningested (check_minutes_after_close in the answer), and sent through your notification\nchannels (push, email, Telegram) with your quiet hours. It fires\nonce and turns itself off unless trigger_mode is every.",
       "input_schema": {
         "properties": {
           "condition": {
@@ -1068,7 +1068,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Delete a stored universe and its membership rows (admins only).\nLab runs, ticks and scheduled jobs that name it stop resolving.\nWithout confirm=true returns a preview.",
+      "description": "Delete a stored universe and its membership rows (admins only).\nRefused with the list of users while the daily trading run, a\nstrategy, a rule universe or a screen alert uses it.\nWithout confirm=true returns a preview.",
       "input_schema": {
         "properties": {
           "confirm": {
@@ -9306,7 +9306,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Queue one production tick (rank active strategies, then trade the winner).\nDry run by default. Without confirm=true returns a preview and queues\nnothing. A real tick (dry_run=false) is refused unless GET /api/brokers\nreports a simulated or paper broker.",
+      "description": "Queue one production tick (rank active strategies, then trade the winner).\nDry run by default. Without confirm=true returns a preview and queues\nnothing. A real tick (dry_run=false) needs a reason, and is refused unless\nGET /api/brokers reports a simulated or paper broker.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -9352,6 +9352,20 @@
             "description": "true (default): rank and log only, place no orders",
             "title": "Dry Run",
             "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "why (logged in the audit trail); required for demotions and overrides",
+            "title": "Reason"
           },
           "tickers": {
             "anyOf": [

@@ -18,6 +18,7 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from stonks.accounts import Scope
+from stonks.accounts.credential import bind_credential
 from stonks.app.services import Services
 from stonks.auth import (
     ApiScope,
@@ -30,7 +31,7 @@ from stonks.auth import (
     require,
 )
 from stonks.auth.errors import AuthError, ReadsOpen
-from stonks.auth.policy import POLICY, require_consent
+from stonks.auth.policy import NO_PRINCIPAL, POLICY, require_consent
 from stonks.config import ApiConfig
 
 _bearer = HTTPBearer(
@@ -153,6 +154,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
     for its second factor is refused (401 ``mfa_required``)."""
     cached = getattr(request.state, "principal", None)
     if cached is not None:
+        bind_credential(cached.via, cached.credential_id)
         return cached
     auth = get_auth(request)
     if creds is not None:
@@ -168,6 +170,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
     else:
         raise NotAuthenticated()
     request.state.principal = principal
+    bind_credential(principal.via, principal.credential_id)
     if principal.via == "legacy":
         setattr(request.state, LEGACY_CREDENTIAL_FLAG, True)
     _count(request, principal)
@@ -217,9 +220,7 @@ def authorize(
 def _route_grants(request: Request, principal: Principal) -> bool:
     """True when the matched route declares a permission one of
     ``principal``'s scopes grants (a lab worker token on a worker route)."""
-    route = request.scope.get("route")
-    dependant = getattr(route, "dependant", None)
-    permission = _declared_permission(dependant) if dependant is not None else None
+    permission = declared_permission(request.scope.get("route"))
     return permission is not None and bool(POLICY[permission].scopes & principal.scopes)
 
 
@@ -227,11 +228,7 @@ def _route_allows_readers(request: Request) -> bool:
     """True when the matched route declares a permission a read-only
     credential may hold (``data.read``: stream tokens, marking your feed
     read). That route's own check then decides."""
-    route = request.scope.get("route")
-    dependant = getattr(route, "dependant", None)
-    if dependant is None:
-        return False
-    permission = _declared_permission(dependant)
+    permission = declared_permission(request.scope.get("route"))
     return permission is not None and ApiScope.READ in POLICY[permission].scopes
 
 
@@ -352,15 +349,20 @@ PortfolioIdDep = Annotated[str, Depends(owned_portfolio_id)]
 _PERMISSION_ATTR = "__stonks_permission__"
 
 
-def require_permission(permission: Permission) -> Callable[[Principal], None]:
+def require_permission(permission: Permission) -> Callable[..., None]:
     """Route dependency: ``Depends(require_permission(Permission.X))``.
 
     Every unsafe route declares one (a test walks the route table). The
-    OpenAPI spec lists it per operation as ``x-permission``."""
+    OpenAPI spec lists it per operation as ``x-permission``. ``public`` and
+    ``auth.sign_in`` only declare: nobody is signed in on those routes."""
 
-    def dependency(principal: PrincipalDep) -> None:
+    def check(principal: PrincipalDep) -> None:
         require(principal, permission)
 
+    def declare_only() -> None:
+        """Nobody is signed in yet, so there is nothing to check."""
+
+    dependency: Callable[..., None] = declare_only if permission in NO_PRINCIPAL else check
     dependency.__name__ = f"require_{permission.name.lower()}"
     setattr(dependency, _PERMISSION_ATTR, permission)
     return dependency
@@ -374,6 +376,12 @@ def needs(permission: Permission) -> list[Any]:
 def permission_of(call: object) -> Permission | None:
     """The permission a :func:`require_permission` dependency checks."""
     return getattr(call, _PERMISSION_ATTR, None)
+
+
+def declared_permission(route: Any) -> Permission | None:
+    """The permission a matched route declares, or ``None``."""
+    dependant = getattr(route, "dependant", None)
+    return None if dependant is None else _declared_permission(dependant)
 
 
 def _declared_permission(dependant: Any) -> Permission | None:

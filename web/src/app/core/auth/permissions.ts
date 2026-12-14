@@ -39,6 +39,9 @@ const ALL_SCOPES: readonly ApiScope[] = [
 ];
 
 export const POLICY: Readonly<Record<Permission, Rule>> = {
+  // Routes open to anyone: sign-up, the password reset and signing in itself.
+  public: { roles: ALL, scopes: ALL_SCOPES },
+  'auth.sign_in': { roles: ALL, scopes: ALL_SCOPES },
   'data.read': { roles: ALL, scopes: ['read'] },
   'portfolio.manage': { roles: TRADERS, scopes: ['trade'] },
   'portfolio.trade': { roles: TRADERS, scopes: ['trade'] },

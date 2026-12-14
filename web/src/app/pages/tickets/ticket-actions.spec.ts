@@ -6,7 +6,7 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { book } from '../../../testing/portfolio-fixtures';
-import { TicketActions, ticketRuns } from './ticket-actions';
+import { APPROVED_AS_SUGGESTED, TicketActions, ticketRuns } from './ticket-actions';
 
 function ticket(over: Partial<TicketView> = {}): TicketView {
   return {
@@ -111,7 +111,7 @@ describe('TicketActions.approveRun', () => {
     ]);
     expect(options.ticket.lines[1].value).toBe('3');
     expect(ensure).toHaveBeenCalledTimes(1);
-    expect(approve).toHaveBeenCalledWith(['tk1', 'tk2', 'tk3']);
+    expect(approve).toHaveBeenCalledWith(['tk1', 'tk2', 'tk3'], APPROVED_AS_SUGGESTED);
     expect(Array.isArray(done) && done.map((t) => t.status)).toEqual([
       'approved',
       'approved',

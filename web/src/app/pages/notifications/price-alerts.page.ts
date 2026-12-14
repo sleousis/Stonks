@@ -25,6 +25,7 @@ import { PriceAlertEditor } from './price-alert-editor';
 import { PriceAlertEvents } from './price-alert-events';
 import {
   alertTitle,
+  checkTimeText,
   conditionText,
   distanceToLevel,
   frequencyText,
@@ -59,7 +60,7 @@ import {
     <app-page-header
       [title]="'Price alerts' | t"
       [description]="
-        'Get told when a price crosses a level or moves fast. Alerts check each closing price in the evening.'
+        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, not live ones.'
           | t
       "
     />
@@ -338,6 +339,7 @@ export class PriceAlertsPage {
         items: [
           { label: t('Watches'), text: this.target(a) },
           { label: t('Fires when'), text: this.condition(a) },
+          { label: t('Checked'), text: checkTimeText(a) },
           { label: t('Made'), text: formatDate(a.created_at), figure: true },
           { label: t('Times fired'), text: formatNumber(a.times_fired ?? 0), figure: true },
           {

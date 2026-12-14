@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "No more endless loading"
+el = "Τέλος στην ατελείωτη φόρτωση"
+
+[body]
+en = "When Stonks is busy, the slowest pages now show the last figures they know and tell you how old they are, instead of loading forever."
+el = "Όταν το Stonks είναι απασχολημένο, οι πιο αργές σελίδες δείχνουν πλέον τα τελευταία στοιχεία που έχουν και σας λένε πόσο παλιά είναι, αντί να φορτώνουν ασταμάτητα."

@@ -1,0 +1,11 @@
+kind = "better"
+audience = "admins"
+link = "/health"
+
+[title]
+en = "Safer updates"
+el = "Ασφαλέστερες ενημερώσεις"
+
+[body]
+en = "If an update has to be undone and that fails, Stonks tries again by itself. The backup from before an update now stays until the new version has run well for a full trading day."
+el = "Αν μια ενημέρωση πρέπει να αναιρεθεί και αυτό αποτύχει, το Stonks προσπαθεί ξανά μόνο του. Το αντίγραφο ασφαλείας πριν από την ενημέρωση μένει πλέον μέχρι η νέα έκδοση να δουλέψει καλά για μια ολόκληρη ημέρα συναλλαγών."

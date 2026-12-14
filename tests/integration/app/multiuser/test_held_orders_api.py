@@ -140,12 +140,16 @@ def test_ticket_approval_while_draining_is_refused_and_the_ticket_waits(
     services.order_gate.close()
     allow_step_up(app)
     resp = client.post(
-        "/api/tickets/approve", json={"ticket_ids": ["tkt_abc12345"]}, headers=alice["headers"]
+        "/api/tickets/approve",
+        json={"ticket_ids": ["tkt_abc12345"], "reason": "checked"},
+        headers=alice["headers"],
     )
     assert resp.status_code == 409, resp.text
     assert "updating" in resp.json()["detail"]
     services.order_gate.open()
     after = client.post(
-        "/api/tickets/approve", json={"ticket_ids": ["tkt_abc12345"]}, headers=alice["headers"]
+        "/api/tickets/approve",
+        json={"ticket_ids": ["tkt_abc12345"], "reason": "checked"},
+        headers=alice["headers"],
     )
     assert after.status_code != 409 or "updating" not in after.json()["detail"]

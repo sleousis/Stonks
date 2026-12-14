@@ -31,6 +31,26 @@ export function actorLabel(row: Pick<AuditEntryView, 'actor' | 'actor_name'>): s
   return row.actor;
 }
 
+/** How the person came in, in words (REQ-API-AUTH-15). */
+const CREDENTIALS: Record<string, string> = {
+  session: msg('Console sign-in'),
+  token: msg('API token'),
+  legacy: msg('Shared API token'),
+  assistant: msg('Assistant'),
+  telegram: 'Telegram',
+  cli: msg('On the server'),
+};
+
+/** "API token tok_1a2b": the id tells two tokens of one person apart. */
+export function credentialLabel(
+  row: Pick<AuditEntryView, 'credential_kind' | 'credential_id'>,
+): string {
+  const kind = row.credential_kind;
+  if (!kind) return '';
+  const label = t(CREDENTIALS[kind] ?? kind);
+  return kind === 'token' && row.credential_id ? `${label} ${row.credential_id}` : label;
+}
+
 /** Internal ids never show on a page (vocabulary: Error titles); the CSV keeps them. */
 const ID = /\b(?:sub|pf|tk)_[0-9a-f]{6,}\b/g;
 
@@ -43,14 +63,19 @@ export function objectLabel(
   return row.target_kind;
 }
 
+/** The server's note on another person's order, ticket or journal row. */
+const HIDDEN = /^\{"hidden": /;
+
 /**
  * The details JSON, without the braces of an empty object. A portfolio's id
- * reads as its name, any other internal id as "…".
+ * reads as its name, any other internal id as "…". What another person
+ * traded or wrote stays theirs, and the row says so.
  */
 export function detailsLabel(
   row: Pick<AuditEntryView, 'details' | 'portfolio_id' | 'portfolio_name'>,
 ): string {
   if (row.details === '{}') return '';
+  if (HIDDEN.test(row.details)) return t('Only the owner reads the details.');
   return row.details.replace(ID, (id) =>
     id === row.portfolio_id && row.portfolio_name ? row.portfolio_name : '…',
   );
@@ -145,6 +170,14 @@ export class AdminAuditPage {
       key: 'target',
       label: msg('Object'),
       value: objectLabel,
+      sortable: false,
+      mobile: 'show',
+      help: false,
+    },
+    {
+      key: 'credential',
+      label: msg('Signed in with'),
+      value: credentialLabel,
       sortable: false,
       mobile: 'show',
       help: false,

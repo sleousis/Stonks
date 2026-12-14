@@ -754,6 +754,11 @@
               }
             ]
           },
+          "age_seconds": {
+            "default": 0.0,
+            "title": "Age Seconds",
+            "type": "number"
+          },
           "clock": {
             "anyOf": [
               {
@@ -781,6 +786,11 @@
           },
           "paper": {
             "title": "Paper",
+            "type": "boolean"
+          },
+          "refreshing": {
+            "default": false,
+            "title": "Refreshing",
             "type": "boolean"
           }
         },
@@ -1476,6 +1486,30 @@
             "title": "Created At",
             "type": "string"
           },
+          "credential_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The token id, or the start of the session's stored hash.",
+            "title": "Credential Id"
+          },
+          "credential_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the actor came in: session, token, legacy (the shared token), assistant, telegram or cli. Null for old rows, the scheduler and background work.",
+            "title": "Credential Kind"
+          },
           "details": {
             "title": "Details",
             "type": "string"
@@ -1556,6 +1590,8 @@
           "portfolio_id",
           "portfolio_name",
           "ip",
+          "credential_kind",
+          "credential_id",
           "details"
         ],
         "title": "AuditEntryView",
@@ -1583,6 +1619,19 @@
           "target_kinds"
         ],
         "title": "AuditFacetsView",
+        "type": "object"
+      },
+      "AuditResult": {
+        "properties": {
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recorded"
+        ],
+        "title": "AuditResult",
         "type": "object"
       },
       "AuthCheck": {
@@ -7545,10 +7594,14 @@
           "block": {
             "description": "Which part of the app is degraded.",
             "enum": [
+              "backfill",
               "backfill_status",
               "state_queries",
               "assistant_model",
-              "lab_job"
+              "lab",
+              "lab_job",
+              "notifications",
+              "streaming"
             ],
             "title": "Block",
             "type": "string"
@@ -7839,6 +7892,105 @@
           "pnl_pct"
         ],
         "title": "DemoPositionView",
+        "type": "object"
+      },
+      "DeployAuditRecord": {
+        "description": "``POST /api/deploy/audit``: an admin command run on the PC while the\napp was down. Idempotent on ``id`` (REQ-OPS-CD-23).",
+        "properties": {
+          "action": {
+            "const": "restore_rollback",
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "backup_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "from_sha": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Sha"
+          },
+          "id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "succeeded",
+              "failed"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "sha": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "actor",
+          "outcome",
+          "at"
+        ],
+        "title": "DeployAuditRecord",
         "type": "object"
       },
       "DeployBackupView": {
@@ -9674,8 +9826,7 @@
         "title": "DrainReleaseBody",
         "type": "object"
       },
-      "DrainRequest": {
-        "description": "``POST /api/ops/drain``.",
+      "DrainStartBody": {
         "properties": {
           "deadline_s": {
             "default": 600,
@@ -9693,6 +9844,11 @@
               }
             ],
             "title": "Deploy Id"
+          },
+          "exit_when_drained": {
+            "default": false,
+            "title": "Exit When Drained",
+            "type": "boolean"
           },
           "expiry_s": {
             "default": 900,
@@ -9750,7 +9906,7 @@
           "origin",
           "reason"
         ],
-        "title": "DrainRequest",
+        "title": "DrainStartBody",
         "type": "object"
       },
       "DrainStatus": {
@@ -10466,6 +10622,11 @@
             },
             "title": "Open Orders",
             "type": "array"
+          },
+          "open_orders_count": {
+            "default": 0,
+            "title": "Open Orders Count",
+            "type": "integer"
           },
           "pnl": {
             "anyOf": [
@@ -13799,6 +13960,12 @@
         "additionalProperties": false,
         "description": "Thresholds for ``stonks health`` (``[production.health]``).",
         "properties": {
+          "delivery_waiting_minutes": {
+            "default": 5,
+            "minimum": 1.0,
+            "title": "Delivery Waiting Minutes",
+            "type": "integer"
+          },
           "failed_signin_warn_per_day": {
             "default": 50,
             "minimum": 1.0,
@@ -32764,6 +32931,17 @@
       },
       "PriceAlertView": {
         "properties": {
+          "check_minutes_after_close": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Minutes After Close"
+          },
           "condition": {
             "enum": [
               "crosses_above",
@@ -33388,6 +33566,20 @@
             "default": "about:blank",
             "title": "Type",
             "type": "string"
+          },
+          "used_by": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UniverseUser"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used By"
           }
         },
         "required": [
@@ -36087,10 +36279,18 @@
             "maxLength": 100,
             "title": "Confirmation",
             "type": "string"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
-          "confirmation"
+          "confirmation",
+          "reason"
         ],
         "title": "RestoreRequest",
         "type": "object"
@@ -36972,20 +37172,16 @@
             "type": "object"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
-          "limits"
+          "limits",
+          "reason"
         ],
         "title": "RiskLimitsUpdate",
         "type": "object"
@@ -38115,18 +38311,16 @@
             "title": "Confirmation"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "RunNowRequest",
         "type": "object"
       },
@@ -42166,7 +42360,7 @@
       },
       "StatusChangeRequest": {
         "additionalProperties": false,
-        "description": "Body of a status-change route (promote / retire / shadow, Studio\nenable / disable). Demotions need ``reason``; a promotion without a\npassing go-live check needs ``override`` plus a ``reason`` of at least\n20 characters.",
+        "description": "Body of a status-change route (promote / retire / shadow, Studio\nenable / disable). Every change needs a ``reason``; a promotion without\na passing go-live check needs ``override`` plus a ``reason`` of at least\n20 characters.",
         "properties": {
           "actor": {
             "anyOf": [
@@ -42187,18 +42381,16 @@
             "type": "boolean"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "description": "Why, kept in the status history and the audit log.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "StatusChangeRequest",
         "type": "object"
       },
@@ -46269,6 +46461,19 @@
             "title": "Dry Run",
             "type": "boolean"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run starts by hand, kept in the audit log. Needed unless dry_run.",
+            "title": "Reason"
+          },
           "scoped": {
             "anyOf": [
               {
@@ -46730,6 +46935,13 @@
       "TicketApproval": {
         "additionalProperties": false,
         "properties": {
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
           "ticket_ids": {
             "items": {
               "pattern": "^tkt_[a-f0-9]{8,32}$",
@@ -46742,7 +46954,8 @@
           }
         },
         "required": [
-          "ticket_ids"
+          "ticket_ids",
+          "reason"
         ],
         "title": "TicketApproval",
         "type": "object"
@@ -46777,6 +46990,24 @@
           "reason"
         ],
         "title": "TicketRejection",
+        "type": "object"
+      },
+      "TicketSubmitRequest": {
+        "additionalProperties": false,
+        "description": "Send the approved tickets now instead of at the next scheduled run.",
+        "properties": {
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "TicketSubmitRequest",
         "type": "object"
       },
       "TicketSubmitResult": {
@@ -48997,6 +49228,60 @@
         "title": "UniverseUpdate",
         "type": "object"
       },
+      "UniverseUser": {
+        "description": "One thing that uses a universe, in a refused delete (409\n``universe_in_use``).",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "production",
+              "breadth",
+              "strategy",
+              "universe",
+              "screen_alert"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "UniverseUser",
+        "type": "object"
+      },
       "UniverseView": {
         "properties": {
           "created_at": {
@@ -49063,6 +49348,11 @@
             ],
             "title": "Name"
           },
+          "open_to_all": {
+            "default": false,
+            "title": "Open To All",
+            "type": "boolean"
+          },
           "owner_id": {
             "anyOf": [
               {
@@ -49073,6 +49363,29 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "refresh_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh Error"
+          },
+          "refresh_failed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh Failed At"
           },
           "refreshed_at": {
             "anyOf": [
@@ -49706,7 +50019,7 @@
       },
       "VersionChangeRequest": {
         "additionalProperties": false,
-        "description": "Body of a swap or a reject. A reject needs ``reason``. A swap without\na passing check needs ``override`` plus a ``reason`` of at least 20\ncharacters.",
+        "description": "Body of a swap or a reject. Both need a ``reason``. A swap\nwithout a passing check needs ``override`` plus a ``reason`` of at least\n20 characters.",
         "properties": {
           "override": {
             "default": false,
@@ -49714,18 +50027,16 @@
             "type": "boolean"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "description": "Why, kept in the status history and the audit log.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "VersionChangeRequest",
         "type": "object"
       },
@@ -55631,8 +55942,23 @@
     },
     "/api/assistant/freeze": {
       "delete": {
-        "description": "Unfreeze your assistant after a burst of writes. Needs a fresh\nsecond factor.",
+        "description": "Unfreeze your assistant after a burst of writes. Needs a ``reason``\nand a fresh second factor.",
         "operationId": "clearAssistantFreeze",
+        "parameters": [
+          {
+            "description": "Why, kept in the audit log.",
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "description": "Why, kept in the audit log.",
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -60215,7 +60541,8 @@
         "summary": "Confirm Alert Email",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/check": {
@@ -60734,7 +61061,8 @@
         "summary": "Login",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/logout": {
@@ -60819,7 +61147,8 @@
         "summary": "Logout",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/me": {
@@ -61319,7 +61648,8 @@
         "summary": "Start Enrolment",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/mfa/enrol/confirm": {
@@ -61421,7 +61751,8 @@
         "summary": "Confirm Enrolment",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/mfa/recovery": {
@@ -61698,7 +62029,8 @@
         "summary": "Request Mfa Recovery",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/mfa/recovery/confirm": {
@@ -61800,7 +62132,8 @@
         "summary": "Confirm Mfa Recovery",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/mfa/verify": {
@@ -61902,7 +62235,8 @@
         "summary": "Verify Mfa",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/passkeys": {
@@ -62338,7 +62672,8 @@
         "summary": "Verify Passkey",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/passkeys/verify/options": {
@@ -62430,7 +62765,8 @@
         "summary": "Start Passkey Verification",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/passkeys/{passkey_id}": {
@@ -62735,7 +63071,8 @@
         "summary": "Forgot Password",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/password/reset": {
@@ -62830,7 +63167,8 @@
         "summary": "Reset Password By Link",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/password/reset/lost-factor": {
@@ -62932,7 +63270,8 @@
         "summary": "Request Mfa Recovery By Link",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/recovery-codes": {
@@ -63552,7 +63891,8 @@
         "summary": "Sign Up",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/signup/resend": {
@@ -63654,7 +63994,8 @@
         "summary": "Resend Link",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/signup/verify": {
@@ -63756,7 +64097,8 @@
         "summary": "Confirm Email",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/signups/pending": {
@@ -68397,7 +68739,8 @@
         "summary": "List Fan Models",
         "tags": [
           "charts"
-        ]
+        ],
+        "x-permission": "lab.run"
       }
     },
     "/api/charts/{ticker}": {
@@ -68696,7 +69039,8 @@
         "summary": "Get Forecast Fan",
         "tags": [
           "charts"
-        ]
+        ],
+        "x-permission": "lab.run"
       }
     },
     "/api/connections": {
@@ -70610,6 +70954,94 @@
         "x-permission": "data.read"
       }
     },
+    "/api/deploy/audit": {
+      "post": {
+        "description": "Write an admin command run on the PC while the app was down (restore\nand roll back) to the audit log, once per record.",
+        "operationId": "postDeployAudit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeployAuditRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Post Deploy Audit",
+        "tags": [
+          "deploys"
+        ],
+        "x-permission": "deploy.agent"
+      }
+    },
     "/api/deploy/backup": {
       "post": {
         "description": "The backup an update takes before the swap: the one job a drained\napp still starts.",
@@ -71044,7 +71476,7 @@
     },
     "/api/deploy/readiness": {
       "get": {
-        "description": "Whether the app can restart now: the running sha, what blocks (a\ntrading run due, long jobs), the next trading fire, the migrations both\nstores applied and the drain.",
+        "description": "For the deploy machine token only. Whether the app can restart now: the running sha, what blocks (a\ntrading run due, long jobs), the next trading fire, the migrations both\nstores applied and the drain.",
         "operationId": "getDeployReadiness",
         "responses": {
           "200": {
@@ -71117,7 +71549,7 @@
         "tags": [
           "deploys"
         ],
-        "x-permission": "app.restart"
+        "x-permission": "deploy.agent"
       }
     },
     "/api/deploy/roster": {
@@ -84503,13 +84935,13 @@
         "x-permission": "app.restart"
       },
       "post": {
-        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now. An\nadmin may drain past them with ``override_reason`` (audited), but a deploy\nagent token may not.",
+        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now. With\n``exit_when_drained`` it is a restart: the app exits by itself once\ndrained, and its launcher starts it again. An admin may drain past the\nblockers with ``override_reason`` (audited), but a deploy agent token\nmay not.",
         "operationId": "startDrain",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DrainRequest"
+                "$ref": "#/components/schemas/DrainStartBody"
               }
             }
           },
@@ -84757,7 +85189,7 @@
     },
     "/api/ops/drain/force": {
       "post": {
-        "description": "Force a drain that waits on long jobs: they park at their next\ncheckpoint or are asked to stop; after a minute the drain counts as\ndone. Refused while a trading run, a submit window or the engine runs.",
+        "description": "Force a drain that waits on long jobs: they park at their next\ncheckpoint or are asked to stop; after a minute the app exits and its\nlauncher starts it again. Refused while a trading run, a submit window or the engine runs.",
         "operationId": "forceDrain",
         "requestBody": {
           "content": {
@@ -93642,7 +94074,7 @@
     },
     "/api/schedule/{job}/run-now": {
       "post": {
-        "description": "Run a scheduled job now (a ``manual:`` run, audited). It runs in the\nbackground; its row shows up in ``GET /api/schedule``.",
+        "description": "Run a scheduled job now (a ``manual:`` run, audited with its ``reason``). It runs in the\nbackground; its row shows up in ``GET /api/schedule``.",
         "operationId": "runScheduledJobNow",
         "parameters": [
           {
@@ -98012,18 +98444,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -98118,18 +98543,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -98330,18 +98748,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -98969,18 +99380,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/VersionChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/VersionChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -99086,18 +99490,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/VersionChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/VersionChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -100179,18 +100576,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -100295,18 +100685,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/StatusChangeRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/StatusChangeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -103648,7 +104031,7 @@
     },
     "/api/tickets/approve": {
       "post": {
-        "description": "Approve tickets that wait for you, all or none. Needs a fresh second\nfactor. Approved tickets are sent in their submit window.",
+        "description": "Approve tickets that wait for you, all or none. Needs a ``reason``\nand a fresh second factor. Approved tickets are sent in their submit window.",
         "operationId": "approveTickets",
         "requestBody": {
           "content": {
@@ -103736,8 +104119,18 @@
     },
     "/api/tickets/submit": {
       "post": {
-        "description": "Send the approved tickets inside their window now (the live_submit\njob does this before each open).",
+        "description": "Send the approved tickets inside their window now (the live_submit\njob does this before each open). Needs a ``reason``.",
         "operationId": "submitTickets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -104208,7 +104601,7 @@
         ]
       },
       "post": {
-        "description": "Queue a production tick (``dry_run`` ranks and logs only).",
+        "description": "Queue a production tick (``dry_run`` ranks and logs only). A run that\nis not a dry run needs a ``reason`` (422 without one).",
         "operationId": "startTick",
         "requestBody": {
           "content": {
@@ -104491,7 +104884,7 @@
     },
     "/api/universes": {
       "get": {
-        "description": "The stored universes you may see, by id: yours, the ones shared with\neveryone and the one the daily tick trades (REQ-UNIV-SET-23).",
+        "description": "The stored universes you may see, by id: yours, the ones shared with\neveryone, and the ones the daily tick, an active strategy or a\nsubscription uses (REQ-UNIV-SET-23).",
         "operationId": "listUniverses",
         "parameters": [
           {
@@ -105059,7 +105452,7 @@
     },
     "/api/universes/{universe_id}": {
       "delete": {
-        "description": "Delete the definition and its membership rows (returns the definition).",
+        "description": "Delete the definition and its membership rows (returns the\ndefinition). 409 ``universe_in_use`` with ``used_by`` while the daily\ntick, a registered strategy, a rule universe or a screen alert names it.",
         "operationId": "deleteUniverse",
         "parameters": [
           {
@@ -105072,7 +105465,7 @@
             }
           },
           {
-            "description": "why; needed for the trading universe",
+            "description": "why; kept in the audit log",
             "in": "query",
             "name": "reason",
             "required": false,
@@ -105086,7 +105479,7 @@
                   "type": "null"
                 }
               ],
-              "description": "why; needed for the trading universe",
+              "description": "why; kept in the audit log",
               "title": "Reason"
             }
           }
@@ -107230,6 +107623,14 @@
       "status": 403
     },
     {
+      "action": "Wait for the time in Retry-After and try again.",
+      "code": "still_reading",
+      "generic": false,
+      "meaning": "The answer is still being worked out and no earlier one is known.",
+      "refusal": false,
+      "status": 503
+    },
+    {
       "action": "Reload in a moment to see whether it went through before you try again.",
       "code": "timeout",
       "generic": false,
@@ -107268,6 +107669,14 @@
       "meaning": "The request has no valid sign-in.",
       "refusal": false,
       "status": 401
+    },
+    {
+      "action": "Point the items listed in used_by at another universe, then delete it.",
+      "code": "universe_in_use",
+      "generic": false,
+      "meaning": "Something still uses this universe, so it was not deleted.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Pick a model from the list.",

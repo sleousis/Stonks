@@ -289,6 +289,7 @@ class TaxService:
     ) -> TaxSettingsView:
         _check_write(who)
         with self._ctx.state() as state, state.transaction():
+            asked = body.model_dump(exclude_none=True)
             current = _settings_view(state, portfolio_id)
             merged = current.model_copy(
                 update={k: v for k, v in body.model_dump().items() if v is not None}
@@ -323,7 +324,11 @@ class TaxService:
                 "portfolio",
                 portfolio_id,
                 portfolio_id=portfolio_id,
-                details=body.model_dump(exclude_none=True),
+                # The fields asked for, as they were and as they are now.
+                details={
+                    "old": current.model_dump(include=set(asked)),
+                    "new": merged.model_dump(include=set(asked)),
+                },
                 ip=ip,
             )
             return _settings_view(state, portfolio_id)
@@ -380,6 +385,11 @@ class TaxService:
                 total += pick.quantity
             if total > float(sell["quantity"]) + _EPS:
                 raise ValidationError("the picks add up to more than the sell")
+            before = state.sql(
+                "SELECT buy_fill_id, quantity FROM tax_lot_picks WHERE sell_fill_id = ?"
+                " ORDER BY buy_fill_id",
+                [body.sell_fill_id],
+            )
             state.execute("DELETE FROM tax_lot_picks WHERE sell_fill_id = ?", [body.sell_fill_id])
             now = _now()
             for pick in body.picks:
@@ -401,7 +411,10 @@ class TaxService:
                 "fill",
                 str(body.sell_fill_id),
                 portfolio_id=portfolio_id,
-                details={"picks": [p.model_dump() for p in body.picks]},
+                details={
+                    "old": [dict(r) for r in before],
+                    "new": [p.model_dump() for p in body.picks],
+                },
                 ip=ip,
             )
         return self.picks(portfolio_id, body.sell_fill_id)

@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from stonks.autodeploy.app_client import AppClient
+from stonks.autodeploy.audit import AuditOutbox
 from stonks.autodeploy.contract import (
     DEPLOY_TOKEN_ENV,
     SELF_UPDATE_EXIT_CODE,
@@ -304,6 +305,27 @@ class Agent:
             return
         if moved:
             self.exit_code = SELF_UPDATE_EXIT_CODE
+        else:
+            self._alert_failed_check()
+
+    def _alert_failed_check(self) -> None:
+        """A new deployer that failed its self-check never took over: admins
+        hear it once per version (REQ-OPS-CD-35). The supervisor alerts
+        itself when a new deployer passes the check and then crashes."""
+        failed = self.p.selfupdate.take_failed_check()
+        if failed is None:
+            return
+        reason = f"{failed.reason}. The current deployer keeps running"
+        self.p.notifier.send(
+            DeployNotice(
+                deploy_id=f"selfcheck-{failed.to_sha[:12]}",
+                kind="deployer_fallback",
+                sha=failed.to_sha,
+                reason=reason,
+                text=notice_text("deployer_fallback", None, reason),
+                critical=True,
+            )
+        )
 
     def _save_watch(self) -> None:
         write_json(self.p.home / WATCH_FILE, self.watch)
@@ -346,11 +368,38 @@ class Agent:
             self.write_state()
             return
         self._housekeeping(now)
+        self._retry_rollback()
         try:
             self._poll(now)
+            self._show_rollback_retry(now)
         finally:
             self._save_watch()
             self.write_state()
+
+    def _retry_rollback(self) -> None:
+        """The previous release failed its gate too: try it again with
+        backoff, also while automatic updates are paused (CD-21)."""
+        done = self.p.pipeline.retry_rollback()
+        if done is not None:
+            self._after(done)
+
+    def _show_rollback_retry(self, now: datetime) -> None:
+        retry = self.p.pipeline.retries.get()
+        if retry is None or self.phase != "idle":
+            return
+        self.phase = "failed_down"
+        self.blockers = [
+            *self.blockers,
+            Blocker(
+                kind="app_unavailable",
+                label=(
+                    f"The previous version {retry.previous.sha[:7]} did not start either;"
+                    f" trying again after {retry.next_at:%H:%M} UTC (tries so far:"
+                    f" {retry.attempts + 1})."
+                ),
+                since=now,
+            ),
+        ]
 
     def _watch_app(self, now: datetime) -> None:
         """Alert when the app is down outside a deploy (finding 10): after
@@ -384,6 +433,7 @@ class Agent:
 
     def _housekeeping(self, now: datetime) -> None:
         self.p.notifier.flush_outbox()
+        AuditOutbox(self.p.home, self.p.app).flush()
         if self.phase in ("idle", "deferred", "quiet", "waiting_checks", "failed_down"):
             self._watch_app(now)
         roster_due = self.last_roster is None or now - self.last_roster >= timedelta(minutes=10)
@@ -630,6 +680,8 @@ class Agent:
         self.deploy_id = None
         if outcome.self_update:
             self.exit_code = SELF_UPDATE_EXIT_CODE
+        else:
+            self._alert_failed_check()
 
     def _history_once(self, sha: str, result: str, reason: str | None, now: datetime) -> None:
         """One record per (sha, result, reason): a deferral re-checked every

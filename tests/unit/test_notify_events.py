@@ -24,6 +24,8 @@ from stonks.notify.events import (
     Audience,
     Event,
     Message,
+    batch_key,
+    name_some,
     push_topic,
 )
 from stonks.notify.settings import NotifySettings
@@ -313,3 +315,15 @@ def test_webhook_target_never_shows_its_secret():
 
     text = repr(WebhookTarget(url=URL, secret="whsec_test"))
     assert "whsec_test" not in text and "SECRET" not in text
+
+
+def test_a_body_names_at_most_five_tickers_and_counts_the_rest():
+    tickers = [f"T{i}.US" for i in range(8)]
+    assert name_some(tickers) == "T0.US, T1.US, T2.US, T3.US, T4.US and 3 more"
+    assert name_some(tickers[:5]) == "T0.US, T1.US, T2.US, T3.US, T4.US"
+    assert name_some(["A.US", "A.US"]) == "A.US"  # two orders, one ticker
+
+
+def test_a_batch_key_names_the_batch_whatever_its_order():
+    assert batch_key(["b", "a"]) == batch_key(["a", "b"]) != batch_key(["a"])
+    assert len(batch_key(["a"] * 500)) == 16

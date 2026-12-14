@@ -14,6 +14,7 @@ from stonks.api.deps import (
 )
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded
 from stonks.app.leaderboard import LeaderboardService, LeaderboardView, SortKey, TearSheetView
 from stonks.app.pagination import Page, page_of
 from stonks.app.strategies import (
@@ -37,7 +38,7 @@ router = APIRouter(
 
 #: Optional body: the routes answer 409 (promotion refused by the go-live
 #: gate) or 422 (missing reason, short override reason) without one.
-StatusBody = Annotated[StatusChangeRequest | None, Body()]
+StatusBody = StatusChangeRequest
 #: Demote, retire, review. The service also asks for the strategy's author
 #: or an admin, because these can change other people's trading.
 _promote = [Depends(require_permission(Permission.STRATEGY_PROMOTE))]
@@ -89,9 +90,15 @@ def list_strategies(
 
 
 @router.get("/summary", response_model=StrategyStatusCounts, operation_id="getStrategySummary")
-def strategy_summary(services: ServicesDep) -> StrategyStatusCounts:
+def strategy_summary(services: ServicesDep, response: Response) -> StrategyStatusCounts:
     """Registered strategies counted by lifecycle status, in one call."""
-    return services.strategies.counts()
+    return bounded(
+        services,
+        response,
+        "strategy-summary",
+        services.strategies.counts,
+        what="the strategy summary",
+    )
 
 
 @router.get("/leaderboard", response_model=LeaderboardView, operation_id="getLeaderboard")
@@ -176,11 +183,10 @@ def _change(
     principal: Principal,
     strategy_id: str,
     status: StrategyStatus,
-    body: StatusChangeRequest | None,
+    body: StatusChangeRequest,
 ):
     """The audit actor is the caller (``user:<id>``); ``body.actor`` is
     accepted for old clients and ignored."""
-    body = body or StatusChangeRequest()
     return services.strategies.set_status(
         strategy_id,
         status,
@@ -198,7 +204,7 @@ def _change(
     dependencies=_go_live,
 )
 def promote(
-    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody
 ) -> StrategyDetail:
     """Move to ``active``. Any trader may: it starts and changes nobody
     else's trading, and the default portfolio follows only when its own
@@ -217,7 +223,7 @@ def promote(
     dependencies=_promote,
 )
 def retire(
-    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody
 ) -> StrategyDetail:
     """Move to ``retired``: its author or an admin. Needs a ``reason`` (422
     without one)."""
@@ -231,7 +237,7 @@ def retire(
     dependencies=_promote,
 )
 def shadow(
-    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody
 ) -> StrategyDetail:
     """Move to ``shadow``: its author or an admin. Needs a ``reason`` (422
     without one)."""

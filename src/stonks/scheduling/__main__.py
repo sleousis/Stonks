@@ -5,7 +5,7 @@ Commands::
     run                   run the scheduler until SIGINT / SIGTERM
     next                  list jobs with their triggers and next fire times
     runs [--job J]        recent scheduled runs
-    run-now JOB [--as-of YYYY-MM-DD]
+    run-now JOB --reason WHY [--as-of YYYY-MM-DD]
                           run one job immediately (recorded as a manual run)
     check                 deadline watchdog once (alerts, exit 1 on a miss)
     metrics [--data-age]  Prometheus text metrics on stdout
@@ -154,7 +154,26 @@ def _cmd_runs(ld: _Loaded, job: str | None, limit: int) -> int:
     return EXIT_OK
 
 
-def _cmd_run_now(ld: _Loaded, job: str, as_of: date | None) -> int:
+def _audit_run_now(settings: Any, job: str, fire: Fire, reason: str) -> None:
+    """The same ``schedule.run_now`` row the console's Run now writes
+    (REQ-OPS-XC-8). A state DB that cannot take it stops the run: an ops
+    action nobody can see later does not start."""
+    from stonks.accounts.audit import AuditLog
+    from stonks.cli_common import shell_actor_name
+    from stonks.store.state import SqliteState
+
+    with SqliteState(settings.state.path) as state:
+        state.migrate()
+        AuditLog(state).record(
+            shell_actor_name(),
+            "schedule.run_now",
+            "scheduled_job",
+            job,
+            details={"as_of": fire.as_of.isoformat(), "run_key": fire.key, "reason": reason},
+        )
+
+
+def _cmd_run_now(ld: _Loaded, job: str, as_of: date | None, reason: str) -> int:
     from stonks.notify import notifier_from_settings
 
     spec = next((s for s in ld.specs if s.name == job), None)
@@ -169,6 +188,7 @@ def _cmd_run_now(ld: _Loaded, job: str, as_of: date | None) -> int:
         print(already_running_message(current), file=sys.stderr)
         return EXIT_ALREADY_RUNNING
     fire = Fire(now, as_of or now.date(), f"{MANUAL_PREFIX}{now.isoformat()}")
+    _audit_run_now(ld.settings, spec.name, fire, reason)
     scheduler = _scheduler(ld, store, notifier_from_settings(ld.settings))
     try:
         result = scheduler.run_one(spec, fire)
@@ -229,6 +249,7 @@ def _parser() -> argparse.ArgumentParser:
     runs.add_argument("--limit", type=int, default=20)
     now = sub.add_parser("run-now", help="run one job immediately")
     now.add_argument("job")
+    now.add_argument("--reason", required=True, help="why (kept in the audit log)")
     now.add_argument("--as-of", type=date.fromisoformat, default=None)
     sub.add_parser("check", help="deadline watchdog once")
     metrics = sub.add_parser("metrics", help="Prometheus metrics")
@@ -263,7 +284,7 @@ def main(
     if args.command == "runs":
         return _cmd_runs(ld, args.job, args.limit)
     if args.command == "run-now":
-        return _cmd_run_now(ld, args.job, args.as_of)
+        return _cmd_run_now(ld, args.job, args.as_of, args.reason)
     if args.command == "check":
         return _cmd_check(ld, now)
     return _cmd_metrics(ld, args.data_age)

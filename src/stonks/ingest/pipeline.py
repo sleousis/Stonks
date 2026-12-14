@@ -55,6 +55,8 @@ from stonks.ingest.sources.base import DataSource, DataSourceError, KeyRefusedEr
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
 from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
+from stonks.store.failures import storage_failure
+from stonks.store.ingest_runs import recover_interrupted_ingest_runs
 from stonks.store.lake import DuckDBLake
 
 # Narrow per-ticker soft-fail surface (I1): vendor-class errors and
@@ -104,6 +106,8 @@ class IngestRunResult:
     unexpected: tuple[str, ...] = ()
     #: The error text of each unexpected failure, by unit.
     unexpected_errors: Mapping[str, str] = field(default_factory=dict)
+    #: The units not run because ``stop`` asked to (a restart), in run order.
+    left: tuple[str, ...] = ()
 
 
 class IngestPipeline:
@@ -149,13 +153,19 @@ class IngestPipeline:
         clock: Callable[[], datetime] | None = None,
         sessions: SessionCloses | None = None,
         adjustment_tolerance: float | None = 5e-4,
+        stop: Callable[[], bool] | None = None,
     ):
+        """``stop`` is asked between units. Once true the run ends after the
+        unit in hand (at least one always runs), closes its ``ingest_runs``
+        row normally and names the rest in ``IngestRunResult.left``. Only a
+        caller that runs the rest later passes it (REQ-OPS-CD-48)."""
         self._source = source
         self._adjustment_tolerance = adjustment_tolerance
         self._lake = lake
         self._quality = quality if quality is not None else BarQualityChecker()
         self._fallback = fallback
         self._notifier = notifier
+        self._stop = stop or (lambda: False)
         self._clock = clock or (lambda: datetime.now(UTC))
         self._sessions = sessions if sessions is not None else default_sessions()
         self._log = get_logger("stonks.ingest.pipeline").bind(source=source.source_id)
@@ -947,6 +957,7 @@ class IngestPipeline:
         detail the unit at work and how many failed so far.
         """
         units = list(units)
+        self._close_orphans()
         run_id = self._lake.open_ingest_run(source=self._source.source_id, kind=kind)
         if on_open is not None:
             on_open(run_id)
@@ -961,13 +972,18 @@ class IngestPipeline:
         last_exc: BaseException | None = None
         refused = False
         beat = time.monotonic()
+        left: list[str] = []
         try:
             unit = _UNIT_WORDS.get(event, event)
             with (
                 self._tag(run_id, self._source.source_id),
                 step("fetch", "Fetching", total=len(units), unit=unit) as fetching,
             ):
-                for context, work in units:
+                for i, (context, work) in enumerate(units):
+                    if i and self._stop():
+                        left = [str(c.get("ticker", c)) for c, _ in units[i:]]
+                        log.info("run.stopped_early", left=len(left))
+                        break
                     checkpoint()  # a job past its time limit stops between two units
                     if time.monotonic() - beat >= HEARTBEAT_SECONDS:
                         self._lake.touch_ingest_run(run_id)
@@ -980,15 +996,14 @@ class IngestPipeline:
                         # way, so the run stops here and ends ``error``.
                         # this unit and every one not tried yet failed
                         rest = units[ok + failed :]
-                        left = len(rest)
-                        failed += left
+                        failed += len(rest)
                         failed_units.extend(str(c.get("ticker", c)) for c, _ in rest)
                         last_error = format_exception(exc)
                         last_exc = exc
                         refused = True
                         record_refusal(exc.source_id, exc.key_fingerprint)
                         log.error(f"{event}.key_refused", **context, error=last_error)
-                        fetching.advance(left)
+                        fetching.advance(len(rest))
                         break
                     except _SOFT_FAIL_EXCEPTIONS as exc:
                         failed += 1
@@ -999,6 +1014,10 @@ class IngestPipeline:
                         fetching.advance()
                         continue
                     except Exception as exc:
+                        if storage_failure(exc) is not None:
+                            # a full disk or a lost lake fails every later
+                            # unit the same way: end the run (REQ-OPS-XC-13)
+                            raise
                         # REQ-DATA-ING-7 (Owner DATA8): an unexpected error
                         # fails only this unit; the run ends partial and the
                         # admins get an alert naming it, so a code bug never
@@ -1023,14 +1042,19 @@ class IngestPipeline:
             # BaseException on purpose: SystemExit / KeyboardInterrupt must
             # also close the row to a terminal status before propagating.
             last_error = format_exception(exc)
-            self._lake.close_ingest_run(
-                run_id,
-                tickers_ok=ok,
-                tickers_failed=failed,
-                status="error",
-                error=ABORTED_MESSAGE,
-                error_detail=_traceback_text(exc),
-            )
+            try:
+                self._lake.close_ingest_run(
+                    run_id,
+                    tickers_ok=ok,
+                    tickers_failed=failed,
+                    status="error",
+                    error=storage_failure(exc) or ABORTED_MESSAGE,
+                    error_detail=_traceback_text(exc),
+                )
+            except Exception as close_exc:
+                # the first error is the one to report; the next update or
+                # health check closes the row (_close_orphans)
+                log.error("run.close_failed", error=format_exception(close_exc))
             log.error("run.aborted", status="error", error=last_error)
             raise
 
@@ -1065,7 +1089,17 @@ class IngestPipeline:
             failed=tuple(failed_units),
             unexpected=tuple(name for name, _ in unexpected),
             unexpected_errors=dict(unexpected),
+            left=tuple(left),
         )
+
+    def _close_orphans(self) -> None:
+        """Close rows an earlier update could not close itself (its disk was
+        full, its process died), so none stays ``running`` (REQ-OPS-XC-13).
+        Never stops the update about to start."""
+        try:
+            recover_interrupted_ingest_runs(self._lake)
+        except Exception as exc:
+            self._log.warning("run.orphans_not_closed", error=format_exception(exc))
 
     def _alert_unexpected(self, run_id: int, kind: str, errors: list[tuple[str, str]]) -> None:
         """Tell the admins an ingest run hit errors no vendor explains

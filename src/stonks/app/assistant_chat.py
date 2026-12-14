@@ -73,6 +73,7 @@ from stonks.app.assistant_views import (
     WriteRefView,
 )
 from stonks.app.context import AppContext
+from stonks.app.last_known import SLOW_READ_WAIT_SECONDS, AsyncSingleFlight
 from stonks.app.pagination import Page, PageWindow, page_of
 from stonks.assistant import catalog, guard, suggested
 from stonks.assistant.agui import heartbeat_frame, sse_frame, to_agui
@@ -164,6 +165,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         self.transport: Any = None
         self._provider_cache: tuple[str, str, float] | None = None
         self._info_cache: tuple[ModelInfo, float, str] | None = None
+        #: One probe of the model server at a time per question
+        #: (REQ-QUAL-RES-3): callers that arrive meanwhile share its answer.
+        self._probes = AsyncSingleFlight()
         self._warmed_at = 0.0
 
     @property
@@ -240,7 +244,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         cached = self._provider_cache
         if cached is not None and cached[0] == url and time.monotonic() - cached[2] < 300:
             return cached[1]
-        version = await self._probe().version()
+        version = await self._probes.run(("version", url), self._probe().version)
         if version is None:
             # no answer: an OpenAI-style ``/v1`` URL is OpenAI, else a down Ollama
             # (not cached, so the next call asks again)
@@ -272,20 +276,28 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
 
     async def _model_info(self, model: str | None = None) -> ModelInfo | None:
         """The model server's state for a model (the default when None),
-        cached 10 s per model; None for OpenAI endpoints."""
-        cfg = self.config
-        if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
-            return None
-        name = model or cfg.model_name
-        cached = self._info_cache
-        if cached is not None and cached[2] == name and time.monotonic() - cached[1] < 10:
-            return cached[0]
+        cached 10 s per model; None for OpenAI endpoints. Answers within
+        ``SLOW_READ_WAIT_SECONDS``, with the error ``timeout`` when the server
+        is slower (REQ-QUAL-RES-2)."""
         import anyio
 
-        with anyio.move_on_after(4):
+        cfg = self.config
+        if not cfg.enabled or self._custom_model_factory():
+            return None
+        name = model or cfg.model_name
+
+        async def read() -> ModelInfo:
             info = await self._probe().info(name)
             self._info_cache = (info, time.monotonic(), name)
             return info
+
+        with anyio.move_on_after(SLOW_READ_WAIT_SECONDS):
+            if await self._provider() != "ollama":
+                return None
+            cached = self._info_cache
+            if cached is not None and cached[2] == name and time.monotonic() - cached[1] < 10:
+                return cached[0]
+            return await self._probes.run(("info", cfg.base_url, name), read)
         return ModelInfo(error="timeout")
 
     def _bridge(self, principal: Principal) -> ToolBridge:

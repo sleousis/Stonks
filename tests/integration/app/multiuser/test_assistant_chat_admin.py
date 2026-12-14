@@ -100,7 +100,11 @@ def test_metrics_cases_and_promotion(app, client, people, model, admin_headers, 
     assert rows and rows[0]["turns"] >= 1 and rows[0]["thumbsDownRate"] == 1.0
     cases = client.get(f"{API}/admin/cases", headers=admin_headers).json()
     assert len(cases) == 1 and cases[0]["status"] == "new"
-    promoted = client.post(f"{API}/admin/cases/{cases[0]['id']}/promote", headers=admin_headers)
+    promoted = client.post(
+        f"{API}/admin/cases/{cases[0]['id']}/promote",
+        json={"reason": "by hand"},
+        headers=admin_headers,
+    )
     assert promoted.status_code == 200 and promoted.json()["status"] == "promoted"
     from pathlib import Path
 

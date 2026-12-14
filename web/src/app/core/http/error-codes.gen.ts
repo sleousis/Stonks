@@ -580,6 +580,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: true,
     generic: false,
   },
+  still_reading: {
+    status: 503,
+    meaning: 'The answer is still being worked out and no earlier one is known.',
+    action: 'Wait for the time in Retry-After and try again.',
+    refusal: false,
+    generic: false,
+  },
   timeout: {
     status: 503,
     meaning: 'The server did not finish in its time budget. It may still finish.',
@@ -612,6 +619,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 401,
     meaning: 'The request has no valid sign-in.',
     action: 'Sign in again.',
+    refusal: false,
+    generic: false,
+  },
+  universe_in_use: {
+    status: 409,
+    meaning: 'Something still uses this universe, so it was not deleted.',
+    action: 'Point the items listed in used_by at another universe, then delete it.',
     refusal: false,
     generic: false,
   },

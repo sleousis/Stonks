@@ -4,7 +4,9 @@ REQ-ADV-IMON-8).
 A trader whose portfolio has an intraday engine book sees that book on
 their own portfolio page: whether the engine runs, its intraday P&L, its
 open orders and the halts on the portfolio. They can stop their own book
-without admin rights. An admin sees and stops every book.
+without admin rights. An admin sees and stops every book, but reads only
+how many orders another person's book has open, never the orders
+(REQ-API-AUTH-18).
 
 Stopping a book is Stop trading on its portfolio (a portfolio halt that
 stops all new orders). The engine reads the halts on every bar close: it
@@ -71,7 +73,10 @@ class EngineBookView(BaseModel):
     pnl: float | None = None
     day_return: float | None = None
     pnl_at: UtcDatetime | None = None
+    #: The working orders, newest first. Empty for an admin looking at
+    #: another person's book: ``open_orders_count`` still says how many.
     open_orders: list[EngineOrderView] = Field(default_factory=list)
+    open_orders_count: int = 0
     halts: list[EngineHaltView] = Field(default_factory=list)
 
 
@@ -106,7 +111,7 @@ class EngineBooksService:
                     continue
                 if portfolio_id is not None and book.portfolio_id != portfolio_id:
                     continue
-                items.append(self._view(state, book, running, delayed))
+                items.append(self._view(state, scope, book, running, delayed))
         return EngineBooksView(engine_enabled=settings.engine.enabled, items=items)
 
     def stop(
@@ -122,7 +127,7 @@ class EngineBooksService:
                 raise NotFoundError(f"engine book {book_id!r} not found")
             self._trip(state, scope, book, request.reason)
             running, delayed = self._engine_state()
-            return self._view(state, book, running, delayed)
+            return self._view(state, scope, book, running, delayed)
 
     # ---- internals -------------------------------------------------------------------
 
@@ -172,16 +177,20 @@ class EngineBooksService:
         live = [s for s in rows if s.is_live(now, stale_after=stale)]
         return bool(live), any(bool(s.snapshot.get("delayed_data")) for s in live)
 
-    def _view(self, state: SqliteState, book: Any, running: bool, delayed: bool) -> EngineBookView:
+    def _view(
+        self, state: SqliteState, scope: Scope, book: Any, running: bool, delayed: bool
+    ) -> EngineBookView:
         from stonks.production.halts import active_halts
 
         today = self._now().date()
-        owner = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [book.portfolio_id])
+        rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [book.portfolio_id])
+        owner_id = rows[0]["owner_id"] if rows else None
+        reads_orders = scope.is_service or scope.user_id == owner_id
         halts = active_halts(
             state,
             today,
             portfolio_id=book.portfolio_id,
-            user_id=owner[0]["owner_id"] if owner else None,
+            user_id=owner_id,
         )
         pnl = _latest_pnl(state, book.portfolio_id, today)
         return EngineBookView(
@@ -196,7 +205,8 @@ class EngineBooksService:
             pnl=pnl.get("pnl"),
             day_return=pnl.get("day_return"),
             pnl_at=pnl.get("at"),
-            open_orders=_open_orders(state, book.portfolio_id),
+            open_orders=_open_orders(state, book.portfolio_id) if reads_orders else [],
+            open_orders_count=_open_order_count(state, book.portfolio_id),
             halts=[
                 EngineHaltView(id=h.id, kind=h.kind, halt=h.halt, scope=h.scope, reason=h.reason)
                 for h in halts
@@ -243,15 +253,26 @@ def _latest_pnl(state: SqliteState, portfolio_id: str, day: date) -> dict[str, A
     }
 
 
-def _open_orders(state: SqliteState, portfolio_id: str) -> list[EngineOrderView]:
+def _working(state: SqliteState, portfolio_id: str) -> tuple[str, list[Any]]:
+    """The WHERE clause and parameters of a portfolio's working orders."""
     from stonks.production.ledger import ledger_filter
 
     where, params = ledger_filter(state, "orders", portfolio_id)
     marks = ",".join("?" for _ in NON_TERMINAL_STATUSES)
+    return f"status IN ({marks}) AND {where}", [*NON_TERMINAL_STATUSES, *params]
+
+
+def _open_order_count(state: SqliteState, portfolio_id: str) -> int:
+    where, params = _working(state, portfolio_id)
+    return int(state.sql(f"SELECT COUNT(*) AS n FROM orders WHERE {where}", params)[0]["n"])
+
+
+def _open_orders(state: SqliteState, portfolio_id: str) -> list[EngineOrderView]:
+    where, params = _working(state, portfolio_id)
     rows = state.sql(
         f"SELECT client_id, ticker, side, quantity, status, created_at FROM orders"
-        f" WHERE status IN ({marks}) AND {where} ORDER BY created_at DESC LIMIT 50",
-        [*NON_TERMINAL_STATUSES, *params],
+        f" WHERE {where} ORDER BY created_at DESC LIMIT 50",
+        params,
     )
     return [
         EngineOrderView(

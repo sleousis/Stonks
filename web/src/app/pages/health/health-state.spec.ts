@@ -378,6 +378,36 @@ describe('lastRunAge (F39)', () => {
   });
 });
 
+describe('notification delivery checks', () => {
+  it('names each one, its limit and its detail in plain words', () => {
+    expect(checkTitle('notification_backlog')).toBe('Notifications waiting');
+    expect(checkTitle('notification_worker')).toBe('Notification sender');
+    expect(checkTitle('notification_dead')).toBe('Notifications given up');
+    const says = (name: string, detail: string) => plainDetail(check(name, false, detail));
+    expect(says('notification_backlog', '3 notification(s) waiting over 5 min')).toBe(
+      '3 notifications waiting over 5 minutes.',
+    );
+    expect(says('notification_backlog', '0 notification(s) waiting over 5 min')).toBe('None.');
+    expect(says('notification_worker', 'a delivery worker is sending')).toBe('Running.');
+    expect(says('notification_worker', 'no delivery worker has run here yet')).toBe(
+      'It has not run here yet.',
+    );
+    expect(says('notification_worker', 'a delivery worker last ran at 2026-12-13 09:00 UTC')).toBe(
+      'It last ran at 2026-12-13 09:00 UTC.',
+    );
+    expect(says('notification_dead', 'given up in the last 24 h: email 2, webpush 1')).toBe(
+      'Given up: email 2, webpush 1.',
+    );
+    expect(says('notification_dead', 'given up in the last 24 h: none')).toBe('None.');
+  });
+
+  it('shows a check the server marks as a warning as one', () => {
+    const dead = { ...check('notification_dead', false), warning: true };
+    expect(checkLevel(dead)).toBe('warning');
+    expect(checkLevel(check('notification_worker', false))).toBe('critical');
+  });
+});
+
 describe('degradedTitle', () => {
   it('names each degraded block in plain words', () => {
     const blocks: DegradedBlockView['block'][] = [
@@ -385,12 +415,20 @@ describe('degradedTitle', () => {
       'state_queries',
       'assistant_model',
       'lab_job',
+      'backfill',
+      'lab',
+      'notifications',
+      'streaming',
     ];
     expect(blocks.map(degradedTitle)).toEqual([
       'Backfill status',
       'State database',
       'Assistant model',
       'Lab job',
+      'Backfill',
+      'Lab',
+      'Notifications',
+      'Live engine',
     ]);
   });
 });

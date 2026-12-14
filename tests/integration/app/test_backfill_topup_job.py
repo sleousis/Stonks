@@ -4,6 +4,7 @@ and ``local`` backends, off by default. A fake vendor, no network."""
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, date, datetime
 
 import pytest
@@ -16,8 +17,10 @@ from stonks.app.backfill_topup import (
     run_topup,
 )
 from stonks.app.context import AppContext
+from stonks.app.drain import wait_until
 from stonks.app.errors import ConfigurationError, ValidationError
 from stonks.app.services import Services
+from stonks.autodeploy.contract import DrainRequest
 from stonks.config_overrides.apply import apply_overrides
 from stonks.ingest.backfill.service import build_runner, make_pipeline_factory
 from stonks.ingest.backfill.settings import BackfillSettings
@@ -249,4 +252,46 @@ def test_local_backend_runs_in_this_process(paid, vendor, monkeypatch):
     out = ex.execute(ctx)
     assert out.status == "succeeded", out.detail
     assert out.detail["units_done"] == 8
+    assert _aaa_days(paid) == 3
+
+
+def test_a_topup_parks_after_its_batch_and_goes_on_after_the_restart(paid, vendor, monkeypatch):
+    """REQ-OPS-CD-48: the counts of both parts add up and no unit runs twice."""
+    _daily_done(paid, vendor)
+    waiting, release = threading.Event(), threading.Event()
+    inner = vendor.fetch_bulk_eod
+
+    def held(exchange, day):
+        waiting.set()
+        assert release.wait(30)
+        return inner(exchange, day)
+
+    monkeypatch.setattr(vendor, "fetch_bulk_eod", held)
+    svc = _services(paid, vendor)
+    svc.start()
+    job = svc.backfill_topup.submit(BackfillTopupRequest())
+    assert waiting.wait(30)
+    svc.drain.start(DrainRequest(origin="deploy", reason="test"), actor="test")
+    release.set()
+    assert wait_until(lambda: svc.drain.status().state == "drained", 30)
+    cursor = svc.runner.store.resume_of(job.id)
+    # a day stopped in the middle of its write keeps its own cursor
+    assert cursor["units_done"] < 8
+    assert cursor["units_done"] + cursor["units_left"] == 8
+    svc.drain.exit_hook = lambda: None
+    svc.drain.exit()
+    svc.shutdown(wait=True)
+
+    fresh = _services(paid, vendor)
+    fresh.start()
+    fresh.drain.resume_after_start(background=False)
+    try:
+        assert wait_until(lambda: fresh.runner.store.get(job.id).is_terminal, 30)
+        done = fresh.runner.store.get(job.id)
+        assert done.status == "succeeded", done.error
+        assert done.result["units_done"] == 8
+        assert done.result["stopped"] == "finished"
+    finally:
+        fresh.shutdown()
+    assert vendor.requests.count("/eod-bulk-last-day/US") == 4
     assert _aaa_days(paid) == 3

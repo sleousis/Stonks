@@ -14,7 +14,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
@@ -23,14 +23,17 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchem
 
 from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
+from stonks.app.ensure_parts import ensure_in_parts
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
-from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
+from stonks.app.part_cursor import park_asked
 from stonks.app.serialize import FiniteFloat, UtcDatetime, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
 from stonks.app.strategy_access import record_job_author
+from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import BenchmarkResult, benchmark_curve, with_benchmark
 from stonks.backtest.costs import CostModel, CostModelSettings
@@ -67,6 +70,7 @@ from stonks.lab.survival.registry import (
     survival_test_names,
 )
 from stonks.lab.survival.walk_forward import WalkForwardConfig
+from stonks.lab.trial_memory import RunParking
 from stonks.lab.trials import TrialLedger
 from stonks.lab.tuning import registry as tuner_registry
 from stonks.lab.universe_data import prepare_dataset
@@ -83,6 +87,19 @@ LAB_RUN_JOB = "lab_run"
 LAB_ENSURE_JOB = "lab_ensure"
 #: Many catalogued strategies through the lab on one basket.
 LAB_SWEEP_JOB = "lab_sweep"
+
+#: What a lab job keeps in its cursor when a restart parks it: the data job
+#: it waits for, the ledger run whose trials it goes on with, and the sweep
+#: rows done (REQ-OPS-CD-48, CD-49).
+ENSURE_CURSOR = "ensure_job_id"
+RUN_CURSOR = "lab_run_id"
+SWEEP_CURSOR = "sweep_rows"
+
+
+def _cursor(ctx: JobContext | None) -> dict[str, Any]:
+    """The job's cursor so far as a dict (empty for a fresh start)."""
+    cursor = getattr(ctx, "cursor", None)
+    return dict(cursor) if isinstance(cursor, dict) else {}
 
 
 def _check_objective(name: str) -> str:
@@ -966,6 +983,7 @@ def execute_lab_run(
         heatmap=request.heatmap,
         parallel=workers,
         job_id=job_id if job_id is not None else getattr(progress, "job_id", None),
+        parking=_run_parking(progress),
     )
     stages = current()
     plan(
@@ -1003,6 +1021,35 @@ def execute_lab_run(
             "lab.registered", run_id=result.run_id, strategy_id=registered, verdict=result.verdict
         )
     return LabExecution(result=result, registered_id=registered, benchmark=benchmark)
+
+
+def _run_parking(job: Any) -> RunParking | None:
+    """How a lab job's run parks for a restart: the trial under way
+    finishes, the trials are kept, and the job's cursor names the ledger run
+    to go on with (REQ-OPS-CD-49). ``None`` outside a job, and for a
+    research session, which cannot start again from the middle."""
+    if not isinstance(job, JobContext):
+        return None
+
+    def parked(run_id: str) -> None:
+        job.cursor = {**_cursor(job), RUN_CURSOR: run_id}
+
+    before = _cursor(job).get(RUN_CURSOR)
+    return RunParking(
+        asked=lambda: job.park_requested,
+        parked=parked,
+        resume_run_id=before if isinstance(before, str) else None,
+        whole_trials=job.whole_units,
+    )
+
+
+def _between_units(job: Any) -> None:
+    """The safe point between two trials, tests or sweep rows: stops a
+    cancelled job, and one a restart asked to park (the job runner then
+    stores its cursor)."""
+    job.check_cancelled()
+    if isinstance(job, JobContext):
+        job.check_park(lambda: None)  # None: the cursor as it is once the job ends
 
 
 def mirror_job_progress(handle: Any, job: Any, label: str) -> None:
@@ -1080,13 +1127,19 @@ def lab_dataset(
 
 
 def build_data_ensurer(
-    settings: Any, lake: Any, source: Any, *, on_demand: bool = False
+    settings: Any,
+    lake: Any,
+    source: Any,
+    *,
+    on_demand: bool = False,
+    stop: Callable[[], bool] | None = None,
 ) -> DataEnsurer:
     """A :class:`~stonks.ingest.ensure.DataEnsurer` over ``source`` with the
     ``[ensure]`` settings and the configured ingest pipeline. ``on_demand``:
     a fetch a person started, which draws from the global vendor budget and
     never from the tick's and backfill's reserve (REQ-QUAL-OPEN-20); wrap
-    the call in :func:`vendor_budget_errors`."""
+    the call in :func:`vendor_budget_errors`. ``stop`` ends the fetch early
+    between two tickers (``DataEnsurer.left`` names the rest)."""
     budget = None
     if on_demand:
         from stonks.ingest.vendor_budget import VendorBudget
@@ -1096,7 +1149,7 @@ def build_data_ensurer(
         lake,
         source,
         settings.ensure,
-        pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk),
+        pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk, stop=stop),
         budget=budget,
         quality=getattr(getattr(settings, "ingest", None), "quality", None),
     )
@@ -1360,7 +1413,7 @@ class LabService:
             self._handle_lab_ensure,
             lock="lake_write",
             operation=False,
-            restart="wait",
+            restart="checkpoint",
         )
         # Cooperative: stops between tasks and inside a task's backtests.
         runner.register(LAB_SWEEP_JOB, self._handle_sweep, cancellable=True, restart="wait")
@@ -1368,6 +1421,7 @@ class LabService:
         self._fairness = fairness_for(context)
         runner.set_start_gate(self._fairness.may_start)
         self.lockbox = LabLockbox(context)
+        self._universe_access = UniverseAccess(context)
 
     # ---- backtests ---------------------------------------------------------
 
@@ -1383,15 +1437,16 @@ class LabService:
         quotas.check(owner_id, "lab_jobs_running")
         self._fairness.check_submit(owner_id)
 
-    def check_request_limits(self, request: Any) -> None:
+    def check_request_limits(self, request: Any, *, owner_id: str | None = None) -> None:
         """REQ-LAB-PERF-1: refuse, in words and before any job starts, a
         request over ``[lab.limits]`` (tickers, and window per interval).
-        A stored universe counts its members over the window."""
+        A stored universe counts its members over the window, and must be one
+        ``owner_id`` may read (REQ-UNIV-SET-23)."""
         interval = _parse_interval(request.interval)
         n = len(getattr(request, "universe", None) or [])
         universe_id = getattr(request, "universe_id", None)
         if universe_id is not None:
-            self._require_universe(universe_id)
+            self._require_universe(universe_id, owner_id)
             with self._ctx.lake() as lake:
                 n = max(n, len(lake.members_between(universe_id, request.start, request.end)))
         try:
@@ -1445,7 +1500,7 @@ class LabService:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
-        self.check_request_limits(request)
+        self.check_request_limits(request, owner_id=owner_id)
         with self._ctx.lake() as lake:
             refuse_untradeable(strategy, request, lake)
         return self._runner.submit(BACKTEST_JOB, request.model_dump(mode="json"), owner_id=owner_id)
@@ -1483,7 +1538,7 @@ class LabService:
         cls = self._strategies.strategy_class(request.strategy)
         pinned = pinned_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
-        self.check_request_limits(request)
+        self.check_request_limits(request, owner_id=owner_id)
         self.check_window(request)
         opening = self.check_lockbox(request, owner_id=owner_id)
         if request.ensure_data:
@@ -1518,27 +1573,35 @@ class LabService:
             cls, request, progress=progress, fixed_params=pinned_params(cls, request.strategy)
         )
 
-    def ensure_lab_data(self, request: LabRunRequest) -> EnsureReport:
+    def ensure_lab_data(
+        self, request: LabRunRequest, *, job: JobContext | None = None
+    ) -> EnsureReport:
         """Fetch the bars a lab run will read that the lake lacks: the
         members (or tickers) over the window plus the strategy's warm-up,
-        and a benchmark ticker. Runs as the ``lab_ensure`` job."""
+        and a benchmark ticker. Runs as the ``lab_ensure`` job, which parks
+        between two tickers for a restart."""
         cls = self._strategies.strategy_class(request.strategy)
         source = self._ctx.build_source(None)
         with self._ctx.lake() as lake:
             dataset = lab_dataset(self._ctx.settings, request, lake)
-            ensurer = build_data_ensurer(self._ctx.settings, lake, source, on_demand=True)
-            with vendor_budget_errors():
-                _, report = prepare_dataset(dataset, ensurer=ensurer, strategy=cls)
-        if report is not None:
-            return report
-        return EnsureReport(  # no tickers to fetch
-            interval=request.interval,
-            start=request.start,
-            end=request.end,
-            source=source.source_id,
-        )
+            ensurer = build_data_ensurer(
+                self._ctx.settings, lake, source, on_demand=True, stop=park_asked(job)
+            )
 
-    def _require_universe(self, universe_id: str) -> None:
+            def fetch() -> EnsureReport:
+                _, report = prepare_dataset(dataset, ensurer=ensurer, strategy=cls)
+                return report or EnsureReport(  # no tickers to fetch
+                    interval=request.interval,
+                    start=request.start,
+                    end=request.end,
+                    source=source.source_id,
+                )
+
+            with vendor_budget_errors():
+                return ensure_in_parts(job, ensurer, fetch)
+
+    def _require_universe(self, universe_id: str, owner_id: str | None) -> None:
+        self._universe_access.check_user(owner_id, universe_id)
         with self._ctx.lake() as lake:
             known = UniverseStore(lake).exists(universe_id) or universe_id in lake.universe_ids()
         if not known:
@@ -1548,12 +1611,15 @@ class LabService:
         """Run the chained ``lab_ensure`` job and wait for it (checking for
         cancellation); its id. A failed ensure fails the lab run. While it
         waits, the "Fetching missing data" step mirrors that job's own
-        progress tree each second, so the run shows what is being fetched."""
-        job = self._runner.submit(
+        progress tree each second, so the run shows what is being fetched.
+        When a restart parks the data job (or holds it), the lab run has
+        done nothing yet: it parks too and waits for the same job again."""
+        job = self._ensure_job_before(ctx) or self._runner.submit(
             LAB_ENSURE_JOB,
             request.model_dump(mode="json"),
             owner_id=self._runner.store.get(ctx.job_id).owner_id,
         )
+        ctx.cursor = {**_cursor(ctx), ENSURE_CURSOR: job.id}
         with step("ensure", "Fetching missing data", weight=4) as ensure:
             ensure.detail(f"Data job {job.id}")
             while True:
@@ -1561,14 +1627,32 @@ class LabService:
                 mirror_job_progress(ensure, final, f"Data job {job.id}")
                 if final.is_terminal:
                     break
-                if not self._runner.is_tracked(job.id):
-                    raise ConflictError(f"data job {job.id} stopped without finishing")
                 ctx.check_cancelled()
+                if not self._runner.is_tracked(job.id):
+                    # read again: it may have ended since the wait gave up
+                    final = self._runner.store.get(job.id)
+                    if final.is_terminal:
+                        break
+                    if final.status != "queued":
+                        raise ConflictError(f"data job {job.id} stopped without finishing")
+                    if self._runner.holding:
+                        raise JobParked(ctx.cursor)
+                    # else: the runner is about to start it again
             if final.status != "succeeded":
                 raise ConflictError(
                     f"data job {job.id} {final.status}: {final.error or 'no detail'}"
                 )
         return job.id
+
+    def _ensure_job_before(self, ctx: JobContext) -> Job | None:
+        """The data job this lab run already waited for before a restart."""
+        job_id = _cursor(ctx).get(ENSURE_CURSOR)
+        if not isinstance(job_id, str):
+            return None
+        try:
+            return self._runner.store.get(job_id)
+        except NotFoundError:
+            return None
 
     def run_lab_class(
         self,
@@ -1630,7 +1714,7 @@ class LabService:
         return view.model_copy(update={"ensure_job_id": ensure_job_id})
 
     def _handle_lab_ensure(self, params: dict[str, Any], ctx: JobContext) -> EnsureReport:
-        return self.ensure_lab_data(LabRunRequest.model_validate(params))
+        return self.ensure_lab_data(LabRunRequest.model_validate(params), job=ctx)
 
     # ---- sweeps --------------------------------------------------------------
 
@@ -1641,7 +1725,7 @@ class LabService:
 
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
-        self.check_request_limits(request)
+        self.check_request_limits(request, owner_id=owner_id)
         tickers = list(request.universe)
         if request.universe_id is not None:
             with self._ctx.lake() as lake:
@@ -1668,13 +1752,30 @@ class LabService:
         return job
 
     def run_sweep(self, request: Any, *, job: JobContext | None = None) -> Any:
-        from stonks.app.sweep import execute_sweep
+        """Run a sweep. As a job it parks between two combinations when the
+        owner chose ``long_jobs = "checkpoint"``: its cursor keeps the rows
+        done, and the next start runs the combinations left."""
+        from stonks.app.sweep import SweepRow, execute_sweep
 
+        rows: list[Any] = list(_cursor(job).get(SWEEP_CURSOR) or [])
+        parts: dict[str, Any] = {}
+        if job is not None:
+
+            def keep(row: SweepRow) -> None:
+                rows.append(to_jsonable(asdict(row)))
+                job.cursor = {**_cursor(job), SWEEP_CURSOR: rows}
+
+            parts = {
+                "done": [SweepRow(**row) for row in rows],
+                "on_row": keep,
+                "checkpoint": lambda: _between_units(job),
+                "whole_rows": job.whole_units,
+            }
         with self._ctx.lake() as lake:
             interrupt = job.interrupting(lake.interrupt) if job is not None else nullcontext()
             try:
                 with interrupt:
-                    return execute_sweep(self._ctx.settings, request, lake=lake)
+                    return execute_sweep(self._ctx.settings, request, lake=lake, **parts)
             except ValueError as exc:  # empty basket, nothing to sweep
                 raise ValidationError(str(exc)) from None
 
@@ -1720,14 +1821,14 @@ class _CancellableObjective:
         return copy.copy, (self._inner,)
 
     def checkpoint(self) -> None:
-        self._ctx.check_cancelled()
+        _between_units(self._ctx)
 
     def score(self, strategy: Any, dataset: Any) -> float:
-        self._ctx.check_cancelled()
+        _between_units(self._ctx)
         return self._inner.score(strategy, dataset)
 
     def _evaluate(self, strategy: Any, dataset: Any) -> Any:
-        self._ctx.check_cancelled()
+        _between_units(self._ctx)
         return self._inner.evaluate(strategy, dataset)  # type: ignore[attr-defined]
 
 
@@ -1744,7 +1845,7 @@ class _CancellableTest:
         return getattr(self._inner, name)
 
     def run(self, strategy: Any, context: Any) -> Any:
-        self._ctx.check_cancelled()
+        _between_units(self._ctx)
         return self._inner.run(strategy, context)
 
 

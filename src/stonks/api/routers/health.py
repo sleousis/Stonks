@@ -3,12 +3,13 @@ from __future__ import annotations
 from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
 from stonks.api.deps import PrincipalDep, ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded
 from stonks.app.operations import HealthReportView
 from stonks.app.price_checks import PriceCheckRunBody, PriceCheckRunView, PriceCheckView
 from stonks.auth import Permission
@@ -73,6 +74,7 @@ def health(services: ServicesDep, caller: SignedInDep) -> Health:
 @report_router.get("/report", response_model=HealthReportView, operation_id="getHealthReport")
 def health_report(
     services: ServicesDep,
+    response: Response,
     tickers: Annotated[
         list[str] | None,
         Query(description="freshness check tickers; default [production].universe"),
@@ -84,7 +86,14 @@ def health_report(
     (P49): a stale backfill status, slow state queries, an offline
     assistant model, a lab job with no progress.
     Read-only: it never opens or clears the operational halt."""
-    return services.operations.health_report(tickers)
+    return bounded(
+        services,
+        response,
+        "health-report",
+        lambda: services.operations.health_report(tickers),
+        key=tuple(tickers) if tickers is not None else None,
+        what="the health report",
+    )
 
 
 @report_router.post(

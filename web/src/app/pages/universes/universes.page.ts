@@ -107,7 +107,9 @@ export class UniversesPage {
   protected readonly summary = computed(() => {
     const rows = this.universes.hasValue() ? this.universes.value() : [];
     const members = rows.reduce((n, u) => n + (u.member_count ?? 0), 0);
-    const behind = rows.filter((u) => isStale(u) || !u.refreshed_at).length;
+    const behind = rows.filter(
+      (u) => isStale(u) || !u.refreshed_at || !!u.refresh_failed_at,
+    ).length;
     const last = rows
       .map((u) => u.refreshed_at)
       .filter((d): d is string => !!d)

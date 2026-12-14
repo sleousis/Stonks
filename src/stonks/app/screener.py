@@ -30,11 +30,13 @@ from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.last_known import SingleFlight
 from stonks.app.serialize import UtcDatetime
 from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
+from stonks.core.text import one_line
 from stonks.logging import get_logger
 from stonks.screener import (
     ScreenResult,
@@ -43,7 +45,7 @@ from stonks.screener import (
     all_metrics,
     run_screen,
 )
-from stonks.screener.cache import ScreenCache
+from stonks.screener.cache import ScreenCache, cache_key
 from stonks.screener.engine import Progress, candidates
 from stonks.screener.metrics.base import MetricGroup, MetricUnit
 from stonks.screener.settings import ScreenerSettings
@@ -56,6 +58,8 @@ MAX_SCREENS = 100
 MAX_SNAPSHOT = 5000
 #: Default history of a rule universe made from a screen.
 DEFAULT_RULE_DAYS = 365
+#: How long a request waits for the same screen somebody else is running.
+SHARED_RUN_WAIT_SECONDS = 30.0
 #: The background job that runs a large screen (roadmap 20.11).
 SCREEN_RUN_JOB = "screen_run"
 
@@ -104,7 +108,7 @@ class ScreenSize(BaseModel):
 def _name(v: str | None) -> str | None:
     if v is None:
         return None
-    v = v.strip()
+    v = one_line(v)
     if not v:
         raise ValueError("name must not be blank")
     return v
@@ -217,6 +221,8 @@ class ScreenerService:
         self._clock = clock
         settings = self._settings()
         self._cache = ScreenCache(settings.cache_seconds, settings.cache_entries)
+        #: One run per spec and date at a time (REQ-QUAL-RES-3).
+        self._runs: SingleFlight[ScreenResult] = SingleFlight(wait_seconds=SHARED_RUN_WAIT_SECONDS)
         if runner is not None:
             # a read-only research job: general lane, stoppable by its owner
             runner.register(
@@ -285,6 +291,8 @@ class ScreenerService:
         spec = request.spec or self.get(principal, request.screen_id or "").spec
         if spec.base_currency is None:
             spec = spec.model_copy(update={"base_currency": self.default_currency(principal)})
+        if spec.universe_id is not None:
+            self._universes.check_known(principal, spec.universe_id)
         return spec, request.as_of or self._today()
 
     def default_currency(self, principal: Principal) -> str | None:
@@ -313,13 +321,29 @@ class ScreenerService:
                 screening.detail(message)
                 ctx.progress(fraction, message)
 
-            return self._run(spec, as_of, progress=progress)
+            return self._run(spec, as_of, progress=progress, poll=ctx.check_cancelled)
 
-    def _run(self, spec: ScreenSpec, as_of: date, progress: Progress | None = None) -> ScreenResult:
+    def _run(
+        self,
+        spec: ScreenSpec,
+        as_of: date,
+        progress: Progress | None = None,
+        poll: Callable[[], object] | None = None,
+    ) -> ScreenResult:
+        """The cached result, or one run shared by everyone asking for the
+        same screen now. ``poll`` is a waiting job's cancel check."""
         hit = self._cache.get(spec, as_of)
         if hit is not None:
             _log.info("screener.cache_hit", as_of=as_of.isoformat())
             return hit.model_copy(update={"cached": True})
+        return self._runs.run(
+            cache_key(spec, as_of),
+            lambda: self._measure(spec, as_of, progress),
+            what="this screen",
+            poll=poll,
+        )
+
+    def _measure(self, spec: ScreenSpec, as_of: date, progress: Progress | None) -> ScreenResult:
         with self._ctx.lake() as lake:
             try:
                 result = run_screen(
@@ -405,6 +429,8 @@ class ScreenerService:
         spec = request.spec or (saved.spec if saved else ScreenSpec())
         if spec.universe_id == request.universe_id:
             raise ValidationError("a screen universe cannot start from itself")
+        if spec.universe_id is not None:
+            self._universes.check_known(principal, spec.universe_id)
         warnings: list[str] = []
         description = request.description or (f"screen {saved.name!r}" if saved else None)
         if request.mode == "rule":

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from stonks.api.deps import PageDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded
 from stonks.app.operations import PnlSeries, ShadowDecisionView, ShadowPnlSummary
 from stonks.app.pagination import Page
 
@@ -36,11 +37,18 @@ def list_shadow_decisions(
 
 @router.get("/pnl", response_model=Page[ShadowPnlSummary], operation_id="listShadowPnl")
 def list_shadow_pnl(
-    services: ServicesDep, page: PageDep, since: date | None = None
+    services: ServicesDep, page: PageDep, response: Response, since: date | None = None
 ) -> Page[ShadowPnlSummary]:
     """Latest value, return and worst drawdown of every shadow portfolio."""
-    return services.operations.shadow_pnl_summaries(
-        since=since, limit=page.limit, offset=page.offset
+    return bounded(
+        services,
+        response,
+        "shadow-pnl",
+        lambda: services.operations.shadow_pnl_summaries(
+            since=since, limit=page.limit, offset=page.offset
+        ),
+        key=(since, page.limit, page.offset),
+        what="the model book results",
     )
 
 

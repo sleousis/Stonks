@@ -12,9 +12,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal, get_args
 
+from stonks.core.text import capped
 from stonks.notify.base import NotificationLevel
 
 #: ``price_alert``: a price rule fired (roadmap 20.2). ``event_alert``: an
@@ -49,8 +51,15 @@ BODY_MAX = 240
 DEEP_LINK_MAX = 512
 DEDUPE_KEY_MAX = 200
 
-#: How long a push service keeps an undelivered message (design: signals
-#: 12 h, risk 24 h). A price move is stale sooner than an event days away.
+#: The most tickers (or orders, or checks) one alert body names
+#: (REQ-NOTIF-TRADE-7). :func:`name_some` counts the rest.
+MAX_NAMED = 5
+
+#: How long a notification is worth sending, on every channel (design:
+#: signals 12 h, risk 24 h). The worker drops an older delivery as
+#: ``expired`` (REQ-NOTIF-DELIV-7), and a push service keeps an undelivered
+#: message only for the time left. A price move is stale sooner than an
+#: event days away.
 TTL_SECONDS: dict[str, int] = {
     "signal": 12 * 3600,
     "price_alert": 12 * 3600,
@@ -71,17 +80,30 @@ _URGENCY = re.compile(
     r"|last chance|limited time|before it'?s gone|\d+\s*(?:minutes?|mins?|hours?|h)\s+left)\b",
     re.IGNORECASE,
 )
-_WS = re.compile(r"\s+")
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _DEEP_LINK = re.compile(r"^/(?![/\\])[^\s\\]*$")
 
 
 def clean_text(text: str, limit: int) -> str:
-    """One line, control characters removed, capped at ``limit`` characters."""
-    flat = _WS.sub(" ", _CONTROL.sub(" ", str(text))).strip()
-    if len(flat) <= limit:
-        return flat
-    return flat[: limit - 1].rstrip() + "…"
+    """One line, control and hidden characters removed, capped at ``limit``
+    characters (:mod:`stonks.core.text`)."""
+    return capped(text, limit)
+
+
+def name_some(names: Iterable[str], limit: int = MAX_NAMED) -> str:
+    """``A, B, C, D, E and 3 more``: at most ``limit`` names and a count of
+    the rest, so an alert body never lists a whole book."""
+    unique = list(dict.fromkeys(names))
+    shown = ", ".join(unique[:limit])
+    more = len(unique) - limit
+    return f"{shown} and {more} more" if more > 0 else shown
+
+
+def batch_key(ids: Iterable[str]) -> str:
+    """A short digest that names a batch (ticket ids, order ids) in a dedupe
+    key, whatever their order. The same batch gives the same key, so a
+    re-run sends nothing twice and a second batch still notifies
+    (REQ-NOTIF-ROUTE-15)."""
+    return hashlib.sha256("\n".join(sorted(set(ids))).encode()).hexdigest()[:16]
 
 
 def urgency_words(text: str) -> list[str]:

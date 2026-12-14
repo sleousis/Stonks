@@ -1,0 +1,10 @@
+kind = "better"
+audience = "admins"
+
+[title]
+en = "A clearer audit log"
+el = "Πιο καθαρό αρχείο ελέγχου"
+
+[body]
+en = "The audit log now shows the reason for each important action and how the person was connected when they did it. It no longer shows what other people traded."
+el = "Το αρχείο ελέγχου δείχνει πλέον τον λόγο κάθε σημαντικής ενέργειας και πώς ήταν συνδεδεμένο το άτομο που την έκανε. Δεν δείχνει πια τι συναλλαγές έκαναν άλλα άτομα."

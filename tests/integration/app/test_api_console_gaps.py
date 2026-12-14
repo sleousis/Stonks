@@ -40,7 +40,9 @@ def test_refused_promotion_lists_the_failing_checks(client, seeded):
     from tests.integration.app.stepup import allow_step_up
 
     allow_step_up(client.app)  # STRAT3: promote needs a fresh second factor
-    resp = client.post(f"/api/strategies/{seeded['shadow_id']}/promote", headers=AUTH)
+    resp = client.post(
+        f"/api/strategies/{seeded['shadow_id']}/promote", json={"reason": "by hand"}, headers=AUTH
+    )
     assert resp.status_code == 409
     body = resp.json()
     assert "go-live" in body["detail"]
@@ -51,7 +53,9 @@ def test_refused_promotion_lists_the_failing_checks(client, seeded):
 
 
 def test_other_conflicts_carry_no_failing_checks(client, seeded):
-    resp = client.post(f"/api/strategies/{seeded['active_id']}/promote", headers=AUTH)
+    resp = client.post(
+        f"/api/strategies/{seeded['active_id']}/promote", json={"reason": "by hand"}, headers=AUTH
+    )
     if resp.status_code == 409:
         assert "failing_checks" not in resp.json()
 

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/universes"
+
+[title]
+en = "Lists in use can't be deleted by mistake"
+el = "Οι λίστες που χρησιμοποιούνται δεν διαγράφονται κατά λάθος"
+
+[body]
+en = "If something still uses a universe (a saved list of tickers), Stonks now names what uses it instead of deleting it. When a refresh fails, you see that too, and the last good members stay."
+el = "Αν κάτι χρησιμοποιεί ακόμη ένα σύμπαν (μια αποθηκευμένη λίστα μετοχών), το Stonks σας λέει ποιο είναι αντί να το διαγράψει. Αν μια ανανέωση αποτύχει, το βλέπετε επίσης, και μένουν τα τελευταία σωστά μέλη."

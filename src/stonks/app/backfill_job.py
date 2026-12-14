@@ -360,6 +360,12 @@ class BackfillJobService:
         health report lists a slow or failed refresh as degraded (P49)."""
         return self._report.peek()
 
+    def failure(self) -> str | None:
+        """Why the last run ended with an error, until the next one starts
+        (``None``: it did not). Memory only."""
+        with self._lock:
+            return (self._error or "unknown error") if self._state == "failed" else None
+
     def status(self) -> BackfillStatusView:
 
         settings = self._ctx.settings
@@ -502,11 +508,12 @@ class BackfillJobService:
             report = self._run(request, stop)
         except Exception as exc:
             from stonks.ingest.redact import format_exception
+            from stonks.store.failures import storage_failure
 
             message = format_exception(exc, self._jobs.secrets() if self._jobs else ())
             _log.error("backfill_job.failed", error=message)
             with self._lock:
-                self._state, self._error = "failed", message
+                self._state, self._error = "failed", storage_failure(exc) or message
                 self._stopped_at = self._clock()
             self._progress.end("failed")
             return

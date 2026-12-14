@@ -2108,7 +2108,8 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `create_price_alert`
 
 Create a price alert on a ticker or one of your watchlists. It is
-checked after each data refresh and sent through your notification
+checked on daily closes, not live prices, after the close is
+ingested (check_minutes_after_close in the answer), and sent through your notification
 channels (push, email, Telegram) with your quiet hours. It fires
 once and turns itself off unless trigger_mode is every.
 
@@ -2607,7 +2608,8 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 ### `delete_universe`
 
 Delete a stored universe and its membership rows (admins only).
-Lab runs, ticks and scheduled jobs that name it stop resolving.
+Refused with the list of users while the daily trading run, a
+strategy, a rule universe or a screen alert uses it.
 Without confirm=true returns a preview.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
@@ -2926,8 +2928,8 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **
 
 Queue one production tick (rank active strategies, then trade the winner).
 Dry run by default. Without confirm=true returns a preview and queues
-nothing. A real tick (dry_run=false) is refused unless GET /api/brokers
-reports a simulated or paper broker.
+nothing. A real tick (dry_run=false) needs a reason, and is refused unless
+GET /api/brokers reports a simulated or paper broker.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
 
@@ -2938,6 +2940,7 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 | `as_of` | date \| null | no | `null` | YYYY-MM-DD; default today |
 | `tickers` | list[string] \| null | no | `null` | override [production].universe |
 | `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" \| null | no | `null` |  |
+| `reason` | string \| null | no | `null` | why (logged in the audit trail); required for demotions and overrides |
 
 ### `save_screen_as_universe`
 

@@ -45,6 +45,8 @@ TRIALS_SUBDIR = "_trials"
 #: What the ledger says of a run stopped before it finished (a cancel, or a
 #: process that died and was reaped).
 LAB_RUN_STOPPED_MESSAGE = "The run was stopped before it finished."
+#: What it says while a run waits for a restart (REQ-OPS-CD-49).
+LAB_RUN_PARKED_MESSAGE = "The run is paused for a restart. It continues by itself."
 
 #: A finished run (it has a verdict) with no recorded trial.
 _UNSCORED = (
@@ -298,6 +300,25 @@ class TrialLedger:
             ],
         )
 
+    def park_run(self, run_id: str) -> None:
+        """Leave a run open for a restart. It gets no verdict, because a
+        verdict freezes the row (REQ-LAB-LEDG-9) and the run still goes on."""
+        self.state.execute(
+            "UPDATE lab_runs SET error = ?, heartbeat_at = ? WHERE id = ? AND verdict IS NULL",
+            [LAB_RUN_PARKED_MESSAGE, _iso_now(), run_id],
+        )
+
+    def reopen_run(self, run_id: str, manifest: dict[str, Any]) -> int:
+        """Go on with a run a restart parked (:meth:`park_run`): its recorded
+        trials stay and count once. Returns how many it has."""
+        self.state.execute(
+            "UPDATE lab_runs SET error = NULL, heartbeat_at = ?, manifest_json = ?"
+            " WHERE id = ? AND verdict IS NULL",
+            [_iso_now(), _dumps(manifest), run_id],
+        )
+        rows = self.state.sql("SELECT COUNT(*) FROM lab_trials WHERE run_id = ?", [run_id])
+        return int(rows[0][0])
+
     def record_run(
         self,
         spec: LabRunSpec,
@@ -520,13 +541,23 @@ def reap_unfinished_runs(
     state: SqliteState, lease_seconds: float, *, now: datetime | None = None
 ) -> list[str]:
     """:meth:`TrialLedger.reap_unfinished` on an open state connection (the
-    offload queue's reaper calls it without a ledger, on its own clock)."""
+    offload queue's reaper calls it without a ledger, on its own clock). A run
+    parked for a restart is left open while its job still waits or runs, so a
+    long restart never costs its trials."""
     now = (now or datetime.now(UTC)).astimezone(UTC)
     cutoff = (now - timedelta(seconds=lease_seconds)).isoformat(timespec="microseconds")
     rows = state.sql(
         "UPDATE lab_runs SET verdict = 'error', finished_at = ?, error = ?, error_detail = NULL"
-        " WHERE verdict IS NULL AND COALESCE(heartbeat_at, started_at) < ? RETURNING id",
-        [now.isoformat(timespec="microseconds"), LAB_RUN_STOPPED_MESSAGE, cutoff],
+        " WHERE verdict IS NULL AND COALESCE(heartbeat_at, started_at) < ?"
+        " AND NOT (COALESCE(error, '') = ? AND EXISTS (SELECT 1 FROM jobs j"
+        " WHERE j.id = lab_runs.job_id AND j.status IN ('queued', 'running')))"
+        " RETURNING id",
+        [
+            now.isoformat(timespec="microseconds"),
+            LAB_RUN_STOPPED_MESSAGE,
+            cutoff,
+            LAB_RUN_PARKED_MESSAGE,
+        ],
     )
     return sorted(str(r["id"]) for r in rows)
 

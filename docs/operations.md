@@ -12,7 +12,7 @@ Stonks 1.0.0 runs on the owner's Windows PC, not on a server. A hidden scheduled
 |------|-------------------------------------------|
 | Is the app up? | `curl http://127.0.0.1:8001/api/health` |
 | Start it | `Start-ScheduledTask -TaskName 'Stonks app'` |
-| Restart it, losing nothing | `restart-app.ps1 -Reason "..."` in the deploy home's `bin\` (drains first). Never `Stop-ScheduledTask` while it works. |
+| Restart it, losing nothing | Operations, Deploys, Restart. Or `uv run stonks ops restart --reason "..." --server http://127.0.0.1:8001` ([Restart and stop](deploy.md#restart-and-stop)). Never `Stop-ScheduledTask` while it works. |
 | Backfill progress | `uv run stonks ingest backfill status --server http://127.0.0.1:8001` |
 | Pause or resume the backfill | `uv run stonks ingest backfill pause --server http://127.0.0.1:8001`, then `resume` |
 | Backup while it runs | `uv run stonks backup backup --server http://127.0.0.1:8001` |
@@ -23,7 +23,7 @@ Rules for this setup:
 
 - The app is the lake's only writer, and DuckDB lets no other process open the lake while it runs. CLI commands that use the lake go through `--server` or the API, or wait until the task is stopped.
 - Commands for this app need `$env:STONKS_DATA_DIR` set to the same folder, and an admin `STONKS_API_TOKEN` when they call the app.
-- Every restart goes through Prepare for restart (the drain, `POST /api/ops/drain`): new jobs are held, an ingest parks between batches with the tickers left, the backfill finishes its unit and stops, a lab run is waited for, chat streams pause between two events, and new orders are refused until the update is over. A tick running or due, a submit window, the intraday engine or a restore refuses the drain. Once drained the app exits with code 75 and its launcher starts it again; held and parked work resumes and admins get one notice listing it. See [design/auto-deploy.md](design/auto-deploy.md#12-graceful-drain-restart-without-losing-anything).
+- Every restart goes through Prepare for restart (the drain, `POST /api/ops/drain`): new jobs are held, data jobs (ingest, ensure, top-up, calendars) park after the ticker in hand and keep the tickers left, the backfill finishes its unit and stops, a lab run is waited for (with `long_jobs = "checkpoint"` it parks after its current trial and never repeats a finished one), chat streams pause between two events, and new orders are refused until the update is over. A tick running or due, a submit window, the intraday engine or a restore refuses the drain. Once drained the app exits with code 75 and its launcher starts it again; held and parked work resumes and admins get one notice listing it. See [design/auto-deploy.md](design/auto-deploy.md#12-graceful-drain-restart-without-losing-anything).
 - The task starts at sign-in, so the PC must stay on and signed in for the daily jobs.
 - The start script sets `STONKS_SCHEDULER_BACKEND=in_process`, so the app runs the scheduled jobs. Without it no job fires on its own.
 - A hard stop (or an out-of-memory kill) leaves the data update in flight marked running. The next start, and every health run, closes such rows as `interrupted`, so they never count as stuck.
@@ -157,7 +157,7 @@ The built-in scheduler runs the loop on the exchange calendar, catches up missed
 uv run python -m stonks.scheduling run          # run until Ctrl+C / SIGTERM
 uv run python -m stonks.scheduling next         # each job's next fire time
 uv run python -m stonks.scheduling runs         # recent runs and their status
-uv run python -m stonks.scheduling run-now tick --as-of 2026-09-25
+uv run python -m stonks.scheduling run-now tick --as-of 2026-09-25 --reason "missed the fire"
 uv run python -m stonks.scheduling check        # deadline check once; exit 1 on a miss
 uv run python -m stonks.scheduling metrics      # Prometheus text metrics
 ```
@@ -299,6 +299,10 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
 | `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 
+| `notification_backlog` (Notifications waiting) | A notification has been due for more than N minutes. Rows held by quiet hours or a retry are not due yet. It never opens a halt. | `delivery_waiting_minutes` (5) |
+| `notification_worker` (Notification sender) | No delivery worker ran for N minutes. A warning while nothing waits, and fine on a machine where none ever ran and nothing waits. It never opens a halt. | `delivery_waiting_minutes` (5) |
+| `notification_dead` (Notifications given up) | A delivery went dead in the last 24 hours, counted per channel. Always a warning. | none |
+
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
 
 ### Degraded, not failed (P49)
@@ -311,8 +315,14 @@ Some parts of the app keep serving while they are slow or down. The report lists
 | `state_queries` | A state database query took longer than 1 s in the last N minutes. | `slow_query_window_minutes` (15) |
 | `assistant_model` | The assistant is on and its model endpoint does not answer `GET /models`. Pinged at most once a minute. | `[assistant]` |
 | `lab_job` | A running lab job has not started or changed its progress for N minutes. | `stalled_lab_job_minutes` (30) |
+| `backfill` | The last backfill run in the app stopped with an error. What it stored is kept. | none |
+| `lab` | The last 3 lab jobs in a row crashed within 24 hours. | none |
+| `notifications` | Most recent sends on a channel failed, or they wait too long. One entry per channel. | `[status_board]` `delivery_*` |
+| `streaming` | `[streaming]` is on and a live engine stopped reporting, or its price stream is down. | `[streaming.monitor] stale_after_seconds` (120) |
 
 Each check waits at most 2 s and then serves its last result. `GET /api/health` adds only the `degraded` flag, from the last results, so the probe never waits on a check.
+
+**Slow reads.** The routes over a slow source (coverage, summaries, the health report, live risk and margin, the IB Gateways) answer within `[api] slow_read_wait_seconds` (3). A read that takes longer goes on in the background, once however many people ask. Meanwhile the route sends the last answer, up to an hour old, with its age in the `X-Stonks-Age-Seconds` header. With no answer yet it sends 503 `still_reading` with `Retry-After`. The console asks again by itself, and says when figures are old. The list is in `src/stonks/api/slow_reads.py`.
 
 Freshness covers the tickers you pass, else `[production].universe`. A universe id there is resolved to its members on today's date, the same way the tick does. When nothing resolves (the universe was never refreshed), no freshness check runs, so it never opens the operational halt.
 
@@ -465,13 +475,13 @@ Every lab run is a row in `lab_runs` and every trial a row in `lab_trials` (P2).
 uv run stonks backup backup             # backup, verify, prune
 uv run stonks backup list
 uv run stonks backup verify <backup-id>
-uv run stonks backup restore <backup-id> --data-dir /srv/stonks/data-restored
+uv run stonks backup restore <backup-id> --data-dir /srv/stonks/data-restored --reason "bad ingest"
 uv run stonks backup prune
 ```
 
 `python -m stonks.ops <command>` is the same tool without the rest of the CLI. It also has `restore-snapshot` and `check-restore`, which the off-server restore scripts use.
 
-A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
+A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. It also keeps the backup a deploy took until the new version has passed one full trading day ([deploy.md](deploy.md#5-upgrade)). A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
 Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. Verify compares the bar files' sizes against the index in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
 
@@ -680,7 +690,15 @@ The scheduler runs the delivery worker, and `stonks serve` runs it while no sche
 | `fill` | An order filled on a real-money portfolio: "LIVE Main: order filled", side and ticker, never an amount. Once per order. Paper fills never notify; they show in the daily summary. | normal |
 | `order` | Orders rejected or not reconciled (high on real money), orders waiting for approval (normal). | see left |
 | `risk` | Halts, limits, broker drift and failures. | high on real money |
-| `briefing` | The assistant's morning note, with its own switches apart from `system`. | normal |
+| `risk` | A live stage moved: the owner, and the admins when real money is involved. | high when real money is left, else normal |
+| `risk` | Live orders cost more than the cost model expects over the newest 20 fills (`[production.live.tca_alert]`): the owner and the admins. | normal |
+| `briefing` | The assistant's morning note, with its own switches apart from `system`. A teaser that opens the briefing's own conversation. | normal |
+
+A delivery older than its category allows is marked `expired` and never sent, on any channel, whether it waited for a retry or for quiet hours: `signal`, `price_alert` and `briefing` 12 hours, the rest 24 hours (`TTL_SECONDS` in `notify/events.py`).
+
+What leaves the server names at most five tickers ("and 3 more") and no amount. The router hides amounts in the copy for push, email, Telegram and webhooks, and the inbox keeps the full text. Prices in price, event and screen alerts are public market data and stay.
+
+A dedupe key names the event, not the day: the run for rejected orders, the tickets for orders that wait. A second batch on one day notifies again.
 
 Quiet hours hold everything but high urgency. Only halts, rejected orders, drift and failures on a real-money portfolio are high: the router publishes any event about a paper portfolio as normal, whatever its producer asked. Events about no single portfolio (a global halt, a test) keep their urgency.
 
@@ -713,6 +731,7 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 | `moves_pct` | The price moved at least `pct` percent, up or down, over the last `window_days` days. It fires when that becomes true, not every day it stays true. |
 
 - The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
+- Alerts read daily closes, not live prices. Each rule says when it is checked (40 minutes after the session close by default, from the job's own schedule), and a firing ends with "on the close of DATE".
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
 - A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
@@ -1135,13 +1154,13 @@ A live book can decide after the close and send before the next open (roadmap 19
 - Before sending, and before each tick decides, every open order is reconciled. While one is `unknown` (a submit that got no answer), that portfolio sends and decides nothing. A kill switch or halt in force at submit time holds the tickets it covers.
 - Before sending, the window runs the `submit` reconcile check and stores its report. It sends only when the check is `clean` or `warn` and no order is `unknown`. Drift opens the `broker_drift` halt as usual.
 - The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and expires at the deadline. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
-- By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Either still sends only tickets inside their window.
+- By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Both need a reason. Either still sends only tickets inside their window.
 - From the shell: `stonks tickets list|show|approve|reject`. The operator sees every ticket, `--user` acts as one person within their role. Approving asks you to type `APPROVE TICKETS` at a terminal and refuses a pipe or a script. API tokens and MCP still cannot approve.
 
 ```bash
 uv run stonks tickets list --status awaiting_approval
 uv run stonks tickets show tkt_0123abcd
-uv run stonks tickets approve tkt_0123abcd tkt_4567ef01   # asks you to type APPROVE TICKETS
+uv run stonks tickets approve tkt_0123abcd tkt_4567ef01 --reason "checked"   # asks you to type APPROVE TICKETS
 uv run stonks tickets reject tkt_0123abcd --reason "price moved"
 ```
 

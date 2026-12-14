@@ -217,7 +217,7 @@ def compute_gate_day(
         [portfolio_id, d],
     )
     missing = sum(1 for f in fills if f["broker_exec_id"] and f["fee_currency"] is None)
-    gaps = _tca_gaps(state, portfolio_id, day, day)
+    gaps = tca_gaps(state, portfolio_id, day, day)
     gate = GateDay(
         portfolio_id=portfolio_id,
         session_date=day,
@@ -473,8 +473,8 @@ def stage_metrics(
     rejected = sum(g.orders_rejected for g in days)
     diffs = [d for g in days if (d := g.tracking_diff) is not None]
     start = days[0].session_date if days else since
-    gaps = _tca_gaps(state, portfolio_id, start, days[-1].session_date) if days and start else []
-    low, high = _mean_ci(gaps)
+    gaps = tca_gaps(state, portfolio_id, start, days[-1].session_date) if days and start else []
+    low, high = mean_ci(gaps)
     drift_known = [g.drift_items for g in days if g.drift_items is not None]
     uptime = window_uptime(state, portfolio_id, since=since)
     return {
@@ -943,7 +943,7 @@ def _book_return(
     return now / before - 1.0 if before > 0 else None
 
 
-def _tca_gaps(state: SqliteState, portfolio_id: str, start: date, end: date) -> list[float]:
+def tca_gaps(state: SqliteState, portfolio_id: str, start: date, end: date) -> list[float]:
     """Realised shortfall minus the estimate, per filled order decided in
     ``[start, end]``, in bps."""
     from stonks.production.tca import load_order_tca
@@ -958,7 +958,7 @@ def _tca_gaps(state: SqliteState, portfolio_id: str, start: date, end: date) -> 
     return out
 
 
-def _mean_ci(values: Sequence[float]) -> tuple[float | None, float | None]:
+def mean_ci(values: Sequence[float]) -> tuple[float | None, float | None]:
     """A bootstrap 95% interval of the mean (fixed seed, so a report is
     reproducible). ``None`` with fewer than two values."""
     if len(values) < 2:

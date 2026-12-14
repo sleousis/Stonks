@@ -94,6 +94,7 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 025 | `macro_indicators_versions`, `fund_holdings_versions` (P12) |
 | 030 | `instruments.delisting_reason`, `delisting_price`; `bar_revisions`; release columns on `quarantined_bars` |
 | 031 | `bar_series_writes`, `lake_restores`, `instrument_ids`, `instrument_id_changes` |
+| 032 | `universe_refresh_failures` |
 
 ### Statement versions
 

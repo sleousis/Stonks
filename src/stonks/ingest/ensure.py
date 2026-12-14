@@ -224,6 +224,25 @@ class EnsureReport(BaseModel):
     readjusted: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
+    def plus(self, rest: EnsureReport) -> EnsureReport:
+        """This report with the part a restart put off (``rest``) added:
+        the tickers asked for and the gaps are the first part's."""
+        ok = self.tickers_fetched + rest.tickers_fetched
+        failed = self.tickers_failed + rest.tickers_failed
+        return self.model_copy(
+            update={
+                "run_id": rest.run_id if rest.run_id is not None else self.run_id,
+                "status": "ok" if not failed else ("partial" if ok else "error"),
+                "tickers_up_to_date": self.tickers_up_to_date + rest.tickers_up_to_date,
+                "tickers_fetched": ok,
+                "tickers_failed": failed,
+                "bulk_days": self.bulk_days + rest.bulk_days,
+                "failed": [*self.failed, *rest.failed],
+                "readjusted": sorted({*self.readjusted, *rest.readjusted}),
+                "warnings": list(dict.fromkeys([*self.warnings, *rest.warnings])),
+            }
+        )
+
 
 @dataclass
 class _Plan:
@@ -295,6 +314,12 @@ class DataEnsurer:
             sid, self._settings.default_requests_per_second
         )
         self._limiter = rate_limiter(sid, rate)
+        #: The tickers the last :meth:`ensure` did not reach because its
+        #: pipeline was asked to stop (a restart): ask for them again later.
+        self.left: tuple[str, ...] = ()
+        #: Every ticker the last :meth:`ensure` was asked for, by its
+        #: stored key.
+        self.asked: tuple[str, ...] = ()
 
     @property
     def today(self) -> date:
@@ -370,7 +395,9 @@ class DataEnsurer:
 
         Progress: "Checking coverage" (tickers), then the write pipeline's
         "Fetching" (one ticker at a time, see ``IngestPipeline``)."""
+        self.left = ()
         tickers = self.stored_keys(tickers, interval)
+        self.asked = tuple(tickers)
         with step(
             "coverage", "Checking coverage", total=len(tickers), unit="ticker", weight=1
         ) as coverage:
@@ -716,6 +743,7 @@ class DataEnsurer:
         written = {t: rows for t, rows in fetched.items() if t not in set(failed)}
         self._record_ranges(gaps, written, interval)
         report.readjusted = sorted(t for t in readjusted if t in written)
+        self.left = result.left
         report.run_id = result.run_id
         report.status = result.status
         report.tickers_fetched = result.tickers_ok

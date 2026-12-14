@@ -70,6 +70,24 @@
   margin: var(--space-4) 0 0;
 }
 
+.refresh-failed,
+.used-by {
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+
+  p,
+  ul {
+    margin: 0;
+  }
+}
+
+.open-note {
+  max-width: 68ch;
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
+}
+
 .lab-hint {
   max-width: 68ch;
   margin: var(--space-4) 0 0;

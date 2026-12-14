@@ -44,6 +44,9 @@ _MODULES = (
     "swap",
     "gate",
     "rollback",
+    "retry",
+    "holds",
+    "audit",
     "journal",
     "history",
     "control",
@@ -215,7 +218,8 @@ def _wait_outcome(parts, command_id: str, seconds: int) -> int:
 
 
 def _restore(parts, args, actor: str) -> int:
-    from stonks.autodeploy.contract import HistoryRecord
+    from stonks.autodeploy.audit import AuditOutbox
+    from stonks.autodeploy.contract import DeployAuditRecord, HistoryRecord
     from stonks.autodeploy.control import LockBusy
     from stonks.autodeploy.rollback import restore_and_roll_back
 
@@ -223,6 +227,7 @@ def _restore(parts, args, actor: str) -> int:
     if phrase is None and sys.stdin.isatty():
         phrase = input(f"Type {RESTORE_PHRASE} to restore backup {args.restore} and roll back: ")
     previous = parts.swapper.pointers.previous()
+    before = parts.swapper.pointers.current()
     if previous is None:
         print("there is no previous release to roll back to", file=sys.stderr)
         return 1
@@ -252,7 +257,7 @@ def _restore(parts, args, actor: str) -> int:
             parts.swapper.pointers.set_current(previous.model_copy(update={"await_release": None}))
             with contextlib.suppress(Exception):
                 parts.app.drain_release(deploy_id)
-        current = parts.swapper.pointers.current()
+            parts.pipeline.retries.clear()
         ended = _now()
         parts.history.append(
             HistoryRecord(
@@ -270,10 +275,27 @@ def _restore(parts, args, actor: str) -> int:
                     f"restored backup {args.restore}: {args.reason}" if result.ok else result.reason
                 ),
                 backup_id=args.restore,
-                from_sha=current.sha if current else None,
+                from_sha=before.sha if before else None,
                 kind="rollback",
             )
         )
+        # The app was down, so its audit row follows once it is up (CD-23).
+        outbox = AuditOutbox(parts.home, parts.app)
+        outbox.add(
+            DeployAuditRecord(
+                id=deploy_id,
+                action="restore_rollback",
+                actor=actor,
+                outcome="succeeded" if result.ok else "failed",
+                reason=args.reason,
+                error=None if result.ok else (result.reason or "no reason given")[:2000],
+                backup_id=args.restore,
+                sha=previous.sha,
+                from_sha=before.sha if before else None,
+                at=ended,
+            )
+        )
+        outbox.flush()
     finally:
         parts.lock.release()
     print("restored and rolled back" if result.ok else f"not done: {result.reason}")

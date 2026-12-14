@@ -16,6 +16,25 @@ uv run pytest -n auto -m "not slow"   # a quicker loop: skips the tests marked s
 
 Tests that take several seconds carry `@pytest.mark.slow`. They still run by default and in CI.
 
+## Breaking one part on purpose
+
+`tests/faults/` runs the app with one part broken. `tests/faults/harness.py` holds the faults, so every stall or crash fix can reuse them. A test asks for the `faults` fixture and breaks a part for the length of a `with` block.
+
+| Fault | What it does |
+|---|---|
+| `lake_held(path)` | Another real process holds the lake's write lock. |
+| `state_held(path)` | Another connection holds the state database's write lock. |
+| `slow_state()` | Every state query waits until the block ends. |
+| `full_disk()` | Every write to the lake and the state database fails as on a full disk. Reads still work. |
+| `vendor(status)` | An EODHD source whose every answer is that status, such as 401 or 402. |
+| `broker_timeout()` | A broker whose every call times out. |
+| `dead_model()` | The address of a model server that is not there. |
+| `hanging()` | A call that never answers, to put in place of a slow read. |
+
+```bash
+uv run pytest -n 2 tests/faults
+```
+
 ## End to end in one command
 
 Build the console once, install Chromium once, then run the suite:

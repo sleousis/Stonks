@@ -153,6 +153,7 @@ def test_going_live_lists_every_step_and_saves_my_limits(browse, stack, viewport
     limits.get_by_role("button", name="Save limits").click()
     expect(limits.get_by_role("alert")).to_be_visible()
     largest.fill("30")
+    limits.get_by_label("Reason").fill("Smaller bets this month")
     limits.get_by_role("button", name="Save limits").click()
     expect(toast(page, "Saved your risk limits.")).to_be_visible()
     page.reload()

@@ -49,23 +49,42 @@ def test_verify_reports_problems(client, settings, people, backup_id):
     assert missing.status_code == 404
 
 
+def _live_rows(settings) -> dict[str, list[dict]]:
+    """The rows a restore changes in its copy, as the live file has them."""
+    from stonks.store.state import SqliteState
+
+    with SqliteState(settings.state.path) as state:
+        return {
+            table: [dict(r) for r in state.sql(f"SELECT * FROM {table} ORDER BY rowid")]
+            for table in ("users", "sessions", "risk_halts", "portfolios", "subscriptions")
+        }
+
+
 def test_restore_needs_a_step_up_and_the_typed_confirmation(
     app, client, settings, people, backup_id
 ):
     ada = people["ada"]["headers"]
     url = f"/api/backups/{backup_id}/restore"
-    token = client.post(url, json={"confirmation": f"RESTORE {backup_id}"}, headers=ada)
+    token = client.post(
+        url, json={"confirmation": f"RESTORE {backup_id}", "reason": "check the copy"}, headers=ada
+    )
     assert token.status_code == 403 and token.json()["code"] == "step_up_required"
     trader = client.post(
-        url, json={"confirmation": f"RESTORE {backup_id}"}, headers=people["alice"]["headers"]
+        url,
+        json={"confirmation": f"RESTORE {backup_id}", "reason": "check the copy"},
+        headers=people["alice"]["headers"],
     )
     assert trader.status_code == 403
 
     allow_step_up(app)
-    wrong = client.post(url, json={"confirmation": "restore"}, headers=ada)
+    wrong = client.post(
+        url, json={"confirmation": "restore", "reason": "check the copy"}, headers=ada
+    )
     assert wrong.status_code == 422
-    live_state = Path(settings.state.path).read_bytes()
-    started = client.post(url, json={"confirmation": f"RESTORE {backup_id}"}, headers=ada)
+    live_file, live_rows = Path(settings.state.path).stat().st_ino, _live_rows(settings)
+    started = client.post(
+        url, json={"confirmation": f"RESTORE {backup_id}", "reason": "check the copy"}, headers=ada
+    )
     assert started.status_code == 202, started.text
     job = _wait(client, started.json()["id"], ada)
     assert job["status"] == "succeeded", job["error"]
@@ -73,8 +92,10 @@ def test_restore_needs_a_step_up_and_the_typed_confirmation(
     data_dir = Path(result["data_dir"])
     assert (data_dir / "state.sqlite").is_file() and (data_dir / "lake.duckdb").is_file()
     assert result["backup_id"] == backup_id and result["next_steps"]
-    # The live data is never touched: the restore is staged beside it.
-    assert Path(settings.state.path).read_bytes()[:100] == live_state[:100]
+    # The live data is never touched: the restore is staged beside it. The app
+    # still writes its job and audit rows, so the file's bytes may change.
+    assert Path(settings.state.path).stat().st_ino == live_file
+    assert _live_rows(settings) == live_rows
 
 
 # ---- audit (REQ-OPS-BAK-20) ---------------------------------------------------------
@@ -148,13 +169,16 @@ def test_verify_and_restore_are_audited(app, client, settings, people, backup_id
 
     allow_step_up(app)
     url = f"/api/backups/{backup_id}/restore"
-    started = client.post(url, json={"confirmation": f"RESTORE {backup_id}"}, headers=ada)
+    started = client.post(
+        url, json={"confirmation": f"RESTORE {backup_id}", "reason": "check the copy"}, headers=ada
+    )
     job = _wait(client, started.json()["id"], ada)
     assert job["status"] == "succeeded", job["error"]
     [restored] = _audit(settings, "backup.restore")
     assert (restored["actor"], restored["target_id"]) == (ada_actor, backup_id)
     assert restored["details"]["outcome"] == "succeeded"
     assert restored["details"]["data_dir"]
+    assert restored["details"]["reason"] == "check the copy"  # REQ-OPS-XC-8
 
 
 def test_a_failed_verify_is_audited_as_failed(client, settings, people, backup_id):

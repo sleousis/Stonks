@@ -66,3 +66,32 @@ async def test_tokens_act_as_their_owner(tc, bridge, servers, people):
     result, _ = await _call(servers, bridge, "alice", "whoami", {})
     assert result.structured_content["user_id"] == alice.user_id
     assert re.fullmatch(r"usr_\w+", alice.user_id)
+
+
+@pytest.mark.anyio
+async def test_mcp_tools_never_open_another_persons_private_universe(tc, bridge, servers, people):
+    """A universe Bob keeps private answers Alice's tools like a missing one
+    (REQ-UNIV-OPEN-5), and never shows in her lists."""
+    spec = {"universe_id": "bob_private", "kind": "list", "spec": {"tickers": ["UP.US"]}}
+    made, _ = await _call(
+        servers, bridge, "bob", "create_universe", spec | {"name": "BOBUNIVERSE", "confirm": True}
+    )
+    assert not made.is_error, made.content
+    named = {"universe_id": "bob_private"}
+    window = {"start": "2026-01-05", "end": "2026-03-31"}
+    for name, args in (
+        ("get_universe", named),
+        ("get_universe_members", named),
+        ("get_universe_history", named),
+        ("refresh_universe", named | {"confirm": True}),
+        ("get_factor_values", named | {"factor": "KMID", "as_of": "2026-03-31"}),
+        ("run_factor_tearsheet", named | {"factor": "KMID"} | window),
+        ("run_backtest", named | {"strategy_id": "bah_active"} | window),
+        ("run_screen", {"spec": named}),
+    ):
+        result, _ = await _call(servers, bridge, "alice", name, args)
+        text = " ".join(c.text for c in result.content if hasattr(c, "text"))
+        assert result.is_error and "no universe" in text, (name, text)
+        assert "BOBUNIVERSE" not in text and "UP.US" not in text, (name, text)
+    listed, _ = await _call(servers, bridge, "alice", "list_universes", {})
+    assert "bob_private" not in " ".join(c.text for c in listed.content if hasattr(c, "text"))

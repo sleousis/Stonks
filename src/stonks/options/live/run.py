@@ -40,6 +40,7 @@ from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import QuoteSource
 from stonks.execution.brokers.capability_checks import OPTION_QUOTES, record_check
 from stonks.logging import get_logger
+from stonks.notify.events import Urgency
 from stonks.options.chain import OptionQuote
 from stonks.options.live.approval import approvals_enabled, get_approval
 from stonks.options.live.broker import OptionBroker
@@ -331,25 +332,27 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         portfolio_id=pid,
     )
     dropped.update(outcome.dropped)
-    tickets, awaiting = _write_tickets(run, pid, broker, list(outcome.kept), positions, leg_limits)
+    tickets, waiting = _write_tickets(run, pid, broker, list(outcome.kept), positions, leg_limits)
     if warnings:
         _tell(
             run, pid, "Option expiry needs you", "An option expiry order could not be made.", "exp"
         )
-    if awaiting:
+    if waiting:
         _tell(
             run,
             pid,
             "Option orders wait for you",
-            f"{awaiting} option order(s) wait for approval.",
+            f"{len(waiting)} option order(s) wait for approval.",
             "tkt",
+            batch=waiting,
+            urgency="normal",  # an approval never bypasses quiet hours (NOTIF8)
         )
     return PortfolioOptionsRun(
         pid,
         "ok",
         events_booked=len(booked),
         tickets=tickets,
-        awaiting_approval=awaiting,
+        awaiting_approval=len(waiting),
         dropped=dropped,
         warnings=tuple(warnings),
     )
@@ -375,11 +378,12 @@ def _write_tickets(
     combos: list[ComboOrder],
     positions: Mapping[str, float],
     leg_limits: Mapping[str, Mapping[str, float]],
-) -> tuple[int, int]:
+) -> tuple[int, list[str]]:
+    """How many tickets were written, and the ids of those that wait."""
     from stonks.production.tickets import submit_window, tickets_recorded, write_tickets
 
     if not combos or not tickets_recorded(run.state):
-        return 0, 0
+        return 0, []
     orders = []
     previews: dict[str, dict[str, Any]] = {}
     closing: set[str] = set()
@@ -411,9 +415,9 @@ def _write_tickets(
         now=datetime.now(UTC),
         previews=previews,
     )
-    awaiting = sum(t.awaiting_approval for t in written)
-    _log.info("options.live.tickets", portfolio_id=pid, written=len(written), awaiting=awaiting)
-    return len(written), awaiting
+    waiting = [t.id for t in written if t.awaiting_approval]
+    _log.info("options.live.tickets", portfolio_id=pid, written=len(written), awaiting=len(waiting))
+    return len(written), waiting
 
 
 def _what_if(broker: Any, combo: ComboOrder) -> dict[str, Any]:
@@ -498,23 +502,35 @@ def _tell_events(run: _Run, pid: str, booked: Sequence[BookedEvent]) -> None:
             "Option assigned or exercised",
             f"{len(moved)} option position(s) were assigned or exercised. Shares moved.",
             "eae",
+            batch=[b.event.event_id for b in moved],
         )
 
 
-def _tell(run: _Run, pid: str, title: str, body: str, key: str, *, level: str = "warning") -> None:
-    """A high urgency notice for the owner. No tickers or amounts leave
-    the server: the details are in the console."""
-    from stonks.notify.events import Audience, Event
+def _tell(
+    run: _Run,
+    pid: str,
+    title: str,
+    body: str,
+    key: str,
+    *,
+    level: str = "warning",
+    batch: Sequence[str] = (),
+    urgency: Urgency = "high",
+) -> None:
+    """A notice for the owner, high urgency by default. No tickers or amounts leave
+    the server: the details are in the console. Once per day, or once per
+    ``batch`` (ticket or event ids) when one is given."""
+    from stonks.notify.events import Audience, Event, batch_key
     from stonks.notify.router import configured_router
 
     event = Event(
         category="risk",
         level=level,  # type: ignore[arg-type]
-        urgency="high",
+        urgency=urgency,
         title=title,
         body=body,
         audience=Audience.owner_of(pid),
-        dedupe_key=f"options:{key}:{pid}:{run.as_of.isoformat()}",
+        dedupe_key=f"options:{key}:{pid}:{batch_key(batch) if batch else run.as_of.isoformat()}",
         deep_link="/orders/approvals",
         portfolio_id=pid,
     )

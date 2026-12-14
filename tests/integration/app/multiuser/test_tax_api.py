@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import zipfile
 
 import pandas as pd
@@ -485,7 +486,10 @@ def test_dividend_year_shows_sdc_for_a_domiciled_owner_only(client, people, book
             " AND target_id = ? ORDER BY id",
             [book["pid"]],
         )
-    assert "domiciled" in rows[-1]["details_json"]
+    # The old and the new value, of the changed field only (REQ-BOOKS-X-8).
+    details = json.loads(rows[-1]["details_json"])
+    assert details["new"] == {"domicile": "domiciled"}
+    assert set(details["old"]) == {"domicile"} and details["old"] != details["new"]
     bob = client.get(
         "/api/tax/dividends", params={**q, "year": 2025}, headers=people["bob"]["headers"]
     )

@@ -28,7 +28,7 @@ from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from stonks.logging import get_logger
-from stonks.notify.events import Audience, Event
+from stonks.notify.events import Audience, Event, name_some
 from stonks.screener.spec import ScreenSpec
 from stonks.store.state import SqliteState
 
@@ -38,9 +38,6 @@ Cadence = Literal["daily", "weekly"]
 #: Runs one screen on a day and returns the tickers it matched.
 Runner = Callable[[ScreenSpec, date], Sequence[str]]
 Publish = Callable[[Event], Any]
-
-#: Tickers named in a notification; the rest are counted.
-NAMED_IN_EVENT = 5
 
 
 @dataclass(frozen=True)
@@ -133,9 +130,11 @@ def run_screen_alerts(
     run: Runner,
     publish: Publish,
     now: datetime | None = None,
+    allowed: Callable[[ScreenAlertRule], None] | None = None,
 ) -> ScreenAlertRunSummary:
     """Run every due alert on ``as_of`` and notify about names that newly
-    match. Idempotent per alert and day."""
+    match. Idempotent per alert and day. ``allowed`` may refuse an alert by
+    raising: its screen starts from a universe the owner can no longer read."""
     now = now or datetime.now(UTC)
     rules = load_alerts(state)
     ran = baselines = fired = published = failed = 0
@@ -144,6 +143,8 @@ def run_screen_alerts(
         if not is_due(rule, as_of):
             continue
         try:
+            if allowed is not None:
+                allowed(rule)
             tickers = sorted({str(t) for t in run(rule.spec, as_of)})
         except Exception as exc:  # one broken screen must not stop the others
             failed += 1
@@ -202,14 +203,11 @@ def run_screen_alerts(
 def finding_event(finding: ScreenAlertFinding) -> Event:
     """The notification: the owner only, one per screen and day."""
     count = len(finding.new)
-    named = ", ".join(finding.new[:NAMED_IN_EVENT])
-    more = count - NAMED_IN_EVENT
-    body = f"{named} and {more} more" if more > 0 else named
     noun = "name" if count == 1 else "names"
     return Event(
         category="screen_alert",
         title=f"{count} new {noun} in {finding.name}",
-        body=f"{body} now match. {finding.matched} match in all.",
+        body=f"{name_some(finding.new)} now match. {finding.matched} match in all.",
         audience=Audience.users(finding.owner_id),
         dedupe_key=f"screen:{finding.screen_id}:{finding.as_of.isoformat()}",
         deep_link=f"/screener?screen={finding.screen_id}",

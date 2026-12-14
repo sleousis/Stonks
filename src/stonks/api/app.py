@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from stonks.api.audit_trail import AuditTrailMiddleware
 from stonks.api.csp import SecurityHeadersMiddleware
 from stonks.api.deadline import DeadlineMiddleware
 from stonks.api.deps import (
@@ -194,7 +195,9 @@ def create_app(
     # Middleware: last added runs first. Security headers wrap everything,
     # then the host check (DNS-rebinding guard for the open-on-loopback
     # reads), then CORS, then logging, then the body cap, then the time
-    # budget, then the Idempotency-Key replay closest to the routes.
+    # budget, then the Idempotency-Key replay, then the audit trail closest
+    # to the routes.
+    app.add_middleware(AuditTrailMiddleware)
     app.add_middleware(IdempotencyMiddleware)
     # The time budget sits just outside the replay, so a write that runs
     # past it still records its answer for a retry (REQ-API-JOBS-9).

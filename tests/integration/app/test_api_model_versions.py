@@ -35,7 +35,9 @@ def _retrain(client, sid):
 
 def test_retrain_check_and_governed_swap(app, client, ml_id):
     # STRAT3: a swap needs a fresh second factor; a bare token gets 403.
-    token_swap = client.post(f"/api/strategies/{ml_id}/versions/2/swap", headers=AUTH)
+    token_swap = client.post(
+        f"/api/strategies/{ml_id}/versions/2/swap", json={"reason": "by hand"}, headers=AUTH
+    )
     assert token_swap.status_code == 403
     assert token_swap.json()["code"] == "step_up_required"
     allow_step_up(app)
@@ -53,7 +55,9 @@ def test_retrain_check_and_governed_swap(app, client, ml_id):
     calib = client.get(f"/api/strategies/{ml_id}/versions/2/calibration", headers=AUTH).json()
     assert (calib["n_forecasts"], calib["brier"], calib["bins"]) == (0, None, [])
 
-    refused = client.post(f"/api/strategies/{ml_id}/versions/2/swap", headers=AUTH)
+    refused = client.post(
+        f"/api/strategies/{ml_id}/versions/2/swap", json={"reason": "by hand"}, headers=AUTH
+    )
     assert refused.status_code == 409
     assert {c["name"] for c in refused.json()["failing_checks"]} >= {"min_days"}
     short = client.post(

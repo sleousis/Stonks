@@ -130,11 +130,13 @@ def test_approve_needs_the_typed_phrase(runner, workdir, terminal):
     alice = _person(workdir, "alice@example.com", Role.TRADER)
     _, ids = _tickets(workdir, alice)
 
-    wrong = runner.invoke(app, ["tickets", "approve", *ids], input="yes\n")
+    wrong = runner.invoke(app, ["tickets", "approve", *ids, "--reason", "checked"], input="yes\n")
     assert wrong.exit_code != 0 and APPROVE_PHRASE in wrong.output
     assert set(_statuses(workdir).values()) == {"awaiting_approval"}
 
-    ok = runner.invoke(app, ["tickets", "approve", *ids], input=f"{APPROVE_PHRASE}\n")
+    ok = runner.invoke(
+        app, ["tickets", "approve", *ids, "--reason", "checked"], input=f"{APPROVE_PHRASE}\n"
+    )
     assert ok.exit_code == 0, ok.output
     assert "approved 2" in ok.output
     assert set(_statuses(workdir).values()) == {"approved"}
@@ -147,7 +149,9 @@ def test_approve_refuses_without_a_terminal(runner, workdir, monkeypatch):
     monkeypatch.setattr(cli_tickets, "_interactive", lambda: False)
     alice = _person(workdir, "alice@example.com", Role.TRADER)
     _, ids = _tickets(workdir, alice)
-    piped = runner.invoke(app, ["tickets", "approve", *ids], input=f"{APPROVE_PHRASE}\n")
+    piped = runner.invoke(
+        app, ["tickets", "approve", *ids, "--reason", "checked"], input=f"{APPROVE_PHRASE}\n"
+    )
     assert piped.exit_code != 0 and "terminal" in piped.output
     assert set(_statuses(workdir).values()) == {"awaiting_approval"}
 
@@ -157,7 +161,7 @@ def test_a_viewer_may_not_approve_or_reject(runner, workdir, terminal):
     _, ids = _tickets(workdir, viewer)
     approve = runner.invoke(
         app,
-        ["tickets", "approve", ids[0], "--user", "vic@example.com"],
+        ["tickets", "approve", ids[0], "--reason", "checked", "--user", "vic@example.com"],
         input=f"{APPROVE_PHRASE}\n",
     )
     assert approve.exit_code != 0 and "not allowed" in approve.output
@@ -173,7 +177,7 @@ def test_the_owner_approves_their_own_and_rejects_with_a_reason(runner, workdir,
     _, ids = _tickets(workdir, alice)
     ok = runner.invoke(
         app,
-        ["tickets", "approve", ids[0], "--user", "alice@example.com"],
+        ["tickets", "approve", ids[0], "--reason", "checked", "--user", "alice@example.com"],
         input=f"{APPROVE_PHRASE}\n",
     )
     assert ok.exit_code == 0, ok.output
@@ -186,5 +190,7 @@ def test_the_owner_approves_their_own_and_rejects_with_a_reason(runner, workdir,
     assert rejected.exit_code == 0, rejected.output
     assert _statuses(workdir) == {ids[0]: "approved", ids[1]: "rejected"}
 
-    again = runner.invoke(app, ["tickets", "approve", ids[1]], input=f"{APPROVE_PHRASE}\n")
+    again = runner.invoke(
+        app, ["tickets", "approve", ids[1], "--reason", "checked"], input=f"{APPROVE_PHRASE}\n"
+    )
     assert again.exit_code != 0

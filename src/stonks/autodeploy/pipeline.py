@@ -40,10 +40,12 @@ from stonks.autodeploy.files import write_json
 from stonks.autodeploy.gate import GateResult, HealthGate, new_migrations
 from stonks.autodeploy.guards import HeavyLockTimeout, resource_blockers
 from stonks.autodeploy.history import History
+from stonks.autodeploy.holds import held_backups
 from stonks.autodeploy.journal import Journal, Step
 from stonks.autodeploy.notices import Notifier, notice_text
 from stonks.autodeploy.rehearsal import Rehearsal, RehearsalResult
 from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
+from stonks.autodeploy.retry import RetryStore, RollbackRetry, retry_wait
 from stonks.autodeploy.rollback import Rollback
 from stonks.autodeploy.runner import RunnerError
 from stonks.autodeploy.selfupdate import SelfUpdate, installer_changed
@@ -191,6 +193,8 @@ class Pipeline:
         self.selfupdate = selfupdate
         self._on_phase = on_phase
         self._rehearsed: set[str] = set()
+        #: A rollback whose previous release failed its gate too (CD-21).
+        self.retries = RetryStore(home)
 
     # ---- helpers -------------------------------------------------------------------
 
@@ -251,6 +255,8 @@ class Pipeline:
         )
         self.history.append(record)
         self.journal.finish(run.deploy_id, now, result, reason)
+        if result in ("deployed", "rolled_back"):
+            self.retries.clear()
         self._phase("failed_down" if result == "failed_down" else "idle", None)
         return record
 
@@ -868,8 +874,89 @@ class Pipeline:
             return Done(self._record(run, "rolled_back", reason))
         self._step(run, "rollback", "fail", reason=rolled.reason)
         text = f"{reason}. The previous version did not start either: {rolled.reason}"
-        self._notice(run, "failed", text, extra="The launcher keeps retrying it.", critical=True)
+        wait = self._retry_wait(0)
+        self.retries.save(
+            RollbackRetry(
+                deploy_id=run.deploy_id,
+                failed=release,
+                previous=previous,
+                ref=run.ref,
+                reason=reason,
+                next_at=self.clock.now() + wait,
+            )
+        )
+        minutes = round(wait.total_seconds() / 60)
+        extra = f"The deployer tries the previous version again in {minutes} minutes."
+        self._notice(run, "failed", text, extra=extra, critical=True)
         return Done(self._record(run, "failed_down", text))
+
+    def _retry_wait(self, attempts: int) -> timedelta:
+        return retry_wait(
+            attempts,
+            first_minutes=self.s.rollback_retry_minutes,
+            max_minutes=self.s.rollback_retry_max_minutes,
+        )
+
+    def retry_rollback(self) -> Done | None:
+        """Try the previous release again when its wait is over, or at once
+        when the launcher brought it up by itself. ``None``: nothing to try,
+        not yet, or it failed again and the next wait is longer. Never while
+        ``stop`` holds the app down, and given up once another release is
+        current (a fix was installed)."""
+        retry = self.retries.get()
+        if retry is None:
+            return None
+        current = self.swapper.pointers.current()
+        if current is None or current.sha not in (retry.previous.sha, retry.failed.sha):
+            self.retries.clear()
+            return None
+        if self.swapper.stopped():
+            return None
+        if self.clock.now() < retry.next_at and not self.rollback.serves(retry.previous):
+            return None
+        tries = retry.attempts + 1
+        previous = retry.previous
+        run = self._new_run(
+            "rollback",
+            CommitRef(sha=previous.sha, pr=previous.pr, title=previous.title),
+            "auto",
+            None,
+        )
+        run.deploy_id = f"{retry.deploy_id}-retry{tries}"
+        run.old = retry.failed
+
+        def body() -> Outcome:
+            self._phase("rolling_back", run)
+            result = self.rollback.again(retry.failed, previous, retry.deploy_id)
+            if not result.ok:
+                retry.attempts = tries
+                retry.next_at = self.clock.now() + self._retry_wait(tries)
+                self.retries.save(retry)
+                self._phase("failed_down", None)
+                return Deferred([], result.reason or "the previous version failed again")
+            self.swapper.pointers.set_current(previous.model_copy(update={"await_release": None}))
+            with contextlib.suppress(AppUnavailable, AppRefused):
+                self.app.drain_release(retry.deploy_id)
+            self.notifier.send(
+                DeployNotice(
+                    deploy_id=run.deploy_id,
+                    kind="rolled_back",
+                    sha=retry.ref.sha,
+                    pr=retry.ref.pr,
+                    title=retry.ref.title,
+                    reason=retry.reason,
+                    text=notice_text(
+                        "rolled_back",
+                        retry.ref,
+                        retry.reason,
+                        extra=f"It runs {previous.sha[:7]} again (try {tries}).",
+                    ),
+                )
+            )
+            return Done(self._record(run, "rolled_back", f"{retry.reason}; try {tries} worked"))
+
+        outcome = self._locked(run, body)
+        return outcome if isinstance(outcome, Done) else None
 
     # ---- the cutover from the dev checkout (section 10) ------------------------------
 
@@ -968,7 +1055,10 @@ class Pipeline:
         snap = take_state_snapshot(
             self.s.data_dir / "state.sqlite", root, run.deploy_id, self.clock.now()
         )
-        prune_snapshots(root, keep=max(2, self.s.keep_releases), protect={snap.id})
+        # A snapshot from before an upgrade stays until the new version
+        # passed a full trading day (REQ-OPS-DEP-16).
+        held = {h.backup_id for h in held_backups(self.home)}
+        prune_snapshots(root, keep=max(2, self.s.keep_releases), protect={snap.id} | held)
         return snap.id
 
     def stored_migrations(self, release: Path) -> Migrations | None:

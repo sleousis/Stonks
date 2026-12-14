@@ -66,7 +66,7 @@ A swap needs a passing swap check, or an override with a reason of at least 20 c
 
 ```bash
 uv run stonks registry swap-check mom_ml_1a2b 2
-uv run stonks registry swap mom_ml_1a2b 2
+uv run stonks registry swap mom_ml_1a2b 2 --reason "the check passes"
 uv run stonks registry swap mom_ml_1a2b 2 --override --reason "the refit handles the new regime"
 uv run stonks registry reject mom_ml_1a2b 2 --reason "worse fit"
 ```

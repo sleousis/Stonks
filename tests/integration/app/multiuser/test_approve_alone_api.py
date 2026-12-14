@@ -70,7 +70,9 @@ def test_a_trader_approves_with_an_override_and_nobody_else_is_touched(
 
     allow_step_up(app)
     assert client.post(url, json=OVERRIDE, headers=people["vic"]["headers"]).status_code == 403
-    failed = client.post(url, json={}, headers=alice)
+    no_reason = client.post(url, json={}, headers=alice)
+    assert no_reason.status_code == 422, no_reason.text
+    failed = client.post(url, json={"reason": OVERRIDE["reason"]}, headers=alice)
     assert failed.status_code == 409, failed.text  # the check stays in force
     short = client.post(url, json={"override": True, "reason": "ok"}, headers=alice)
     assert short.status_code == 422

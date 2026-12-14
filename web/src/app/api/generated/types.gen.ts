@@ -502,6 +502,10 @@ export type AllocationView = {
  */
 export type AlpacaStatus = {
     account?: StonksAppBrokersBrokerAccountView | null;
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number;
     clock?: MarketClockView | null;
     /**
      * Connected
@@ -515,6 +519,10 @@ export type AlpacaStatus = {
      * Paper
      */
     paper: boolean;
+    /**
+     * Refreshing
+     */
+    refreshing?: boolean;
 };
 
 /**
@@ -939,6 +947,18 @@ export type AuditEntryView = {
      */
     created_at: string;
     /**
+     * Credential Id
+     *
+     * The token id, or the start of the session's stored hash.
+     */
+    credential_id: string | null;
+    /**
+     * Credential Kind
+     *
+     * How the actor came in: session, token, legacy (the shared token), assistant, telegram or cli. Null for old rows, the scheduler and background work.
+     */
+    credential_kind: string | null;
+    /**
      * Details
      */
     details: string;
@@ -984,6 +1004,16 @@ export type AuditFacetsView = {
      * Target Kinds
      */
     target_kinds: Array<string>;
+};
+
+/**
+ * AuditResult
+ */
+export type AuditResult = {
+    /**
+     * Recorded
+     */
+    recorded: boolean;
 };
 
 /**
@@ -4083,7 +4113,7 @@ export type DegradedBlockView = {
      *
      * Which part of the app is degraded.
      */
-    block: 'backfill_status' | 'state_queries' | 'assistant_model' | 'lab_job';
+    block: 'backfill' | 'backfill_status' | 'state_queries' | 'assistant_model' | 'lab' | 'lab_job' | 'notifications' | 'streaming';
     /**
      * Message
      *
@@ -4254,6 +4284,55 @@ export type DemoPositionView = {
      * Weight
      */
     weight: number;
+};
+
+/**
+ * DeployAuditRecord
+ *
+ * ``POST /api/deploy/audit``: an admin command run on the PC while the
+ * app was down. Idempotent on ``id`` (REQ-OPS-CD-23).
+ */
+export type DeployAuditRecord = {
+    /**
+     * Action
+     */
+    action: 'restore_rollback';
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Backup Id
+     */
+    backup_id?: string | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * From Sha
+     */
+    from_sha?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Outcome
+     */
+    outcome: 'succeeded' | 'failed';
+    /**
+     * Reason
+     */
+    reason?: string;
+    /**
+     * Sha
+     */
+    sha?: string | null;
 };
 
 /**
@@ -5143,11 +5222,9 @@ export type DrainReleaseBody = {
 };
 
 /**
- * DrainRequest
- *
- * ``POST /api/ops/drain``.
+ * DrainStartBody
  */
-export type DrainRequest = {
+export type DrainStartBody = {
     /**
      * Deadline S
      */
@@ -5156,6 +5233,10 @@ export type DrainRequest = {
      * Deploy Id
      */
     deploy_id?: string | null;
+    /**
+     * Exit When Drained
+     */
+    exit_when_drained?: boolean;
     /**
      * Expiry S
      */
@@ -5556,6 +5637,10 @@ export type EngineBookView = {
      * Open Orders
      */
     open_orders?: Array<EngineOrderView>;
+    /**
+     * Open Orders Count
+     */
+    open_orders_count?: number;
     /**
      * Pnl
      */
@@ -7468,6 +7553,10 @@ export type HealthCheckView = {
  * Thresholds for ``stonks health`` (``[production.health]``).
  */
 export type HealthConfig = {
+    /**
+     * Delivery Waiting Minutes
+     */
+    delivery_waiting_minutes?: number;
     /**
      * Failed Signin Warn Per Day
      */
@@ -17973,6 +18062,10 @@ export type PriceAlertUpdate = {
  */
 export type PriceAlertView = {
     /**
+     * Check Minutes After Close
+     */
+    check_minutes_after_close?: number | null;
+    /**
      * Condition
      */
     condition: 'crosses_above' | 'crosses_below' | 'moves_pct';
@@ -18272,6 +18365,10 @@ export type ProblemDetails = {
      * Type
      */
     type?: string;
+    /**
+     * Used By
+     */
+    used_by?: Array<UniverseUser> | null;
     [key: string]: unknown;
 };
 
@@ -19726,6 +19823,12 @@ export type RestoreRequest = {
      * Confirmation
      */
     confirmation: string;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
 };
 
 /**
@@ -20259,8 +20362,10 @@ export type RiskLimitsUpdate = {
     };
     /**
      * Reason
+     *
+     * Why, kept in the audit log.
      */
-    reason?: string | null;
+    reason: string;
 };
 
 /**
@@ -20693,8 +20798,10 @@ export type RunNowRequest = {
     confirmation?: string | null;
     /**
      * Reason
+     *
+     * Why, kept in the audit log.
      */
-    reason?: string | null;
+    reason: string;
 };
 
 /**
@@ -22873,8 +22980,8 @@ export type StatementRowView = {
  * StatusChangeRequest
  *
  * Body of a status-change route (promote / retire / shadow, Studio
- * enable / disable). Demotions need ``reason``; a promotion without a
- * passing go-live check needs ``override`` plus a ``reason`` of at least
+ * enable / disable). Every change needs a ``reason``; a promotion without
+ * a passing go-live check needs ``override`` plus a ``reason`` of at least
  * 20 characters.
  */
 export type StatusChangeRequest = {
@@ -22888,8 +22995,10 @@ export type StatusChangeRequest = {
     override?: boolean;
     /**
      * Reason
+     *
+     * Why, kept in the status history and the audit log.
      */
-    reason?: string | null;
+    reason: string;
 };
 
 /**
@@ -25163,6 +25272,12 @@ export type TickRequest = {
      */
     dry_run?: boolean;
     /**
+     * Reason
+     *
+     * Why the run starts by hand, kept in the audit log. Needed unless dry_run.
+     */
+    reason?: string | null;
+    /**
      * Scoped
      *
      * Trade only the tick's tickers and leave other holdings alone, not even selling them. Default: true when tickers or asset_class narrow the universe.
@@ -25372,6 +25487,12 @@ export type TickSummary = {
  */
 export type TicketApproval = {
     /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+    /**
      * Ticket Ids
      */
     ticket_ids: Array<string>;
@@ -25393,6 +25514,20 @@ export type TicketList = {
 export type TicketRejection = {
     /**
      * Reason
+     */
+    reason: string;
+};
+
+/**
+ * TicketSubmitRequest
+ *
+ * Send the approved tickets now instead of at the next scheduled run.
+ */
+export type TicketSubmitRequest = {
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
      */
     reason: string;
 };
@@ -26717,6 +26852,31 @@ export type UniverseUpdate = {
 };
 
 /**
+ * UniverseUser
+ *
+ * One thing that uses a universe, in a refused delete (409
+ * ``universe_in_use``).
+ */
+export type UniverseUser = {
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'production' | 'breadth' | 'strategy' | 'universe' | 'screen_alert';
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Status
+     */
+    status?: string | null;
+};
+
+/**
  * UniverseView
  */
 export type UniverseView = {
@@ -26749,9 +26909,21 @@ export type UniverseView = {
      */
     name?: string | null;
     /**
+     * Open To All
+     */
+    open_to_all?: boolean;
+    /**
      * Owner Id
      */
     owner_id?: string | null;
+    /**
+     * Refresh Error
+     */
+    refresh_error?: string | null;
+    /**
+     * Refresh Failed At
+     */
+    refresh_failed_at?: string | null;
     /**
      * Refreshed At
      */
@@ -27084,9 +27256,9 @@ export type VerifyResultView = {
 /**
  * VersionChangeRequest
  *
- * Body of a swap or a reject. A reject needs ``reason``. A swap without
- * a passing check needs ``override`` plus a ``reason`` of at least 20
- * characters.
+ * Body of a swap or a reject. Both need a ``reason``. A swap
+ * without a passing check needs ``override`` plus a ``reason`` of at least
+ * 20 characters.
  */
 export type VersionChangeRequest = {
     /**
@@ -27095,8 +27267,10 @@ export type VersionChangeRequest = {
     override?: boolean;
     /**
      * Reason
+     *
+     * Why, kept in the status history and the audit log.
      */
-    reason?: string | null;
+    reason: string;
 };
 
 /**
@@ -30518,7 +30692,14 @@ export type ExportAllAssistantDataResponse = ExportAllAssistantDataResponses[key
 export type ClearAssistantFreezeData = {
     body?: never;
     path?: never;
-    query?: never;
+    query: {
+        /**
+         * Reason
+         *
+         * Why, kept in the audit log.
+         */
+        reason: string;
+    };
     url: '/api/assistant/freeze';
 };
 
@@ -37816,6 +37997,47 @@ export type OpenDemoPortfolioResponses = {
 
 export type OpenDemoPortfolioResponse = OpenDemoPortfolioResponses[keyof OpenDemoPortfolioResponses];
 
+export type PostDeployAuditData = {
+    body: DeployAuditRecord;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/audit';
+};
+
+export type PostDeployAuditErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostDeployAuditError = PostDeployAuditErrors[keyof PostDeployAuditErrors];
+
+export type PostDeployAuditResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuditResult;
+};
+
+export type PostDeployAuditResponse = PostDeployAuditResponses[keyof PostDeployAuditResponses];
+
 export type StartDeployBackupData = {
     body?: never;
     path?: never;
@@ -44362,7 +44584,7 @@ export type GetDrainResponses = {
 export type GetDrainResponse = GetDrainResponses[keyof GetDrainResponses];
 
 export type StartDrainData = {
-    body: DrainRequest;
+    body: DrainStartBody;
     path?: never;
     query?: never;
     url: '/api/ops/drain';
@@ -50868,10 +51090,7 @@ export type ExportStrategyHistoryResponses = {
 export type ExportStrategyHistoryResponse = ExportStrategyHistoryResponses[keyof ExportStrategyHistoryResponses];
 
 export type PromoteStrategyData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -50917,10 +51136,7 @@ export type PromoteStrategyResponses = {
 export type PromoteStrategyResponse = PromoteStrategyResponses[keyof PromoteStrategyResponses];
 
 export type RetireStrategyData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -51015,10 +51231,7 @@ export type MarkStrategyReviewedResponses = {
 export type MarkStrategyReviewedResponse = MarkStrategyReviewedResponses[keyof MarkStrategyReviewedResponses];
 
 export type ShadowStrategyData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -51324,10 +51537,7 @@ export type CheckModelSwapResponses = {
 export type CheckModelSwapResponse = CheckModelSwapResponses[keyof CheckModelSwapResponses];
 
 export type RejectModelVersionData = {
-    /**
-     * Body
-     */
-    body?: VersionChangeRequest | null;
+    body: VersionChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -51377,10 +51587,7 @@ export type RejectModelVersionResponses = {
 export type RejectModelVersionResponse = RejectModelVersionResponses[keyof RejectModelVersionResponses];
 
 export type SwapModelVersionData = {
-    /**
-     * Body
-     */
-    body?: VersionChangeRequest | null;
+    body: VersionChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -51909,10 +52116,7 @@ export type StartDraftBacktestResponses = {
 export type StartDraftBacktestResponse = StartDraftBacktestResponses[keyof StartDraftBacktestResponses];
 
 export type DisableDraftData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Draft Id
@@ -51962,10 +52166,7 @@ export type DisableDraftResponses = {
 export type DisableDraftResponse = DisableDraftResponses[keyof DisableDraftResponses];
 
 export type EnableDraftData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Draft Id
@@ -53562,7 +53763,7 @@ export type ApproveTicketsResponses = {
 export type ApproveTicketsResponse = ApproveTicketsResponses[keyof ApproveTicketsResponses];
 
 export type SubmitTicketsData = {
-    body?: never;
+    body: TicketSubmitRequest;
     path?: never;
     query?: never;
     url: '/api/tickets/submit';
@@ -54221,7 +54422,7 @@ export type DeleteUniverseData = {
         /**
          * Reason
          *
-         * why; needed for the trading universe
+         * why; kept in the audit log
          */
         reason?: string | null;
     };

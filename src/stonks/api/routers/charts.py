@@ -9,7 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep
+from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.charts import (
@@ -31,6 +31,7 @@ from stonks.app.forecast_fan import (
     ForecastFanView,
     ForecastModelView,
 )
+from stonks.auth.policy import Permission
 
 router = APIRouter(
     route_class=SafeJSONRoute,
@@ -74,7 +75,10 @@ def compare_charts(
 
 
 @router.get(
-    "/forecast-models", response_model=list[ForecastModelView], operation_id="listFanModels"
+    "/forecast-models",
+    response_model=list[ForecastModelView],
+    operation_id="listFanModels",
+    dependencies=needs(Permission.LAB_RUN),
 )
 def list_fan_models(services: ServicesDep, principal: PrincipalDep) -> list[ForecastModelView]:
     """The models a ticker page can draw a forecast fan with (traders and
@@ -82,7 +86,12 @@ def list_fan_models(services: ServicesDep, principal: PrincipalDep) -> list[Fore
     return ForecastFanService(services.context).models(principal)
 
 
-@router.get("/{ticker}/forecast", response_model=ForecastFanView, operation_id="getForecastFan")
+@router.get(
+    "/{ticker}/forecast",
+    response_model=ForecastFanView,
+    operation_id="getForecastFan",
+    dependencies=needs(Permission.LAB_RUN),
+)
 def get_forecast_fan(
     ticker: Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")],
     services: ServicesDep,

@@ -12,26 +12,33 @@ One pass (:meth:`DeliveryWorker.run_once`):
    first one skips it. Every status write checks the token too.
    Delivery is at-least-once: a crash after a send but before the row is
    marked sends it again, and the push ``Topic`` collapses such repeats.
-2. **Quiet hours.** ``low``/``normal`` rows for a user inside their quiet
+2. **Expire.** A row whose notification is older than its category's TTL
+   ends ``expired`` and is never sent, on any channel (REQ-NOTIF-DELIV-7):
+   after retries, quiet hours or an outage a stale signal says nothing.
+3. **Quiet hours.** ``low``/``normal`` rows for a user inside their quiet
    hours go back to ``deferred`` until the window ends (in the user's time
    zone). ``high`` always goes.
-3. **Digest.** Rows held by quiet hours that come due together for the same
+4. **Digest.** Rows held by quiet hours that come due together for the same
    user, channel and target go out as one "N notifications" message.
-4. **Cancel at send time** (REQ-NOTIF-DELIV-11): a row whose recipient
+5. **Cancel at send time** (REQ-NOTIF-DELIV-11): a row whose recipient
    is disabled or deleted, whose channel the person turned off for that
    category after publish, or whose push device or Telegram link is gone
    ends ``cancelled`` (nothing failed, so never ``dead``) and is not sent.
    The recipient is checked again right before each send, so a disable
    during a slow batch still stops it.
-5. **Send** and record: ``sent``; ``retry`` becomes ``failed`` with
+6. **Send** and record: ``sent``; ``retry`` becomes ``failed`` with
    exponential backoff (``Retry-After`` honoured) until ``max_attempts``,
    then ``dead``; ``dead`` and ``gone`` are dead at once (the channel hook
    revokes a gone push subscription).
-5. **Stop.** When the stop event is set (a restart), the pass ends after the
+7. **Stop.** When the stop event is set (a restart), the pass ends after the
    send in progress, every row it claimed but did not send goes back to the
    outbox at once (:meth:`DeliveryWorker.release`), and no new row is
    claimed. So no notice is lost or sent twice across a restart
    (REQ-OPS-CD-52).
+
+:meth:`DeliveryWorker.run_forever` also records when it last ran
+(``notification_heartbeat``), which the health report reads
+(REQ-NOTIF-OPS-2).
 
 A worker holds one ``SqliteState`` connection, so build it on the thread
 that runs it (SQLite connections are per thread).
@@ -50,6 +57,7 @@ from typing import Any
 from stonks.logging import get_logger
 from stonks.notify.channels import Channel, DeliveryResult
 from stonks.notify.events import TTL_SECONDS, Message
+from stonks.notify.heartbeat import Heartbeat
 from stonks.notify.prefs import PreferenceStore
 from stonks.notify.router import Clock, iso, utcnow
 from stonks.notify.settings import OutboxSettings
@@ -69,10 +77,12 @@ class WorkerStats:
     deferred: int = 0
     skipped: int = 0
     cancelled: int = 0
+    expired: int = 0
 
     @property
     def total(self) -> int:
-        return self.sent + self.retried + self.dead + self.deferred + self.skipped + self.cancelled
+        not_sent = self.skipped + self.cancelled + self.expired
+        return self.sent + self.retried + self.dead + self.deferred + not_sent
 
 
 class DeliveryWorker:
@@ -89,6 +99,7 @@ class DeliveryWorker:
         self._settings = settings if settings is not None else OutboxSettings()
         self._clock = clock
         self._prefs = PreferenceStore(state)
+        self._heartbeat = Heartbeat(state)
         #: Written to ``claimed_by`` on every row this worker claims.
         self.token = uuid.uuid4().hex
         #: Set by :meth:`run_forever`: a pass stops between sends once set.
@@ -109,7 +120,10 @@ class DeliveryWorker:
         try:
             while not stop.is_set():
                 try:
-                    busy = (active is None or active()) and self.run_once().total > 0
+                    busy = False
+                    if active is None or active():
+                        self._heartbeat.beat(self._clock())
+                        busy = self.run_once().total > 0
                 except Exception as exc:  # keep the loop alive; the next pass retries
                     _log.error("notify.worker.pass_failed", error_type=type(exc).__name__)
                     busy = False
@@ -167,6 +181,10 @@ class DeliveryWorker:
                 self._finish(row, "cancelled", now, error=reason)
                 stats.cancelled += 1
                 continue
+            if self._left(note, now) <= 0:
+                self._finish(row, "expired", now, error="too old to send")
+                stats.expired += 1
+                continue
             if note["urgency"] != "high":
                 end = self._quiet_end(row["user_id"], now, quiet_cache)
                 if end is not None:
@@ -185,14 +203,14 @@ class DeliveryWorker:
         for row in singles:
             if self.stopping:
                 break
-            self._deliver([row], self._message(notes[row["notification_id"]]), now, stats)
+            self._deliver([row], self._message(notes[row["notification_id"]], now), now, stats)
         for (user_id, _, _), group in digests.items():
             if self.stopping:
                 break
             if len(group) == 1:
-                message = self._message(notes[group[0]["notification_id"]])
+                message = self._message(notes[group[0]["notification_id"]], now)
             else:
-                ttl = max(TTL_SECONDS[notes[r["notification_id"]]["category"]] for r in group)
+                ttl = max(self._left(notes[r["notification_id"]], now) for r in group)
                 message = Message.digest(user_id, len(group), ttl)
             self._deliver(group, message, now, stats)
         return stats
@@ -310,7 +328,14 @@ class DeliveryWorker:
         )
 
     @staticmethod
-    def _message(note: dict) -> Message:
+    def _left(note: dict, now: datetime) -> int:
+        """Seconds the notification is still worth sending, by its category's
+        TTL. Zero or less: it is too old."""
+        age = (now - datetime.fromisoformat(note["created_at"])).total_seconds()
+        return int(TTL_SECONDS[note["category"]] - age)
+
+    @classmethod
+    def _message(cls, note: dict, now: datetime) -> Message:
         return Message(
             notification_id=note["id"],
             user_id=note["user_id"],
@@ -321,7 +346,7 @@ class DeliveryWorker:
             body=note["body"],
             deep_link=note["deep_link"],
             dedupe_key=note["dedupe_key"],
-            ttl_seconds=TTL_SECONDS[note["category"]],
+            ttl_seconds=cls._left(note, now),
         )
 
     # ---- sending ----------------------------------------------------------------
@@ -329,6 +354,7 @@ class DeliveryWorker:
     def _deliver(
         self, rows: list[dict], message: Message, now: datetime, stats: WorkerStats
     ) -> None:
+        self._heartbeat.beat(self._clock())  # a slow batch is still delivering
         rows = self._renew(rows)
         if not rows:
             return

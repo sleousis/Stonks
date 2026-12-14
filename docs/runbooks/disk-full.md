@@ -32,6 +32,10 @@ Everything lives in the data folder (`STONKS_DATA_DIR`, `/data` in the container
 | `~/stonks-cron.log` | Host cron output. | Trimmed to 5000 lines every Sunday. | Yes. |
 | Your own log files | Output a service, cron line or scheduled task appends to, such as a long backfill's log. | A full backfill log can reach 1 GB. | Yes, rotate them (below). |
 
+## What Stonks does by itself
+
+The job at work fails with "The disk is full" and what to do next. Both stores stay readable. An update stops at the first write the disk refuses. A job or scheduled run whose last write was refused too is closed as soon as there is room, so nothing stays marked as running.
+
 ## Confirm
 
 1. Which disk and how full:
@@ -124,10 +128,10 @@ Free a little room first. SQLite and DuckDB need some space just to roll back or
    uv run stonks backup verify <backup-id>
    ```
 
-   The lake must not be held by another writer. Stop `stonks serve` for it, or run the scheduler's `backup` job: `uv run stonks schedule run-now backup`.
+   The lake must not be held by another writer. Stop `stonks serve` for it, or run the scheduler's `backup` job: `uv run stonks schedule run-now backup --reason "<why>"`.
 
 3. Rerun what failed. A failed scheduled run is never retried by itself:
-   - Ingest: `uv run stonks schedule run-now ingest_prices`, or see [data-stale.md](data-stale.md).
+   - Ingest: `uv run stonks schedule run-now ingest_prices --reason "<why>"`, or see [data-stale.md](data-stale.md).
    - Tick: follow [tick-failed.md](tick-failed.md). Reconcile live books first with `uv run stonks live reconcile --portfolio <id>`.
    - Backfill: `uv run stonks ingest backfill retry`, then `run`.
 

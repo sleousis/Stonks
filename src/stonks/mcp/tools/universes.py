@@ -228,7 +228,8 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=UNIVERSE_DELETE)
     async def delete_universe(universe_id: UniverseId, confirm: Confirm = False) -> dict[str, Any]:
         """Delete a stored universe and its membership rows (admins only).
-        Lab runs, ticks and scheduled jobs that name it stop resolving.
+        Refused with the list of users while the daily trading run, a
+        strategy, a rule universe or a screen alert uses it.
         Without confirm=true returns a preview."""
         uid = seg(universe_id)
         current = await t.get(f"/api/universes/{uid}")
@@ -238,7 +239,8 @@ def register(t: ToolContext) -> None:
                 target=current,
                 warnings=[
                     "removes the definition and every membership row",
-                    "lab runs and ticks that name this universe stop resolving",
+                    "refused while the trading run, a strategy, a rule universe or a "
+                    "screen alert uses it",
                 ],
             )
         deleted = await t.delete(f"/api/universes/{uid}")

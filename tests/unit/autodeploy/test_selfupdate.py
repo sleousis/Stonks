@@ -94,6 +94,23 @@ def test_a_failed_self_check_is_recorded_with_its_reason(tmp_path: Path) -> None
     assert h.pipeline.selfupdate.current().sha == OLD  # type: ignore[union-attr]
 
 
+def test_admins_hear_once_that_a_new_deployer_failed_its_check(tmp_path: Path) -> None:
+    """REQ-OPS-CD-35: the current deployer stays and admins are told."""
+    h = make_harness(tmp_path)
+    h.mirror.order.insert(0, MINE)
+    _point_deployer(h.home)
+    h.mirror.paths[(MINE, OLD)] = ["src/stonks/autodeploy/selfupdate.py"]
+    h.shell.on(lambda a: "self-check" in a, RunResult(1, "", "import agent: boom"))
+    agent = h.agent()
+    for _ in range(3):
+        agent.tick()
+        h.clock.advance(30)
+    alerts = [n for n in h.app.notices if n.kind == "deployer_fallback"]
+    assert len(alerts) == 1 and alerts[0].critical
+    assert "boom" in (alerts[0].reason or "") and "keeps running" in (alerts[0].reason or "")
+    assert h.pipeline.selfupdate.current().sha == MINE  # type: ignore[union-attr]
+
+
 def test_a_deploy_without_deployer_changes_is_recorded_as_not_needed(tmp_path: Path) -> None:
     h = make_harness(tmp_path)
     _point_deployer(h.home, OLD)

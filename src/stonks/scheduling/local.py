@@ -1068,13 +1068,17 @@ def _open_lake_members(lake: Any) -> MembersResolver:
 def universes_refresh_action(ctx: RunContext) -> JobOutcome:
     """Refresh every stored universe, then fetch its members' missing bars
     over the trailing ``ensure_days`` (``[ensure]`` settings)."""
+    from stonks.app.context import AppContext
     from stonks.app.lab import build_data_ensurer
+    from stonks.app.universe_access import UniverseAccess
     from stonks.core.interval import Interval
     from stonks.ingest.sources.registry import DEFAULT_SOURCE_ID
     from stonks.store.lake import DuckDBLake
     from stonks.universes import UniverseStore, refresh_universe
+    from stonks.universes.refresh import plain_refresh_error
 
     settings = ctx.settings
+    access = UniverseAccess(AppContext(settings))
     start, end = ensure_window(ctx)
     interval = Interval.parse(str(ctx.params.get("interval", "1d")))
     source_id = str(ctx.params.get("source") or DEFAULT_SOURCE_ID)
@@ -1091,9 +1095,10 @@ def universes_refresh_action(ctx: RunContext) -> JobOutcome:
                     source_factory=lambda sid: build_source(
                         sid or DEFAULT_SOURCE_ID, settings.sources
                     ),
+                    allowed=access.check_base,
                 )
             except Exception as exc:  # one broken universe must not stop the rest
-                results[uid] = {"refresh": "failed", "refresh_error": f"{exc}"}
+                results[uid] = {"refresh": "failed", "refresh_error": plain_refresh_error(exc)}
                 continue
             step: dict[str, Any] = {"refresh": "succeeded", "members": refreshed.members}
             if ctx.params.get("ensure", True):

@@ -41,6 +41,7 @@ from stonks.lab.parallel import (
     run_tasks,
     task_seeds,
 )
+from stonks.lab.trial_memory import TrialMemory
 from stonks.logging import get_logger
 from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
@@ -56,6 +57,19 @@ _FROM_DATASET: Any = object()
 TrialSink = Callable[[Sequence[TrialOutcome], Sequence[int | None]], None]
 
 _TRIAL_SINK: ContextVar[TrialSink | None] = ContextVar("stonks_lab_trial_sink", default=None)
+_TRIAL_MEMORY: ContextVar[TrialMemory | None] = ContextVar("stonks_lab_trial_memory", default=None)
+
+
+@contextmanager
+def trial_memory(memory: TrialMemory | None) -> Iterator[None]:
+    """Inside the block :func:`evaluate_candidates` keeps each finished trial
+    in ``memory`` and does not run a candidate it already holds (a lab run
+    that goes on after a restart). Scoped like :func:`trial_sink`."""
+    token = _TRIAL_MEMORY.set(memory)
+    try:
+        yield
+    finally:
+        _TRIAL_MEMORY.reset(token)
 
 
 @contextmanager
@@ -356,12 +370,18 @@ def evaluate_candidates(
 
     With a :func:`trial_sink` set, each trial goes to the sink as it
     finishes, with its seed. The sink is cleared while the trials run, so a
-    search nested inside a trial is never reported as the run's."""
+    search nested inside a trial is never reported as the run's. With a
+    :func:`trial_memory` set, a candidate that already ran with the same
+    params and seed is answered from it."""
     tasks: list[tuple[int, dict[str, Any]]] = list(enumerate(dict(c) for c in candidates))
     sink = _TRIAL_SINK.get()
-    report = None if sink is None else _reporter(sink, task_seeds(root_seed, len(tasks)))
+    memory = _TRIAL_MEMORY.get()
+    seeds = task_seeds(root_seed, len(tasks)) if sink is not None or memory is not None else []
+    done = memory.known([c for _, c in tasks], seeds) if memory is not None else {}
+    report = None if sink is None and memory is None else _reporter(sink, memory, seeds)
     progress = _trial_progress(len(tasks))
     token = _TRIAL_SINK.set(None)
+    memory_token = _TRIAL_MEMORY.set(None)
     count_token = _TRIAL_COUNT.set(None)
     try:
         return _evaluate(
@@ -374,10 +394,11 @@ def evaluate_candidates(
             root_seed,
             log_prefix,
             report,
-            progress,
+            {**progress, "done": done},
         )
     finally:
         _TRIAL_COUNT.reset(count_token)
+        _TRIAL_MEMORY.reset(memory_token)
         _TRIAL_SINK.reset(token)
 
 
@@ -398,11 +419,17 @@ def _trial_progress(n: int) -> dict[str, Any]:
     }
 
 
-def _reporter(sink: TrialSink, seeds: list[int]) -> Callable[[int, TrialOutcome], None]:
-    """``run_tasks``'s ``on_result``: trial ``i`` goes to ``sink`` with its seed."""
+def _reporter(
+    sink: TrialSink | None, memory: TrialMemory | None, seeds: list[int]
+) -> Callable[[int, TrialOutcome], None]:
+    """``run_tasks``'s ``on_result``: trial ``i`` goes to ``sink`` and
+    ``memory`` with its seed."""
 
     def report(i: int, outcome: TrialOutcome) -> None:
-        sink([outcome], [seeds[i]])
+        if memory is not None:
+            memory.keep(outcome, seeds[i])
+        if sink is not None:
+            sink([outcome], [seeds[i]])
 
     return report
 

@@ -21,9 +21,9 @@ CLASSES = {"A.US": "equity", "B.US": "equity"}
 
 
 @pytest.fixture(autouse=True)
-def _fresh_log(monkeypatch):
-    # An earlier test in the same worker may have configured logging and
-    # cached this module's logger, which capture_logs then cannot see.
+def _fresh_logger(monkeypatch):
+    """A logger first used after ``configure_logging`` keeps its processors,
+    so another test in this worker can hide the lines from ``capture_logs``."""
     monkeypatch.setattr(risk_module, "_log", structlog.get_logger(risk_module.__name__))
 
 
@@ -36,14 +36,6 @@ def _orders() -> list[Order]:
 
 def _book() -> Portfolio:
     return Portfolio(cash=10_000.0, positions={"B.US": 10.0})
-
-
-@pytest.fixture(autouse=True)
-def _fresh_logger(monkeypatch):
-    """An earlier test in the same worker may have used the risk logger,
-    which structlog then caches with the real processors, so
-    ``capture_logs`` would see nothing. A fresh lazy logger avoids that."""
-    monkeypatch.setattr(risk_module, "_log", structlog.get_logger("stonks.production.risk"))
 
 
 def _slow_events(logs: list[dict]) -> list[dict]:

@@ -319,7 +319,9 @@ def _strategies(client: TestClient, owner: dict) -> tuple[str, str]:
 
     # Approve it: the go-live check has no trial days, so the owner uses
     # the documented override with a reason.
-    refused = client.post(f"/api/strategies/{code_id}/promote", headers=owner)
+    refused = client.post(
+        f"/api/strategies/{code_id}/promote", json={"reason": "by hand"}, headers=owner
+    )
     assert refused.status_code == 409
     approved = client.post(
         f"/api/strategies/{code_id}/promote",
@@ -475,7 +477,7 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(
     _link_telegram(client, owner, app, telegram)
     _signals_on_telegram_only(client, owner)
 
-    tick = _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat()})
+    tick = _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat(), "reason": "by hand"})
     # No book trades, so the run has nothing to place: "noop", never an error.
     assert tick["result"]["status"] in ("ok", "noop"), tick["result"]
     _nothing_traded(settings, spy)
@@ -498,7 +500,7 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(
     assert titles == sorted(title for title, _ in expected)
 
     # A rerun of the same day sends nothing twice.
-    _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat()})
+    _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat(), "reason": "by hand"})
     assert _deliver(settings, datetime.now(UTC) + timedelta(seconds=2)) == 0
     assert _sent(telegram, expected) == expected
     _nothing_traded(settings, spy)
@@ -509,18 +511,19 @@ def test_quiet_hours_hold_signals_until_they_end(client, owner, settings, spy, t
     _follow_alerts_only(client, owner, [code_id, rule_id])
     _link_telegram(client, owner, app, telegram)
     prefs = _signals_on_telegram_only(client, owner)
+    # Two quiet hours that start in an hour: a signal is too old after 12.
+    now = datetime.now(zoneinfo.ZoneInfo(prefs["timezone"]))
+    start, end = (f"{now + timedelta(hours=h):%H:%M}" for h in (1, 3))
     quiet = client.put(
-        "/api/notifications/quiet-hours", json={"start": "02:00", "end": "04:00"}, headers=owner
+        "/api/notifications/quiet-hours", json={"start": start, "end": end}, headers=owner
     )
     assert quiet.status_code == 200, quiet.text
 
-    _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat()})
+    _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat(), "reason": "by hand"})
     expected = _expected(settings, [code_id, rule_id])
     assert expected
 
-    zone = zoneinfo.ZoneInfo(prefs["timezone"])
-    tomorrow = (datetime.now(zone) + timedelta(days=1)).date()
-    inside = datetime(tomorrow.year, tomorrow.month, tomorrow.day, 3, tzinfo=zone)
+    inside = now + timedelta(hours=2)
     assert _deliver(settings, inside.astimezone(UTC)) == 0
     assert telegram.sent == []
     after = inside + timedelta(hours=1, minutes=30)
@@ -545,7 +548,7 @@ def test_without_a_bot_token_the_rest_works_and_telegram_is_not_offered(
     prefs = client.get("/api/notifications/preferences", headers=owner).json()
     assert "telegram" not in prefs["channels"]
 
-    tick = _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat()})
+    tick = _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat(), "reason": "by hand"})
     assert tick["result"]["status"] in ("ok", "noop"), tick["result"]
     _nothing_traded(settings, spy)
     expected = _expected(settings, [code_id, rule_id])

@@ -306,7 +306,7 @@ describe('SchedulePage', () => {
       fixture.detectChanges();
       button('Run now')!.click();
       const post = await nextRequest(http, '/api/schedule/health/run-now', 'POST');
-      const options = confirm.mock.calls[0][0];
+      const options = confirmWithReason.mock.calls[0][0];
       expect(options.title).toBe('Run the health check now?');
       expect(options.typedConfirmation).toBeUndefined();
       expect(options.ticket).toBeUndefined();
@@ -455,7 +455,8 @@ describe('SchedulePage', () => {
       expect(el.querySelector('.run-trading app-mode-stamp')?.textContent).toContain('LIVE');
       button('Run trading now…')!.click();
       const post = await nextRequest(http, '/api/schedule/tick/run-now', 'POST');
-      const options = confirm.mock.calls[0][0];
+      const options = confirmWithReason.mock.calls[0][0];
+      expect(post.request.body).toEqual({ reason: 'Missed run after an outage' });
       expect(options.ticket.live).toBe(true);
       expect(options.typedConfirmation).toBe('alpaca live');
       expect(options.typedConfirmation).not.toBe('tick');
@@ -468,7 +469,7 @@ describe('SchedulePage', () => {
     });
 
     it('sends nothing when the ticket is closed', async () => {
-      confirm.mockResolvedValue(false);
+      confirmWithReason.mockResolvedValue(null);
       button('Run trading now…')!.click();
       await settle();
       expect(http.match('/api/schedule/tick/run-now')).toEqual([]);
@@ -594,7 +595,7 @@ describe('SchedulePage', () => {
       const success = vi.spyOn(TestBed.inject(ToastService), 'success');
       el.querySelector<HTMLButtonElement>('button[aria-label^="Restore the backup from"]')!.click();
       const post = await nextRequest(http, `/api/backups/${BACKUP.id}/restore`, 'POST');
-      expect(confirm).toHaveBeenCalledWith(
+      expect(confirmWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           tone: 'danger',
           typedConfirmation: `RESTORE ${BACKUP.id}`,
@@ -602,7 +603,10 @@ describe('SchedulePage', () => {
         }),
       );
       expect(stepUp).toHaveBeenCalledWith('Restore a backup');
-      expect(post.request.body).toEqual({ confirmation: `RESTORE ${BACKUP.id}` });
+      expect(post.request.body).toEqual({
+        confirmation: `RESTORE ${BACKUP.id}`,
+        reason: 'Missed run after an outage',
+      });
       post.flush(backupJob({ id: 'job_r', kind: 'backup_restore', status: 'queued' }));
       (await nextRequest(http, '/api/backups/restores/job_r/result')).flush({
         backup_id: BACKUP.id,

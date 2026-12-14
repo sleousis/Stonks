@@ -103,6 +103,45 @@
       <dd class="num">{{ u.id }}</dd>
     </div>
   </dl>
+  @if (u.refresh_failed_at) {
+    <div class="callout notice refresh-failed" data-tone="error" role="status">
+      <p>
+        <strong>{{
+          'The last refresh did not finish ({date}).'
+            | t: { date: (u.refresh_failed_at | dateTime) }
+        }}</strong>
+        {{ u.refresh_error }}
+      </p>
+      <p>
+        {{
+          u.refreshed_at
+            ? ('The members are still those of the last good refresh, {date}.'
+              | t: { date: (u.refreshed_at | dateTime) })
+            : ('It has never refreshed, so it has no members yet.' | t)
+        }}
+      </p>
+    </div>
+  }
+  @if (usedBy().length) {
+    <div class="callout notice used-by" data-tone="warn" role="status">
+      <p>
+        {{ 'Not deleted: the universe is in use. Point these at another universe first.' | t }}
+      </p>
+      <ul>
+        @for (use of usedBy(); track $index) {
+          <li>{{ userLabel(use) }}</li>
+        }
+      </ul>
+    </div>
+  }
+  @if (u.open_to_all && !u.shared) {
+    <p class="muted open-note">
+      {{
+        'Everyone who signs in can read this universe while the trading run, an active strategy or a subscription uses it.'
+          | t
+      }}
+    </p>
+  }
   @if (stale()) {
     <p class="callout notice" data-tone="warn" role="status">
       {{

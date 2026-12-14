@@ -70,6 +70,10 @@ date,ticker,action
 2023-06-01,OLDCO.US,remove
 ```
 
+### When a refresh fails
+
+The members change in one transaction, at the very end. A refresh that fails, is cancelled while it waits, or is cut off by a crash leaves the members of the last good refresh as they were. The universe's page then shows when it failed and why in plain words, next to the time of the last good refresh, and the list marks it "Last refresh failed". The next good refresh clears it.
+
 ### Member keys
 
 An index history names each member by the symbol it had then. The lake keeps bars under the vendor's key of today. So a list or index refresh maps every member to the stored key that holds its history over its member window (`universes/member_keys.py`):
@@ -109,9 +113,15 @@ The lab finds these spans once per run, the preflight lists them as `reused_tick
 
 ## Owners and sharing
 
-A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily trading run trades (`[production].universe`) is readable by everyone whatever its switch. Universes stored before owners existed have no owner and stay readable and editable as before; the first person to flip the switch on one becomes its owner.
+A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily trading run trades (`[production].universe`) is readable by everyone whatever its switch. So is one that an active strategy or a switched-on subscription uses, for as long as it does. Universes stored before owners existed have no owner and stay readable and editable as before; the first person to flip the switch on one becomes its owner.
 
 Every change to a definition (create, edit, index import, delete, refresh started, share) writes a row to the audit log with who, when, and the old and new definition. Only a change to the universe the daily trading run trades needs a reason, and only admins make it.
+
+A universe you cannot see answers like one that does not exist, everywhere: lab runs, sweeps, factor values and tear sheets, screens, the chat's picker and the trial ledger. A rule universe or a screen alert that starts from someone else's universe stops working when that universe turns private again, and says so.
+
+**A universe in use is never deleted.** The delete is refused (409 `universe_in_use`) and lists everything that names it: the daily trading run, the market breadth card, each registered strategy whose lab run was on it (retired ones too, so the result can be checked again), each rule universe that starts from it and each screen alert. Another person's screen alert is counted but not named. Point them at another universe first. `stonks universe delete` keeps the same guard.
+
+Names, descriptions and files come from people, so they are plain text: a name is one line of at most 200 characters, a description 2,000, and control and hidden characters are taken out. A ticker in a list or an index file is refused when it holds spaces or markup.
 
 ## On-demand data
 

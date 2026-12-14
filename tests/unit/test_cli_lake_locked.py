@@ -122,7 +122,7 @@ def test_tick_hands_the_work_to_the_app_while_it_holds_the_lake(tmp_path, monkey
     assert r.exit_code == 0, r.output
     path, body = fake.posts[0]
     assert path == "/api/ticks"
-    assert body["dry_run"] is True and body["tickers"] == ["AAPL.US"]
+    assert body["reason"] and body["dry_run"] is True and body["tickers"] == ["AAPL.US"]
 
 
 def test_without_a_token_the_cli_says_how_to_send_it_through_the_app(tmp_path, monkeypatch):

@@ -46,7 +46,7 @@ router = APIRouter(
 
 #: Creating, refreshing and filling universes is research work.
 _lab = [Depends(require_permission(Permission.LAB_RUN))]
-#: Deleting one can break the lab runs and ticks that name it: admins only.
+#: Deleting one takes its members from every lab run that names it: admins only.
 _admin = [Depends(require_permission(Permission.UNIVERSE_ADMIN))]
 
 
@@ -84,7 +84,8 @@ def list_universes(
     services: ServicesDep, page: PageDep, principal: OptionalPrincipalDep
 ) -> Page[UniverseView]:
     """The stored universes you may see, by id: yours, the ones shared with
-    everyone and the one the daily tick trades (REQ-UNIV-SET-23)."""
+    everyone, and the ones the daily tick, an active strategy or a
+    subscription uses (REQ-UNIV-SET-23)."""
     return page_of(services.universes.list(principal), page)
 
 
@@ -197,10 +198,12 @@ def delete_universe(
     services: ServicesDep,
     principal: PrincipalDep,
     reason: Annotated[
-        str | None, Query(max_length=500, description="why; needed for the trading universe")
+        str | None, Query(max_length=500, description="why; kept in the audit log")
     ] = None,
 ) -> UniverseView:
-    """Delete the definition and its membership rows (returns the definition)."""
+    """Delete the definition and its membership rows (returns the
+    definition). 409 ``universe_in_use`` with ``used_by`` while the daily
+    tick, a registered strategy, a rule universe or a screen alert names it."""
     return services.universes.delete(universe_id, principal, reason=reason)
 
 
