@@ -44,7 +44,8 @@ persists nothing and a rerun finds the events handled.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Any
@@ -57,16 +58,39 @@ from stonks.backtest.corporate_actions import (
 from stonks.core.corporate_actions import CorporateAction, CorporateActions, Dividend, Split
 from stonks.core.types import Portfolio
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
+from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
 from stonks.store.bars import prices_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.production.corporate_actions")
 
 
 def load_corporate_actions(lake: object, tickers: Iterable[str]) -> CorporateActions:
     """Every known event for ``tickers`` (one lake query)."""
     unique = sorted(set(tickers))
     return LakeCorporateActions(lake).load(unique) if unique else CorporateActions()
+
+
+def actions_reader(
+    open_lake: Callable[[], AbstractContextManager[Any]],
+) -> Callable[[Sequence[str]], CorporateActions | None]:
+    """The splits and dividends a reconciliation check applies before it
+    compares (REQ-EXEC-REC-13), read through ``open_lake``. ``None`` while
+    the lake cannot be read: ownership then counts raw fills."""
+
+    def actions_for(tickers: Sequence[str]) -> CorporateActions | None:
+        if not tickers:
+            return None
+        try:
+            with open_lake() as lake:
+                return load_corporate_actions(lake, tickers)
+        except Exception as exc:
+            _log.info("reconcile.no_lake", error=str(exc))
+            return None
+
+    return actions_for
 
 
 def events_due(

@@ -51,6 +51,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.options import is_option_id
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
@@ -74,6 +75,7 @@ from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
 from stonks.production.live.gap import gap_limit, is_opening, preopen_holds
 from stonks.production.live.settings import LiveSettings
+from stonks.production.ownership import owned_positions
 from stonks.production.submit_combos import (
     held_by_unknown,
     no_answer_reason,
@@ -96,6 +98,8 @@ _log = get_logger("stonks.production.submit")
 
 #: Opens the broker a portfolio trades through.
 BrokerOpener = Callable[[str], Broker]
+#: The splits and dividends of some tickers, ``None`` when unknown now.
+ActionsFor = Callable[[Sequence[str]], CorporateActions | None]
 
 PortfolioSubmitStatus = Literal["ok", "partial", "skipped", "error"]
 
@@ -148,6 +152,7 @@ def submit_tickets(
     risk: RiskPolicy | None = None,
     live: LiveSettings | None = None,
     publish: Publish | None = None,
+    actions_for: ActionsFor | None = None,
 ) -> SubmitResult:
     """Send every approved ticket inside its window (of ``portfolio_id``
     when given). Never raises for one portfolio's broker.
@@ -156,10 +161,11 @@ def submit_tickets(
     portfolio's own and its owner's limits tighten it, and its
     ``price_band`` sets the gap check. ``live``: ``[production.live]`` for
     the submit gate. ``publish``: where alerts go (the configured router by
-    default)."""
+    default). ``actions_for``: the splits of the tickers a portfolio owns, so
+    a split day is no drift at the gate (REQ-EXEC-REC-13)."""
     from stonks.options.live.notices import option_ticket_notices
 
-    run = _Run(risk=risk, live=live or LiveSettings(), publish=publish)
+    run = _Run(risk=risk, live=live or LiveSettings(), publish=publish, actions_for=actions_for)
     with option_ticket_notices(state, publish):
         return _submit_all(state, open_broker, clock, portfolio_id, run)
 
@@ -210,6 +216,7 @@ class _Run:
     risk: RiskPolicy | None
     live: LiveSettings
     publish: Publish | None
+    actions_for: ActionsFor | None = None
 
 
 def _submit_portfolio(
@@ -231,8 +238,17 @@ def _submit_portfolio(
             portfolio_id, "error", reason="the broker cannot look orders up by client id"
         )
     try:
+        actions = None
+        if run.actions_for is not None:
+            actions = run.actions_for(sorted(owned_positions(state, portfolio_id)))
         gate = submit_gate(
-            state, broker, portfolio_id, settings=run.live, clock=clock, publish=run.publish
+            state,
+            broker,
+            portfolio_id,
+            settings=run.live,
+            clock=clock,
+            actions=actions,
+            publish=run.publish,
         )
     except Exception as exc:
         log.warning("submit.gate_failed", error=str(exc))

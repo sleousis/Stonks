@@ -34,6 +34,10 @@ Roadmap 19.15 adds two comparisons of the end-of-day check:
   Its executions of Stonks' own orders must match the booked fills. A
   missing or extra execution, or a different quantity, is drift. A
   different commission warns.
+
+``rules_mismatch`` compares the numbers the account rules trade on with the
+broker's (REQ-EXEC-REC-9). ``execution/drift_causes.py`` adds what an item
+is worth and its likeliest cause (REQ-EXEC-REC-13).
 """
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ __all__ = [
     "BrokerStatement",
     "CashField",
     "CashFlows",
+    "DriftCause",
     "DriftItem",
     "DriftKind",
     "DriftStatus",
@@ -64,6 +69,7 @@ __all__ = [
     "order_drift",
     "position_drift",
     "report_status",
+    "rules_drift",
     "statement_drift",
 ]
 
@@ -87,6 +93,8 @@ DriftKind = Literal[
     # alert only, unless ``cash_is_drift`` makes them material
     "cash",
     "settled_cash",
+    # our settled cash or day trade count is not the broker's
+    "rules_mismatch",
 ]
 DRIFT_KINDS: tuple[str, ...] = (
     "position_qty",
@@ -105,7 +113,16 @@ DRIFT_KINDS: tuple[str, ...] = (
     "statement_commission",
     "cash",
     "settled_cash",
+    "rules_mismatch",
 )
+#: The suggested cause of an item (``execution/drift_causes.py``):
+#: ``pending_fill`` (a fill Stonks has not booked yet), ``external_trade``
+#: (a trade outside Stonks), ``corporate_action`` (a split),
+#: ``cash_movement`` (a deposit, fee, interest or a trade of your own) or
+#: ``late_report`` (the broker sends it later).
+DriftCause = Literal[
+    "pending_fill", "external_trade", "corporate_action", "cash_movement", "late_report"
+]
 CashField = Literal["cash", "settled_cash"]
 #: ``clean``: nothing unexplained. ``warn``: only items that alert.
 #: ``drift``: at least one material item.
@@ -133,6 +150,25 @@ class DriftItem:
     material: bool
     explained: bool = False
     detail: str = ""
+    #: The instrument, when the item is about one.
+    ticker: str | None = None
+    #: An order with no reference of ours: placed by hand.
+    hand_placed: bool = False
+    #: The suggested cause and the difference in money, in the instrument's
+    #: currency (REQ-EXEC-REC-13). Reports stored before have neither.
+    cause: DriftCause | None = None
+    value: float | None = None
+
+    @property
+    def difference(self) -> float | None:
+        """The broker's number less ours. A side that has nothing counts as
+        zero. ``None`` when a side is a word (an order's state) or both
+        are missing."""
+        if self.ours is None and self.broker is None:
+            return None
+        if isinstance(self.ours, str) or isinstance(self.broker, str):
+            return None
+        return float(self.broker or 0.0) - float(self.ours or 0.0)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -147,6 +183,10 @@ class DriftItem:
             material=bool(data["material"]),
             explained=bool(data.get("explained", False)),
             detail=str(data.get("detail") or ""),
+            ticker=data.get("ticker"),
+            hand_placed=bool(data.get("hand_placed", False)),
+            cause=data.get("cause"),
+            value=data.get("value"),
         )
 
 
@@ -200,7 +240,9 @@ def _position_item(kind: DriftKind, ticker: str, mine: float, held: float) -> Dr
         detail = "a position Stonks never traded, and manual trades are off"
     else:
         detail = f"Stonks owns {mine:g}, the broker holds {held:g}"
-    return DriftItem(kind=kind, key=ticker, ours=mine, broker=held, material=True, detail=detail)
+    return DriftItem(
+        kind=kind, key=ticker, ours=mine, broker=held, material=True, detail=detail, ticker=ticker
+    )
 
 
 def order_drift(
@@ -229,6 +271,8 @@ def order_drift(
                         material=True,
                         detail=f"a hand-placed {order.side} of {order.ticker}, "
                         "and manual trades are off",
+                        ticker=order.ticker,
+                        hand_placed=True,
                     )
                 )
             continue
@@ -244,6 +288,7 @@ def order_drift(
                     material=True,
                     detail=f"a working {order.side} of {order.ticker} with a reference "
                     "the ledger never wrote",
+                    ticker=order.ticker,
                 )
             )
         elif mine.state not in WORKING and mine.state not in ("pending", "unknown"):
@@ -255,6 +300,7 @@ def order_drift(
                     broker="working",
                     material=True,
                     detail=f"the ledger has it {mine.state}, the broker still works it",
+                    ticker=mine.ticker,
                 )
             )
     for mine in ledger:
@@ -267,6 +313,7 @@ def order_drift(
                     broker=None,
                     material=False,
                     detail="its outcome is still unknown: nothing is sent until it resolves",
+                    ticker=mine.ticker,
                 )
             )
         elif mine.state in WORKING and mine.client_id not in working_ids:
@@ -278,6 +325,7 @@ def order_drift(
                     broker=None,
                     material=True,
                     detail=f"the ledger works a {mine.ticker} order the broker does not list",
+                    ticker=mine.ticker,
                 )
             )
     return items, external
@@ -296,6 +344,7 @@ def eod_items(
             broker=None,
             material=False,
             detail=f"a {o.ticker} order sent today is still {o.state} after the close",
+            ticker=o.ticker,
         )
         for o in stuck
     ]
@@ -465,6 +514,7 @@ def statement_drift(
                     material=True,
                     detail=f"the ledger booked {f.quantity:g} {f.ticker}, "
                     f"the statement says {e.quantity:g}",
+                    ticker=f.ticker,
                 )
             )
         items += _commission_item(e, f, commission_tolerance)
@@ -478,6 +528,7 @@ def statement_drift(
                     broker=None,
                     material=True,
                     detail=f"the ledger booked a {f.ticker} fill the statement does not list",
+                    ticker=f.ticker,
                 )
             )
     return sorted(items, key=lambda i: (not i.material, i.kind, i.key))
@@ -501,8 +552,55 @@ def _commission_item(e: StatementExecution, f: BookedFill, tolerance: float) -> 
         broker=e.commission,
         material=False,
         detail=detail,
+        ticker=f.ticker,
     )
     return [item]
+
+
+# ---- the account rules' numbers (REQ-EXEC-REC-9) ---------------------------------------------
+
+
+def rules_drift(
+    currency: str,
+    *,
+    settled_cash: tuple[float, float] | None,
+    day_trades: tuple[int, int] | None,
+    tolerance: float,
+) -> list[DriftItem]:
+    """The numbers the account rules trade on, as ``(ours, the broker's)``:
+    the settled cash a cash account may spend and the day trades a small
+    margin account has used. The rules always use the stricter one, so a
+    difference never halts. It is reported because it usually means trades
+    Stonks does not know of. ``None``: the rule does not apply."""
+    items: list[DriftItem] = []
+    if settled_cash is not None:
+        ours, theirs = settled_cash
+        if abs(theirs - ours) > tolerance + _EPS:
+            items.append(
+                DriftItem(
+                    kind="rules_mismatch",
+                    key="settled_cash",
+                    ours=ours,
+                    broker=theirs,
+                    material=False,
+                    detail=f"Stonks counts {ours:.2f} {currency} of settled cash, the broker "
+                    f"{theirs:.2f}. Orders use the lower one, {min(ours, theirs):.2f}",
+                )
+            )
+    if day_trades is not None and day_trades[0] != day_trades[1]:
+        mine, broker = day_trades
+        items.append(
+            DriftItem(
+                kind="rules_mismatch",
+                key="day_trades",
+                ours=mine,
+                broker=broker,
+                material=False,
+                detail=f"Stonks counts {mine} day trades used, the broker {broker}. "
+                f"Orders use the higher one, {max(mine, broker)}",
+            )
+        )
+    return items
 
 
 def report_status(items: Iterable[DriftItem]) -> DriftStatus:

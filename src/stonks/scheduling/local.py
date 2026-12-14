@@ -870,6 +870,7 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
             submit_broker_opener(ctx.settings, state),
             risk=ctx.settings.production.risk,
             live=ctx.settings.production.live,
+            actions_for=_lake_actions(ctx),
         )
     finally:
         state.close()
@@ -1108,24 +1109,10 @@ def _stamp_fee_rates(ctx: RunContext, state: Any) -> None:
 
 def _lake_actions(ctx: RunContext) -> Any:
     """Splits for the reconciliation checks, from the lake when it can be
-    read (another process may hold it). ``None`` otherwise: ownership then
-    counts raw fills."""
+    read (another process may hold it)."""
+    from stonks.production.corporate_actions import actions_reader
 
-    def actions_for(tickers: Any) -> Any:
-        from stonks.production.corporate_actions import load_corporate_actions
-
-        if not tickers:
-            return None
-        try:
-            with _open_lake_for_reading(ctx) as lake:
-                return load_corporate_actions(lake, tickers)
-        except Exception as exc:
-            from stonks.logging import get_logger
-
-            get_logger("stonks.scheduling.local").info("live_reconcile.no_lake", error=str(exc))
-            return None
-
-    return actions_for
+    return actions_reader(lambda: _open_lake_for_reading(ctx))
 
 
 def _open_lake_members(lake: Any) -> MembersResolver:

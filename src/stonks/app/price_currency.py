@@ -39,6 +39,12 @@ def quoted_currencies(context: AppContext, tickers: Iterable[str]) -> dict[str, 
     return _lookup(context, tickers, quote_units) or {}
 
 
+def trade_currencies(context: AppContext, tickers: Iterable[str]) -> dict[str, str]:
+    """The currency orders and fills of each ticker are in (``GBP``). An
+    unknown one is left out."""
+    return _lookup(context, tickers) or {}
+
+
 def _lookup(
     context: AppContext,
     tickers: Iterable[str],
@@ -72,13 +78,13 @@ def price_views[V: Priced](
     missing = {
         b for v, b in zip(views, books, strict=True) if b and getattr(v, "ticker", "") not in found
     }
-    bases = _base_currencies(context, missing)
+    bases = base_currencies(context, missing)
     for view, book in zip(views, books, strict=True):
         view.currency = found.get(getattr(view, "ticker", ""), bases.get(book or ""))
     return views
 
 
-def _base_currencies(context: AppContext, portfolio_ids: Iterable[str]) -> dict[str, str]:
+def base_currencies(context: AppContext, portfolio_ids: Iterable[str]) -> dict[str, str]:
     ids = sorted(set(portfolio_ids))
     if not ids:
         return {}

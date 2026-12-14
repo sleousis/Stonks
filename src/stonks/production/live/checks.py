@@ -44,7 +44,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
-from stonks.core.corporate_actions import CorporateActions
+from stonks.core.corporate_actions import CorporateActions, Split
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import (
@@ -55,6 +55,7 @@ from stonks.execution.brokers.base import (
     OpenOrderSource,
     OrderCanceller,
     OrderStateSource,
+    QuoteSource,
 )
 from stonks.execution.drift import (
     WORKING,
@@ -69,8 +70,10 @@ from stonks.execution.drift import (
     order_drift,
     position_drift,
     report_status,
+    rules_drift,
     statement_drift,
 )
+from stonks.execution.drift_causes import DriftEvidence, OpenQuantity, with_causes
 from stonks.execution.order_state import IllegalTransitionError, current_state, state_from_status
 from stonks.execution.reconcile import (
     ReconcileSummary,
@@ -374,7 +377,135 @@ def _inspect(
         )
         items += found
         summary.update(notes)
-    return _Inspection(_dedupe(items), explained, external, summary)
+    if kind in ("sod", "eod"):
+        items += _rules_items(state, broker, portfolio_id, settings.reconcile, day, account)
+    items = _dedupe(items)
+    if items:
+        items = with_causes(items, _evidence(state, broker, portfolio_id, items, actions, day))
+    return _Inspection(items, explained, external, summary)
+
+
+# ---- the account rules' numbers (REQ-EXEC-REC-9) --------------------------------------------
+
+
+def _rules_items(
+    state: SqliteState,
+    broker: Broker,
+    portfolio_id: str,
+    rs: ReconcileSettings,
+    day: date,
+    account: _Account,
+) -> list[DriftItem]:
+    """Our settled cash and day trade count against the broker's, where an
+    account rule uses them. The account is one, so the fills of every Stonks
+    portfolio in it count. Nothing without an account profile."""
+    from stonks.accounts.rules.inputs import load_account_inputs
+    from stonks.accounts.rules.profiles import get_profile
+
+    if not rs.compare_rules or not isinstance(broker, AccountReader):
+        return []
+    profile = get_profile(state, portfolio_id)
+    if profile is None:
+        return []
+    live = broker.fetch_account()
+    rules = account.settlement
+    unsettled, day_trades = 0.0, 0
+    for pid in account.portfolios:
+        inputs = load_account_inputs(
+            state, pid, day, rules, account=live, currency_of=lambda _t: live.currency
+        )
+        if inputs is not None:
+            unsettled += inputs.unsettled_sales()
+            day_trades += len(inputs.day_trades)
+    settled: tuple[float, float] | None = None
+    if profile.account_type == "cash":
+        settled = (live.cash - unsettled, live.settled_cash)
+    trades: tuple[int, int] | None = None
+    if (
+        profile.account_type == "margin"
+        and profile.jurisdiction == "us"
+        and live.day_trades_remaining is not None
+        and live.equity < rules.pdt_equity_threshold
+    ):
+        trades = (day_trades, max(0, rules.pdt_max_day_trades - live.day_trades_remaining))
+    tolerance = cash_tolerance(
+        live.equity, minimum=rs.cash_tolerance, fraction=rs.cash_tolerance_fraction
+    )
+    return rules_drift(live.currency, settled_cash=settled, day_trades=trades, tolerance=tolerance)
+
+
+# ---- value and cause (REQ-EXEC-REC-13) ------------------------------------------------------
+
+#: A split counts as a possible cause this many days after its ex-date.
+_SPLIT_WINDOW_DAYS = 30
+
+
+def _evidence(
+    state: SqliteState,
+    broker: Broker,
+    portfolio_id: str,
+    items: Sequence[DriftItem],
+    actions: CorporateActions | None,
+    day: date,
+) -> DriftEvidence:
+    tickers = sorted({i.ticker for i in items if i.ticker and i.difference is not None})
+    splits: dict[str, list[float]] = {}
+    if actions is not None:
+        for ticker in tickers:
+            found = [
+                e.ratio
+                for e in actions.for_ticker(ticker)
+                if isinstance(e, Split) and abs((day - e.ex_date).days) <= _SPLIT_WINDOW_DAYS
+            ]
+            if found:
+                splits[ticker] = found
+    return DriftEvidence(
+        open_orders=_open_quantities(state, portfolio_id),
+        splits=splits,
+        prices=_last_prices(state, broker, tickers),
+    )
+
+
+def _open_quantities(state: SqliteState, portfolio_id: str) -> list[OpenQuantity]:
+    """What the portfolio's unfinished orders may still trade."""
+    rows = state.sql(
+        "SELECT o.ticker, o.side, o.quantity, COALESCE(SUM(f.quantity), 0) AS filled"
+        " FROM orders o LEFT JOIN fills f ON f.order_client_id = o.client_id"
+        " WHERE o.portfolio_id = ? AND o.status IN ('pending', 'partially_filled')"
+        " GROUP BY o.client_id",
+        [portfolio_id],
+    )
+    return [
+        OpenQuantity(
+            ticker=str(r["ticker"]),
+            remaining=(float(r["quantity"]) - float(r["filled"]))
+            * (1.0 if r["side"] == "buy" else -1.0),
+        )
+        for r in rows
+    ]
+
+
+def _last_prices(state: SqliteState, broker: Broker, tickers: Sequence[str]) -> dict[str, float]:
+    """The broker's quote per ticker, else the price of the last fill. A
+    quote that fails never fails the check."""
+    if not tickers:
+        return {}
+    out: dict[str, float] = {}
+    marks = ", ".join("?" for _ in tickers)
+    for r in state.sql(
+        f"SELECT ticker, price FROM fills WHERE ticker IN ({marks}) ORDER BY filled_at, id",
+        list(tickers),
+    ):
+        out[str(r["ticker"])] = float(r["price"])
+    if isinstance(broker, QuoteSource):
+        try:
+            for ticker, quote in broker.quotes(tickers).items():
+                price = quote.last or quote.mid
+                if price:
+                    out[ticker] = float(price)
+        except Exception as exc:
+            _log.info("reconcile.no_quotes", error=str(exc))
+    return out
 
 
 # ---- end of day: statement and cash (roadmap 19.15) ---------------------------------------

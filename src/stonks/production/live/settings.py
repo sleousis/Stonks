@@ -97,6 +97,9 @@ class ReconcileSettings(BaseModel):
     #: Compare the broker's statement (IBKR Flex, when configured) with
     #: Stonks' fills for its own orders.
     compare_statement: bool = True
+    #: Compare our settled cash and day trade count with the broker's, as an
+    #: account rule uses them (REQ-EXEC-REC-9). The stricter one always wins.
+    compare_rules: bool = True
     #: A commission difference up to this much is noise.
     commission_tolerance: float = Field(default=0.01, ge=0.0)
 

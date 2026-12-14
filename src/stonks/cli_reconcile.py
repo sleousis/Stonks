@@ -90,7 +90,17 @@ def list_cmd(
 
 def _items_table(title: str, items: tuple[DriftItem, ...]) -> Table:
     table = Table(title=title)
-    for col in ("kind", "key", "ours", "broker", "material", "detail"):
+    for col in (
+        "kind",
+        "key",
+        "ours",
+        "broker",
+        "difference",
+        "value",
+        "cause",
+        "material",
+        "detail",
+    ):
         table.add_column(col)
     for i in items:
         table.add_row(
@@ -98,6 +108,9 @@ def _items_table(title: str, items: tuple[DriftItem, ...]) -> Table:
             i.key,
             "-" if i.ours is None else str(i.ours),
             "-" if i.broker is None else str(i.broker),
+            "-" if i.difference is None else f"{i.difference:g}",
+            "-" if i.value is None else f"{i.value:,.2f}",
+            (i.cause or "unknown").replace("_", " "),
             "yes" if i.material else "no",
             i.detail,
         )
@@ -145,7 +158,9 @@ def run_cmd(
 ) -> None:
     """Check one live portfolio against its IB Gateway now. Exit code 1 on
     drift, an outage or a fault."""
+    from stonks.production.corporate_actions import actions_reader
     from stonks.production.live.checks import check_kind, run_gateway_checks
+    from stonks.store.lake import DuckDBLake
 
     try:
         which = check_kind(kind)
@@ -166,6 +181,7 @@ def run_cmd(
             which,
             settings=settings.production.live,
             portfolio_ids=[portfolio],
+            actions_for=actions_reader(lambda: DuckDBLake(settings.lake.path, read_only=True)),
             settlement=settings.production.risk.rules.account_rules,
         )
     finally:
