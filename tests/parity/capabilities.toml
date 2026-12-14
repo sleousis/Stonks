@@ -380,6 +380,24 @@ cli = { limited = "a CLI lab run runs in the foreground, so there is no running 
 mcp = { limited = "live progress is for people watching the console; agents read the finished run" }
 
 [[capability]]
+id = "lab.run_partial"
+domain = "lab"
+title = "What a stopped lab run had finished: its stages, trials and counts"
+routes = ["GET /api/lab/runs/{job_id}/partial"]
+console = ["getLabRunPartial"]
+cli = { limited = "a CLI lab run prints its stages as it goes, and the trial ledger keeps its trials" }
+mcp = { limited = "for people looking at a run they stopped; agents read finished runs" }
+
+[[capability]]
+id = "lab.run_register"
+domain = "lab"
+title = "Put a finished, passing lab run's strategy on trial without a new run"
+routes = ["POST /api/lab/runs/{job_id}/register"]
+console = ["registerLabRun"]
+cli = { limited = "stonks lab run --register puts a passing run on trial when it ends" }
+mcp = { limited = "putting a finished run on trial is a person's step on its result page" }
+
+[[capability]]
 id = "lab.ensure_result"
 domain = "lab"
 title = "The data job a lab run with ensure_data chains first"
@@ -1953,9 +1971,9 @@ mcp = { limited = "step-up: user admin is refused over MCP" }
 [[capability]]
 id = "signup.public"
 domain = "accounts"
-title = "Open sign-up: read the sign-up settings and notices, create an account, confirm the email, resend the link"
-routes = ["GET /api/auth/signup", "GET /api/auth/legal/{kind}", "POST /api/auth/signup", "POST /api/auth/signup/verify", "POST /api/auth/signup/resend"]
-console = ["getSignupConfig", "getLegalDocument", "signUp", "confirmEmail", "resendSignupLink"]
+title = "Open sign-up: read the sign-up settings, notices and contact address, create an account, confirm the email, resend the link"
+routes = ["GET /api/auth/signup", "GET /api/auth/legal/{kind}", "GET /api/auth/contact", "POST /api/auth/signup", "POST /api/auth/signup/verify", "POST /api/auth/signup/resend"]
+console = ["getSignupConfig", "getLegalDocument", "getContact", "signUp", "confirmEmail", "resendSignupLink"]
 cli = { limited = "a stranger signs up in the console; admins add people with stonks users create" }
 mcp = { limited = "public pages for people without an account; MCP always has one" }
 

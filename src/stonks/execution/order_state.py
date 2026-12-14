@@ -37,6 +37,7 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
+from stonks.core.progress import counted
 from stonks.core.types import OrderStatus
 from stonks.execution.brokers.base import ORDER_STATES, OrderState
 from stonks.store.state import SqliteState
@@ -130,7 +131,7 @@ class ReconciliationPendingError(RuntimeError):
     def __init__(self, client_ids: tuple[str, ...]) -> None:
         self.client_ids = client_ids
         super().__init__(
-            f"{len(client_ids)} order(s) in an unknown state; reconcile before submitting: "
+            f"{counted(len(client_ids), 'order')} in an unknown state; reconcile before submitting: "
             + ", ".join(client_ids[:10])
         )
 

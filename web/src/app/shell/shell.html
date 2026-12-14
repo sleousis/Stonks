@@ -78,7 +78,14 @@
     }
     <!-- The version this server runs (REQ-OPS-CD-26), for everyone signed in. -->
     @if (session.me()) {
-      <footer class="app-footer"><app-zone-note /><app-version-stamp /></footer>
+      <footer class="app-footer">
+        <!-- Not advice, and simulated results say so (REQ-QUAL-COMP-1, -2). -->
+        @if (disclaimer()) {
+          <app-disclaimer />
+        }
+        <app-zone-note />
+        <app-version-stamp />
+      </footer>
     }
   </main>
 

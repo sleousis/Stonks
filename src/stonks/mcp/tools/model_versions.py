@@ -49,8 +49,8 @@ def register(t: ToolContext) -> None:
     async def list_model_versions(
         strategy_id: str, limit: Limit = 100, offset: Offset = 0
     ) -> dict[str, Any]:
-        """A strategy's model versions, oldest first: the live one, candidates
-        running as model books beside it, and archived, rejected or failed fits."""
+        """A strategy's model versions, oldest first: the one in use, candidates
+        running as test books beside it, and archived, rejected or failed fits."""
         return await t.get(
             f"/api/strategies/{seg(strategy_id)}/versions", {"limit": limit, "offset": offset}
         )
@@ -63,20 +63,20 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_model_candidates(limit: Limit = 100, offset: Offset = 0) -> dict[str, Any]:
-        """Every candidate model version running as a model book, across strategies."""
+        """Every candidate model version running as a test book, across strategies."""
         return await t.get("/api/model-versions/candidates", {"limit": limit, "offset": offset})
 
     @server.tool(annotations=READ)
     async def check_model_swap(strategy_id: str, version: Version) -> dict[str, Any]:
-        """The swap check of a candidate against the live version: model
-        book days, drawdown and return against the live model over the same
+        """The swap check of a candidate against the version in use: test
+        book days, drawdown and return against the model in use over the same
         days, each with value, limit and pass or fail. Read it before
         swap_model_version: an override skips exactly these checks."""
         return await t.get(f"/api/strategies/{seg(strategy_id)}/versions/{int(version)}/check")
 
     @server.tool(annotations=READ)
     async def get_model_calibration(strategy_id: str, version: Version) -> dict[str, Any]:
-        """Live calibration of a classifier version's probability forecasts:
+        """Calibration since the swap of a classifier version's probability forecasts:
         Brier score against the base rate, skill, expected calibration error
         and the reliability table. Empty for a model with no forecasts."""
         return await t.get(
@@ -100,7 +100,7 @@ def register(t: ToolContext) -> None:
         ] = None,
     ) -> dict[str, Any]:
         """Queue a retrain. Each fit becomes a candidate version that runs as
-        a model book; nothing trades until a swap. When a pending
+        a test book; nothing trades until a swap. When a pending
         job already covers the request, that job is returned. Without
         confirm=true returns a preview and queues nothing."""
         body = drop_none(
@@ -114,7 +114,7 @@ def register(t: ToolContext) -> None:
         if not confirm:
             return preview(
                 request=body,
-                effect="adds candidate versions; the live models keep trading",
+                effect="adds candidate versions; the models in use keep trading",
             )
         job = await t.post("/api/model-versions/retrain", body)
         return applied(job=job)
@@ -127,8 +127,8 @@ def register(t: ToolContext) -> None:
         reason: Reason = None,
         override: SwapOverride = False,
     ) -> dict[str, Any]:
-        """Make a candidate version live, so the next tick trades it. Needs a
-        passing swap check, or override=true with a reason of at least 20
+        """Put a candidate version in use, so the next trading run trades it.
+        Needs a passing swap check, or override=true with a reason of at least 20
         characters, and the change is audited. Without confirm=true returns
         the swap check as a preview and changes nothing. The swap itself
         needs a fresh second factor (STRAT3), which an MCP token never has:
@@ -150,7 +150,7 @@ def register(t: ToolContext) -> None:
     async def reject_model_version(
         strategy_id: str, version: Version, confirm: Confirm = False, reason: Reason = None
     ) -> dict[str, Any]:
-        """Drop a candidate version: its model book stops and it can never
+        """Drop a candidate version: its test book stops and it can never
         swap in. Needs a reason. Without confirm=true returns a preview and
         changes nothing."""
         base = f"/api/strategies/{seg(strategy_id)}/versions"

@@ -15,10 +15,12 @@ import type { CashFlowView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatMoney, isoDay } from '../../core/format/format';
+import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ExportButton } from '../../shared/ui/export-button';
+import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -84,6 +86,7 @@ function rateText(rate: number): string {
     LoadingState,
     EmptyState,
     ErrorState,
+    WriteError,
   ],
   template: `
     <app-page-header [title]="'Cash flows' | t" [description]="standfirst()">
@@ -126,6 +129,7 @@ function rateText(rate: number): string {
                 "
               />
             } @else {
+              <app-write-error [message]="reverseFailed()" />
               <app-data-table
                 [caption]="'Deposits and withdrawals, newest first' | t"
                 [rows]="newestFirst()"
@@ -166,6 +170,13 @@ function rateText(rate: number): string {
               </p>
             } @else {
               <form class="form-grid" (submit)="$event.preventDefault(); record()" novalidate>
+                @if (insights.error(); as err) {
+                  <app-error-state
+                    [title]="'Could not load the cash of this portfolio' | t"
+                    [error]="err"
+                    (retry)="insights.reload()"
+                  />
+                }
                 <app-segmented [label]="'Kind' | t" [options]="kinds" [(value)]="kind" />
                 <div class="field">
                   <label for="flow-amount">{{
@@ -255,6 +266,7 @@ function rateText(rate: number): string {
                   </button>
                   <app-permission-note permission="portfolio.manage" />
                 </div>
+                <app-write-error [message]="failed()" />
               </form>
             }
           </div>
@@ -355,6 +367,9 @@ export class CashFlowsPage {
   protected readonly note = signal('');
   protected readonly amountError = signal<string | null>(null);
   protected readonly busy = signal(false);
+  /** Why the last record or correction failed, beside its own control (REQ-BOOKS-ST-5). */
+  protected readonly failed = signal<string | null>(null);
+  protected readonly reverseFailed = signal<string | null>(null);
   protected readonly today = isoDay();
 
   protected readonly columns: TableColumn<CashFlowView>[] = [
@@ -463,14 +478,15 @@ export class CashFlowsPage {
       },
     });
     if (!ok) return;
+    this.reverseFailed.set(null);
     this.busy.set(true);
     try {
       await this.api.reverse(p.id, f.id, null);
       this.toasts.success(t('Corrected the entry of {amount}.', { amount: money }));
       this.flows.reload();
       this.insights.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.reverseFailed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }
@@ -539,6 +555,7 @@ export class CashFlowsPage {
       },
     });
     if (!ok) return;
+    this.failed.set(null);
     this.busy.set(true);
     try {
       await this.api.record(p.id, {
@@ -558,8 +575,8 @@ export class CashFlowsPage {
       this.day.set('');
       this.flows.reload();
       this.insights.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.failed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }

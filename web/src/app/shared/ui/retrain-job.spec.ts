@@ -65,7 +65,7 @@ describe('RetrainJob', () => {
     expect(track).toHaveBeenCalledWith('job_r1', expect.anything());
     expect(el.textContent).toContain('1 new candidate, 1 skipped.');
     expect(el.textContent).toContain('Candidate v3');
-    expect(el.textContent).toContain('fitted 2 day(s) ago');
+    expect(el.textContent).toContain('fitted 2 days ago');
     expect(finished).toHaveBeenCalledWith(RETRAIN_RESULT);
   });
 

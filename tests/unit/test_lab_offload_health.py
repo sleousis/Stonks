@@ -31,7 +31,7 @@ def _stats(**kw) -> QueueStats:
 def test_an_idle_queue_is_healthy():
     ok, detail = assess(_stats(), stuck_minutes=30)
     assert ok
-    assert detail == "0 queued, 0 running, 0 worker(s) alive"
+    assert detail == "0 queued, 0 running, 0 workers alive"
 
 
 def test_jobs_waiting_long_with_no_worker_are_unhealthy():
@@ -50,7 +50,7 @@ def test_a_busy_worker_makes_a_long_wait_fine():
 def test_a_running_job_that_lost_its_worker_is_unhealthy():
     ok, detail = assess(_stats(running=1, stale_running=1), stuck_minutes=30)
     assert not ok
-    assert "lost their worker" in detail
+    assert "without a worker" in detail
 
 
 def test_queue_health_reads_the_state_db(path):

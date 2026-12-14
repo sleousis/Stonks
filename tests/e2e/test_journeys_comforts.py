@@ -44,7 +44,7 @@ def test_the_demo_and_privacy_mode(browse, stack, viewport):
     page.get_by_role("link", name="Open the demo portfolio").click()
     # F45: the welcome link opens the demo straight away.
     expect(page.get_by_role("heading", level=1)).to_have_text("Demo portfolio")
-    expect(page.get_by_role("note")).to_contain_text("Sample data")
+    expect(page.get_by_role("note").filter(has_text="Sample data")).to_be_visible()
     expect(page.get_by_text("ACME.DEMO").first).to_be_visible()
     v.check_page("demo")
 

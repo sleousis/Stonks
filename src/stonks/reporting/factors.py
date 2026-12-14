@@ -9,7 +9,7 @@ from datetime import date
 from typing import Any
 
 from stonks.reporting.charts import line_chart
-from stonks.reporting.html import CSS, e, table, tile
+from stonks.reporting.html import CSS, disclaimer_footer, e, table, tile
 from stonks.reporting.signals import _f, _p
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -186,5 +186,5 @@ def render_factor_page(sheet: Any) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>Factor tear sheet · {e(sheet.factor['id'])}</title><style>{CSS}</style></head>"
         f"<body><header><h1>Factor tear sheet</h1></header><main>"
-        f"{render_factor_section(sheet)}</main></body></html>"
+        f"{render_factor_section(sheet)}</main>{disclaimer_footer()}</body></html>"
     )

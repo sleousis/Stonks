@@ -324,7 +324,7 @@ describe('AssistantPage', () => {
     try {
       assistant['starters'].mockResolvedValue([
         { id: 'portfolio', text: 'How is my portfolio doing this month?' },
-        { id: 'learn', text: 'Explain the go-live checks in plain words.' },
+        { id: 'learn', text: 'Explain the approval checks in plain words.' },
       ]);
       await mount();
       const text = el.textContent ?? '';

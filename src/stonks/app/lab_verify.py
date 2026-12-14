@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.jobs import Job, JobContext, JobRunner
-from stonks.core.progress import step
+from stonks.core.progress import counted, step
 from stonks.lab.verify import VerifyReport, resolve_target, verify
 from stonks.logging import get_logger
 
@@ -156,7 +156,7 @@ class LabVerifyService:
             notifier_from_settings(self._ctx.settings).notify(
                 Notification(
                     level="warning",
-                    title=f"lab verify: {len(moved)} result(s) moved",
+                    title=f"Lab check: {counted(len(moved), 'result')} moved",
                     message="; ".join(lines),
                     fields={"moved": [r.target for r in moved]},
                 )

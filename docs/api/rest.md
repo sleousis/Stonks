@@ -151,6 +151,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/check` | Check Auth | sign-in |  | [AuthCheck](#authcheck) |
 | GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
 | POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
+| GET | `/api/auth/contact` | Contact | none |  | [ContactView](#contactview) |
 | GET | `/api/auth/legal/{kind}` | Legal Document | none |  | [LegalDocumentView](#legaldocumentview) |
 | POST | `/api/auth/login` | Login | `auth.sign_in` | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
@@ -516,6 +517,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/lab/lockbox` | Get Lockbox | `data.read` |  | [LockboxView](#lockboxview) |
 | GET | `/api/lab/objectives` | List Lab Objectives | sign-in |  | list[[ObjectiveInfo](#objectiveinfo)] |
 | POST | `/api/lab/runs` | Start Lab Run | `lab.run` | [LabRunRequest](#labrunrequest) | [Job](#job) |
+| GET | `/api/lab/runs/{job_id}/partial` | Get Lab Run Partial | `data.read` |  | [LabRunPartial](#labrunpartial) |
+| POST | `/api/lab/runs/{job_id}/register` | Register Lab Run | `strategy.trial` |  | [LabRunView](#labrunview) |
 | GET | `/api/lab/runs/{job_id}/result` | Get Lab Run Result | sign-in |  | [LabRunView](#labrunview) |
 | GET | `/api/lab/runs/{job_id}/trials` | Get Lab Run Trials | `data.read` |  | [LabRunTrials](#labruntrials) |
 | POST | `/api/lab/signal-ic` | Start Signal Ic | `lab.run` | [SignalICRequest](#signalicrequest) | [Job](#job) |
@@ -1100,7 +1103,7 @@ it leaves a `request.refused` row in the audit log.
 | `card_expired` | 410 | This card is no longer valid. | Ask the assistant again. |
 | `card_open` | 409 | A card in this chat waits for your answer. | Answer or dismiss the card first. |
 | `conflict` | 409 | The item is not in a state that allows this. | Reload to see its current state, then try again. |
-| `consent_missing` | 422 | A required agreement box is not ticked. | Tick the box and send the form again. |
+| `consent_missing` | 422 | A required agreement box is not ticked. | Check the box and send the form again. |
 | `consent_required` | 403 | You have not accepted the current terms. | Read and accept the terms, then try again. Audited. |
 | `csrf_failed` | 403 | The session check failed. | Reload the page and try again. |
 | `disk_low` | 507 | The server is low on disk, so uploads are paused. | Ask your admin to free some space. |
@@ -1122,7 +1125,7 @@ it leaves a `request.refused` row in the audit log.
 | `invalid_request` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
 | `job_expired` | 404 | The job finished long ago and its record was removed. | Start it again if you still need it. |
 | `lab_queue_full` | 429 | You have too many lab runs waiting. | Wait for one to finish, or cancel one. |
-| `lab_register_failed` | 500 | The lab run finished but its strategy could not be saved. | Nothing was registered. Try the run again. |
+| `lab_register_failed` | 500 | The lab run finished but its strategy could not be saved. | Nothing was put on trial. Try the run again. |
 | `lake_busy` | 503 | The market data store is busy with another write. | Wait for the time in Retry-After and try again. |
 | `lake_unavailable` | 503 | The market data file cannot be opened. The rest of the app works. | Read the detail for the reason. The app tries the file again by itself. |
 | `large_order_unconfirmed` | 409 | A large order needs its amount typed to confirm. | Type the amount shown and send it again. |
@@ -1855,6 +1858,8 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `sources` | dict[str, integer] | yes | Fills by source: manual or broker. |
 | `total_pnl` | number | yes |  |
 | `trades` | integer | yes | Closed round trips: what the report is based on. |
+| `unmatched_symbols` | list[string] | no | The broker's symbols of the trades left out. |
+| `unmatched_trades` | integer | no | Broker trades left out: Stonks knows no ticker for them, so they pair with nothing. |
 | `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the signals of the strategies that were active on the entry day. |
 | `win_rate` | number \| null | yes | Null for fewer than min_rate_trades closed trades, as in every group. |
 
@@ -2008,6 +2013,7 @@ One value of an entry.
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `groups` | list[[GroupStatsView](#groupstatsview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `since` | date \| null | yes |  |
@@ -2563,6 +2569,14 @@ How the latest trading run built the portfolio: the constructor, every knob valu
 | `previous_tick_id` | string \| null | no |  |
 | `recorded` | boolean | yes |  |
 | `tick_id` | string \| null | no |  |
+
+### ContactView
+
+Who to write to about this Stonks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `email` | string \| null | yes |  |
 
 ### ContextRef
 
@@ -3208,6 +3222,7 @@ Dividends with an ex-date in ``year`` and what they owe beyond the withholding, 
 | `domicile` | "domiciled" \| "non_domiciled" | yes |  |
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `gross` | number | yes |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `net` | number | yes |  |
@@ -4717,6 +4732,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `exposure` | [Exposure](#exposure) | yes |  |
 | `fx_as_of` | date \| null | no | The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_missing` | list[string] | no | Held currencies with no FX rate to the base currency. |
+| `fx_stale_day` | date \| null | no | fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3). |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no | Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate. |
 | `mwr` | number \| null | no | Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8). |
 | `mwr_annualized` | boolean \| null | no | True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return. |
@@ -4730,6 +4746,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `series` | "paper" \| "live" | no | The return series the P&L, TWR, MWR and monthly returns read: paper, or live from the day the portfolio moved to real money. |
 | `series_start` | date \| null | no | First day of the current series; null from the start. |
 | `source` | "tick" \| "sync" \| null | yes | tick (the Stonks ledger) or sync (a broker). |
+| `stale_day` | date \| null | no | The day the figures are as of when the last trading run, broker sync or price behind them is older than one trading day; null when they are fresh (REQ-BOOKS-ST-3). |
 | `taken_at` | date-time \| null | yes | When the snapshot read was taken. |
 | `total_value` | number | yes |  |
 | `total_value_base` | number \| null | no | Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate. |
@@ -5110,6 +5127,20 @@ The results of one lab run: the best settings over the validation window, which 
 | `validation_return` | number \| null | no | Total return of the best settings over the validation window. |
 | `validation_sharpe` | number \| null | no |  |
 
+### LabRunPartial
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `has_verdict` | boolean | yes | The run was judged before it ended. Its verdict is in the ledger. |
+| `job_id` | string | yes |  |
+| `n_trials_class` | integer | no | Trials of the strategy across every recorded run (P2). |
+| `n_trials_run` | integer | no | Trials this run recorded. |
+| `reason` | string \| null | no | Why it ended, in plain words; null for a plain cancel. |
+| `run_id` | string \| null | no | The ledger run; null when it stopped before the search began. |
+| `stages` | list[[LabStageView](#labstageview)] | no | The run's stages, in order. |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
+| `trials` | [LabRunTrials](#labruntrials) | yes |  |
+
 ### LabRunRequest
 
 Tunes the class the ``strategy`` ref points at over its parameter space. The ref's ``params`` stay fixed for the whole search, such as the ``factor`` of the ``factor`` strategy.
@@ -5174,7 +5205,9 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `best_params` | object | yes |  |
 | `best_score` | number \| null | yes |  |
 | `class_path` | string | yes |  |
+| `end` | date \| null | no |  |
 | `ensure_job_id` | string \| null | no |  |
+| `fitted_sha256` | string \| null | no |  |
 | `heatmap` | [HeatmapView](#heatmapview) \| null | no |  |
 | `n_trials_class` | integer | no |  |
 | `n_trials_family` | integer | no |  |
@@ -5183,8 +5216,24 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `registered_strategy_id` | string \| null | yes |  |
 | `robustness` | "survived" \| "did_not_survive" | no |  |
 | `run_id` | string | no |  |
+| `start` | date \| null | no |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
+| `validation_end` | date \| null | no |  |
+| `validation_start` | date \| null | no |  |
 | `verdict` | "pass" \| "fail" | yes |  |
+
+### LabStageView
+
+One stage of the run, as far as it got.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `done` | integer | no |  |
+| `key` | string | yes |  |
+| `label` | string | yes |  |
+| `state` | "done" \| "stopped" \| "not_reached" | yes |  |
+| `total` | integer \| null | no |  |
+| `unit` | string \| null | no |  |
 
 ### LabTrialView
 
@@ -5255,6 +5304,7 @@ Counts of one trading run over every book, for admins only.
 | `figures` | [StrategyFigures](#strategyfigures) | yes |  |
 | `golive_passed` | boolean \| null | yes |  |
 | `live_since` | date-time \| null | yes |  |
+| `n_trials` | integer | no |  |
 | `paper` | [PaperFigures](#paperfigures) | yes |  |
 | `rank` | integer | yes |  |
 | `review_due` | boolean | no |  |
@@ -5327,6 +5377,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `interval` | string \| null | no |  |
 | `n_failed` | integer | yes | Trials that failed (no finite score). |
 | `n_trials` | integer | yes | Trials this run evaluated. |
+| `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
 | `objective` | string \| null | yes |  |
 | `premortem` | string \| null | yes |  |
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
@@ -5634,6 +5685,7 @@ A portfolio's exposure with each held fund split into what it holds (roadmap 23.
 | `notes` | list[string] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `total_value` | number | yes |  |
+| `unpriced` | list[string] | no | Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2). |
 
 ### LosingLockSettings
 
@@ -7607,6 +7659,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `fx_first_day` | date \| null | yes | The oldest exchange rate day used, null when none was needed. |
 | `fx_last_day` | date \| null | yes | The newest one. |
 | `fx_missing` | list[string] | no |  |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `kind` | "month" \| "quarter" \| "year" | yes |  |
 | `largest_drawdown` | number \| null | yes | The worst fall from a peak inside the period, <= 0, deposits and withdrawals taken out. |
 | `last_day` | date \| null | yes | The day of the closing value. |
@@ -7621,6 +7674,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `series` | "paper" \| "live" | yes | paper, or live (real money). |
 | `start` | date | yes | The period's first calendar day. |
 | `start_value` | number \| null | yes |  |
+| `unpriced` | list[string] | no | Open positions with no close in their currency, left out of unrealised P&L (REQ-BOOKS-ST-2). |
 | `unrealised` | number \| null | yes | P&L of the positions open at the period's end, at the latest close. |
 
 ### PersonProblemView
@@ -7909,6 +7963,7 @@ Realised P&L of closed legs by exit day, ISO week and month.
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `months` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `since` | date \| null | yes |  |
@@ -10427,6 +10482,7 @@ A position at a broker, as of the last sync.
 | `in_words` | string | no |  |
 | `kind` | string | no |  |
 | `metadata` | [StrategyMetadataView](#strategymetadataview) | yes |  |
+| `n_trials` | integer | no |  |
 | `name` | string | no |  |
 | `params` | object | yes |  |
 | `provenance` | [StrategyProvenance](#strategyprovenance) | no |  |
@@ -10799,10 +10855,14 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `cancelled` | integer | no |  |
+| `end` | date \| null | no |  |
 | `errors` | integer | yes |  |
 | `failed` | integer | yes |  |
 | `passed` | integer | yes |  |
 | `rows` | list[[SweepRowView](#sweeprowview)] | yes |  |
+| `start` | date \| null | no |  |
+| `stopped` | boolean | no |  |
 | `universe` | list[string] | yes |  |
 | `universe_id` | string \| null | no |  |
 
@@ -10814,11 +10874,12 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `best_score` | number \| null | no |  |
 | `error` | string \| null | no |  |
 | `n_trials` | integer | no |  |
+| `n_trials_class` | integer | no |  |
 | `run_id` | string | no |  |
 | `strategy` | string | yes |  |
 | `survival` | dict[str, object] | no |  |
 | `ticker` | string \| null | yes |  |
-| `verdict` | "pass" \| "fail" \| "error" | yes |  |
+| `verdict` | "pass" \| "fail" \| "error" \| "cancelled" | yes |  |
 
 ### SwitchRequest
 
@@ -11056,6 +11117,7 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 | `exemption` | string \| null | no | The rule behind the exemption. |
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
 | `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
@@ -11105,6 +11167,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `base_currency` | string \| null | no |  |
 | `by` | "all" \| "strategy" \| "ticker" \| "portfolio" \| "algo" \| "day" \| "week" \| "month" | yes |  |
 | `fx_missing` | list[string] | no |  |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the base amounts that is more than 7 days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `groups` | list[[TcaGroupView](#tcagroupview)] | yes |  |
 | `groups_base` | list[[TcaMoneyView](#tcamoneyview)] | no |  |
 | `orders_without_decision` | integer | no |  |
