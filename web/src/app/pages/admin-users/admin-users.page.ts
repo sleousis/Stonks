@@ -16,7 +16,6 @@ import { PeopleService } from '../../api/people.service';
 import { UsersService } from '../../api/users.service';
 import { PASSWORD_MAX, PASSWORD_MIN, generatePassword } from '../../core/auth/passwords';
 import { SessionService } from '../../core/auth/session.service';
-import { StepUpService } from '../../core/auth/step-up.service';
 import { formatAgoFull, formatDate } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -26,7 +25,6 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
-import { Sheet } from '../../shared/ui/sheet';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { PendingSignups } from '../../shell/pending-signups';
@@ -65,7 +63,6 @@ export function roleLine(help: string): string {
     LoadingState,
     EmptyState,
     ErrorState,
-    Sheet,
     CopyButton,
     PageTabs,
     SignupsView,
@@ -86,7 +83,6 @@ export class AdminUsersPage {
   private readonly actions = inject(PersonActions);
   private readonly toasts = inject(ToastService);
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly stepUp = inject(StepUpService);
 
   /** `?add=1` (Add person in the command palette) opens the form. */
   readonly add = input<string | undefined>();
