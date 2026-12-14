@@ -15,6 +15,11 @@ logic lives here, and heavy imports stay inside the functions so
   option values.
 - :func:`app_client` and :func:`ask_app` talk to the running app, for the
   commands only the app itself can do.
+- :func:`set_acting_admin` takes the root ``--as <email>`` option
+  (REQ-ACCT-ROLE-11). :func:`shell_scope`, :func:`shell_principal` and
+  :func:`shell_actor` are who a shell command acts as: the operator
+  (``service:cli``, the bootstrap admin) or the named admin, whose id then
+  goes on every audit row.
 - :class:`ExitCode` is the one table of exit codes (REQ-API-CLI-18). The
   same table is in docs/operations.md "Exit codes".
 - :func:`shell_actor_name` names the shell user in audit rows, and
@@ -25,6 +30,7 @@ logic lives here, and heavy imports stay inside the functions so
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import date
 from enum import IntEnum
 from pathlib import Path
@@ -33,9 +39,87 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 if TYPE_CHECKING:
+    from stonks.accounts import Scope
     from stonks.app.context import AppContext
+    from stonks.auth import Principal
 
 DAY_FORMAT_ERROR = "expected YYYY-MM-DD"
+
+#: The audit actor of a shell command run without ``--as``.
+OPERATOR_ACTOR = "service:cli"
+
+
+@dataclass(frozen=True)
+class ActingAdmin:
+    """The admin named by ``stonks --as <email>``."""
+
+    user_id: str
+    email: str
+
+
+_acting: ActingAdmin | None = None
+
+
+def set_acting_admin(email: str | None, *, context: AppContext | None = None) -> None:
+    """Act as the admin with ``email`` from now on (``None``: the operator).
+
+    The person must exist, be an admin and be active, else a usage error
+    naming ``--as``. Called by the root ``--as`` option of ``stonks``."""
+    global _acting
+    if email is None:
+        _acting = None
+        return
+    from stonks.accounts import NotFound, Role, UserRepository
+    from stonks.accounts.users import normalize_email
+
+    ctx = context or shell_context(migrate_state=False)
+    with ctx.state() as state:
+        try:
+            user = UserRepository(state).get_by_email(normalize_email(email))
+        except NotFound:
+            raise typer.BadParameter(f"no user {email!r}", param_hint="--as") from None
+    if user.role is not Role.ADMIN:
+        raise typer.BadParameter(f"{email} is not an admin", param_hint="--as")
+    if user.status != "active" or user.deleted:
+        raise typer.BadParameter(f"{email} is not active", param_hint="--as")
+    _acting = ActingAdmin(user_id=user.id, email=user.email or email)
+
+
+def acting_admin() -> ActingAdmin | None:
+    """The admin named by ``--as``, or ``None`` for the operator."""
+    return _acting
+
+
+def shell_actor() -> str:
+    """The audit actor of a shell command: ``service:cli``, or
+    ``user:<id>`` of the admin named by ``--as``."""
+    return f"user:{_acting.user_id}" if _acting is not None else OPERATOR_ACTOR
+
+
+def shell_scope() -> Scope:
+    """The shell's data scope: every book, like ``service:cli``. With
+    ``--as`` the rights stay the same and audit rows name the admin."""
+    from stonks.accounts import Scope
+
+    return Scope.service("cli", acts_for=_acting.user_id if _acting is not None else None)
+
+
+def shell_principal() -> Principal:
+    """The shell as a person: the bootstrap admin, or the admin named by
+    ``--as``. Never a fresh second factor, so step-up actions stay in the
+    web app."""
+    from stonks.accounts import DEFAULT_OWNER_ID, Role
+    from stonks.auth import Principal
+    from stonks.auth.principal import ROLE_SCOPES
+
+    return Principal.create(
+        user_id=_acting.user_id if _acting is not None else DEFAULT_OWNER_ID,
+        kind="human",
+        role=Role.ADMIN,
+        scopes=ROLE_SCOPES[Role.ADMIN],
+        mfa_fresh=False,
+        via="cli",
+    )
 
 
 class ExitCode(IntEnum):
@@ -62,8 +146,12 @@ class ExitCode(IntEnum):
 
 
 def shell_actor_name() -> str:
-    """``cli:<os user>``: who a shell command is audited under."""
+    """``cli:<os user>``: who a shell command is audited under, or
+    ``user:<id>`` of the admin named by ``--as``."""
     import getpass
+
+    if _acting is not None:
+        return shell_actor()
 
     try:
         return f"cli:{getpass.getuser()}"

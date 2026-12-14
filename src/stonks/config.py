@@ -781,6 +781,10 @@ class AuthConfig(BaseModel):
     #: Exact origins (``https://host[:port]``) allowed to use passkeys.
     #: Empty: the origin of the request, when it belongs to the site above.
     passkey_origins: list[str] = Field(default_factory=list)
+    #: The last Stonks version that accepts the shared ``STONKS_API_TOKEN``
+    #: (owner decision ACCT3, REQ-ACCT-TOK-10). A later version refuses it,
+    #: so the next release ends it. People and clients use personal tokens.
+    legacy_token_last_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+$")
 
 
 class AccountsConfig(BaseModel):

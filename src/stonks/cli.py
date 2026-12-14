@@ -18,6 +18,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_common
 from stonks.cli_common import ExitCode
 from stonks.config import Settings, configured_secrets, load_settings
 from stonks.core.types import AssetClass
@@ -84,6 +85,8 @@ def _strategy_applicable_classes(class_path: str) -> tuple[AssetClass, ...]:
 
 
 app = typer.Typer(add_completion=False, help="Stonks CLI")
+
+
 db_app = typer.Typer(help="Database / lake operations")
 ingest_app = typer.Typer(help="Data ingestion")
 registry_app = typer.Typer(help="Strategy registry operations")
@@ -100,10 +103,20 @@ _SERVERS = frozenset({"serve", "mcp", "schedule"})
 
 
 @app.callback()
-def _root(ctx: typer.Context) -> None:
-    """Stonks CLI"""
+def _root(
+    ctx: typer.Context,
+    as_admin: str | None = typer.Option(
+        None,
+        "--as",
+        metavar="EMAIL",
+        help="act as this admin, so audit rows name them (default: the operator, service:cli)",
+    ),
+) -> None:
+    """Stonks CLI. Shell commands act as the operator, the bootstrap admin,
+    or with --as as a named admin (REQ-ACCT-ROLE-11)."""
     from stonks.accounts.credential import set_process_credential
 
+    cli_common.set_acting_admin(as_admin)
     if ctx.invoked_subcommand not in _SERVERS:
         # Every audit row this command writes says it came from the shell.
         set_process_credential("cli")
@@ -1000,10 +1013,9 @@ def registry_show(strategy_id: str) -> None:
 
 
 def _cli_actor() -> str:
-    """``cli:<os user>``: who this command is audited under."""
-    from stonks.cli_common import shell_actor_name
-
-    return shell_actor_name()
+    """``cli:<os user>``: who this command is audited under, or
+    ``user:<id>`` of the admin named by ``--as``."""
+    return cli_common.shell_actor_name()
 
 
 def _reason_option() -> typer.models.OptionInfo:
@@ -1572,7 +1584,11 @@ def users_create(
     svc = _auth_service(_settings())
     info = _users_call(
         lambda: svc.create_user_from_shell(
-            email=email, display_name=name, role=Role(role), password=read_new_password()
+            email=email,
+            display_name=name,
+            role=Role(role),
+            password=read_new_password(),
+            actor=cli_common.shell_actor(),
         )
     )
     console.print(f"created {info.user.id} ({info.user.email}, {info.user.role.value})")
@@ -1589,7 +1605,9 @@ def users_set_role(
     from stonks.accounts import Role
 
     svc = _auth_service(_settings())
-    info = _users_call(lambda: svc.update_user_from_shell(email, role=Role(role)))
+    info = _users_call(
+        lambda: svc.update_user_from_shell(email, role=Role(role), actor=cli_common.shell_actor())
+    )
     console.print(f"{info.user.id} is now {info.user.role.value}")
 
 
@@ -1600,7 +1618,9 @@ def users_disable(
     """Stop a person signing in: their sessions and API tokens are revoked
     and their auto subscriptions pause."""
     svc = _auth_service(_settings())
-    info = _users_call(lambda: svc.update_user_from_shell(email, status="disabled"))
+    info = _users_call(
+        lambda: svc.update_user_from_shell(email, status="disabled", actor=cli_common.shell_actor())
+    )
     console.print(f"{info.user.id} is disabled")
 
 
@@ -1610,38 +1630,52 @@ def users_enable(
 ) -> None:
     """Let a disabled person sign in again."""
     svc = _auth_service(_settings())
-    info = _users_call(lambda: svc.update_user_from_shell(email, status="active"))
+    info = _users_call(
+        lambda: svc.update_user_from_shell(email, status="active", actor=cli_common.shell_actor())
+    )
     console.print(f"{info.user.id} is active")
+
+
+#: Typed before ``users reset-2fa --all`` clears every second factor.
+RESET_ALL_PHRASE = "RESET EVERY SECOND FACTOR"
 
 
 @users_app.command("reset-2fa")
 def users_reset_2fa(
-    email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    email: str | None = typer.Option(None, "--email", help="the person's sign-in email"),
+    everyone: bool = typer.Option(
+        False, "--all", help="every person, when the master key is lost (asks for typed words)"
+    ),
 ) -> None:
     """Clear a person's second factor and recovery codes, and sign them out
     everywhere. They set up a new one at the next sign-in. This is how a
-    sole admin who lost the authenticator gets back in."""
+    sole admin who lost the authenticator gets back in. With --all, every
+    person's (REQ-ACCT-OPS-7): the way back when the master key is lost."""
+    if (email is None) == (not everyone):
+        raise typer.BadParameter("give --email or --all, not both", param_hint="--email")
     svc = _auth_service(_settings())
-    user_id = _users_call(lambda: svc.reset_mfa_from_shell(email))
-    console.print(f"second factor cleared for {user_id}, they enrol again at the next sign-in")
+    actor = cli_common.shell_actor()
+    if email is not None:
+        user_id = _users_call(lambda: svc.reset_mfa_from_shell(email, actor=actor))
+        console.print(f"second factor cleared for {user_id}, they enrol again at the next sign-in")
+        return
+    typed = typer.prompt(
+        f"This signs everyone out and clears every second factor. Type {RESET_ALL_PHRASE}"
+    )
+    if typed.strip() != RESET_ALL_PHRASE:
+        console.print("[red]the words did not match[/red]: nothing was reset")
+        raise typer.Exit(1)
+    done = _users_call(lambda: svc.reset_all_mfa_from_shell(actor=actor))
+    console.print(
+        f"second factor cleared for {len(done)} people, each enrols again at the next sign-in"
+    )
 
 
 @users_app.command("list")
 def users_list() -> None:
     """Everyone with an account: email, role, status, second factor. No holdings."""
-    from stonks.accounts import DEFAULT_OWNER_ID, Role
-    from stonks.auth import Principal
-    from stonks.auth.principal import ROLE_SCOPES
-
     svc = _auth_service(_settings())
-    cli = Principal.create(
-        user_id=DEFAULT_OWNER_ID,
-        kind="human",
-        role=Role.ADMIN,
-        scopes=ROLE_SCOPES[Role.ADMIN],
-        mfa_fresh=False,
-        via="cli",
-    )
+    cli = cli_common.shell_principal()
     people = _users_call(lambda: svc.list_users(cli))
     table = Table(title="Users")
     for col in ("id", "email", "name", "role", "status", "2FA"):
@@ -1676,7 +1710,9 @@ def users_deploy_token(
         raise typer.Exit(1)
     settings = _settings()
     svc = _auth_service(settings)
-    info, token = _users_call(lambda: svc.issue_deploy_token(email, expires_in_days=days))
+    info, token = _users_call(
+        lambda: svc.issue_deploy_token(email, expires_in_days=days, actor=cli_common.shell_actor())
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(token + "\n", encoding="utf-8")
     del token
@@ -1709,19 +1745,8 @@ def users_signups(
     pending: bool = typer.Option(False, "--pending", help="only accounts waiting for approval"),
 ) -> None:
     """Accounts made by sign-up, waiting ones first, then newest."""
-    from stonks.accounts import DEFAULT_OWNER_ID, Role
-    from stonks.auth import Principal
-    from stonks.auth.principal import ROLE_SCOPES
-
     svc = _signup_service(_settings())
-    cli = Principal.create(
-        user_id=DEFAULT_OWNER_ID,
-        kind="human",
-        role=Role.ADMIN,
-        scopes=ROLE_SCOPES[Role.ADMIN],
-        mfa_fresh=False,
-        via="cli",
-    )
+    cli = cli_common.shell_principal()
     rows = _users_call(lambda: svc.list_signups(cli, pending_only=pending))
     if not rows:
         console.print("No new sign-ups. New accounts show here.")
@@ -1751,7 +1776,7 @@ def users_approve(
     """Approve an account that waits for an admin. They get an email when
     this server can send one."""
     svc = _signup_service(_settings())
-    user = _users_call(lambda: svc.approve_from_shell(email))
+    user = _users_call(lambda: svc.approve_from_shell(email, actor=cli_common.shell_actor()))
     console.print(f"{user.id} is approved and can sign in")
 
 
@@ -1770,7 +1795,9 @@ def users_delete(
         console.print("[red]error:[/red] deleting an account can't be undone; add --yes")
         raise typer.Exit(1)
     svc = _signup_service(_settings())
-    result = _users_call(lambda: svc.delete_from_shell(email, reason=reason))
+    result = _users_call(
+        lambda: svc.delete_from_shell(email, reason=reason, actor=cli_common.shell_actor())
+    )
     console.print(f"account {result}")
 
 
@@ -1820,7 +1847,7 @@ def users_export(
         state_factory, data_dir=lambda: Path(settings.state.path).parent, lake=lake_factory
     )
     user_id = _users_call(find)
-    data = _users_call(lambda: svc.export_for_admin(user_id, actor="service:cli"))
+    data = _users_call(lambda: svc.export_for_admin(user_id, actor=cli_common.shell_actor()))
     out.write_bytes(data)
     console.print(f"wrote {out} ({len(data)} bytes)")
 
@@ -2690,7 +2717,7 @@ def _halt_scope(context: Any, user: str | None) -> Any:
     from stonks.accounts import NotFound, Scope, UserRepository
 
     if user is None:
-        return Scope.service("cli")
+        return cli_common.shell_scope()
     with context.state() as state:
         users = UserRepository(state)
         try:
@@ -3199,6 +3226,12 @@ from stonks.cli_data_rules import data_app, retention_app  # noqa: E402
 
 app.add_typer(retention_app, name="retention")
 app.add_typer(data_app, name="data")
+
+# ---- master key rotation (REQ-ACCT-SEC-2) ------------------------------------
+
+from stonks.cli_security import app as security_app  # noqa: E402
+
+app.add_typer(security_app, name="security")
 
 
 def main() -> None:

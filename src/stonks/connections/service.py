@@ -906,7 +906,9 @@ class ConnectionService:
         now = _iso(self._clock())
         with self._state.transaction():
             for row in rows:
-                fresh = box.rotate(_parse_sealed(row["ciphertext"]), aad=_aad(row["connection_id"]))
+                fresh = box.rotate(
+                    _parse_sealed(row["ciphertext"]), aad=credentials_aad(row["connection_id"])
+                )
                 self._state.execute(
                     "UPDATE broker_credentials SET key_id = ?, ciphertext = ?, rotated_at = ?"
                     " WHERE connection_id = ?",
@@ -1068,7 +1070,7 @@ class ConnectionService:
     def _store_credentials(
         self, box: SecretBox, connection_id: str, credentials: Credentials, now: datetime
     ) -> None:
-        sealed = box.seal(credentials.to_bytes(), aad=_aad(connection_id))
+        sealed = box.seal(credentials.to_bytes(), aad=credentials_aad(connection_id))
         self._state.execute(
             "INSERT INTO broker_credentials (connection_id, key_id, ciphertext, created_at)"
             " VALUES (?, ?, ?, ?) ON CONFLICT (connection_id) DO UPDATE SET"
@@ -1083,7 +1085,7 @@ class ConnectionService:
         )
         if not rows:
             raise ConnectionsError("no stored credentials; reconnect")
-        raw = box.open(_parse_sealed(rows[0][0]), aad=_aad(connection_id))
+        raw = box.open(_parse_sealed(rows[0][0]), aad=credentials_aad(connection_id))
         return Credentials.from_bytes(raw)
 
     def _upsert_accounts(
@@ -1216,7 +1218,7 @@ def _hash_state(state: str) -> str:
     return hashlib.sha256(state.encode()).hexdigest()
 
 
-def _aad(connection_id: str) -> str:
+def credentials_aad(connection_id: str) -> str:
     return f"broker_credentials:{connection_id}"
 
 

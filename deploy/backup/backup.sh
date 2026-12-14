@@ -82,7 +82,8 @@ if ! restic cat config >/dev/null 2>&1; then
 fi
 
 # The api holds the lake, so a second process in its container cannot copy
-# it: ask the server (loopback, its own STONKS_API_TOKEN) to take the backup.
+# it: ask the server to take the backup (loopback, with STONKS_CLI_TOKEN from
+# .env, or the shared STONKS_API_TOKEN while it still works).
 backup_cmd="$(env_get STONKS_BACKUP_CMD "python -m stonks.ops backup --server http://127.0.0.1:8000")"
 app_backup=0
 if [ "$services_stopped" = 0 ] &&

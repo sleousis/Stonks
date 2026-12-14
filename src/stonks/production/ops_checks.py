@@ -95,7 +95,9 @@ def access_rates_check(state: SqliteState, config: HealthConfig, now: datetime) 
         "SELECT COUNT(*) AS n FROM users WHERE origin = 'self' AND created_at >= ?", [since]
     )[0]["n"]
     failed = state.sql(
-        "SELECT COUNT(*) AS n FROM login_attempts WHERE success = 0 AND created_at >= ?", [since]
+        "SELECT COUNT(*) AS n FROM login_attempts WHERE success = 0 AND stage <> 'token'"
+        " AND created_at >= ?",
+        [since],
     )[0]["n"]
     detail = (
         f"{signups} {_plural(signups, 'sign-up')} and {failed} failed"

@@ -41,7 +41,7 @@ def link_code(user: str = _USER) -> None:
         Console().print("[yellow]note[/yellow]: STONKS_TELEGRAM_BOT_TOKEN is not set here")
     with context.state() as state:
         code, expires = LinkStore(state).create_code(
-            uid, minutes=context.settings.telegram.link_code_minutes, actor="service:cli"
+            uid, minutes=context.settings.telegram.link_code_minutes, actor=cli_common.shell_actor()
         )
     Console().print(f"code [bold]{code}[/bold], valid until {expires.isoformat()}")
     Console().print(f"send: /link {code}")
@@ -74,7 +74,7 @@ def unlink(user: str = _USER) -> None:
     context = cli_common.shell_context()
     uid = _user_id(context, user)
     with context.state() as state:
-        done = LinkStore(state).unlink_user(uid, actor="service:cli")
+        done = LinkStore(state).unlink_user(uid, actor=cli_common.shell_actor())
     Console().print("unlinked" if done else "no chat was linked")
 
 

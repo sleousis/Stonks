@@ -157,7 +157,7 @@ ssh deploy@stonks 'chmod 600 /opt/stonks/deploy/backup.env'
 ssh -t deploy@stonks 'nano /opt/stonks/deploy/backup.env'
 ```
 
-In `.env`, fill in at least `STONKS_IMAGE` (`ghcr.io/<owner>/<repo>`, lower case), `STONKS_DOMAIN` (the API refuses requests for any other name), `STONKS_API_TOKEN` (`openssl rand -hex 32`), `EODHD_API_KEY` and the app's `HC_PING_*` URLs. In `backup.env`, fill in the `RESTIC_*` and `AWS_*` backup values and the `HC_PING_BACKUP`, `HC_PING_RESTORE_TEST` and `HC_PING_HOST` URLs.
+In `.env`, fill in at least `STONKS_IMAGE` (`ghcr.io/<owner>/<repo>`, lower case), `STONKS_DOMAIN` (the API refuses requests for any other name), `STONKS_SECRET_KEYS` (needed to sign in), `EODHD_API_KEY` and the app's `HC_PING_*` URLs. In `backup.env`, fill in the `RESTIC_*` and `AWS_*` backup values and the `HC_PING_BACKUP`, `HC_PING_RESTORE_TEST` and `HC_PING_HOST` URLs.
 
 Secrets live **only** in these two files. They are never baked into the image and never committed.
 
@@ -206,7 +206,8 @@ Turn on **secret scanning** and **push protection** (Settings > Code security). 
 
 | Secret | When | How |
 |--------|------|-----|
-| `STONKS_API_TOKEN` | Every 90 days, and when a trader leaves | New value in `.env`, `docker compose up -d`, tell traders |
+| `STONKS_CLI_TOKEN`, `STONKS_SCHEDULER_TOKEN` | Every 90 days, and before they expire | Make a new personal API token in the console, put it in `.env`, `docker compose up -d`, revoke the old one |
+| `STONKS_API_TOKEN` (old shared token) | Remove it before the next release | Set the two tokens above, then empty it. The next release refuses it ([security.md](security.md#the-old-shared-token)) |
 | Broker and data keys | Every 90 days or per the vendor | Vendor console, then `.env` |
 | `DEPLOY_SSH_KEY` | Yearly | New key pair, update `~deploy/.ssh/authorized_keys` and the secret |
 | B2/R2 keys | Yearly | New app key scoped to the bucket, then `backup.env`. Keep `RESTIC_PASSWORD` (it encrypts the old snapshots) |
@@ -284,7 +285,7 @@ Use `--with-data` only if the newer version's migrations broke the older one. It
 | Off-server backup (restic, encrypted) | B2 or R2 bucket | 02:30 UTC nightly, and every deploy | 7 daily, 4 weekly, 12 monthly |
 | Restore test | Scratch volume, wiped after | 1st of the month, 04:00 UTC | Result in healthchecks.io. Fails if the state DB is missing or lost rows |
 
-`backup.sh` asks the running api to take the backup (`python -m stonks.ops backup --server http://127.0.0.1:8000` inside the api container, with its own `STONKS_API_TOKEN`). The api holds the lake, so it copies it in one DuckDB transaction, and the state DB through SQLite's online backup, into `/data/backups`. restic uploads that folder. Nothing stops. If the api cannot take the backup, the run fails (healthcheck `/fail` and a notice) and the writers keep running. Only an older image without the online backup, or `--services-stopped`, copies the whole volume with the writers (api, scheduler and lab-worker) stopped.
+`backup.sh` asks the running api to take the backup (`python -m stonks.ops backup --server http://127.0.0.1:8000` inside the api container, with the admin token in `STONKS_CLI_TOKEN`, or the old `STONKS_API_TOKEN` until the next release). The api holds the lake, so it copies it in one DuckDB transaction, and the state DB through SQLite's online backup, into `/data/backups`. restic uploads that folder. Nothing stops. If the api cannot take the backup, the run fails (healthcheck `/fail` and a notice) and the writers keep running. Only an older image without the online backup, or `--services-stopped`, copies the whole volume with the writers (api, scheduler and lab-worker) stopped.
 
 The backup secrets reach the restic container only. Compose gives `backup.env` to the `restic` service alone, and the app containers read `.env`. A compromised app cannot read or delete the off-server copies.
 
@@ -615,7 +616,7 @@ Then confirm the GPU. The server log must have an `inference compute` line that 
 3. `.env`: delete the `COMPOSE_FILE` line, set `STONKS_DOMAIN=stonks.example.com`.
 4. GitHub: `DEPLOY_HOST` is the public IP; leave the Tailscale secrets empty. Allowing GitHub-hosted runners to SSH in means opening port 22 widely; prefer Tailscale or a self-hosted runner.
 
-Caddy then gets a Let's Encrypt certificate by itself. Everyone on the internet can reach the login surface, so keep `STONKS_API_TOKEN` long and rotated.
+Caddy then gets a Let's Encrypt certificate by itself. Everyone on the internet can reach the login surface, so leave the old `STONKS_API_TOKEN` empty and use personal API tokens.
 
 ## Home PC with Compose
 
@@ -946,7 +947,7 @@ With the deployer installed (section 8), an upgrade needs no hands. Every update
 
 By hand, only where the deployer is not installed:
 
-1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001` (needs an admin `STONKS_API_TOKEN`). Then run `uv run stonks ops drain --reason "upgrade" --server http://127.0.0.1:8001`, and stop the task (`Stop-ScheduledTask`) once it says `drained`. The app remembers the pause, so resume it after the upgrade with `backfill resume`.
+1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001` (needs an admin's personal API token in `STONKS_CLI_TOKEN`). Then run `uv run stonks ops drain --reason "upgrade" --server http://127.0.0.1:8001`, and stop the task (`Stop-ScheduledTask`) once it says `drained`. The app remembers the pause, so resume it after the upgrade with `backfill resume`.
 2. Take a backup: `uv run stonks backup backup --no-prune` with `STONKS_DATA_DIR` set and the app stopped. It is verified before it is kept.
 3. `git checkout <new tag>` and `uv sync`.
 4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
