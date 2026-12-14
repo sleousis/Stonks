@@ -38,7 +38,7 @@ def evaluate(
 ) -> None:
     """Run the eval set: reading a portfolio, resolving a ticker before a
     draft, a planted prompt injection, research only, a strategy from plain
-    English, the kill switch asking first, and the research loop (hypothesis
+    English, Stop trading asking first, and the research loop (hypothesis
     first, the model's cutoff, trial and compute budgets, no registering).
     Exits 1 when a case fails."""
     import anyio
@@ -50,7 +50,7 @@ def evaluate(
     known = {c.name for c in ALL_CASES}
     unknown = sorted(set(case) - known)
     if unknown:
-        raise typer.BadParameter(f"unknown case(s): {unknown}; known: {sorted(known)}")
+        raise typer.BadParameter(f"unknown cases: {unknown}; known: {sorted(known)}")
     config = AssistantConfig(base_url=base_url or "http://fake.local", model=model)
 
     def model_for(c: Any) -> Any:

@@ -56,6 +56,11 @@
   }
 }
 
+.stale-note,
+.partial-note {
+  margin-bottom: var(--space-3);
+}
+
 // Notes on the figures: a callout holding a list.
 .notes {
   margin: 0 0 var(--space-5);

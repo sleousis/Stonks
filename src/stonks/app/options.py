@@ -22,11 +22,13 @@ from stonks.app.catalog import ParameterInfo
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.lab_outcome import price_currency
 from stonks.app.portfolio import PortfolioService
 from stonks.app.serialize import FiniteFloat, to_jsonable
 from stonks.app.strategies import SurvivalReportView
 from stonks.core.options import OptionContract
 from stonks.core.progress import current, plan, step
+from stonks.fx.units import quote_units
 from stonks.options.analytics import IvReason, analyze, shown_iv
 from stonks.options.chain import ChainSnapshot, OptionQuote
 from stonks.options.covered_calls import covered_call_yield
@@ -108,8 +110,8 @@ class OptionChainView(BaseModel):
     #: Pricing models behind the Greeks.
     models: list[str]
     synthetic: bool
-    #: ISO 4217 code the prices are in: the underlying's, USD when unknown.
-    currency: str = "USD"
+    #: ISO 4217 code the prices are in: the underlying's, null when unknown.
+    currency: str | None = None
 
 
 class OptionStrategyView(BaseModel):
@@ -202,6 +204,8 @@ class OptionPayoffView(BaseModel):
     max_gain: FiniteFloat = None
     breakevens: list[float]
     synthetic: bool
+    #: ISO 4217 code of every amount: the underlying's, null when unknown.
+    currency: str | None = None
     #: ``null`` when a leg has no spot to stress.
     stress: StressGridView | None = None
 
@@ -230,6 +234,8 @@ class CoveredCallRowView(BaseModel):
     annualized_yield: FiniteFloat = None
     #: Premium of every contract the shares cover.
     income: float = 0.0
+    #: The underlying's currency, null when unknown.
+    currency: str | None = None
 
 
 class CoveredCallsView(BaseModel):
@@ -289,6 +295,8 @@ class OptionsBacktestView(BaseModel):
     #: Why combos were not filled, with counts.
     rejection_reasons: dict[str, int]
     equity: list[EquityPointView]
+    #: The currency the underlyings share, null when they differ or it is unknown.
+    currency: str | None = None
     sources: list[str]
     synthetic: bool
     validation: list[SurvivalReportView]
@@ -507,6 +515,7 @@ class OptionsService:
             store = OptionStore(lake)
             snap = self._snapshot(store, request.underlying, request.as_of)
             sources = store.sources([request.underlying], snap.as_of, snap.as_of)
+            currency = _underlying_currency(lake, request.underlying)
         built = structure_payoff(request.structure, snap, request.params())
         if built is None or snap.spot is None:
             raise ValidationError(
@@ -538,6 +547,7 @@ class OptionsService:
             breakevens=list(p.breakevens),
             synthetic=set(sources) == {SYNTHETIC_SOURCE},
             stress=_stress_view(built.legs, snap),
+            currency=currency,
         )
 
     def covered_calls(
@@ -561,13 +571,16 @@ class OptionsService:
                             underlying=position.ticker,
                             shares=position.quantity,
                             status="no_chain",
+                            currency=position.currency,
                         )
                     )
                     continue
                 found = covered_call_yield(
                     store.chain(position.ticker, day), position.quantity, delta=delta, dte=dte
                 )
-                rows.append(CoveredCallRowView.model_validate(found, from_attributes=True))
+                row = CoveredCallRowView.model_validate(found, from_attributes=True)
+                row.currency = position.currency
+                rows.append(row)
         return CoveredCallsView(
             portfolio_id=portfolio_id,
             delta=delta,
@@ -626,6 +639,7 @@ class OptionsService:
         with self._ctx.lake() as lake:
             data = OptionMarketData.from_lake(lake, request.underlyings, request.start, request.end)
             sources = OptionStore(lake).sources(request.underlyings, request.start, request.end)
+            currency = price_currency(lake, request.underlyings)
         config = OptionsBacktestConfig(
             start=request.start,
             end=request.end,
@@ -673,19 +687,16 @@ class OptionsService:
             synthetic=set(sources) == {SYNTHETIC_SOURCE},
             validation=reports,
             verdict=verdict,
+            currency=currency,
         )
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> OptionsBacktestView:
         return self.run_backtest(OptionsBacktestRequest.model_validate(params), progress=ctx)
 
 
-def _underlying_currency(lake: Any, underlying: str) -> str:
-    """The underlying's currency from the instruments table; USD when unknown."""
+def _underlying_currency(lake: Any, underlying: str) -> str | None:
+    """The unit the underlying is quoted in; ``None`` when the lake does not say."""
     try:
-        df = lake.sql(
-            "SELECT currency FROM instruments WHERE id = ? AND currency IS NOT NULL LIMIT 1",
-            [underlying],
-        )
+        return quote_units(lake, [underlying]).get(underlying)
     except Exception:  # a lake without the table still shows a chain
-        return "USD"
-    return str(df["currency"].iloc[0]).upper() if not df.empty else "USD"
+        return None

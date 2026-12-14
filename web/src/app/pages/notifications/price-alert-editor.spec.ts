@@ -19,6 +19,7 @@ function alert(over: Partial<PriceAlertView> = {}): PriceAlertView {
     watchlist_id: null,
     condition: 'crosses_above',
     level: 250,
+    currency: 'USD',
     pct: null,
     window_days: null,
     enabled: true,
@@ -192,7 +193,7 @@ describe('PriceAlertEditor', () => {
 
 describe('price alert words', () => {
   it('reads a rule in plain words', () => {
-    expect(conditionText(alert())).toBe('Rises above 250');
+    expect(conditionText(alert())).toMatch(/^Rises above (US)?\$250\.00$/);
     expect(conditionText(alert({ condition: 'moves_pct', pct: 8, window_days: 1 }))).toBe(
       'Moves 8% either way in 1 day',
     );

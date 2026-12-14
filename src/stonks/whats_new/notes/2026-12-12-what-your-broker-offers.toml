@@ -1,0 +1,10 @@
+kind = "new"
+link = "/going-live"
+
+[title]
+en = "See what your broker offers"
+el = "Δείτε τι προσφέρει ο χρηματιστής σας"
+
+[body]
+en = "Not every broker gives Stonks everything it needs, such as fresh prices. The real-money settings of your portfolio now list what your broker offers and what is missing. For each missing part you read what happens to your new orders."
+el = "Δεν δίνουν όλοι οι χρηματιστές στο Stonks όσα χρειάζεται, όπως πρόσφατες τιμές. Οι ρυθμίσεις πραγματικών χρημάτων του χαρτοφυλακίου σας δείχνουν πλέον τι προσφέρει ο δικός σας και τι λείπει. Για κάθε έλλειψη διαβάζετε τι γίνεται με τις νέες εντολές σας."

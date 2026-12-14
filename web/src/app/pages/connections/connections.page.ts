@@ -20,7 +20,7 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Sheet } from '../../shared/ui/sheet';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { BrokerExportsPanel } from './broker-exports-panel';
 import { BROWSER_REDIRECT } from './browser-redirect';
@@ -38,6 +38,7 @@ import {
   providerReach,
   withTestLabels,
 } from './connection-labels';
+import { syncLate } from './sync-age';
 
 /** A connection with how many accounts it found (null when that read failed). */
 interface ConnectionRow {
@@ -63,6 +64,7 @@ export const CALLBACK_PATH = '/connections/callback';
     GuardedSection,
     PageHeader,
     PermissionNote,
+    AsOf,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -119,6 +121,8 @@ export class ConnectionsPage {
   });
 
   protected readonly canManage = computed(() => this.session.can('connection.manage'));
+  /** Why this broker's figures are old, or null (REQ-UX-STATE-2). */
+  protected readonly late = (c: ConnectionView) => syncLate(c);
   protected readonly statusLabel = CONNECTION_STATUS_LABEL;
   protected readonly gives = providerGives;
   protected readonly flow = providerFlow;

@@ -62,7 +62,7 @@ describe('JobProgress', () => {
     fixture.componentRef.setInput('handle', handle('failed', { error: 'disk full' }));
     fixture.detectChanges();
     expect(el.querySelector('progress')).toBeNull();
-    expect(el.querySelector('[role="alert"]')!.textContent).toContain('disk full');
+    expect(el.querySelector('[role="alert"]')!.textContent).toContain('Disk full. Try again.');
   });
 
   it('shows a failure once, in the job line', () => {
@@ -71,7 +71,7 @@ describe('JobProgress', () => {
     fixture.componentRef.setInput('handle', handle('failed', { error: 'vendor down' }));
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent!.match(/vendor down/g)?.length).toBe(1);
+    expect(el.textContent!.match(/Vendor down/g)?.length).toBe(1);
   });
 
   it('projects a Cancel slot next to the status', () => {

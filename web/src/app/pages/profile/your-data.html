@@ -40,7 +40,13 @@
             {{ 'Preparing your file. Started {at}.' | t: { at: formatDateTime(e.created_at) } }}
           </p>
         } @else if (e.status === 'failed') {
-          <p>{{ e.error || ('The file could not be made.' | t) }} {{ 'Try again.' | t }}</p>
+          <p>
+            {{
+              e.error
+                ? e.error + ' ' + ('Try again.' | t)
+                : ('The file could not be made. Try again.' | t)
+            }}
+          </p>
         } @else if (expired(e)) {
           <p>{{ 'Expired, request again.' | t }}</p>
         } @else if (e.status === 'ready') {

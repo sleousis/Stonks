@@ -27,22 +27,22 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 151 | 11 | 8 | 0 |
-| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 103 | 20 | 25 | 0 |
-| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 127 | 18 | 25 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 146 | 28 | 18 | 0 |
+| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 105 | 18 | 25 | 0 |
+| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 138 | 9 | 23 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 154 | 20 | 18 | 0 |
 | [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 0 | 13 | 131 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 139 | 13 | 5 | 0 |
-| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 152 | 21 | 7 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 173 | 15 | 3 | 0 |
-| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 117 | 16 | 30 | 0 |
-| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 158 | 26 | 7 | 0 |
-| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 158 | 18 | 16 | 0 |
-| [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 136 | 45 | 14 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 143 | 9 | 5 | 0 |
+| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 154 | 19 | 7 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 174 | 14 | 3 | 0 |
+| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 118 | 15 | 30 | 0 |
+| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 166 | 18 | 7 | 0 |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 160 | 16 | 16 | 0 |
+| [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 157 | 24 | 14 | 0 |
 | [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 191 | 13 | 35 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 108 | 33 | 15 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 115 | 30 | 11 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **1996** | **312** | **345** | **483** |
+| **Total** | | **3136** | **2147** | **869** | **120** | **2063** | **251** | **339** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
@@ -57,7 +57,6 @@ The journeys below cross several files. Each step names the rows that carry it.
 6. **Ask the assistant.** Answers name their data source and as-of date and give no advice (REQ-UX-XAREA-6, [assistant-chat.md](assistant-chat.md) GRND and SAFE sections), with no per-person quota (decision S6, CHAT-SAFE-20).
 7. **Leave.** Download my data (REQ-ACCT-REG-10, REQ-ACCT-ID-11), delete the account with a grace period (REQ-ACCT-REG-9, REQ-ACCT-ID-12), and what each area removes or keeps (REQ-BOOKS-SEC-4, REQ-UNIV-OPEN-6).
 8. **Run the family install.** The home PC in Docker Compose in a WSL distro (REQ-OPS-DEP-27, REQ-OPS-DEP-28), reached over Tailscale (REQ-QUAL-PORT-7), off-machine backup (REQ-OPS-BAK-13), mail that arrives (REQ-OPS-DEP-24), privacy notice (REQ-OPS-DEP-25, REQ-QUAL-PRIV-1), the sign-up switch (REQ-ACCT-REG-13), and the recorded data licence decision (REQ-DATA-GOV-4).
-9. **From an idea to paper, by drawing.** Open a working example (REQ-FLOW-START-1), add blocks on the map or in the step list (REQ-FLOW-MAP-2, REQ-FLOW-STEP-1), drag a limit and watch every block show its values (REQ-FLOW-LIVE-1, REQ-FLOW-LIVE-12), tap See how it did for a counted quick test (REQ-FLOW-HONEST-1, REQ-FLOW-TEST-1), read one plain verdict and one next step (REQ-FLOW-TEST-8, REQ-FLOW-TEST-9), ask why it bought a name (REQ-FLOW-TRACE-2), write the hypothesis and run the lab (REQ-STRAT-STUDIO-23, REQ-STRAT-STUDIO-8), put it on trial (REQ-STRAT-STUDIO-11), follow it in paper (REQ-ACCT-SUB-1). Target: the first test within 10 minutes without help (REQ-FLOW-GOAL-1), and the whole path works on a phone (REQ-FLOW-PHONE-1).
 
 ## Citing an ID
 
@@ -80,7 +79,6 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [univ.md](univ.md) | Universes, screener, calendars, factors, market pages |
 | [lab.md](lab.md) | Lab runs, tuning, survival tests, trial ledger, verify |
 | [strat.md](strat.md) | Strategy catalog, Studio, registry, go-live, model lifecycle |
-| [flow.md](flow.md) | Visual strategy building: the document, map, step list, block values, honest testing ([design](../design/visual-studio.md)) |
 | [port.md](port.md) | Construction pipeline, risk rules, tick, halts, P&L |
 | [exec.md](exec.md) | Brokers, orders, tickets, algos, live stages, reconcile |
 | [acct.md](acct.md) | Accounts, sign-in, 2FA, roles, portfolios, follows, settings, sign-up |
@@ -92,5 +90,5 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [api.md](api.md) | REST API, MCP, CLI, OpenAPI client, docs |
 | [quality.md](quality.md) | Cross-cutting: resilience, performance, security, open sign-up, privacy, accessibility |
 | [assistant-chat.md](assistant-chat.md) | The assistant chat |
-| [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed, and the Studio choices Claude made at the owner's request |
+| [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed |
 | [open-questions.md](open-questions.md) | Questions still waiting for the owner |

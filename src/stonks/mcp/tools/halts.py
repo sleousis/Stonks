@@ -35,7 +35,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def list_halts(include_cleared: bool = False) -> dict[str, Any]:
-        """Halts you can see, newest first: the kill switch, circuit-breaker
+        """Halts you can see, newest first: Stop trading, circuit-breaker
         trips (month loss, week loss, latched drawdown) and the operational
         halt. By default only those in force today."""
         query = {"include_cleared": "true"} if include_cleared else None

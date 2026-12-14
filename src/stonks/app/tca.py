@@ -21,6 +21,7 @@ from stonks.accounts.audit import AuditLog, text_length
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
@@ -112,7 +113,7 @@ class JournalNoteView(BaseModel):
         return cls(**n.__dict__)
 
 
-class JournalEntryView(StrategyNamed):
+class JournalEntryView(Priced, StrategyNamed):
     """One order: why it was placed, the signal context, the outcome and the
     notes people added."""
 
@@ -212,6 +213,11 @@ class TcaSummaryView(BaseModel):
     base_currency: str | None = None
     groups_base: list[TcaMoneyView] = []
     fx_missing: list[str] = []
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the base amounts that is more than 7 "
+        "days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
+    )
 
 
 # ---- the service -----------------------------------------------------------------
@@ -263,7 +269,7 @@ class TcaService:
             )
             found = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
         base = str(found[0]["base_currency"]).upper() if found else "USD"
-        money, missing = self._in_base(rows, by, base)
+        money, missing, stale_rate = self._in_base(rows, by, base)
         return TcaSummaryView(
             portfolio_id=portfolio_id,
             by=by,
@@ -274,14 +280,16 @@ class TcaService:
             base_currency=base,
             groups_base=money,
             fx_missing=missing,
+            fx_stale_day=stale_rate,
         )
 
     def _in_base(
         self, rows: list[Any], by: GroupBy, base: str
-    ) -> tuple[list[TcaMoneyView], list[str]]:
+    ) -> tuple[list[TcaMoneyView], list[str], date | None]:
         """Filled notional, shortfall and opportunity cost per group in
-        ``base``. An instrument with no currency is taken as ``base``."""
-        from stonks.fx import FxRates, load_fx_rates
+        ``base``, the currencies with no rate, and the oldest rate day past its
+        limit. An instrument with no currency is taken as ``base``."""
+        from stonks.fx import FxRates, load_fx_rates, stale_rate_day
         from stonks.production.tca import group_key
 
         tickers = sorted({r.ticker for r in rows})
@@ -299,6 +307,7 @@ class TcaService:
                     fx = load_fx_rates(lake, {*currencies.values(), base})
         sums: dict[str, list[float | None]] = {}
         missing: set[str] = set()
+        used: list[tuple[date | None, date]] = []
 
         def add(slot: list[float | None], i: int, amount: float | None, rate: float | None) -> None:
             if amount is None or slot[i] is None:
@@ -313,6 +322,7 @@ class TcaService:
             ccy = currencies.get(row.ticker, base)
             day = row.decided_at.date() if row.decided_at is not None else datetime.now(UTC).date()
             rate = 1.0 if ccy == base else fx.rate(ccy, base, day)
+            used.append((fx.rate_day(ccy, base, day), day))
             if rate is None:
                 missing.add(ccy)
             s = row.shortfall
@@ -328,7 +338,7 @@ class TcaService:
             )
             for k, v in sorted(sums.items())
         ]
-        return views, sorted(missing)
+        return views, sorted(missing), stale_rate_day(used)
 
     def journal(
         self,
@@ -352,8 +362,10 @@ class TcaService:
                 limit=limit,
                 offset=offset,
             )
+        items = [JournalEntryView.of(e) for e in entries]
+        price_views(self._context, items, portfolio_id=portfolio_id)
         return Page[JournalEntryView](
-            items=[JournalEntryView.of(e) for e in entries],
+            items=items,
             total=total,
             limit=limit,
             offset=offset,
@@ -369,7 +381,9 @@ class TcaService:
             entries, _ = journal(state, portfolio_id, client_id=client_id, limit=1)
         if not entries:
             raise NotFoundError(f"order {client_id!r} not found")
-        return JournalEntryView.of(entries[0])
+        entry = JournalEntryView.of(entries[0])
+        price_views(self._context, [entry], portfolio_id=portfolio_id)
+        return entry
 
     def add_note(self, who: Who, client_id: str, request: NoteRequest) -> JournalNoteView:
         """Add a note to one of the caller's orders."""

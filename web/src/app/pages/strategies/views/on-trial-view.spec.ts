@@ -14,6 +14,7 @@ import type {
   ShadowPnlSummary,
 } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
+import { figures } from '../../../../testing/strategy-fixtures';
 import { FakeChartEngine, provideFakeChart } from '../../../../testing/fake-chart';
 import { tick } from '../../../../testing/http';
 import { auditTable } from '../../../shared/ui/data-table/table-audit';
@@ -163,8 +164,8 @@ describe('OnTrialView (Strategies > On trial)', () => {
     expect(goLive?.getAttribute('aria-label')).toBe('Review value-v1');
     expect(auditTable(summary!)).toEqual([]);
 
-    // The leader is named in the standfirst, not in a strip of tiles (F100).
-    expect(leads.at(-1)).toContain('is 5.24% ahead of your portfolio');
+    // No leader by return, in the standfirst or in tiles (F100, REQ-STRAT-INV-8).
+    expect(leads.at(-1)).toBe('1 strategy on trial.');
     expect(el.querySelector('app-stat-tile')).toBeNull();
   });
 
@@ -233,24 +234,47 @@ describe('OnTrialView (Strategies > On trial)', () => {
   it('one failing series still draws the others', async () => {
     await flushWith([summary('value-v1', 0.1), summary('broken-v0', 0.05)], ['broken-v0']);
     expect(chart.last?.map((s) => s.id)).toEqual(['real', 'shadow:value-v1']);
-    const note = el.querySelector('.chart-note.warn');
-    expect(note?.textContent).toContain('Could not load broken-v0');
+    const note = el.querySelector('app-partial-note [role="status"]');
+    expect(note?.textContent).toContain('1 of 2 did not load: broken-v0.');
   });
 
-  it('charts only the top strategies by return and says so', async () => {
-    const items = Array.from({ length: 9 }, (_, i) => summary(`s${i}`, i / 100));
+  it('charts only the strategies longest on trial and says so (REQ-STRAT-INV-8)', async () => {
+    const items = Array.from({ length: 9 }, (_, i) => ({
+      ...summary(`s${i}`, -i / 100),
+      days: i + 2,
+    }));
     const asked = await flushWith(items);
     expect(asked.sort()).toEqual(['s3', 's4', 's5', 's6', 's7', 's8']);
-    expect(el.querySelector('.chart-note')?.textContent).toContain('the 6 with the best return');
+    expect(el.querySelector('.chart-note')?.textContent).toContain('the 6 longest on trial');
     // The table still lists all of them.
     const rows = el.querySelectorAll('section[aria-labelledby="summary-title"] tbody tr');
     expect(rows.length).toBe(9);
   });
 
+  it('shows the day count, not the return, of a strategy too young to judge (REQ-STRAT-STATE-4)', async () => {
+    const young = figures({ days: 2, too_early: true });
+    await flushWith([
+      { ...summary('value-v1', 0.1), figures: young },
+      { ...summary('quality-v2', 0.05), figures: figures({ stale: true }) },
+      { ...summary('broken-v0', 0.05), figures: figures({ unavailable: true }) },
+    ]);
+    const row = (id: string) =>
+      [
+        ...el.querySelectorAll(
+          'section[aria-labelledby="summary-title"] tbody tr:not(.detail-row)',
+        ),
+      ].find((tr) => tr.textContent?.includes(id))!.textContent!;
+    expect(row('value-v1')).toContain('Day 2 of at least 63');
+    expect(row('value-v1')).not.toContain('+10.00%');
+    expect(row('quality-v2')).toContain('+10.00%');
+    expect(row('quality-v2')).toContain('Stale');
+    expect(row('broken-v0')).toContain('Figures unavailable');
+  });
+
   it('gives each line a categorical colour and a name, never gain or loss', async () => {
     await flushWith([summary('value-v1', 0.1), summary('quality-v2', 0.05)]);
     const lines = (chart.last ?? []).filter((s) => s.id.startsWith('shadow:'));
-    expect(lines.map((s) => s.label)).toEqual(['value-v1', 'quality-v2']);
+    expect(lines.map((s) => s.label)).toEqual(['quality-v2', 'value-v1']);
     for (const s of lines) expect(['gain', 'loss', 'brass']).not.toContain(s.color);
     expect(new Set(lines.map((s) => `${s.color}${s.dashed}`)).size).toBe(2);
     const legend = [...el.querySelectorAll('.legend .item')].map((i) => i.textContent ?? '');

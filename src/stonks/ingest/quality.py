@@ -59,6 +59,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.core.progress import counted
 from stonks.ingest.quality_config import (  # noqa: F401 (the reasons are read from here too)
     QUARANTINE_REASONS,
     DataQualityConfig,
@@ -230,9 +231,7 @@ class BarQualityChecker:
             codes[idx].append("price_spike")
         if moves:
             warnings.append(
-                SeriesWarning(
-                    ticker, "extreme_move", len(moves), "large move(s) that did not revert"
-                )
+                SeriesWarning(ticker, "extreme_move", len(moves), "large moves that did not revert")
             )
         clean = valid.drop(index=list(spikes)).sort_values("timestamp")
         if asset_class in cfg.split_check_asset_classes and not interval.is_intraday:
@@ -574,17 +573,19 @@ class RunQuality:
         """Human-readable reasons this run should alert (empty: no alert)."""
         out = []
         if config.alert_quarantined_rows and self.bars_quarantined >= config.alert_quarantined_rows:
-            out.append(f"{self.bars_quarantined} bar(s) quarantined")
+            out.append(f"{counted(self.bars_quarantined, 'bar')} quarantined")
         if config.alert_warned_tickers and len(self.warned_tickers) >= config.alert_warned_tickers:
-            out.append(f"{len(self.warned_tickers)} ticker(s) with quality warnings")
+            out.append(f"{counted(len(self.warned_tickers), 'ticker')} with quality warnings")
         if config.alert_on_fallback and self.supplied_by:
-            out.append(f"{len(self.supplied_by)} ticker(s) served by a fallback source")
+            out.append(f"{counted(len(self.supplied_by), 'ticker')} served by a fallback source")
         for w in self.warnings:
             if w.code == "volume_drop":
                 out.append(f"volume_drop: {w.detail}")
         drifted = sorted({w.ticker for w in self.warnings if w.code == "schema_drift"})
         if drifted:
-            out.append(f"schema_drift: the vendor answer for {len(drifted)} unit(s) lost a field")
+            out.append(
+                f"schema_drift: the vendor answer for {counted(len(drifted), 'unit')} lost a field"
+            )
         return out
 
 

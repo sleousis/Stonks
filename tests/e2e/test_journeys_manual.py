@@ -138,7 +138,8 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     page.get_by_role("button", name="Save alert").click()
     alerts = page.locator("tbody tr", has=page.locator(".alert-cell"))
     row = alerts.filter(has_text=f"Dip {viewport}")
-    expect(row).to_contain_text("Falls below 5")
+    # The level names the currency AAA.US trades in, never a bare number.
+    expect(row).to_contain_text("Falls below $5.00")
     # A new alert fires once by default (REQ-NOTIF-PRICE-8).
     expect(row).to_contain_text("Once")
 

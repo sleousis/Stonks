@@ -78,13 +78,27 @@
             @if (smallestOrder(); as min) {
               {{ 'Buys worth less than {amount} are skipped.' | t: { amount: min } }}
             }
-            @if (mine.error()) {
-              {{ 'Your own limits could not load, so only the system limits show.' | t }}
-            }
-            @if (insights.error() || live.error()) {
+            @if (live.error()) {
               {{ 'Some readings are missing because a panel below failed to load.' | t }}
             }
           </p>
+          @if (mine.error(); as err) {
+            <app-error-state
+              [title]="'Your own limits could not load, so only the system limits show.' | t"
+              [error]="err"
+              (retry)="mine.reload()"
+            />
+          }
+          @if (insights.error(); as err) {
+            <app-error-state
+              [title]="'Some readings are missing: the portfolio figures could not load.' | t"
+              [error]="err"
+              (retry)="insights.reload()"
+            />
+          }
+          @if (insights.hasValue() && insights.value().stale_day; as day) {
+            <app-stale-note class="section-body" [day]="day" [text]="staleText | t" />
+          }
         }
       </section>
 
@@ -97,7 +111,7 @@
         </header>
         @if (live.error()) {
           <p class="section-body muted">
-            {{ "Each strategy's part shows once live risk loads." | t }}
+            {{ "Each strategy's part shows once the current risk loads." | t }}
           </p>
         } @else if (!live.hasValue()) {
           <app-loading-state [label]="'Loading each strategy\'s part' | t" [rows]="3" />
@@ -131,18 +145,18 @@
         <header class="section-head">
           <h2 id="today-title">{{ 'On a bad day' | t }}</h2>
           @if (live.hasValue() && live.value().as_of) {
-            <span class="muted num head-note">{{ live.value().as_of }}</span>
+            <app-as-of [day]="live.value().as_of" />
           }
         </header>
         <div class="section-body">
           @if (live.error(); as err) {
             <app-error-state
-              [title]="'Could not load live risk' | t"
+              [title]="'Could not load the current risk' | t"
               [error]="err"
               (retry)="live.reload()"
             />
           } @else if (!live.hasValue()) {
-            <app-loading-state [label]="'Loading live risk' | t" [rows]="4" />
+            <app-loading-state [label]="'Loading the current risk' | t" [rows]="4" />
           } @else if (!live.value().portfolio) {
             <app-empty-state
               [title]="'No risk readings yet' | t"

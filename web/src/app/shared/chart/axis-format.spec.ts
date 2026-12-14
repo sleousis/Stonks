@@ -1,24 +1,24 @@
 import { activeFormat, browserFormat } from '../../core/format/format';
-import { axisFormatter, flatRange } from './axis-format';
+import { axisFormatter, axisTick, flatRange } from './axis-format';
 
 describe('axisFormatter', () => {
   beforeEach(() => activeFormat.set({ locale: 'en-US', timeZone: 'UTC', dateStyle: 'iso' }));
   afterEach(() => activeFormat.set(browserFormat()));
 
   it('uses compact money for every label when the range reaches 100k', () => {
-    const fmt = axisFormatter('money', [99_000, 101_000]);
+    const fmt = axisFormatter('money', [99_000, 101_000], 'USD');
     expect(fmt(99_000)).toBe('$99K');
     expect(fmt(100_000)).toBe('$100K');
   });
 
   it('uses full money with no cents for a mid range', () => {
-    const fmt = axisFormatter('money', [9_000, 12_000]);
+    const fmt = axisFormatter('money', [9_000, 12_000], 'USD');
     expect(fmt(9_500)).toBe('$9,500');
     expect(fmt(10_250.4)).toBe('$10,250');
   });
 
   it('keeps cents for small prices', () => {
-    const fmt = axisFormatter('money', [12, 14.5]);
+    const fmt = axisFormatter('money', [12, 14.5], 'USD');
     expect(fmt(12.5)).toBe('$12.50');
   });
 
@@ -55,5 +55,23 @@ describe('flatRange', () => {
 
   it('leaves an empty series alone', () => {
     expect(flatRange([])).toBeNull();
+  });
+});
+
+describe('axisTick (REQ-ADV-XC-10)', () => {
+  beforeEach(() => activeFormat.set({ locale: 'en-GB', timeZone: 'Asia/Tokyo', dateStyle: 'iso' }));
+  afterEach(() => activeFormat.set(browserFormat()));
+  const at = '2026-12-31T20:30:00.000Z';
+
+  it('labels an intraday tick in the zone of the person', () => {
+    expect(axisTick(at, 3)).toBe('05:30');
+    expect(axisTick(at, 2)).toBe('1');
+    expect(axisTick(at, 1)).toBe('Jan');
+    expect(axisTick(at, 0)).toBe('2027');
+  });
+
+  it('leaves a daily point to the library, so a date never moves', () => {
+    expect(axisTick('2026-12-31', 2)).toBeNull();
+    expect(axisTick(null, 2)).toBeNull();
   });
 });

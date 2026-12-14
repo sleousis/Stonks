@@ -117,10 +117,10 @@ describe('splitChecks', () => {
   });
 
   it('leaves out lab workers while none are in use', () => {
-    const idle = check('lab_queue', true, '0 queued, 0 running, 0 worker(s) alive');
+    const idle = check('lab_queue', true, '0 queued, 0 running, 0 workers alive');
     expect(splitChecks([idle]).other).toEqual([]);
     expect(splitChecks([check('lab_queue', true, 'no lab queue table')]).other).toEqual([]);
-    const busy = check('lab_queue', true, '1 queued, 0 running, 1 worker(s) alive');
+    const busy = check('lab_queue', true, '1 queued, 0 running, 1 worker alive');
     expect(splitChecks([busy]).other.map((c) => c.name)).toEqual(['lab_queue']);
   });
 
@@ -219,14 +219,14 @@ describe('plainDetail', () => {
       [
         'lab_queue',
         true,
-        '0 queued, 0 running, 0 worker(s) alive',
+        '0 queued, 0 running, 0 workers alive',
         '0 waiting, 0 running, 0 workers up.',
       ],
       ['lab_queue', true, 'no lab queue table', 'Lab workers are not in use.'],
       [
         'lab_queue',
         false,
-        'oldest job waited 45 min with no live worker; 1 queued, 0 running, 0 worker(s) alive',
+        'oldest job waited 45 min with no live worker; 1 queued, 0 running, 0 workers alive',
         'A job waited 45 minutes with no worker running. 1 waiting, 0 running, 0 workers up.',
       ],
       ['risk_halts', true, 'no halt in force', 'No stop in force.'],
@@ -384,10 +384,10 @@ describe('notification delivery checks', () => {
     expect(checkTitle('notification_worker')).toBe('Notification sender');
     expect(checkTitle('notification_dead')).toBe('Notifications given up');
     const says = (name: string, detail: string) => plainDetail(check(name, false, detail));
-    expect(says('notification_backlog', '3 notification(s) waiting over 5 min')).toBe(
+    expect(says('notification_backlog', '3 notifications waiting over 5 min')).toBe(
       '3 notifications waiting over 5 minutes.',
     );
-    expect(says('notification_backlog', '0 notification(s) waiting over 5 min')).toBe('None.');
+    expect(says('notification_backlog', '0 notifications waiting over 5 min')).toBe('None.');
     expect(says('notification_worker', 'a delivery worker is sending')).toBe('Running.');
     expect(says('notification_worker', 'no delivery worker has run here yet')).toBe(
       'It has not run here yet.',
@@ -428,7 +428,7 @@ describe('degradedTitle', () => {
       'Backfill',
       'Lab',
       'Notifications',
-      'Live engine',
+      'Intraday engine',
     ]);
   });
 });

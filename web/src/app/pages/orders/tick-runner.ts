@@ -94,7 +94,10 @@ import { tickStatusLabel } from './tick-summary';
         @if (!dryRun()) {
           <div class="alert callout" data-tone="info" role="note" [class.live]="live()">
             @if (broker.error()) {
-              {{ 'Could not read the broker. A run is blocked until it loads.' | t }}
+              {{
+                'Could not read the broker. A run is blocked until it loads. Reload the page to try again.'
+                  | t
+              }}
             } @else if (broker.hasValue()) {
               @if (live()) {
                 {{ around(liveRunText)[0] }}<strong>{{ brokerText() }}</strong

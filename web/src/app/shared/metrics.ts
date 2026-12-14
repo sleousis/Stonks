@@ -147,10 +147,34 @@ const PATTERN_LABELS: readonly [RegExp, (m: RegExpExecArray) => string][] = [
     /^matrix_(\d+)x(\d+)_wfe$/,
     (m) => t('{a} by {b} bar retest, past return kept', { a: m[1], b: m[2] }),
   ],
-  [/^ic_mean_h(\d+)$/, (m) => t('Ranking skill {n} days ahead', { n: m[1] })],
-  [/^icir_h(\d+)$/, (m) => t('Ranking steadiness {n} days ahead', { n: m[1] })],
-  [/^ic_t_hac_h(\d+)$/, (m) => t('Ranking t-stat {n} days ahead', { n: m[1] })],
-  [/^spread_h(\d+)$/, (m) => t('Top minus bottom {n} days ahead', { n: m[1] })],
+  [
+    /^ic_mean_h(\d+)$/,
+    (m) =>
+      m[1] === '1'
+        ? t('Ranking skill 1 day ahead')
+        : t('Ranking skill {n} days ahead', { n: m[1] }),
+  ],
+  [
+    /^icir_h(\d+)$/,
+    (m) =>
+      m[1] === '1'
+        ? t('Ranking steadiness 1 day ahead')
+        : t('Ranking steadiness {n} days ahead', { n: m[1] }),
+  ],
+  [
+    /^ic_t_hac_h(\d+)$/,
+    (m) =>
+      m[1] === '1'
+        ? t('Ranking t-stat 1 day ahead')
+        : t('Ranking t-stat {n} days ahead', { n: m[1] }),
+  ],
+  [
+    /^spread_h(\d+)$/,
+    (m) =>
+      m[1] === '1'
+        ? t('Top minus bottom 1 day ahead')
+        : t('Top minus bottom {n} days ahead', { n: m[1] }),
+  ],
 ];
 
 export function humanizeKey(key: string): string {

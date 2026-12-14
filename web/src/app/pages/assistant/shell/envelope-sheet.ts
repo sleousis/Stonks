@@ -7,6 +7,7 @@ import type { AssistantStatus } from './models';
 import { PanelSheet } from './panel-sheet';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { personZone } from '../../../core/format/format';
 
 /** The scope words a halt row carries: "your portfolios", "everyone", "Main". */
 export function haltScope(status: AssistantStatus | null): string | null {
@@ -81,7 +82,7 @@ export class EnvelopeSheet {
   readonly open = input(false);
   readonly status = input<AssistantStatus | null>(null);
   readonly researchOnly = input(true);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   /** Viewers cannot stop trading, so they get no link. */
   readonly canStop = input(false);
   readonly dismiss = output<void>();

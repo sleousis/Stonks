@@ -84,6 +84,7 @@ from typing import Any
 
 import duckdb
 
+from stonks.core.progress import counted
 from stonks.core.progress import step as progress_step
 from stonks.logging import get_logger
 from stonks.ops import disk
@@ -759,7 +760,7 @@ def _check_bars(backup: Path, facts: dict[str, Any], cancel: Cancel) -> list[str
             got = next(actual, None)
         checking.update(done=seen)
     if more:
-        problems.append(f"{LAKE_BARS}: {more} more bar problem(s)")
+        problems.append(f"{LAKE_BARS}: {counted(more, 'more bar problem')}")
     return problems
 
 
@@ -879,7 +880,7 @@ def _check_component(
     for table in sorted(set(want) | set(got)):
         if want.get(table) != got.get(table):
             report.problems.append(
-                f"{name}.{table}: {got.get(table)} row(s), manifest says {want.get(table)}"
+                f"{name}.{table}: {counted(got.get(table), 'row')}, manifest says {want.get(table)}"
             )
 
 

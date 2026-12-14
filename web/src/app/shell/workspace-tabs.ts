@@ -178,7 +178,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       padding: 0 5px;
       border-radius: var(--r-pill);
       background: var(--chrome-accent);
-      color: #0a0e1f;
+      color: var(--on-chrome-accent);
       font-family: var(--font-mono);
       font-size: var(--text-2xs);
       font-weight: var(--weight-semibold);

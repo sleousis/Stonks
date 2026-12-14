@@ -176,6 +176,11 @@ app-public-sheet {
     font-size: var(--text-sm);
     text-align: center;
 
+    a {
+      display: inline-block;
+      min-width: var(--touch-min);
+    }
+
     &:empty {
       display: none;
     }

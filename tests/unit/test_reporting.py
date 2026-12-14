@@ -125,6 +125,11 @@ def test_report_filters_strategies_and_flags_unknown_ids(seeded):
     assert "ghost" in html  # reported as unknown rather than silently dropped
 
 
+def test_a_strategy_return_names_its_source_and_period(seeded):
+    """REQ-UX-DATA-5: no return without where it comes from and for which days."""
+    assert "Paper, 2026-01-01 to 2026-01-10" in _html(*seeded, strategy_ids=["beta"])
+
+
 def test_report_since_trims_equity_rows(seeded):
     data = build_report(*seeded, POLICY, since=date(2026, 1, 8))
     assert [r.day for r in data.portfolio] == [

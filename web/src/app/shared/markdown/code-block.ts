@@ -117,7 +117,7 @@ export function whenIdle(cb: () => void): () => void {
       padding: var(--space-2) var(--space-3) var(--space-3);
       overflow-x: auto;
       font-family: var(--font-mono);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       line-height: 1.55;
       color: var(--ink);
       white-space: pre;

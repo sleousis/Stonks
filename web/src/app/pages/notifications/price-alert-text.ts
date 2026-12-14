@@ -1,5 +1,5 @@
 import type { PriceAlertView, WatchlistView } from '../../api/models';
-import { formatNumber } from '../../core/format/format';
+import { formatNumber, formatPrice } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 
 export type AlertCondition = PriceAlertView['condition'];
@@ -11,15 +11,15 @@ export const CONDITIONS: readonly { value: AlertCondition; label: string }[] = [
   { value: 'moves_pct', label: msg('Moves by') },
 ];
 
-/** "Rises above 250", "Moves 8% either way in 5 days". */
+/** "Rises above US$250.00", "Moves 8% either way in 5 days". */
 export function conditionText(
-  a: Pick<PriceAlertView, 'condition' | 'level' | 'pct' | 'window_days'>,
+  a: Pick<PriceAlertView, 'condition' | 'level' | 'pct' | 'window_days' | 'currency'>,
 ): string {
   switch (a.condition) {
     case 'crosses_above':
-      return t('Rises above {level}', { level: formatNumber(a.level) });
+      return t('Rises above {level}', { level: formatPrice(a.level, a.currency) });
     case 'crosses_below':
-      return t('Falls below {level}', { level: formatNumber(a.level) });
+      return t('Falls below {level}', { level: formatPrice(a.level, a.currency) });
     case 'moves_pct': {
       const days = a.window_days ?? 1;
       const pct = formatNumber(a.pct);
@@ -92,11 +92,11 @@ export function distanceToLevel(
   return price === null ? null : (a.level - price) / price;
 }
 
-/** The Level column: "250", or "8% in 5 days" for a move alert. */
+/** The Level column: "US$250.00", or "8% in 5 days" for a move alert. */
 export function levelText(
-  a: Pick<PriceAlertView, 'condition' | 'level' | 'pct' | 'window_days'>,
+  a: Pick<PriceAlertView, 'condition' | 'level' | 'pct' | 'window_days' | 'currency'>,
 ): string {
-  if (a.condition !== 'moves_pct') return formatNumber(a.level);
+  if (a.condition !== 'moves_pct') return formatPrice(a.level, a.currency);
   const days = a.window_days ?? 1;
   const pct = formatNumber(a.pct);
   return days === 1

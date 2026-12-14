@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.config import HealthConfig
+from stonks.core.progress import counted
 from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
@@ -384,7 +385,7 @@ def _deliveries(state: SqliteState, config: HealthConfig, now: datetime) -> list
         HealthCheck(
             name="notification_backlog",
             ok=not found.waiting,
-            detail=f"{found.waiting} notification(s) waiting over {limit} min",
+            detail=f"{counted(found.waiting, 'notification')} waiting over {limit} min",
             alert_key="waiting",
         ),
         # With nothing to send, a machine that runs no worker (a development
