@@ -54,6 +54,8 @@ import { COPY } from '../signup/signup-copy';
 
 /** The starting cash of a paper portfolio the guide opens. */
 const DEFAULT_PAPER_CASH = 100000;
+/** Strategies the follow step lists before Show all. */
+const SHORT_LIST = 6;
 
 /**
  * The first-run guide: up to five plain steps, each can be skipped, progress
@@ -181,8 +183,21 @@ export class WelcomePage {
   protected readonly listUnknown = signal<string[]>([]);
   /** D19: paper is for everyone, live stays with traders. */
   protected readonly liveNeedsTrader = COPY.D19;
-  protected readonly followStrategy = signal('');
-  protected readonly followMode = signal<'notify' | 'paper'>('notify');
+  private readonly pickedMode = signal<'notify' | 'paper' | null>(null);
+  /**
+   * How a follow starts until the person picks: on Paper for someone with no
+   * portfolio yet, since the guide opens one and no money moves. Anyone with
+   * a portfolio starts on alerts, so a follow never trades it unasked.
+   */
+  protected readonly followMode = computed<'notify' | 'paper'>(
+    () => this.pickedMode() ?? (this.portfolios.noBook() ? 'paper' : 'notify'),
+  );
+  /** One tap follows a strategy, so a long catalog folds behind Show all. */
+  protected readonly allStrategies = signal(false);
+  protected readonly strategyRows = computed(() => {
+    const rows = this.strategies.hasValue() ? this.strategies.value() : [];
+    return this.allStrategies() ? rows : rows.slice(0, SHORT_LIST);
+  });
   protected readonly followPortfolio = signal('');
   /** The portfolio a Paper follow goes to: the one picked here, else the current one. */
   protected readonly followBook = computed(
@@ -259,13 +274,14 @@ export class WelcomePage {
     });
   }
 
-  protected async follow(event: Event): Promise<void> {
-    event.preventDefault();
-    const strategy = this.followStrategy();
+  protected pickMode(mode: 'notify' | 'paper'): void {
+    this.pickedMode.set(mode);
+  }
+
+  protected async follow(st: StrategySummary): Promise<void> {
+    if (this.busy()) return;
     const mode = this.followMode();
-    if (!strategy) return this.formError.set(t('Pick a strategy to follow.'));
-    const st = this.strategies.value()?.find((x) => x.id === strategy);
-    const name = st ? this.strategyName(st) : strategyDisplayName(strategy);
+    const name = this.strategyName(st);
     await this.run('follow', async () => {
       let portfolio = this.followBook();
       // Paper with no portfolio yet: open one with the default cash (FR-01).
@@ -279,10 +295,12 @@ export class WelcomePage {
         portfolio = made.id;
       }
       await this.subscriptionsApi.subscribe({
-        strategy_id: strategy,
+        strategy_id: st.id,
         mode,
         portfolio_id: mode === 'paper' ? portfolio : null,
       });
+      // The portfolio just opened must not flip the choice for the next one.
+      this.pickedMode.set(mode);
       this.toasts.success(
         mode === 'paper'
           ? t('Paper trading {name}.', { name })

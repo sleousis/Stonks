@@ -155,7 +155,6 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
   'accounts.signup.captcha': {
     none: msg('None'),
     turnstile: 'Cloudflare Turnstile',
-    hcaptcha: 'hCaptcha',
   },
   'accounts.signup.notify_admins': {
     approval_only: msg('Only accounts waiting for approval'),

@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
+import { pasteIsBlocked } from '../../../testing/paste';
 import { SignupPage } from './signup.page';
 import { SignupState } from './signup-state';
 
@@ -54,8 +55,7 @@ describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
     type(el, '#su-email', ' ana@example.com ');
     type(el, '#su-name', 'Ana');
     type(el, '#su-password', 'a quiet harbour at dawn');
-    el.querySelector<HTMLInputElement>('#su-terms')!.click();
-    el.querySelector<HTMLInputElement>('#su-risk')!.click();
+    el.querySelector<HTMLInputElement>('#su-accept')!.click();
   }
 
   function submit(el: HTMLElement) {
@@ -101,15 +101,74 @@ describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
     const el = await render();
     submit(el);
     await settle();
-    for (const name of ['accept_terms', 'accept_risk']) {
-      const box = el.querySelector<HTMLInputElement>(`input[formcontrolname="${name}"]`)!;
-      const row = box.closest('.accept-row')!;
-      // Inside a .field, so it gets the red text and the mark the other errors have.
-      expect(row.classList.contains('field')).toBe(true);
-      const error = row.querySelector('.error')!;
-      expect(error.textContent?.trim()).toBe('Accept this to create an account.');
-      expect(box.closest('label')!.nextElementSibling).toBe(error);
-    }
+    const box = el.querySelector<HTMLInputElement>('input[formcontrolname="accept"]')!;
+    const row = box.closest('.accept')!;
+    // Inside a .field, so it gets the red text and the mark the other errors have.
+    expect(row.classList.contains('field')).toBe(true);
+    const error = row.querySelector('.error')!;
+    expect(error.textContent?.trim()).toBe('Accept this to create an account.');
+    expect(box.closest('label')!.nextElementSibling).toBe(error);
+  });
+
+  it('asks for the terms and the risk in one box that starts empty (REQ-ACCT-REG-6)', async () => {
+    const el = await render();
+    const boxes = el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(boxes.length).toBe(1);
+    expect(boxes[0].checked).toBe(false);
+    const words = boxes[0].closest('label')!.textContent!;
+    expect(words).toContain('I accept the Terms and the Privacy notice');
+    expect(words).toContain('trading can lose money');
+    // Every text it names opens from here, and a screen reader hears where.
+    const reads = el.querySelector('#su-reads')!;
+    expect([...reads.querySelectorAll('a')].map((x) => x.getAttribute('href'))).toEqual([
+      '/legal/terms',
+      '/legal/privacy',
+      '/legal/risk',
+    ]);
+    expect(boxes[0].getAttribute('aria-describedby')).toContain('su-reads');
+  });
+
+  it('puts a notice the server misses under the one box', async () => {
+    const el = await render();
+    fill(el);
+    submit(el);
+    (await nextRequest(controller, '/api/auth/signup', 'POST')).flush(
+      {
+        title: 'Unprocessable Entity',
+        status: 422,
+        detail: 'consent_missing: accept this',
+        errors: [{ loc: ['body', 'accept_risk'], msg: 'x', type: 'consent_missing' }],
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await settle();
+    expect(el.querySelector('#su-accept-error')?.textContent?.trim()).toBe(
+      'Accept this to create an account.',
+    );
+  });
+
+  it('keeps what was typed when sign-up closes while the form is open (REQ-UX-STATE-5)', async () => {
+    const el = await render();
+    fill(el);
+    submit(el);
+    (await nextRequest(controller, '/api/auth/signup', 'POST')).flush(
+      { title: 'Forbidden', status: 403, detail: 'signup_closed: closed', code: 'signup_closed' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await settle();
+    expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+      'Sign-up is closed right now. Ask an admin for an account.',
+    );
+    const value = (sel: string) => el.querySelector<HTMLInputElement>(sel)!.value;
+    expect(value('#su-email')).toContain('ana@example.com');
+    expect(value('#su-name')).toBe('Ana');
+    expect(value('#su-password')).toBe('a quiet harbour at dawn');
+    expect(el.querySelector<HTMLInputElement>('#su-accept')!.checked).toBe(true);
+  });
+
+  it('lets people paste into every field (REQ-QUAL-A11Y-7)', async () => {
+    const el = await render();
+    expect(pasteIsBlocked(el)).toEqual([]);
   });
 
   it('creates the account and goes where the server says: check your email', async () => {

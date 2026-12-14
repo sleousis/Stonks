@@ -18,6 +18,7 @@ import { DEVICE_INFO, NOTIFICATION_API } from '../../core/pwa/notification-permi
 import { PUSH_SUBSCRIPTION_API } from '../../core/pwa/push-subscription-api';
 import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { pasteIsBlocked } from '../../../testing/paste';
 import { LoginPage } from './login.page';
 
 const SIGNUP_OPEN = {
@@ -64,11 +65,14 @@ describe('LoginPage', () => {
     controller.verify();
   });
 
-  function render(inputs: { step?: string; next?: string; idle?: string } = {}) {
+  function render(
+    inputs: { step?: string; next?: string; idle?: string; confirmed?: string } = {},
+  ) {
     fixture = TestBed.createComponent(LoginPage);
     if (inputs.step) fixture.componentRef.setInput('step', inputs.step);
     if (inputs.next) fixture.componentRef.setInput('next', inputs.next);
     if (inputs.idle) fixture.componentRef.setInput('idle', inputs.idle);
+    if (inputs.confirmed) fixture.componentRef.setInput('confirmed', inputs.confirmed);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -398,6 +402,26 @@ describe('LoginPage', () => {
     expect(navigate).toHaveBeenCalledWith('/orders');
   });
 
+  it('lets a no to the notices read on, sign out or delete the account (REQ-ACCT-REG-6)', async () => {
+    const el = render({ step: 'consent', next: '/insights' });
+    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    (await nextRequest(controller, '/api/auth/consents')).flush([
+      { kind: 'terms', version: 2, due: true, accepted_at: null, accepted_version: null },
+    ]);
+    await settle();
+    const button = (text: string) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.links button')).find(
+        (b) => b.textContent?.trim() === text,
+      )!;
+    expect(button('Sign out')).toBeDefined();
+    expect(TestBed.inject(SessionService).consentDeclined()).toBe(false);
+    button('Look around without accepting').click();
+    expect(TestBed.inject(SessionService).consentDeclined()).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/insights');
+    button('Delete my account').click();
+    expect(navigate).toHaveBeenCalledWith('/profile#data');
+  });
+
   it('first login: QR code, confirm, recovery codes once, then the push offer', async () => {
     const el = render();
     type(el, '#login-email', 'ann@example.com');
@@ -459,6 +483,9 @@ describe('LoginPage', () => {
     fixture.detectChanges();
     expect(cont.disabled).toBe(false);
     cont.click();
+    // Their setup guide is done, so alerts on this device are offered here.
+    (await nextRequest(controller, '/api/onboarding')).flush({ steps: [], show: false });
+    await settle();
     await settle();
     expect(heading(el)).toBe('Get alerts on this device?');
     // Alert settings is its own page under Notifications, not a Settings tab.
@@ -467,6 +494,144 @@ describe('LoginPage', () => {
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Not now')!.click();
     await settle();
     expect(navigate).toHaveBeenCalledWith('/');
+  });
+
+  describe('after the recovery codes of a first sign-in', () => {
+    const ask = vi.fn(async () => 'default' as NotificationPermission);
+
+    async function saveCodes(inputs: { next?: string } = {}) {
+      TestBed.overrideProvider(NOTIFICATION_API, {
+        useValue: { permission: 'default', requestPermission: ask },
+      });
+      controller = TestBed.inject(HttpTestingController);
+      navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const el = render(inputs);
+      const page = fixture.componentInstance as unknown as {
+        current: WritableSignal<string>;
+        savedCodes: WritableSignal<boolean>;
+      };
+      page.current.set('codes');
+      page.savedCodes.set(true);
+      fixture.detectChanges();
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Continue')!.click();
+      return el;
+    }
+
+    it('a new person goes to the setup guide, which asks about alerts (REQ-UX-PHONE-13)', async () => {
+      await saveCodes();
+      (await nextRequest(controller, '/api/onboarding')).flush({ steps: [], show: true });
+      await settle();
+      expect(navigate).toHaveBeenCalledWith('/welcome');
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it('someone heading to a page still gets there, and no prompt opens by itself', async () => {
+      const el = await saveCodes({ next: '/orders' });
+      await settle();
+      controller.expectNone('/api/onboarding');
+      expect(heading(el)).toBe('Get alerts on this device?');
+      expect(ask).not.toHaveBeenCalled();
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Not now')!.click();
+      await settle();
+      expect(navigate).toHaveBeenCalledWith('/orders');
+    });
+
+    it('carries on when the guide cannot load', async () => {
+      const el = await saveCodes();
+      (await nextRequest(controller, '/api/onboarding')).flush(
+        { title: 'x', status: 500 },
+        { status: 500, statusText: 'Server Error' },
+      );
+      await settle();
+      await settle();
+      expect(heading(el)).toBe('Get alerts on this device?');
+    });
+  });
+
+  describe('an account its owner asked to delete (REQ-UX-STATE-5)', () => {
+    async function askedToKeep() {
+      const el = render();
+      type(el, '#login-email', 'ann@example.com');
+      type(el, '#login-password', 'secret');
+      submit(el);
+      (await nextRequest(controller, '/api/auth/login', 'POST')).flush({
+        user_id: 'usr_1',
+        display_name: 'Ann',
+        next_step: 'verify',
+        csrf_token: 'c',
+        deletion_due_at: '2026-12-21T12:00:00Z',
+      });
+      await settle();
+      return el;
+    }
+    const press = (el: HTMLElement, text: string) =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!.click();
+
+    it('says the day and asks before the code that keeps it', async () => {
+      const el = await askedToKeep();
+      expect(heading(el)).toBe('Keep your account?');
+      expect(el.querySelector('[data-testid="keep-account"]')?.textContent?.trim()).toBe(
+        'Your account will be deleted on 2026-12-21. Keep it?',
+      );
+      expect(el.querySelector('#verify-code')).toBeNull();
+      press(el, 'Keep my account');
+      await settle();
+      expect(heading(el)).toBe('Enter your code');
+    });
+
+    it('leaves the deletion alone on no, and signs out', async () => {
+      const el = await askedToKeep();
+      const logout = vi
+        .spyOn(TestBed.inject(SessionService), 'logout')
+        .mockResolvedValue(undefined);
+      press(el, 'Delete it as planned');
+      await settle();
+      expect(logout).toHaveBeenCalled();
+      controller.expectNone('/api/auth/mfa/verify');
+    });
+
+    it('asks too when the landing page took the password', async () => {
+      const session = TestBed.inject(SessionService);
+      const login = session.login('ann@example.com', 'secret');
+      (await nextRequest(controller, '/api/auth/login', 'POST')).flush({
+        user_id: 'usr_1',
+        display_name: 'Ann',
+        next_step: 'verify',
+        csrf_token: 'c',
+        deletion_due_at: '2026-12-21T12:00:00Z',
+      });
+      await login;
+      const el = render({ step: 'code' });
+      expect(heading(el)).toBe('Keep your account?');
+    });
+  });
+
+  it('says the email is confirmed when it comes from that link', () => {
+    const el = render({ confirmed: '1' });
+    expect(el.querySelector('.callout[role="status"]')?.textContent?.trim()).toBe(
+      'Email confirmed. Sign in to set up your authenticator app.',
+    );
+  });
+
+  it('works with password managers and paste (REQ-QUAL-A11Y-7)', () => {
+    const el = render();
+    const fill = (sel: string) => el.querySelector(sel)!.getAttribute('autocomplete');
+    expect(fill('#login-email')).toBe('username');
+    expect(fill('#login-password')).toBe('current-password');
+    expect(pasteIsBlocked(el)).toEqual([]);
+    const current = (fixture.componentInstance as unknown as { current: WritableSignal<string> })
+      .current;
+    for (const step of ['enrol', 'verify']) {
+      current.set(step);
+      fixture.detectChanges();
+      expect(fill(`#${step}-code`)).toBe('one-time-code');
+      expect(pasteIsBlocked(el)).toEqual([]);
+    }
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('recovery code'))!
+      .click();
+    fixture.detectChanges();
+    expect(pasteIsBlocked(el)).toEqual([]);
   });
 
   it('after a reload mid sign-in, asks for the code when an app is already set up', async () => {

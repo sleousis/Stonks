@@ -1,10 +1,14 @@
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  type TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
-import { problem } from '../../../testing/auth-fixtures';
+import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { SignupVerifyPage } from './verify.page';
 
@@ -52,15 +56,15 @@ describe('SignupVerifyPage (5.5, REQ-ACCT-SIGNUP-10/11)', () => {
     expect(replace).toHaveBeenCalledWith('/signup/verify');
   });
 
-  it('confirms on the tap, then offers sign-in without signing in', async () => {
+  it('confirms on the tap, then goes to sign-in without signing in', async () => {
     const el = setup('t=tok123');
     button(el, 'Confirm my email').click();
     const req = await nextRequest(controller, '/api/auth/signup/verify', 'POST');
     expect(req.request.body).toEqual({ token: 'tok123' });
     req.flush({ status: 'verified' });
     await settle();
-    expect(el.textContent).toContain('Email confirmed. Sign in to set up your authenticator app.');
-    expect(el.querySelector('a[href="/login"]')).not.toBeNull();
+    // The sign-in form says it: one tap less than a page that only says it.
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { confirmed: 1 } });
   });
 
   it('moves to the waiting page in approval mode', async () => {
@@ -73,15 +77,32 @@ describe('SignupVerifyPage (5.5, REQ-ACCT-SIGNUP-10/11)', () => {
     expect(navigate).toHaveBeenCalledWith(['/signup/waiting']);
   });
 
-  it('says a used link was used (D13)', async () => {
+  async function openUsed(me: (req: TestRequest) => void) {
     const el = setup('t=tok');
     button(el, 'Confirm my email').click();
     (await nextRequest(controller, '/api/auth/signup/verify', 'POST')).flush(
       problem(400, 'link_used: already used'),
       { status: 400, statusText: 'Bad Request' },
     );
+    me(await nextRequest(controller, '/api/auth/me'));
     await settle();
-    expect(el.textContent).toContain('This link was already used.');
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Link already used');
+    return el;
+  }
+
+  it('a used link leads someone signed out to sign-in (REQ-UX-STATE-5, D13)', async () => {
+    const el = await openUsed((req) => req.flush(problem(401, 'not_authenticated'), UNAUTHORIZED));
+    expect(el.textContent).toContain('This link was already used. If your email is confirmed');
+    expect(el.querySelector('a.btn-primary')?.getAttribute('href')).toBe('/login');
+  });
+
+  it('a used link leads someone signed in to Today (REQ-UX-STATE-5)', async () => {
+    const el = await openUsed((req) => req.flush(TRADER));
+    expect(el.textContent).toContain('You are signed in.');
+    const go = el.querySelector<HTMLAnchorElement>('a.btn-primary')!;
+    expect(go.textContent?.trim()).toBe('Go to Today');
+    expect(go.getAttribute('href')).toBe('/');
+    expect(el.querySelector('a[href="/login"]')).toBeNull();
   });
 
   it('offers a new link for an expired or replaced one (D14)', async () => {

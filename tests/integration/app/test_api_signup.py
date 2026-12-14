@@ -345,6 +345,14 @@ def test_deleting_my_account_signs_me_out_and_revokes_every_way_in(client, setti
             " totp_last_step = NULL WHERE id = ?",
             [uid],
         )
+        due = row["deletion_due_at"]
+    # REQ-UX-STATE-5: the password alone keeps nothing. It says the day, so
+    # the sign-in page can ask before the second factor keeps the account.
+    asked = client.post("/api/auth/login", json={"email": "gone@example.com", "password": PASSWORD})
+    assert asked.status_code == 200, asked.text
+    assert datetime.fromisoformat(asked.json()["deletion_due_at"]) == datetime.fromisoformat(due)
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT deletion_due_at FROM users WHERE id = ?", [uid])[0][0] == due
     _sign_in(client, "gone@example.com")
     with SqliteState(settings.state.path) as state:
         assert state.sql("SELECT deletion_due_at FROM users WHERE id = ?", [uid])[0][0] is None

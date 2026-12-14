@@ -86,8 +86,29 @@ def fill_signup(page: Page, email: str, name: str) -> None:
     page.get_by_label("Email").fill(email)
     page.get_by_label("Name", exact=True).fill(name)
     page.get_by_label("Password", exact=True).fill(NEW_PASSWORD)
-    page.get_by_label("I accept the Terms and the Privacy notice.").check()
-    page.get_by_label("I understand trading can lose money").check()
+    page.get_by_label(re.compile("^I accept the Terms and the Privacy notice")).check()
+
+
+def read_the_texts_in_place(page: Page) -> None:
+    """REQ-ACCT-REG-6: the one box starts empty, and each text it names opens
+    over the form, in letters as large and as dark as the form's own."""
+    box = page.get_by_role("checkbox")
+    expect(box).to_have_count(1)
+    expect(box).not_to_be_checked()
+    look = "e => { const s = getComputedStyle(e); return [parseFloat(s.fontSize), s.color]; }"
+    size, ink = page.locator(".accept label").evaluate(look)
+    for name in ("Terms", "Privacy notice", "Risk notice"):
+        link = page.locator("#su-reads").get_by_role("link", name=name, exact=True)
+        assert link.evaluate(look)[0] >= size, f"{name}: the link is smaller than the form"
+        link.click()
+        sheet = page.get_by_role("dialog")
+        text = sheet.locator("app-legal-text p, app-legal-text li")
+        expect(text.first).to_be_visible()
+        looks = text.evaluate_all(f"es => es.map({look})")
+        assert all(lk == [size, ink] for lk in looks), f"{name}: fine print {looks}"
+        sheet.get_by_role("button", name="Close").click()
+        expect(sheet).to_have_count(0)
+    expect(page).to_have_url(re.compile(r"/signup$"))
 
 
 def confirm_email(v: Visit, email: str) -> Page:
@@ -118,12 +139,9 @@ def enrol_new_account(v: Visit, person: Person) -> None:
     page.get_by_label("I saved my recovery codes").check()
     page.get_by_role("button", name="Continue").click()
     heading = page.get_by_role("heading", level=1)
-    not_now = page.get_by_role("button", name="Not now")
-    expect(heading.or_(not_now).first).to_be_visible()
-    if not_now.is_visible():
-        not_now.click()
-    expect(page).not_to_have_url(re.compile(r"/(login|landing|signup)"))
-    expect(heading).to_be_visible()
+    # A new person lands on the setup guide, which asks about alerts later.
+    expect(heading).to_have_text("Get set up")
+    expect(page).to_have_url(re.compile(r"/welcome$"))
     v.person = person
 
 
@@ -150,9 +168,11 @@ def test_a_stranger_signs_up_confirms_and_signs_in_as_a_trader(
     # The form checks every field before it sends anything.
     page.get_by_role("button", name="Create account").click()
     expect(page.get_by_text("Enter an email address like name@example.com.")).to_be_visible()
-    expect(page.get_by_text("Accept this to create an account.").first).to_be_visible()
+    expect(page.get_by_text("Accept this to create an account.")).to_have_count(1)
     expect(page.get_by_label("Email")).to_be_focused()
     shot(page, "signup-01-errors", viewport)
+
+    read_the_texts_in_place(page)
 
     fill_signup(page, email, name)
     shot(page, "signup-02-filled", viewport)
@@ -171,8 +191,10 @@ def test_a_stranger_signs_up_confirms_and_signs_in_as_a_trader(
     expect(page.get_by_text("Confirm your email first.")).to_be_visible()
 
     page = confirm_email(v, email)
-    expect(page.get_by_role("heading", level=1)).to_have_text("Email confirmed")
-    expect(page.get_by_text("Sign in to set up your authenticator app.")).to_be_visible()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Sign in")
+    expect(
+        page.get_by_text("Email confirmed. Sign in to set up your authenticator app.")
+    ).to_be_visible()
     v.check_page("signup-verified")
     shot(page, "signup-04-verified", viewport)
 
@@ -182,9 +204,8 @@ def test_a_stranger_signs_up_confirms_and_signs_in_as_a_trader(
     v.guard.expect_refusal(410, r"/api/auth/signup/verify$", "link already used")
     v.go("/login")  # a fresh page load, as opening the email link again would be
     again = confirm_email(v, email)
-    expect(again.get_by_role("heading", level=1)).to_have_text(
-        re.compile(r"Link already used|Link expired")
-    )
+    expect(again.get_by_role("heading", level=1)).to_have_text("Link already used")
+    expect(again.locator("a.btn-primary")).to_have_attribute("href", "/login")
 
     # First sign-in: the authenticator app comes before anything else.
     person = Person(email, NEW_PASSWORD, "", "", "trader")
@@ -195,6 +216,13 @@ def test_a_stranger_signs_up_confirms_and_signs_in_as_a_trader(
     money = v.api("GET", "/api/auth/me/real-money").json()
     assert money["unlocked"] is True and money["blockers"] == [], money
     shot(v.page, "signup-05-signed-in", viewport)
+
+    # The same old link, now that they are signed in, leads to Today (REQ-UX-STATE-5).
+    again = confirm_email(v, email)
+    expect(again.get_by_text("You are signed in.")).to_be_visible()
+    v.check_page("signup-link-used-signed-in")
+    again.get_by_role("link", name="Go to Today").click()
+    expect(again.get_by_role("heading", level=1)).to_have_text("Today")
 
     # A trader runs paper portfolios at once.
     page = v.go("/welcome?step=follow")
@@ -286,3 +314,22 @@ def test_in_closed_mode_strangers_are_sent_to_an_admin(browse, stack, viewport, 
     expect(page.get_by_label("Email")).to_have_count(0)
     v.check_page("signup-closed")
     shot(page, "closed-02-signup", viewport)
+
+
+def test_sign_up_that_closes_mid_form_keeps_what_was_typed(browse, stack, viewport, signup_mode):
+    """REQ-UX-STATE-5: the form was open when an admin closed sign-up."""
+    email = f"late-{viewport}@stonks-e2e.dev"
+    v = browse()
+    page = v.go("/signup")
+    fill_signup(page, email, "Late")
+    signup_mode("closed")
+    v.guard.expect_refusal(403, r"/api/auth/signup$", "sign-up closed")
+    page.get_by_role("button", name="Create account").click()
+    expect(page.get_by_role("alert")).to_have_text(
+        "Sign-up is closed right now. Ask an admin for an account."
+    )
+    expect(page.get_by_label("Email")).to_have_value(email)
+    expect(page.get_by_label("Name", exact=True)).to_have_value("Late")
+    expect(page.get_by_label("Password", exact=True)).to_have_value(NEW_PASSWORD)
+    expect(page.get_by_role("checkbox")).to_be_checked()
+    v.check_page("signup-closed-mid-form")

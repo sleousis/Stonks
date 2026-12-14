@@ -123,8 +123,11 @@ class Stack:
     log_path: Path | None = None
     _tick_days: list[date] = field(default_factory=list)
 
-    def add_person(self, role: str, email: str, display_name: str) -> Person:
-        """A person with a password and no second factor yet (first sign-in)."""
+    def add_person(
+        self, role: str, email: str, display_name: str, *, notices: bool = True
+    ) -> Person:
+        """A person with a password and no second factor yet (first sign-in).
+        Without ``notices`` they still have the terms to accept."""
         with SqliteState(self.data_dir / "state.sqlite") as state:
             user = UserRepository(state).create(
                 display_name=display_name, role=role, actor="test:e2e", email=email
@@ -133,7 +136,8 @@ class Stack:
                 "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
                 [_HASHER.hash(PASSWORD), datetime.now(UTC).isoformat(), user.id],
             )
-            accept_notices(state, user.id)
+            if notices:
+                accept_notices(state, user.id)
         return Person(email, PASSWORD, "", user.id, role)
 
     def notify(self, person: Person, title: str, body: str, category: str = "signal") -> str:

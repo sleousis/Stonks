@@ -296,6 +296,41 @@
   min-height: var(--touch-min);
 }
 
+// One row per strategy: its name, whether it is approved, and one button.
+.follow-list {
+  display: grid;
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-1);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .btn {
+    flex: none;
+    min-height: var(--touch-min);
+  }
+}
+
+.follow-name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  .muted {
+    font-size: var(--text-sm);
+  }
+}
+
 .step-foot {
   display: flex;
   flex-wrap: wrap;

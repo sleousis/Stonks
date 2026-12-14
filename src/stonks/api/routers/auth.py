@@ -96,6 +96,9 @@ class LoginView(BaseModel):
     csrf_token: str
     #: A passkey (or phone biometrics) can finish this sign-in.
     passkey: bool = False
+    #: The account is to be deleted at this time, because its owner asked.
+    #: Finishing the sign-in keeps it, so ask the person before going on.
+    deletion_due_at: UtcText | None = None
 
 
 class EnrolStartView(BaseModel):
@@ -375,8 +378,8 @@ LegalKind = Literal["terms", "privacy", "risk"]
 
 
 class CaptchaConfigView(BaseModel):
-    #: ``none``, ``turnstile`` or ``hcaptcha``.
-    provider: Literal["none", "turnstile", "hcaptcha"]
+    #: ``none`` or ``turnstile``.
+    provider: Literal["none", "turnstile"]
     #: The provider's public site key (empty when ``none``).
     site_key: str
 
@@ -533,6 +536,7 @@ def login(body: LoginRequest, request: Request, response: Response, auth: AuthDe
         next_step=result.next_step,
         csrf_token=result.session.csrf_token,
         passkey=result.passkey,
+        deletion_due_at=result.deletion_due_at,
     )
 
 

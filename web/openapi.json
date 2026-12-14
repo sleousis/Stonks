@@ -5114,8 +5114,7 @@
           "provider": {
             "enum": [
               "none",
-              "turnstile",
-              "hcaptcha"
+              "turnstile"
             ],
             "title": "Provider",
             "type": "string"
@@ -22860,6 +22859,17 @@
           "csrf_token": {
             "title": "Csrf Token",
             "type": "string"
+          },
+          "deletion_due_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deletion Due At"
           },
           "display_name": {
             "title": "Display Name",

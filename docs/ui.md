@@ -1430,6 +1430,8 @@ flowchart LR
   (`todo` clears it), `PUT /api/onboarding` closes or reopens the guide.
   A step the role cannot do is left out: a viewer gets no watchlist step
   (`STEP_PERMISSIONS` in `app/onboarding.py`).
+  The first sign-in ends on this page. Follow a strategy lists the
+  strategies with one Follow button each, on a new paper portfolio.
   The portfolio and watchlist steps are optional: `complete` and the
   progress ("2 of 3 done") count only the other three (FR-01).
   `<app-setup-card>` shows on Today while `show` is true. Admins read
@@ -1527,7 +1529,7 @@ flowchart LR
 - **Suggested orders.** The Approvals page reads `GET /api/orders/drafts` once: pending ones under Waiting for you, the rest under History. `pages/tickets/suggested-orders.ts` shows them. **Approve** asks for a fresh code, shows the order ticket (the ticker typed for real money), then calls `.../approve`. A refused approval shows its reason on the card, and the order turns rejected. **Reject** takes an optional note.
 - **Notifications.** `<app-notifications-tabs>` is an underline tab row: Inbox, Price alerts and Settings (the Alert settings page). The standfirst counts the unread items. Each inbox row has its category's glyph in a sunk squircle, the title and message, and the time with Mark read and Open on the right. Unread rows carry a 3px accent edge and the word Unread.
 - **Price alerts.** The page says alerts read daily closing prices, and each alert's detail says when it is checked ("On daily closes, 40 min after the session close"). Alerts check each day's closing price after the evening data update, not live prices. The editor watches one ticker or a watchlist and fires when the price rises above or falls below a level, or moves by a percent either way over some days (`pct` is in percent, 8 means 8%). Changing an alert keeps its target and condition and starts it fresh. Firings are a server-paged table filtered by alert, with the ticker linking to its chart.
-- **Telegram.** `<app-telegram-link>` (`pages/notifications/telegram-link.ts`) reads `GET /api/telegram/link`. **Get a link code** shows `/link CODE` once in `<app-one-time-secret>`, with the bot's `t.me` link and the time it runs out. **Check the link** reads the status again. **Unlink** asks first. Without a bot on the server the panel says so and offers nothing, and an admin also gets the next step (the operations guide's Telegram section).
+- **Telegram.** `<app-telegram-link>` (`pages/notifications/telegram-link.ts`) reads `GET /api/telegram/link`. **Get a link code** shows `/link CODE` once in `<app-one-time-secret>`, with **Open Telegram** (the bot's `t.me` link with the code in it, so Start links the chat) and the time it runs out. The panel reads the status again when the person comes back to the page. **Check the link** does it by hand. **Unlink** asks first. Without a bot on the server the panel says so and offers nothing, and an admin also gets the next step (the operations guide's Telegram section).
 - **Alert settings** (`pages/notifications/alert-settings.page.ts`) is its own page and the one home of every alert setting, the third tab of Notifications. Two groups, in this order: "Where alerts reach you" (`<app-telegram-link>` first, the main channel without a broker, then `<app-notification-settings>` (Push on this device), `<app-push-devices>` (Your devices), and More channels: Email and the webhook through `[only]="['webhook']"`), then "What reaches you, and when" (`<app-notification-prefs [only]="['channels', 'events', 'quiet']">`: Which alerts go where with a one-line hint per alert on wider screens and Send a test notification, upcoming events and economic releases with the countries folded, quiet hours, Hide money amounts in Telegram answers too, Briefings while the server has them on, and a Price alerts panel that links to the tab). The grid shows a column only for a channel that is set up: Push, Telegram once linked, Email and Webhook once added under More channels. The server's own `log` channel is never offered. Two columns on a desktop, one on a phone. Settings has no alerts section, and the Inbox no longer carries the devices list.
 - **Daily summary** (`pages/notifications/daily-summary.ts`) lists every category with its count of the last 7 days and a switch to get it once a day, plus the time. **Not delivered** (`failed-deliveries.ts`) lists messages no retry could deliver, with Send again. It shows only while there are some.
 - **Opened from outside.** Links in push, email and Telegram messages carry `?notice=<feed row>`. `OpenedNoticeService` (`core/notify/`) marks that row read after the navigation and takes the parameter off the address.
@@ -1717,9 +1719,9 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 
 | Page | Address | What it does |
 | --- | --- | --- |
-| Create account | `/signup` | One form: email, name, password, the two notices. Closed mode shows "Ask an admin". |
+| Create account | `/signup` | One form: email, name, password, one box for the terms and the risk. Closed mode shows "Ask an admin". |
 | Check your email | `/signup/sent` | Says where the link went, with Send it again after 60 s. |
-| Confirm your email | `/signup/verify#t=...` | Reads the token from the fragment, removes it from the address, spends it on a button press. |
+| Confirm your email | `/signup/verify#t=...` | Reads the token from the fragment, removes it from the address, spends it on a button press. Then the sign-in page says the email is confirmed. |
 | Waiting for approval | `/signup/waiting` | Approval mode, after the email is confirmed. |
 | Forgot, reset password | `/password/forgot`, `/password/reset#t=...` | Reset by email link. No email on the server: ask an admin. |
 | Terms, Privacy, Risk | `/legal/:kind` | The notices, also opened in a sheet from the forms. |
