@@ -9,7 +9,7 @@ from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, 
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
-from stonks.app.intraday_pnl import IntradayPnlService, IntradaySnapshotView
+from stonks.app.intraday_pnl import IntradayPnlService, IntradaySnapshotPage
 from stonks.app.pagination import Page
 from stonks.app.risk_limits import RiskLimitsService, RiskLimitsUpdate, RiskLimitsView
 from stonks.app.risk_monitor import RiskMonitorService, RiskSnapshotView, RiskSummaryView
@@ -79,7 +79,7 @@ def get_live_risk(
 
 @router.get(
     "/intraday",
-    response_model=Page[IntradaySnapshotView],
+    response_model=IntradaySnapshotPage,
     operation_id="listIntradaySnapshots",
     dependencies=needs(Permission.READ),
 )
@@ -97,10 +97,11 @@ def list_intraday_snapshots(
     all_books: Annotated[
         bool, Query(description="every book: the whole portfolio and each sleeve")
     ] = False,
-) -> Page[IntradaySnapshotView]:
+) -> IntradaySnapshotPage:
     """Intraday P&L and risk snapshots of one of your portfolios for one
     day, newest first: realised and unrealised P&L from live marks, fees,
-    the drawdown from the day's high, exposure and mark freshness."""
+    the drawdown from the day's high, exposure and mark freshness. While
+    intraday P&L is turned off, ``note`` says so in one sentence."""
     return IntradayPnlService(services.context).list(
         portfolio_id,
         day=day,

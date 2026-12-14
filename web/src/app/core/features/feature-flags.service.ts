@@ -10,7 +10,7 @@ import { SessionService } from '../auth/session.service';
  * Features that are off out of the box, so the nav hides them until they are on:
  * - `assistant`: the server has a model to talk to;
  * - `options`: option chains are stored (options research, Phase 17);
- * - `intraday`: the intraday engine streams or has run (admins);
+ * - `intraday`: the intraday engine or its streams are on, or it has run (admins);
  * - `models`: a strategy that learns from data has a new fit waiting (admins).
  */
 export type Feature = 'assistant' | 'options' | 'intraday' | 'models';
@@ -64,7 +64,7 @@ export class FeatureFlagsService {
       admin
         ? this.read('intraday', async () => {
             const s = await this.stream.status();
-            return s.streaming_enabled || s.engines.length > 0;
+            return s.engine_enabled || s.streaming_enabled || s.engines.length > 0;
           })
         : null,
       admin ? this.read('models', async () => (await this.models.candidates()).length > 0) : null,

@@ -84,6 +84,15 @@ describe('FeatureFlagsService', () => {
     expect(flags.on('models')).toBe(false);
   });
 
+  it('shows the engine once it is turned on, before it ever ran', async () => {
+    stream.mockResolvedValue({ engine_enabled: true, streaming_enabled: false, engines: [] });
+    const flags = create();
+    me.set(ADMIN);
+    TestBed.tick();
+    await tick();
+    expect(flags.on('intraday')).toBe(true);
+  });
+
   it('shows the engine once it streams and model versions once a fit waits', async () => {
     stream.mockResolvedValue({ streaming_enabled: true, engines: [] });
     candidates.mockResolvedValue([{ strategy_id: 'x', version: 2 }]);

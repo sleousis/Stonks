@@ -653,6 +653,9 @@ retain_days = 30          # remove day folders older than this (0 keeps all)
 # a portfolio the daily trading run also trades must name its tickers: the
 # engine owns those and the daily run never trades them (ADV10). A book on a
 # real-money portfolio refuses [streaming] accept_delayed_quotes (ADV5).
+# A book on a US margin account under the pattern day trader threshold
+# ([production.risk.rules.account_rules] pdt_equity_threshold) is refused when
+# the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
 enabled = false
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
@@ -666,6 +669,7 @@ stop_timeout_seconds = 60
 decision_budget_seconds = 5        # every book's decision step for one bar close; a breach is logged and counted
 crash_limit = 3                    # this many crashes within crash_window_minutes stop every start
 crash_window_minutes = 10          # and halt the engine books until an admin clears them
+on_stop_orders = "cancel_openings" # orders working at a broker when the engine stops during the session: cancel | cancel_openings (closes go on working) | keep. After the close every one ends
 [streaming.monitor]
 # Engine monitoring (roadmap 21.3.4): stream and engine metrics on /metrics,
 # the live panel, and the engine dead-man in the scheduler's watchdog.

@@ -69,10 +69,18 @@ class EngineRun:
     heartbeat_at: str | None
     finished_at: str | None
     error: str | None
+    #: Why the run stopped and who asked (REQ-ADV-PROC-10). ``None`` on a
+    #: run that has not stopped or crashed.
+    stop_reason: str | None = None
+    stopped_by: str | None = None
 
     @classmethod
     def from_row(cls, row: Any) -> EngineRun:
         last = row["last_close_at"]
+        try:
+            summary = json.loads(row["summary_json"] or "{}")
+        except ValueError:
+            summary = {}
         return cls(
             id=row["id"],
             session_date=date.fromisoformat(row["session_date"]),
@@ -87,6 +95,8 @@ class EngineRun:
             heartbeat_at=row["heartbeat_at"],
             finished_at=row["finished_at"],
             error=row["error"],
+            stop_reason=summary.get("stop_reason"),
+            stopped_by=summary.get("stopped_by"),
         )
 
 

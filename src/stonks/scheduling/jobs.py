@@ -389,6 +389,22 @@ def _engine_history(ctx: RunContext, kind: Any, reason: str) -> None:
         _log.warning("engine.history_failed", kind=kind, error=str(exc))
 
 
+def _engine_config_problem(ctx: RunContext) -> str | None:
+    """Why the engine would refuse its books (REQ-ADV-ENGINE-12), so the
+    job fails with the reason instead of starting a process that exits."""
+    from stonks.engine.book_checks import config_problem
+    from stonks.store.state import SqliteState
+
+    if not Path(ctx.settings.state.path).exists():
+        return None
+    try:
+        with SqliteState(ctx.settings.state.path) as state:
+            return config_problem(ctx.settings, state)
+    except Exception as exc:  # a busy state DB: the engine checks again itself
+        _log.warning("engine.config_check_failed", error=str(exc))
+        return None
+
+
 def engine_start_job(ctx: RunContext) -> JobOutcome:
     """Start the engine process for the fire's session, before the open.
     Skips while ``[engine]`` is off or has no books, on a closed day, and
@@ -412,6 +428,8 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
     if crashes >= cfg.crash_limit:
         # REQ-ADV-PROC-9: no automatic start after the crash limit
         return JobOutcome("skipped", {"reason": "crash_limit", "crashes": crashes})
+    if problem := _engine_config_problem(ctx):
+        return JobOutcome("failed", {"reason": "books_refused", "problem": problem})
     reason = f"scheduler job {ctx.spec.name} before the open of {session.isoformat()}"
     _engine_history(ctx, "start_request", reason)
     control.request_start(reason, actor=SCHEDULER_ACTOR)

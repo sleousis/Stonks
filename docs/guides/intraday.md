@@ -32,6 +32,11 @@ flowchart LR
   they trip. A larger loss stops every new order.
 - If prices stop arriving, no new position opens until they come back.
 - An order rate cap stops a runaway strategy.
+- No order carries into the next day. What still works at the close ends,
+  and `[engine] on_stop_orders` says what a stop during the day does.
+- A US margin account worth less than 25,000 USD cannot day trade, so the
+  engine refuses such a book.
+- A refused order shows why in plain words, and its owner gets a notice.
 - The kill switch and every halt apply on each bar, as they do daily.
 
 ## Turn it on

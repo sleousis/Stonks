@@ -359,7 +359,15 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **Flatten.** A book with `flatten_at_close` gets closing orders from the step in the flatten window. They go through the router like any order. When the step fails on a bar, the engine still builds and sends the flatten orders.
 
-**Stop.** A stop file in the control directory, a signal, the end of a replay, or the close plus `stop_after_close_minutes` ends the loop. Simulated day orders still working expire, and every book is reconciled once more.
+**Stop.** A stop file in the control directory, a signal, the end of a replay, or the close plus `stop_after_close_minutes` ends the loop after the bar in hand. The run row in `engine_runs` then gets the last handled bar close as its checkpoint, and its summary and the log say who asked (`stopped_by`) and why (`stop_reason`). Every book is reconciled once more and its working orders end (`engine/session_end.py`):
+
+- **After the close** every order the engine still has working is cancelled at the broker and marked `expired` or `cancelled` in the ledger, with a plain reason, so none carries into the next session. An order the broker does not answer for stays open, because a last fill may still come in. The next start asks again and ends orders decided before that session's open.
+- **During the session** `[engine] on_stop_orders` decides for books at a real broker: `cancel` every working order, `cancel_openings` (the default, so closes go on working) or `keep`. A simulated book's orders live in the process and always end with it.
+- Only orders the engine decided count. The daily run's orders, a person's orders and protective stops on the same portfolio are left alone.
+
+**Refused orders.** When a broker refuses an engine order, `orders.status_reason` gets one plain sentence (`engine/order_words.py`), the raw text goes to the log, and the owner gets one notice per ticker, side and day.
+
+**Pattern day trader.** A book on a US margin account worth less than `pdt_equity_threshold` (25,000 USD) is refused when an admin turns the engine on, in the `engine_start` job and at the start of the process (`check_day_trading` in `engine/book_checks.py`). A broker book's value comes from the broker, so that one is judged at the start of the process.
 
 **Control files** live in `[engine] control_dir` (default `engine` next to the state DB): `engine.lock` (an OS lock the running process holds, dropped by the OS if it dies), `stop` (a stop request with who asked and why), `start` (who asked for the next start and why, read and removed by the process) and `engine.log`.
 
@@ -374,7 +382,7 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **History** (`engine/history.py`, SQLite migration 107, REQ-ADV-IMON-12). `engine_events` is append-only. It holds one row per `start`, `stop`, `start_request`, `stop_request`, `crash`, `crash_limit`, `flatten` and `halt`, each with the time, the actor and the reason. The process writes the start (with the person from the `start` file), the stop (with the person from the `stop` file, or the engine for the close), each flatten and each halt it trips. The API, the CLI and the scheduler write the requests. Stopping one engine book writes a `halt` row with the person. Admins read it with `GET /api/stream/engine/history` and in the console.
 
-**Scheduler jobs.** `engine_start` (open minus 15 minutes) starts a detached `python -m stonks.engine run`. `engine_stop` (close plus 10 minutes) writes the stop file and waits `stop_timeout_seconds`. Both work the same on the `api`, `in_process` and `local` backends, since they only touch the control files. Both skip while the engine is off, `engine_start` also on closed days and while an engine runs.
+**Scheduler jobs.** `engine_start` (open minus 15 minutes) starts `python -m stonks.engine run` in the background, with no console window on Windows (`CREATE_NO_WINDOW`). `engine_stop` (close plus 10 minutes) writes the stop file and waits `stop_timeout_seconds`. Both work the same on the `api`, `in_process` and `local` backends, since they only touch the control files. Both skip while the engine is off, `engine_start` also on closed days and while an engine runs.
 
 **Entry point.** `python -m stonks.engine run [--session D]`, `replay PATH [--session D --speed S --write-bars --state F]`, `status` and `stop [--timeout S]`.
 
@@ -434,7 +442,7 @@ flowchart LR
 
 - **`EngineMonitor`** (`engine/monitor.py`) registers two driver handlers. `monitor.dispatch` runs first on every bar close and records the dispatch lag, the clock time past the close plus settle (zero in a replay, by construction). `monitor.publish` runs last and writes the row, at most every `publish_seconds`. `record_order(event)` records event to order latency, from the dispatch of that bar close to the order. The engine process calls it for each order the router sent. A failed write is logged and never reaches the engine.
 - **Latency** lives in `LatencyHistogram`: fixed buckets from 10 ms to 60 s that render as Prometheus histograms. The console shows upper estimates of the median and the 95th percentile.
-- **`engine_status`** (`engine/status.py`): one row per engine with its calendar, state, start, last update, stop, last dispatch and a JSON snapshot (stream health, driver counters, histograms). A row not updated for `stale_after_seconds` belongs to an engine that is not live, so its stream reports down too.
+- **`engine_status`** (`engine/status.py`): one row per engine with its calendar, state, start, last update, stop, last dispatch and a JSON snapshot (stream health, driver counters, histograms). A row not updated for `stale_after_seconds` belongs to an engine that is not live, so its stream reports down too. `GET /api/stream/status` turns the row, the engine lock and the latest run into one `engine_state`: `off`, `not_started`, `starting`, `live`, `stale` (the process still holds the lock), `crashed` (it does not, or the run failed) or `closed`, with a plain `engine_note`.
 - **Metrics**: `engine_metric_families` renders the stream families of 21.1 plus the last event age, and the engine families (up, last dispatch age, bar closes, late bars, handler errors, both histograms), merged so each name appears once. `GET /metrics` appends them.
 - **Dead-man** (`engine/deadman.py`): no bar close for `deadman_minutes` while the engine's market is open alerts the operator. It runs inside the scheduler's `DeadlineWatchdog` as an extra check and deduplicates in `scheduler_deadline_alerts`, like a missed deadline.
 - **Status route**: `GET /api/stream/status` (`data.read`) adds live or not, market open, the dead-man state and scrubbed stream errors. Its `intraday_pnl` part says whether intraday P&L rows are kept (21.3.3). The console's Intraday engine page then reads each of your portfolios' latest row from `GET /api/risk/intraday`.

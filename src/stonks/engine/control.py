@@ -10,7 +10,8 @@ operator talk to it the same way:
   crash never leaves a stale "running" flag. Nothing else is needed to
   know whether the engine is up.
 - ``stop``: a stop request. The process checks it on every event (sources
-  send heartbeats while idle) and stops cleanly.
+  send heartbeats while idle) and stops cleanly. The file names who asked
+  and why (JSON), for the run row and the log.
 - ``start``: who asked for the next start and why (JSON). The process
   reads and removes it when it starts, for the engine history.
 - ``engine.log``: the output of a process the scheduler started.
@@ -24,7 +25,6 @@ Tests pass a fake launcher.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import time
@@ -43,6 +43,14 @@ LOCK_NAME = "engine.lock"
 STOP_NAME = "stop"
 START_NAME = "start"
 LOG_NAME = "engine.log"
+
+#: ``subprocess`` defines these on Windows only.
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_NO_WINDOW = 0x08000000
+
+#: How long a start waits for the lock. A status read probes it for an
+#: instant (:meth:`EngineControl.running`), and that must not fail a start.
+LOCK_WAIT_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -106,7 +114,7 @@ class EngineControl:
         """Take the engine lock for this process. Raises
         :class:`EngineAlreadyRunningError` when another process holds it.
         Clears an old stop request, so a new start is not stopped at once."""
-        lock = FileLock(self.lock_path, timeout=0.0)
+        lock = FileLock(self.lock_path, timeout=LOCK_WAIT_SECONDS)
         try:
             lock.acquire()
         except TimeoutError:
@@ -195,9 +203,21 @@ def engine_command(session: date, *, python: str | None = None) -> list[str]:
     ]
 
 
+def background_flags(platform: str = sys.platform) -> dict[str, object]:
+    """Popen options that detach the engine from its starter and show no
+    window (REQ-ADV-PROC-5). On Windows that is ``CREATE_NO_WINDOW``, never
+    ``DETACHED_PROCESS``: a virtual environment's ``python.exe`` starts the
+    real interpreter as a child, and a child of a process with no console
+    opens a visible one. With ``CREATE_NO_WINDOW`` it inherits the hidden
+    console."""
+    if platform == "win32":
+        return {"creationflags": CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW}
+    return {"start_new_session": True}
+
+
 class SubprocessLauncher(EngineLauncher):
-    """``python -m stonks.engine run`` in its own process group, output to
-    ``engine.log``. The environment (``STONKS_CONFIG`` and the secrets) is
+    """``python -m stonks.engine run`` in its own process group with no
+    window, output to ``engine.log``. The environment (``STONKS_CONFIG`` and the secrets) is
     passed on as is."""
 
     def __init__(
@@ -214,13 +234,6 @@ class SubprocessLauncher(EngineLauncher):
     def launch(self, control: EngineControl, session: date) -> LaunchResult:
         control.dir.mkdir(parents=True, exist_ok=True)
         command = [*engine_command(session, python=self.python), *self.extra_args]
-        flags: dict[str, object] = {}
-        if os.name == "nt":  # pragma: no cover - platform branch
-            flags["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(
-                subprocess, "DETACHED_PROCESS", 0
-            )
-        else:  # pragma: no cover - platform branch
-            flags["start_new_session"] = True
         with open(control.log_path, "ab") as log:
             proc = self._popen(
                 command,
@@ -228,7 +241,7 @@ class SubprocessLauncher(EngineLauncher):
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 close_fds=True,
-                **flags,
+                **background_flags(),  # type: ignore[arg-type]
             )
         _log.info("engine.launched", pid=proc.pid, session=session.isoformat())
         return LaunchResult(pid=proc.pid, command=tuple(command))

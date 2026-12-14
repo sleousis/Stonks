@@ -124,6 +124,7 @@ class EngineControlService:
         self, who: Principal | Scope, request: EngineControlRequest, *, ip: str | None = None
     ) -> EngineControlView:
         scope = _require(who)
+        from stonks.engine.book_checks import config_problem
         from stonks.engine.crash_guard import recent_crashes
         from stonks.engine.process import session_window
 
@@ -146,6 +147,9 @@ class EngineControlService:
                     f"the engine crashed {crashes} times in {cfg.crash_window_minutes:g}"
                     " minutes. Find the cause, clear its halts and try again after the window"
                 )
+            if problem := config_problem(self._ctx.settings, state):
+                # the process would refuse its books and exit (REQ-ADV-ENGINE-12)
+                raise ConflictError(f"the engine did not start. {problem}")
             self._record(state, scope, "start", request.reason, ip, {"session": str(session)})
         control.request_start(request.reason, actor=scope.actor)
         launcher = self._launcher() if self._launcher is not None else _default_launcher()

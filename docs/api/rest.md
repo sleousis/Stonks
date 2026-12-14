@@ -685,7 +685,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/risk/intraday` | List Intraday Snapshots | `data.read` |  | [Page_IntradaySnapshotView_](#page_intradaysnapshotview_) |
+| GET | `/api/risk/intraday` | List Intraday Snapshots | `data.read` |  | [IntradaySnapshotPage](#intradaysnapshotpage) |
 | GET | `/api/risk/limits` | Get My Risk Limits | sign-in |  | [RiskLimitsView](#risklimitsview) |
 | PUT | `/api/risk/limits` | Set My Risk Limits | `portfolio.manage` | [RiskLimitsUpdate](#risklimitsupdate) | [RiskLimitsView](#risklimitsview) |
 | GET | `/api/risk/live` | Get Live Risk | sign-in |  | [RiskSummaryView](#risksummaryview) |
@@ -3130,6 +3130,7 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 |-------|------|----------|-------------|
 | `engine_enabled` | boolean | yes |  |
 | `items` | list[[EngineBookView](#enginebookview)] | yes |  |
+| `note` | string \| null | no |  |
 
 ### EngineControlRequest
 
@@ -3226,7 +3227,9 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `live` | boolean | yes |  |
 | `market_open` | boolean | yes |  |
 | `pending_closes` | integer | yes |  |
+| `real_money` | boolean | yes |  |
 | `silent_seconds` | number \| null | yes |  |
+| `stage` | "starting" \| "live" \| "stale" \| "crashed" \| "closed" \| "stopped" | yes |  |
 | `started_at` | date-time | yes |  |
 | `state` | string | yes |  |
 | `stopped_at` | date-time \| null | yes |  |
@@ -4302,6 +4305,16 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `available` | boolean | yes |  |
 | `note` | string | yes |  |
 | `snapshot_minutes` | integer | yes |  |
+
+### IntradaySnapshotPage
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[IntradaySnapshotView](#intradaysnapshotview)] | yes |  |
+| `limit` | integer | yes |  |
+| `note` | string \| null | no |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
 
 ### IntradaySnapshotView
 
@@ -6250,15 +6263,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[InstrumentView](#instrumentview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
-### Page_IntradaySnapshotView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[IntradaySnapshotView](#intradaysnapshotview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -9799,11 +9803,17 @@ How many registered strategies are in each lifecycle status.
 | `app_stream` | [StreamHealthView](#streamhealthview) \| null | no |  |
 | `as_of` | date-time | yes |  |
 | `deadman_minutes` | integer | yes |  |
+| `engine_books` | integer | yes |  |
+| `engine_enabled` | boolean | yes |  |
+| `engine_note` | string | yes |  |
+| `engine_problem` | string \| null | no |  |
+| `engine_state` | "off" \| "not_started" \| "starting" \| "live" \| "stale" \| "crashed" \| "closed" | yes |  |
 | `engines` | list[[EngineView](#engineview)] | yes |  |
 | `intraday_pnl` | [IntradayPnlView](#intradaypnlview) | yes |  |
 | `source` | string | yes |  |
 | `stale_after_seconds` | number | yes |  |
 | `streaming_enabled` | boolean | yes |  |
+| `streaming_note` | string | yes |  |
 
 ### StreamToken
 

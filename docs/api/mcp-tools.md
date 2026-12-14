@@ -1033,7 +1033,10 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 The live intraday engine: live or not, its market, the dead-man
 (`silent` after no bar close for `deadman_minutes` in market hours), the
 stream (connected, last event age, bars built, late ticks), dispatch lag
-and event to order latency. `engines` is empty until an engine runs.
+and event to order latency. `engine_state` is `off`, `not_started`,
+`starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`
+and `streaming_note` say in one sentence what that means. `engines` is
+empty until an engine runs.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1333,7 +1336,8 @@ Intraday P&L and risk snapshots of one of your portfolios for one
 day, newest first, one every few minutes of the session: realised
 and unrealised P&L from live marks, fees, the day's return, the
 drawdown from the day's high, gross and net exposure, and how many
-held names had a stale or missing mark.
+held names had a stale or missing mark. `note` says so in one
+sentence while intraday P&L is turned off.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

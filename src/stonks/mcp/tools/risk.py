@@ -67,7 +67,8 @@ def register(t: ToolContext) -> None:
         day, newest first, one every few minutes of the session: realised
         and unrealised P&L from live marks, fees, the day's return, the
         drawdown from the day's high, gross and net exposure, and how many
-        held names had a stale or missing mark."""
+        held names had a stale or missing mark. `note` says so in one
+        sentence while intraday P&L is turned off."""
         query = drop_none(
             {
                 "portfolio_id": portfolio_id,

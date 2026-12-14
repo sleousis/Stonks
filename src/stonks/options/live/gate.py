@@ -95,7 +95,9 @@ def options_live_state(
     if quotes is False:
         reasons.append(NO_OPTION_QUOTES)
     if not enabled:
-        reasons.append("options live is off: the admin has not turned it on")
+        reasons.append(
+            "real-money options are turned off: an admin turns them on in System settings"
+        )
     if stage not in REAL_MONEY:
         reasons.append(f"the portfolio is at stage {stage or 'unknown'}, not live_small or higher")
     if level == "none":

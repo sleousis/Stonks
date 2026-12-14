@@ -1,5 +1,6 @@
 """Intraday engine journey (roadmap 21.3.4): the admin opens the Intraday engine
-page from the nav. With no engine it says intraday trading is off. Then two
+page from the nav. With no engine it says the engine is turned off and
+how an admin turns it on, and the keyboard alone reaches it. Then two
 engines report: one running on an always-open market, one silent for ten
 minutes. The page shows each with its stream, speed, failed steps and the
 alarm. Runs on desktop and on a 375px phone.
@@ -67,14 +68,25 @@ def test_the_admin_watches_the_live_engine(browse, stack, viewport):
     expect(v.open_nav().get_by_role("link", name="Intraday engine")).to_have_count(0)
     page = v.go("/live")
     expect(page.get_by_role("heading", level=1)).to_have_text("Intraday engine")
-    expect(page.get_by_text("No intraday engine running")).to_be_visible()
-    expect(page.get_by_text("Intraday trading is off, which is the default")).to_be_visible()
+    expect(page.get_by_text("The intraday engine is turned off")).to_be_visible()
+    # REQ-ADV-XC-8: the way to turn it on is reached and opened by keyboard.
+    link = page.get_by_role("main").get_by_role("link", name="Open System settings")
+    page.get_by_role("button", name="Refresh").focus()
+    page.keyboard.press("Tab")
+    expect(link).to_be_focused()
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/ops/settings")
+    page = v.go("/live")
     expect(page.get_by_role("heading", name="Intraday P&L by portfolio")).to_have_count(0)
     v.check_page("live engine, none running")
 
     _report(stack, f"steady-{viewport}", silent_for=timedelta(0))
     _report(stack, f"quiet-{viewport}", silent_for=timedelta(minutes=10))
-    page.get_by_role("button", name="Refresh").click()
+    refresh = page.get_by_role("button", name="Refresh")
+    refresh.focus()
+    page.keyboard.press("Enter")
+    # the change is read out in a polite live region (REQ-ADV-XC-8)
+    expect(page.get_by_role("main").get_by_role("status").first).to_contain_text("Running")
 
     steady = page.get_by_role("region", name=f"steady-{viewport}")
     expect(steady).to_contain_text("Running")
@@ -86,6 +98,6 @@ def test_the_admin_watches_the_live_engine(browse, stack, viewport):
     expect(quiet).to_contain_text("Silent")
     expect(quiet).to_contain_text("Steps that failed")
     expect(quiet).to_contain_text("decide")
-    expect(page.get_by_role("status").filter(has_text="engine needs")).to_be_visible()
+    expect(page.locator(".banner", has_text="engine needs")).to_be_visible()
     v.check_page("live engine, one silent")
     _clear_engines(stack)

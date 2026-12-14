@@ -1,33 +1,62 @@
 import {
+  announcementFor,
   engineServes,
   engineState,
   errorLines,
+  idleState,
   latencySummary,
   latencyText,
   secondsText,
   streamWords,
 } from './live-state';
-import { engine, latency } from './live-test-fixtures';
+import { engine, latency, status } from './live-test-fixtures';
 
 describe('engine state', () => {
-  it('reads running, silent, not reporting, reconnecting, closed and stopped', () => {
+  it('reads every state an engine can be in', () => {
     expect(engineState(engine()).label).toBe('Running');
     expect(engineState(engine({ deadman: 'silent' }))).toMatchObject({
       label: 'Silent',
       tone: 'negative',
     });
-    expect(engineState(engine({ live: false })).label).toBe('Not reporting');
+    expect(engineState(engine({ stage: 'stale', live: false })).label).toBe('Not reporting');
+    expect(engineState(engine({ stage: 'crashed', live: false }))).toMatchObject({
+      label: 'Crashed',
+      tone: 'negative',
+    });
+    expect(engineState(engine({ stage: 'starting' })).label).toBe('Starting');
     const base = engine();
     const dropped = engine({ stream: { ...base.stream!, connected: false, state: 'backoff' } });
     expect(engineState(dropped)).toMatchObject({ label: 'Reconnecting', tone: 'warn' });
-    expect(engineState(engine({ deadman: 'closed' })).label).toBe('Market closed');
-    expect(engineState(engine({ deadman: 'stopped', live: false })).label).toBe('Stopped');
+    expect(engineState(engine({ stage: 'closed', deadman: 'closed' })).label).toBe('Market closed');
+    expect(engineState(engine({ stage: 'stopped', deadman: 'stopped', live: false })).label).toBe(
+      'Stopped',
+    );
   });
 
   it('never says only a colour: each state has advice', () => {
-    for (const e of [engine(), engine({ deadman: 'silent' }), engine({ live: false })]) {
+    for (const stage of ['starting', 'live', 'stale', 'crashed', 'closed', 'stopped'] as const) {
+      const e = engine({ stage });
       expect(engineState(e).advice.length).toBeGreaterThan(10);
     }
+  });
+});
+
+describe('idle state', () => {
+  it('says why no engine runs', () => {
+    const none = status({ engines: [], engine_state: 'not_started' });
+    expect(idleState({ ...none, engine_state: 'off' })?.kind).toBe('off');
+    expect(idleState({ ...none, engine_books: 0 })?.kind).toBe('no-books');
+    expect(idleState(none)?.kind).toBe('waiting');
+    const refused = idleState({ ...none, engine_problem: 'The account is too small.' });
+    expect(refused).toMatchObject({ kind: 'refused', message: 'The account is too small.' });
+    for (const engine_state of ['starting', 'live', 'stale', 'crashed', 'closed'] as const) {
+      expect(idleState({ ...none, engine_state })).toBeNull();
+    }
+  });
+
+  it('puts the page in a sentence for a screen reader', () => {
+    expect(announcementFor(status())).toContain('Paper books, US market: Running.');
+    expect(announcementFor(status({ engines: [], engine_state: 'off' }))).toContain('turned off');
   });
 });
 
@@ -67,8 +96,12 @@ describe('live words', () => {
 
 describe('engineServes', () => {
   it('names the books and the market an engine serves (F123)', () => {
-    expect(engineServes({ live: true, calendar: 'XNYS' })).toBe('Real-money books, US market');
-    expect(engineServes({ live: false, calendar: '24/7' })).toBe('Paper books, around the clock');
-    expect(engineServes({ live: false, calendar: 'XTKS' })).toBe('Paper books, XTKS');
+    expect(engineServes({ real_money: true, calendar: 'XNYS' })).toBe(
+      'Real-money books, US market',
+    );
+    expect(engineServes({ real_money: false, calendar: '24/7' })).toBe(
+      'Paper books, around the clock',
+    );
+    expect(engineServes({ real_money: false, calendar: 'XTKS' })).toBe('Paper books, XTKS');
   });
 });
