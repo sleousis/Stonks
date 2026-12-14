@@ -69,7 +69,7 @@ def test_a_trading_universe_change_needs_a_reason_and_others_do_not(client, peop
     assert missing.status_code == 422, missing.text
     assert "say why" in missing.text
     gone = client.delete(f"/api/universes/{TRADING}", headers=ada)
-    assert gone.status_code == 422
+    assert gone.status_code == 409 and "the daily trading run" in gone.text
     other = {"id": "scratch", "kind": "list", "spec": {"tickers": ["UP.US"]}}
     assert client.post("/api/universes", json=other, headers=ada).status_code == 201
     assert client.put("/api/universes/scratch", json=body, headers=ada).status_code == 200

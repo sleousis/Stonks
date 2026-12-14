@@ -90,6 +90,11 @@ label.check.field {
   font-weight: var(--weight-label);
 }
 
+.stale.failed {
+  background: var(--down-soft);
+  color: var(--down);
+}
+
 // The create form, edited in place: a sheet.
 .create {
   display: grid;

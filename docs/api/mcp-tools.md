@@ -2607,7 +2607,8 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 ### `delete_universe`
 
 Delete a stored universe and its membership rows (admins only).
-Lab runs, ticks and scheduled jobs that name it stop resolving.
+Refused with the list of users while the daily trading run, a
+strategy, a rule universe or a screen alert uses it.
 Without confirm=true returns a preview.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.

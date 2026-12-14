@@ -7546,6 +7546,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `status` | integer | yes |  |
 | `title` | string | yes |  |
 | `type` | string | no |  |
+| `used_by` | list[[UniverseUser](#universeuser)] \| null | no |  |
 
 ### ProblemHalt
 
@@ -10618,6 +10619,17 @@ A universe's new definition. The members stay as they are until the next refresh
 | `reason` | string \| null | no |  |
 | `spec` | object | no |  |
 
+### UniverseUser
+
+One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string \| null | no |  |
+| `kind` | "production" \| "breadth" \| "strategy" \| "universe" \| "screen_alert" | yes |  |
+| `name` | string \| null | no |  |
+| `status` | string \| null | no |  |
+
 ### UniverseView
 
 | Field | Type | Required | Description |
@@ -10629,7 +10641,10 @@ A universe's new definition. The members stay as they are until the next refresh
 | `member_count` | integer \| null | no |  |
 | `mine` | boolean | no |  |
 | `name` | string \| null | no |  |
+| `open_to_all` | boolean | no |  |
 | `owner_id` | string \| null | no |  |
+| `refresh_error` | string \| null | no |  |
+| `refresh_failed_at` | date-time \| null | no |  |
 | `refreshed_at` | date-time \| null | no |  |
 | `shared` | boolean | no |  |
 | `spec` | object | yes |  |

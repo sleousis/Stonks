@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import urlsplit
@@ -33,6 +34,15 @@ _log = get_logger("stonks.notify.webhook")
 
 #: The header carrying ``sha256=<hex HMAC of the raw body>``.
 SIGNATURE_HEADER = "X-Stonks-Signature-256"
+
+
+#: Slack reads ``<!channel>``, ``<@user>`` and ``<https://...|label>`` in
+#: ``text`` as a mention or a link. A name a person typed must never be one.
+_CHAT_CONTROL = re.compile(r"<(?=[!@#]|[A-Za-z][A-Za-z0-9+.-]*:)")
+
+
+def _chat_text(text: str) -> str:
+    return _CHAT_CONTROL.sub("‹", text)
 
 
 def sign_body(secret: str, body: bytes) -> str:
@@ -97,7 +107,9 @@ class WebhookNotifier(Notifier):
             "title": notification.title,
             "message": notification.message,
             "fields": notification.json_fields(),
-            "text": f"[{notification.level.upper()}] {notification.title}: {notification.message}",
+            "text": _chat_text(
+                f"[{notification.level.upper()}] {notification.title}: {notification.message}"
+            ),
         }
         extra: dict[str, Any] = {} if self._follow_redirects else {"allow_redirects": False}
         headers = {"Content-Type": "application/json"}

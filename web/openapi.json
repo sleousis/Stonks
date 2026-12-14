@@ -33388,6 +33388,20 @@
             "default": "about:blank",
             "title": "Type",
             "type": "string"
+          },
+          "used_by": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UniverseUser"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used By"
           }
         },
         "required": [
@@ -48997,6 +49011,60 @@
         "title": "UniverseUpdate",
         "type": "object"
       },
+      "UniverseUser": {
+        "description": "One thing that uses a universe, in a refused delete (409\n``universe_in_use``).",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "production",
+              "breadth",
+              "strategy",
+              "universe",
+              "screen_alert"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "UniverseUser",
+        "type": "object"
+      },
       "UniverseView": {
         "properties": {
           "created_at": {
@@ -49063,6 +49131,11 @@
             ],
             "title": "Name"
           },
+          "open_to_all": {
+            "default": false,
+            "title": "Open To All",
+            "type": "boolean"
+          },
           "owner_id": {
             "anyOf": [
               {
@@ -49073,6 +49146,29 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "refresh_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh Error"
+          },
+          "refresh_failed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh Failed At"
           },
           "refreshed_at": {
             "anyOf": [
@@ -104491,7 +104587,7 @@
     },
     "/api/universes": {
       "get": {
-        "description": "The stored universes you may see, by id: yours, the ones shared with\neveryone and the one the daily tick trades (REQ-UNIV-SET-23).",
+        "description": "The stored universes you may see, by id: yours, the ones shared with\neveryone, and the ones the daily tick, an active strategy or a\nsubscription uses (REQ-UNIV-SET-23).",
         "operationId": "listUniverses",
         "parameters": [
           {
@@ -105059,7 +105155,7 @@
     },
     "/api/universes/{universe_id}": {
       "delete": {
-        "description": "Delete the definition and its membership rows (returns the definition).",
+        "description": "Delete the definition and its membership rows (returns the\ndefinition). 409 ``universe_in_use`` with ``used_by`` while the daily\ntick, a registered strategy, a rule universe or a screen alert names it.",
         "operationId": "deleteUniverse",
         "parameters": [
           {
@@ -105072,7 +105168,7 @@
             }
           },
           {
-            "description": "why; needed for the trading universe",
+            "description": "why; kept in the audit log",
             "in": "query",
             "name": "reason",
             "required": false,
@@ -105086,7 +105182,7 @@
                   "type": "null"
                 }
               ],
-              "description": "why; needed for the trading universe",
+              "description": "why; kept in the audit log",
               "title": "Reason"
             }
           }

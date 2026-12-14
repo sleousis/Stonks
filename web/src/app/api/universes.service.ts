@@ -66,8 +66,9 @@ export class UniversesService {
     return allItems((query) => unwrap(listUniverseExchanges({ query })));
   }
 
-  delete(id: string, reason?: string) {
-    return unwrap(deleteUniverse({ path: { universe_id: id }, query: { reason: reason || null } }));
+  /** 409 `universe_in_use` with `used_by` while something names it. */
+  delete(id: string) {
+    return unwrap(deleteUniverse({ path: { universe_id: id } }));
   }
 
   /** Members on `asOf` (today when omitted). */

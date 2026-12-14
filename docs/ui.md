@@ -1591,9 +1591,12 @@ flowchart LR
   ends, a ticker search on Enter and Show more for the next page.
 - **Jobs.** Refresh and Fetch missing data queue jobs and follow them with
   `<app-job-progress>` to their typed results. Refresh reloads the facts,
-  members and history.
+  members and history. After a refresh that failed, a callout says when,
+  why in plain words, and from which good refresh the members are. The
+  list marks the universe "Last refresh failed".
 - **Delete** asks for the universe id typed (`typedConfirmation`), then
-  goes back to the list.
+  goes back to the list. When something still uses the universe the delete
+  is refused, and the page lists each user of it.
 - **Links.** The screener's saved universe panel has Open the universe and
   a link to the list beside Start from. The lab run form links a picked
   universe to its page, and offers Make a universe when none is stored.

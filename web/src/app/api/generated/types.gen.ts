@@ -18272,6 +18272,10 @@ export type ProblemDetails = {
      * Type
      */
     type?: string;
+    /**
+     * Used By
+     */
+    used_by?: Array<UniverseUser> | null;
     [key: string]: unknown;
 };
 
@@ -26717,6 +26721,31 @@ export type UniverseUpdate = {
 };
 
 /**
+ * UniverseUser
+ *
+ * One thing that uses a universe, in a refused delete (409
+ * ``universe_in_use``).
+ */
+export type UniverseUser = {
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'production' | 'breadth' | 'strategy' | 'universe' | 'screen_alert';
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Status
+     */
+    status?: string | null;
+};
+
+/**
  * UniverseView
  */
 export type UniverseView = {
@@ -26749,9 +26778,21 @@ export type UniverseView = {
      */
     name?: string | null;
     /**
+     * Open To All
+     */
+    open_to_all?: boolean;
+    /**
      * Owner Id
      */
     owner_id?: string | null;
+    /**
+     * Refresh Error
+     */
+    refresh_error?: string | null;
+    /**
+     * Refresh Failed At
+     */
+    refresh_failed_at?: string | null;
     /**
      * Refreshed At
      */
@@ -54221,7 +54262,7 @@ export type DeleteUniverseData = {
         /**
          * Reason
          *
-         * why; needed for the trading universe
+         * why; kept in the audit log
          */
         reason?: string | null;
     };

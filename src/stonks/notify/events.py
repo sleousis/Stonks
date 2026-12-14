@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal, get_args
 
+from stonks.core.text import capped
 from stonks.notify.base import NotificationLevel
 
 #: ``price_alert``: a price rule fired (roadmap 20.2). ``event_alert``: an
@@ -71,17 +72,13 @@ _URGENCY = re.compile(
     r"|last chance|limited time|before it'?s gone|\d+\s*(?:minutes?|mins?|hours?|h)\s+left)\b",
     re.IGNORECASE,
 )
-_WS = re.compile(r"\s+")
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _DEEP_LINK = re.compile(r"^/(?![/\\])[^\s\\]*$")
 
 
 def clean_text(text: str, limit: int) -> str:
-    """One line, control characters removed, capped at ``limit`` characters."""
-    flat = _WS.sub(" ", _CONTROL.sub(" ", str(text))).strip()
-    if len(flat) <= limit:
-        return flat
-    return flat[: limit - 1].rstrip() + "…"
+    """One line, control and hidden characters removed, capped at ``limit``
+    characters (:mod:`stonks.core.text`)."""
+    return capped(text, limit)
 
 
 def urgency_words(text: str) -> list[str]:

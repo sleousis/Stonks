@@ -65,10 +65,12 @@ def check_expression(body: ExpressionCheckRequest, services: ServicesDep) -> Exp
     operation_id="getFactorValues",
     dependencies=needs(Permission.READ),
 )
-def factor_values(body: FactorValuesRequest, services: ServicesDep) -> FactorValuesView:
+def factor_values(
+    body: FactorValuesRequest, services: ServicesDep, principal: PrincipalDep
+) -> FactorValuesView:
     """Each universe name's factor value known at the close of ``as_of``,
     best first in the factor's direction."""
-    return services.factors.values(body)
+    return services.factors.values(body, owner_id=principal.user_id)
 
 
 @router.post(

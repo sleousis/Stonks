@@ -14,13 +14,16 @@ a :class:`UniverseProvider` subclass; the registry
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from stonks.core.text import capped, one_line
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.ingest.schemas import TickerProfile
@@ -35,6 +38,18 @@ EARLIEST = date(1900, 1, 1)
 
 #: Universe ids: lower case, digits, ``_ . -``; they appear in URLs.
 UNIVERSE_ID_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
+
+#: What a ticker in a list or an index file may look like: ``AAPL.US``,
+#: ``^GSPC``, ``EURUSD=X``, ``BRK/B``. The files come from people, so
+#: anything else (markup, spaces, control characters) is refused.
+_TICKER = re.compile(r"[A-Za-z0-9^$][A-Za-z0-9._\-^=:/&+$]{0,63}")
+
+
+def check_ticker(ticker: str) -> str:
+    """``ticker``, or ``ValueError`` with a short, safe copy of it."""
+    if _TICKER.fullmatch(ticker) is None:
+        raise ValueError(f"{capped(ticker, 40)!r} is not a ticker")
+    return ticker
 
 
 @dataclass(frozen=True)
@@ -92,6 +107,13 @@ class UniverseDefinition(BaseModel):
     updated_at: datetime | None = None
     refreshed_at: datetime | None = None
     member_count: int | None = None
+
+    @field_validator("name", "description")
+    @classmethod
+    def _plain_text(cls, value: str | None) -> str | None:
+        """A name and a description are one line of plain text: a person
+        typed them (REQ-UNIV-OPEN-7)."""
+        return None if value is None else one_line(value) or None
 
     def validated(self) -> BaseModel:
         from stonks.universes.registry import provider_for

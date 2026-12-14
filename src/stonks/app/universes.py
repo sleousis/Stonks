@@ -10,7 +10,7 @@ one writer, and ``stonks serve`` holds it.
 from __future__ import annotations
 
 import dataclasses
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
@@ -38,6 +38,7 @@ from stonks.universes import (
 from stonks.universes.base import EARLIEST, UNIVERSE_ID_PATTERN
 from stonks.universes.index_import import parse_index_history
 from stonks.universes.providers.static_list import parse_list_csv
+from stonks.universes.usage import UniverseUse, UseKind, describe_uses, universe_uses
 
 UNIVERSE_REFRESH_JOB = "universe_refresh"
 UNIVERSE_ENSURE_JOB = "universe_ensure"
@@ -64,8 +65,54 @@ class UniverseView(BaseModel):
     shared: bool = True
     #: The universe the daily tick trades: a change needs a reason.
     trading: bool = False
-    #: You made it, so you may change, share and delete it.
+    #: The daily trading run, an active strategy or a subscription names it,
+    #: so everyone who signs in may read it whatever ``shared`` says.
+    open_to_all: bool = False
+    #: You made it, so you may change and share it.
     mine: bool = False
+    #: The last refresh did not finish (REQ-UNIV-SET-25): when, and why in
+    #: plain words. The members are still those of ``refreshed_at``.
+    refresh_failed_at: UtcDatetime | None = None
+    refresh_error: str | None = None
+
+
+class UniverseUser(BaseModel):
+    """One thing that uses a universe, in a refused delete (409
+    ``universe_in_use``)."""
+
+    kind: UseKind
+    #: ``None`` for another person's screen alert, which stays private.
+    id: str | None = None
+    name: str | None = None
+    #: A strategy's status.
+    status: str | None = None
+
+
+class UniverseInUse(ConflictError):
+    """409 ``universe_in_use``: the delete is refused and ``used_by`` lists
+    everything that names the universe (REQ-UNIV-SET-24)."""
+
+    title = "Universe in use"
+    code = "universe_in_use"
+
+    def __init__(self, universe_id: str, uses: list[UniverseUse], viewer_id: str | None) -> None:
+        super().__init__(
+            f"Universe {universe_id!r} is in use by {_and(describe_uses(uses, viewer_id))}. "
+            "Point them at another universe first."
+        )
+        self.used_by = [
+            UniverseUser(kind=u.kind)
+            if u.owner_id is not None and u.owner_id != viewer_id
+            else UniverseUser(kind=u.kind, id=u.id, name=u.name, status=u.status)
+            for u in uses
+        ]
+
+    def problem_extensions(self) -> dict[str, object]:
+        return {"used_by": [u.model_dump() for u in self.used_by]}
+
+
+def _and(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 class UniverseSharing(BaseModel):
@@ -174,8 +221,13 @@ class IndexHistoryView(BaseModel):
     changes: int
 
 
-def _view(d: UniverseDefinition, access: dict[str, Any] | None = None) -> UniverseView:
-    return UniverseView(**d.model_dump(), **(access or {}))
+def _view(
+    d: UniverseDefinition,
+    access: dict[str, Any] | None = None,
+    failure: tuple[datetime, str] | None = None,
+) -> UniverseView:
+    failed = {"refresh_failed_at": failure[0], "refresh_error": failure[1]} if failure else {}
+    return UniverseView(**d.model_dump(), **(access or {}), **failed)
 
 
 def _spec_of(d: UniverseDefinition) -> dict[str, Any]:
@@ -230,19 +282,27 @@ class UniverseService:
     def list(self, principal: Principal | None = None) -> list[UniverseView]:
         """The universes ``principal`` may see (all of them without one)."""
         with self._ctx.lake() as lake:
-            found = UniverseStore(lake).list()
-        rows = self.access.rows()
-        return [
-            _view(d, self.access.describe(principal, d.id))
-            for d in found
-            if self.access.can_read(principal, d.id, rows)
-        ]
+            store = UniverseStore(lake)
+            found, failures = store.list(), self._failures(store)
+        views = self.access.describe_all(principal, [d.id for d in found])
+        return [_view(d, views[d.id], failures.get(d.id)) for d in found if d.id in views]
+
+    def _failures(self, store: UniverseStore) -> dict[str, tuple[datetime, str]]:
+        """The refreshes that did not finish, less the ones that are waiting
+        or running again now."""
+        failures = store.refresh_failures()
+        if failures:
+            for job in self._runner.store.pending((UNIVERSE_REFRESH_JOB,)):
+                failures.pop(str(job.params.get("universe_id")), None)
+        return failures
 
     def get(self, universe_id: str, principal: Principal | None = None) -> UniverseView:
         self.access.check_read(principal, universe_id)
         with self._ctx.lake() as lake:
-            definition = self._definition(UniverseStore(lake), universe_id)
-        return _view(definition, self.access.describe(principal, universe_id))
+            store = UniverseStore(lake)
+            definition = self._definition(store, universe_id)
+            failure = self._failures(store).get(universe_id)
+        return _view(definition, self.access.describe(principal, universe_id), failure)
 
     def set_shared(
         self, principal: Principal, universe_id: str, body: UniverseSharing
@@ -255,13 +315,14 @@ class UniverseService:
 
     def create(self, request: UniverseCreate, principal: Principal | None = None) -> UniverseView:
         definition = _definition_of(request.id, request)
+        self._check_base(principal, definition)
         reason = self.access.check_reason(request.id, request.reason)
 
         def write() -> UniverseDefinition:
             with self._ctx.lake() as lake:
                 store = UniverseStore(lake)
                 if store.exists(request.id):
-                    raise ConflictError(f"universe {request.id!r} already exists")
+                    raise ConflictError(f"the universe id {request.id!r} is taken; pick another")
                 return store.save(definition)
 
         saved = self._runner.run_in_lane(LAKE_WRITE_LANE, write)
@@ -281,6 +342,7 @@ class UniverseService:
         self.access.check_edit(principal, universe_id)
         reason = self.access.check_reason(universe_id, request.reason)
         definition = _definition_of(universe_id, request)
+        self._check_base(principal, definition)
         before: list[UniverseDefinition] = []
 
         def write() -> UniverseDefinition:
@@ -341,11 +403,13 @@ class UniverseService:
         *,
         reason: str | None = None,
     ) -> UniverseView:
-        """Delete the definition and its members. 409 while a refresh or
-        ensure job for it is queued or running, so it can't write the
-        members back afterwards."""
+        """Delete the definition and its members. 409 ``universe_in_use``
+        while the daily trading run, a registered strategy, a rule universe
+        or a screen alert names it, with each of them listed. 409 too while
+        a refresh or ensure job for it is queued or running, so it can't
+        write the members back afterwards."""
         self.access.check_edit(principal, universe_id)
-        why = self.access.check_reason(universe_id, reason)
+        why = (reason or "").strip() or None
         busy = [
             job.id
             for job in self._runner.store.pending((UNIVERSE_REFRESH_JOB, UNIVERSE_ENSURE_JOB))
@@ -361,6 +425,14 @@ class UniverseService:
             with self._ctx.lake() as lake:
                 store = UniverseStore(lake)
                 definition = self._definition(store, universe_id)
+                # In the write lane, so no rule universe lands in between.
+                with self._ctx.state() as state:
+                    uses = universe_uses(
+                        universe_id, lake=lake, state=state, settings=self._ctx.settings
+                    )
+                if uses:
+                    viewer = principal.user_id if principal is not None else None
+                    raise UniverseInUse(universe_id, uses, viewer)
                 store.delete(universe_id)
                 return definition
 
@@ -452,7 +524,10 @@ class UniverseService:
             try:
                 with step("refresh", "Refreshing the members", detail=universe_id):
                     result = refresh_universe(
-                        lake, universe_id, source_factory=lambda sid: self._ctx.build_source(sid)
+                        lake,
+                        universe_id,
+                        source_factory=lambda sid: self._ctx.build_source(sid),
+                        allowed=self.access.check_base,
                     )
             except ValueError as exc:
                 raise ValidationError(str(exc)) from None
@@ -512,6 +587,20 @@ class UniverseService:
                 return ensurer.ensure(tickers, request.start, request.end, interval)
 
     # ---- helpers ----------------------------------------------------------------------
+
+    def check_known(self, principal: Principal | None, universe_id: str) -> None:
+        """404 for a universe that does not exist or that the person may not
+        see, in the same words, so an answer never tells the two apart."""
+        self.access.check_read(principal, universe_id)
+        with self._ctx.lake() as lake:
+            if not (UniverseStore(lake).exists(universe_id) or universe_id in lake.universe_ids()):
+                raise NotFoundError(f"no universe {universe_id!r}")
+
+    def _check_base(self, principal: Principal | None, definition: UniverseDefinition) -> None:
+        """A rule may only start from a universe its author can read."""
+        base = definition.spec.get("universe_id")
+        if isinstance(base, str):
+            self.check_known(principal, base)
 
     @staticmethod
     def _definition(store: UniverseStore, universe_id: str) -> UniverseDefinition:

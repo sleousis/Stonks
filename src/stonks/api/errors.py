@@ -24,6 +24,7 @@ from stonks.app.errors import (
     ValidationError,
 )
 from stonks.app.strategies import FailingCheck
+from stonks.app.universes import UniverseUser
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
 from stonks.store.busy import LOCK_ERROR_TYPES, is_lock_busy, is_state_lock, lock_statement
@@ -81,6 +82,9 @@ class ProblemDetails(BaseModel):
     #: ``large_order_unconfirmed``, REQ-PORT-PRE-14): ``notional``,
     #: ``currency``, ``equity``, ``median`` and ``reasons``.
     large_order: dict[str, Any] | None = None
+    #: A refused universe delete (409 ``universe_in_use``, REQ-UNIV-SET-24):
+    #: what uses it (``kind``, ``id``, ``name``, ``status``).
+    used_by: list[UniverseUser] | None = None
     #: A write a halt refused (409, REQ-API-WRITE-7): the halt.
     halt: ProblemHalt | None = None
 

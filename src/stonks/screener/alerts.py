@@ -133,9 +133,11 @@ def run_screen_alerts(
     run: Runner,
     publish: Publish,
     now: datetime | None = None,
+    allowed: Callable[[ScreenAlertRule], None] | None = None,
 ) -> ScreenAlertRunSummary:
     """Run every due alert on ``as_of`` and notify about names that newly
-    match. Idempotent per alert and day."""
+    match. Idempotent per alert and day. ``allowed`` may refuse an alert by
+    raising: its screen starts from a universe the owner can no longer read."""
     now = now or datetime.now(UTC)
     rules = load_alerts(state)
     ran = baselines = fired = published = failed = 0
@@ -144,6 +146,8 @@ def run_screen_alerts(
         if not is_due(rule, as_of):
             continue
         try:
+            if allowed is not None:
+                allowed(rule)
             tickers = sorted({str(t) for t in run(rule.spec, as_of)})
         except Exception as exc:  # one broken screen must not stop the others
             failed += 1

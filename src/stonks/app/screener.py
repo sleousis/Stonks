@@ -35,6 +35,7 @@ from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
+from stonks.core.text import one_line
 from stonks.logging import get_logger
 from stonks.screener import (
     ScreenResult,
@@ -104,7 +105,7 @@ class ScreenSize(BaseModel):
 def _name(v: str | None) -> str | None:
     if v is None:
         return None
-    v = v.strip()
+    v = one_line(v)
     if not v:
         raise ValueError("name must not be blank")
     return v
@@ -285,6 +286,8 @@ class ScreenerService:
         spec = request.spec or self.get(principal, request.screen_id or "").spec
         if spec.base_currency is None:
             spec = spec.model_copy(update={"base_currency": self.default_currency(principal)})
+        if spec.universe_id is not None:
+            self._universes.check_known(principal, spec.universe_id)
         return spec, request.as_of or self._today()
 
     def default_currency(self, principal: Principal) -> str | None:
@@ -405,6 +408,8 @@ class ScreenerService:
         spec = request.spec or (saved.spec if saved else ScreenSpec())
         if spec.universe_id == request.universe_id:
             raise ValidationError("a screen universe cannot start from itself")
+        if spec.universe_id is not None:
+            self._universes.check_known(principal, spec.universe_id)
         warnings: list[str] = []
         description = request.description or (f"screen {saved.name!r}" if saved else None)
         if request.mode == "rule":

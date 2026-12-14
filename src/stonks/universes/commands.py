@@ -275,18 +275,26 @@ def history(
 @app.command("delete")
 def delete(
     universe_id: str = typer.Argument(..., help="universe id"),
-    yes: bool = typer.Option(False, "--yes", help="confirm: lab runs and ticks may name it"),
+    yes: bool = typer.Option(False, "--yes", help="confirm the delete"),
 ) -> None:
-    """Delete a definition and its membership rows."""
+    """Delete a definition and its membership rows. Refused while the daily
+    trading run, a strategy, a rule universe or a screen alert uses it."""
+    from stonks.store.state import SqliteState
     from stonks.universes import UniverseStore
+    from stonks.universes.usage import describe_uses, universe_uses
 
     if not yes:
-        _fail(f"deleting {universe_id!r} can break lab runs and ticks that name it: add --yes")
+        _fail(f"deleting {universe_id!r} removes it and its members for good: add --yes")
     settings = _settings()
     with _lake(settings) as lake:
         store = UniverseStore(lake)
         if not store.exists(universe_id):
             _fail(f"no universe {universe_id!r}")
+        with SqliteState(settings.state.path) as state:
+            state.migrate()
+            uses = universe_uses(universe_id, lake=lake, state=state, settings=settings)
+        if uses:
+            _fail(f"universe {universe_id!r} is in use by: {', '.join(describe_uses(uses))}")
         store.delete(universe_id)
     console.print(f"deleted {universe_id}")
 
