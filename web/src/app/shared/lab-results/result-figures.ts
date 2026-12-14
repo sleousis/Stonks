@@ -40,8 +40,8 @@ export function numOrNa(v: Num, digits = 2): string {
   return finite(v) ? formatNumber(v, { digits }) : NA;
 }
 
-function moneyOrNa(v: Num): string {
-  return finite(v) ? formatMoney(v, { signed: true }) : NA;
+function moneyOrNa(v: Num, currency: string | null | undefined): string {
+  return finite(v) ? formatMoney(v, { currency, signed: true }) : NA;
 }
 
 function barsOrNa(v: Num, digits = 0): string {
@@ -71,7 +71,7 @@ export function riskFigures(r: BacktestResult): Figure[] {
 }
 
 /** Trade-level statistics over closed round trips. */
-export function tradeFigures(s: TradeStatsView): Figure[] {
+export function tradeFigures(s: TradeStatsView, currency: string | null | undefined): Figure[] {
   const trades =
     s.n_open > 0
       ? t('{n} + {open} open', { n: formatNumber(s.n_trades, { digits: 0 }), open: s.n_open })
@@ -82,7 +82,11 @@ export function tradeFigures(s: TradeStatsView): Figure[] {
       value: trades ?? formatNumber(s.n_trades, { digits: 0 }),
     },
     { label: msg('Win rate'), value: pctOrNa(s.win_rate, false) },
-    { label: msg('Expectancy'), value: moneyOrNa(s.expectancy), tone: toneClass(s.expectancy) },
+    {
+      label: msg('Expectancy'),
+      value: moneyOrNa(s.expectancy, currency),
+      tone: toneClass(s.expectancy),
+    },
     // No losing trades makes the ratio unbounded; the API sends null.
     { label: msg('Payoff ratio'), value: numOrNa(s.payoff_ratio) },
     { label: msg('Avg holding time'), value: barsOrNa(s.avg_bars_held, 1), help: 'holding_time' },

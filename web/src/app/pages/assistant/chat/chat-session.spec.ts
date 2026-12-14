@@ -864,9 +864,11 @@ describe('ChatSession', () => {
     );
     await session.open('cnv_1', 'cnv_1');
     expect(session.hasMore()).toBe(true);
-    api['detail'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Cannot load older messages.'));
+    api['detail'].mockRejectedValueOnce(
+      new ApiError(500, 'Error', 'Cannot load older messages. Try again.'),
+    );
     await session.loadOlder();
-    expect(session.olderError()).toBe('Cannot load older messages.');
+    expect(session.olderError()).toBe('Cannot load older messages. Try again.');
     api['detail'].mockResolvedValueOnce(
       detail({
         hasMore: false,

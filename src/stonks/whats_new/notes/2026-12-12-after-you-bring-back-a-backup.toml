@@ -1,0 +1,11 @@
+kind = "better"
+link = "/ops/halts"
+audience = "admins"
+
+[title]
+en = "Safer after you bring back a backup"
+el = "Πιο ασφαλής η επαναφορά ενός αντιγράφου"
+
+[body]
+en = "A backup is older than what happened since. After you bring one back, everyone signs in again, and portfolios at a broker stay stopped. You can start them again once their numbers match the broker's."
+el = "Ένα αντίγραφο ασφαλείας δεν ξέρει τι έγινε μετά από αυτό. Αφού το επαναφέρετε, όλοι συνδέονται ξανά και τα χαρτοφυλάκια σε χρηματιστή μένουν σταματημένα. Τα ξεκινάτε πάλι όταν τα στοιχεία τους συμφωνούν με του χρηματιστή."

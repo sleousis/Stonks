@@ -1,4 +1,9 @@
-import type { LeaderboardRow, QuitRuleView, StrategyMetadataView } from '../app/api/models';
+import type {
+  LeaderboardRow,
+  QuitRuleView,
+  StrategyFigures,
+  StrategyMetadataView,
+} from '../app/api/models';
 
 /** Metadata every StrategySummary / StrategyDetail fixture needs. */
 export const STRATEGY_METADATA: StrategyMetadataView = {
@@ -23,6 +28,24 @@ export function paper(overrides: Partial<LeaderboardRow['paper']> = {}): Leaderb
     max_drawdown: -0.04,
     volatility: 0.12,
     trades: 6,
+    ...overrides,
+  };
+}
+
+/** How a strategy's figures are labelled: enough paper days, up to date. */
+export function figures(overrides: Partial<StrategyFigures> = {}): StrategyFigures {
+  return {
+    source: 'paper',
+    first_day: '2026-08-01',
+    as_of: '2026-09-25',
+    days: 70,
+    min_days: 63,
+    too_early: false,
+    stale: false,
+    stale_reason: null,
+    trials: 12,
+    unavailable: false,
+    unavailable_detail: null,
     ...overrides,
   };
 }

@@ -26,6 +26,7 @@ describe('StressTable', () => {
     TestBed.configureTestingModule({ imports: [StressTable] });
     const fixture = TestBed.createComponent(StressTable);
     fixture.componentRef.setInput('grid', GRID);
+    fixture.componentRef.setInput('currency', 'USD');
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent!.trim());

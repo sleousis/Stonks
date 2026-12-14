@@ -21,6 +21,7 @@ from stonks.accounts.audit import AuditLog, text_length
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
@@ -112,7 +113,7 @@ class JournalNoteView(BaseModel):
         return cls(**n.__dict__)
 
 
-class JournalEntryView(StrategyNamed):
+class JournalEntryView(Priced, StrategyNamed):
     """One order: why it was placed, the signal context, the outcome and the
     notes people added."""
 
@@ -352,8 +353,10 @@ class TcaService:
                 limit=limit,
                 offset=offset,
             )
+        items = [JournalEntryView.of(e) for e in entries]
+        price_views(self._context, items, portfolio_id=portfolio_id)
         return Page[JournalEntryView](
-            items=[JournalEntryView.of(e) for e in entries],
+            items=items,
             total=total,
             limit=limit,
             offset=offset,
@@ -369,7 +372,9 @@ class TcaService:
             entries, _ = journal(state, portfolio_id, client_id=client_id, limit=1)
         if not entries:
             raise NotFoundError(f"order {client_id!r} not found")
-        return JournalEntryView.of(entries[0])
+        entry = JournalEntryView.of(entries[0])
+        price_views(self._context, [entry], portfolio_id=portfolio_id)
+        return entry
 
     def add_note(self, who: Who, client_id: str, request: NoteRequest) -> JournalNoteView:
         """Add a note to one of the caller's orders."""

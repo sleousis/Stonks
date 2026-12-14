@@ -10,7 +10,7 @@ import {
 
 import { InsightsService } from '../../api/insights.service';
 import type { PeriodReportView } from '../../api/models';
-import { MISSING, formatDate, formatMoney, formatPercent } from '../../core/format/format';
+import { MISSING, formatDate, formatMoney, formatPercent, isoDay } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -40,8 +40,8 @@ const YEARS_BACK = 8;
 
 /** The periods of one kind as the API names them, the running one first. */
 export function periodKeys(kind: Kind, now = new Date()): string[] {
-  const year = now.getFullYear();
-  const month = now.getMonth();
+  const [year, monthNumber] = isoDay(now).split('-').map(Number);
+  const month = monthNumber - 1;
   const pad = (n: number) => String(n).padStart(2, '0');
   if (kind === 'year') return Array.from({ length: YEARS_BACK }, (_, i) => String(year - i));
   if (kind === 'quarter') {

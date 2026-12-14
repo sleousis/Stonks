@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from stonks.accounts import PortfolioRepository, Scope
+from stonks.accounts import PortfolioRepository, Scope, UserRepository
 from stonks.calendars.alerts import alert_kinds, check_event_alerts, event_hits
 from stonks.calendars.store import CalendarStore
 from stonks.ingest.calendar_schemas import EconomicEventRow
@@ -206,3 +206,12 @@ def test_quiet_hours_hold_them_back(state, lake, users, releases, clock):
     clock.now = datetime(2026, 10, 13, 11, 0, tzinfo=UTC)  # 07:00 in New York
     assert worker.run_once().sent == 1
     assert push.sent[0][0].title == "US: CPI tomorrow"
+
+
+def test_the_release_time_is_in_the_persons_zone(state, users, releases, router):
+    """REQ-ACCT-ID-9: a release at 12:30 UTC is 21:30 in Tokyo."""
+    alice = users["alice"]
+    UserRepository(state).set_timezone(alice.id, "Asia/Tokyo", actor="service:test")
+    check_event_alerts(releases._lake, router, TODAY)
+    [row] = state.sql("SELECT body FROM notification_outbox WHERE user_id = ?", [alice.id])
+    assert "due tomorrow at 21:30 Tokyo time." in row["body"]

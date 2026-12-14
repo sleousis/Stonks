@@ -1,5 +1,5 @@
 import type { ChartFillView, ChartSignalView, ChartView } from '../../api/models';
-import { formatDate, formatMoney, formatPercent } from '../../core/format/format';
+import { formatDate, formatPrice, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import type {
   Candle,
@@ -126,6 +126,7 @@ export function chartData(view: ChartView, options: ChartOptions): PriceChartDat
       color: avg.color,
       dashed: avg.dashed,
       format: 'money',
+      currency: view.currency,
       points,
     });
   }
@@ -135,6 +136,7 @@ export function chartData(view: ChartView, options: ChartOptions): PriceChartDat
     overlays,
     markers: toMarkers(view.fills, view.signals, shown, options),
     showVolume: options.volume,
+    currency: view.currency,
   };
 }
 
@@ -155,7 +157,7 @@ export function chartSummary(ticker: string, data: PriceChartData): string {
   return (
     t('{ticker} closed at {price} on {date}, {change} since {start}.', {
       ticker,
-      price: formatMoney(last.close),
+      price: formatPrice(last.close, data.currency),
       date: formatDate(last.time),
       change: formatPercent(change, { signed: true }),
       start: formatDate(first.time),

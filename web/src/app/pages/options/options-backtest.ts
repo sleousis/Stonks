@@ -452,6 +452,7 @@ export class OptionsBacktest {
         kind: 'line',
         color: 'primary',
         format: 'money',
+        currency: r.currency,
         points: r.equity.map((p) => ({ time: p.date, value: p.value })),
       },
     ];

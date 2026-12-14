@@ -326,7 +326,7 @@ export class JournalCalendar {
   }
 
   protected money(value: number | null | undefined): string {
-    const base = this.calendar.hasValue() ? this.calendar.value().base_currency : 'USD';
+    const base = this.calendar.hasValue() ? this.calendar.value().base_currency : null;
     return formatMoney(value, { currency: base, signed: true });
   }
 

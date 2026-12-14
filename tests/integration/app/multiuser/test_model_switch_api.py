@@ -247,7 +247,10 @@ def test_an_admin_lock_keeps_every_chat_on_the_default(client, people, world, se
 
 def test_cancel_and_retry_are_the_requesters(client, people, world):
     """CHAT-MODEL-7, -12."""
-    world["server"].load_seconds = 0.6
+    # The load never ends by itself here: on a busy machine a short one was
+    # done before the cancel arrived, and a finished switch answers 409.
+    world["services"].context.settings.assistant.slot.load_timeout_seconds = 600.0
+    world["server"].load_seconds = 300.0
     alice = people["alice"]["headers"]
     switch = client.post(
         "/api/assistant/model/switches", json={"model": "qwen"}, headers=alice
@@ -256,14 +259,23 @@ def test_cancel_and_retry_are_the_requesters(client, people, world):
     url = f"/api/assistant/model/switches/{switch['id']}"
     assert client.post(f"{url}/cancel", headers=bob).status_code == 404
     assert client.post(f"{url}/cancel", headers=alice).status_code == 200
-    ended = _until(
-        lambda: (v := client.get(url, headers=alice).json())["status"] != "waiting" and v
-    )
     _until(lambda: client.get(url, headers=alice).json()["status"] == "cancelled")
     world["server"].load_seconds = 0.05
     retry = client.post(f"{url}/retry", headers=alice)
     assert retry.status_code == 200, retry.text
-    assert retry.json()["id"] != ended["id"]
+    assert retry.json()["id"] != switch["id"]
+
+
+def test_a_finished_switch_cannot_be_cancelled(client, people, world):
+    """CHAT-MODEL-7: only a waiting or loading switch can be cancelled."""
+    alice = people["alice"]["headers"]
+    switch = client.post(
+        "/api/assistant/model/switches", json={"model": "qwen"}, headers=alice
+    ).json()
+    url = f"/api/assistant/model/switches/{switch['id']}"
+    _until(lambda: client.get(url, headers=alice).json()["status"] == "ready")
+    late = client.post(f"{url}/cancel", headers=alice)
+    assert late.status_code == 409 and "already ended" in late.text
 
 
 def test_a_switch_route_without_a_slot_is_not_found(client, people, world):

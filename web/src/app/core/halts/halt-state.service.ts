@@ -132,8 +132,12 @@ export class HaltStateService {
     );
     destroyRef.onDestroy(() => ref.destroy());
     // Offline, the last known state stays but is marked unknown at once,
-    // and back online it is read again (REQ-UX-RESIL-2).
-    const offline = () => this.readStatus.set('unknown');
+    // and back online it is read again (REQ-UX-RESIL-2). A read still in
+    // flight is dropped: its answer must not turn the state known again.
+    const offline = () => {
+      this.sequence++;
+      this.readStatus.set('unknown');
+    };
     const online = () => void this.refresh();
     globalThis.addEventListener?.('offline', offline);
     globalThis.addEventListener?.('online', online);

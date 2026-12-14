@@ -28,6 +28,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import BrokerOpener, closing_broker
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import POLICY, Permission, require
@@ -42,6 +43,7 @@ from stonks.execution.algos.settings import (
     resolve_algo,
     set_setting,
 )
+from stonks.fx.units import price_scales
 from stonks.portfolio.planner import PlanError, RebalancePlan, plan_rebalance
 from stonks.production.algo_slices import ParentView, list_parents
 from stonks.production.manual import ManualBook
@@ -194,7 +196,7 @@ class PlanTaxView(BaseModel):
     estimated_tax: float | None
 
 
-class PlanLineView(BaseModel):
+class PlanLineView(Priced):
     ticker: str
     price: float | None
     current_quantity: float
@@ -547,7 +549,9 @@ class ExecutionService:
             )
         except PlanError as exc:
             raise ValidationError(str(exc)) from None
-        return _plan_view(plan, body, algo), plan, holdings
+        view = _plan_view(plan, body, algo)
+        price_views(self._ctx, view.lines, portfolio_id=account.id)
+        return view, plan, holdings
 
     def _targets(self, state: SqliteState, body: PlanRequest) -> dict[str, float]:
         if body.source == "targets":
@@ -585,7 +589,11 @@ class ExecutionService:
                 [tickers, day],
             )
             classes = lake.get_asset_classes(tickers)
-        prices = {str(r["ticker"]): float(r["close"]) for r in df.to_dict("records")}
+            scales = price_scales(lake, tickers)  # pence to pounds, as the tick prices
+        prices = {
+            str(r["ticker"]): float(r["close"]) * scales.get(str(r["ticker"]), 1.0)
+            for r in df.to_dict("records")
+        }
         return prices, dict(classes)
 
     @staticmethod

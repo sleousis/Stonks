@@ -14,6 +14,7 @@ import { ConnectionsService } from '../../api/connections.service';
 import type { SyncResultView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
+import { withNextStep } from '../../core/http/next-step';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
@@ -161,7 +162,10 @@ export class ConnectionDetailPage implements OnInit {
       this.syncResult.set(result);
       if (result.status === 'error') {
         this.toasts.error(
-          result.error ?? t('The broker did not answer.'),
+          withNextStep(
+            result.error ?? t('The broker did not answer.'),
+            t('Try again in a minute.'),
+          ),
           t('Could not sync {name}', { name }),
         );
       } else {

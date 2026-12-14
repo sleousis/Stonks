@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import type { LeaderboardRow } from '../../../api/models';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { explainsNoReturn, quotable } from '../../../shared/strategy-figures';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
 import {
   DataTable,
@@ -11,6 +12,7 @@ import {
   TableCell,
   type TableColumn,
 } from '../../../shared/ui/data-table/data-table';
+import { StrategyReturn } from '../../../shared/ui/figures-note';
 import { StatusPill } from '../../../shared/ui/status-pill';
 import { DECISION_ORDER, type Decision } from '../decision';
 import { DecisionPill } from '../decision-pill';
@@ -28,7 +30,15 @@ export interface ReviewRow extends LeaderboardRow {
 @Component({
   selector: 'app-review-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, DecisionPill, StatusPill, TranslatePipe],
+  imports: [
+    RouterLink,
+    DataTable,
+    TableCell,
+    DecisionPill,
+    StatusPill,
+    StrategyReturn,
+    TranslatePipe,
+  ],
   template: `
     <app-data-table
       class="review-table"
@@ -56,6 +66,9 @@ export interface ReviewRow extends LeaderboardRow {
         @if (r.review_due) {
           <app-status-pill status="warn" [label]="'Review due' | t" />
         }
+      </ng-template>
+      <ng-template appCell="return" [appCellOf]="rows()" let-r>
+        <app-strategy-return [value]="r.paper.total_return" [figures]="r.figures" />
       </ng-template>
     </app-data-table>
   `,
@@ -105,10 +118,10 @@ export class ReviewTable {
     {
       key: 'return',
       label: msg('Trial return'),
-      value: (r) => (r.paper.days > 0 ? r.paper.total_return : null),
+      value: (r) => (r.paper.days > 0 && quotable(r.figures) ? r.paper.total_return : null),
+      keepEmpty: (r) => explainsNoReturn(r.figures),
       format: 'signedPercent',
       digits: 2,
-      tone: true,
       hoist: 'never',
       mobile: 'figure',
     },

@@ -55,6 +55,7 @@ describe('WatchlistsPage', () => {
         new URL(r.request.urlWithParams, 'http://x').searchParams.get('ticker');
       r.flush({
         ticker,
+        currency: 'USD',
         interval: '1d',
         truncated: false,
         bars: [
