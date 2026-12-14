@@ -41,6 +41,8 @@ TriggerKind = Literal["price", "screen", "signal"]
 
 #: How far back the close behind an alert may lie (a holiday week and more).
 _CLOSE_LOOKBACK = timedelta(days=14)
+#: SQLite's largest integer: no row has a higher id.
+_MAX_ID = 2**63 - 1
 
 
 class AlertTriggerView(BaseModel):
@@ -218,8 +220,13 @@ class AlertTriggerService:
         if kind not in get_args(TriggerKind) or not (number.isascii() and number.isdigit()):
             raise ValidationError("an alert reference looks like price.12")
         wanted = ticker.strip().upper() if ticker else None
+        event_id = int(number)
         with self._ctx.state() as state:
-            found = _SOURCES[kind](state, principal.user_id, int(number), wanted)
+            found = (
+                _SOURCES[kind](state, principal.user_id, event_id, wanted)
+                if event_id <= _MAX_ID
+                else None
+            )
             if found is None or (wanted is not None and found.ticker != wanted):
                 raise NotFoundError("this alert is not there any more, or it is not yours")
             sent = _as_sent(state, principal.user_id, ref)

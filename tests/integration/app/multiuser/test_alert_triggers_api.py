@@ -99,6 +99,13 @@ def test_a_reference_that_is_none_is_refused(client, people, ref):
     assert got.status_code == 422
 
 
+def test_a_number_no_row_can_have_reads_as_missing(client, people):
+    """Larger than SQLite's integers: missing, never a server error."""
+    headers, huge = people["alice"]["headers"], "9" * 20
+    for path in (f"/api/alert-triggers/price.{huge}", f"/api/notifications/{huge}"):
+        assert client.get(path, headers=headers).status_code == 404
+
+
 def test_a_screen_alert_opens_its_first_new_name_and_links_the_rest(client, people, settings):
     alice = people["alice"]
     sid = client.post(

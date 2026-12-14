@@ -618,6 +618,8 @@ def list_notifications(
 def get_notification(state: SqliteState, scope: Scope, notification_id: int) -> FeedItem | None:
     """One of the caller's own notifications, a cleared one too; None for
     anyone else's."""
+    if notification_id > 2**63 - 1:  # larger than any SQLite id
+        return None
     rows = state.sql(
         "SELECT * FROM alerts WHERE id = ? AND user_id = ?",
         [notification_id, _person(state, scope)],
