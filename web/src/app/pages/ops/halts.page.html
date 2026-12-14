@@ -11,6 +11,11 @@
 </p>
 
 <div class="section-stack">
+  @if (halt(); as id) {
+    @if (halts.hasValue()) {
+      <app-linked-halt [id]="id" [halts]="halts.value()" [names]="names()" />
+    }
+  }
   @if (noBook()) {
     <app-no-book
       [message]="
@@ -83,7 +88,11 @@
       }
       <ul class="halt-list" [attr.aria-label]="'Active halts' | t">
         @for (h of active(); track h.id) {
-          <li class="halt" [attr.data-kind]="h.kind">
+          <li
+            class="halt"
+            [attr.aria-current]="halt() === haltKey(h) ? 'true' : null"
+            [attr.data-kind]="h.kind"
+          >
             <svg class="halt-glyph" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path
                 d="M10 2.8 18 17H2L10 2.8Z"

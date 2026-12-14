@@ -17,6 +17,7 @@ import { RouterLink } from '@angular/router';
 
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { AlertTriggersService } from '../../api/alert-triggers.service';
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderRequest, ManualOrderResult, TradePlanView } from '../../api/models';
 import { PortfolioService } from '../../api/portfolio.service';
@@ -29,6 +30,8 @@ import { ToastService } from '../../core/notify/toast.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { haltBlockedText } from '../../core/halts/halt-view';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { AlertPrices } from '../../shared/ui/alert-prices';
+import { ErrorState } from '../../shared/ui/states';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
@@ -52,7 +55,16 @@ type OrderType = 'market' | 'limit' | 'stop' | 'stop_limit';
 type Tif = 'day' | 'gtc';
 type RiskMode = 'percent' | 'amount';
 type TicketField =
-  'ticker' | 'quantity' | 'limit' | 'reason' | 'stop' | 'target' | 'risk' | 'trigger' | 'type';
+  | 'side'
+  | 'ticker'
+  | 'quantity'
+  | 'limit'
+  | 'reason'
+  | 'stop'
+  | 'target'
+  | 'risk'
+  | 'trigger'
+  | 'type';
 type TicketErrors = Partial<Record<TicketField, string>>;
 
 /** The request's field names as the server names them, to the ticket's fields. */
@@ -244,12 +256,16 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
  * typed on the ticket. A refused order shows each rule's adjustment, and
  * when the rules allow a smaller order the trader may accept it.
  *
- * `?ticker=&side=` prefill the ticket (from a chart or a holding).
+ * `?ticker=&side=` prefill the ticket (from a chart or a holding). With
+ * `?alert=` it comes from a notification: the alert's price and time show
+ * next to the last close and its day, and side and quantity start empty.
  */
 @Component({
   selector: 'app-manual-ticket-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AlertPrices,
+    ErrorState,
     TranslatePipe,
     RouterLink,
     Segmented,
@@ -287,6 +303,25 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
             }
           </p>
 
+          @if (alert()) {
+            @if (fromAlert.hasValue()) {
+              @let a = fromAlert.value();
+              <section class="from-alert" aria-labelledby="mo-alert-title">
+                <h3 id="mo-alert-title">
+                  {{ 'From your alert: {title}' | t: { title: a.title } }}
+                </h3>
+                <app-alert-prices [trigger]="a" />
+              </section>
+            } @else if (fromAlert.error(); as err) {
+              <app-error-state
+                item
+                [title]="'Could not load your alert' | t"
+                [error]="err"
+                (retry)="fromAlert.reload()"
+              />
+            }
+          }
+
           <div class="field side-field">
             <span class="label">{{ 'Side' | t }}</span>
             <app-segmented
@@ -294,12 +329,18 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               [label]="'Side' | t"
               emphasis="strong"
               [options]="sides"
-              [value]="sideField()"
+              [value]="$any(sideField())"
               (valueChange)="edit(sideField, $any($event))"
             />
             <span class="side-now" aria-live="polite">
-              <app-side-tag [side]="sideField()" />
-              {{ sideField() === 'buy' ? ('You are buying' | t) : ('You are selling' | t) }}
+              @if (sideField(); as side) {
+                <app-side-tag [side]="side" />
+                {{ side === 'buy' ? ('You are buying' | t) : ('You are selling' | t) }}
+              } @else if (errors().side; as e) {
+                <span class="hint error" data-error="side">{{ e }}</span>
+              } @else {
+                {{ 'Pick Buy or Sell. Your alert does not choose for you.' | t }}
+              }
             </span>
           </div>
 
@@ -551,7 +592,9 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               <dt>{{ 'Order' | t }}</dt>
               @if (tickerField() && previewQty() !== '0') {
                 <dd>
-                  <app-side-tag [side]="sideField()" />
+                  @if (sideField(); as side) {
+                    <app-side-tag [side]="side" />
+                  }
                   <span class="num">{{ previewQty() }}</span>
                   <strong>{{ tickerField() }}</strong>
                 </dd>
@@ -745,6 +788,20 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
+    .from-alert {
+      display: grid;
+      gap: var(--space-2);
+      min-width: 0;
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--r-ctl);
+      background: var(--sunk);
+      overflow-wrap: anywhere;
+    }
+    .from-alert h3 {
+      margin: 0;
+      font-size: var(--text-md);
+      font-weight: var(--weight-semibold);
+    }
     .label {
       color: var(--ink-2);
       font-size: var(--text-compact);
@@ -919,6 +976,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
 })
 export class ManualTicketPage implements OnInit {
   private readonly api = inject(ManualOrdersService);
+  private readonly alerts = inject(AlertTriggersService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly ctx = inject(PortfolioContextService);
@@ -930,13 +988,21 @@ export class ManualTicketPage implements OnInit {
   /** Query params that prefill the ticket. */
   readonly ticker = input<string>();
   readonly side = input<string>();
+  /** `price.12`: the alert this ticket was opened from. */
+  readonly alert = input<string>();
+
+  protected readonly fromAlert = resource({
+    params: () => (this.alert() ? { ref: this.alert()!, ticker: this.ticker() } : undefined),
+    loader: ({ params }) => this.alerts.get(params.ref, params.ticker),
+  });
 
   protected readonly sides = SIDES;
   protected readonly tifs = TIFS;
   protected readonly riskModes = RISK_MODES;
 
   protected readonly tickerField = signal('');
-  protected readonly sideField = signal<Side>('buy');
+  /** Empty on a ticket an alert opened: the trader picks it (REQ-UX-XAREA-5). */
+  protected readonly sideField = signal<Side | null>('buy');
   protected readonly quantity = signal('');
   protected readonly orderType = signal<OrderType>('market');
   protected readonly limit = signal('');
@@ -1020,6 +1086,7 @@ export class ManualTicketPage implements OnInit {
   protected readonly errors = computed(() => {
     const out: TicketErrors = { ...this.serverErrors() };
     if (this.triedPlan()) this.planErrors(out);
+    if ((this.tried() || this.triedPlan()) && !this.sideField()) out.side = t('Pick Buy or Sell.');
     if (!this.tried()) return out;
     if (!this.tickerField().trim()) out.ticker = t('Enter a ticker, like AAPL.US.');
     const qty = Number(this.quantity());
@@ -1078,6 +1145,7 @@ export class ManualTicketPage implements OnInit {
     if (t) this.tickerField.set(t.toUpperCase());
     const s = this.side();
     if (s === 'buy' || s === 'sell') this.sideField.set(s);
+    else if (this.alert()) this.sideField.set(null);
   }
 
   /** The ticket so far, for the preview rows. */
@@ -1160,15 +1228,16 @@ export class ManualTicketPage implements OnInit {
       this.triedPlan.set(false);
       return;
     }
-    if (errs.stop || errs.risk) return;
-    const body = this.sizingBody();
+    const side = this.sideField();
+    if (errs.stop || errs.risk || !side) return;
+    const body = { ...this.sizingBody(), side };
     this.busy.set(true);
     this.failure.set(null);
     try {
       const result = await this.api.plan(body);
       // The ticket changed while the size was on its way: this size is for
       // other inputs, so it must not fill the quantity.
-      if (JSON.stringify(this.sizingBody()) !== JSON.stringify(body)) return;
+      if (JSON.stringify({ ...body, ...this.sizingBody() }) !== JSON.stringify(body)) return;
       this.triedPlan.set(false);
       if (result.entry_is_close)
         this.lastClose.set({ ticker, price: result.entry_price, currency: result.currency });
@@ -1505,9 +1574,11 @@ export class ManualTicketPage implements OnInit {
       return null;
     }
     const type = this.orderType();
+    const side = this.sideField();
+    if (!side) return null;
     return {
       ticker: this.tickerField().trim().toUpperCase(),
-      side: this.sideField(),
+      side,
       quantity: Number(this.quantity()),
       order_type: type,
       limit_price: usesLimit(type) ? Number(this.limit()) : null,

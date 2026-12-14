@@ -62,6 +62,7 @@
 }
 @if (!detail() && strategy.error()) {
   <app-error-state
+    item
     [title]="'Could not load this strategy' | t"
     [error]="strategy.error()"
     (retry)="strategy.reload()"

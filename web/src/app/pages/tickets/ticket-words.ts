@@ -59,6 +59,34 @@ export function deciderWords(actor: string | null | undefined): string {
   return t('You');
 }
 
+/** How an approval was confirmed, in trader words (REQ-UX-AUDIT-3). */
+export function confirmedWords(ticket: Pick<TicketView, 'decided_with'>): string | null {
+  if (ticket.decided_with === 'code') return t('With a fresh code');
+  if (ticket.decided_with === 'typed') return t('Typed on the server');
+  return null;
+}
+
+/** How far back the History tab looks. Nothing is ever deleted, so `all` is the default. */
+export type HistoryRange = 'all' | '30' | '90' | '365';
+
+export const HISTORY_RANGES: readonly { value: HistoryRange; label: string }[] = [
+  { value: 'all', label: msg('All') },
+  { value: '30', label: msg('30 days') },
+  { value: '90', label: msg('90 days') },
+  { value: '365', label: msg('1 year') },
+];
+
+/** The ticket was decided (or written, when nobody decided it) within the range. */
+export function inRange(
+  ticket: Pick<TicketView, 'decided_at' | 'created_at'>,
+  range: HistoryRange,
+  now = Date.now(),
+): boolean {
+  if (range === 'all') return true;
+  const at = Date.parse(ticket.decided_at ?? ticket.created_at);
+  return at >= now - Number(range) * 24 * 3600 * 1000;
+}
+
 /** The rules that changed or checked the order, as short lines. */
 export function ruleLines(ticket: TicketView): string[] {
   return ticket.rules

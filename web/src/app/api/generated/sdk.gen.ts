@@ -137,6 +137,19 @@ export const getMyQuotas = <ThrowOnError extends boolean = false>(options?: Opti
 });
 
 /**
+ * Get Alert Trigger
+ *
+ * What triggered one of your alerts: its words as they were sent, the
+ * rule, the close it was decided at and the latest close, each with its
+ * day. 404 for another person's alert.
+ */
+export const getAlertTrigger = <ThrowOnError extends boolean = false>(options: Options<GetAlertTriggerData, ThrowOnError>): RequestResult<GetAlertTriggerResponses, GetAlertTriggerErrors, ThrowOnError> => (options.client ?? client).get<GetAlertTriggerResponses, GetAlertTriggerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/alert-triggers/{ref}',
+    ...options
+});
+
+/**
  * List Alerts
  *
  * Your notifications, newest first. Admins also see the admin audience
@@ -4759,6 +4772,18 @@ export const setNotificationWebhook = <ThrowOnError extends boolean = false>(opt
 export const rotateWebhookSecret = <ThrowOnError extends boolean = false>(options?: Options<RotateWebhookSecretData, ThrowOnError>): RequestResult<RotateWebhookSecretResponses, RotateWebhookSecretErrors, ThrowOnError> => (options?.client ?? client).post<RotateWebhookSecretResponses, RotateWebhookSecretErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/notifications/webhook/secret',
+    ...options
+});
+
+/**
+ * Get Notification
+ *
+ * One of your notifications. The console shows its words on the page
+ * its link opens. 404 for another person's.
+ */
+export const getNotification = <ThrowOnError extends boolean = false>(options: Options<GetNotificationData, ThrowOnError>): RequestResult<GetNotificationResponses, GetNotificationErrors, ThrowOnError> => (options.client ?? client).get<GetNotificationResponses, GetNotificationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/notifications/{notification_id}',
     ...options
 });
 

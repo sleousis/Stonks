@@ -13,6 +13,7 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { trigger } from '../../../testing/alert-trigger-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -990,6 +991,35 @@ describe('ManualTicketPage', () => {
       const el = await render({ ticker: 'AAPL.US', side: 'sell' });
       expect(review(el).disabled).toBe(false);
     });
+  });
+
+  it('opens empty from an alert, with its price next to the last close (REQ-UX-XAREA-5)', async () => {
+    setup();
+    const el = await render({ ticker: 'up.us', alert: 'price.12' });
+    (await nextRequest(http, '/api/alert-triggers/price.12')).flush(trigger());
+    await settle();
+    expect(tickerChips(el, 'mo-ticker')).toEqual(['UP.US']);
+    expect(el.querySelector('.book')?.textContent).toContain('Tess book');
+    expect(el.querySelector('app-mode-stamp')).not.toBeNull();
+    // Side and quantity are the trader's to pick.
+    const sides = el.querySelectorAll('[role="radiogroup"][aria-label="Side"] [role="radio"]');
+    expect([...sides].map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('');
+    const note = el.querySelector('.from-alert')!.textContent!;
+    expect(note).toContain('251.5');
+    expect(note).toContain('260.25');
+
+    // Without a side nothing is checked or placed.
+    type(el, '#mo-qty', '10');
+    type(el, '#mo-reason', 'breakout held');
+    await fixture.componentInstance.place();
+    await settle();
+    expect(el.querySelector('[data-error="side"]')?.textContent).toContain('Pick Buy or Sell.');
+    http.expectNone('/api/orders/manual/preview');
+    pick(el, 'Side', 'Sell');
+    await settle();
+    expect(el.querySelector('[data-error="side"]')).toBeNull();
+    expect(el.textContent).toContain('You are selling');
   });
 });
 

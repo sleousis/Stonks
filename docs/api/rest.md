@@ -38,6 +38,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/alert-triggers/{ref}` | Get Alert Trigger | sign-in |  | [AlertTriggerView](#alerttriggerview) |
 | GET | `/api/alerts` | List Alerts | sign-in |  | [Page_AlertView_](#page_alertview_) |
 
 ## assistant endpoints
@@ -634,6 +635,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/notifications/unsubscribe` | Unsubscribe Email | `public` |  |  |
 | PUT | `/api/notifications/webhook` | Set Webhook | `notifications.manage` | [WebhookUpdate](#webhookupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/webhook/secret` | Rotate Webhook Secret | `notifications.manage` |  | [WebhookSecretView](#webhooksecretview) |
+| GET | `/api/notifications/{notification_id}` | Get Notification | sign-in |  | [FeedItemView](#feeditemview) |
 
 ## onboarding endpoints
 
@@ -1323,6 +1325,33 @@ Another address for alert emails. It gets a confirmation link and no alert until
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `address` | string | yes |  |
+
+### AlertTriggerView
+
+What triggered one alert, for the ticker page and the order ticket.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| null | no |  |
+| `detail` | string | yes | The alert's text, as it was sent to you. |
+| `fired_at` | date-time | yes |  |
+| `kind` | "price" \| "screen" \| "signal" | yes |  |
+| `last_price` | number \| null | yes | The latest stored close; null when none. |
+| `last_price_as_of` | date \| null | yes | The day of the latest close. |
+| `level` | number \| null | no |  |
+| `matched` | integer \| null | no | How many names the screen matched. |
+| `pct` | number \| null | no |  |
+| `price` | number \| null | yes | The close the alert was decided at, as traded that day; null when unknown. |
+| `price_as_of` | date \| null | yes | The day of that close. |
+| `ref` | string | yes |  |
+| `rule_name` | string \| null | yes | The name you gave the alert, the screen's name or the strategy's name. |
+| `rule_state` | "same" \| "changed" \| "deleted" | yes | Whether a price alert's rule is still the one that fired. The condition is only given while it is. |
+| `screen_id` | string \| null | no |  |
+| `strategy_id` | string \| null | no |  |
+| `ticker` | string | yes |  |
+| `tickers` | list[string] | no | Every name a screen alert found, this one included. |
+| `title` | string | yes | The alert's title, as it was sent to you. |
+| `window_days` | integer \| null | no |  |
 
 ### AlertView
 
@@ -10284,6 +10313,7 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `actor` | string | yes |  |
+| `actor_name` | string \| null | no |  |
 | `created_at` | date-time | yes |  |
 | `direction` | "promote" \| "demote" | yes |  |
 | `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
@@ -11461,6 +11491,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
+| `decided_with` | "code" \| "typed" \| null | no | How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh second factor in the browser, ``typed`` with the typed phrase on the server. Null for a rejection, an automatic decision and one made before this was recorded. |
 | `decision_reason` | string \| null | yes |  |
 | `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
 | `exchange_time_zone` | string \| null | no | The IANA zone of the ticker's exchange, for the send-by tooltip. |

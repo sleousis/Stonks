@@ -66,6 +66,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from time import perf_counter
 from typing import Any, Literal, cast, get_args
+from urllib.parse import quote
 
 from stonks.accounts.book import BookSpec
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
@@ -2109,7 +2110,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 body=f"The broker rejected {counted(len(rejected), 'order')}: {name_some(rejected)}",
                 # the run, so a second batch on one day still notifies
                 key=f"rejected:{portfolio_id}:{tick_id}",
-                deep_link="/orders",
+                deep_link=f"/orders?tick={quote(str(tick_id), safe='')}&status=not_filled",
                 urgency="high",
             )
 
@@ -2463,7 +2464,11 @@ def _notify_awaiting(run: _TickRun, portfolio_id: str, ticket_ids: Sequence[str]
                 body=f"{count} {noun} for approval in {name}",
                 audience=Audience.owner_of(portfolio_id),
                 dedupe_key=f"tickets:{portfolio_id}:{batch_key(ticket_ids)}",
-                deep_link="/orders/approvals",
+                deep_link=(
+                    f"/orders/approvals?ticket={quote(ticket_ids[0], safe='')}"
+                    if count == 1
+                    else "/orders/approvals"
+                ),
                 portfolio_id=portfolio_id,
             )
         )
