@@ -79,6 +79,19 @@ def _book(stack: Stack, person: Person, name: str, *, traded: bool = True) -> st
                 " portfolio_id) VALUES (?, ?, ?, ?, 1, ?, ?)",
                 [cid, ticker, qty, price, at, pid],
             )
+        # A saved day, so the overview has figures to show (REQ-PORT-PNL-17
+        # shows "No P&L yet" without one).
+        day = (now - timedelta(days=1)).date().isoformat()
+        tick_id = f"tick-e2e-books-{pid}"
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, finished_at, status) VALUES (?, ?, ?, 'ok')",
+            [tick_id, f"{day}T21:00:00+00:00", f"{day}T21:01:00+00:00"],
+        )
+        state.execute(
+            "INSERT INTO portfolio_snapshots (tick_id, portfolio_id, as_of, taken_at, cash,"
+            " positions_json, total_value) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [tick_id, pid, day, f"{day}T21:00:00+00:00", 1000.0, '{"CCC.US": 10.0}', 1400.0],
+        )
     return pid
 
 
