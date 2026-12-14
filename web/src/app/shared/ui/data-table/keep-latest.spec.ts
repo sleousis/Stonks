@@ -2,7 +2,7 @@ import { resource, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { tick } from '../../../../testing/http';
-import { keepLatest } from './keep-latest';
+import { keepLatest, keepLoaded } from './keep-latest';
 
 describe('keepLatest', () => {
   it('keeps the previous value while new params load, and drops it on error', async () => {
@@ -74,5 +74,37 @@ describe('keepLatest', () => {
     answer('rows of pf_2');
     await settle();
     expect(shown()).toBe('rows of pf_2');
+  });
+});
+
+describe('keepLoaded', () => {
+  it('keeps the last value through a failed refresh, and never under another name', async () => {
+    const id = signal('a');
+    let fail = false;
+    const { res, shown } = TestBed.runInInjectionContext(() => {
+      const res = resource({
+        params: () => ({ id: id() }),
+        loader: async ({ params }) => {
+          if (fail) throw new Error('boom');
+          return `value of ${params.id}`;
+        },
+      });
+      return { res, shown: keepLoaded(res, id) };
+    });
+    const settle = async () => {
+      TestBed.tick();
+      await tick();
+      TestBed.tick();
+    };
+    // Nobody has read it yet: it must still be there after the failure.
+    await settle();
+    fail = true;
+    res.reload();
+    await settle();
+    expect(res.error()).toBeTruthy();
+    expect(shown()).toBe('value of a');
+    id.set('b');
+    await settle();
+    expect(shown()).toBeUndefined();
   });
 });

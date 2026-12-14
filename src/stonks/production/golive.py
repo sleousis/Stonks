@@ -67,7 +67,7 @@ from __future__ import annotations
 import importlib
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -417,6 +417,16 @@ def _min_days_check(
             f"(at most {inc.min_trl_cap_days} days)"
         ),
     )
+
+
+def required_paper_days(reports: Sequence[SurvivalReport], policy: GoLivePolicy) -> int:
+    """Trial days the gate asks of a strategy with these reports (the limit
+    of its ``min_days`` check). Before that its results say nothing."""
+    period = PaperPeriod(
+        strategy_id="", status="shadow", source="shadow", rows=[], trades=0, reports=list(reports)
+    )
+    check = _min_days_check(period, policy, incubation_policy(policy))
+    return int(check.limit or policy.min_days)
 
 
 def _max_drawdown_check(period: PaperPeriod, policy: GoLivePolicy) -> GoLiveCheck:

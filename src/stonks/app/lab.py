@@ -440,6 +440,9 @@ class NoTradesView(BaseModel):
 
 class BacktestResult(BaseModel):
     strategy_id: str
+    #: The currency of every amount here: the one the basket is priced in
+    #: (``GBX`` for pence), null when it mixes currencies or one is unknown.
+    currency: str | None = None
     interval: str
     start: date
     end: date
@@ -1304,6 +1307,15 @@ def _listed_tickers(strategy: Strategy, universe: list[str], benchmark: str) -> 
     return tuple(data_tickers(context, strategy_data_tickers(strategy)))
 
 
+def _requested_universe(request: Any, lake: Any) -> list[str]:
+    """The request's tickers, or its stored universe's members over the window."""
+    tickers = list(request.universe)
+    universe_id = getattr(request, "universe_id", None)
+    if tickers or not universe_id:
+        return tickers
+    return list(lake.members_between(universe_id, request.start, request.end))
+
+
 def backtest_report(
     settings: Any, strategy: Strategy, request: Any, lake: Any
 ) -> tuple[BacktestReport, Interval]:
@@ -1328,12 +1340,10 @@ def backtest_report(
         fill_model=execution.fill_model(),
         settlement_days=execution.settlement_days,
     )
-    universe = list(request.universe)
+    universe = _requested_universe(request, lake)
     universe_id = getattr(request, "universe_id", None)
     if not universe and universe_id:
-        universe = lake.members_between(universe_id, request.start, request.end)
-        if not universe:
-            raise ValidationError(f"universe {universe_id!r} has no members in the window")
+        raise ValidationError(f"universe {universe_id!r} has no members in the window")
     benchmark = lab_benchmark(settings, getattr(request, "benchmark", None))
     config = BacktestConfig(
         start=request.start,
@@ -1435,10 +1445,7 @@ def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
     """REQ-LAB-RUN-21: refuse, before a job starts, a backtest that can
     never trade: a model never fitted, or a strategy whose fixed names are
     all outside the universe over the window (``ValidationError``)."""
-    universe = list(request.universe)
-    universe_id = getattr(request, "universe_id", None)
-    if not universe and universe_id:
-        universe = lake.members_between(universe_id, request.start, request.end)
+    universe = _requested_universe(request, lake)
     reason = refusal(strategy, universe)
     if reason is not None:
         raise ValidationError(reason.message)
@@ -1724,8 +1731,9 @@ class LabService:
                     ),
                     strategy_id=strategy_id,
                 )
+                currency = price_currency(lake, _requested_universe(ran.request, lake))
         result = backtest_result(ran.report, ran.interval, ran.request)
-        return result.model_copy(update={"checks": ran.check})
+        return result.model_copy(update={"checks": ran.check, "currency": currency})
 
     def cost_models(self) -> list[CostModelPreset]:
         return [

@@ -2563,6 +2563,17 @@
               }
             ]
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "drawdown": {
             "items": {
               "$ref": "#/components/schemas/EquityPoint"
@@ -2909,6 +2920,17 @@
             "description": "The day of the last bar; null with no bars (REQ-API-CORE-18).",
             "readOnly": true,
             "title": "Data As Of"
+          },
+          "exchange_time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Time Zone"
           },
           "interval": {
             "title": "Interval",
@@ -5493,6 +5515,18 @@
       },
       "ChartFillView": {
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "filled_at": {
             "format": "date-time",
             "title": "Filled At",
@@ -5543,9 +5577,14 @@
             ],
             "description": "The strategy's plain title (a starter's), or null: the console names it from the id.",
             "title": "Strategy Name"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
           }
         },
         "required": [
+          "ticker",
           "filled_at",
           "side",
           "quantity",
@@ -5641,6 +5680,17 @@
             },
             "title": "Bars",
             "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "data_as_of": {
             "anyOf": [
@@ -7999,6 +8049,17 @@
             "default": 0,
             "title": "Contracts",
             "type": "integer"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "days": {
             "anyOf": [
@@ -11737,6 +11798,17 @@
             ],
             "title": "Eps Estimate"
           },
+          "exchange_time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Time Zone"
+          },
           "name": {
             "anyOf": [
               {
@@ -11757,6 +11829,18 @@
             "format": "date",
             "title": "Report Date",
             "type": "string"
+          },
+          "session_edge_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Edge At"
           },
           "surprise_percent": {
             "anyOf": [
@@ -14348,6 +14432,18 @@
       },
       "FillView": {
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "fee": {
             "title": "Fee",
             "type": "number"
@@ -19223,6 +19319,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "decided_at": {
             "anyOf": [
               {
@@ -21198,6 +21306,9 @@
             "title": "Class Path",
             "type": "string"
           },
+          "figures": {
+            "$ref": "#/components/schemas/StrategyFigures"
+          },
           "golive_passed": {
             "anyOf": [
               {
@@ -21268,6 +21379,7 @@
           "class_path",
           "status",
           "paper",
+          "figures",
           "book_trades",
           "live_since",
           "survival_passed",
@@ -21300,6 +21412,7 @@
           },
           "sort": {
             "enum": [
+              "verdict",
               "sharpe",
               "return",
               "drawdown",
@@ -23811,6 +23924,18 @@
             "title": "Client Id",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "duplicate": {
             "default": false,
             "description": "The client id was placed before.",
@@ -24838,6 +24963,17 @@
             },
             "title": "Scopes",
             "type": "array"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
           },
           "toolsets": {
             "anyOf": [
@@ -26015,7 +26151,7 @@
             "type": "string"
           },
           "state_text": {
-            "description": "What the picker shows: \"Loaded\", \"About 9 s to load\", \"Not installed\", \"Load failed, try again at 15:42\", \"Locked by your admin\".",
+            "description": "What the picker shows: \"Loaded\", \"About 9 s to load\", \"Not installed\", \"Load failed, try again at 15:42 Berlin time\", \"Locked by your admin\".",
             "title": "State Text",
             "type": "string"
           },
@@ -26683,9 +26819,15 @@
             "type": "string"
           },
           "currency": {
-            "default": "USD",
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "days_to_expiry": {
             "anyOf": [
@@ -27012,6 +27154,17 @@
           "cost": {
             "title": "Cost",
             "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "legs": {
             "items": {
@@ -27449,6 +27602,17 @@
               }
             ],
             "title": "Cagr"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "days": {
             "title": "Days",
@@ -27991,6 +28155,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "decided_at": {
             "anyOf": [
               {
@@ -28503,6 +28679,18 @@
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "filled_quantity": {
             "default": 0.0,
@@ -32813,6 +33001,18 @@
             ],
             "title": "Cost Bps"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "current_quantity": {
             "title": "Current Quantity",
             "type": "number"
@@ -35869,7 +36069,7 @@
             "type": "boolean"
           },
           "timeZone": {
-            "default": "Europe/Berlin",
+            "default": "UTC",
             "title": "Timezone",
             "type": "string"
           }
@@ -36265,6 +36465,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "detail": {
             "title": "Detail",
             "type": "string"
@@ -36521,6 +36732,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "enabled": {
             "title": "Enabled",
@@ -37613,6 +37835,17 @@
       "PromotionChecklistView": {
         "description": "What a reviewer reads before promoting; it doesn't change the\nverdict. ``None`` for anything not recorded.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "dsr": {
             "anyOf": [
               {
@@ -38173,6 +38406,18 @@
               }
             ],
             "title": "Close"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "high": {
             "anyOf": [
@@ -43908,6 +44153,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -43978,6 +44235,17 @@
       "ShadowOutcomeView": {
         "description": "How one shadow strategy was evaluated during the tick.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "decisions": {
             "default": 0,
             "title": "Decisions",
@@ -44051,9 +44319,30 @@
             ],
             "title": "Cumulative Return"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "days": {
             "title": "Days",
             "type": "integer"
+          },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyFigures"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "first_day": {
             "anyOf": [
@@ -44792,6 +45081,18 @@
             "minLength": 1,
             "title": "Password",
             "type": "string"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
           },
           "website": {
             "anyOf": [
@@ -46338,6 +46639,22 @@
             "title": "Actor",
             "type": "string"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "automatic": {
+            "default": false,
+            "title": "Automatic",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -46822,6 +47139,9 @@
             "title": "Params",
             "type": "object"
           },
+          "provenance": {
+            "$ref": "#/components/schemas/StrategyProvenance"
+          },
           "quit_rule": {
             "$ref": "#/components/schemas/QuitRuleView"
           },
@@ -46889,6 +47209,123 @@
         "title": "StrategyDetail",
         "type": "object"
       },
+      "StrategyFigures": {
+        "description": "How to read the result figures of one strategy.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest day the figures cover.",
+            "title": "As Of"
+          },
+          "days": {
+            "default": 0,
+            "description": "Days with a value.",
+            "title": "Days",
+            "type": "integer"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First day the figures cover.",
+            "title": "First Day"
+          },
+          "min_days": {
+            "default": 0,
+            "description": "Days the go-live check needs before the figures mean anything.",
+            "title": "Min Days",
+            "type": "integer"
+          },
+          "source": {
+            "default": "paper",
+            "description": "Where the return was earned: backtest, paper (no real money) or live.",
+            "enum": [
+              "backtest",
+              "paper",
+              "live"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "description": "Older than one trading day.",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "run_failed",
+                  "book_failed",
+                  "halted",
+                  "data_missing",
+                  "no_run"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why they are old, when known.",
+            "title": "Stale Reason"
+          },
+          "too_early": {
+            "default": false,
+            "description": "On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio.",
+            "title": "Too Early",
+            "type": "boolean"
+          },
+          "trials": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lab trials run on its class before it was registered.",
+            "title": "Trials"
+          },
+          "unavailable": {
+            "default": false,
+            "description": "The figures could not be worked out for this strategy.",
+            "title": "Unavailable",
+            "type": "boolean"
+          },
+          "unavailable_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why they are unavailable (admins only).",
+            "title": "Unavailable Detail"
+          }
+        },
+        "title": "StrategyFigures",
+        "type": "object"
+      },
       "StrategyMetadataView": {
         "description": "The strategy's hypothesis card and capability hooks (BL-26).",
         "properties": {
@@ -46938,6 +47375,81 @@
           "required_history_bars"
         ],
         "title": "StrategyMetadataView",
+        "type": "object"
+      },
+      "StrategyProvenance": {
+        "description": "Where a strategy came from: the lab run that registered it. Every\nfield is null when nothing is on record.",
+        "properties": {
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "lab_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Run Id"
+          },
+          "premortem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premortem"
+          },
+          "tested_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tested From"
+          },
+          "tested_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tested To"
+          },
+          "trials": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trials"
+          }
+        },
+        "title": "StrategyProvenance",
         "type": "object"
       },
       "StrategyRef": {
@@ -50459,12 +50971,26 @@
             "title": "Book Trades",
             "type": "integer"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "curve": {
             "items": {
               "$ref": "#/components/schemas/PnlRowView"
             },
             "title": "Curve",
             "type": "array"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/StrategyFigures"
           },
           "golive": {
             "anyOf": [
@@ -50519,6 +51045,7 @@
         "required": [
           "strategy",
           "paper",
+          "figures",
           "curve",
           "monthly_returns",
           "recent_trades",
@@ -51439,6 +51966,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "decided_at": {
             "anyOf": [
               {
@@ -51757,6 +52296,39 @@
           "created_at"
         ],
         "title": "TicketView",
+        "type": "object"
+      },
+      "TimezoneRequest": {
+        "properties": {
+          "only_if_unset": {
+            "default": false,
+            "title": "Only If Unset",
+            "type": "boolean"
+          },
+          "timezone": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timezone"
+        ],
+        "title": "TimezoneRequest",
+        "type": "object"
+      },
+      "TimezoneView": {
+        "properties": {
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timezone"
+        ],
+        "title": "TimezoneView",
         "type": "object"
       },
       "TokenCreateRequest": {
@@ -52440,6 +53012,18 @@
           "cash": {
             "title": "Cash",
             "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "entry_is_close": {
             "description": "The entry is the latest close.",
@@ -66120,6 +66704,114 @@
         "tags": [
           "auth"
         ]
+      }
+    },
+    "/api/auth/me/timezone": {
+      "put": {
+        "description": "Set your time zone (REQ-ACCT-ID-9). Every time you see, your quiet\nhours and your daily summary follow it. 422 ``timezone_unknown`` for a\nname that is not an IANA time zone.",
+        "operationId": "setMyTimezone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimezoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimezoneView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set My Timezone",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
       }
     },
     "/api/auth/mfa/enrol": {
@@ -105796,18 +106488,19 @@
     },
     "/api/strategies/leaderboard": {
       "get": {
-        "description": "Every strategy ranked by its risk-adjusted paper result (the model\nbook the tick keeps for it): return, Sharpe, Sortino and worst\ndrawdown, trade counts, survival tests passed and the go-live verdict.",
+        "description": "Every strategy ranked by its verdict, never by return alone: its paper\nresult (the model book the tick keeps for it), trade counts, survival\ntests passed and the go-live verdict. ``figures`` says how to read the\nresult: its source and period, whether it is too early or old, and the\nlab trials behind it. One strategy that cannot be read is marked\n``unavailable`` and the others still show.",
         "operationId": "getLeaderboard",
         "parameters": [
           {
-            "description": "rank by paper Sharpe, total return, drawdown or trades",
+            "description": "rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)",
             "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
-              "default": "sharpe",
-              "description": "rank by paper Sharpe, total return, drawdown or trades",
+              "default": "verdict",
+              "description": "rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)",
               "enum": [
+                "verdict",
                 "sharpe",
                 "return",
                 "drawdown",
@@ -116716,6 +117409,14 @@
       "meaning": "The server did not finish in its time budget. It may still finish.",
       "refusal": false,
       "status": 503
+    },
+    {
+      "action": "Pick a time zone from the list.",
+      "code": "timezone_unknown",
+      "generic": false,
+      "meaning": "The time zone is not one Stonks knows.",
+      "refusal": false,
+      "status": 422
     },
     {
       "action": "Send a smaller file or split the request.",

@@ -1404,7 +1404,7 @@ def pnl(
     def pct(x: float | None) -> str:
         return "-" if x is None else f"{x:+.2%}"
 
-    title = f"P&L ({'shadow ' + strategy if strategy else 'portfolio ' + portfolio})"
+    title = f"P&L ({'paper test book of ' + strategy if strategy else 'portfolio ' + portfolio})"
     table = Table(title=title)
     for col in ("date", "days", "value", "change", "daily", "cumulative", "drawdown"):
         table.add_column(col, justify="right")

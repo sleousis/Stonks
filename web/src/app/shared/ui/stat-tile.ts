@@ -21,7 +21,7 @@ export type StatTone = 'gain' | 'loss' | '';
  * tip automatically; pass `help` to name the glossary term explicitly, or
  * `[help]="false"` to hide it.
  *
- *   <app-stat-tile label="Cash" [value]="p.cash | money" [detail]="cashShare() | pct" />
+ *   <app-stat-tile label="Cash" [value]="p.cash | money: { currency: p.currency }" [detail]="cashShare() | pct" />
  *
  * The page's headline figure is `featured`: split-flap board cells
  * (`app-flap-figure`) in the condensed figure face, in brass when `live`

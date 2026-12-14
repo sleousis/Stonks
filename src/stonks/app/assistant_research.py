@@ -26,6 +26,7 @@ from typing import Any, Literal, Self, cast
 import anyio
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from stonks.accounts.timezones import user_zone_name
 from stonks.app.catalog import CatalogService
 from stonks.app.context import AppContext
 from stonks.app.errors import (
@@ -61,6 +62,7 @@ from stonks.assistant.settings import MODEL_ID_PATTERN, AssistantConfig, Unknown
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
+from stonks.core.zones import moment_text
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.universes.base import UNIVERSE_ID_PATTERN
@@ -403,10 +405,10 @@ class ResearchService:
             raise ConfigurationError(f"the research loop is off for this model: {no_window}")
         with self._ctx.state() as state:
             gate = guard.gate_for(state, principal.user_id, cfg.envelope, now=self._clock())
+            zone = user_zone_name(state, principal.user_id)
         if gate.frozen_until is not None:
-            raise ConflictError(
-                f"your assistant is frozen until {gate.frozen_until}: {gate.reason}"
-            )
+            until = moment_text(datetime.fromisoformat(gate.frozen_until), zone)
+            raise ConflictError(f"your assistant is frozen until {until}: {gate.reason}")
         if body.universe_id is not None:
             UniverseAccess(self._ctx).check_read(principal, body.universe_id)
         budget = _Budget(

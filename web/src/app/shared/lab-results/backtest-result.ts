@@ -219,8 +219,8 @@ export class BacktestResultView {
 
   protected readonly risk = computed(() => riskFigures(this.result()));
   protected readonly tradeStats = computed(() => {
-    const t = this.result().trade_stats;
-    return t ? tradeFigures(t) : [];
+    const r = this.result();
+    return r.trade_stats ? tradeFigures(r.trade_stats, r.currency) : [];
   });
   protected readonly bench = computed(() => {
     const b = this.result().benchmark;
@@ -230,7 +230,10 @@ export class BacktestResultView {
   protected readonly endValue = computed(() => {
     const v = this.values();
     return v.length
-      ? t('{start} to {end}', { start: formatMoney(v[0]), end: formatMoney(v.at(-1)) })
+      ? t('{start} to {end}', {
+          start: formatMoney(v[0], { currency: this.result().currency }),
+          end: formatMoney(v.at(-1), { currency: this.result().currency }),
+        })
       : null;
   });
 
@@ -255,6 +258,7 @@ export class BacktestResultView {
           kind: 'line',
           color: 'primary',
           format: 'money',
+          currency: r.currency,
           points: r.equity.map((p, i) => ({ time: times[i], value: p.value })),
         },
         drawdown,

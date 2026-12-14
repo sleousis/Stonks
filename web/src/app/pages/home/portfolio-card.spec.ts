@@ -20,6 +20,7 @@ const PORTFOLIO: PortfolioView = {
   live: false,
   taken_at: '2026-09-25T21:00:00Z',
   tick_id: 't2',
+  currency: 'USD',
   cash: 1_000,
   positions: [],
   positions_value: 0,

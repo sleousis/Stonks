@@ -160,6 +160,9 @@ export function updateOutcome(r: {
   const ok = r.tickers_ok ?? 0;
   const failed = r.tickers_failed ?? 0;
   if (!failed) return t('Updated {tickers}.', { tickers: tickers(ok) });
-  if (!ok) return t('Could not update {tickers}.', { tickers: tickers(failed) });
+  if (!ok)
+    return t('Could not update {tickers}. Check the names, then try again.', {
+      tickers: tickers(failed),
+    });
   return t('Updated {ok}. {failed} failed.', { ok: tickers(ok), failed: tickers(failed) });
 }

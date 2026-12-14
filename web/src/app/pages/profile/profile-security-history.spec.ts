@@ -102,6 +102,7 @@ describe('ProfileSecurityHistory (REQ-ACCT-AUD-4)', () => {
   });
 
   it('keeps an unknown action readable as itself', () => {
+    expect(securityActionLabel('user.timezone')).toBe('Time zone changed');
     expect(securityActionLabel('auth.something.new')).toBe('auth.something.new');
     expect(securityEventMeta({ by: 'the system', place: 'Internet', ip: null })).toBe(
       'By the system · Internet',

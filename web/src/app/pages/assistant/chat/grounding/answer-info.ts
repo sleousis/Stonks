@@ -6,6 +6,7 @@ import { COPY } from '../copy';
 import { dayMonth, shortTime } from '../message-time';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { t } from '../../../../core/i18n/translate';
+import { personZone } from '../../../../core/format/format';
 
 export interface AnswerInfoView {
   lines: string[];
@@ -157,7 +158,7 @@ export function answerInfo(
 export class AnswerInfo {
   readonly grounding = input<Grounding | null>(null);
   readonly facts = input<AnswerFacts | null>(null);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   readonly now = input(0);
   protected readonly open = signal(false);
   protected readonly view = computed(() =>

@@ -36,6 +36,15 @@ describe('constantColumns', () => {
     expect(out.dropped.map((c) => c.key)).toEqual(['note']);
   });
 
+  it('keeps an empty column when a row says why it has no value', () => {
+    const cols = COLS.map((c) =>
+      c.key === 'note' ? { ...c, keepEmpty: (r: Row) => r.name === 'Nvidia' } : c,
+    );
+    expect(constantColumns(ROWS, cols).dropped).toEqual([]);
+    const none = cols.map((c) => (c.keepEmpty ? { ...c, keepEmpty: () => false } : c));
+    expect(constantColumns(ROWS, none).dropped.map((c) => c.key)).toEqual(['note']);
+  });
+
   it('never hoists the title or a hoist never column', () => {
     const same = ROWS.map((r) => ({ ...r, name: 'Apple' }));
     const cols = COLS.map((c) => (c.key === 'interval' ? { ...c, hoist: 'never' as const } : c));

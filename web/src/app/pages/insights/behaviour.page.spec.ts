@@ -66,7 +66,7 @@ describe('BehaviourPage', () => {
           provide: PortfolioContextService,
           useValue: {
             selectedId: () => 'pf_1',
-            current: () => null,
+            current: () => ({ id: 'pf_1', base_currency: 'USD' }),
             live: () => false,
             state: () => 'ready',
             noBook: () => false,
@@ -133,11 +133,11 @@ describe('BehaviourPage', () => {
   });
 
   it('writes plain findings', () => {
-    const notes = findings(report());
+    const notes = findings(report(), 'USD');
     expect(notes).toHaveLength(3);
     expect(notes[1]).toContain('within a day of a losing exit');
     expect(
-      findings(report({ disposition: { ...report().disposition, present: false } })),
+      findings(report({ disposition: { ...report().disposition, present: false } }), 'USD'),
     ).toHaveLength(2);
   });
 
@@ -145,5 +145,12 @@ describe('BehaviourPage', () => {
     const notes = findings(report(), 'EUR');
     expect(notes[1]).toContain('€');
     expect(notes.join(' ')).not.toContain('$');
+  });
+
+  it('signs a gain, so colour is never the only sign of it (REQ-UX-DS-8)', async () => {
+    const el = await render(
+      report({ overtrading: { ...report().overtrading, other_day_pnl: 12.5 } }),
+    );
+    expect(el.querySelector('[aria-labelledby="bh-habits"]')!.textContent).toContain('+$12.50');
   });
 });

@@ -9,6 +9,7 @@ import { CoveredCallsCard, callText } from './covered-calls-card';
 
 const OK: CoveredCallRowView = {
   underlying: 'AAPL.US',
+  currency: 'USD',
   shares: 250,
   status: 'ok',
   as_of: '2026-03-31',
@@ -38,7 +39,7 @@ const VIEW: CoveredCallsView = {
 
 describe('CoveredCallsCard', () => {
   it('names the call or the reason there is none', () => {
-    expect(callText(OK)).toContain('210 call');
+    expect(callText(OK)).toContain('210.00 call');
     expect(callText({ ...OK, status: 'no_chain' })).toBe('No stored chain');
     expect(callText({ ...OK, status: 'no_call' })).toBe('No liquid call near these targets');
   });

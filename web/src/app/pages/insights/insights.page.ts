@@ -223,9 +223,10 @@ export class InsightsPage {
     return formatMoney(value, { currency: this.currency() });
   }
   protected readonly moneyFormat = (value: number) => this.money(value);
+  protected readonly rates = ratesLine;
   /** Admin totals carry their own currency (EUR), never the book's. */
   protected totalsMoney(value: number | null | undefined, currency?: string | null): string {
-    return formatMoney(value ?? 0, { currency: currency ?? 'EUR' });
+    return formatMoney(value ?? 0, { currency: currency ?? null });
   }
   protected day(value: string | null | undefined): string {
     return value ? formatDate(value) : '';

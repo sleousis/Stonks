@@ -35,11 +35,13 @@ import json
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, fields
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal, get_args
 
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.timezones import user_zone_name
 from stonks.core.types import Order
+from stonks.core.zones import DEFAULT_ZONE, moment_text
 from stonks.execution.borrow import BorrowSource, is_hard_to_borrow
 from stonks.logging import get_logger
 from stonks.production.live.settings import SubmitSettings
@@ -404,7 +406,7 @@ def decide_tickets(
     tickets = [_find(state, tid, portfolio_ids) for tid in ids]
     for ticket in tickets:
         if ticket.status != "awaiting_approval":
-            raise TicketRefused(_decided_already(ticket))
+            raise TicketRefused(_decided_already(ticket, _actor_zone(state, actor)))
     late = [t.id for t in tickets if now >= t.expires_at]
     if late:
         expire_due(state, now)
@@ -426,7 +428,9 @@ def decide_tickets(
                 ],
             )
             if not cur.rowcount:  # decided by someone else meanwhile: the batch rolls back
-                raise TicketRefused(_decided_already(get_ticket(state, ticket.id)))
+                raise TicketRefused(
+                    _decided_already(get_ticket(state, ticket.id), _actor_zone(state, actor))
+                )
             audit.record(
                 actor,
                 "ticket.approve" if approve else "ticket.reject",
@@ -438,14 +442,17 @@ def decide_tickets(
     return [get_ticket(state, tid) for tid in ids]
 
 
-def _decided_already(ticket: Ticket) -> str:
+def _actor_zone(state: SqliteState, actor: str) -> str:
+    kind, _, user_id = actor.partition(":")
+    return user_zone_name(state, user_id) if kind == "user" else DEFAULT_ZONE
+
+
+def _decided_already(ticket: Ticket, zone: str) -> str:
     """Why a ticket cannot be decided again. A person's decision names who
-    made it and when, so a second session sees it was not lost
+    made it and when (in the reader's zone), so a second session sees it was not lost
     (REQ-EXEC-TKT-16)."""
     if ticket.status in ("approved", "rejected") and ticket.decided_by and ticket.decided_at:
-        at = ticket.decided_at
-        at = at.astimezone(UTC) if at.tzinfo else at.replace(tzinfo=UTC)
-        when = at.strftime("%Y-%m-%d %H:%M UTC")
+        when = moment_text(ticket.decided_at, zone)
         return f"ticket {ticket.id} is already {ticket.status} by {ticket.decided_by} at {when}"
     return f"ticket {ticket.id} is {ticket.status}, not awaiting approval"
 

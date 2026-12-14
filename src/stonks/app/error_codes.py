@@ -165,6 +165,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Tick the box and send the form again."),
     _E("name_invalid", 422, "The name is not allowed.",
        "Pick another name."),
+    _E("timezone_unknown", 422, "The time zone is not one Stonks knows.",
+       "Pick a time zone from the list."),
     _E("email_unavailable", 409, "The server cannot send email now.",
        "Ask your admin to set up email."),
     _E("last_admin", 409, "You are the last admin, so this account cannot be deleted.",

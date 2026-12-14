@@ -1,4 +1,4 @@
-import { type Resource, type Signal, linkedSignal } from '@angular/core';
+import { type Resource, type Signal, effect, linkedSignal } from '@angular/core';
 
 /**
  * The resource's value, or the last one it had while a new one loads.
@@ -33,4 +33,30 @@ export function keepLatest<T>(
       return prev && prev.source.of === now.of ? prev.value : undefined;
     },
   });
+}
+
+/**
+ * Like `keepLatest`, but a failed refresh keeps the last value too: a page
+ * never loses what it already shows (REQ-STRAT-STATE-6). Show an error state
+ * only while this is undefined, and `<app-refresh-note>` when it is not but
+ * the resource has an error. `of` names what the value is about (a strategy
+ * id, a sort): when it changes, the old value goes at once.
+ *
+ *   protected readonly shown = keepLoaded(this.board, this.sort);
+ *
+ * Call it in an injection context (a field initialiser).
+ */
+export function keepLoaded<T>(
+  res: Resource<T>,
+  of: () => unknown = () => null,
+): Signal<T | undefined> {
+  const shown = linkedSignal<{ value: T | undefined; of: unknown }, T | undefined>({
+    source: () => ({ value: res.hasValue() ? res.value() : undefined, of: of() }),
+    computation: (now, prev) =>
+      now.value ?? (prev && prev.source.of === now.of ? prev.value : undefined),
+  });
+  // Signals are lazy: without a reader, a value that came and went while its
+  // tab was closed would never have been kept.
+  effect(() => void shown());
+  return shown;
 }

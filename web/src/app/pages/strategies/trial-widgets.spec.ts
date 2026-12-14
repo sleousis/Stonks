@@ -4,13 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { DaysRing, TRIAL_DAYS_TARGET } from '../../shared/ui/days-ring';
 import { Sparkline, sparkPath } from '../../shared/chart/sparkline';
 import { METER_TICKS, TrialMeter } from '../../shared/ui/trial-meter';
-import {
-  bestReturn,
-  followingByStrategy,
-  strategiesStandfirst,
-  worstDrop,
-  type StrategyRow,
-} from './strategies.page';
+import { followingByStrategy, strategiesStandfirst, type StrategyRow } from './strategies.page';
 import type { SubscriptionView } from '../../api/subscriptions.service';
 
 function render<T>(cmp: Type<T>, inputs: Record<string, unknown>): HTMLElement {
@@ -63,13 +57,8 @@ describe('strategies summary', () => {
     row('old', 'retired', 0.5, -0.5),
   ];
 
-  it('picks the best return and worst drop, leaving retired ones out', () => {
-    expect(bestReturn(rows)?.id).toBe('quant');
-    expect(worstDrop(rows)?.id).toBe('tsmom');
-  });
-
-  it('builds the standfirst from the counts and the leader', () => {
-    expect(strategiesStandfirst(rows)).toBe('2 approved, 1 on trial. quant leads at +8.42%.');
+  it('builds the standfirst from the counts, never from a leader', () => {
+    expect(strategiesStandfirst(rows)).toBe('2 approved, 1 on trial.');
     expect(strategiesStandfirst([])).toContain('No strategies yet');
   });
 

@@ -53,44 +53,50 @@
 
 <app-status-change-dialog />
 
-@if (strategy.error(); as err) {
+@if (detail() && (strategy.error() || (sheetShown() && sheet.error()))) {
+  <app-refresh-note (retry)="strategy.reload(); sheet.reload()" />
+}
+@if (!detail() && strategy.error()) {
   <app-error-state
     [title]="'Could not load this strategy' | t"
-    [error]="err"
+    [error]="strategy.error()"
     (retry)="strategy.reload()"
   />
 } @else if (detail(); as s) {
   <section *appSection class="summary-strip" [attr.aria-label]="'Trial result' | t">
     <app-stat-tile
       [label]="'Trial return' | t"
-      [loading]="!sheet.hasValue() && !sheet.error()"
-      [value]="performance() ? pct(performance()!.totalReturn, true) : '–'"
-      [class.gain]="(performance()?.totalReturn ?? 0) > 0"
-      [class.loss]="(performance()?.totalReturn ?? 0) < 0"
+      [loading]="!sheetShown() && !sheet.error()"
+      [value]="early() ?? (performance() ? pct(performance()!.totalReturn, true) : '–')"
+      [class.gain]="!early() && (performance()?.totalReturn ?? 0) > 0"
+      [class.loss]="!early() && (performance()?.totalReturn ?? 0) < 0"
       help="total_return"
     />
     <app-stat-tile
       [label]="'Worst drop' | t"
-      [loading]="!sheet.hasValue() && !sheet.error()"
+      [loading]="!sheetShown() && !sheet.error()"
       [value]="performance() ? pct(performance()!.maxDrawdown) : '–'"
       [class.loss]="(performance()?.maxDrawdown ?? 0) < 0"
       help="max_drawdown"
     />
     <app-stat-tile
       [label]="'Days on trial' | t"
-      [loading]="!sheet.hasValue() && !sheet.error()"
+      [loading]="!sheetShown() && !sheet.error()"
       [value]="'' + trialDays()"
       [detail]="trialDaysNeeded() ? ('of ' | t) + trialDaysNeeded() + ' needed' : null"
       [help]="false"
     />
     <app-stat-tile
       [label]="'Approval check' | t"
-      [loading]="!sheet.hasValue() && !sheet.error()"
+      [loading]="!sheetShown() && !sheet.error()"
       [value]="verdictChecks() ? verdictChecks()!.passed + '/' + verdictChecks()!.total : '–'"
       [detail]="verdictChecks() ? ('checks pass' | t) : ('not checked' | t)"
       [help]="false"
     />
   </section>
+  @if (figures(); as f) {
+    <app-figures-note class="figures-note" [figures]="f" />
+  }
 
   <app-stage-bar
     [strategyId]="s.id"
@@ -119,16 +125,16 @@
     @switch (shownTab()) {
       <!-- Results: the tear sheet's figures ------------------------------------>
       @case ('results') {
-        @if (sheet.error(); as err) {
+        @if (!sheetShown() && sheet.error()) {
           <app-error-state
             [title]="'Could not load its results' | t"
-            [error]="err"
+            [error]="sheet.error()"
             (retry)="sheet.reload()"
           />
-        } @else if (!sheet.hasValue()) {
+        } @else if (!sheetShown()) {
           <app-loading-state [label]="'Loading results' | t" [rows]="6" />
         } @else {
-          @let r = sheet.value();
+          @let r = sheetShown()!;
           <div class="section-stack">
             <div class="results-lead callout">
               <p>
@@ -213,6 +219,8 @@
                 <div class="section-body">
                   @if (r.monthly_returns.length === 0) {
                     <p class="quiet">{{ 'No full month on trial yet.' | t }}</p>
+                  } @else if (early(); as e) {
+                    <p class="quiet">{{ 'Too early to show: {day}.' | t: { day: e } }}</p>
                   } @else {
                     <app-monthly-returns
                       [caption]="'Trial return by month' | t"
@@ -247,13 +255,13 @@
                 />
               }
             </header>
-            @if (sheet.error(); as err) {
+            @if (!sheetShown() && sheet.error()) {
               <app-error-state
                 [title]="'Could not run the approval check' | t"
-                [error]="err"
+                [error]="sheet.error()"
                 (retry)="sheet.reload()"
               />
-            } @else if (!sheet.hasValue()) {
+            } @else if (!sheetShown()) {
               <app-loading-state [label]="'Running the approval check' | t" [rows]="6" />
             } @else if (goliveReport(); as g) {
               <app-golive-check-list [report]="g" />
@@ -337,7 +345,7 @@
               <header class="section-head">
                 <h2 id="history-title">
                   {{ 'Status history' | t }}
-                  @if (history.hasValue()) {
+                  @if (historyShown()) {
                     <span class="count num">{{ timeline().length }}</span>
                   }
                 </h2>
@@ -363,13 +371,16 @@
                   </span>
                 }
               </header>
-              @if (history.error(); as err) {
+              @if (historyShown() && history.error()) {
+                <app-refresh-note (retry)="history.reload()" />
+              }
+              @if (!historyShown() && history.error()) {
                 <app-error-state
                   [title]="'Could not load the status history' | t"
-                  [error]="err"
+                  [error]="history.error()"
                   (retry)="history.reload()"
                 />
-              } @else if (!history.hasValue()) {
+              } @else if (!historyShown()) {
                 <app-loading-state [label]="'Loading status history' | t" [rows]="4" />
               } @else if (timeline().length === 0) {
                 <app-empty-state
@@ -383,7 +394,9 @@
                 <ol class="timeline" [attr.aria-label]="'Status changes, newest first' | t">
                   @for (h of timeline(); track h.id) {
                     <li [class.override]="h.override">
-                      <time class="when num" [attr.datetime]="h.when">{{ dateTime(h.when) }}</time>
+                      <time class="when num" [attr.datetime]="h.when" [attr.title]="utc(h.when)">{{
+                        dateTime(h.when)
+                      }}</time>
                       <span class="node" aria-hidden="true"></span>
                       <div class="entry">
                         <p class="entry-head">
@@ -423,6 +436,13 @@
                                   ? ('Approval check passed' | t)
                                   : ('Approval check failed' | t)
                               "
+                            />
+                          }
+                          @if (h.automatic) {
+                            <app-status-pill
+                              status="automatic"
+                              tone="neutral"
+                              [label]="'Automatic' | t"
                             />
                           }
                           @if (h.override) {
@@ -486,6 +506,45 @@
               </section>
             }
 
+            <section *appSection class="page-section" aria-labelledby="lab-title">
+              <header class="section-head">
+                <h2 id="lab-title">{{ 'Where it came from' | t }}</h2>
+              </header>
+              @if (provenance()?.lab_run_id) {
+                @let p = provenance()!;
+                <dl class="fact-list">
+                  <div>
+                    <dt>{{ 'Lab run' | t }}</dt>
+                    <dd>
+                      @if (canLab()) {
+                        <a class="text-link" [routerLink]="['/lab/ledger', p.lab_run_id]">{{
+                          p.lab_run_id
+                        }}</a>
+                      } @else {
+                        {{ p.lab_run_id }}
+                      }
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'Lab trials' | t }}</dt>
+                    <dd>{{ p.trials ?? ('Not recorded' | t) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'Tested on' | t }}</dt>
+                    <dd class="text">{{ provenancePeriod() ?? ('Not recorded' | t) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ 'What could go wrong' | t }}</dt>
+                    <dd class="text">{{ p.premortem || ('Not recorded' | t) }}</dd>
+                  </div>
+                </dl>
+              } @else {
+                <p class="quiet section-body">
+                  {{ 'It was added without a lab run, so there is no test record behind it.' | t }}
+                </p>
+              }
+            </section>
+
             <section *appSection class="page-section" aria-labelledby="params-title">
               <header class="section-head">
                 <h2 id="params-title">
@@ -543,6 +602,7 @@
                 }
               </app-empty-state>
             } @else {
+              <p class="quiet section-body">{{ testedOver() }}</p>
               <ul class="reports">
                 @for (r of reports(); track r.test_id + $index) {
                   <li class="report" [class.failed]="!r.passed && !r.not_needed">
@@ -589,11 +649,11 @@
       <!-- Overview: the verdict, its trial result and how to follow it ---------->
       @default {
         <div class="section-stack overview-stack">
-          @if (sheet.error(); as err) {
+          @if (!sheetShown() && sheet.error()) {
             <section *appSection class="verdict-panel" [attr.aria-label]="'Verdict' | t">
               <app-error-state
                 [title]="'Could not judge it yet' | t"
-                [error]="err"
+                [error]="sheet.error()"
                 (retry)="sheet.reload()"
               />
             </section>
@@ -641,14 +701,21 @@
                   <h2 id="perf-title">{{ 'Trial results' | t }}</h2>
                   <span class="head-note">{{ 'Its own test book. No real money.' | t }}</span>
                 </header>
-                @if (sheet.error(); as err) {
+                @if (!sheetShown() && sheet.error()) {
                   <app-error-state
                     [title]="'Could not load its trial results' | t"
-                    [error]="err"
+                    [error]="sheet.error()"
                     (retry)="sheet.reload()"
                   />
-                } @else if (!sheet.hasValue()) {
+                } @else if (!sheetShown()) {
                   <app-loading-state [label]="'Loading trial results' | t" [rows]="4" />
+                } @else if (unavailable()) {
+                  <app-empty-state
+                    [title]="'Figures unavailable' | t"
+                    [message]="
+                      'Its results could not be worked out. Other strategies are not affected.' | t
+                    "
+                  />
                 } @else if (!performance()) {
                   <app-empty-state
                     [title]="
@@ -685,15 +752,18 @@
                   <a routerLink="/orders" class="text-link touch-link">{{ 'All orders' | t }}</a>
                 </header>
                 <div class="section-body">
-                  @if (orders.error(); as err) {
+                  @if (ordersShown() && orders.error()) {
+                    <app-refresh-note (retry)="orders.reload()" />
+                  }
+                  @if (!ordersShown() && orders.error()) {
                     <app-error-state
                       [title]="'Could not load its orders' | t"
-                      [error]="err"
+                      [error]="orders.error()"
                       (retry)="orders.reload()"
                     />
-                  } @else if (!orders.hasValue()) {
+                  } @else if (!ordersShown()) {
                     <app-loading-state [label]="'Loading orders' | t" [rows]="4" />
-                  } @else if (orders.value().items.length === 0) {
+                  } @else if (ordersShown()!.items.length === 0) {
                     <app-empty-state
                       [title]="'No orders yet' | t"
                       [message]="
@@ -707,16 +777,16 @@
                   } @else {
                     <app-data-table
                       [caption]="'Recent orders from this strategy' | t"
-                      [rows]="orders.value().items"
+                      [rows]="ordersShown()!.items"
                       [columns]="orderColumns"
                       [rowKey]="orderKey"
                       [initialSort]="{ key: 'created_at', dir: 'desc' }"
                       [pageSize]="10"
                     >
-                      <ng-template appCell="side" [appCellOf]="orders.value().items" let-o>
+                      <ng-template appCell="side" [appCellOf]="ordersShown()!.items" let-o>
                         <app-side-tag [side]="o.side" />
                       </ng-template>
-                      <ng-template appCell="status" [appCellOf]="orders.value().items" let-o>
+                      <ng-template appCell="status" [appCellOf]="ordersShown()!.items" let-o>
                         <app-order-status
                           [status]="o.status"
                           [state]="o.state"

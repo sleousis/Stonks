@@ -204,7 +204,7 @@ class PlattCalibrator(Calibrator):
             return
         from sklearn.linear_model import LogisticRegression
 
-        model = LogisticRegression(C=1e6, max_iter=1000)
+        model = LogisticRegression(alpha=1e-6, max_iter=1000)
         model.fit(_logit(prob).reshape(-1, 1), labels, sample_weight=weights)
         self._a = float(model.coef_[0, 0])
         self._b = float(np.asarray(model.intercept_).ravel()[0])

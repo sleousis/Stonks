@@ -17,6 +17,7 @@ const DATA: PriceChartData = {
   overlays: [],
   markers: [],
   showVolume: true,
+  currency: 'USD',
 };
 
 describe('PriceChart', () => {

@@ -239,6 +239,29 @@ An error says what happened and what to do. The title comes from the status, nev
 
 A field error uses the field's words: "Fill in Start date." or "Start date: must be before End date."
 
+## Failure messages
+
+The message under the title always ends with what the person can do (`core/http/next-step.ts`). When the server's sentence already says it, it stays as it is. Otherwise the console adds one step, from the problem's code first and its status second.
+
+| Failure | The step |
+|---|---|
+| 400, 422 without a named field | Check the form and try again. |
+| 401 | Sign in again. |
+| 403 | Ask an admin if you need it. |
+| 404, 410 | Reload the page to see what is there now. |
+| 409 | Reload the page to see where it stands, then try again. |
+| 429, 503 | Wait a moment, then try again. With the wait when the server names one: "Wait 5 minutes, then try again." |
+| Other 5xx | Try again. If it keeps happening, tell your admin. |
+| A refused order | Change the order and check it again. |
+| Real money not unlocked | Finish the open steps in Going live, then try again. |
+| Too many sign-in tries | Too many tries. Wait 14 minutes, then try again. The same for every email, known or not. |
+
+A code such as `order_refused` never shows on its own: its meaning and its step do.
+
+A sentence written in a page follows the same rule: "Could not save the list. Try again." A short title without a full stop ("Could not load orders") needs none, because the message and Try again sit under it. `web/scripts/check-next-step.mjs` checks this in `npm run lint`.
+
+A form that could not be saved keeps what was typed, marks the failing fields and puts the cursor in the first one (`core/forms/form-focus.service.ts`).
+
 ## Stamps
 
 Every portfolio carries one stamp next to its name.

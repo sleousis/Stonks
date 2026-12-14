@@ -1,6 +1,6 @@
 <app-page-header
   [title]="displayName()"
-  [description]="sheet.hasValue() ? cls() + '. ' + statusWord() + '.' : ('Tear sheet' | t)"
+  [description]="shown() ? cls() + '. ' + statusWord() + '.' : ('Tear sheet' | t)"
 >
   <a actions class="btn btn-tertiary" [routerLink]="['/strategies', id()]">{{
     'Strategy page' | t
@@ -8,13 +8,7 @@
   <a actions class="btn btn-tertiary" routerLink="/lab" [queryParams]="{ strategy: id() }">{{
     'Test in the lab' | t
   }}</a>
-  <button
-    actions
-    type="button"
-    class="btn print-button"
-    [disabled]="!sheet.hasValue()"
-    (click)="print()"
-  >
+  <button actions type="button" class="btn print-button" [disabled]="!shown()" (click)="print()">
     {{ 'Download PDF' | t }}
   </button>
 </app-page-header>
@@ -25,28 +19,24 @@
   }}
 </p>
 
-@if (sheet.error(); as err) {
-  <app-error-state
-    [title]="'Could not load the tear sheet' | t"
-    [error]="err"
-    (retry)="sheet.reload()"
-  />
-} @else if (!sheet.hasValue()) {
-  <app-loading-state [label]="'Loading the tear sheet' | t" [rows]="6" />
-} @else {
-  @let s = sheet.value();
-
+@if (shown() && sheet.error()) {
+  <app-refresh-note (retry)="sheet.reload()" />
+}
+@if (shown(); as s) {
   @if (verdict(); as v) {
     <section *appSection class="verdict-card" [attr.aria-label]="'Verdict' | t">
       <app-strategy-verdict [verdict]="v" />
     </section>
   }
 
-  <section *appSection class="tiles summary-strip strip-4" [attr.aria-label]="'Trial result' | t">
-    @for (t of tiles(); track t.label) {
-      <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
-    }
-  </section>
+  <div>
+    <section *appSection class="tiles summary-strip strip-4" [attr.aria-label]="'Trial result' | t">
+      @for (t of tiles(); track t.label) {
+        <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
+      }
+    </section>
+    <app-figures-note [figures]="s.figures" />
+  </div>
 
   <div class="sheet-grid">
     <section *appSection class="page-section span-wide" aria-labelledby="curve-title">
@@ -79,6 +69,10 @@
       </header>
       @if (s.monthly_returns.length === 0) {
         <p class="section-body muted">{{ 'No full month on trial yet.' | t }}</p>
+      } @else if (early(s.figures); as e) {
+        <p class="section-body muted">
+          {{ 'Too early to show: {day}.' | t: { day: e } }}
+        </p>
       } @else {
         <app-monthly-returns [caption]="'Trial return by month' | t" [months]="s.monthly_returns" />
       }
@@ -127,6 +121,7 @@
           {{ 'No robustness tests are stored for this strategy.' | t }}
         </p>
       } @else {
+        <p class="section-body muted">{{ testedOver() }}</p>
         <ul class="rows">
           @for (t of tests(); track t.id) {
             <li class="row">
@@ -180,7 +175,9 @@
         <ol class="history">
           @for (h of history(); track h.id) {
             <li [class.override]="h.override">
-              <span class="num when">{{ when(h.created_at) }}</span>
+              <time class="num when" [attr.datetime]="h.created_at" [title]="utc(h.created_at)">{{
+                when(h.created_at)
+              }}</time>
               @if (move(h.from_status, h.to_status); as m) {
                 <span class="what"
                   >{{ m }}
@@ -192,10 +189,24 @@
               @if (h.reason) {
                 <span class="why">{{ h.reason }}</span>
               }
+              <span class="why"
+                >{{ 'By {actor}' | t: { actor: actor(h) } }}
+                @if (h.automatic) {
+                  <strong>{{ '(automatic)' | t }}</strong>
+                }
+              </span>
             </li>
           }
         </ol>
       }
     </section>
   </div>
+} @else if (sheet.error()) {
+  <app-error-state
+    [title]="'Could not load the tear sheet' | t"
+    [error]="sheet.error()"
+    (retry)="sheet.reload()"
+  />
+} @else {
+  <app-loading-state [label]="'Loading the tear sheet' | t" [rows]="6" />
 }
