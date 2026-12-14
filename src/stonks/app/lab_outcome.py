@@ -9,7 +9,7 @@ curves over the validation window are stored with it, once, in
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -47,6 +47,11 @@ class LabRunOutcome(BaseModel):
     benchmark_equity: list[EquityPoint] = Field(
         default=[], description="The benchmark on the same dates."
     )
+    currency: str | None = Field(
+        default=None,
+        description="The unit of both curves: the currency the run's tickers are priced in, such "
+        "as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+    )
 
     def without_names(self) -> LabRunOutcome:
         """The same results with no ticker of an equal-weight benchmark, for
@@ -69,9 +74,29 @@ def curve_points(stamps: Sequence[date], values: Sequence[float]) -> list[Equity
     return [EquityPoint(timestamp=_stamp(stamps[i]), value=float(values[i])) for i in picked]
 
 
-def outcome_of(reports: Sequence[Any], validation: Any) -> LabRunOutcome:
+def price_currency(lake: Any, tickers: Iterable[str]) -> str | None:
+    """The one currency ``tickers`` are priced in, as the lake keeps it.
+    Research does not convert, so a minor unit stays (``GBX``, see
+    ``fx.units``) and a mixed or partly unknown basket has none."""
+    wanted = sorted(set(tickers))
+    if not wanted:
+        return None
+    df = lake.sql("SELECT id, currency FROM instruments WHERE id = ANY(?)", [wanted])
+    found = {
+        str(r["id"]): r["currency"].strip()
+        for r in df.to_dict("records")
+        if isinstance(r["currency"], str) and r["currency"].strip()
+    }
+    units = {"GBX" if c == "GBp" else c.upper() for c in found.values()}
+    return units.pop() if len(found) == len(wanted) and len(units) == 1 else None
+
+
+def outcome_of(
+    reports: Sequence[Any], validation: Any, currency: str | None = None
+) -> LabRunOutcome:
     """The outcome of a run from its survival reports and the backtest
-    report of the fitted strategy over the validation window."""
+    report of the fitted strategy over the validation window, with the
+    ``currency`` its curves are in (:func:`price_currency`)."""
     bench = getattr(validation, "benchmark", None)
     return LabRunOutcome(
         survival_reports=[
@@ -92,6 +117,7 @@ def outcome_of(reports: Sequence[Any], validation: Any) -> LabRunOutcome:
         benchmark_equity=(
             curve_points(bench.curve.dates, bench.curve.values) if bench is not None else []
         ),
+        currency=currency,
     )
 
 

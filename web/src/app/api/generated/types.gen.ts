@@ -10828,6 +10828,12 @@ export type LabRunOutcome = {
      */
     benchmark_equity?: Array<EquityPoint>;
     /**
+     * Currency
+     *
+     * The unit of both curves: the currency the run's tickers are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.
+     */
+    currency?: string | null;
+    /**
      * Equity
      *
      * Equity of the best settings over the validation window, thinned.

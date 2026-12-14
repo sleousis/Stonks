@@ -243,3 +243,26 @@ def test_lab_run_ensure_data_over_a_universe_id_charges_its_members(settings, se
             LabRunRequest(**_lab_body(universe_id="trio", ensure_data=True)), owner_id=uid
         )
     assert exc.value.kind == "vendor_credits_per_day"
+
+
+def test_a_stored_universe_run_keeps_what_its_members_returned(services, settings):
+    """The run and its stored result (REQ-LAB-UI-7) are on the members, the
+    same as a run on the tickers by name, never on an empty basket."""
+    from stonks.app.lab import LabRunRequest
+    from stonks.auth.principal import Principal
+
+    with DuckDBLake(settings.lake.path) as lake:
+        UniverseStore(lake).save(
+            UniverseDefinition(id="mine", kind="list", spec={"tickers": ["UP.US", "DOWN.US"]})
+        )
+        refresh_universe(lake, "mine", as_of=date(2025, 9, 1))
+        lake.con.execute("UPDATE instruments SET currency = 'USD'")
+    found = []
+    for basket in ({"universe": ["UP.US", "DOWN.US"]}, {"universe_id": "mine"}):
+        result = services.lab.run_lab(LabRunRequest(**_lab_body(**basket)))
+        found.append(services.ledger.run(Principal.service("test"), result.run_id).outcome)
+    named, stored = found
+    assert named is not None and stored is not None
+    assert named.equity and stored.equity == named.equity
+    assert named.benchmark_equity and stored.benchmark_equity == named.benchmark_equity
+    assert (named.currency, stored.currency) == ("USD", "USD")

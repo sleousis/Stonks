@@ -1522,6 +1522,7 @@ def serve(
         server.run()
     finally:
         set_exit_hook(None)
+        set_local_port(None)
     if not server.started:
         # As uvicorn.run does: a server that never started is a failed start.
         raise typer.Exit(ExitCode.BUSY)

@@ -5089,6 +5089,7 @@ The results of one lab run: the best settings over the validation window, which 
 |-------|------|----------|-------------|
 | `benchmark` | [BenchmarkStatsView](#benchmarkstatsview) \| null | no | The best settings against the benchmark; null when off. |
 | `benchmark_equity` | list[[EquityPoint](#equitypoint)] | no | The benchmark on the same dates. |
+| `currency` | string \| null | no | The unit of both curves: the currency the run's tickers are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
 | `equity` | list[[EquityPoint](#equitypoint)] | no | Equity of the best settings over the validation window, thinned. |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | no | Each robustness test's result and figures. |
 | `validation_max_drawdown` | number \| null | no |  |

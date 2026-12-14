@@ -177,3 +177,16 @@ def test_serve_binds_anywhere_without_open_reads(captured):
     result = CliRunner().invoke(app, ["serve", "--host", "0.0.0.0"])
     assert result.exit_code == 0, result.output
     assert captured[0][1]["host"] == "0.0.0.0"
+
+
+def test_serve_forgets_its_port_when_it_stops(captured):
+    """The availability probe asks the port of the server that runs, never
+    the one of a server that ended in this process."""
+    from stonks.config import Settings
+    from stonks.slo.probe import api_url
+
+    settings = Settings()
+    settings.api.port = 8123
+    result = CliRunner().invoke(app, ["serve", "--port", "9124"])
+    assert result.exit_code == 0, result.output
+    assert api_url(settings, {}) == "http://127.0.0.1:8123"

@@ -12,6 +12,7 @@ from stonks.app.lab_outcome import (
     LabRunOutcome,
     curve_points,
     load_outcome,
+    price_currency,
     save_outcome,
 )
 from stonks.app.lab_views import BenchmarkStatsView
@@ -57,6 +58,32 @@ def test_without_names_drops_the_members_and_keeps_the_figures():
     assert (hidden.benchmark.members, hidden.benchmark.excluded) == ([], [])
     assert hidden.benchmark.benchmark_cagr == 0.1
     assert bench.members == ["UP.US"]
+
+
+@pytest.mark.parametrize(
+    ("tickers", "expected"),
+    [
+        (["A.US", "B.US"], "USD"),
+        (["L.LSE", "P.LSE"], "GBX"),  # research keeps pence
+        (["A.US", "L.LSE"], None),
+        (["A.US", "BLANK.US"], None),
+        (["A.US", "GONE.US"], None),
+        ([], None),
+    ],
+)
+def test_the_curves_name_a_currency_only_when_every_ticker_shares_it(lake, tickers, expected):
+    for ticker, currency in [
+        ("A.US", "USD"),
+        ("B.US", "USD"),
+        ("L.LSE", "GBX"),
+        ("P.LSE", "GBp"),
+        ("BLANK.US", None),
+    ]:
+        lake.con.execute(
+            "INSERT INTO instruments (id, asset_class, currency) VALUES (?, 'equity', ?)",
+            [ticker, currency],
+        )
+    assert price_currency(lake, tickers) == expected
 
 
 def test_a_result_is_written_once(run):
