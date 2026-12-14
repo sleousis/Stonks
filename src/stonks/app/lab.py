@@ -1061,7 +1061,12 @@ def _execute_lab_run(
         _keep_outcome(state, result, validation, dataset)
     watch.show(
         report=validation,
-        fingerprint=(result.manifest.get("data_fingerprint") or {}).get("hash"),
+        # the backtest's fingerprint: the two are one look at one set
+        fingerprint=(
+            backtest_fingerprint(lake, result.strategy, request, _requested_universe(request, lake))
+            if watch.evidence is not None
+            else None
+        ),
         n_trials=result.n_trials_run,
     )
 
@@ -1428,9 +1433,7 @@ def counted_backtest(
     ) as watch:
         report, interval = backtest_report(settings, strategy, request, lake)
         if flow is not None:
-            names = list(request.universe) or lake.members_between(
-                request.universe_id, request.start, request.end
-            )
+            names = _requested_universe(request, lake)
             watch.show(
                 report=report, fingerprint=backtest_fingerprint(lake, strategy, request, names)
             )

@@ -57,12 +57,13 @@ def test_lab_run_can_still_open_the_lockbox(lab_env):  # noqa: F811
 
 def test_lab_sweep_counts_each_rule_strategy_it_names(lab_env, monkeypatch):  # noqa: F811
     from stonks.app import sweep
+    from stonks.lab import catalog
     from stonks.lab.lineage import LineageStore
     from stonks.strategies.rule_based import RuleStrategy
 
     classes = {RuleStrategy.id: RuleStrategy}
-    monkeypatch.setattr(sweep, "strategy_catalog", lambda: classes)
-    monkeypatch.setattr(sweep, "resolve_strategy", lambda name: classes[name])
+    for module in (catalog, sweep):
+        monkeypatch.setattr(module, "strategy_catalog", lambda: classes)
     # the strategy was made before today's lockbox, so its practice end is earlier
     with SqliteState(lab_env / "data" / "state.sqlite") as state:
         state.migrate()
@@ -73,7 +74,7 @@ def test_lab_sweep_counts_each_rule_strategy_it_names(lab_env, monkeypatch):  # 
     why = ["--hypothesis", "Winners keep winning for months", "--premortem", "Chop"]
     r = _invoke("lab", "sweep", *args, "--end", "2026-01-10", "--budget", "2", "--workers", "1",
                 "--tests", "deflated_sharpe", *why)  # fmt: skip
-    assert r.exit_code == 0, r.output
+    assert r.exit_code == 0 and "Error" not in r.output, r.output
     assert _looks(lab_env) == [("lab_run", "2026-01-05")]
 
 
