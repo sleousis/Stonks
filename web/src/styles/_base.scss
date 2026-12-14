@@ -30,6 +30,12 @@ body {
   overflow-x: hidden;
 }
 
+// Hide money amounts is on and the app is in the background: a phone's app
+// switcher keeps a picture of the page, so it shows an empty one.
+html[data-privacy='on'][data-covered] body > * {
+  visibility: hidden !important;
+}
+
 h1,
 h2,
 h3,

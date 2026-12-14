@@ -193,6 +193,8 @@ PUBLIC_ROUTERS: list[APIRouter] = [
     auth.public_router,
     # the iCalendar feed: its path token is the only credential (REQ-UNIV-CAL-17)
     calendars.feed_router,
+    # one-click email unsubscribe: the token is the only credential (RFC 8058)
+    notifications.unsubscribe_router,
 ]
 
 #: ``GET /metrics``: the scrape token or a loopback peer (``authorize_metrics``).

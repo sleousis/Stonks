@@ -58,6 +58,16 @@ describe('AlertSettingsPage', () => {
       )) {
         req.flush(page([]));
       }
+      for (const req of http.match((r) =>
+        r.url.split('?')[0].endsWith('/api/notifications/failed'),
+      )) {
+        req.flush(page([]));
+      }
+      for (const req of http.match((r) =>
+        r.url.split('?')[0].endsWith('/api/notifications/digest'),
+      )) {
+        req.flush({ send_at: '18:00', timezone: 'UTC', categories: [] });
+      }
       for (const req of http.match((r) => r.url.split('?')[0].endsWith('/api/telegram/link'))) {
         req.flush({ bot_configured: false, bot_enabled: false, linked: false });
       }
@@ -86,6 +96,7 @@ describe('AlertSettingsPage', () => {
       'Which alerts go where',
       'Upcoming events',
       'Quiet hours',
+      'Daily summary',
       'Price alerts',
     ]);
     expect(el.textContent).not.toMatch(/;/);

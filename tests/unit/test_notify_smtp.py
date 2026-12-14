@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import smtplib
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from stonks.notify.events import Message
 from stonks.notify.settings import NotifySettings, OutboxSettings, SmtpSettings
 from stonks.notify.smtp import EmailChannel
+from stonks.notify.unsubscribe import UnsubscribeLinks
+from stonks.security import KeyRing, SecretBox
 
 PASSWORD = "smtp-pw-SECRET"
 
@@ -181,3 +184,43 @@ def test_target_is_the_users_email(tmp_path):
         assert ch.targets(state, a.id) == [""]
         assert ch.resolve(state, a.id, "") == "a@example.com"
         assert ch.targets(state, b.id) == []
+
+
+def _unsubscribe(base: str) -> UnsubscribeLinks:
+    return UnsubscribeLinks(SecretBox(KeyRing([("k1", b"k" * 32)])), base)
+
+
+def test_alert_mail_carries_one_click_unsubscribe_headers():
+    """REQ-NOTIF-MAIL-3, RFC 8058. The address stays on one line, unencoded."""
+    links = _unsubscribe("https://stonks.example")
+    channel = EmailChannel(_settings(), unsubscribe=links, smtp_factory=FakeSMTP)
+    mail = channel._compose(_message(category="signal"), "a@example.com")
+    raw = mail.as_bytes().decode()
+    (line,) = [x for x in raw.splitlines() if x.startswith("List-Unsubscribe:")]
+    url = line.removeprefix("List-Unsubscribe: <").removesuffix(">")
+    assert url.startswith("https://stonks.example/api/notifications/unsubscribe?token=")
+    assert "List-Unsubscribe-Post: List-Unsubscribe=One-Click" in raw.splitlines()
+    token = parse_qs(urlsplit(url).query)["token"][0]
+    assert links.read(token) == ("usr_a", ("signal",))
+
+
+def test_a_morning_digest_unsubscribes_what_it_holds():
+    links = _unsubscribe("https://stonks.example")
+    channel = EmailChannel(_settings(), unsubscribe=links, smtp_factory=FakeSMTP)
+    digest = Message.digest("usr_a", 2, 60, ("order", "signal"))
+    mail = channel._compose(digest, "a@example.com")
+    token = parse_qs(urlsplit(mail["List-Unsubscribe"].strip("<>")).query)["token"][0]
+    assert links.read(token) == ("usr_a", ("order", "signal"))
+
+
+def test_no_unsubscribe_header_without_an_https_address():
+    for links in (None, _unsubscribe("http://stonks.example")):
+        channel = EmailChannel(_settings(), unsubscribe=links, smtp_factory=FakeSMTP)
+        assert channel._compose(_message(), "a@example.com")["List-Unsubscribe"] is None
+
+
+def test_the_link_names_the_feed_row_it_opens():
+    """REQ-NOTIF-FEED-11."""
+    channel = EmailChannel(_settings(), base_url="https://s.example", smtp_factory=FakeSMTP)
+    mail = channel._compose(_message(alert_id=7), "a@example.com")
+    assert "Open: https://s.example/risk?notice=7" in mail.get_content()

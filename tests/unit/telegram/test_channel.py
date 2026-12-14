@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -11,7 +12,8 @@ from stonks.notify.channels import build_channels, channel_defaults
 from stonks.notify.events import Message
 from stonks.notify.settings import NotifySettings
 from stonks.store.state import SqliteState
-from stonks.telegram.api import TelegramApiError
+from stonks.telegram.api import Button, TelegramApiError
+from stonks.telegram.buttons import ACTIONS
 from stonks.telegram.channel import TelegramChannel, format_message
 from stonks.telegram.fake import FakeTelegramApi
 from stonks.telegram.links import LinkStore
@@ -71,7 +73,8 @@ def test_targets_the_linked_chat_and_sends(state):
     assert channel.targets(state, "usr_other") == []
     target = channel.resolve(state, uid, "77")
     assert channel.send(_message(uid), target).outcome == "sent"
-    assert api.sent == [("77", "AAPL.US filled\nbought 10\nOpen: https://stonks.example/orders")]
+    assert api.sent == [("77", "AAPL.US filled\nbought 10")]
+    assert api.buttons == [(Button("Open", url="https://stonks.example/orders"),)]
     assert channel.resolve(state, uid, "78") is None
 
 
@@ -104,3 +107,32 @@ def test_error_outcomes(error, outcome):
 
 def test_format_without_base_url_keeps_the_path():
     assert format_message(_message()).endswith("Open: /orders")
+
+
+def test_a_strategy_alert_gets_open_and_mute_and_nothing_that_trades():
+    """REQ-NOTIF-TG-11."""
+    api = FakeTelegramApi()
+    message = replace(_message(), strategy_id="momentum", alert_id=9)
+    TelegramChannel(api, base_url="https://stonks.example").send(message, "77")
+    (buttons,) = api.buttons
+    assert [(b.text, b.url, b.data) for b in buttons] == [
+        ("Open", "https://stonks.example/orders?notice=9", None),
+        ("Mute this strategy for a day", None, "mute:1"),
+    ]
+    assert {b.data.split(":")[0] for b in buttons if b.data} <= set(ACTIONS) == {"mute", "unmute"}
+
+
+@pytest.mark.parametrize("base", [None, "http://stonks.example", "https://localhost:8443"])
+def test_without_a_public_https_address_the_link_stays_in_the_text(base):
+    api = FakeTelegramApi()
+    TelegramChannel(api, base_url=base).send(_message(), "77")
+    assert api.sent[0][1].endswith(f"Open: {base or ''}/orders")
+    assert api.buttons == [()]
+
+
+def test_a_refused_button_never_costs_the_alert():
+    bad = TelegramApiError("Bad Request: BUTTON_URL_INVALID", status=400, retryable=False)
+    api = FakeTelegramApi(button_error=bad)
+    result = TelegramChannel(api, base_url="https://stonks.example").send(_message(), "77")
+    assert result.outcome == "sent"
+    assert api.sent == [("77", "AAPL.US filled\nbought 10\nOpen: https://stonks.example/orders")]

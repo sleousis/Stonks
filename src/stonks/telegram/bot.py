@@ -3,7 +3,8 @@
 :class:`TelegramBot` asks ``getUpdates`` for everything after the stored
 offset (``telegram_bot_state``), answers each message through the
 :class:`~stonks.telegram.commands.CommandHandler`, and stores the next
-offset after each one. A restart therefore never answers a message twice.
+offset after each one. A pressed button goes to the
+:class:`~stonks.telegram.buttons.ButtonHandler` instead. A restart therefore never answers a message twice.
 One bad update is logged and skipped, never fatal.
 
 :class:`HostedTelegramBot` runs the loop on a daemon thread inside
@@ -18,7 +19,13 @@ from datetime import UTC, datetime
 
 from stonks.app.context import AppContext
 from stonks.logging import get_logger
-from stonks.telegram.api import HttpTelegramApi, TelegramApi, TelegramApiError
+from stonks.telegram.api import (
+    HttpTelegramApi,
+    TelegramApi,
+    TelegramApiError,
+    TelegramUpdate,
+)
+from stonks.telegram.buttons import ButtonHandler
 from stonks.telegram.commands import CommandHandler
 from stonks.telegram.links import LinkStore
 from stonks.telegram.settings import TelegramConfig, bot_token
@@ -39,6 +46,7 @@ class TelegramBot:
         self._ctx = context
         self._config = config or TelegramConfig()
         self._handler = handler or CommandHandler(context, self._config)
+        self._buttons = ButtonHandler(context)
 
     def poll_once(self, timeout: int | None = None) -> int:
         """One ``getUpdates`` round. Returns how many updates were handled."""
@@ -50,9 +58,7 @@ class TelegramBot:
             if offset is not None and update.update_id < offset:
                 continue
             try:
-                reply = self._handler.handle(update)
-                if reply:
-                    self._api.send_message(update.chat_id, reply)
+                self._answer(update)
             except Exception as exc:
                 _log.error(
                     "telegram.update_failed",
@@ -64,6 +70,19 @@ class TelegramBot:
             with self._ctx.state() as state:
                 LinkStore(state).set_offset(offset)
         return len(updates)
+
+    def _answer(self, update: TelegramUpdate) -> None:
+        if update.button is not None:
+            try:
+                answer = self._buttons.handle(update)
+            finally:
+                if update.callback_id is not None:
+                    self._api.answer_button(update.callback_id)
+            self._api.send_message(update.chat_id, answer.text, answer.buttons)
+            return
+        reply = self._handler.handle(update)
+        if reply:
+            self._api.send_message(update.chat_id, reply)
 
     def _redact(self, text: str) -> str:
         token = bot_token()

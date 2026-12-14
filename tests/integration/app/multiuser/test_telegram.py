@@ -287,3 +287,93 @@ def test_an_api_token_cannot_make_a_link_code(client, people):
     # the person with their full role (review 2026-09-27)
     resp = client.post("/api/telegram/link-code", headers=people["alice"]["headers"])
     assert resp.status_code == 403
+
+
+def _linked(client, people, app, name: str, chat: int):
+    bot, api = _bot(app)
+    api.push(chat, f"/link {_code(client, people, name)}")
+    bot.poll_once(timeout=0)
+    assert api.replies(chat)[-1].startswith("Linked.")
+    return bot, api
+
+
+def test_five_wrong_codes_make_a_chat_wait(client, people, app):
+    """REQ-NOTIF-TG-15. The wait holds for the right code and after a restart."""
+    clock = {"now": datetime.now(UTC)}
+    context = app.state.services.context
+
+    def bot():
+        handler = CommandHandler(context, TelegramConfig(), clock=lambda: clock["now"])
+        return TelegramBot(api, context, TelegramConfig(), handler=handler)
+
+    api = FakeTelegramApi()
+    code = _code(client, people, "alice")
+    for _ in range(5):
+        api.push(100, "/link WRONGONE")
+        bot().poll_once(timeout=0)
+        assert "unknown, used or expired" in api.replies(100)[-1]
+    clock["now"] += timedelta(minutes=3)
+    api.push(100, f"/link {code}")
+    bot().poll_once(timeout=0)
+    assert api.replies(100)[-1] == "Too many wrong codes. Wait 7 minutes, then try again."
+    # Another chat is not held up.
+    api.push(200, "/link WRONGONE")
+    bot().poll_once(timeout=0)
+    assert "unknown, used or expired" in api.replies(200)[-1]
+    clock["now"] += timedelta(minutes=7, seconds=1)
+    api.push(100, "/link WRONGONE")
+    bot().poll_once(timeout=0)
+    assert "unknown, used or expired" in api.replies(100)[-1]
+
+
+def _note(settings, user_id: str, strategy_id: str | None = "momentum") -> int:
+    with SqliteState(settings.state.path) as state:
+        return state.execute(
+            "INSERT INTO notification_outbox (user_id, category, level, urgency, title, body,"
+            " strategy_id, created_at) VALUES (?, 'signal', 'info', 'normal', 't', 'b', ?, ?)",
+            [user_id, strategy_id, datetime.now(UTC).isoformat(timespec="seconds")],
+        ).lastrowid
+
+
+def _mutes(settings) -> list[tuple[str, str]]:
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql("SELECT user_id, strategy_id FROM notification_mutes")
+        return [(r["user_id"], r["strategy_id"]) for r in rows]
+
+
+def test_the_mute_button_mutes_and_unmutes_for_its_owner_only(client, people, app, settings):
+    """REQ-NOTIF-TG-11."""
+    bot, api = _linked(client, people, app, "alice", 100)
+    alice, bob = people["alice"]["id"], people["bob"]["id"]
+    mine, theirs = _note(settings, alice), _note(settings, bob)
+    api.press(100, f"mute:{theirs}")
+    api.press(999, f"mute:{mine}")  # a chat that is not linked
+    bot.poll_once(timeout=0)
+    assert api.replies(100)[-1] == "This button no longer works."
+    assert _mutes(settings) == []
+    api.press(100, f"mute:{mine}")
+    bot.poll_once(timeout=0)
+    assert api.replies(100)[-1].startswith("Muted ")
+    assert _mutes(settings) == [(alice, "momentum")]
+    (undo,) = api.buttons[-1]
+    api.press(100, undo.data)
+    bot.poll_once(timeout=0)
+    assert _mutes(settings) == []
+    assert len(api.answered) == 4
+
+
+@pytest.mark.parametrize("data", ["buy:1", "approve:1", "kill:1", "mute:x", "mute:", ""])
+def test_no_other_button_does_anything(client, people, app, settings, data):
+    bot, api = _linked(client, people, app, "alice", 100)
+    api.press(100, data)
+    bot.poll_once(timeout=0)
+    assert api.replies(100)[-1] == "This button no longer works."
+
+
+def test_a_button_never_confirms_a_pending_kill(client, people, app, books, settings):
+    bot, api = _linked(client, people, app, "alice", 100)
+    api.push(100, "/kill")
+    api.press(100, KILL_PHRASE)
+    bot.poll_once(timeout=0)
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT COUNT(*) FROM risk_halts")[0][0] == 0

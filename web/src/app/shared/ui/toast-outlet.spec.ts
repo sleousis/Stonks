@@ -1,6 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
+import { moneyHidden } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { ToastOutlet } from './toast-outlet';
 
@@ -37,6 +38,17 @@ describe('ToastOutlet', () => {
     expect(layer().getAttribute('popover')).toBe('manual');
     expect(layer().hasAttribute('aria-live')).toBe(false);
     expect(show).not.toHaveBeenCalled();
+  });
+
+  it('masks amounts while money is hidden (REQ-UX-SEC-5)', () => {
+    moneyHidden.set(true);
+    try {
+      toasts.success('Recorded a deposit of $2,500.00.');
+      fixture.detectChanges();
+      expect(items()[0].textContent).toContain('Recorded a deposit of $•••••.');
+    } finally {
+      moneyHidden.set(false);
+    }
   });
 
   it('offers one action that runs and closes the toast (F137)', () => {

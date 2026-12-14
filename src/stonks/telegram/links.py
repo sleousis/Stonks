@@ -8,6 +8,9 @@
   Linking a user again moves them to the new chat. A chat already linked
   to someone else is refused until it is unlinked.
 - Linking and unlinking write an ``audit_log`` row.
+- A chat gets :data:`MAX_WRONG_CODES` wrong codes in
+  :data:`WRONG_CODE_WINDOW`, then waits (REQ-NOTIF-TG-15). The count is
+  stored, so a restart does not reset it.
 """
 
 from __future__ import annotations
@@ -24,10 +27,17 @@ from stonks.store.state import SqliteState
 #: No 0/O, 1/I/L: the code is read off a screen and typed on a phone.
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
+#: Wrong codes a chat may send in the window before it has to wait.
+MAX_WRONG_CODES = 5
+WRONG_CODE_WINDOW = timedelta(minutes=10)
 
 
 class LinkError(ValueError):
     """A code is unknown, used or expired, or the chat belongs to someone else."""
+
+
+class WrongCode(LinkError):
+    """The code is unknown, used or expired."""
 
 
 @dataclass(frozen=True)
@@ -104,7 +114,7 @@ class LinkStore:
                 [digest, _iso(now)],
             )
             if not rows:
-                raise LinkError("that code is unknown, used or expired; make a new one")
+                raise WrongCode("that code is unknown, used or expired; make a new one")
             user_id = rows[0]["user_id"]
             current = self.for_chat(chat_id)
             if current is not None and current.user_id != user_id:
@@ -130,6 +140,31 @@ class LinkStore:
                 details={"username": username},
             )
         return ChatLink(chat_id, user_id, username, now.replace(microsecond=0))
+
+    def wait_for(self, chat_id: str, *, now: datetime | None = None) -> timedelta | None:
+        """How long this chat must wait before another code, or ``None``."""
+        now = now or _now()
+        rows = self._state.sql(
+            "SELECT failed_at FROM telegram_link_failures WHERE chat_id = ? AND failed_at > ?"
+            " ORDER BY failed_at DESC, id DESC LIMIT ?",
+            [chat_id, _iso(now - WRONG_CODE_WINDOW), MAX_WRONG_CODES],
+        )
+        if len(rows) < MAX_WRONG_CODES:
+            return None
+        return datetime.fromisoformat(rows[-1]["failed_at"]) + WRONG_CODE_WINDOW - now
+
+    def record_wrong_code(self, chat_id: str, *, now: datetime | None = None) -> None:
+        """Count one wrong code, and forget the ones past the window."""
+        now = now or _now()
+        with self._state.transaction():
+            self._state.execute(
+                "DELETE FROM telegram_link_failures WHERE failed_at <= ?",
+                [_iso(now - WRONG_CODE_WINDOW)],
+            )
+            self._state.execute(
+                "INSERT INTO telegram_link_failures (chat_id, failed_at) VALUES (?, ?)",
+                [chat_id, _iso(now)],
+            )
 
     # ---- links ----------------------------------------------------------------------
 

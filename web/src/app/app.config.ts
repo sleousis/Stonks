@@ -24,6 +24,8 @@ import { ConsoleErrorHandler } from './core/errors/console-error-handler';
 import { FormatService } from './core/format/format.service';
 import { LanguageService } from './core/i18n/language.service';
 import { t } from './core/i18n/translate';
+import { OpenedNoticeService } from './core/notify/opened-notice.service';
+import { PrivateTitle } from './core/privacy/private-title';
 import { AppUpdateService } from './core/pwa/app-update.service';
 import { afterLoadAndIdle } from './core/pwa/sw-registration';
 
@@ -50,11 +52,15 @@ export const appConfig: ApplicationConfig = {
       withInMemoryScrolling({ scrollPositionRestoration: 'top', anchorScrolling: 'enabled' }),
     ),
     { provide: TitleStrategy, useClass: StonksTitleStrategy },
+    // Every tab title hides amounts while Hide money amounts is on.
+    { provide: Title, useExisting: PrivateTitle },
     ...provideApi(),
     // Apply the stored locale / time zone before the first page renders.
     provideAppInitializer(() => void inject(FormatService)),
     // Apply the console language (Profile) before the first page renders.
     provideAppInitializer(() => inject(LanguageService).ready()),
+    // A link from a push, an email or Telegram marks its notification read.
+    provideAppInitializer(() => inject(OpenedNoticeService).start()),
     // Caches the app shell and the "assistant-chats" data group (ngsw-config.json).
     // Streams send ngsw-bypass: a data group would hold an endless response
     // until cache.put read all of it. Also the Web Push endpoint for SwPush.

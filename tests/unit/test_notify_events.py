@@ -327,3 +327,31 @@ def test_a_body_names_at_most_five_tickers_and_counts_the_rest():
 def test_a_batch_key_names_the_batch_whatever_its_order():
     assert batch_key(["b", "a"]) == batch_key(["a", "b"]) != batch_key(["a"])
     assert len(batch_key(["a"] * 500)) == 16
+
+
+@pytest.mark.parametrize(
+    ("link", "alert_id", "opened"),
+    [
+        ("/orders", 7, "/orders?notice=7"),
+        ("/orders?tab=open", 7, "/orders?tab=open&notice=7"),
+        ("/strategies/m#signals", 7, "/strategies/m?notice=7#signals"),
+        ("/orders", None, "/orders"),
+        (None, 7, None),
+    ],
+)
+def test_an_opened_link_names_its_feed_row(link, alert_id, opened):
+    """REQ-NOTIF-FEED-11: push, email and Telegram links mark the row read."""
+    message = Message(
+        notification_id=1,
+        user_id="u",
+        category="order",
+        level="info",
+        urgency="normal",
+        title="t",
+        body="",
+        deep_link=link,
+        dedupe_key=None,
+        ttl_seconds=60,
+        alert_id=alert_id,
+    )
+    assert message.open_link == opened

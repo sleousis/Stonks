@@ -35,6 +35,10 @@ A person who turns on hidden amounts (REQ-BOOKS-INT-5) also gets numbers
 written like money with no currency masked, in every category but the
 market ones.
 
+A strategy the person muted (:mod:`stonks.notify.mutes`) gets its feed row
+and no delivery. A category they get as a daily summary is held for it
+(:mod:`stonks.notify.digest`). ``high`` urgency skips both.
+
 Quiet hours are applied at delivery time by the worker, so a change to a
 user's quiet hours affects everything still queued. Title and body are
 redacted (configured secrets, credential query params, bearer tokens)
@@ -54,6 +58,7 @@ from urllib.parse import quote
 from stonks.logging import get_logger
 from stonks.notify.amounts import MARKET_CATEGORIES, hide_amounts, hide_for_category
 from stonks.notify.channels import Channel
+from stonks.notify.digest import DigestStore
 from stonks.notify.events import (
     BODY_MAX,
     TITLE_MAX,
@@ -63,6 +68,8 @@ from stonks.notify.events import (
     clean_text,
     urgency_words,
 )
+from stonks.notify.mutes import MuteStore
+from stonks.notify.outbox import add_deliveries
 from stonks.notify.prefs import PreferenceStore
 from stonks.notify.settings import NotifySettings, OutboxSettings
 from stonks.notify.store import redact_text
@@ -109,6 +116,8 @@ class NotificationRouter:
         self._clock = clock
         self._secrets = secrets
         self._prefs = PreferenceStore(state)
+        self._digests = DigestStore(state)
+        self._mutes = MuteStore(state)
         self._real_money = real_money if real_money is not None else portfolio_is_real_money
 
     @property
@@ -270,18 +279,17 @@ class NotificationRouter:
         self._state.execute(
             "UPDATE notification_outbox SET alert_id = ? WHERE id = ?", [alert_id, nid]
         )
-        count = 0
-        for name, target_id in self._targets(user_id, event):
-            self._state.execute(
-                "INSERT INTO notification_deliveries (notification_id, user_id, channel,"
-                " target_id, next_attempt_at, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [nid, user_id, name, target_id, iso(now), iso(now), iso(now)],
-            )
-            count += 1
-        return nid, count
+        targets = self.targets(user_id, event)
+        if event.urgency != "high" and targets:
+            if self._mutes.muted_until(user_id, event.strategy_id, now=now) is not None:
+                return nid, 0  # the feed row only
+            if self._digests.enabled(user_id, event.category):
+                self._digests.hold(nid, user_id, event.category, now=now)
+                return nid, 0
+        return nid, add_deliveries(self._state, nid, user_id, targets, now=now)
 
-    def _targets(self, user_id: str, event: Event) -> list[tuple[str, str]]:
+    def targets(self, user_id: str, event: Event) -> list[tuple[str, str]]:
+        """Where the person's switches send ``event``: ``(channel, target id)``."""
         out: list[tuple[str, str]] = []
         chosen: set[str] = set()
         for name, channel in sorted(self._channels.items()):

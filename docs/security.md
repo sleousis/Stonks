@@ -317,12 +317,21 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 - eToro: the public API key and the user key travel only in the `x-api-key` and `x-user-key` headers, never in a URL, and request headers are never logged. Stonks keeps only the account id from eToro's profile answer, never the name or birth date it also returns.
 - eToro's terms say keys may not be shared. Each person connects their own keys, for their own account only. Give a key Read permission unless the account should trade, and an expiry date. If a key leaks, delete it in eToro, tell eToro within 24 hours and disconnect it in Stonks.
 
+## Email unsubscribe links
+
+- `POST /api/notifications/unsubscribe` takes no sign-in, because a mail client has none. The token in the link is sealed with `STONKS_SECRET_KEYS` (AES-GCM with its own associated data) and names one person and the alert's categories.
+- It can only turn email off. It cannot sign in, read anything or turn anything on. Each use writes an `audit_log` row.
+- A GET changes nothing, since mail scanners open every link. The request log keeps paths only, so a token is never logged.
+- Links do not expire. Dropping the key that sealed them ends them.
+
 ## Telegram bot
 
 - The bot token is read from `STONKS_TELEGRAM_BOT_TOKEN` only. It is never in TOML, never logged, and scrubbed from errors.
 - A chat is linked to exactly one person, and a person to at most one chat. Linking needs a one-time code made while signed in (or by the operator on the server). Only its SHA-256 is stored. It works once and expires after 10 minutes. A new code retires the old ones.
 - Every command acts as the linked person with their role's permissions and sees only their portfolios. A viewer cannot use the kill switch.
 - The bot never has a fresh second factor, so step-up actions are refused. Resuming the kill switch is done in the web app.
+- A chat that sends 5 wrong `/link` codes in 10 minutes has to wait, even with the right code. The count is stored, so a restart does not reset it.
+- Buttons under an alert open it in the console or mute its strategy for a day. They carry an action and a notification id, the notification must belong to the linked person, and no button can trade, approve or confirm `/kill`.
 - `/kill` needs the typed confirmation `KILL ALL` as the next message, within 2 minutes.
 - Only private chats are answered. If a person blocks the bot, their link is removed.
 - An admin or shell reset of a person's password or second factor removes their link and any unused link code. They link again after they sign in.

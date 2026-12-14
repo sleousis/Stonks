@@ -84,7 +84,8 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``).
+    #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
+    #: ``notification_digest``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -154,6 +155,8 @@ def default_jobs() -> list[JobConfig]:
     ``options_chain_snapshot`` (close plus 70 minutes, off by default)
     stores the end-of-day option chains of every held and watched
     underlying.
+    ``notification_digest`` (every 15 minutes) sends the daily summaries
+    whose local time has passed.
     ``lab_stalls`` (every 10 minutes) alerts the owner and the admins of a
     lab job with no progress for 30 minutes, once per job.
     ``strategy_reviews`` (08:15 UTC) alerts the admins of approved
@@ -292,6 +295,14 @@ def default_jobs() -> list[JobConfig]:
             name="api_housekeeping",
             action="api_housekeeping",
             trigger=DailyTriggerConfig(at=time(4, 45)),
+        ),
+        # Daily summaries at each person's own local time (REQ-NOTIF-PREF-12).
+        # A late run sends what an earlier one missed, so none is caught up.
+        JobConfig(
+            name="notification_digest",
+            action="notification_digest",
+            trigger=IntervalTriggerConfig(every_minutes=15),
+            catch_up="none",
         ),
         # Roadmap 22.6: candidates only, a swap stays a governed human action.
         JobConfig(

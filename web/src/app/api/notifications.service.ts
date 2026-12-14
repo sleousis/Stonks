@@ -8,20 +8,25 @@ import {
   createPushSubscription,
   deletePushDevice,
   deletePushSubscription,
+  getNotificationDigest,
   getNotificationPreferences,
   getVapidKey,
+  listFailedNotifications,
   listNotifications,
   listPushSubscriptions,
   markNotificationsRead,
+  resendNotification,
   rotateWebhookSecret,
   sendTestNotification,
   setAlertEmail,
   setNotificationPrivacy,
+  setNotificationDigest,
   setNotificationWebhook,
   setQuietHours,
   updateNotificationPreferences,
 } from './generated/sdk.gen';
 import type {
+  DigestUpdate,
   ListNotificationsData,
   PreferencesUpdate,
   PrivacyUpdate,
@@ -122,7 +127,31 @@ export class NotificationsService {
   }
 
   /** Mark these ids read, or every notification when `ids` is omitted. */
-  markRead(ids?: number[]) {
-    return unwrap(markNotificationsRead({ body: ids ? { ids } : {} }));
+  markRead(ids?: number[], silent = false) {
+    return unwrap(
+      markNotificationsRead({
+        body: ids ? { ids } : {},
+        headers: silent ? SILENT_HEADERS : undefined,
+      }),
+    );
+  }
+
+  /** How many alerts each category sent in 7 days, and which come once a day. */
+  digest() {
+    return unwrap(getNotificationDigest());
+  }
+
+  updateDigest(body: DigestUpdate) {
+    return unwrap(setNotificationDigest({ body }));
+  }
+
+  /** Messages no retry could deliver, of the last 30 days. */
+  failed() {
+    return allItems((query) => unwrap(listFailedNotifications({ query })));
+  }
+
+  /** Send one of them again. Silent: the caller words the answer (429 within a minute). */
+  resend(id: number) {
+    return unwrap(resendNotification({ path: { delivery_id: id }, headers: SILENT_HEADERS }));
   }
 }

@@ -199,6 +199,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `retention`: delete log files after 90 days, quarantined bars and ingest rows after 2 years, warn then erase accounts dormant 24 months; never the audit log, trades or bars ([retention.md](retention.md)) | 04:45 UTC daily | none |
 | `api_housekeeping`: delete finished jobs older than 30 days (their ids then answer `job_expired`) and Idempotency-Key answers older than 24 hours, and tell people about API tokens that expire within 7 days ([security.md](security.md)) | 04:45 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
+| `notification_digest`: every daily summary whose local time has passed | every 15 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
 | `tick` | close + 45 min | 60 min |
@@ -787,7 +788,13 @@ A dedupe key names the event, not the day: the run for rejected orders, the tick
 
 Quiet hours hold everything but high urgency. Only halts, rejected orders, drift and failures on a real-money portfolio are high: the router publishes any event about a paper portfolio as normal, whatever its producer asked. Events about no single portfolio (a global halt, a test) keep their urgency.
 
-Every role manages its own push devices, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
+Anyone can get a category as one **daily summary** (Alert settings, 18:00 in their time zone until they pick a time). The router writes the feed row at once and holds the rest for the `notification_digest` job, which sends one summary per category. High urgency is never held. The same panel counts what each category sent in the last 7 days. **Mute this strategy for a day** (a Telegram button) stops one strategy's alerts on every channel, again with the feed row kept and high urgency let through.
+
+A delivery that went dead shows under Alert settings, Not delivered, for 30 days. **Send again** queues it as a fresh message on the same channel, once a minute per person.
+
+Alert mail carries the RFC 8058 one-click unsubscribe headers when `[notify.outbox] public_base_url` is an `https` address and `STONKS_SECRET_KEYS` is set. The link turns email off for that category only, with no sign-in. The mail client must be able to reach the address, so a private install offers the header but only clients on its network can use it.
+
+Every role manages its own push devices, daily summaries, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
 
 Hide money amounts in Telegram answers too is one switch per person in the alert settings (`PUT /api/notifications/privacy`). It also masks amounts in the answers to Telegram commands, numbers written like money with no currency beside them, and messages that quiet hours still hold. Tickers, quantities and percentages stay, and so do the public market prices in price alerts. The in-app feed keeps the amounts, where privacy mode on the device hides them. The two switches are separate.
 
