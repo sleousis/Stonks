@@ -69,7 +69,8 @@ def test_lab_sweep_counts_each_rule_strategy_it_names(lab_env, monkeypatch):  # 
         state.migrate()
         store = LineageStore(state)
         meaning = rule_inside(RuleStrategy).meaning
-        store.add_meaning(store.start(None, practice_end=date(2026, 1, 5)).id, meaning)
+        mine = store.start(store.owner(None), practice_end=date(2026, 1, 5))
+        store.add_meaning(mine.id, meaning)
     args = ["--strategies", RuleStrategy.id, *UNIVERSE, "--start", "2025-10-01"]
     why = ["--hypothesis", "Winners keep winning for months", "--premortem", "Chop"]
     r = _invoke("lab", "sweep", *args, "--end", "2026-01-10", "--budget", "2", "--workers", "1",

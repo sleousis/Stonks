@@ -408,8 +408,7 @@ class StrategyRegistry:
 
     def get_reports(self, strategy_id: str) -> list[SurvivalReport]:
         rows = self._state.sql(
-            "SELECT test_id, passed, metrics_json, notes, not_needed FROM survival_reports "
-            "WHERE strategy_id=? ORDER BY created_at",
+            "SELECT * FROM survival_reports WHERE strategy_id=? ORDER BY created_at",
             [strategy_id],
         )
         return [
@@ -418,7 +417,8 @@ class StrategyRegistry:
                 passed=bool(row["passed"]),
                 metrics=json.loads(row["metrics_json"]),
                 notes=row["notes"] or "",
-                not_needed=bool(row["not_needed"]),
+                # a state DB from before migration 118 has no such column
+                not_needed="not_needed" in row.keys() and bool(row["not_needed"]),  # noqa: SIM118
             )
             for row in rows
         ]
