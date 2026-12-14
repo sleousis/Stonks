@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "See your place in line"
+el = "Δείτε τη θέση σας στη σειρά"
+
+[body]
+en = "When a test or a data download has to wait, Stonks shows its place in line. If a restart cuts one off, it says Interrupted, so you know it did not fail on its own."
+el = "Όταν μια δοκιμή ή μια λήψη δεδομένων πρέπει να περιμένει, το Stonks δείχνει τη θέση της στη σειρά. Αν τη διακόψει μια επανεκκίνηση, γράφει Διακόπηκε, ώστε να ξέρετε ότι δεν απέτυχε από μόνη της."

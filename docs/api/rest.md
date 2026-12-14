@@ -985,9 +985,12 @@ it leaves a `request.refused` row in the audit log.
 | `reason_required` | 422 | Approve and auto need a reason, kept in the audit log. | Say why you switch, then try again. |
 | `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
 | `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
+| `second_factor_required` | 401 | This account also needs a code to reset the password. | Enter a code from your authenticator app or a recovery code. |
 | `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |
 | `skill_conflict` | 409 | The skill changed since you opened it. | Reload and make your change again. |
 | `skill_exists` | 409 | A skill with this name already exists. | Pick another name. |
+| `start_failed` | 503 | Stonks could not start. | Ask your admin to read the server log. |
+| `starting` | 503 | Stonks is starting. | Wait a few seconds and try again. |
 | `state_busy` | 503 | The database is busy with another write. | Wait for the time in Retry-After and try again. |
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
@@ -1000,6 +1003,7 @@ it leaves a `request.refused` row in the audit log.
 | `upstream_failed` | 502 | A broker or data vendor answered with an error. | Try again later. If it keeps happening, check the provider's status. |
 | `upstream_unavailable` | 503 | A broker or data vendor did not answer in time. | Try again in a minute. The provider field names who did not answer. |
 | `validation_failed` | 422 | The request does not match its schema. | Fix the fields listed in errors and send it again. |
+| `wrong_password` | 422 | Your password is wrong. | Type your current password again. |
 
 ## Schemas
 

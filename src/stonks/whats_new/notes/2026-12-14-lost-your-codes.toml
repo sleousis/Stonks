@@ -1,0 +1,10 @@
+kind = "new"
+link = "/profile"
+
+[title]
+en = "If you lose your phone and your codes"
+el = "Αν χάσετε το κινητό και τους κωδικούς σας"
+
+[body]
+en = "If you signed up yourself, you can now ask for a new start by email from the sign-in page. It takes 3 days, and you can cancel it from any device where you are signed in. A new password alone never opens your account when you use codes to sign in."
+el = "Αν κάνατε μόνοι σας την εγγραφή, μπορείτε πλέον να ζητήσετε νέο ξεκίνημα μέσω email από τη σελίδα σύνδεσης. Χρειάζονται 3 ημέρες και μπορείτε να το ακυρώσετε από κάθε συσκευή όπου είστε συνδεδεμένοι. Όταν συνδέεστε με κωδικούς μίας χρήσης, ένας νέος κωδικός πρόσβασης δεν αρκεί ποτέ για να ανοίξει τον λογαριασμό σας."

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/profile"
+
+[title]
+en = "Seven days to change your mind"
+el = "Επτά ημέρες για να αλλάξετε γνώμη"
+
+[body]
+en = "When you delete your account, everything stops at once, but your data stays for 7 days. Sign in before then and your account is kept. You can also download your data once a day, now with files that open in a spreadsheet."
+el = "Όταν διαγράφετε τον λογαριασμό σας, όλα σταματούν αμέσως, αλλά τα δεδομένα σας μένουν για 7 ημέρες. Αν συνδεθείτε ως τότε, ο λογαριασμός σας διατηρείται. Μπορείτε επίσης να κατεβάζετε τα δεδομένα σας μία φορά την ημέρα, πλέον και με αρχεία που ανοίγουν σε υπολογιστικό φύλλο."
