@@ -301,10 +301,10 @@ class FairTests:
 
     # ---- drafts ----------------------------------------------------------------
 
-    def start_draft(self, draft_id: str) -> None:
-        """Give a new rule draft its lineage: the one of the same strategy
-        its maker had before, else a new one whose practice end is fixed
-        now."""
+    def start_draft(self, draft_id: str, *, copy_of: str | None = None) -> None:
+        """Give a new rule draft its lineage: the one of the draft it is a
+        copy of, else of the same strategy its maker had before, else a new
+        one whose practice end is fixed now."""
         with self._state.transaction():
             rows = self._state.sql(
                 "SELECT owner_id, spec_json FROM strategy_drafts WHERE id = ?", [draft_id]
@@ -314,7 +314,9 @@ class FairTests:
                 meaning = meaning_hash(json.loads(rows[0]["spec_json"] or "{}"))
             except ValueError:
                 meaning = None
-            same = self._same(owner, meaning) if meaning is not None else None
+            same = self._of_draft(copy_of)
+            if same is None and meaning is not None:
+                same = self._same(owner, meaning)
             lineage = self._with_practice_end(same or self._start(owner, None))
             if meaning is not None:
                 self._store.add_meaning(lineage.id, meaning)

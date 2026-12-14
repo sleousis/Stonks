@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.follow_notes import FollowNotes, follow_notes
 from stonks.app.pagination import Page, page_of
 from stonks.app.portfolio import (
     PortfolioCreate,
@@ -112,6 +113,22 @@ def list_subscriptions(
 ) -> Page[SubscriptionView]:
     """Your subscriptions, with the paper-day count and what still blocks auto."""
     return page_of(services.subscriptions.list(principal), page)
+
+
+@subscriptions_router.get(
+    "/notes",
+    response_model=FollowNotes,
+    operation_id="getFollowNotes",
+    dependencies=needs(Permission.READ),
+)
+def get_follow_notes(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    strategy_id: Annotated[str, Query(min_length=1, max_length=128)],
+) -> FollowNotes:
+    """What each of your portfolios does differently with a rule strategy,
+    to read before you follow it. Empty when there is nothing to say."""
+    return follow_notes(services.context, principal, strategy_id)
 
 
 @subscriptions_router.post(

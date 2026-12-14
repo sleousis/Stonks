@@ -41,6 +41,7 @@ from stonks.app.studio import (
     SpecValidateRequest,
     StudioCapabilities,
     StudioService,
+    TrialCheckView,
     ValidateRequest,
     studio_service,
 )
@@ -152,6 +153,9 @@ def get_draft_jobs(
 def update_draft(
     draft_id: str, body: DraftUpdate, services: ServicesDep, principal: PrincipalDep
 ) -> Draft:
+    """Save a change. Send ``base_revision``, the ``revision`` of the draft you
+    started from: when the draft moved on since, nothing is saved and the
+    answer is a 409 with the code ``draft_moved``."""
     _guard_code(services, principal, draft_id)
     return _call(services, lambda s: s.update_draft(draft_id, body))
 
@@ -241,6 +245,20 @@ def get_draft_checks(
     last day its tests may read (422 for a code draft, which keeps no such
     count)."""
     return _call(services, lambda s: s.checks(draft_id, principal))
+
+
+@router.get(
+    "/drafts/{draft_id}/trial-check",
+    response_model=TrialCheckView,
+    operation_id="getDraftTrialCheck",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def get_draft_trial_check(
+    draft_id: str, services: ServicesDep, principal: PrincipalDep
+) -> TrialCheckView:
+    """How many of the draft's names the daily trading run does not trade, to
+    read before it goes on trial: those test well and then never trade."""
+    return _call(services, lambda s: s.trial_check(draft_id, principal))
 
 
 @router.post(

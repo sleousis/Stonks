@@ -176,12 +176,18 @@ def register(t: ToolContext) -> None:
         name: Annotated[str | None, Field(min_length=1, max_length=100)] = None,
         spec: Annotated[dict[str, Any] | None, Field(description="replaces the spec")] = None,
         source_code: SourceCode = None,
+        base_revision: Annotated[
+            int | None,
+            Field(ge=1, description="revision of the draft you read; refused if it moved on"),
+        ] = None,
     ) -> dict[str, Any]:
-        """Overwrite fields of a draft (only the ones given). A registered
+        """Overwrite fields of a draft (only the ones given). Pass the revision
+        you read, so a change made meanwhile is never lost. A registered
         strategy keeps the version it was registered with."""
         body = drop_none({"name": name, "spec": spec, "source_code": source_code})
         if not body:
             raise ToolError("update_draft needs at least one of name, spec, source_code")
+        body |= drop_none({"base_revision": base_revision})
         return _shown(await t.patch(draft_path(draft_id), body, hints=HINTS))
 
     @server.tool(annotations=JOB)
