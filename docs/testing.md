@@ -95,6 +95,8 @@ Every journey runs twice, on a desktop (1280 by 800) and on a phone (375 by 812)
 | Journey | What it proves |
 |---|---|
 | First sign-in | Password, TOTP enrolment from the key on screen, recovery codes shown once, sign out, then sign in with a code |
+| Sign-up to first alert | On a 360 px phone, Create account to a followed strategy with push or Telegram on, within 15 taps and 10 minutes, and 10 taps and 5 minutes from the first sign-in. The browser is asked about notifications only by the tap that needs it |
+| Password reset, export, deletion | Reset by email with a code, sign in with a recovery code, download your data, ask to delete the account and keep it |
 | Trader home | The home shows the trader's own portfolio value, a fresh signal and the strategies panel |
 | Notifications | A new item appears in the feed with the unread mark, Mark all read clears it on screen and on the server |
 | Universe from CSV | Create a list universe from a CSV file, refresh it and see its three members |

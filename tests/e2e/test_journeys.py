@@ -55,12 +55,11 @@ def test_first_sign_in_enrols_totp_then_signs_in_with_a_code(browse, stack, view
     page.get_by_label("I saved my recovery codes").check()
     cont.click()
 
-    # Alerts on this device: offered only where the browser can do push.
+    # A new person lands on the setup guide. It asks about alerts once they
+    # follow a strategy.
     heading = page.get_by_role("heading", level=1)
-    not_now = page.get_by_role("button", name="Not now")
-    expect(heading.or_(not_now).first).to_be_visible()
-    if not_now.is_visible():
-        not_now.click()
+    expect(heading).to_have_text("Get set up")
+    v.go("/")
     expect(heading).to_have_text("Today")
     # Someone with nothing yet sees their next step. Let Today finish before
     # signing out, or a late request comes back 401 once the session ends.

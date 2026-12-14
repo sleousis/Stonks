@@ -18,6 +18,7 @@ NO_NOTE_NEEDED = {
     "pages/charts/chart.page.ts": "two wordings of the empty state, one says an admin loads prices",
     "pages/data/data.page.ts": "links and panels of the admin's own pages, not an action",
     "pages/health/health-tabs.ts": "tabs of admin pages",
+    "pages/home/first-use.ts": "a different next step for each role, not a hidden action",
     "pages/home/portfolio-card.ts": "a read-only token without the paper scope, worded in place",
     "pages/home/setup-card.ts": "the setup guide, only for people who can follow it",
     "pages/insights/insights.page.ts": "the admins' totals section, not an action",

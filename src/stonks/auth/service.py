@@ -190,6 +190,10 @@ class LoginResult:
     next_step: NextStep
     #: The person has a passkey that can finish this sign-in.
     passkey: bool = False
+    #: The day this account will be deleted (REQ-ACCT-REG-9), when its owner
+    #: asked for it. Finishing the sign-in keeps the account, so the sign-in
+    #: page asks first (REQ-UX-STATE-5).
+    deletion_due_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -372,7 +376,7 @@ class AuthService:
     def _auth_row(state: SqliteState, user_id: str) -> Any:
         rows = state.sql(
             "SELECT password_hash, totp_secret_enc, mfa_enrolled_at, totp_last_step,"
-            " mfa_locked_at FROM users WHERE id = ?",
+            " mfa_locked_at, deletion_due_at FROM users WHERE id = ?",
             [user_id],
         )
         if not rows:
@@ -746,7 +750,8 @@ class AuthService:
                     )
                 raise AccountNotReady(code)
             self._apply_due_recovery(state, user.id, ip=ip)
-            enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
+            row = self._auth_row(state, user.id)
+            enrolled = row["mfa_enrolled_at"] is not None
             passkey = enrolled and bool(self._known_passkeys(state, user.id))
             with state.transaction():
                 self._succeeded(state, attempt)
@@ -771,6 +776,7 @@ class AuthService:
             user=user,
             next_step="verify" if enrolled else "enrol",
             passkey=passkey,
+            deletion_due_at=row["deletion_due_at"],
         )
 
     def logout(self, session_hash: str, *, actor: str, ip: str | None = None) -> None:

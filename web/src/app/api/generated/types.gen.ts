@@ -2913,7 +2913,7 @@ export type CaptchaConfigView = {
     /**
      * Provider
      */
-    provider: 'none' | 'turnstile' | 'hcaptcha';
+    provider: 'none' | 'turnstile';
     /**
      * Site Key
      */
@@ -12571,6 +12571,10 @@ export type LoginView = {
      * Csrf Token
      */
     csrf_token: string;
+    /**
+     * Deletion Due At
+     */
+    deletion_due_at?: string | null;
     /**
      * Display Name
      */

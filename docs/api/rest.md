@@ -2261,7 +2261,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `provider` | "none" \| "turnstile" \| "hcaptcha" | yes |  |
+| `provider` | "none" \| "turnstile" | yes |  |
 | `site_key` | string | yes |  |
 
 ### CaseView
@@ -5667,6 +5667,7 @@ The same text in every language of the console.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `csrf_token` | string | yes |  |
+| `deletion_due_at` | string \| null | no |  |
 | `display_name` | string | yes |  |
 | `next_step` | "enrol" \| "verify" | yes |  |
 | `passkey` | boolean | no |  |

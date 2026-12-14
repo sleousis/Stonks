@@ -245,24 +245,7 @@
                           }}
                         </p>
                       } @else if (session.can('paper.manage')) {
-                        <form class="form-grid inline-form" (submit)="follow($event)">
-                          <div class="field">
-                            <label for="wf-strategy">{{ 'Strategy' | t }}</label>
-                            <select
-                              id="wf-strategy"
-                              class="input"
-                              (change)="followStrategy.set($any($event.target).value)"
-                            >
-                              <option value="" [selected]="!followStrategy()">
-                                {{ 'Pick one' | t }}
-                              </option>
-                              @for (st of strategies.value(); track st.id) {
-                                <option [value]="st.id" [selected]="followStrategy() === st.id">
-                                  {{ strategyName(st) }} ({{ statusWord(st.status) }})
-                                </option>
-                              }
-                            </select>
-                          </div>
+                        <div class="form-grid inline-form">
                           <fieldset class="modes">
                             <legend>{{ 'How' | t }}</legend>
                             <label class="mode check">
@@ -270,7 +253,7 @@
                                 type="radio"
                                 name="welcome-mode"
                                 [checked]="followMode() === 'notify'"
-                                (change)="followMode.set('notify')"
+                                (change)="pickMode('notify')"
                               />
                               {{ 'Alerts only' | t }}
                             </label>
@@ -279,7 +262,7 @@
                                 type="radio"
                                 name="welcome-mode"
                                 [checked]="followMode() === 'paper'"
-                                (change)="followMode.set('paper')"
+                                (change)="pickMode('paper')"
                               />
                               {{ 'Paper' | t }}
                             </label>
@@ -300,15 +283,43 @@
                               </select>
                             </div>
                           }
+                          <!-- One tap each: a list to pick from, then a button, is two more. -->
+                          <ul class="follow-list" [attr.aria-label]="'Strategies to follow' | t">
+                            @for (st of strategyRows(); track st.id) {
+                              <li>
+                                <span class="follow-name">
+                                  {{ strategyName(st) }}
+                                  <span class="muted">{{ statusWord(st.status) }}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  class="btn"
+                                  [disabled]="!!busy()"
+                                  [attr.aria-label]="
+                                    'Follow {name}' | t: { name: strategyName(st) }
+                                  "
+                                  (click)="follow(st)"
+                                >
+                                  {{ 'Follow' | t }}
+                                </button>
+                              </li>
+                            }
+                          </ul>
                           <div class="actions">
-                            <button type="submit" class="btn btn-primary" [disabled]="!!busy()">
-                              {{ 'Follow' | t }}
-                            </button>
+                            @if (strategyRows().length < strategies.value().length) {
+                              <button
+                                type="button"
+                                class="btn btn-tertiary"
+                                (click)="allStrategies.set(true)"
+                              >
+                                {{ 'Show all {n}' | t: { n: strategies.value().length } }}
+                              </button>
+                            }
                             <a routerLink="/leaderboard" class="btn btn-tertiary">{{
                               'Compare strategies' | t
                             }}</a>
                           </div>
-                        </form>
+                        </div>
                         @if (!session.can('portfolio.trade')) {
                           <p class="muted">{{ liveNeedsTrader | t }}</p>
                           <app-permission-note permission="portfolio.trade" />
