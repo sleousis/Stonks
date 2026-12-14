@@ -10,6 +10,8 @@
 -- AUTOINCREMENT counters of risk_halts and price_checks live in
 -- sqlite_sequence, which a DROP forgets, so they are kept aside and written
 -- back: an id is never reused.
+--
+-- two-way: the rebuilt tables keep every row and id.
 
 CREATE TEMP TABLE _seq_070 AS
     SELECT name, seq FROM sqlite_sequence WHERE name IN ('risk_halts', 'price_checks');

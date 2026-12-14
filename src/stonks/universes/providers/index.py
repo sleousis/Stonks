@@ -19,6 +19,8 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.logging import get_logger
 from stonks.universes.base import (
     IndexHistory,
@@ -93,7 +95,7 @@ def spans_from_index_history(
     snapshot = history.as_of
     if snapshot is None:
         # no snapshot: the history ends with the last change, walk back from there
-        snapshot = max(change_dates) if change_dates else date.today()
+        snapshot = max(change_dates) if change_dates else utc_today(SYSTEM_CLOCK)
     begin = start_date or (min(change_dates) if change_dates else snapshot)
     before = sorted(
         (c for c in history.changes if c.change_date <= snapshot),

@@ -39,6 +39,8 @@ from typing import Any, ClassVar
 
 import requests
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.logging import get_logger
 from stonks.universes.base import IndexChange, IndexHistory
 from stonks.universes.index_sources.base import IndexSource, IndexSourceError
@@ -81,7 +83,7 @@ class WikipediaSp500Source(IndexSource):
             response.raise_for_status()
         except Exception as exc:  # transport errors of any client
             raise IndexSourceError(f"could not fetch the S&P 500 page: {exc}") from exc
-        history, dropped = parse_sp500_page(response.text, as_of=date.today())
+        history, dropped = parse_sp500_page(response.text, as_of=utc_today(SYSTEM_CLOCK))
         if dropped:
             _log.warning("wikipedia_sp500.rows_dropped", dropped=dropped)
         return history

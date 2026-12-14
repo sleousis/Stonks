@@ -19,8 +19,10 @@ cd web && npm ci                  # Node 22+
 - **No slow work inside a transaction.** Make network calls and write files before `with state.transaction():` or after it. `uv run python -m tools.transaction_check` finds the ones that do not, and CI runs it as `tests/unit/test_transaction_check.py`. A call that must stay says why on its own line: `# transaction-io: <reason>`.
 - **Principles.** Changes respect [docs/principles.md](docs/principles.md).
 - **Guide commands.** `uv run python -m tools.cli_snippets` checks every `stonks` command in the guides against the real CLI. CI runs it when a guide or the code changes, so a renamed option fails the build until the guide follows.
+- **Words.** `uv run python -m tools.text_gate` checks three things: no em dash in the docs, nothing says Stonks is closed to strangers (anyone who reaches it can sign up), and every P-number cited exists in [docs/principles.md](docs/principles.md).
+- **Migrations that cannot be undone.** See [Migrations](#migrations).
 
-CI runs tests, lint, `pip-audit`, `npm audit`, CodeQL, an image build, and checks of the deploy files. Accepted audit findings go in `.github/audit/` with a reason and a review date.
+CI runs tests, lint, `pip-audit`, `npm audit`, CodeQL, an image build, and checks of the deploy files. Accepted audit findings go in `.github/audit/allowlist.json` with a reason and an end date ([docs/security.md](docs/security.md#security-checks-in-ci)).
 
 Every action in `.github/workflows/` is pinned to a full commit SHA with its tag in a comment, GitHub's own actions included, and every workflow starts from a read-only token. A job that writes names each scope it needs. `tests/unit/test_workflows.py` enforces both, and Dependabot moves the pins. OpenSSF Scorecard (`.github/workflows/scorecard.yml`) scores the repository weekly and on each push to main. The target is 7 or more.
 
@@ -36,7 +38,8 @@ What a pull request runs:
 
 - The required `test`, `ui` and `e2e` checks always report, also on a docs-only change (they pass at once there).
 - The image build runs on a pull request only when `Dockerfile`, `.dockerignore`, `deploy/`, `pyproject.toml`, `uv.lock`, `web/package-lock.json` or `ci.yml` change; the deploy lint only when `deploy/`, `infra/` or `ci.yml` change. Main runs both on every push.
-- Python 3.12 (`.github/workflows/python-3-12.yml`) and CodeQL run on push to main, nightly and by hand, not on pull requests.
+- Python 3.12 (`.github/workflows/python-3-12.yml`) runs on push to main, nightly and by hand, not on pull requests.
+- CodeQL runs on a pull request that changes code, as one job. The full scan, which fills the Security tab, runs on push to main and nightly (`codeql.yml`).
 - The Python tests run only for the modules the change can reach (see [Which tests a pull request runs](#which-tests-a-pull-request-runs)). Main runs the whole suite on every push and every night.
 - The browser journeys run only for the areas the change can reach (see [Which journeys a pull request runs](#which-journeys-a-pull-request-runs)). Main runs every journey on every push and every night.
 
@@ -134,6 +137,19 @@ Leave out work nobody sees: tests, CI, refactors, speed nobody feels. Several pu
 
 `uv run python -m tools.whats_new` checks every note: both languages, the lengths, the links and a list of words that are too technical. The unit tests run the same check. CI also warns, and never fails, when console files changed and no note did.
 
+## Migrations
+
+A new migration takes the next number in its folder (`src/stonks/store/migrations_duckdb/` or `migrations_sqlite/`). `tests/integration/test_upgrade_from_releases.py` upgrades a small copy of each past release's data (`tests/fixtures/releases/`) and checks that nothing is lost.
+
+A migration that drops or rewrites stored data says in a comment at the top whether the version before can still read the result:
+
+```sql
+-- one-way: an API token without an end date gets one.
+-- two-way: the dropped index is rebuilt by the old version.
+```
+
+One-way means that going back needs the backup taken before the upgrade. Each one-way migration is also named, with its number, under `### One-way upgrade` in CHANGELOG.md. The release notes are that section, so people read it before they upgrade. `uv run python -m tools.one_way_check` checks both. It only warns about a migration with no comment on a pull request, and stops a release.
+
 ## Commit messages
 
 One line in the imperative, starting with a verb: `Add ...`, `Fix ...`, `Remove ...`, `Document ...`. The changelog sorts commits into sections by that first word (`cliff.toml`).
@@ -148,7 +164,15 @@ Versions follow [Semantic Versioning](https://semver.org): breaking change = maj
 #    section of CHANGELOG.md by hand, grouped by area, and add a What's new
 #    note for that day with version = "1.2.3"
 git cliff --unreleased
-git commit -am "Release v1.2.3"
+# 3. read docs/security-asvs.md against the code and set its "Last review" line
+#    to "for release 1.2.3 on YYYY-MM-DD"
+# 4. keep a small copy of this release's data under tests/fixtures/releases/,
+#    so later versions are tested against it
+uv run python -m tools.release_snapshot --version 1.2.3
+# 5. check what the release workflow will check
+uv run python -m tools.one_way_check --release 1.2.3
+uv run python -m tools.asvs_check --release 1.2.3
+git add tests/fixtures/releases && git commit -am "Release v1.2.3"
 git tag v1.2.3 && git push origin main v1.2.3
 ```
 

@@ -6,6 +6,8 @@
 --    change a CHECK, so notification_deliveries is rebuilt: rows, ids,
 --    indexes and the AUTOINCREMENT counter stay. Nothing references it.
 -- 2. notification_heartbeat: when a delivery worker last ran, one row.
+--
+-- two-way: the rebuilt table keeps every row, id and counter.
 
 CREATE TEMP TABLE _seq_105 AS
     SELECT name, seq FROM sqlite_sequence WHERE name = 'notification_deliveries';

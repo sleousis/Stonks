@@ -1,6 +1,6 @@
 """The starter set (complexity audit F19): a few simple, well-understood
 strategies and a small liquid trading universe, so a fresh install is never
-empty and invited traders have something to watch from day one.
+empty and new traders have something to watch from day one.
 
 Each starter is registered **On trial** (``shadow``) through the normal
 registry, so it runs its own test book every trading run and must pass the

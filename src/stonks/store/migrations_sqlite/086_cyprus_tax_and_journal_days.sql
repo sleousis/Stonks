@@ -12,6 +12,8 @@
 -- journal_review_images    up to 3 chart screenshots per trade review, each
 --                          at most 5 MB, private to the portfolio's owner
 --                          (REQ-BOOKS-JRN-19).
+--
+-- two-way: the rebuilt table keeps every row.
 
 CREATE TABLE portfolio_tax_settings_new (
     portfolio_id TEXT PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,

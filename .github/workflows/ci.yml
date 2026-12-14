@@ -130,10 +130,10 @@ jobs:
               *) return 1 ;;
             esac
           }
-          # Pages whose stonks commands tools/cli_snippets.py checks.
+          # Pages tools/cli_snippets.py and tools/text_gate.py check.
           guide_input() {
             case "$1" in
-              README.md | CONTRIBUTING.md | docs/*.md) return 0 ;;
+              *.md | docs/*) return 0 ;;
               *) return 1 ;;
             esac
           }
@@ -209,6 +209,16 @@ jobs:
       # options it shows.
       - name: Guide commands match the CLI
         run: uv run python -m tools.cli_snippets
+      # REQ-API-DOCS-8, REQ-QUAL-MAINT-6, REQ-QUAL-LIFT-7: no em dash in the
+      # docs, nothing says Stonks is closed to strangers, every cited principle exists.
+      - name: Words in the docs, pages and prompts
+        run: uv run python -m tools.text_gate
+      # REQ-OPS-CI-14: the changelog names each migration that cannot be undone.
+      - name: One-way migrations are marked in the changelog
+        run: uv run python -m tools.one_way_check
+      # REQ-QUAL-SEC-1: every ASVS item has a row, and the files it names exist.
+      - name: Security checklist is whole
+        run: uv run python -m tools.asvs_check
 
   # The whole suite (tests == all) over CI_SHARDS shards with coverage, or a
   # pull request's selection (tests == some) over as many shards as it
@@ -438,13 +448,16 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Export the locked runtime dependencies
         run: uv export --locked --no-dev --no-emit-project --format requirements-txt -o requirements-audit.txt
-      - name: pip-audit (accepted findings in .github/audit/pip-audit-ignore.txt)
+      # REQ-QUAL-SEC-13: every accepted finding has a reason and an end date.
+      # An expired one is not passed on, so it fails here again.
+      - name: pip-audit (accepted findings in .github/audit/allowlist.json)
         run: |
+          python3 -m tools.audit_allowlist check
+          accepted="$(python3 -m tools.audit_allowlist ids --tool pip)"
           ignores=()
-          while read -r id _; do
-            case "$id" in ''|'#'*) continue ;; esac
-            ignores+=(--ignore-vuln "$id")
-          done < .github/audit/pip-audit-ignore.txt
+          while read -r id; do
+            [ -n "$id" ] && ignores+=(--ignore-vuln "$id")
+          done <<< "$accepted"
           uvx pip-audit --disable-pip --require-hashes -r requirements-audit.txt "${ignores[@]}"
 
   audit-npm:
@@ -460,8 +473,32 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: npm audit --omit=dev (allowlist in .github/audit/npm-audit-allowlist.json)
+      - name: npm audit --omit=dev (allowlist in .github/audit/allowlist.json)
         run: node ../.github/audit/npm-audit.mjs --level=moderate
+
+  # CodeQL on a pull request (REQ-QUAL-SEC-13). One job for both languages, so
+  # it takes one runner, and only when code changed. Nothing is uploaded: the
+  # gate reads the SARIF and fails on a high or critical finding that is not
+  # accepted in .github/audit/allowlist.json. codeql.yml covers main and the
+  # nightly run and feeds the Security tab.
+  codeql:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: python,javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          upload: never
+          output: codeql-results
+      - name: No new high finding
+        run: python3 -m tools.audit_allowlist sarif codeql-results
 
   # ---- Packaging and deploy files (Phases 12.7, 14) ---------------------------
   # On main always; on a pull request only when an image input changed.

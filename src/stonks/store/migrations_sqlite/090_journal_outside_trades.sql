@@ -16,6 +16,8 @@
 --
 -- The table is rebuilt (SQLite cannot drop a foreign key). trade_labels
 -- points at it, so its rows are kept aside and put back.
+--
+-- two-way: the rebuilt tables keep every row.
 
 CREATE TEMP TABLE _annotations_090 AS SELECT * FROM trade_annotations;
 CREATE TEMP TABLE _labels_090 AS SELECT * FROM trade_labels;

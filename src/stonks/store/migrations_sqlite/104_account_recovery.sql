@@ -15,6 +15,8 @@
 --
 -- SQLite cannot change a CHECK, so the two tables are rebuilt with their
 -- rows and ids. Nothing references either of them.
+--
+-- two-way: the rebuilt tables keep every row and id.
 
 CREATE TABLE account_tokens_104 (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,

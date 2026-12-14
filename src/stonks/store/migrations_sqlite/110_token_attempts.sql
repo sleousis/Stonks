@@ -4,6 +4,8 @@
 --
 -- SQLite cannot change a CHECK, so login_attempts is rebuilt: rows, ids,
 -- columns, indexes and the AUTOINCREMENT counter stay.
+--
+-- two-way: the rebuilt table keeps every row, id and counter.
 
 CREATE TEMP TABLE _attempts_110 AS SELECT * FROM login_attempts;
 CREATE TEMP TABLE _seq_110 AS SELECT name, seq FROM sqlite_sequence WHERE name = 'login_attempts';

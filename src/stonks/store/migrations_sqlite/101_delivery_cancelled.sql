@@ -6,6 +6,8 @@
 -- SQLite cannot change a CHECK, so notification_deliveries is rebuilt the
 -- way 080 rebuilt it: rows, ids, indexes and the AUTOINCREMENT counter stay.
 -- Nothing references this table, so it is rebuilt alone.
+--
+-- two-way: the rebuilt table keeps every row, id and counter.
 
 CREATE TEMP TABLE _seq_101 AS
     SELECT name, seq FROM sqlite_sequence WHERE name = 'notification_deliveries';

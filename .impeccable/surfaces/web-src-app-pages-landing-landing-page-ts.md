@@ -7,7 +7,7 @@ related_targets: []
 
 ## Scope
 
-The page a signed-out visitor sees before the console: `/landing`, where every signed-out visit lands. Mode: Persuade. The visitor is an invited trader or the owner. The action is signing in (no public sign-up), with a quiet path for an invite holder to set a password.
+The page a signed-out visitor sees before the console: `/landing`, where every signed-out visit lands. Mode: Persuade. The visitor is anyone who reaches the page, or a trader coming back. The action is creating an account or signing in.
 
 ## Direction contract
 
