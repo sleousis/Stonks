@@ -51,6 +51,7 @@ describe('SignupsView', () => {
   let fixture: ComponentFixture<SignupsView>;
   let controller: HttpTestingController;
   let confirm: ReturnType<typeof vi.spyOn>;
+  let withReason: ReturnType<typeof vi.spyOn>;
   let refresh: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
@@ -59,6 +60,9 @@ describe('SignupsView', () => {
     });
     controller = TestBed.inject(HttpTestingController);
     confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    withReason = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue('asked by email');
     refresh = vi.spyOn(TestBed.inject(PendingSignups), 'refresh').mockResolvedValue();
   });
 
@@ -114,12 +118,14 @@ describe('SignupsView', () => {
     expect(el.textContent).not.toContain('Waiting for approval');
   });
 
-  it('deletes after a red confirm', async () => {
+  it('deletes after a red confirm with a reason (REQ-BOOKS-SEC-4)', async () => {
     const el = await render([WAITING]);
     buttonOf(el.querySelector('.row')!, 'Delete')!.click();
     await tick();
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ tone: 'danger' }));
-    (await nextRequest(controller, '/api/auth/users/u3', 'DELETE')).flush(null);
+    expect(withReason).toHaveBeenCalledWith(expect.objectContaining({ tone: 'danger' }));
+    const req = await nextRequest(controller, '/api/auth/users/u3', 'DELETE');
+    expect(req.request.urlWithParams).toContain('reason=asked');
+    req.flush(null);
     (await nextRequest(controller, '/api/auth/users')).flush(page([]));
     await settle();
     expect(el.textContent).toContain('No new sign-ups.');
@@ -133,7 +139,7 @@ describe('SignupsView', () => {
     const off = await render([{ ...used, status: 'disabled' as const }]);
     buttonOf(off.querySelector('.row')!, 'Delete')!.click();
     await tick();
-    expect(confirm).toHaveBeenCalledWith(
+    expect(withReason).toHaveBeenCalledWith(
       expect.objectContaining({ tone: 'danger', typedConfirmation: 'DELETE' }),
     );
     (await nextRequest(controller, '/api/auth/users/u2', 'DELETE')).flush(null);

@@ -5,16 +5,16 @@ One transaction. Refused while the person is the last active admin, or owns
 a broker portfolio above ``broker_paper`` or one with open orders (close it
 first: real money has records a broker and a tax office may ask for).
 
-What goes:
-
-- every session and API token (revoked), recovery codes, link tokens,
-  queued account emails, data exports (rows and files);
-- follows; push devices, Telegram links, notification settings and
-  deliveries; price and screen alerts, screens, watchlists; assistant and
-  research history; onboarding; Studio drafts that were never registered;
-  journal playbooks; broker connections and their stored credentials;
-- the free text a person wrote on their portfolios (journal notes, trade
-  notes and labels, cash-flow notes).
+Each area that holds a person's data has a hook in
+:mod:`stonks.accounts.hooks`, found by :mod:`stonks.core.discovery`
+(REQ-QUAL-XA-2). The hooks run in order inside the transaction. First every
+hook's ``stop``: follows go off, working orders on simulated portfolios and
+waiting tickets are cancelled, tokens, sessions, devices and Telegram links
+are revoked (REQ-ACCT-REG-9). A person's own request runs this part at once
+and the rest seven days later (:mod:`stonks.accounts.deletion`). Then every
+hook's ``erase``: sessions, calendar links, alerts, screens, watchlists,
+assistant history, unregistered Studio drafts, statement imports, journal
+playbooks, the free text written on portfolios and broker credentials go.
 
 What stays, anonymised (Owner ACCT5): the ``users`` row (scrubbed: no
 email, no password, no second factor, ``display_name = 'Deleted user'``,
@@ -22,7 +22,7 @@ disabled, ``deleted_at`` set) is the pseudonymous id the kept rows point
 at. Every portfolio's orders and fills (simulated ones are archived and
 renamed ``Deleted portfolio <id>``) for the tax and journal history; the
 feed (``alerts``); ``audit_log`` and ``consents`` (append only); registered
-strategies in the shared catalog.
+strategies and universes in the shared catalog.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.hooks.base import EraseContext, account_hooks
 from stonks.accounts.models import NotFound, User
 from stonks.accounts.users import UserRepository
 from stonks.app.errors import ConflictError, NotFoundError
@@ -45,53 +46,9 @@ Clock = Callable[[], datetime]
 
 DELETED_NAME = "Deleted user"
 
-#: Rows of the person, deleted by their user column. Order matters where a
-#: table references another one here (children first).
-_PERSONAL: tuple[tuple[str, str], ...] = (
-    ("recovery_codes", "user_id"),
-    ("account_tokens", "user_id"),
-    ("account_emails", "user_id"),
-    ("usage_counters", "user_id"),
-    ("push_subscriptions", "user_id"),
-    ("notification_settings", "user_id"),
-    ("notification_prefs", "user_id"),
-    ("notification_deliveries", "user_id"),
-    ("notification_outbox", "user_id"),
-    ("event_alert_prefs", "user_id"),
-    ("economic_alert_prefs", "user_id"),
-    ("briefing_prefs", "user_id"),
-    ("telegram_link_codes", "user_id"),
-    ("telegram_links", "user_id"),
-    ("onboarding_steps", "user_id"),
-    ("onboarding_status", "user_id"),
-    ("whats_new_seen", "user_id"),
-    ("price_alert_rules", "owner_id"),
-    ("screen_alerts", "owner_id"),
-    ("screens", "owner_id"),
-    ("watchlists", "owner_id"),
-    ("assistant_turns", "owner_id"),
-    ("assistant_conversations", "owner_id"),
-    ("assistant_freezes", "user_id"),
-    ("research_sessions", "owner_id"),
-    ("journal_playbooks", "owner_id"),
-    ("demo_portfolios", "user_id"),
-    ("order_drafts", "owner_id"),
-    ("statement_imports", "user_id"),
-    ("sessions", "user_id"),
-)
-
 #: Kept without a name, as the docstring says (shown in the dialog and the
 #: audit row).
 KEPT = ("orders and fills", "alert feed", "security log", "accepted terms")
-
-#: Free text a person wrote on a portfolio, deleted with the account. The
-#: portfolio's orders and fills stay.
-_PORTFOLIO_TEXT: tuple[str, ...] = (
-    "trade_labels",
-    "trade_annotations",
-    "trade_review_versions",
-    "journal_notes",
-)
 
 _LIVE_STAGES = ("live_small", "live_scale")
 
@@ -148,16 +105,38 @@ class AccountErasure:
                 out.append({"id": row["id"], "name": row["name"], "stage": row["stage"]})
         return out
 
-    def _check(self, user: User) -> None:
-        if user.role.is_admin and user.status == "active" and not user.deleted:
-            admins = self._state.sql(
-                "SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'active'"
-                " AND kind = 'human' AND deleted_at IS NULL"
-            )[0]["n"]
-            if admins <= 1:
-                raise ErasureRefused(
-                    "last_admin", "you are the only admin; make someone else an admin first"
-                )
+    def last_admin(self, user: User) -> bool:
+        """Nobody else could run the install: no other active admin who is
+        staying (one who asked to be deleted does not count)."""
+        if not user.role.is_admin or user.status != "active" or user.deleted:
+            return False
+        return not self._state.sql(
+            "SELECT 1 FROM users WHERE role = 'admin' AND status = 'active' AND kind = 'human'"
+            " AND deleted_at IS NULL AND deletion_due_at IS NULL AND id <> ? LIMIT 1",
+            [user.id],
+        )
+
+    def staying(self, user_id: str) -> list[dict[str, object]]:
+        """Positions at a broker as of the last sync, which a deletion does
+        not touch ("These stay at your broker account", REQ-ACCT-REG-9)."""
+        rows = self._state.sql(
+            "SELECT p.name AS portfolio, COALESCE(b.ticker, b.raw_symbol) AS symbol, b.quantity"
+            " FROM broker_positions b JOIN portfolios p ON p.id = b.portfolio_id"
+            " WHERE p.owner_id = ? AND p.status <> 'archived' AND b.quantity <> 0"
+            " AND b.snapshot_id = (SELECT id FROM portfolio_snapshots s"
+            " WHERE s.portfolio_id = p.id AND s.source = 'sync'"
+            " ORDER BY s.as_of DESC, s.id DESC LIMIT 1)"
+            " ORDER BY p.name, symbol",
+            [user_id],
+        )
+        return [dict(r) for r in rows]
+
+    def check(self, user: User) -> None:
+        """Raise :class:`ErasureRefused` while something blocks it."""
+        if self.last_admin(user):
+            raise ErasureRefused(
+                "last_admin", "you are the only admin; make someone else an admin first"
+            )
         blocking = self.blockers(user.id)
         if blocking:
             first = blocking[0]
@@ -167,6 +146,15 @@ class AccountErasure:
                 " stage; move it back to broker paper or cancel its open orders",
                 blocking,
             )
+
+    # ---- stop ------------------------------------------------------------------------
+
+    @staticmethod
+    def stop(ctx: EraseContext) -> None:
+        """Every hook's ``stop``, in order: follows off, then working orders
+        cancelled, then every way in revoked."""
+        for hook in account_hooks():
+            hook.stop(ctx)
 
     # ---- erase -------------------------------------------------------------------
 
@@ -178,11 +166,13 @@ class AccountErasure:
         by: str,
         ip: str | None = None,
         replay: bool = False,
+        reason: str | None = None,
     ) -> None:
         """Erase one account. ``replay``: the deletion already happened once
         and a restore brought the account back (REQ-QUAL-PRIV-4), so the
         last-admin and live-portfolio checks that guard a first deletion
-        are skipped."""
+        are skipped. ``reason``: why an admin deleted it (kept in the
+        audit row, REQ-BOOKS-SEC-4)."""
         with self._state.transaction():
             try:
                 user = UserRepository(self._state).get(user_id)
@@ -193,24 +183,20 @@ class AccountErasure:
             if user.deleted:
                 raise ConflictError("this account was already deleted")
             if not replay:
-                self._check(user)
+                self.check(user)
             now = _iso(self._clock())
-            self._state.execute(
-                "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
-                [now, user_id],
-            )
-            self._follows(user_id, now)
-            files = self._exports(user_id)
-            for table, column in _PERSONAL:
-                self._delete(table, f"{column} = ?", [user_id])
-            self._drafts(user_id)
-            self._connections(user_id)
-            self._portfolios(user_id)
+            ctx = EraseContext(self._state, user_id, now=now, actor=actor, data_dir=self._data_dir)
+            areas = []
+            self.stop(ctx)
+            for hook in account_hooks():
+                hook.erase(ctx)
+                areas.append(hook.area)
             self._state.execute(
                 "UPDATE users SET email = NULL, display_name = ?, password_hash = NULL,"
                 " totp_secret_enc = NULL, mfa_enrolled_at = NULL, totp_last_step = NULL,"
                 " status = 'disabled', deleted_at = ?, quota_overrides_json = '{}',"
-                " risk_policy_json = '{}' WHERE id = ?",
+                " risk_policy_json = '{}', deletion_requested_at = NULL, deletion_due_at = NULL"
+                " WHERE id = ?",
                 [DELETED_NAME, now, user_id],
             )
             AuditLog(self._state).record(
@@ -218,10 +204,11 @@ class AccountErasure:
                 "account.deleted",
                 "user",
                 user_id,
-                details={"by": by, "kept": list(KEPT)},
+                details={"by": by, "kept": list(KEPT), "areas": areas}
+                | ({"reason": reason} if reason else {}),
                 ip=ip,
             )
-        for path in files:
+        for path in ctx.files:
             if path.is_dir():
                 shutil.rmtree(path, ignore_errors=True)
             else:
@@ -231,100 +218,3 @@ class AccountErasure:
 
     def _columns(self, table: str) -> set[str]:
         return {r["name"] for r in self._state.sql(f"PRAGMA table_info('{table}')")}
-
-    def _has(self, table: str) -> bool:
-        return bool(
-            self._state.sql(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]
-            )
-        )
-
-    def _delete(self, table: str, where: str, params: list[object]) -> bool:
-        """Delete in a savepoint; a table missing or held by a reference is
-        skipped (logged) rather than failing the whole erasure."""
-        if not self._has(table):
-            return True
-        self._state.execute("SAVEPOINT erase_row")
-        try:
-            self._state.execute(f"DELETE FROM {table} WHERE {where}", params)
-        except Exception as exc:
-            self._state.execute("ROLLBACK TO erase_row")
-            self._state.execute("RELEASE erase_row")
-            _log.warning("account.erase_skipped", table=table, error_type=type(exc).__name__)
-            return False
-        self._state.execute("RELEASE erase_row")
-        return True
-
-    def _follows(self, user_id: str, now: str) -> None:
-        if not self._delete("subscriptions", "user_id = ?", [user_id]):
-            self._state.execute(
-                "UPDATE subscriptions SET enabled = 0, paused_reason = 'user_deleted',"
-                " updated_at = ? WHERE user_id = ?",
-                [now, user_id],
-            )
-
-    def _exports(self, user_id: str) -> list[Path]:
-        rows = self._state.sql("SELECT path FROM account_exports WHERE user_id = ?", [user_id])
-        self._state.execute("DELETE FROM account_exports WHERE user_id = ?", [user_id])
-        if self._data_dir is None:
-            return []
-        out = [self._data_dir / r["path"] for r in rows if r["path"]]
-        folder = self._data_dir / "exports" / user_id
-        return [*out, folder]
-
-    def _drafts(self, user_id: str) -> None:
-        if not self._has("strategy_drafts"):
-            return
-        cols = self._columns("strategy_drafts")
-        where = "owner_id = ?"
-        if "registered_id" in cols:
-            where += " AND registered_id IS NULL"
-        elif "strategy_id" in cols:
-            where += " AND strategy_id IS NULL"
-        self._delete("strategy_drafts", where, [user_id])
-
-    def _connections(self, user_id: str) -> None:
-        if not self._has("broker_connections"):
-            return
-        ids = [
-            r["id"]
-            for r in self._state.sql(
-                "SELECT id FROM broker_connections WHERE user_id = ?", [user_id]
-            )
-        ]
-        for cid in ids:
-            if not self._delete("broker_connections", "id = ?", [cid]):
-                # Referenced by a kept broker portfolio: drop the secrets.
-                cols = self._columns("broker_connections")
-                secret_cols = [c for c in cols if "enc" in c or "secret" in c or "token" in c]
-                if secret_cols:
-                    sets = ", ".join(f"{c} = NULL" for c in secret_cols)
-                    self._delete_secrets(cid, sets)
-
-    def _delete_secrets(self, cid: str, sets: str) -> None:
-        self._state.execute("SAVEPOINT erase_secret")
-        try:
-            self._state.execute(f"UPDATE broker_connections SET {sets} WHERE id = ?", [cid])
-        except Exception:
-            self._state.execute("ROLLBACK TO erase_secret")
-        self._state.execute("RELEASE erase_secret")
-
-    def _portfolios(self, user_id: str) -> None:
-        """Keep every portfolio's orders and fills under the pseudonymous
-        id, delete the free text written on them, and archive and rename
-        the simulated ones (a broker portfolio keeps its name for the
-        broker's statements)."""
-        rows = self._state.sql("SELECT id, kind FROM portfolios WHERE owner_id = ?", [user_id])
-        for row in rows:
-            pid = row["id"]
-            for table in _PORTFOLIO_TEXT:
-                self._delete(table, "portfolio_id = ?", [pid])
-            if self._has("portfolio_cash_flows"):
-                self._state.execute(
-                    "UPDATE portfolio_cash_flows SET note = NULL WHERE portfolio_id = ?", [pid]
-                )
-            if row["kind"] == "simulated":
-                self._state.execute(
-                    "UPDATE portfolios SET status = 'archived', name = ? WHERE id = ?",
-                    [f"Deleted portfolio {pid}", pid],
-                )

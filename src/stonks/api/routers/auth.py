@@ -1144,12 +1144,24 @@ def approve_user(
     dependencies=needs(Permission.USERS_MANAGE),
 )
 def delete_user(
-    user_id: str, request: Request, principal: PrincipalDep, signup: SignupDep
+    user_id: str,
+    request: Request,
+    principal: PrincipalDep,
+    signup: SignupDep,
+    reason: Annotated[
+        str,
+        Query(
+            min_length=1,
+            max_length=500,
+            description="Why the account is deleted, kept in the audit log.",
+        ),
+    ],
 ) -> UserDeletedView:
-    """Delete an account (fresh second factor needed). One that never
-    signed in and still waits is removed; any other has its personal data
-    erased (409 for the last admin or a live portfolio)."""
-    return UserDeletedView(result=signup.delete_account(principal, user_id, ip=client_ip(request)))
+    """Delete an account with a reason (fresh second factor needed). One
+    that never signed in and still waits is removed; any other has its
+    personal data erased (409 for the last admin or a live portfolio)."""
+    result = signup.delete_account(principal, user_id, reason=reason, ip=client_ip(request))
+    return UserDeletedView(result=result)
 
 
 @router.get(

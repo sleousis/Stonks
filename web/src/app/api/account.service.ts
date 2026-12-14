@@ -115,7 +115,9 @@ export class AccountService {
   }
 
   /** Silent: the delete dialog explains a refusal (last admin, a live portfolio) itself. */
-  deleteAccount() {
-    return unwrap(deleteMyAccount({ body: { confirm: 'DELETE' }, headers: SILENT_HEADERS }));
+  deleteAccount(password: string) {
+    return unwrap(
+      deleteMyAccount({ body: { confirm: 'DELETE', password }, headers: SILENT_HEADERS }),
+    );
   }
 }

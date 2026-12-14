@@ -7568,17 +7568,28 @@
             "minLength": 1,
             "title": "Confirm",
             "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
           }
         },
         "required": [
-          "confirm"
+          "confirm",
+          "password"
         ],
         "title": "DeleteAccountRequest",
         "type": "object"
       },
       "DeletionCheckView": {
-        "description": "What stops the account being deleted now. Empty and false: nothing.",
+        "description": "What stops the account being deleted now (empty and false: nothing)\nand what a deletion leaves alone.",
         "properties": {
+          "grace_days": {
+            "title": "Grace Days",
+            "type": "integer"
+          },
           "last_admin": {
             "title": "Last Admin",
             "type": "boolean"
@@ -7589,11 +7600,20 @@
             },
             "title": "Portfolios",
             "type": "array"
+          },
+          "stays_at_broker": {
+            "items": {
+              "$ref": "#/components/schemas/StayingPositionView"
+            },
+            "title": "Stays At Broker",
+            "type": "array"
           }
         },
         "required": [
           "portfolios",
-          "last_admin"
+          "last_admin",
+          "stays_at_broker",
+          "grace_days"
         ],
         "title": "DeletionCheckView",
         "type": "object"
@@ -42315,6 +42335,30 @@
         "title": "StatusWarningView",
         "type": "object"
       },
+      "StayingPositionView": {
+        "description": "A position at a broker, as of the last sync.",
+        "properties": {
+          "portfolio": {
+            "title": "Portfolio",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio",
+          "symbol",
+          "quantity"
+        ],
+        "title": "StayingPositionView",
+        "type": "object"
+      },
       "StepUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -50735,7 +50779,7 @@
   "paths": {
     "/api/account": {
       "delete": {
-        "description": "Delete your account (type ``DELETE``; fresh second factor needed).\nYour personal data is erased and you are signed out. 409\n``last_admin`` or ``live_portfolio`` when something blocks it.",
+        "description": "Delete your account (type ``DELETE`` and your password, fresh second\nfactor needed). Your follows go off, working paper orders are cancelled\nand you are signed out everywhere at once. Your personal data is erased\n7 days later unless you sign in before then. 409 ``last_admin`` or\n``live_portfolio`` when something blocks it.",
         "operationId": "deleteMyAccount",
         "requestBody": {
           "content": {
@@ -50836,7 +50880,7 @@
     },
     "/api/account/deletion": {
       "get": {
-        "description": "What must change before you can delete your account: live\nportfolios to close, or being the only admin.",
+        "description": "What must change before you can delete your account (live\nportfolios to close, or being the only admin) and the positions that\nstay at your broker.",
         "operationId": "checkAccountDeletion",
         "responses": {
           "200": {
@@ -51062,7 +51106,7 @@
         "x-permission": "account.export"
       },
       "post": {
-        "description": "Start an export of your data (fresh second factor needed, 403\n``step_up_required`` otherwise). At most ``data_exports_per_day`` a\nday (429 ``quota_exceeded``). The file is ready when its job ends.",
+        "description": "Start an export of your data (fresh second factor needed, 403\n``step_up_required`` otherwise). At most one in 24 hours (429 with\n``Retry-After``). The file is ready when its job ends.",
         "operationId": "requestDataExport",
         "responses": {
           "202": {
@@ -63881,7 +63925,7 @@
     },
     "/api/auth/users/{user_id}": {
       "delete": {
-        "description": "Delete an account (fresh second factor needed). One that never\nsigned in and still waits is removed; any other has its personal data\nerased (409 for the last admin or a live portfolio).",
+        "description": "Delete an account with a reason (fresh second factor needed). One\nthat never signed in and still waits is removed; any other has its\npersonal data erased (409 for the last admin or a live portfolio).",
         "operationId": "deleteUser",
         "parameters": [
           {
@@ -63890,6 +63934,19 @@
             "required": true,
             "schema": {
               "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Why the account is deleted, kept in the audit log.",
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "description": "Why the account is deleted, kept in the audit log.",
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Reason",
               "type": "string"
             }
           }

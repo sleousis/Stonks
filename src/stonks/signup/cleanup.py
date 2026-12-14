@@ -2,7 +2,9 @@
 
 - Deletes self-service accounts whose email was never confirmed within
   ``[accounts.signup] unverified_days`` (they own nothing).
-- Expires data exports past their 7 days and deletes their files.
+- Erases accounts whose owner asked for it seven days ago and did not sign
+  in since (REQ-ACCT-REG-9).
+- Expires data exports past their 24 hours and deletes their files.
 - Prunes sign-up rate-limit rows, spent or dead link tokens and sent
   account emails older than 30 days.
 - Prunes notification outbox, delivery and feed rows past their retention
@@ -34,6 +36,7 @@ def _iso(ts: datetime) -> str:
 def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -> dict[str, int]:
     """One pass over the state file ``settings`` names. Returns counts."""
     from stonks.accounts.data_export import DataExportService
+    from stonks.accounts.deletion import AccountDeletion
     from stonks.auth.service import AuthService
     from stonks.notify.retention import prune_notifications
     from stonks.notify.settings import OutboxSettings
@@ -58,6 +61,8 @@ def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -
     )
     purged = signup.purge_unverified()
     expired = DataExportService(factory, data_dir=lambda: path.parent, clock=lambda: now).expire()
+    with SqliteState(path) as state:
+        deletion = AccountDeletion(state, clock=lambda: now, data_dir=path.parent).run_due()
     cutoff = _iso(now - timedelta(days=KEEP_DAYS))
     with SqliteState(path) as state, state.transaction():
         attempts = state.execute(
@@ -77,6 +82,8 @@ def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -
     out = {
         "notifications_pruned": notes["outbox"],
         "purged_unverified": purged,
+        "accounts_erased": deletion["erased"],
+        "deletions_blocked": deletion["blocked"],
         "exports_expired": expired,
         "attempts_pruned": int(attempts or 0),
         "tokens_pruned": int(tokens or 0),

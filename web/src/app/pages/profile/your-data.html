@@ -79,7 +79,10 @@
   <div class="setting-text">
     <h3>{{ 'Delete my account' | t }}</h3>
     <p class="muted">
-      {{ 'Removes your personal data for good. Asks for a code from your app.' | t }}
+      {{
+        'Removes your personal data after 7 days. Asks for your password and a code from your app.'
+          | t
+      }}
     </p>
   </div>
   <div class="setting-control end">
@@ -102,6 +105,20 @@
       <a class="text-link" href="/profile#data" (click)="closeDelete()">{{
         'Download your data first' | t
       }}</a>
+      @if (staying().length) {
+        <div class="staying">
+          <h3 id="staying-title">{{ 'These stay at your broker account' | t }}</h3>
+          <ul aria-labelledby="staying-title">
+            @for (p of staying(); track $index) {
+              <li>
+                <span>{{ p.symbol }}</span>
+                <span class="muted">{{ p.portfolio }}</span>
+                <span class="num">{{ formatNumber(p.quantity) }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      }
       @for (b of blockers(); track $index) {
         <p class="callout" data-tone="warn" role="alert">{{ b | t }}</p>
       }
@@ -118,6 +135,17 @@
           spellcheck="false"
           [value]="typed()"
           (input)="typed.set($any($event.target).value)"
+        />
+      </div>
+      <div class="field">
+        <label for="delete-password">{{ 'Current password' | t }}</label>
+        <input
+          id="delete-password"
+          class="input"
+          type="password"
+          autocomplete="current-password"
+          [value]="password()"
+          (input)="password.set($any($event.target).value)"
         />
       </div>
       <div class="sheet-actions">

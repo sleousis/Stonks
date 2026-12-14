@@ -471,7 +471,7 @@ class Services:
             auth=auth,
             signup=_signup_service(context, auth),
             quotas=quotas,
-            account=AccountService(context, runner, quotas),
+            account=AccountService(context, runner, quotas, auth),
             real_money=RealMoneyService(context),
             subscriptions=SubscriptionService(context),
             insights=InsightsService(context, portfolio),

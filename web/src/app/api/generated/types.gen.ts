@@ -4090,14 +4090,23 @@ export type DeleteAccountRequest = {
      * Confirm
      */
     confirm: string;
+    /**
+     * Password
+     */
+    password: string;
 };
 
 /**
  * DeletionCheckView
  *
- * What stops the account being deleted now. Empty and false: nothing.
+ * What stops the account being deleted now (empty and false: nothing)
+ * and what a deletion leaves alone.
  */
 export type DeletionCheckView = {
+    /**
+     * Grace Days
+     */
+    grace_days: number;
     /**
      * Last Admin
      */
@@ -4106,6 +4115,10 @@ export type DeletionCheckView = {
      * Portfolios
      */
     portfolios: Array<PortfolioBlockerView>;
+    /**
+     * Stays At Broker
+     */
+    stays_at_broker: Array<StayingPositionView>;
 };
 
 /**
@@ -22961,6 +22974,26 @@ export type StatusWarningView = {
 };
 
 /**
+ * StayingPositionView
+ *
+ * A position at a broker, as of the last sync.
+ */
+export type StayingPositionView = {
+    /**
+     * Portfolio
+     */
+    portfolio: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
  * StepUpdate
  */
 export type StepUpdate = {
@@ -34509,7 +34542,14 @@ export type DeleteUserData = {
          */
         user_id: string;
     };
-    query?: never;
+    query: {
+        /**
+         * Reason
+         *
+         * Why the account is deleted, kept in the audit log.
+         */
+        reason: string;
+    };
     url: '/api/auth/users/{user_id}';
 };
 

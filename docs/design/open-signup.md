@@ -122,7 +122,7 @@ Exists today. For a viewer, the live steps change to a line that names the trade
 
 ### 5.11 Profile: Your data (`/profile`, section "Your data")
 
-Two actions. "Download my data" asks for a fresh second factor, starts an export job, and shows the job's progress (the existing jobs indicator); when done, "Download" is offered for 7 days. "Delete my account" opens a ticket-style dialog: what is deleted, what is kept and why, a link to download data first, the typed phrase `DELETE`, then a fresh second factor. If the person owns a broker portfolio above the `broker_paper` stage or with open orders, the dialog says what to close first and the button stays off. After deletion the session ends and the landing page shows "Your account is deleted." The section also shows quota use against limits ("Lab runs today 3 of 20").
+Two actions. "Download my data" asks for a fresh second factor, starts an export job, and shows the job's progress (the existing jobs indicator); when done, "Download" is offered for 24 hours (REQ-ACCT-REG-10). "Delete my account" opens a ticket-style dialog: what is deleted, what is kept and why, the positions that stay at the broker ("These stay at your broker account"), a link to download data first, the typed phrase `DELETE`, the password, then a fresh second factor. If the person owns a broker portfolio above the `broker_paper` stage or with open orders, the dialog says what to close first and the button stays off. After that every session ends and the landing page shows "Your account will be deleted in 7 days. Sign in before then to keep it." Signing in within 7 days cancels the deletion (REQ-ACCT-REG-9). The section also shows quota use against limits ("Lab runs today 3 of 20").
 
 ### 5.12 People: New sign-ups (`/admin/users?view=signups`)
 
@@ -143,7 +143,7 @@ A new group in the existing admin settings page: mode, default role, disposable 
 | Confirm my email | One POST; the button shows "Confirming". | Until the response |
 | Rate limited | Form-level message with the minutes left from `Retry-After`. The button stays enabled; a retry before then gets the same message. | `Retry-After` |
 | Delete account | Button enabled only when the phrase matches exactly and nothing blocks deletion. The step-up dialog follows. | On input |
-| Export ready | The jobs indicator finishes; the Download button appears. Download links expire at 7 days and the button then reads "Expired, request again". | Job end; 7 days |
+| Export ready | The jobs indicator finishes; the Download button appears. Download links expire at 24 hours and the button then reads "Expired, request again". | Job end; 24 hours |
 | Approve in the admin list | The row moves out of Pending in place after success. | On response |
 
 No motion is required beyond the existing step transitions of `/login`.
@@ -256,7 +256,7 @@ Signed in (`auth.router` and a new `account` router):
 
 Policy changes in `auth/policy.py` and `auth/principal.py`: new `ApiScope.PAPER` held by every role and listed in `WRITE_SCOPES`; new permissions `paper.manage`, `account.self`, `account.export`, `account.delete`. `create_portfolio` and `rename_portfolio` move to `paper.manage`, with the service refusing `kind = 'broker'` unless the principal holds `portfolio.manage`. `subscribe` and `update_subscription` move to `paper.manage`, with the service requiring `portfolio.trade` for `approve` and `auto` and for any broker portfolio. Nothing else changes for viewers.
 
-CLI: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --yes` (erasure). MCP gets no sign-up tools; `GET /api/account/quotas` is readable by the existing read tools.
+CLI: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --reason "..." --yes` (erasure), `stonks users export --email E --out FILE`. MCP gets no sign-up tools; `GET /api/account/quotas` is readable by the existing read tools.
 
 ### 8.6 Audit actions
 
@@ -401,8 +401,8 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | C1 | Consent step | We updated {document}. Read it and accept to continue. / Accept and continue / Sign out |
 | P1 | Your data | Download my data / We'll ask for a code from your authenticator app. The file is ready for 7 days. |
 | P2 | Delete dialog title / button | Delete your account? / Delete account |
-| P3 | Delete dialog body | This deletes your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first. Type DELETE to confirm. |
-| P4 | After deletion (landing) | Your account is deleted. |
+| P3 | Delete dialog body | This signs you out everywhere, turns off your follows and cancels your working paper orders now. Sign in within 7 days to keep your account. After that we delete your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first. Type DELETE to confirm. |
+| P4 | After deletion (landing) | Your account will be deleted in 7 days. Sign in before then to keep it. |
 | A1 | People view | New sign-ups / Waiting for approval / Approve / Disable / Delete |
 | A2 | Admin notification | New account waits for approval: {name}. / Open New sign-ups |
 | A3 | Surge alert | More than {cap} accounts today. New ones wait for approval. |

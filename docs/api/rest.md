@@ -2490,15 +2490,18 @@ A trading day's note: the plan before, the review after. Replaces what was there
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirm` | string | yes |  |
+| `password` | string | yes |  |
 
 ### DeletionCheckView
 
-What stops the account being deleted now. Empty and false: nothing.
+What stops the account being deleted now (empty and false: nothing) and what a deletion leaves alone.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `grace_days` | integer | yes |  |
 | `last_admin` | boolean | yes |  |
 | `portfolios` | list[[PortfolioBlockerView](#portfolioblockerview)] | yes |  |
+| `stays_at_broker` | list[[StayingPositionView](#stayingpositionview)] | yes |  |
 
 ### DemoPointView
 
@@ -9323,6 +9326,16 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 |-------|------|----------|-------------|
 | `adminFix` | string \| null | no | Admins only: how to fix it. |
 | `code` | string | yes | context_floor, gpu_share, ollama_version, unverified_model, ... |
+
+### StayingPositionView
+
+A position at a broker, as of the last sync.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `portfolio` | string | yes |  |
+| `quantity` | number | yes |  |
+| `symbol` | string | yes |  |
 
 ### StepUpdate
 

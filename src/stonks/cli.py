@@ -1701,6 +1701,7 @@ def users_approve(
 @users_app.command("delete")
 def users_delete(
     email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    reason: str = typer.Option(..., "--reason", help="why, kept in the audit log"),
     yes: bool = typer.Option(False, "--yes", help="confirm: this can't be undone"),
 ) -> None:
     """Delete an account. One that never signed in and still waits is
@@ -1712,8 +1713,59 @@ def users_delete(
         console.print("[red]error:[/red] deleting an account can't be undone; add --yes")
         raise typer.Exit(1)
     svc = _signup_service(_settings())
-    result = _users_call(lambda: svc.delete_from_shell(email))
+    result = _users_call(lambda: svc.delete_from_shell(email, reason=reason))
     console.print(f"account {result}")
+
+
+_EXPORT_OUT = typer.Option(..., "--out", help="the zip file to write")
+
+
+@users_app.command("export")
+def users_export(
+    email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    out: Path = _EXPORT_OUT,
+) -> None:
+    """Export one person's data (REQ-ACCT-ID-11): the same zip they get from
+    Download my data in their profile, with an audit row naming the shell.
+    Their universe definitions come from the lake when it can be read."""
+    from contextlib import contextmanager
+
+    from stonks.accounts.data_export import DataExportService
+    from stonks.accounts.users import UserRepository, normalize_email
+    from stonks.store.lake import DuckDBLake
+
+    settings = _settings()
+
+    @contextmanager
+    def state_factory():
+        with SqliteState(settings.state.path) as state:
+            yield state
+
+    @contextmanager
+    def lake_factory():
+        lake = DuckDBLake(settings.lake.path, read_only=True)
+        try:
+            yield lake
+        finally:
+            lake.close()
+
+    def find() -> str:
+        from stonks.accounts.models import NotFound
+        from stonks.app.errors import NotFoundError
+
+        with state_factory() as state:
+            try:
+                return UserRepository(state).get_by_email(normalize_email(email)).id
+            except NotFound:
+                raise NotFoundError("no user with that email") from None
+
+    svc = DataExportService(
+        state_factory, data_dir=lambda: Path(settings.state.path).parent, lake=lake_factory
+    )
+    user_id = _users_call(find)
+    data = _users_call(lambda: svc.export_for_admin(user_id, actor="service:cli"))
+    out.write_bytes(data)
+    console.print(f"wrote {out} ({len(data)} bytes)")
 
 
 # ---- lab --------------------------------------------------------------------

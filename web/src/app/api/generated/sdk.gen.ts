@@ -21,9 +21,11 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 /**
  * Delete My Account
  *
- * Delete your account (type ``DELETE``; fresh second factor needed).
- * Your personal data is erased and you are signed out. 409
- * ``last_admin`` or ``live_portfolio`` when something blocks it.
+ * Delete your account (type ``DELETE`` and your password, fresh second
+ * factor needed). Your follows go off, working paper orders are cancelled
+ * and you are signed out everywhere at once. Your personal data is erased
+ * 7 days later unless you sign in before then. 409 ``last_admin`` or
+ * ``live_portfolio`` when something blocks it.
  */
 export const deleteMyAccount = <ThrowOnError extends boolean = false>(options: Options<DeleteMyAccountData, ThrowOnError>): RequestResult<DeleteMyAccountResponses, DeleteMyAccountErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMyAccountResponses, DeleteMyAccountErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -38,8 +40,9 @@ export const deleteMyAccount = <ThrowOnError extends boolean = false>(options: O
 /**
  * Deletion Check
  *
- * What must change before you can delete your account: live
- * portfolios to close, or being the only admin.
+ * What must change before you can delete your account (live
+ * portfolios to close, or being the only admin) and the positions that
+ * stay at your broker.
  */
 export const checkAccountDeletion = <ThrowOnError extends boolean = false>(options?: Options<CheckAccountDeletionData, ThrowOnError>): RequestResult<CheckAccountDeletionResponses, CheckAccountDeletionErrors, ThrowOnError> => (options?.client ?? client).get<CheckAccountDeletionResponses, CheckAccountDeletionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -62,8 +65,8 @@ export const listDataExports = <ThrowOnError extends boolean = false>(options?: 
  * Request Export
  *
  * Start an export of your data (fresh second factor needed, 403
- * ``step_up_required`` otherwise). At most ``data_exports_per_day`` a
- * day (429 ``quota_exceeded``). The file is ready when its job ends.
+ * ``step_up_required`` otherwise). At most one in 24 hours (429 with
+ * ``Retry-After``). The file is ready when its job ends.
  */
 export const requestDataExport = <ThrowOnError extends boolean = false>(options?: Options<RequestDataExportData, ThrowOnError>): RequestResult<RequestDataExportResponses, RequestDataExportErrors, ThrowOnError> => (options?.client ?? client).post<RequestDataExportResponses, RequestDataExportErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1724,9 +1727,9 @@ export const createUser = <ThrowOnError extends boolean = false>(options: Option
 /**
  * Delete User
  *
- * Delete an account (fresh second factor needed). One that never
- * signed in and still waits is removed; any other has its personal data
- * erased (409 for the last admin or a live portfolio).
+ * Delete an account with a reason (fresh second factor needed). One
+ * that never signed in and still waits is removed; any other has its
+ * personal data erased (409 for the last admin or a live portfolio).
  */
 export const deleteUser = <ThrowOnError extends boolean = false>(options: Options<DeleteUserData, ThrowOnError>): RequestResult<DeleteUserResponses, DeleteUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserResponses, DeleteUserErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

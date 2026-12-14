@@ -46,6 +46,7 @@ NoticeKind = Literal[
     "signed_out_by_admin",
     "sign_in_unlocked",
     "email_changed",
+    "deletion_cancelled",
 ]
 NOTICE_KINDS: tuple[str, ...] = get_args(NoticeKind)
 
@@ -159,6 +160,7 @@ _TITLES: dict[str, str] = {
     "signed_out_by_admin": "You were signed out everywhere",
     "sign_in_unlocked": "Your sign-in was unlocked",
     "email_changed": "Your sign-in email was changed",
+    "deletion_cancelled": "Your account stays",
 }
 
 #: What an admin did, as the whole text: it was not the person, so the
@@ -195,6 +197,11 @@ def notice_event(notice: SecurityNotice) -> Event:
         body = f"From {where}." if (notice.ip or notice.user_agent) else ""
         if notice.token_name:
             body = f"Token {notice.token_name!r}. {body}".strip()
+        if notice.kind == "deletion_cancelled":
+            body = (
+                "You signed in, so your account is not deleted. Your follows are off."
+                f" Turn on the ones you want. {body}"
+            ).strip()
     body += " Not you? Sign out everywhere else and change your password."
     return _event(notice, title, body)
 

@@ -58,7 +58,7 @@ class ExportView(BaseModel):
     id: str
     status: Literal["queued", "ready", "failed", "expired"]
     created_at: UtcText
-    #: The file is offered until then (7 days).
+    #: The file is offered until then (24 hours).
     expires_at: UtcText
     downloaded_at: UtcText | None
     #: The job that writes the file (follow it on the jobs indicator).
@@ -73,17 +73,32 @@ class PortfolioBlockerView(BaseModel):
     stage: str
 
 
+class StayingPositionView(BaseModel):
+    """A position at a broker, as of the last sync."""
+
+    portfolio: str
+    symbol: str
+    quantity: float
+
+
 class DeletionCheckView(BaseModel):
-    """What stops the account being deleted now. Empty and false: nothing."""
+    """What stops the account being deleted now (empty and false: nothing)
+    and what a deletion leaves alone."""
 
     portfolios: list[PortfolioBlockerView]
     #: You are the only admin: make someone else an admin first.
     last_admin: bool
+    #: These stay at your broker account.
+    stays_at_broker: list[StayingPositionView]
+    #: Days in which signing in cancels the deletion.
+    grace_days: int
 
 
 class DeleteAccountRequest(BaseModel):
     #: Type ``DELETE``.
     confirm: str = Field(min_length=1, max_length=16)
+    #: Your current password.
+    password: str = Field(min_length=1, max_length=1024)
 
 
 def _export_view(info: ExportInfo) -> ExportView:
@@ -121,8 +136,8 @@ def my_quotas(principal: PrincipalDep, services: ServicesDep) -> list[QuotaUseVi
 )
 def request_export(request: Request, principal: PrincipalDep, services: ServicesDep) -> ExportView:
     """Start an export of your data (fresh second factor needed, 403
-    ``step_up_required`` otherwise). At most ``data_exports_per_day`` a
-    day (429 ``quota_exceeded``). The file is ready when its job ends."""
+    ``step_up_required`` otherwise). At most one in 24 hours (429 with
+    ``Retry-After``). The file is ready when its job ends."""
     return _export_view(services.account.request_export(principal, ip=client_ip(request)))
 
 
@@ -169,12 +184,15 @@ def download_export(
     dependencies=needs(Permission.ACCOUNT_SELF),
 )
 def deletion_check(principal: PrincipalDep, services: ServicesDep) -> DeletionCheckView:
-    """What must change before you can delete your account: live
-    portfolios to close, or being the only admin."""
+    """What must change before you can delete your account (live
+    portfolios to close, or being the only admin) and the positions that
+    stay at your broker."""
     found = services.account.deletion_blockers(principal)
     return DeletionCheckView(
         portfolios=[PortfolioBlockerView(**p) for p in found["portfolios"]],
         last_admin=found["last_admin"],
+        stays_at_broker=[StayingPositionView(**p) for p in found["stays_at_broker"]],
+        grace_days=found["grace_days"],
     )
 
 
@@ -192,10 +210,12 @@ def delete_my_account(
     services: ServicesDep,
     auth: AuthDep,
 ) -> Response:
-    """Delete your account (type ``DELETE``; fresh second factor needed).
-    Your personal data is erased and you are signed out. 409
-    ``last_admin`` or ``live_portfolio`` when something blocks it."""
-    services.account.delete_me(principal, body.confirm, ip=client_ip(request))
+    """Delete your account (type ``DELETE`` and your password, fresh second
+    factor needed). Your follows go off, working paper orders are cancelled
+    and you are signed out everywhere at once. Your personal data is erased
+    7 days later unless you sign in before then. 409 ``last_admin`` or
+    ``live_portfolio`` when something blocks it."""
+    services.account.delete_me(principal, body.confirm, body.password, ip=client_ip(request))
     out = Response(status_code=204)
     for name, http_only in ((SESSION_COOKIE, True), (CSRF_COOKIE, False)):
         out.delete_cookie(
