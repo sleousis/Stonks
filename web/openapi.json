@@ -2553,6 +2553,17 @@
             ],
             "title": "Calmar"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "drawdown": {
             "items": {
               "$ref": "#/components/schemas/EquityPoint"
@@ -5483,6 +5494,18 @@
       },
       "ChartFillView": {
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "filled_at": {
             "format": "date-time",
             "title": "Filled At",
@@ -5533,9 +5556,14 @@
             ],
             "description": "The strategy's plain title (a starter's), or null: the console names it from the id.",
             "title": "Strategy Name"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
           }
         },
         "required": [
+          "ticker",
           "filled_at",
           "side",
           "quantity",
@@ -5631,6 +5659,17 @@
             },
             "title": "Bars",
             "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "data_as_of": {
             "anyOf": [
@@ -7989,6 +8028,17 @@
             "default": 0,
             "title": "Contracts",
             "type": "integer"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "days": {
             "anyOf": [
@@ -14326,6 +14376,18 @@
       },
       "FillView": {
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "fee": {
             "title": "Fee",
             "type": "number"
@@ -19116,6 +19178,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "decided_at": {
             "anyOf": [
               {
@@ -23694,6 +23768,18 @@
             "title": "Client Id",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "duplicate": {
             "default": false,
             "description": "The client id was placed before.",
@@ -26566,9 +26652,15 @@
             "type": "string"
           },
           "currency": {
-            "default": "USD",
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "days_to_expiry": {
             "anyOf": [
@@ -26895,6 +26987,17 @@
           "cost": {
             "title": "Cost",
             "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "legs": {
             "items": {
@@ -27332,6 +27435,17 @@
               }
             ],
             "title": "Cagr"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "days": {
             "title": "Days",
@@ -27874,6 +27988,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "decided_at": {
             "anyOf": [
               {
@@ -28386,6 +28512,18 @@
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "filled_quantity": {
             "default": 0.0,
@@ -32696,6 +32834,18 @@
             ],
             "title": "Cost Bps"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "current_quantity": {
             "title": "Current Quantity",
             "type": "number"
@@ -36100,6 +36250,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "detail": {
             "title": "Detail",
             "type": "string"
@@ -36356,6 +36517,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "enabled": {
             "title": "Enabled",
@@ -37448,6 +37620,17 @@
       "PromotionChecklistView": {
         "description": "What a reviewer reads before promoting; it doesn't change the\nverdict. ``None`` for anything not recorded.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "dsr": {
             "anyOf": [
               {
@@ -38008,6 +38191,18 @@
               }
             ],
             "title": "Close"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "high": {
             "anyOf": [
@@ -43743,6 +43938,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -43813,6 +44020,17 @@
       "ShadowOutcomeView": {
         "description": "How one shadow strategy was evaluated during the tick.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "decisions": {
             "default": 0,
             "title": "Decisions",
@@ -43885,6 +44103,17 @@
               }
             ],
             "title": "Cumulative Return"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "days": {
             "title": "Days",
@@ -50279,6 +50508,17 @@
             "title": "Book Trades",
             "type": "integer"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "curve": {
             "items": {
               "$ref": "#/components/schemas/PnlRowView"
@@ -51212,6 +51452,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "decided_at": {
             "anyOf": [
@@ -52214,6 +52466,18 @@
           "cash": {
             "title": "Cash",
             "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.",
+            "title": "Currency"
           },
           "entry_is_close": {
             "description": "The entry is the latest close.",

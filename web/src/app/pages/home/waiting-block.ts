@@ -10,7 +10,7 @@ import { RouterLink } from '@angular/router';
 
 import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatMoney, formatNumber } from '../../core/format/format';
+import { formatMoney, formatQuantity } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
@@ -123,7 +123,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                       <strong class="ticker">{{ t.ticker }}</strong>
                     </span>
                     <span class="about num" [class.brass]="r.run.live">
-                      <span class="visually-hidden">{{ 'About' | t }} </span>{{ money(t, r.run) }}
+                      <span class="visually-hidden">{{ 'About' | t }} </span>{{ money(t) }}
                     </span>
                     @if (canApprove() || canReject()) {
                       <span class="actions">
@@ -318,10 +318,10 @@ export class WaitingBlock {
   /** A ticket id or a run key with a decision in flight. */
   protected readonly busy = signal<string | null>(null);
 
-  protected readonly qty = (v: number) => formatNumber(v);
+  protected readonly qty = formatQuantity;
   protected readonly what = (t: TicketView) => ticketsWhat([t], t.portfolio_name);
-  protected money(t: TicketView, run: TicketRun): string {
-    return formatMoney(t.notional, { currency: run.currency });
+  protected money(t: TicketView): string {
+    return formatMoney(t.notional, { currency: t.currency });
   }
 
   /** The run ticket, one code, one call; the run leaves the block on the answer. */

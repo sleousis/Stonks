@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatMoney, formatNumber } from '../../core/format/format';
+import { formatPrice, formatNumber } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -279,7 +279,7 @@ export class PriceChart {
         id: o.id,
         label: o.label,
         color: o.color,
-        value: value === undefined ? '–' : formatNumber(value, { digits: 2 }),
+        value: value === undefined ? '–' : this.price(value),
       };
     });
   });
@@ -312,7 +312,7 @@ export class PriceChart {
   }
 
   protected price(v: number): string {
-    return formatMoney(v);
+    return formatPrice(v, this.data().currency);
   }
 
   protected volume(v: number): string {

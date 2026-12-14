@@ -16,9 +16,11 @@ from pydantic import BaseModel
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Role
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
+from stonks.app.price_currency import model_book_currencies
 from stonks.app.serialize import FiniteFloat
 from stonks.auth.principal import Principal
 from stonks.config import GoLivePolicy
+from stonks.fx.units import quote_units
 from stonks.production.golive import PaperSource, evaluate_golive
 from stonks.store.state import SqliteState
 
@@ -70,6 +72,9 @@ class PromotionChecklistView(BaseModel):
     #: Smallest book at which 95% of the out-of-sample backtest's opening
     #: orders buy at least one whole share (roadmap 23.1).
     min_capital: FiniteFloat = None
+    #: What ``min_capital`` is in: the unit every instrument of the model
+    #: book is quoted in. Null when they differ or it is not known.
+    currency: str | None = None
     #: Share of the out-of-sample backtest's orders whole shares skipped.
     lot_skipped_share: FiniteFloat = None
 
@@ -131,7 +136,11 @@ class GoLiveService:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
             hide = report.source == "portfolio" and not _sees_default_book(state, principal)
             real = real_money_books(state, strategy_id)
-        view = self._view(report, policy).model_copy(update={"real_money_books": real})
+            view = self._view(report, policy).model_copy(update={"real_money_books": real})
+            if view.checklist.min_capital is not None:
+                view.checklist.currency = model_book_currencies(
+                    self._ctx, state, [strategy_id], read=quote_units
+                ).get(strategy_id)
         if not hide:
             return view
         return view.model_copy(

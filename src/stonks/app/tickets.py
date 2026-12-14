@@ -33,6 +33,7 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import StrategyNamed
@@ -86,7 +87,7 @@ def _scope(who: Who) -> Scope:
     return who.scope if isinstance(who, Principal) else who
 
 
-class TicketView(StrategyNamed, BookStamped):
+class TicketView(StrategyNamed, BookStamped, Priced):
     """One order ticket: the order a live book decided, why, and what
     became of it."""
 
@@ -290,7 +291,9 @@ class TicketService:
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
-            return [_view(t, names, costs, stamps=stamps) for t in tickets]
+            views = [_view(t, names, costs, stamps=stamps) for t in tickets]
+        price_views(self._ctx, views)
+        return views
 
     def get(self, principal: Who, ticket_id: str) -> TicketView:
         _allow(principal, Permission.READ)
@@ -300,7 +303,9 @@ class TicketService:
             if ticket.portfolio_id not in names:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
             stamps = BookStamps(state, self._ctx.settings)
-            return _view(ticket, names, self._costs(), stamps=stamps)
+            view = _view(ticket, names, self._costs(), stamps=stamps)
+        price_views(self._ctx, [view])
+        return view
 
     def summary(self, principal: Principal) -> TicketSummary:
         require(principal, Permission.READ)
@@ -370,7 +375,9 @@ class TicketService:
                 )
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
-            return TicketList(items=[_view(t, names, costs, stamps=stamps) for t in tickets])
+            views = [_view(t, names, costs, stamps=stamps) for t in tickets]
+        price_views(self._ctx, views)
+        return TicketList(items=views)
 
     # ---- the submit job --------------------------------------------------------------
 

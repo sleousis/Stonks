@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
 import { RouterLink } from '@angular/router';
 
 import type { RiskAdjustmentView } from '../../api/models';
-import { formatMoney, formatNumber } from '../../core/format/format';
+import { formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { ApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -26,14 +26,15 @@ export interface OrderRefusal {
 export interface RefusalContext {
   /** The portfolio's display name ("Jamie's paper portfolio"). */
   portfolio: string;
-  currency: string;
+  /** The portfolio's currency: the cash the refusal names is in it. */
+  currency: string | null;
 }
 
 const DEFAULT_CONTEXT: RefusalContext = {
   get portfolio() {
     return t('this portfolio');
   },
-  currency: 'USD',
+  currency: null,
 };
 
 /** A 409 `order_refused` as an OrderRefusal, or null for any other failure. */
@@ -164,8 +165,8 @@ export function ruleLabel(rule: string): string {
 export function adjustmentText(a: RiskAdjustmentView): string {
   if (a.adjusted_quantity <= 0) return t('Drops the order');
   return t('Cuts {from} to {to}', {
-    from: formatNumber(a.original_quantity),
-    to: formatNumber(a.adjusted_quantity),
+    from: formatQuantity(a.original_quantity),
+    to: formatQuantity(a.adjusted_quantity),
   });
 }
 
@@ -273,5 +274,5 @@ export class OrderRefusalPanel {
   protected readonly label = ruleLabel;
   protected readonly text = adjustmentText;
   protected readonly why = ruleReason;
-  protected readonly num = (v: number) => formatNumber(v);
+  protected readonly num = formatQuantity;
 }

@@ -20,7 +20,6 @@ import {
   type ChartHandle,
   type ChartSeries,
   type ChartTheme,
-  type ChartValueFormat,
   type CrosshairReadout,
 } from './chart-engine';
 import { readChartTheme } from './chart-theme';
@@ -33,7 +32,7 @@ import { readChartTheme } from './chart-theme';
  *   <app-time-series-chart
  *     ariaLabel="Portfolio value and drawdown"
  *     [summary]="chartSummary()"
- *     [series]="[{ id: 'equity', label: 'Value', kind: 'line', color: 'brass', format: 'money', points }]"
+ *     [series]="[{ id: 'equity', label: 'Value', kind: 'line', color: 'brass', format: 'money', currency, points }]"
  *   />
  */
 @Component({
@@ -225,7 +224,7 @@ export class TimeSeriesChart {
         label: s.label,
         color: s.color,
         dashed: !!s.dashed,
-        value: fmt(value, s.format),
+        value: fmt(value, s),
       };
     });
   });
@@ -264,9 +263,10 @@ export class TimeSeriesChart {
   }
 }
 
-function fmt(value: number | undefined, format: ChartValueFormat | undefined): string {
+function fmt(value: number | undefined, series: ChartSeries): string {
+  const { format } = series;
   if (value === undefined) return '–';
-  if (format === 'money') return formatMoney(value);
+  if (format === 'money') return formatMoney(value, { currency: series.currency });
   if (format === 'percent') return formatPercent(value);
   return formatNumber(value, { digits: 2 });
 }

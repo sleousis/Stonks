@@ -24,6 +24,7 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
+from stonks.fx.units import quote_units
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
 from stonks.store.listings import listed_on
@@ -542,12 +543,8 @@ def _last_price_day(lake: Any) -> date | None:
 
 
 def _instrument_currency(lake: Any, ticker: str) -> str | None:
-    """The instrument's currency, upper case; None when the lake does not say."""
+    """The unit the instrument's prices are in; None when the lake does not say."""
     try:
-        df = lake.sql(
-            "SELECT currency FROM instruments WHERE id = ? AND currency IS NOT NULL LIMIT 1",
-            [ticker],
-        )
+        return quote_units(lake, [ticker]).get(ticker)
     except Exception:  # bars still load without the instruments table
         return None
-    return str(df["currency"].iloc[0]).upper() if not df.empty else None

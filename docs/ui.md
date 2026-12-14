@@ -562,7 +562,10 @@ writeStored(KEY, mode, CODEC, 'local', { removeWhen: (m) => m === 'system' });
 ### Formatting and copy
 
 - Numbers through `formatMoney/formatPercent/...` or the `money`, `pct`, `num`,
-  `day`, `dateTime`, `ago` pipes; percentages are fractions from the API.
+  `qty`, `day`, `dateTime`, `ago` pipes; percentages are fractions from the API.
+  Money always takes its currency, prices use `formatPrice` and quantities
+  `formatQuantity`. Currency, rounding and signs:
+  [How figures are shown](design/figures.md).
   Numeric cells get `.num` (mono tabular figures). Never call `Intl` or
   `toLocaleString` yourself: the formatters follow the trader's locale, time
   zone and date style from Settings (`FormatService`, kept in `localStorage`)

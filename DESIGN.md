@@ -320,6 +320,8 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 - **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 11px and only tightens its box.
 
 ### Named Rules
+**The Figure Rules.** Currency, rounding and signs follow `docs/design/figures.md`: every amount names its currency, rounding is for display only, and a gain has a plus.
+
 **The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Martian Mono with tabular digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.
 
 **The One Condensed Face Rule.** Archivo Condensed appears only on the headline figure. Never on headings, labels, buttons or table figures.

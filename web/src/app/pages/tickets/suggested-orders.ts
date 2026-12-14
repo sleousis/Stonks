@@ -17,7 +17,13 @@ import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
-import { formatAgo, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import {
+  formatAgo,
+  formatDateTime,
+  formatMoney,
+  formatPrice,
+  formatQuantity,
+} from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -377,7 +383,7 @@ export class SuggestedOrders {
   protected readonly canApprove = computed(() => this.session.can('orders.approve'));
   protected readonly canReject = computed(() => this.session.can('portfolio.trade'));
 
-  protected readonly num = (v: number) => formatNumber(v);
+  protected readonly num = formatQuantity;
 
   /** The tax preview of a draft, asked before you approve it (roadmap 23.5). */
   protected taxOf(d: OrderDraftView): TaxQuestion {
@@ -412,22 +418,18 @@ export class SuggestedOrders {
     return this.ctx.options().find((p) => p.id === d.portfolio_id)?.name ?? t('Your portfolio');
   }
 
-  private currency(d: OrderDraftView): string {
-    return this.ctx.options().find((p) => p.id === d.portfolio_id)?.base_currency ?? 'USD';
-  }
-
   protected lines(d: OrderDraftView): TicketLine[] {
-    const currency = this.currency(d);
+    const { currency } = d;
     return [
       { label: t('Portfolio'), value: this.portfolioName(d) },
       {
         label: t('Type'),
         value:
           d.order_type === 'limit'
-            ? t('Limit at {price}', { price: formatMoney(d.limit_price, { currency }) })
+            ? t('Limit at {price}', { price: formatPrice(d.limit_price, currency) })
             : t('Market'),
       },
-      { label: t('Last close'), value: formatMoney(d.reference_price, { currency }) },
+      { label: t('Last close'), value: formatPrice(d.reference_price, currency) },
       { label: t('About'), value: formatMoney(d.notional, { currency }) },
       costsLine(d.estimated_costs?.total ?? null, currency),
     ];
@@ -452,9 +454,12 @@ export class SuggestedOrders {
     const confirmed = await this.confirm.confirm({
       title:
         d.side === 'buy'
-          ? t('Buy {quantity} {ticker}?', { quantity: formatNumber(d.quantity), ticker: d.ticker })
+          ? t('Buy {quantity} {ticker}?', {
+              quantity: formatQuantity(d.quantity),
+              ticker: d.ticker,
+            })
           : t('Sell {quantity} {ticker}?', {
-              quantity: formatNumber(d.quantity),
+              quantity: formatQuantity(d.quantity),
               ticker: d.ticker,
             }),
       message: live
@@ -468,7 +473,7 @@ export class SuggestedOrders {
       ticket: {
         side: d.side,
         live,
-        lines: [{ label: t('Quantity'), value: formatNumber(d.quantity) }, ...this.lines(d)],
+        lines: [{ label: t('Quantity'), value: formatQuantity(d.quantity) }, ...this.lines(d)],
       },
     });
     if (!confirmed) return;
@@ -488,11 +493,11 @@ export class SuggestedOrders {
         order.status === 'filled'
           ? t('Placed and filled: {side} {quantity} {ticker}.', {
               side: order.side,
-              quantity: formatNumber(order.quantity),
+              quantity: formatQuantity(order.quantity),
               ticker: order.ticker,
             })
           : t('Placed the order for {quantity} {ticker}.', {
-              quantity: formatNumber(order.quantity),
+              quantity: formatQuantity(order.quantity),
               ticker: order.ticker,
             }),
       );

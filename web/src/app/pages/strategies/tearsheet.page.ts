@@ -115,7 +115,7 @@ export class TearsheetPage {
     ];
   });
   protected readonly series = computed(() =>
-    this.sheet.hasValue() ? curveSeries(this.sheet.value().curve) : [],
+    this.sheet.hasValue() ? curveSeries(this.sheet.value().curve, this.sheet.value().currency) : [],
   );
   protected readonly summary = computed(() =>
     this.sheet.hasValue() ? curveSummary(this.sheet.value().curve) : null,
@@ -171,8 +171,8 @@ export class TearsheetPage {
     { key: 'as_of', label: msg('Date'), format: 'date', mobile: 'title' },
     { key: 'side', label: msg('Side'), sortable: false },
     { key: 'ticker', label: msg('Ticker') },
-    { key: 'quantity', label: msg('Qty'), format: 'number' },
-    { key: 'price', label: msg('Price'), format: 'money' },
+    { key: 'quantity', label: msg('Qty'), format: 'quantity' },
+    { key: 'price', label: msg('Price'), format: 'price', currency: (d) => d.currency },
     { key: 'status', label: msg('Status'), mobile: 'hide' },
   ];
   protected readonly tradeKey = (d: ShadowDecisionView) => String(d.id);

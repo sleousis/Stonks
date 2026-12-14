@@ -19,7 +19,10 @@ export const DAYS_FOR_RATIOS = 63;
 export const TOO_EARLY = msg('Too early to tell');
 
 /** The test book value as a line with its drawdown below (paper money: never brass). */
-export function curveSeries(curve: readonly PnlRowView[]): ChartSeries[] {
+export function curveSeries(
+  curve: readonly PnlRowView[],
+  currency: string | null | undefined,
+): ChartSeries[] {
   return [
     {
       id: 'value',
@@ -27,6 +30,7 @@ export function curveSeries(curve: readonly PnlRowView[]): ChartSeries[] {
       kind: 'line',
       color: 'primary',
       format: 'money',
+      currency,
       points: curve.map((r) => ({ time: r.day, value: r.total_value })),
     },
     {

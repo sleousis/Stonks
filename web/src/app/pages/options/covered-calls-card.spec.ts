@@ -38,7 +38,7 @@ const VIEW: CoveredCallsView = {
 
 describe('CoveredCallsCard', () => {
   it('names the call or the reason there is none', () => {
-    expect(callText(OK)).toContain('210 call');
+    expect(callText(OK)).toContain('210.00 call');
     expect(callText({ ...OK, status: 'no_chain' })).toBe('No stored chain');
     expect(callText({ ...OK, status: 'no_call' })).toBe('No liquid call near these targets');
   });

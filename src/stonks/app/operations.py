@@ -17,6 +17,7 @@ from stonks.app.errors import LakeUnavailableError, NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
+from stonks.app.price_currency import Priced, model_book_currencies, price_views
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
@@ -129,11 +130,14 @@ class ShadowPnlSummary(StrategyNamed):
     first_day: date | None
     latest_day: date | None
     total_value: float | None
+    #: The currency of the model book: the one its instruments share, null
+    #: when they differ or it is unknown.
+    currency: str | None = None
     cumulative_return: float | None
     max_drawdown: float | None
 
 
-class ShadowDecisionView(StrategyNamed):
+class ShadowDecisionView(Priced, StrategyNamed):
     id: int
     tick_id: str
     strategy_id: str
@@ -498,6 +502,7 @@ class OperationsService:
             ids = [r["strategy_id"] for r in ids_rows]
             page_ids = ids[offset : offset + limit]
             statuses = _statuses(state, page_ids)
+            currencies = model_book_currencies(self._ctx, state, page_ids)
             items = []
             for sid in page_ids:
                 rows = load_pnl(state, since=since, strategy_id=sid)
@@ -510,6 +515,7 @@ class OperationsService:
                         first_day=rows[0].day if rows else None,
                         latest_day=last.day if last else None,
                         total_value=finite(last.total_value) if last else None,
+                        currency=currencies.get(sid),
                         cumulative_return=finite(last.cumulative_return) if last else None,
                         max_drawdown=finite(min(r.drawdown for r in rows)) if rows else None,
                     )
@@ -560,6 +566,7 @@ class OperationsService:
             )
             for r in rows
         ]
+        price_views(self._ctx, items)
         return Page[ShadowDecisionView](items=items, total=total, limit=limit, offset=offset)
 
 

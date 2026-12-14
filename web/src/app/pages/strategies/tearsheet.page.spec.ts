@@ -106,7 +106,7 @@ describe('tear sheet data', () => {
   });
 
   it('draws the test book value in cool blue, never brass', () => {
-    const [value, dd] = curveSeries(CURVE);
+    const [value, dd] = curveSeries(CURVE, 'USD');
     expect(value.color).toBe('primary');
     expect(dd).toMatchObject({ kind: 'area', pane: 1, color: 'loss' });
   });

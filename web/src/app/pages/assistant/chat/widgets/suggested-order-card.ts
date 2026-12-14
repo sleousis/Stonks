@@ -2,7 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 
 import type { SuggestedOrder, SuggestedOrderStatus } from '../../../../api/assistant-events';
-import { formatMoney, formatNumber, formatPercent } from '../../../../core/format/format';
+import {
+  formatMoney,
+  formatNumber,
+  formatQuantity,
+  formatPercent,
+} from '../../../../core/format/format';
 import { ModeStamp } from '../../../../shared/ui/mode-stamp';
 import { SideTag } from '../../../../shared/ui/side-tag';
 import { COPY } from '../copy';
@@ -35,7 +40,7 @@ const VOID_REASON: Record<string, string> = {
 /** "PAPER buy 10 AAPL.US", the card's accessible name, stamp first (CHAT-A11Y-16). */
 export function orderName(o: SuggestedOrder): string {
   const side = o.side === 'sell' ? msg('sell') : msg('buy');
-  return COPY['C-ORD-1'](t(o.stamp), t(side), formatNumber(o.quantity), o.ticker);
+  return COPY['C-ORD-1'](t(o.stamp), t(side), formatQuantity(o.quantity), o.ticker);
 }
 
 /** The approvals deep link for one draft (CHAT-GENUI-1). */

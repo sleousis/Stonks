@@ -521,15 +521,17 @@ export class StrategyDetailPage {
 
   protected readonly curve = computed(() => this.sheetValue()?.curve ?? []);
   protected readonly performance = computed(() => paperPerformance(this.curve()));
-  protected readonly chartSeries = computed(() => curveSeries(this.curve()));
+  protected readonly chartSeries = computed(() =>
+    curveSeries(this.curve(), this.sheetValue()?.currency),
+  );
   protected readonly chartSummary = computed(() => {
     const p = this.performance();
     if (!p) return null;
     return (
       t('Its test book went from {from} on {fromDay} to {to} on {toDay}, a return of {ret}.', {
-        from: formatMoney(p.firstValue),
+        from: formatMoney(p.firstValue, { currency: this.sheetValue()?.currency }),
         fromDay: formatDate(p.firstDay),
-        to: formatMoney(p.lastValue),
+        to: formatMoney(p.lastValue, { currency: this.sheetValue()?.currency }),
         toDay: formatDate(p.lastDay),
         ret: formatPercent(p.totalReturn, { signed: true }),
       }) +
@@ -567,8 +569,8 @@ export class StrategyDetailPage {
     { key: 'as_of', label: msg('Date'), format: 'date', mobile: 'title' },
     { key: 'side', label: msg('Side'), sortable: false },
     { key: 'ticker', label: msg('Ticker') },
-    { key: 'quantity', label: msg('Qty'), format: 'number' },
-    { key: 'price', label: msg('Price'), format: 'money' },
+    { key: 'quantity', label: msg('Qty'), format: 'quantity' },
+    { key: 'price', label: msg('Price'), format: 'price', currency: (d) => d.currency },
     { key: 'status', label: msg('Status'), mobile: 'hide' },
   ];
   protected readonly tradeKey = (d: ShadowDecisionView) => String(d.id);
@@ -590,7 +592,7 @@ export class StrategyDetailPage {
   protected readonly orderColumns: TableColumn<OrderView>[] = [
     { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
     { key: 'side', label: msg('Side') },
-    { key: 'quantity', label: msg('Qty'), format: 'number' },
+    { key: 'quantity', label: msg('Qty'), format: 'quantity' },
     { key: 'status', label: msg('Status') },
     { key: 'created_at', label: msg('Placed'), format: 'datetime' },
   ];

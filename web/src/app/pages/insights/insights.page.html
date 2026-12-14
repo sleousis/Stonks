@@ -573,6 +573,9 @@
             "Sums only, each book converted to {currency}. Paper and real money are never added together. Admins never see anyone's holdings."
               | t: { currency: t.currency ?? 'EUR' }
           }}
+          @if (rates(t.fx_date); as line) {
+            <span data-testid="totals-rates">{{ line }}</span>
+          }
         </p>
       </div>
     </section>

@@ -26,6 +26,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.golive import GoLiveReport, GoLiveService
 from stonks.app.operations import PnlRowView, ShadowDecisionView
+from stonks.app.price_currency import model_book_currencies, price_views
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
 from stonks.app.strategy_names import StrategyNamed
@@ -90,6 +91,9 @@ class TearSheetView(BaseModel):
     strategy: StrategyDetail
     paper: PaperFigures
     curve: list[PnlRowView]
+    #: The currency ``curve`` is in: the one the model book's instruments
+    #: share, null when they differ or it is unknown.
+    currency: str | None = None
     monthly_returns: list[MonthlyReturn]
     recent_trades: list[ShadowDecisionView]
     book_trades: int
@@ -262,6 +266,7 @@ class LeaderboardService:
                 " ORDER BY as_of DESC, id DESC LIMIT 25",
                 [strategy_id],
             )
+            currency = model_book_currencies(self._ctx, state, [strategy_id]).get(strategy_id)
         golive = None
         if detail.status != "retired":
             try:
@@ -272,12 +277,15 @@ class LeaderboardService:
                 _log.warning(
                     "tearsheet.golive_failed", strategy_id=strategy_id, error=type(exc).__name__
                 )
+        trades_shown = [_decision_view(dict(r)) for r in recent]
+        price_views(self._ctx, trades_shown)
         return TearSheetView(
             strategy=detail,
             paper=paper_figures(pnl, trades),
             curve=[_row_view(r) for r in pnl],
             monthly_returns=monthly_returns(pnl),
-            recent_trades=[_decision_view(dict(r)) for r in recent],
+            currency=currency,
+            recent_trades=trades_shown,
             book_trades=book,
             live_since=_live_since(detail.status, history),
             golive=golive,

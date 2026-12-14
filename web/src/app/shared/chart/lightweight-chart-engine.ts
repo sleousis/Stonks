@@ -149,7 +149,11 @@ class LightweightChart implements ChartHandle {
         ...this.seriesStyle(spec),
         priceFormat: {
           type: 'custom',
-          formatter: axisFormatter(spec.format, paneValues.get(spec.pane ?? 0) ?? []),
+          formatter: axisFormatter(
+            spec.format,
+            paneValues.get(spec.pane ?? 0) ?? [],
+            spec.currency,
+          ),
           minMove: 0.0001,
         },
         title: '',
@@ -286,7 +290,13 @@ class LightweightPriceChart implements PriceChartHandle {
   private volume: ISeriesApi<'Histogram'> | null = null;
   private readonly markers: ISeriesMarkersPluginApi<Time>;
   private readonly overlays = new Map<string, ISeriesApi<'Line'>>();
-  private data: PriceChartData = { candles: [], overlays: [], markers: [], showVolume: true };
+  private data: PriceChartData = {
+    candles: [],
+    overlays: [],
+    markers: [],
+    showVolume: true,
+    currency: null,
+  };
   private byTime = new Map<string, Candle>();
   private theme: ChartTheme;
   private listener: ((r: PriceReadout) => void) | null = null;
