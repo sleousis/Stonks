@@ -60,15 +60,19 @@ def _cleared(state, kind="drawdown", *, actor="user:usr_owner", reason="reviewed
 # ---- a person ends a halt (REQ-NOTIF-TRADE-9) --------------------------------------------
 
 
-@pytest.mark.parametrize(("book", "stamp"), [("paper", "PAPER"), ("live", "LIVE")])
-def test_the_owner_hears_who_cleared_it_why_and_paper_or_live(state, trader, book, stamp):
+@pytest.mark.parametrize(
+    ("book", "stamp", "urgency"),
+    # real money can trade again: the router sends that one as urgent
+    [("paper", "PAPER", "normal"), ("live", "LIVE", "high")],
+)
+def test_the_owner_hears_who_cleared_it_why_and_paper_or_live(state, trader, book, stamp, urgency):
     UserRepository(state)
     state.execute("UPDATE users SET display_name = 'Olive' WHERE id = ?", [OWNER])
     halt = _cleared(state, portfolio_id=trader[book], reason="checked the trades")
     notify_cleared(state, halt)
     [row] = _sent(state)
     assert row["user_id"] == trader["id"]
-    assert (row["category"], row["level"], row["urgency"]) == ("risk", "info", "normal")
+    assert (row["category"], row["level"], row["urgency"]) == ("risk", "info", urgency)
     assert row["title"] == f"{stamp} · Halt cleared: drawdown"
     assert row["body"] == (
         f"New buys can go out again for Tess {book}. Ended by Olive. Checked the trades."

@@ -225,11 +225,10 @@ describe('KillSheet', () => {
       fixture.detectChanges();
       expect(fixture.componentInstance.open()).toBe(false);
       expect(add).toHaveBeenCalledWith(halt, 'Trading stopped for Main.');
-      // The late answer brings the results to the rail.
-      const done = { ...halt, cancels: [] };
-      answer(done);
+      // The late answer changes nothing: the halt state reads the results.
+      answer({ ...halt, cancels: [] });
       await fixture.whenStable();
-      expect(add).toHaveBeenLastCalledWith(done, 'Trading stopped for Main.');
+      expect(add).toHaveBeenCalledTimes(1);
       expect(fixture.componentInstance.open()).toBe(false);
     });
 

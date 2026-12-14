@@ -441,7 +441,9 @@ def test_the_global_kill_switch_cancels_a_running_ticks_orders(services, people,
     assert gw.trade(TICK_ORDER).status == "Cancelled"
     assert _order_status(settings, TICK_ORDER) == "cancelled"
     [row] = _audit(settings, "kill_switch.cancel_orders")
-    assert json.loads(row["details_json"]) == {"cancelled": [TICK_ORDER], "failed": []}
+    details = json.loads(row["details_json"])
+    assert details.pop("first_cancel_seconds") < 5  # REQ-PORT-HALT-9
+    assert details == {"cancelled": [TICK_ORDER], "failed": []}
     # every API session was given back
     assert not any(s.connected for s in gw.sessions if s.client_id == 16)
 

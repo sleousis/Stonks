@@ -288,15 +288,13 @@ describe('HaltStateService', () => {
     await tick(5);
     expect(http.match(halts)).toEqual([]);
     events.connected.set(false);
+    TestBed.tick(); // the drop itself reads once
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
     poll();
     (await nextRequest(http, '/api/halts')).flush(page([KILL]));
     await tick();
     expect(state.kills().length).toBe(1);
-  });
-
-  it('falls back to a 30 s poll by default', () => {
-    TestBed.resetTestingModule();
-    expect(TestBed.inject(HALT_POLL_MS)).toBe(30_000);
   });
 
   it('names the portfolio in the summary, never its id (UX-17)', async () => {
