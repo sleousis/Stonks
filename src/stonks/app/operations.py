@@ -66,7 +66,7 @@ class PnlCorrectionView(BaseModel):
     #: ``sync`` (a broker sync) or ``import`` (a statement import).
     source: str
     tick_id: str | None = None
-    recorded_at: datetime
+    recorded_at: UtcDatetime
 
 
 class PnlSeries(BaseModel):

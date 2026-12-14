@@ -30,6 +30,12 @@ AREA = (
 WINDOW = {"start": "2026-01-05", "end": "2026-03-31"}
 #: Text only Alice wrote. It must never reach Bob.
 SECRET = "ALICESECRET"
+#: A saved CSV column mapping.
+MAPPING = {
+    "name": "Mine too",
+    "headers": ["When", "What", "Amount"],
+    "mapping": {"date": "When", "type": "What", "amount": "Amount"},
+}
 
 
 @dataclass(frozen=True)
@@ -160,7 +166,13 @@ CASES: dict[str, Case] = {
     "commitStatementImport": Case(
         "POST", "/api/statement-imports", csv_body(portfolio_id="{portfolio}"), status=404
     ),
+    "checkStatementImportUndo": _get("/api/statement-imports/{import}/undo-check", 404),
     "undoStatementImport": Case("POST", "/api/statement-imports/{import}/undo", status=404),
+    "listStatementMappings": _get("/api/statement-imports/mappings", 200),
+    "saveStatementMapping": Case("POST", "/api/statement-imports/mappings", MAPPING, status=201),
+    "deleteStatementMapping": Case(
+        "DELETE", "/api/statement-imports/mappings/{mapping}", status=404
+    ),
     "mapStatementSymbol": Case(
         "POST",
         "/api/statement-imports/symbols",
@@ -238,6 +250,9 @@ def alice_ids(client, people, settings) -> dict[str, str]:
         )
     made = post("/api/statement-imports", csv_body(new_portfolio=f"{SECRET} broker"), 201)
     ids["import"], ids["portfolio"] = str(made["id"]), made["portfolio_id"]
+    ids["mapping"] = post(
+        "/api/statement-imports/mappings", {**MAPPING, "name": f"{SECRET} mapping"}
+    )["id"]
     # One imported row nobody found a ticker for, so there is one to map by hand.
     with SqliteState(settings.state.path) as state:
         state.execute(
@@ -283,10 +298,17 @@ def test_she_still_sees_all_of_it(client, people, alice_ids):
         "getJob",
         "getCalendar",
         "mapStatementSymbol",
+        "checkStatementImportUndo",
     ):
         resp = _call(client, alice, CASES[operation], alice_ids)
         assert resp.status_code == 200, (operation, resp.text)
-    for operation in ("listUniverses", "listScreens", "listScreenAlerts", "listStatementImports"):
+    for operation in (
+        "listUniverses",
+        "listScreens",
+        "listScreenAlerts",
+        "listStatementImports",
+        "listStatementMappings",
+    ):
         assert SECRET in _call(client, alice, CASES[operation], alice_ids).text, operation
     assert _call(client, alice, CASES["listScreenAlertEvents"], alice_ids).json()["total"] == 1
 
@@ -295,9 +317,20 @@ def test_an_admin_sees_jobs_and_universes_but_no_screens(client, people, alice_i
     ada = people["ada"]["headers"]
     assert _call(client, ada, CASES["getUniverse"], alice_ids).status_code == 200
     assert _call(client, ada, CASES["getJob"], alice_ids).status_code == 200
-    for operation in ("getScreen", "getScreenAlert", "undoStatementImport"):
+    for operation in (
+        "getScreen",
+        "getScreenAlert",
+        "checkStatementImportUndo",
+        "undoStatementImport",
+        "deleteStatementMapping",
+    ):
         assert _call(client, ada, CASES[operation], alice_ids).status_code == 404, operation
-    for operation in ("listScreens", "listScreenAlerts", "listScreenAlertEvents"):
+    for operation in (
+        "listScreens",
+        "listScreenAlerts",
+        "listScreenAlertEvents",
+        "listStatementMappings",
+    ):
         assert SECRET not in _call(client, ada, CASES[operation], alice_ids).text, operation
 
 

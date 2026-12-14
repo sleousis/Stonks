@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.universes.symbol_changes import US_SYMBOL_CHANGES
@@ -47,7 +48,7 @@ class SymbolChangeView(BaseModel):
     valid_to: date
     source: str
     note: str | None = None
-    known_at: datetime | None = None
+    known_at: UtcDatetime | None = None
     #: Who added it (the audit row's actor); ``None`` for vendor and bundled rows.
     added_by: str | None = None
     #: Bundled rows live in code and cannot be removed here.
