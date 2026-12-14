@@ -5388,6 +5388,41 @@
         "title": "CashFlowView",
         "type": "object"
       },
+      "CategoryVolumeView": {
+        "properties": {
+          "category": {
+            "enum": [
+              "signal",
+              "order",
+              "risk",
+              "system",
+              "price_alert",
+              "event_alert",
+              "screen_alert",
+              "briefing",
+              "fill",
+              "deploy"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "boolean"
+          },
+          "received_7d": {
+            "title": "Received 7D",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "received_7d",
+          "digest"
+        ],
+        "title": "CategoryVolumeView",
+        "type": "object"
+      },
       "ChannelDefaultView": {
         "properties": {
           "channel": {
@@ -9666,6 +9701,90 @@
         "title": "DeploysView",
         "type": "object"
       },
+      "DigestCategoryItem": {
+        "properties": {
+          "category": {
+            "enum": [
+              "signal",
+              "order",
+              "risk",
+              "system",
+              "price_alert",
+              "event_alert",
+              "screen_alert",
+              "briefing",
+              "fill",
+              "deploy"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "category",
+          "digest"
+        ],
+        "title": "DigestCategoryItem",
+        "type": "object"
+      },
+      "DigestUpdate": {
+        "description": "Daily summaries. Only what is given changes.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/DigestCategoryItem"
+            },
+            "maxItems": 50,
+            "title": "Categories",
+            "type": "array"
+          },
+          "send_at": {
+            "anyOf": [
+              {
+                "maxLength": 5,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send At"
+          }
+        },
+        "title": "DigestUpdate",
+        "type": "object"
+      },
+      "DigestView": {
+        "description": "How many alerts each category sent you, and which come once a day.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryVolumeView"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "send_at": {
+            "title": "Send At",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "send_at",
+          "timezone",
+          "categories"
+        ],
+        "title": "DigestView",
+        "type": "object"
+      },
       "DisconnectView": {
         "properties": {
           "archived_portfolios": {
@@ -13838,6 +13957,47 @@
           "asset_classes"
         ],
         "title": "FactorView",
+        "type": "object"
+      },
+      "FailedDeliveryView": {
+        "description": "A message a channel could not deliver, after every retry.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "title": "Failed At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "category",
+          "title",
+          "created_at",
+          "failed_at"
+        ],
+        "title": "FailedDeliveryView",
         "type": "object"
       },
       "FailedJobView": {
@@ -29098,6 +29258,37 @@
         "title": "Page[ExportView]",
         "type": "object"
       },
+      "Page_FailedDeliveryView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FailedDeliveryView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[FailedDeliveryView]",
+        "type": "object"
+      },
       "Page_HaltView_": {
         "properties": {
           "items": {
@@ -39502,6 +39693,19 @@
           "goal"
         ],
         "title": "ResearchStart",
+        "type": "object"
+      },
+      "ResendView": {
+        "properties": {
+          "deliveries": {
+            "title": "Deliveries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deliveries"
+        ],
+        "title": "ResendView",
         "type": "object"
       },
       "RestoreRequest": {
@@ -89536,6 +89740,378 @@
         "x-permission": "data.read"
       }
     },
+    "/api/notifications/digest": {
+      "get": {
+        "description": "How many notifications each category sent you in the last 7 days, and\nwhich categories come as one daily summary.",
+        "operationId": "getNotificationDigest",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Digest",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "description": "Get a category as one summary a day at your chosen time, in place of\nsingle messages. Your Inbox still shows each alert at once, and urgent\nalerts about real money are never held. Every role may set its own.",
+        "operationId": "setNotificationDigest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigestUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Digest",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
+      }
+    },
+    "/api/notifications/failed": {
+      "get": {
+        "description": "Your messages that no retry could deliver, of the last 30 days,\nnewest first.",
+        "operationId": "listFailedNotifications",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_FailedDeliveryView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Failed",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/notifications/failed/{delivery_id}/resend": {
+      "post": {
+        "description": "Send one of those messages again, on the channel that failed. Only\never reaches you, so viewers may do it too. One a minute: a second call\nin the same minute answers 429.",
+        "operationId": "resendNotification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Delivery Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResendView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resend Failed",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/notifications/preferences": {
       "get": {
         "operationId": "getNotificationPreferences",
@@ -90048,6 +90624,85 @@
           "notifications"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/notifications/unsubscribe": {
+      "post": {
+        "description": "What a mail client posts to from the ``List-Unsubscribe`` header of an\nalert email. Turns email off for that alert's category. No sign-in: the\ntoken is the credential and can do nothing else. An unknown token is a\n404.",
+        "operationId": "unsubscribeEmail",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 1024,
+              "minLength": 16,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Unsubscribe Email",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "public"
       }
     },
     "/api/notifications/webhook": {

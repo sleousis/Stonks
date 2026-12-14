@@ -605,12 +605,17 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PUT | `/api/notifications/alert-email` | Set Alert Email | `notifications.self` | [AlertEmailUpdate](#alertemailupdate) | [PreferencesView](#preferencesview) |
 | DELETE | `/api/notifications/alert-email` | Clear Alert Email | `notifications.self` |  | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
+| GET | `/api/notifications/digest` | Get Digest | sign-in |  | [DigestView](#digestview) |
+| PUT | `/api/notifications/digest` | Set Digest | `notifications.self` | [DigestUpdate](#digestupdate) | [DigestView](#digestview) |
+| GET | `/api/notifications/failed` | List Failed | sign-in |  | [Page_FailedDeliveryView_](#page_faileddeliveryview_) |
+| POST | `/api/notifications/failed/{delivery_id}/resend` | Resend Failed | `data.read` |  | [ResendView](#resendview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/privacy` | Set Notification Privacy | `notifications.self` | [PrivacyUpdate](#privacyupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.self` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/read` | Mark Read | `data.read` | [MarkReadRequest](#markreadrequest) | [MarkReadView](#markreadview) |
 | POST | `/api/notifications/test` | Send Test | `data.read` |  | [TestNotificationView](#testnotificationview) |
+| POST | `/api/notifications/unsubscribe` | Unsubscribe Email | `public` |  |  |
 | PUT | `/api/notifications/webhook` | Set Webhook | `notifications.manage` | [WebhookUpdate](#webhookupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/webhook/secret` | Rotate Webhook Secret | `notifications.manage` |  | [WebhookSecretView](#webhooksecretview) |
 
@@ -2274,6 +2279,14 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `reverses_id` | integer \| null | no | The mistaken flow this entry takes back. |
 | `source` | "manual" \| "broker" | yes |  |
 
+### CategoryVolumeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" \| "briefing" \| "fill" \| "deploy" | yes |  |
+| `digest` | boolean | yes |  |
+| `received_7d` | integer | yes |  |
+
 ### ChannelDefaultView
 
 | Field | Type | Required | Description |
@@ -3101,6 +3114,32 @@ The Deploys view for admins (REQ-OPS-CD-26). Every field is always present, so t
 | `rollback` | [RollbackOption](#rollbackoption) | yes |  |
 | `running` | [ReleaseRef](#releaseref) \| null | yes |  |
 | `state` | [DeployState](#deploystate) \| null | yes |  |
+
+### DigestCategoryItem
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" \| "briefing" \| "fill" \| "deploy" | yes |  |
+| `digest` | boolean | yes |  |
+
+### DigestUpdate
+
+Daily summaries. Only what is given changes.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `categories` | list[[DigestCategoryItem](#digestcategoryitem)] | no |  |
+| `send_at` | string \| null | no |  |
+
+### DigestView
+
+How many alerts each category sent you, and which come once a day.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `categories` | list[[CategoryVolumeView](#categoryvolumeview)] | yes |  |
+| `send_at` | string | yes |  |
+| `timezone` | string | yes |  |
 
 ### DisconnectView
 
@@ -3940,6 +3979,19 @@ The owner's own holdings and hand-placed orders: never drift.
 | `lookback_bars` | integer | yes |  |
 | `provenance` | [ProvenanceView](#provenanceview) \| null | no |  |
 | `set` | string \| null | no |  |
+
+### FailedDeliveryView
+
+A message a channel could not deliver, after every retry.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `category` | string | yes |  |
+| `channel` | string | yes |  |
+| `created_at` | date-time | yes |  |
+| `failed_at` | date-time | yes |  |
+| `id` | integer | yes |  |
+| `title` | string | yes |  |
 
 ### FailedJobView
 
@@ -6808,6 +6860,15 @@ What is down now that a signed-in person should know about.
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_FailedDeliveryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[FailedDeliveryView](#faileddeliveryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_HaltView_
 
 | Field | Type | Required | Description |
@@ -8903,6 +8964,12 @@ A research session: what to look for, on which universe, and budgets that may on
 | `model` | string \| null | no | A model id from the assistant's models; it needs a training cutoff. Null: the default model. |
 | `universe` | list[string] | no |  |
 | `universe_id` | string \| null | no |  |
+
+### ResendView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `deliveries` | integer | yes |  |
 
 ### RestoreRequest
 

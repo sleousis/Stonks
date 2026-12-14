@@ -1,6 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { ADMIN } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import type { AppLogsView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
@@ -100,6 +101,8 @@ describe('LogsPage', () => {
       { title: 'Forbidden', status: 403, code: 'forbidden' },
       { status: 403, statusText: 'Forbidden' },
     );
+    // A refusal makes the console ask again what this person may do.
+    (await nextRequest(http, '/api/auth/me')).flush(ADMIN);
     await settle();
     expect(el.textContent).toContain('Could not load the log');
   });

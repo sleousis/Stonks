@@ -1,0 +1,10 @@
+kind = "new"
+link = "/notifications"
+
+[title]
+en = "Get your alerts once a day"
+el = "Λάβετε τις ειδοποιήσεις σας μία φορά την ημέρα"
+
+[body]
+en = "In the alert settings you can now get any kind of alert as one daily summary, at the time you choose. You also see how many of each kind came in the last week. Urgent alerts about real money still come at once."
+el = "Στις ρυθμίσεις ειδοποιήσεων μπορείτε πλέον να λαμβάνετε όποιο είδος θέλετε ως μία ημερήσια σύνοψη, την ώρα που επιλέγετε. Βλέπετε επίσης πόσες ήρθαν από κάθε είδος την τελευταία εβδομάδα. Οι επείγουσες ειδοποιήσεις για πραγματικά χρήματα έρχονται πάντα αμέσως."
