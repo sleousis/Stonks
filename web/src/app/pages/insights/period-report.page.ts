@@ -18,12 +18,14 @@ import { PrintService } from '../../shared/print.service';
 import { ratesLine, returnCovers } from '../../shared/returns';
 import { BookStamp } from '../../shared/ui/book-stamp';
 import { ExportButton } from '../../shared/ui/export-button';
+import { PartialNote, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { monthName } from '../journal/journal-format';
 import { InsightsNav } from './insights-nav';
+import { unpricedText } from './unpriced';
 
 type Kind = PeriodReportView['kind'];
 
@@ -161,6 +163,8 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
   selector: 'app-period-report-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PartialNote,
+    StaleNote,
     BookStamp,
     TranslatePipe,
     PageHeader,
@@ -262,9 +266,15 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
             @if (rates(r.fx_first_day, r.fx_last_day); as line) {
               <p class="hint">{{ line }}</p>
             }
-            @if (r.notes?.length) {
+            @if (r.fx_stale_day; as old) {
+              <app-stale-note [day]="old" [text]="staleRate | t" />
+            }
+            @if (unpriced(); as text) {
+              <app-partial-note [text]="text" />
+            }
+            @if (notes().length) {
               <ul class="callout notes" [attr.aria-label]="'About these numbers' | t">
-                @for (note of r.notes; track note) {
+                @for (note of notes(); track note) {
                   <li>{{ note }}</li>
                 }
               </ul>
@@ -343,6 +353,18 @@ export class PeriodReportPage {
   });
   protected readonly name = periodName;
   protected readonly rates = ratesLine;
+  protected readonly staleRate = STALE_RATE;
+  /** Positions left out for want of a price (REQ-BOOKS-ST-2). */
+  protected readonly unpriced = computed(() =>
+    this.report.hasValue() ? unpricedText(this.report.value().unpriced ?? []) : null,
+  );
+  /** The server's notes, less the one the partial line already says. */
+  protected readonly notes = computed(() => {
+    if (!this.report.hasValue()) return [];
+    const r = this.report.value();
+    const said = r.unpriced?.length ? `${r.unpriced.join(', ')}: no close` : null;
+    return (r.notes ?? []).filter((n) => !said || !n.startsWith(said));
+  });
   protected readonly today = formatDate(new Date().toISOString());
 
   protected print(): void {

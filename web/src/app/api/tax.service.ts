@@ -37,8 +37,9 @@ export class TaxService {
     return unwrap(getTaxSettings({ query: this.ctx.query() }));
   }
 
+  // The writes are silent: the form shows the message itself (REQ-BOOKS-ST-5).
   updateSettings(body: TaxSettingsUpdate) {
-    return unwrap(updateTaxSettings({ query: this.ctx.query(), body }));
+    return unwrap(updateTaxSettings({ query: this.ctx.query(), body, headers: SILENT_HEADERS }));
   }
 
   picks(sellFillId?: number) {
@@ -48,7 +49,7 @@ export class TaxService {
   }
 
   setPicks(body: LotPicksUpdate) {
-    return unwrap(setTaxLotPicks({ query: this.ctx.query(), body }));
+    return unwrap(setTaxLotPicks({ query: this.ctx.query(), body, headers: SILENT_HEADERS }));
   }
 
   /** What a trade would realise now: lots, gain, estimated tax, wash sale warning. */

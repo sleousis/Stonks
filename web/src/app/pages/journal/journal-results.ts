@@ -11,9 +11,16 @@ import { JournalService } from '../../api/journal.service';
 import type { GroupStatsView } from '../../api/models';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { PartialNote, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import type { SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { formatProfitFactor, formatR, formatRate, groupLabel } from './journal-format';
+import {
+  formatProfitFactor,
+  formatR,
+  formatRate,
+  groupLabel,
+  unconvertedText,
+} from './journal-format';
 import { msg, t } from '../../core/i18n/translate';
 import { ratesLine } from '../../shared/returns';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -33,7 +40,7 @@ const GROUPINGS: readonly SegmentOption<ResultsBy>[] = [
 @Component({
   selector: 'app-journal-results',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DataTable, EmptyState, ErrorState, LoadingState],
+  imports: [TranslatePipe, DataTable, EmptyState, ErrorState, LoadingState, PartialNote, StaleNote],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section section-flush" aria-labelledby="results-title">
@@ -64,7 +71,7 @@ const GROUPINGS: readonly SegmentOption<ResultsBy>[] = [
         />
       } @else if (!results.hasValue()) {
         <app-loading-state [label]="'Loading your results' | t" [rows]="4" />
-      } @else if (results.value().groups.length === 0) {
+      } @else if (results.value().groups.length === 0 && results.value().unconverted === 0) {
         <app-empty-state
           [title]="'No trades yet' | t"
           [message]="'Results show once a trade closes.' | t"
@@ -77,6 +84,12 @@ const GROUPINGS: readonly SegmentOption<ResultsBy>[] = [
           [rowKey]="rowKey"
           [initialSort]="{ key: 'trades', dir: 'desc' }"
         />
+        @if (results.value().unconverted > 0) {
+          <app-partial-note [text]="leftOut(results.value())" />
+        }
+        @if (results.value().fx_stale_day; as old) {
+          <app-stale-note [day]="old" [text]="staleRate | t" />
+        }
         @if (rates(results.value().fx_first_day, results.value().fx_last_day); as line) {
           <p class="lead">{{ line }}</p>
         }
@@ -90,6 +103,8 @@ export class JournalResults {
 
   protected readonly groupings = GROUPINGS;
   protected readonly rates = ratesLine;
+  protected readonly staleRate = STALE_RATE;
+  protected readonly leftOut = unconvertedText;
   protected readonly lead = msg(
     "How your closed trades did, split by what you wrote about them. A trade with two tags counts once under each. Money is in the portfolio's base currency.",
   );

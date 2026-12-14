@@ -59,12 +59,19 @@
   </section>
   <p class="as-of">{{ asOf() }}</p>
   @if (staleDay(); as day) {
-    <!-- REQ-PORT-PNL-13: the newest price behind the figures is over a trading day old. -->
-    <p class="callout stale-note" data-tone="warn" role="status">
-      {{
-        'Stale: these figures use prices from {day}, more than one trading day ago.' | t: { day }
-      }}
-    </p>
+    <!-- REQ-PORT-PNL-13, REQ-BOOKS-ST-3: an input behind the figures is over a trading day old. -->
+    <app-stale-note
+      class="callout stale-note"
+      data-tone="warn"
+      [day]="day"
+      [text]="staleText | t"
+    />
+  }
+  @if (insights.hasValue() && insights.value().fx_stale_day; as day) {
+    <app-stale-note class="stale-note" [day]="day" [text]="staleRate | t" />
+  }
+  @if (partial(); as text) {
+    <app-partial-note class="partial-note" [text]="text" />
   }
   <details class="explain">
     <summary>
@@ -105,18 +112,10 @@
     @if (baseLine(); as line) {
       <p class="base-line">{{ line }}</p>
     }
-    @if (notes().length || i.unpriced.length || i.uncovered.length) {
+    @if (notes().length || i.uncovered.length) {
       <ul class="callout notes" [attr.aria-label]="'About these numbers' | t">
         @for (note of notes(); track note) {
           <li>{{ note }}</li>
-        }
-        @if (i.unpriced.length) {
-          <li>
-            {{
-              'No price yet, left out of the numbers: {tickers}.'
-                | t: { tickers: i.unpriced.join(', ') }
-            }}
-          </li>
         }
         @if (i.uncovered.length) {
           <li>
@@ -130,7 +129,15 @@
     }
   }
 
-  @if (costs(); as c) {
+  @if (pnl.error(); as err) {
+    <app-error-state
+      [title]="'Could not load what moved the value' | t"
+      [error]="err"
+      (retry)="pnl.reload()"
+    />
+  } @else if (pnl.isLoading() && !pnl.hasValue()) {
+    <app-loading-state [label]="'Loading what moved the value' | t" [rows]="3" />
+  } @else if (costs(); as c) {
     <!-- REQ-PORT-PNL-15 and PNL-19: what the change is made of, and corrected days. -->
     <section *appSection class="page-section cost-split" aria-labelledby="costs-title">
       <header class="section-head">
@@ -531,7 +538,14 @@
   </section>
 }
 
-<!-- Admin totals: only when there are sums to show (F125). -->
+<!-- Admin totals: only when there are sums to show (F125), or the read failed. -->
+@if (canSeeTotals() && totals.error(); as err) {
+  <app-error-state
+    [title]="'Could not load the totals of all portfolios' | t"
+    [error]="err"
+    (retry)="totals.reload()"
+  />
+}
 @if (canSeeTotals() && totals.hasValue() && !totals.value().suppressed) {
   @let t = totals.value();
   <div class="totals-grid">
@@ -568,6 +582,9 @@
             </div>
           }
         </dl>
+        @if (t.fx_missing?.length) {
+          <app-partial-note [text]="totalsPartial(t.fx_missing ?? [])" />
+        }
         <p class="hint">
           {{
             "Sums only, each book converted to {currency}. Paper and real money are never added together. Admins never see anyone's holdings."

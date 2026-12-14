@@ -152,4 +152,22 @@ describe('TcaSummary', () => {
     // What shortfall means shows before the first trade too.
     expect(el.textContent).toContain('Shortfall is the gap between the price');
   });
+
+  it('marks totals with a missing or old rate (REQ-BOOKS-ST-2, REQ-BOOKS-ST-3)', async () => {
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    for (const r of await both())
+      r.flush(
+        summary({
+          by: byOf(r) as 'strategy',
+          base_currency: 'EUR',
+          fx_missing: ['CHF'],
+          fx_stale_day: '2026-10-01',
+        }),
+      );
+    await settle();
+    expect(el.querySelector('app-partial-note')?.textContent).toContain(
+      'Orders in CHF have no exchange rate, so there is no total in EUR.',
+    );
+    expect(el.querySelector('app-stale-note')?.textContent).toContain('more than a week old');
+  });
 });

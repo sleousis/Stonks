@@ -152,4 +152,38 @@ describe('LotPicks', () => {
     (await nextRequest(http, '/api/tax/lots/picks')).flush(page([]));
     await tick(5);
   });
+
+  it('tells the page when picks are saved, and keeps them when a save fails', async () => {
+    const saved = vi.fn();
+    await render();
+    fixture.componentInstance.saved.subscribe(saved);
+    await chooseSale();
+    const first = el.querySelectorAll<HTMLInputElement>('li input')[0];
+    first.value = '7';
+    first.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const submit = () =>
+      el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    submit();
+    (await nextRequest(http, '/api/tax/lots/picks', 'PUT')).flush(
+      { title: 'x', status: 422, detail: 'That lot is already used.' },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await tick(5);
+    fixture.detectChanges();
+    // REQ-BOOKS-ST-5
+    expect(el.querySelector('app-write-error [role=alert]')?.textContent).toBe(
+      'That lot is already used.',
+    );
+    expect(el.querySelectorAll<HTMLInputElement>('li input')[0].value).toBe('7');
+    expect(saved).not.toHaveBeenCalled();
+    submit();
+    (await nextRequest(http, '/api/tax/lots/picks', 'PUT')).flush(page([]));
+    (await nextRequest(http, '/api/tax/lots/picks')).flush(page([]));
+    await tick(5);
+    fixture.detectChanges();
+    // REQ-BOOKS-ST-4: the page reads the tax figures again.
+    expect(saved).toHaveBeenCalledOnce();
+    expect(el.querySelector('app-write-error [role=alert]')).toBeNull();
+  });
 });

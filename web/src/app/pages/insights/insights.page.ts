@@ -38,6 +38,7 @@ import { ratesLine, returnCovers } from '../../shared/returns';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { PartialNote, STALE_FIGURES, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { ExportButton } from '../../shared/ui/export-button';
@@ -47,6 +48,7 @@ import { StatTile } from '../../shared/ui/stat-tile';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
+import { unpricedText } from './unpriced';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
@@ -143,6 +145,8 @@ const SHADES = [
     ErrorState,
     NoBook,
     LookThroughPanel,
+    PartialNote,
+    StaleNote,
   ],
   templateUrl: './insights.page.html',
   styleUrl: './insights.page.scss',
@@ -279,13 +283,30 @@ export class InsightsPage {
     return [from, prices, ratesLine(i.fx_as_of)].filter(Boolean).join(' ');
   });
 
-  /** The as-of day when the newest price behind the figures is stale (REQ-PORT-PNL-13). */
+  /**
+   * The day the figures are as of when an input is stale: the last trading run
+   * or sync, or the newest price (REQ-PORT-PNL-13, REQ-BOOKS-ST-3).
+   */
   protected readonly staleDay = computed(() => {
-    const view = this.insights.hasValue() ? this.insights.value().day_change : null;
+    const view = this.insights.hasValue() ? this.insights.value() : null;
     const series = this.pnl.hasValue() ? this.pnl.value() : null;
-    const day = view?.stale ? view.day : series?.stale ? series.as_of : null;
-    return day ? formatDate(day) : null;
+    if (view?.stale_day) return view.stale_day;
+    return view?.day_change?.stale
+      ? view.day_change.day
+      : series?.stale
+        ? (series.as_of ?? null)
+        : null;
   });
+  protected readonly staleText = STALE_FIGURES;
+  protected readonly staleRate = STALE_RATE;
+  /** Holdings left out for want of a price: how many, and which (REQ-BOOKS-ST-2). */
+  protected readonly partial = computed(() =>
+    this.insights.hasValue() ? unpricedText(this.insights.value().unpriced) : null,
+  );
+  protected readonly totalsPartial = (missing: readonly string[]) =>
+    t('Holdings in {currencies} are left out: no exchange rate converts them.', {
+      currencies: missing.join(', '),
+    });
   protected readonly costs = computed(() =>
     this.pnl.hasValue() && (this.pnl.value().rows ?? []).length > 1
       ? (this.pnl.value().costs ?? null)

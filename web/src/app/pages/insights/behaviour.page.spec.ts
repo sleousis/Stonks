@@ -132,6 +132,13 @@ describe('BehaviourPage', () => {
     expect(el.textContent).toContain('No closed trades yet');
   });
 
+  it('marks the report partial when broker trades have no ticker (REQ-BOOKS-ST-2)', async () => {
+    const el = await render(report({ unmatched_trades: 2, unmatched_symbols: ['IE00WORLD'] }));
+    expect(el.querySelector('app-partial-note')?.textContent).toContain(
+      '2 broker trades are left out: Stonks knows no ticker for IE00WORLD.',
+    );
+  });
+
   it('writes plain findings', () => {
     const notes = findings(report());
     expect(notes).toHaveLength(3);

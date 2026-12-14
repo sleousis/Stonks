@@ -7,6 +7,7 @@ import type { BehaviourBucketView, BehaviourView } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { PartialNote } from '../../shared/ui/figure-notes';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -83,6 +84,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
     LoadingState,
     ErrorState,
     EmptyState,
+    PartialNote,
   ],
   template: `
     <app-page-header [title]="'Behaviour' | t" [description]="standfirst()">
@@ -101,6 +103,9 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
     } @else if (!report.hasValue()) {
       <app-loading-state [label]="'Loading the behaviour report' | t" [rows]="4" />
     } @else if (report.value().trades === 0) {
+      @if (leftOut(); as text) {
+        <app-partial-note [text]="text" />
+      }
       <app-empty-state
         [title]="'No closed trades yet' | t"
         [message]="
@@ -139,6 +144,9 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
               | t: { n: num(r.trades), min: r.min_rate_trades ?? 5 }
           }}
         </p>
+        @if (leftOut(); as text) {
+          <app-partial-note [text]="text" />
+        }
         @if (notes().length) {
           <div class="callout findings-box">
             <p class="callout-title">{{ 'What stands out' | t }}</p>
@@ -411,6 +419,16 @@ export class BehaviourPage {
   protected readonly notes = computed(() =>
     this.report.hasValue() ? findings(this.report.value(), this.currency()) : [],
   );
+  /** Broker trades the report cannot pair: how many, and why (REQ-BOOKS-ST-2). */
+  protected readonly leftOut = computed(() => {
+    const r = this.report.hasValue() ? this.report.value() : null;
+    const n = r?.unmatched_trades ?? 0;
+    if (!n) return null;
+    const names = (r?.unmatched_symbols ?? []).join(', ');
+    return n === 1
+      ? t('1 broker trade is left out: Stonks knows no ticker for {names}.', { names })
+      : t('{n} broker trades are left out: Stonks knows no ticker for {names}.', { n, names });
+  });
   /** Weekdays with trades (weekends only when you traded then). */
   protected readonly weekdays = computed<BehaviourBucketView[]>(() =>
     this.report.hasValue()

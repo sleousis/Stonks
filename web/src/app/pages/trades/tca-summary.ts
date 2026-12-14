@@ -15,6 +15,7 @@ import { TcaService } from '../../api/tca.service';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { PartialNote, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -53,6 +54,8 @@ const KEY_LABELS: Record<Grouping, string> = {
     EmptyState,
     ErrorState,
     LoadingState,
+    PartialNote,
+    StaleNote,
   ],
   styleUrl: './trades.scss',
   template: `
@@ -120,16 +123,13 @@ const KEY_LABELS: Record<Grouping, string> = {
       }
       @if (leftOut(); as n) {
         <!-- REQ-BOOKS-TCA-11: orders with no decision price never vanish silently. -->
-        <p class="lead left-out">
-          @if (n === 1) {
-            {{ '1 order has no decision price, so these figures leave it out.' | t }}
-          } @else {
-            {{
-              '{n} orders have no decision price, so these figures leave them out.'
-                | t: { n: count(n) }
-            }}
-          }
-        </p>
+        <app-partial-note class="left-out" [text]="leftOutText(n)" />
+      }
+      @if (noRate(); as text) {
+        <app-partial-note class="left-out" [text]="text" />
+      }
+      @if (totals.hasValue() && totals.value().fx_stale_day; as old) {
+        <app-stale-note class="left-out" [day]="old" [text]="staleRate | t" />
       }
     </section>
 
@@ -211,6 +211,25 @@ export class TcaSummary {
   protected readonly leftOut = computed(() =>
     this.totals.hasValue() ? (this.totals.value().orders_without_decision ?? 0) : 0,
   );
+
+  protected leftOutText(n: number): string {
+    return n === 1
+      ? t('1 order has no decision price, so these figures leave it out.')
+      : t('{n} orders have no decision price, so these figures leave them out.', {
+          n: this.count(n),
+        });
+  }
+  /** Currencies with no rate leave the money figures empty (REQ-BOOKS-ST-2). */
+  protected readonly noRate = computed(() => {
+    const missing = this.totals.hasValue() ? (this.totals.value().fx_missing ?? []) : [];
+    return missing.length
+      ? t('Orders in {currencies} have no exchange rate, so there is no total in {base}.', {
+          currencies: missing.join(', '),
+          base: this.totalsCurrency() ?? '',
+        })
+      : null;
+  });
+  protected readonly staleRate = STALE_RATE;
 
   /** The totals loaded and hold no order: nothing to break down (the page hides the journal too). */
   readonly noTrades = computed(

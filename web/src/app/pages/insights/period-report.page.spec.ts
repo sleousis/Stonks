@@ -141,4 +141,27 @@ describe('PeriodReportPage', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('still running');
   });
+
+  it('marks a partial report and an old rate, each said once (REQ-BOOKS-ST-2, ST-3)', async () => {
+    const fixture = TestBed.createComponent(PeriodReportPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    (await nextRequest(http, '/api/insights/period-report')).flush({
+      ...REPORT,
+      unpriced: ['AAA.US', 'BBB.US'],
+      fx_stale_day: '2026-03-01',
+      notes: ["AAA.US, BBB.US: no close in the trade's currency, so left out.", 'Another note.'],
+    });
+    await tick(5);
+    fixture.detectChanges();
+    expect(el.querySelector('app-partial-note')?.textContent).toContain(
+      '2 holdings have no price and are left out: AAA.US, BBB.US.',
+    );
+    expect(el.querySelector('app-stale-note')?.textContent).toContain(
+      `As of ${formatDate('2026-03-01')}`,
+    );
+    const notes = [...el.querySelectorAll('.notes li')].map((n) => n.textContent?.trim());
+    expect(notes).toEqual(['Another note.']);
+  });
 });

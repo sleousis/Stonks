@@ -3149,6 +3149,20 @@
             "title": "Trades",
             "type": "integer"
           },
+          "unmatched_symbols": {
+            "description": "The broker's symbols of the trades left out.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unmatched Symbols",
+            "type": "array"
+          },
+          "unmatched_trades": {
+            "default": 0,
+            "description": "Broker trades left out: Stonks knows no ticker for them, so they pair with nothing.",
+            "title": "Unmatched Trades",
+            "type": "integer"
+          },
           "versus_strategies": {
             "description": "Trades with, against or without a view of the signals of the strategies that were active on the entry day.",
             "items": {
@@ -4042,6 +4056,19 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "groups": {
             "items": {
@@ -10090,6 +10117,19 @@
             ],
             "description": "The newest one.",
             "title": "Fx Last Day"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "gross": {
             "title": "Gross",
@@ -17615,6 +17655,19 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
+          },
           "monthly_returns": {
             "description": "Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.",
             "items": {
@@ -17728,6 +17781,19 @@
             ],
             "description": "tick (the Stonks ledger) or sync (a broker).",
             "title": "Source"
+          },
+          "stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the figures are as of when the last trading run, broker sync or price behind them is older than one trading day; null when they are fresh (REQ-BOOKS-ST-3).",
+            "title": "Stale Day"
           },
           "taken_at": {
             "anyOf": [
@@ -23104,6 +23170,14 @@
           "total_value": {
             "title": "Total Value",
             "type": "number"
+          },
+          "unpriced": {
+            "description": "Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unpriced",
+            "type": "array"
           }
         },
         "required": [
@@ -32146,6 +32220,19 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
+          },
           "kind": {
             "enum": [
               "month",
@@ -32270,6 +32357,14 @@
               }
             ],
             "title": "Start Value"
+          },
+          "unpriced": {
+            "description": "Open positions with no close in their currency, left out of unrealised P&L (REQ-BOOKS-ST-2).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unpriced",
+            "type": "array"
           },
           "unrealised": {
             "anyOf": [
@@ -33914,6 +34009,19 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "months": {
             "items": {
@@ -49932,6 +50040,19 @@
             "description": "The newest one.",
             "title": "Fx Last Day"
           },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
+          },
           "jurisdiction": {
             "enum": [
               "us",
@@ -50213,6 +50334,19 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the base amounts that is more than 7 days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "groups": {
             "items": {

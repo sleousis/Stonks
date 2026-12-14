@@ -8,6 +8,8 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate } from '../../core/format/format';
+import { ToastService } from '../../core/notify/toast.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TRADER, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { DEGIRO_PRESETS } from './connections.fixtures';
@@ -53,15 +55,18 @@ const PREVIEW: StatementPreview = {
 describe('StatementImportPage', () => {
   let http: HttpTestingController;
   const confirm = vi.fn();
+  const reloadPortfolios = vi.fn().mockResolvedValue(undefined);
 
   beforeEach(async () => {
     confirm.mockReset();
+    reloadPortfolios.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         ...provideApi(),
         provideHttpClientTesting(),
         { provide: ConfirmService, useValue: { confirm } },
+        { provide: PortfolioContextService, useValue: { load: reloadPortfolios } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -343,6 +348,8 @@ describe('StatementImportPage', () => {
     fixture.detectChanges();
     expect(confirm).toHaveBeenCalledOnce();
     expect(root.textContent).toContain('No imports yet');
+    // REQ-BOOKS-ST-4: the portfolio list is read again too.
+    expect(reloadPortfolios).toHaveBeenCalledWith(true);
   });
 
   it('names what else an undo changes and confirms it (REQ-BOOKS-IMP-16)', async () => {
@@ -541,6 +548,45 @@ describe('StatementImportPage', () => {
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(root.querySelector('app-export-steps')).toBeNull();
+  });
+
+  it('says beside the list why an undo failed (REQ-BOOKS-ST-5)', async () => {
+    confirm.mockResolvedValue(true);
+    const fixture = await render([
+      {
+        id: 'imp_1',
+        portfolio_id: 'pf_1',
+        portfolio_name: 'Old broker',
+        filename: 'jan.csv',
+        rows_total: 1,
+        rows_added: 1,
+        rows_duplicate: 0,
+        rows_skipped: 0,
+        first_date: null,
+        last_date: null,
+        created_at: '2026-09-28T10:00:00Z',
+        undone_at: null,
+      },
+    ]);
+    const root = fixture.nativeElement as HTMLElement;
+    (root.querySelector('button[aria-label="Undo the import of jan.csv"]') as HTMLElement).click();
+    (await nextRequest(http, '/api/statement-imports/imp_1/undo-check')).flush({
+      import_id: 'imp_1',
+      effects: [],
+    });
+    await tick();
+    (await nextRequest(http, '/api/statement-imports/imp_1/undo', 'POST')).flush(
+      problem(409, 'A later import needs these rows.'),
+      { status: 409, statusText: 'Conflict' },
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(root.querySelector('app-write-error [role=alert]')?.textContent).toBe(
+      'A later import needs these rows.',
+    );
+    expect(root.textContent).toContain('jan.csv');
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+    expect(reloadPortfolios).not.toHaveBeenCalled();
   });
 });
 

@@ -222,6 +222,7 @@
                       {{ 'Cancel' | t }}
                     </button>
                   </div>
+                  <app-write-error [message]="editFailed()" />
                 } @else {
                   <p class="note-text">{{ n.note }}</p>
                   @if (canWrite() && isMine(n)) {
@@ -251,6 +252,7 @@
             <button type="submit" class="btn btn-primary" [disabled]="adding() || !draft().trim()">
               {{ 'Add note' | t }}
             </button>
+            <app-write-error [message]="addFailed()" />
           </form>
         } @else {
           <app-permission-note permission="portfolio.manage" />
