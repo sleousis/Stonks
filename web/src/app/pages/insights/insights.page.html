@@ -16,6 +16,7 @@
     "
   />
 } @else {
+  <app-broker-sync-note [sync]="brokerSync()" (synced)="syncedBroker()" />
   @if (insights.error(); as err) {
     <app-error-state
       [title]="'Could not load insights' | t"

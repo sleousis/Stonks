@@ -1,0 +1,10 @@
+kind = "new"
+link = "/going-live"
+
+[title]
+en = "Use your own Interactive Brokers login"
+el = "Χρησιμοποιήστε τη δική σας σύνδεση στην Interactive Brokers"
+
+[body]
+en = "You can now set aside a link to Interactive Brokers for your own account, used by your portfolios alone. Your admin has to prepare one first and helps you sign in. Stonks never asks for your password."
+el = "Μπορείτε πλέον να κρατήσετε μια σύνδεση με την Interactive Brokers για τον δικό σας λογαριασμό, μόνο για τα δικά σας χαρτοφυλάκια. Πρέπει πρώτα να την ετοιμάσει ο διαχειριστής σας, που θα σας βοηθήσει και να συνδεθείτε. Το Stonks δεν ζητά ποτέ τον κωδικό σας."

@@ -11,7 +11,7 @@ import {
 import { Router } from '@angular/router';
 
 import { ConnectionsService } from '../../api/connections.service';
-import type { ConnectionView, SyncResultView } from '../../api/models';
+import type { SyncResultView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { withNextStep } from '../../core/http/next-step';
@@ -20,19 +20,15 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { AgoPipe, DateTimePipe } from '../../shared/format.pipes';
+import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { AccountList, type LinkChoice } from './account-list';
-import {
-  CONNECTION_STATUS_LABEL,
-  SYNC_STATUS_LABEL,
-  providerName,
-  withTestLabels,
-} from './connection-labels';
-import { syncLate } from './sync-age';
+import { CONNECTION_STATUS_LABEL, providerName, withTestLabels } from './connection-labels';
+import { SYNC_STATE_LABEL, SYNC_STATE_STATUS, syncOf } from './sync-age';
 
 const READS = msg(
   "Stonks reads this broker's positions, cash and activity into the portfolios you link.",
@@ -49,7 +45,7 @@ const READS = msg(
     GuardedSection,
     PageHeader,
     PermissionNote,
-    AsOf,
+    BrokerSyncNote,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -102,7 +98,9 @@ export class ConnectionDetailPage implements OnInit {
   });
 
   protected readonly statusLabel = CONNECTION_STATUS_LABEL;
-  protected readonly syncLabel = SYNC_STATUS_LABEL;
+  protected readonly stateLabel = SYNC_STATE_LABEL;
+  protected readonly stateStatus = SYNC_STATE_STATUS;
+  protected readonly syncOf = syncOf;
   protected readonly canLink = computed(() => this.session.can('portfolio.manage'));
   protected readonly canManage = computed(() => this.session.can('connection.manage'));
 
@@ -148,9 +146,6 @@ export class ConnectionDetailPage implements OnInit {
       this.linkingId.set(null);
     }
   }
-
-  /** Why this broker's figures are old, or null (REQ-UX-STATE-2). */
-  protected readonly late = (c: ConnectionView) => syncLate(c);
 
   async sync(): Promise<void> {
     if (this.syncing()) return;

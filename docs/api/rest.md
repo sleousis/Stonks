@@ -278,6 +278,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/connections` | List Connections | sign-in |  | [Page_ConnectionView_](#page_connectionview_) |
 | GET | `/api/connections/callback` | Complete Portal | sign-in |  | [ConnectionView](#connectionview) |
+| GET | `/api/connections/gateways` | List Gateways | sign-in |  | list[[IbkrGatewayChoice](#ibkrgatewaychoice)] |
+| POST | `/api/connections/gateways` | Claim Gateway | `connection.manage` | [ClaimGatewayRequest](#claimgatewayrequest) | [IbkrGatewayChoice](#ibkrgatewaychoice) |
+| DELETE | `/api/connections/gateways/{name}` | Release Gateway | `connection.manage` |  |  |
 | POST | `/api/connections/keys` | Connect With Keys | `connection.manage` | [ConnectWithKeysRequest](#connectwithkeysrequest) | [ConnectionView](#connectionview) |
 | POST | `/api/connections/portal` | Start Portal | `connection.manage` | [StartPortalRequest](#startportalrequest) | [PortalLinkView](#portallinkview) |
 | GET | `/api/connections/providers` | List Providers | sign-in |  | list[[ProviderView](#providerview)] |
@@ -2111,6 +2114,19 @@ The broker's latest quote for the ticker.
 | `delayed` | boolean | yes | Not a real-time price: the data feed runs late. |
 | `last` | number \| null | yes |  |
 
+### BrokerSyncView
+
+How fresh the broker connection a portfolio reads is (REQ-EXEC-CONN-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `connection_id` | string | yes |  |
+| `last_sync_at` | date-time \| null | no |  |
+| `next_sync_at` | date-time \| null | no |  |
+| `provider` | string | yes |  |
+| `reason` | string \| null | no |  |
+| `state` | "never_synced" \| "syncing" \| "synced" \| "stale" \| "error" | yes |  |
+
 ### BtwRequest
 
 | Field | Type | Required | Description |
@@ -2381,6 +2397,13 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `max_week_loss` | number \| null | no |  |
 | `week_sessions` | integer | no |  |
 
+### ClaimGatewayRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `account_id` | string | yes |  |
+| `gateway` | string | yes |  |
+
 ### ClaimResult
 
 | Field | Type | Required | Description |
@@ -2521,6 +2544,7 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 | `next_sync_at` | date-time \| null | yes |  |
 | `provider` | string | yes |  |
 | `status` | "pending" \| "active" \| "error" | yes |  |
+| `sync_state` | "never_synced" \| "syncing" \| "synced" \| "stale" \| "error" | yes |  |
 | `updated_at` | date-time | yes |  |
 
 ### ConsentAcceptRequest
@@ -3479,12 +3503,17 @@ One thing the drain waits for, holds or parked (CD-59).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `broker` | number \| string \| null | yes |  |
+| `cause` | "pending_fill" \| "external_trade" \| "corporate_action" \| "cash_movement" \| "late_report" \| null | no |  |
+| `currency` | string \| null | no |  |
 | `detail` | string | yes |  |
+| `difference` | number \| null | no |  |
 | `explained` | boolean | yes |  |
 | `key` | string | yes |  |
 | `kind` | string | yes |  |
 | `material` | boolean | yes |  |
 | `ours` | number \| string \| null | yes |  |
+| `ticker` | string \| null | no |  |
+| `value` | number \| null | no |  |
 
 ### DrillLineView
 
@@ -4219,11 +4248,13 @@ How a conversion before a buy is sized and costed.
 |-------|------|----------|-------------|
 | `configured` | boolean | yes |  |
 | `gateways` | list[[GatewayView](#gatewayview)] | yes |  |
+| `portfolios` | list[[PortfolioBrokerView](#portfoliobrokerview)] | no |  |
 
 ### GatewayView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `account_matches` | boolean \| null | no |  |
 | `checked` | boolean | yes |  |
 | `connected` | boolean | yes |  |
 | `consecutive_failures` | integer | yes |  |
@@ -4234,7 +4265,9 @@ How a conversion before a buy is sized and costed.
 | `last_check_at` | string \| null | yes |  |
 | `last_ok_at` | string \| null | yes |  |
 | `latency_ms` | number \| null | yes |  |
+| `logged_in` | boolean \| null | no |  |
 | `mode` | "paper" \| "live" | yes |  |
+| `next_reauth_at` | string | yes |  |
 | `order_efficiency` | [OrderEfficiencyView](#orderefficiencyview) | yes |  |
 | `paused_at` | string \| null | yes |  |
 | `paused_books` | list[[PausedBookView](#pausedbookview)] | yes |  |
@@ -4575,6 +4608,18 @@ IBKR Pro Fixed, US stocks and ETFs. Source: interactivebrokers.com/en/pricing/co
 | `max_fraction` | number | no |  |
 | `minimum` | number | no |  |
 | `per_share` | number | no |  |
+
+### IbkrGatewayChoice
+
+An IB Gateway for a person's own IBKR login (REQ-EXEC-CONN-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `account_mask` | string \| null | no |  |
+| `claimed_at` | date-time \| null | no |  |
+| `mode` | "paper" \| "live" | yes |  |
+| `name` | string | yes |  |
+| `yours` | boolean | yes |  |
 
 ### IbkrTieredFees
 
@@ -8051,6 +8096,19 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `name` | string | yes |  |
 | `stage` | string | yes |  |
 
+### PortfolioBrokerView
+
+One of your portfolios that trades through a gateway.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `mode` | "paper" \| "live" | yes |  |
+| `paused_books` | list[[PausedBookView](#pausedbookview)] | no |  |
+| `portfolio_id` | string | yes |  |
+| `portfolio_name` | string | yes |  |
+| `status` | "connected" \| "unavailable" \| "not_checked" | yes |  |
+| `unavailable_since` | string \| null | no |  |
+
 ### PortfolioCreate
 
 A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker portfolios come from linking a broker connection.
@@ -8111,6 +8169,7 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 |-------|------|----------|-------------|
 | `base_currency` | string | yes |  |
 | `broker_connection_id` | string \| null | yes |  |
+| `broker_sync` | [BrokerSyncView](#brokersyncview) \| null | no | How fresh the broker connection it reads is; null without a connection. |
 | `cash` | number \| null | no | Cash at the latest snapshot; null before the first snapshot. |
 | `created_at` | date-time | yes |  |
 | `day_change_pct` | number \| null | no | Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history. |

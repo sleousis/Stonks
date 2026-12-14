@@ -13,9 +13,11 @@ import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Sheet } from '../../shared/ui/sheet';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { StatusPill } from '../../shared/ui/status-pill';
 
 const NAME_MAX = 80;
 
@@ -36,12 +38,14 @@ const NAME_MAX = 80;
     TableCell,
     RowDetail,
     DetailGroups,
+    BrokerSyncNote,
     ModeStamp,
     PermissionNote,
     Sheet,
     EmptyState,
     ErrorState,
     LoadingState,
+    StatusPill,
   ],
   template: `
     <section class="page-section" aria-labelledby="portfolios-title">
@@ -83,6 +87,16 @@ const NAME_MAX = 80;
                 @if (p.is_default) {
                   <span class="tag">{{ 'Default' | t }}</span>
                 }
+                @if (p.broker_sync?.state === 'stale' || p.broker_sync?.state === 'error') {
+                  <app-status-pill
+                    [status]="p.broker_sync.state === 'error' ? 'error' : 'warn'"
+                    [label]="
+                      p.broker_sync.state === 'error'
+                        ? ('Broker sync failed' | t)
+                        : ('Broker figures out of date' | t)
+                    "
+                  />
+                }
               </span>
             </ng-template>
             <ng-template appCell="value" [appCellOf]="books()" let-p>
@@ -90,6 +104,7 @@ const NAME_MAX = 80;
               <span class="num" [class.brass]="p.trading === 'live'">{{ money(p.value, p) }}</span>
             </ng-template>
             <ng-template appRowDetail [appRowDetailOf]="books()" let-p>
+              <app-broker-sync-note [sync]="p.broker_sync" (synced)="reload()" />
               <app-detail-groups [groups]="detail(p)" />
               <div class="book-actions">
                 @if (atBroker(p)) {

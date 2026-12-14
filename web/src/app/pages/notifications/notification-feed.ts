@@ -8,7 +8,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink, type UrlTree } from '@angular/router';
 
 import type { FeedItemView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
@@ -337,6 +337,7 @@ export class NotificationFeed {
   private readonly toasts = inject(ToastService);
   private readonly day = inject(TradingDayService);
   private readonly confirm = inject(ConfirmService);
+  private readonly router = inject(Router);
 
   /** When the first notifications come: after the next trading run, named when known. */
   protected readonly emptyMessage = computed(() => {
@@ -404,8 +405,10 @@ export class NotificationFeed {
     this.show.set(value);
   }
 
-  protected link(n: FeedItemView): string | null {
-    return appLink(n.deep_link);
+  protected link(n: FeedItemView): UrlTree | null {
+    const link = appLink(n.deep_link);
+    // parsed: as plain text the router would escape the ? and the # in it
+    return link ? this.router.parseUrl(link) : null;
   }
 
   protected ago(value: string): string {

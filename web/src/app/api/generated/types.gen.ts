@@ -2539,6 +2539,39 @@ export type BrokerQuoteView = {
 };
 
 /**
+ * BrokerSyncView
+ *
+ * How fresh the broker connection a portfolio reads is
+ * (REQ-EXEC-CONN-12).
+ */
+export type BrokerSyncView = {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Last Sync At
+     */
+    last_sync_at?: string | null;
+    /**
+     * Next Sync At
+     */
+    next_sync_at?: string | null;
+    /**
+     * Provider
+     */
+    provider: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * State
+     */
+    state: 'never_synced' | 'syncing' | 'synced' | 'stale' | 'error';
+};
+
+/**
  * BtwRequest
  */
 export type BtwRequest = {
@@ -3275,6 +3308,20 @@ export type CircuitBreakerSettings = {
 };
 
 /**
+ * ClaimGatewayRequest
+ */
+export type ClaimGatewayRequest = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Gateway
+     */
+    gateway: string;
+};
+
+/**
  * ClaimResult
  */
 export type ClaimResult = {
@@ -3633,6 +3680,10 @@ export type ConnectionView = {
      * Status
      */
     status: 'pending' | 'active' | 'error';
+    /**
+     * Sync State
+     */
+    sync_state: 'never_synced' | 'syncing' | 'synced' | 'stale' | 'error';
     /**
      * Updated At
      */
@@ -6259,9 +6310,21 @@ export type DriftItemView = {
      */
     broker: number | string | null;
     /**
+     * Cause
+     */
+    cause?: 'pending_fill' | 'external_trade' | 'corporate_action' | 'cash_movement' | 'late_report' | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Detail
      */
     detail: string;
+    /**
+     * Difference
+     */
+    difference?: number | null;
     /**
      * Explained
      */
@@ -6282,6 +6345,14 @@ export type DriftItemView = {
      * Ours
      */
     ours: number | string | null;
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+    /**
+     * Value
+     */
+    value?: number | null;
 };
 
 /**
@@ -8258,12 +8329,20 @@ export type GatewayHealthView = {
      * Gateways
      */
     gateways: Array<GatewayView>;
+    /**
+     * Portfolios
+     */
+    portfolios?: Array<PortfolioBrokerView>;
 };
 
 /**
  * GatewayView
  */
 export type GatewayView = {
+    /**
+     * Account Matches
+     */
+    account_matches?: boolean | null;
     /**
      * Checked
      */
@@ -8305,9 +8384,17 @@ export type GatewayView = {
      */
     latency_ms: number | null;
     /**
+     * Logged In
+     */
+    logged_in?: boolean | null;
+    /**
      * Mode
      */
     mode: 'paper' | 'live';
+    /**
+     * Next Reauth At
+     */
+    next_reauth_at: string;
     order_efficiency: OrderEfficiencyView;
     /**
      * Paused At
@@ -9267,6 +9354,34 @@ export type IbkrFixedFees = {
      * Per Share
      */
     per_share?: number;
+};
+
+/**
+ * IbkrGatewayChoice
+ *
+ * An IB Gateway for a person's own IBKR login (REQ-EXEC-CONN-10).
+ */
+export type IbkrGatewayChoice = {
+    /**
+     * Account Mask
+     */
+    account_mask?: string | null;
+    /**
+     * Claimed At
+     */
+    claimed_at?: string | null;
+    /**
+     * Mode
+     */
+    mode: 'paper' | 'live';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Yours
+     */
+    yours: boolean;
 };
 
 /**
@@ -19198,6 +19313,38 @@ export type PortfolioBlockerView = {
 };
 
 /**
+ * PortfolioBrokerView
+ *
+ * One of your portfolios that trades through a gateway.
+ */
+export type PortfolioBrokerView = {
+    /**
+     * Mode
+     */
+    mode: 'paper' | 'live';
+    /**
+     * Paused Books
+     */
+    paused_books?: Array<PausedBookView>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
+    /**
+     * Status
+     */
+    status: 'connected' | 'unavailable' | 'not_checked';
+    /**
+     * Unavailable Since
+     */
+    unavailable_since?: string | null;
+};
+
+/**
  * PortfolioCreate
  *
  * A new paper portfolio of yours (simulated fills on the Stonks ledger).
@@ -19374,6 +19521,10 @@ export type PortfolioSummaryView = {
      * Broker Connection Id
      */
     broker_connection_id: string | null;
+    /**
+     * How fresh the broker connection it reads is; null without a connection.
+     */
+    broker_sync?: BrokerSyncView | null;
     /**
      * Cash
      *
@@ -40452,6 +40603,136 @@ export type CompleteConnectionPortalResponses = {
 };
 
 export type CompleteConnectionPortalResponse = CompleteConnectionPortalResponses[keyof CompleteConnectionPortalResponses];
+
+export type ListConnectionGatewaysData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/connections/gateways';
+};
+
+export type ListConnectionGatewaysErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListConnectionGatewaysError = ListConnectionGatewaysErrors[keyof ListConnectionGatewaysErrors];
+
+export type ListConnectionGatewaysResponses = {
+    /**
+     * Response Listconnectiongateways
+     *
+     * Successful Response
+     */
+    200: Array<IbkrGatewayChoice>;
+};
+
+export type ListConnectionGatewaysResponse = ListConnectionGatewaysResponses[keyof ListConnectionGatewaysResponses];
+
+export type ClaimConnectionGatewayData = {
+    body: ClaimGatewayRequest;
+    path?: never;
+    query?: never;
+    url: '/api/connections/gateways';
+};
+
+export type ClaimConnectionGatewayErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClaimConnectionGatewayError = ClaimConnectionGatewayErrors[keyof ClaimConnectionGatewayErrors];
+
+export type ClaimConnectionGatewayResponses = {
+    /**
+     * Successful Response
+     */
+    201: IbkrGatewayChoice;
+};
+
+export type ClaimConnectionGatewayResponse = ClaimConnectionGatewayResponses[keyof ClaimConnectionGatewayResponses];
+
+export type ReleaseConnectionGatewayData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/connections/gateways/{name}';
+};
+
+export type ReleaseConnectionGatewayErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReleaseConnectionGatewayError = ReleaseConnectionGatewayErrors[keyof ReleaseConnectionGatewayErrors];
+
+export type ReleaseConnectionGatewayResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReleaseConnectionGatewayResponse = ReleaseConnectionGatewayResponses[keyof ReleaseConnectionGatewayResponses];
 
 export type ConnectWithKeysData = {
     body: ConnectWithKeysRequestWritable;

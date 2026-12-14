@@ -118,7 +118,7 @@ def default_jobs() -> list[JobConfig]:
     check price alerts, tick, report after the close; health
     every four hours; a backup every night, its encrypted copy off the
     machine at 05:45 and a restore drill once a month (both skip while
-    ``[backup.offsite]`` is off); due broker syncs every hour.
+    ``[backup.offsite]`` is off); due broker syncs every 15 minutes.
     ``universes_refresh`` skips while no universe is stored. The IB Gateway
     jobs (``broker_health`` every 5 minutes, ``ibkr_reauth_reminder`` on
     Sunday at 18:00 New York time, and the reconciliation checks
@@ -267,7 +267,9 @@ def default_jobs() -> list[JobConfig]:
         JobConfig(
             name="connections_sync",
             action="connections_sync",
-            trigger=IntervalTriggerConfig(every_minutes=60),
+            # only what is due: as often as ``market_hours_sync_minutes``, or
+            # a healthy connection would read as stale between two runs
+            trigger=IntervalTriggerConfig(every_minutes=15),
         ),
         JobConfig(
             name="broker_health",
