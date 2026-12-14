@@ -1,5 +1,6 @@
-"""Free space on a disk, for the health report (REQ-OPS-HLT-9) and the
-backup's own check before it starts (REQ-OPS-BAK-21).
+"""Free space on a disk, for the health report (REQ-OPS-HLT-9), the
+backup's own check before it starts (REQ-OPS-BAK-21) and the floor the
+backfill pauses at (REQ-DATA-STORE-12, REQ-DATA-BF-15).
 
 :func:`disk_space` is the one place that asks the operating system, so
 tests swap it for a fixed answer instead of depending on the machine
@@ -47,6 +48,38 @@ def measure(path: str | Path) -> DiskSpace:
 
 #: The seam: what every caller uses, and what tests replace.
 disk_space = measure
+
+
+@dataclass(frozen=True)
+class FloorCheck:
+    """The free space of a disk against its floor. Sizes only, never a path."""
+
+    ok: bool
+    #: ``34.5 GB free of 1.9 TB (18%) on the data disk``.
+    detail: str
+    #: ``at least 15% and 20.0 GB free``.
+    floor: str
+
+    @property
+    def problem(self) -> str | None:
+        """Why the disk is too full, ``None`` while it is not."""
+        return None if self.ok else f"{self.detail}; it needs {self.floor}"
+
+
+def check_floor(path: str | Path, *, min_pct: float, min_gb: float) -> FloorCheck:
+    """The disk holding ``path`` against both limits: the health check
+    ``disk_space`` and the backfill's own guard ask the same question
+    here, so they never disagree on "too full"."""
+    space = disk_space(path)
+    floor = min_gb * GB
+    return FloorCheck(
+        ok=space.free_pct >= min_pct and space.free >= floor,
+        detail=(
+            f"{format_bytes(space.free)} free of {format_bytes(space.total)} "
+            f"({int(space.free_pct)}%) on the data disk"
+        ),
+        floor=f"at least {min_pct:g}% and {format_bytes(floor)} free",
+    )
 
 
 def same_disk(a: str | Path, b: str | Path) -> bool:

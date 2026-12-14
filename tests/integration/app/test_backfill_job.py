@@ -489,14 +489,16 @@ def test_api_start_pause_resume_status(paid):
     paid.api.allowed_hosts = ["testserver"]
     app = create_app(paid, services=svc, sse_poll_seconds=0.02)
     with TestClient(app, client=LOOPBACK) as tc:
-        resp = tc.post("/api/ingest/backfill/start", json={"phases": PHASES}, headers=_headers())
+        resp = tc.post(
+            "/api/ingest/backfill/start", json={"phases": PHASES, "reason": "r"}, headers=_headers()
+        )
         assert resp.status_code == 200, resp.text
         assert resp.json()["running"] is True
         assert vendor.waiting.wait(WAIT)
-        again = tc.post("/api/ingest/backfill/start", json={}, headers=_headers())
+        again = tc.post("/api/ingest/backfill/start", json={"reason": "r"}, headers=_headers())
         assert again.status_code == 409
 
-        resp = tc.post("/api/ingest/backfill/pause", headers=_headers())
+        resp = tc.post("/api/ingest/backfill/pause", json={"reason": "r"}, headers=_headers())
         assert resp.status_code == 200, resp.text
         vendor.release.set()
         assert svc.backfill.wait(WAIT)
@@ -505,7 +507,7 @@ def test_api_start_pause_resume_status(paid):
         assert {p["phase"] for p in status["phases"]} >= set(PHASES)
         assert {"today", "daily_budget", "calls_left", "eta_days"} <= set(status)
 
-        resp = tc.post("/api/ingest/backfill/resume", headers=_headers())
+        resp = tc.post("/api/ingest/backfill/resume", json={"reason": "r"}, headers=_headers())
         assert resp.status_code == 200, resp.text
         assert svc.backfill.wait(WAIT)
         status = tc.get("/api/ingest/backfill/status", headers=_headers()).json()
@@ -526,7 +528,7 @@ def test_api_start_when_off_is_a_conflict(settings):
     settings.api.allowed_hosts = ["testserver"]
     app = create_app(settings)
     with TestClient(app, client=LOOPBACK) as tc:
-        resp = tc.post("/api/ingest/backfill/start", json={}, headers=_headers())
+        resp = tc.post("/api/ingest/backfill/start", json={"reason": "r"}, headers=_headers())
         assert resp.status_code == 409
         assert "run_in_app" in resp.text
         status = tc.get("/api/ingest/backfill/status", headers=_headers())

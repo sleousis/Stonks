@@ -1689,6 +1689,70 @@
         "title": "BackfillDayView",
         "type": "object"
       },
+      "BackfillFailedUnitView": {
+        "description": "A part of a phase given up on after its last attempt.",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "crashes": {
+            "title": "Crashes",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "title": "Failed At",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "title",
+          "unit",
+          "exchange",
+          "error",
+          "attempts",
+          "crashes",
+          "failed_at"
+        ],
+        "title": "BackfillFailedUnitView",
+        "type": "object"
+      },
       "BackfillPhaseView": {
         "properties": {
           "calls": {
@@ -1752,6 +1816,141 @@
           "calls_left"
         ],
         "title": "BackfillPhaseView",
+        "type": "object"
+      },
+      "BackfillReasonBody": {
+        "additionalProperties": false,
+        "description": "Pause or resume, and why.",
+        "properties": {
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "BackfillReasonBody",
+        "type": "object"
+      },
+      "BackfillRetryBody": {
+        "additionalProperties": false,
+        "properties": {
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "BackfillRetryBody",
+        "type": "object"
+      },
+      "BackfillRetryView": {
+        "properties": {
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          },
+          "units": {
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "units",
+          "phases"
+        ],
+        "title": "BackfillRetryView",
+        "type": "object"
+      },
+      "BackfillStartBody": {
+        "additionalProperties": false,
+        "description": "``POST /api/ingest/backfill/start``: what to run, and why.",
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "exchanges": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchanges"
+          },
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "BackfillStartBody",
         "type": "object"
       },
       "BackfillStartRequest": {
@@ -3899,6 +4098,150 @@
           "credentials_configured"
         ],
         "title": "BrokerInfo",
+        "type": "object"
+      },
+      "BrokerPreviewView": {
+        "description": "What the broker says about the order. Nothing was sent.",
+        "properties": {
+          "commission": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The broker's own estimate.",
+            "title": "Commission"
+          },
+          "commission_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Currency"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarginUseView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the cost or margin is missing.",
+            "title": "Note"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokerQuoteView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the broker gave no quote."
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The broker's warning on the order.",
+            "title": "Warning"
+          }
+        },
+        "title": "BrokerPreviewView",
+        "type": "object"
+      },
+      "BrokerQuoteView": {
+        "description": "The broker's latest quote for the ticker.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "ask": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask"
+          },
+          "bid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The instrument's own currency.",
+            "title": "Currency"
+          },
+          "delayed": {
+            "description": "Not a real-time price: the data feed runs late.",
+            "title": "Delayed",
+            "type": "boolean"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          }
+        },
+        "required": [
+          "bid",
+          "ask",
+          "last",
+          "as_of",
+          "delayed"
+        ],
+        "title": "BrokerQuoteView",
         "type": "object"
       },
       "BtwRequest": {
@@ -7804,6 +8147,75 @@
         "title": "DataHoldsView",
         "type": "object"
       },
+      "DataJobView": {
+        "description": "One scheduled job that fills the lake, and its last success.",
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "job": {
+            "title": "Job",
+            "type": "string"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job",
+          "title",
+          "last_success_at",
+          "age_seconds",
+          "last_run_at",
+          "last_status"
+        ],
+        "title": "DataJobView",
+        "type": "object"
+      },
       "DataSourceInfo": {
         "properties": {
           "configured": {
@@ -8033,6 +8445,7 @@
           "block": {
             "description": "Which part of the app is degraded.",
             "enum": [
+              "lake",
               "backfill",
               "backfill_status",
               "state_queries",
@@ -10781,6 +11194,17 @@
             ],
             "title": "Before After Market"
           },
+          "exchange_time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Time Zone"
+          },
           "name": {
             "anyOf": [
               {
@@ -13281,6 +13705,28 @@
             "title": "Fee",
             "type": "number"
           },
+          "fee_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Currency"
+          },
+          "fee_fx_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Fx Rate"
+          },
           "filled_at": {
             "title": "Filled At",
             "type": "string"
@@ -14769,6 +15215,12 @@
             "title": "Max Bar Age Days",
             "type": "integer"
           },
+          "max_data_job_age_days": {
+            "default": 4,
+            "minimum": 0.0,
+            "title": "Max Data Job Age Days",
+            "type": "integer"
+          },
           "min_free_disk_gb": {
             "default": 20.0,
             "minimum": 0.0,
@@ -14792,6 +15244,12 @@
             "default": 15,
             "minimum": 1.0,
             "title": "Slow Query Window Minutes",
+            "type": "integer"
+          },
+          "stalled_backfill_minutes": {
+            "default": 90,
+            "minimum": 1.0,
+            "title": "Stalled Backfill Minutes",
             "type": "integer"
           },
           "stalled_lab_job_minutes": {
@@ -18555,6 +19013,12 @@
             "title": "Mistakes",
             "type": "array"
           },
+          "multiplier": {
+            "default": 1.0,
+            "description": "Units per contract: 1 for a stock, 100 for a standard option. Prices are per unit, pnl counts it.",
+            "title": "Multiplier",
+            "type": "number"
+          },
           "origin": {
             "enum": [
               "strategy",
@@ -18599,6 +19063,18 @@
               }
             ],
             "title": "Pnl Base"
+          },
+          "premium_to_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An option that was assigned or exercised: the premium that moved into the price of the shares (positive received, negative paid). Its own pnl is then 0 and it counts as neither a win nor a loss (REQ-ADV-OPTLIVE-19).",
+            "title": "Premium To Shares"
           },
           "quantity": {
             "title": "Quantity",
@@ -22254,6 +22730,17 @@
             "title": "Adjustments",
             "type": "array"
           },
+          "broker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokerPreviewView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A preview of a book at a broker: its commission, margin, buying power and latest quote (REQ-EXEC-MAN-11, REQ-EXEC-MAN-12)."
+          },
           "client_id": {
             "title": "Client Id",
             "type": "string"
@@ -22833,6 +23320,66 @@
           }
         },
         "title": "MarginSettings",
+        "type": "object"
+      },
+      "MarginUseView": {
+        "description": "The margin and buying power the order would use, from the broker's\nwhat-if.",
+        "properties": {
+          "buying_power": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Before the order.",
+            "title": "Buying Power"
+          },
+          "buying_power_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buying Power After"
+          },
+          "buying_power_used": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the order takes. 0 when it frees buying power.",
+            "title": "Buying Power Used"
+          },
+          "currency": {
+            "description": "The portfolio's currency, or the account's when no FX rate is stored.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "initial_margin_change": {
+            "title": "Initial Margin Change",
+            "type": "number"
+          },
+          "maintenance_margin_change": {
+            "title": "Maintenance Margin Change",
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "initial_margin_change",
+          "maintenance_margin_change"
+        ],
+        "title": "MarginUseView",
         "type": "object"
       },
       "MarginView": {
@@ -26749,6 +27296,53 @@
         "title": "OrderOverrideView",
         "type": "object"
       },
+      "OrderSyncView": {
+        "description": "Whether the orders shown are what the broker has now.",
+        "properties": {
+          "at_broker": {
+            "description": "The orders of this book go to a broker.",
+            "title": "At Broker",
+            "type": "boolean"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Stonks last read the broker. null: not yet.",
+            "title": "Last Sync At"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "stale": {
+            "description": "At a broker, and not read for over 15 minutes.",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "unknown": {
+            "description": "Orders the broker has not confirmed or refused. No new order goes out in this book until they are settled.",
+            "items": {
+              "$ref": "#/components/schemas/UnknownOrderView"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "at_broker",
+          "stale"
+        ],
+        "title": "OrderSyncView",
+        "type": "object"
+      },
       "OrderView": {
         "properties": {
           "avg_fill_price": {
@@ -27264,6 +27858,37 @@
           "offset"
         ],
         "title": "Page[AuditEntryView]",
+        "type": "object"
+      },
+      "Page_BackfillFailedUnitView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BackfillFailedUnitView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[BackfillFailedUnitView]",
         "type": "object"
       },
       "Page_BackupView_": {
@@ -32188,6 +32813,118 @@
           "name"
         ],
         "title": "PortfolioCreate",
+        "type": "object"
+      },
+      "PortfolioGreeksView": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the figures are priced on. Null: empty book.",
+            "title": "As Of"
+          },
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "by_underlying": {
+            "description": "The same figures per underlying, largest dollar delta first. They sum to the portfolio's.",
+            "items": {
+              "$ref": "#/components/schemas/UnderlyingGreeksView"
+            },
+            "title": "By Underlying",
+            "type": "array"
+          },
+          "dollar_delta": {
+            "description": "The stock position the book moves like: shares at their value, options by delta times multiplier times spot.",
+            "title": "Dollar Delta",
+            "type": "number"
+          },
+          "dollar_gamma": {
+            "description": "How much dollar_delta changes when the underlying rises 1%.",
+            "title": "Dollar Gamma",
+            "type": "number"
+          },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "oldest_quote": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest option quote the figures rest on. Null without options.",
+            "title": "Oldest Quote"
+          },
+          "option_positions": {
+            "description": "Option positions in the book, priced or not.",
+            "title": "Option Positions",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "theta": {
+            "description": "Gain from one more calendar day (usually negative).",
+            "title": "Theta",
+            "type": "number"
+          },
+          "unknown": {
+            "description": "Positions left out: no price, no quote, no usable vol or no FX rate.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          },
+          "vega": {
+            "description": "Gain when implied vol rises by one point.",
+            "title": "Vega",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dollar_delta",
+          "dollar_gamma",
+          "vega",
+          "theta",
+          "mode",
+          "live",
+          "portfolio_id",
+          "base_currency",
+          "as_of",
+          "option_positions",
+          "oldest_quote",
+          "by_underlying",
+          "unknown"
+        ],
+        "title": "PortfolioGreeksView",
         "type": "object"
       },
       "PortfolioRefView": {
@@ -50469,6 +51206,55 @@
         "title": "TurnView",
         "type": "object"
       },
+      "UnderlyingGreeksView": {
+        "properties": {
+          "dollar_delta": {
+            "description": "The stock position the book moves like: shares at their value, options by delta times multiplier times spot.",
+            "title": "Dollar Delta",
+            "type": "number"
+          },
+          "dollar_gamma": {
+            "description": "How much dollar_delta changes when the underlying rises 1%.",
+            "title": "Dollar Gamma",
+            "type": "number"
+          },
+          "option_positions": {
+            "description": "Option positions on it, priced or not.",
+            "title": "Option Positions",
+            "type": "integer"
+          },
+          "shares": {
+            "description": "Shares held (negative: short).",
+            "title": "Shares",
+            "type": "number"
+          },
+          "theta": {
+            "description": "Gain from one more calendar day (usually negative).",
+            "title": "Theta",
+            "type": "number"
+          },
+          "underlying": {
+            "title": "Underlying",
+            "type": "string"
+          },
+          "vega": {
+            "description": "Gain when implied vol rises by one point.",
+            "title": "Vega",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dollar_delta",
+          "dollar_gamma",
+          "vega",
+          "theta",
+          "underlying",
+          "shares",
+          "option_positions"
+        ],
+        "title": "UnderlyingGreeksView",
+        "type": "object"
+      },
       "UndoCheck": {
         "description": "What undoing an import would change besides its own rows. Empty\neffects: the undo goes through without a confirmation.",
         "properties": {
@@ -51006,6 +51792,39 @@
           "spec"
         ],
         "title": "UniverseView",
+        "type": "object"
+      },
+      "UnknownOrderView": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "ticker",
+          "side",
+          "quantity",
+          "created_at"
+        ],
+        "title": "UnknownOrderView",
         "type": "object"
       },
       "UnlockedView": {
@@ -71962,6 +72781,88 @@
         "x-permission": "data.read"
       }
     },
+    "/api/data/jobs": {
+      "get": {
+        "description": "How long ago each scheduled data job (prices, splits and dividends,\nuniverses, calendars, borrow rates) last succeeded.",
+        "operationId": "listDataJobs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DataJobView"
+                  },
+                  "title": "Response Listdatajobs",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Data Jobs",
+        "tags": [
+          "data rules"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/data/quarantine": {
       "get": {
         "description": "Bars the ingest quality checks kept out of the bar store, newest\nfirst, one page at a time: by ticker, by the bar's own day and by\nreason. Released ones only with ``include_released``.",
@@ -76974,10 +77875,146 @@
         "x-permission": "operations.run"
       }
     },
+    "/api/ingest/backfill/failed": {
+      "get": {
+        "description": "The parts of the backfill given up on, each with its last error, by\nphase and newest first. ``phase`` limits them to one phase.",
+        "operationId": "listBackfillFailedUnits",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Phase"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_BackfillFailedUnitView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Backfill Failed Units",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/ingest/backfill/pause": {
       "post": {
-        "description": "Pause the in-app backfill once its batch in flight is stored.",
+        "description": "Pause the in-app backfill once its batch in flight is stored.\nAudited with the ``reason``.",
         "operationId": "pauseBackfill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillReasonBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -77054,8 +78091,18 @@
     },
     "/api/ingest/backfill/resume": {
       "post": {
-        "description": "Resume a paused in-app backfill with the phases it was started with.",
+        "description": "Resume a paused in-app backfill with the phases it was started with.\nAudited with the ``reason``. 409 while the lake's disk is too full.",
         "operationId": "resumeBackfill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillReasonBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -77130,15 +78177,103 @@
         "x-permission": "operations.run"
       }
     },
+    "/api/ingest/backfill/retry": {
+      "post": {
+        "description": "Give the failed parts of ``phases`` (default: every phase) new\nattempts. A running backfill gets to them by itself, else they wait for\nthe next run. Audited with the ``reason``.",
+        "operationId": "retryBackfill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillRetryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackfillRetryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retry Backfill",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/ingest/backfill/start": {
       "post": {
-        "description": "Start the full backfill inside the app (needs ``[ingest.backfill]\nrun_in_app``). It resumes where the last run stopped.",
+        "description": "Start the full backfill inside the app (needs ``[ingest.backfill]\nrun_in_app``). It resumes where the last run stopped. Audited with the\n``reason``. 409 while the lake's disk is too full.",
         "operationId": "startBackfill",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackfillStartRequest"
+                "$ref": "#/components/schemas/BackfillStartBody"
               }
             }
           },
@@ -88834,6 +89969,104 @@
         ]
       }
     },
+    "/api/orders/broker-sync": {
+      "get": {
+        "description": "When Stonks last read the broker of this book, whether that is older\nthan 15 minutes, and the orders whose state at the broker is not known.",
+        "operationId": "getOrderSync",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSyncView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Order Sync",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
     "/api/orders/drafts": {
       "get": {
         "description": "Your order drafts, newest first.",
@@ -95570,6 +96803,105 @@
           "retirement-choices"
         ],
         "x-permission": "portfolio.trade"
+      }
+    },
+    "/api/risk/greeks": {
+      "get": {
+        "description": "The summed option Greeks of one of your portfolios: dollar delta\n(shares included), dollar gamma, vega and theta in its base currency, in\ntotal and per underlying. Positions that cannot be priced are listed,\nnever guessed.",
+        "operationId": "getPortfolioGreeks",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioGreeksView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Portfolio Greeks",
+        "tags": [
+          "risk"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/risk/intraday": {
@@ -110791,6 +112123,14 @@
       "code": "lake_busy",
       "generic": false,
       "meaning": "The market data store is busy with another write.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Read the detail for the reason. The app tries the file again by itself.",
+      "code": "lake_unavailable",
+      "generic": false,
+      "meaning": "The market data file cannot be opened. The rest of the app works.",
       "refusal": false,
       "status": 503
     },

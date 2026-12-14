@@ -6,7 +6,14 @@ from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, Service
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.backfill_job import BackfillStartRequest, BackfillStatusView
+from stonks.app.backfill_job import (
+    BackfillFailedUnitView,
+    BackfillReasonBody,
+    BackfillRetryBody,
+    BackfillRetryView,
+    BackfillStartBody,
+    BackfillStatusView,
+)
 from stonks.app.backfill_topup import (
     BACKFILL_TOPUP_JOB,
     BackfillTopupRequest,
@@ -126,10 +133,13 @@ def get_backfill_status(services: ServicesDep) -> BackfillStatusView:
     operation_id="startBackfill",
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
-def start_backfill(body: BackfillStartRequest, services: ServicesDep) -> BackfillStatusView:
+def start_backfill(
+    body: BackfillStartBody, services: ServicesDep, principal: PrincipalDep
+) -> BackfillStatusView:
     """Start the full backfill inside the app (needs ``[ingest.backfill]
-    run_in_app``). It resumes where the last run stopped."""
-    return services.backfill.start(body)
+    run_in_app``). It resumes where the last run stopped. Audited with the
+    ``reason``. 409 while the lake's disk is too full."""
+    return services.backfill.start(body.request(), actor=principal.scope.actor, reason=body.reason)
 
 
 @router.post(
@@ -138,9 +148,12 @@ def start_backfill(body: BackfillStartRequest, services: ServicesDep) -> Backfil
     operation_id="pauseBackfill",
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
-def pause_backfill(services: ServicesDep) -> BackfillStatusView:
-    """Pause the in-app backfill once its batch in flight is stored."""
-    return services.backfill.pause()
+def pause_backfill(
+    body: BackfillReasonBody, services: ServicesDep, principal: PrincipalDep
+) -> BackfillStatusView:
+    """Pause the in-app backfill once its batch in flight is stored.
+    Audited with the ``reason``."""
+    return services.backfill.pause(actor=principal.scope.actor, reason=body.reason)
 
 
 @router.post(
@@ -149,6 +162,38 @@ def pause_backfill(services: ServicesDep) -> BackfillStatusView:
     operation_id="resumeBackfill",
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
-def resume_backfill(services: ServicesDep) -> BackfillStatusView:
-    """Resume a paused in-app backfill with the phases it was started with."""
-    return services.backfill.resume()
+def resume_backfill(
+    body: BackfillReasonBody, services: ServicesDep, principal: PrincipalDep
+) -> BackfillStatusView:
+    """Resume a paused in-app backfill with the phases it was started with.
+    Audited with the ``reason``. 409 while the lake's disk is too full."""
+    return services.backfill.resume(actor=principal.scope.actor, reason=body.reason)
+
+
+@router.get(
+    "/backfill/failed",
+    response_model=Page[BackfillFailedUnitView],
+    operation_id="listBackfillFailedUnits",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def list_backfill_failed_units(
+    services: ServicesDep, page: PageDep, phase: str | None = None
+) -> Page[BackfillFailedUnitView]:
+    """The parts of the backfill given up on, each with its last error, by
+    phase and newest first. ``phase`` limits them to one phase."""
+    return services.backfill.failed_units([phase] if phase else None, page)
+
+
+@router.post(
+    "/backfill/retry",
+    response_model=BackfillRetryView,
+    operation_id="retryBackfill",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def retry_backfill(
+    body: BackfillRetryBody, services: ServicesDep, principal: PrincipalDep
+) -> BackfillRetryView:
+    """Give the failed parts of ``phases`` (default: every phase) new
+    attempts. A running backfill gets to them by itself, else they wait for
+    the next run. Audited with the ``reason``."""
+    return services.backfill.retry(body.phases, actor=principal.scope.actor, reason=body.reason)

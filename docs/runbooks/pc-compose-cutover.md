@@ -46,7 +46,7 @@ A dress rehearsal on a copy. It never touches the live app's port, task or data.
 Times are for planning: pass 1 copies for 2 to 4 hours while the app serves; the app is then down for about 30 to 45 minutes.
 
 1. Pause the deployer through its inbox (`pause`). Create `C:\Git\Stonks\data\control\hold`.
-2. Pause the backfill and ingest jobs: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001`.
+2. Pause the backfill and ingest jobs: `uv run stonks ingest backfill pause --reason "cutover" --server http://127.0.0.1:8001`.
 3. **Pass 1, warm.** Write down the start time. Pack `bars/` into one tar on `E:` with Windows `tar.exe`, leaving out `backups/` (its hard links would become full copies). Unpack it into `/srv/stonks/data/bars`. Never copy millions of files one by one over `/mnt/c`.
 4. Take `stonks db info` from the native app (row and bar counts) and keep it.
 5. Drain the native app and wait for `drained`.

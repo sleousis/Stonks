@@ -2,7 +2,9 @@
 Mounted under ``stonks ingest`` by :mod:`stonks.cli`.
 
 ``run`` writes the lake, so it needs the lake free (stop ``stonks serve``).
-``status`` and ``retry`` only touch the state database.
+``status``, ``failed`` and ``retry`` only touch the state database.
+``start``, ``pause``, ``resume`` and ``retry`` need a ``--reason``, kept in
+the audit log.
 
 ``start``, ``pause`` and ``resume`` ask the running app to do it (the app
 is then the lake's one writer, ``[ingest.backfill] run_in_app``). They use
@@ -14,14 +16,16 @@ only when one of the first three names it, else the state database."""
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
-from stonks.cli_common import app_client, ask_app, audit_shell, split_csv
+from stonks.cli_common import ExitCode, app_client, ask_app, shell_actor_name, split_csv
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Resumable full backfill from EODHD", no_args_is_help=True)
@@ -37,6 +41,8 @@ def _settings() -> Any:
 
     return load()
 
+
+_REASON = typer.Option(..., "--reason", help="why (kept in the audit log)")
 
 _SERVER = typer.Option(
     None,
@@ -116,12 +122,14 @@ def run(
     """Fetch everything the plan offers, phase by phase, resuming where the
     last run stopped. Sleeps through each UTC midnight reset unless
     --until-budget is given (then a scheduler reruns it)."""
+    from stonks.ingest.backfill.pulse import PulseWriter
     from stonks.ingest.backfill.service import (
         BackfillSetupError,
         build_runner,
         check_plan,
         free_source_factory,
         limit_duckdb,
+        low_disk_problem,
         make_pipeline_factory,
     )
     from stonks.ingest.sources.registry import SourceConfigError, build_eodhd
@@ -138,6 +146,7 @@ def run(
         console.print(f"[red]cannot start:[/red] {exc}")
         raise typer.Exit(code=2) from exc
     sqlite, state = _state(settings)
+    pulse = PulseWriter(settings.state.path, clock=lambda: datetime.now(UTC))
     try:
         with DuckDBLake(settings.lake.path) as lake:
             # instruments (007) and the reference tables (026) the phases write
@@ -159,8 +168,14 @@ def run(
                 until_budget=until_budget,
                 daily_budget=budget,
                 sources=free_source_factory(settings.sources),
+                low_disk=lambda: low_disk_problem(settings),
+                pulse=pulse,
             )
-            report = runner.run()
+            pulse.start()
+            try:
+                report = runner.run()
+            finally:
+                pulse.end()
     except ValueError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2) from exc
@@ -174,6 +189,8 @@ def run(
         f"{report.units_done} done, {report.units_retry} to retry, "
         f"{report.units_failed} failed, {report.calls} API calls"
     )
+    if report.stopped == "disk":
+        raise typer.Exit(code=ExitCode.FAILED)
 
 
 @app.command("start")
@@ -185,11 +202,12 @@ def start(
     budget: int | None = typer.Option(
         None, "--budget", min=1, help="API calls a UTC day may reach (default \\[ingest.backfill])"
     ),
+    reason: str = _REASON,
     server: str | None = _SERVER,
 ) -> None:
     """Start the backfill inside the running app (needs \\[ingest.backfill]
     run_in_app = true). It resumes where the last run stopped."""
-    body: dict[str, Any] = {}
+    body: dict[str, Any] = {"reason": reason}
     if split_csv(phases):
         body["phases"] = split_csv(phases)
     if split_csv(exchanges):
@@ -200,15 +218,15 @@ def start(
 
 
 @app.command("pause")
-def pause(server: str | None = _SERVER) -> None:
+def pause(reason: str = _REASON, server: str | None = _SERVER) -> None:
     """Pause the app's backfill once its batch in flight is stored."""
-    _print_job(_ask_app(server, "POST", "/api/ingest/backfill/pause"))
+    _print_job(_ask_app(server, "POST", "/api/ingest/backfill/pause", {"reason": reason}))
 
 
 @app.command("resume")
-def resume(server: str | None = _SERVER) -> None:
+def resume(reason: str = _REASON, server: str | None = _SERVER) -> None:
     """Resume the app's paused backfill."""
-    _print_job(_ask_app(server, "POST", "/api/ingest/backfill/resume"))
+    _print_job(_ask_app(server, "POST", "/api/ingest/backfill/resume", {"reason": reason}))
 
 
 @app.command("status")
@@ -319,22 +337,52 @@ def _print_status(view: dict[str, Any]) -> None:
     )
 
 
-@app.command("retry")
-def retry(
+@app.command("failed")
+def failed(
     phases: str | None = _PHASES,
-    reason: str | None = typer.Option(None, "--reason", help="why (kept in the audit log)"),
+    limit: int = typer.Option(50, "--limit", min=1, help="how many to show"),
 ) -> None:
-    """Give failed units a fresh set of attempts on the next run. Audited
-    as ``backfill.retried`` with the shell user (REQ-DATA-GOV-3)."""
+    """The units given up on, each with its last error."""
     settings = _settings()
     sqlite, state = _state(settings)
-    chosen = split_csv(phases)
     try:
-        count = state.retry_failed(chosen or None)
+        units, total = state.failed_units(split_csv(phases) or None, limit=limit)
     finally:
         sqlite.close()
-    details: dict[str, Any] = {"phases": chosen or "all", "units": count}
-    if reason and reason.strip():
-        details["reason"] = reason.strip()
-    audit_shell(settings.state.path, "backfill.retried", "backfill", None, details)
+    if not units:
+        console.print("no failed units")
+        return
+    table = Table(title=f"failed units ({len(units)} of {total:,})")
+    for column in ("phase", "unit", "attempts", "failed at (UTC)", "error"):
+        table.add_column(column)
+    for u in units:
+        when = f"{u.failed_at:%Y-%m-%d %H:%M}"
+        table.add_row(u.phase, u.key, str(u.attempts), when, escape(u.error or ""))
+    console.print(table)
+
+
+@app.command("retry")
+def retry(phases: str | None = _PHASES, reason: str = _REASON) -> None:
+    """Give failed units a fresh set of attempts. A running backfill gets to
+    them by itself, else they wait for the next run. Audited with the shell
+    user and the reason (REQ-DATA-GOV-3)."""
+    from stonks.accounts.audit import AuditLog
+
+    if not reason.strip():
+        console.print("[red]--reason must say why[/red]")
+        raise typer.Exit(code=ExitCode.USAGE)
+    settings = _settings()
+    wanted = split_csv(phases) or None
+    sqlite, state = _state(settings)
+    try:
+        with sqlite.transaction():
+            count = state.retry_failed(wanted)
+            AuditLog(sqlite).record(
+                shell_actor_name(),
+                "backfill.retry",
+                "backfill",
+                details={"phases": wanted, "units": count, "reason": reason.strip()},
+            )
+    finally:
+        sqlite.close()
     console.print(f"{count} failed units will be tried again")

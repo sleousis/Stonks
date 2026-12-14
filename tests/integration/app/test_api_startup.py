@@ -25,11 +25,11 @@ def _blocked_app(settings, fake_source, *, fail: bool = False):
     release = threading.Event()
     original = svc.start
 
-    def slow_start() -> None:
+    def slow_start(**kwargs: object) -> None:
         assert release.wait(30)
         if fail:
             raise RuntimeError("migration failed")
-        original()
+        original(**kwargs)
 
     svc.start = slow_start  # type: ignore[method-assign]
     settings.api.allowed_hosts = ["testserver"]

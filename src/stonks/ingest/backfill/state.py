@@ -79,6 +79,19 @@ class CrashedUnit:
 
 
 @dataclass(frozen=True)
+class FailedUnit:
+    """A unit given up on: its last error, after how many attempts."""
+
+    phase: str
+    key: str
+    exchange: str | None
+    attempts: int
+    crashes: int
+    error: str | None
+    failed_at: datetime
+
+
+@dataclass(frozen=True)
 class PhaseSummary:
     phase: str
     pending: int = 0
@@ -295,16 +308,55 @@ class BackfillState:
             )
 
     def retry_failed(self, phases: Collection[str] | None = None) -> int:
-        """Give failed units a fresh set of attempts. Returns how many."""
+        """Give failed units a fresh set of attempts, due now, so a run that
+        is already past their phase comes back to them before it ends.
+        Returns how many."""
         sql = (
             "UPDATE backfill_units SET status = 'retry', attempts = 0, crashes = 0, "
-            "next_attempt_at = NULL WHERE status = 'failed'"
+            "next_attempt_at = ? WHERE status = 'failed'"
         )
-        params: list[object] = []
+        params: list[object] = [_iso(self._clock())]
         if phases:
             sql += f" AND phase IN ({','.join('?' * len(phases))})"
             params.extend(phases)
         return self._state.execute(sql, params).rowcount
+
+    def failed_units(
+        self, phases: Collection[str] | None = None, *, limit: int, offset: int = 0
+    ) -> tuple[list[FailedUnit], int]:
+        """One page of the units given up on, by phase and then newest
+        failure first, and how many there are in all."""
+        where = "status = 'failed'"
+        params: list[object] = []
+        # naming the phases lets the (phase, status, ...) index answer
+        wanted = list(phases) if phases else self._listed_phases()
+        if not wanted:
+            return [], 0
+        where = f"phase IN ({','.join('?' * len(wanted))}) AND {where}"
+        params.extend(wanted)
+        total = self._state.sql(f"SELECT COUNT(*) AS n FROM backfill_units WHERE {where}", params)
+        rows = self._state.sql(
+            "SELECT phase, unit_key, exchange, attempts, crashes, last_error, updated_at "
+            f"FROM backfill_units WHERE {where} "
+            "ORDER BY phase, updated_at DESC, unit_key LIMIT ? OFFSET ?",
+            [*params, limit, offset],
+        )
+        units = [
+            FailedUnit(
+                phase=r["phase"],
+                key=r["unit_key"],
+                exchange=r["exchange"],
+                attempts=int(r["attempts"]),
+                crashes=int(r["crashes"]),
+                error=r["last_error"],
+                failed_at=datetime.fromisoformat(r["updated_at"]),
+            )
+            for r in rows
+        ]
+        return units, int(total[0]["n"])
+
+    def _listed_phases(self) -> list[str]:
+        return [r["phase"] for r in self._state.sql("SELECT phase FROM backfill_phases")]
 
     # ---- the in-flight guard ---------------------------------------------------
 

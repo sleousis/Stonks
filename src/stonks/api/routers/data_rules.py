@@ -22,6 +22,7 @@ from stonks.app.data_rules import (
     RetentionService,
     RetentionTableRow,
 )
+from stonks.app.operations import DataJobView
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 from stonks.ingest.quality_config import QuarantineReason
@@ -85,6 +86,18 @@ def get_holds(holds: DataHoldsDep, principal: PrincipalDep) -> DataHoldsView:
     portfolios hold. Each names its tickers, the reason and your portfolios
     with PAPER or LIVE."""
     return holds.view(principal)
+
+
+@router.get(
+    "/api/data/jobs",
+    response_model=list[DataJobView],
+    operation_id="listDataJobs",
+    dependencies=needs(Permission.READ),
+)
+def list_data_jobs(services: ServicesDep) -> list[DataJobView]:
+    """How long ago each scheduled data job (prices, splits and dividends,
+    universes, calendars, borrow rates) last succeeded."""
+    return services.operations.data_jobs()
 
 
 @router.get(

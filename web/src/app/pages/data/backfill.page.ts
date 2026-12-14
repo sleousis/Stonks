@@ -11,6 +11,7 @@ import {
 import { IngestService } from '../../api/ingest.service';
 import type { BackfillPhaseView, BackfillStatusView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo, formatNumber } from '../../core/format/format';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -18,12 +19,15 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { BackfillFailed } from './backfill-failed';
 import {
   BACKFILL_STATE_PILL,
   BACKFILL_STATE_WORDS,
   backfillSentence,
   budgetLine,
+  canResume,
   etaLine,
+  pausedByDisk,
   phaseEta,
   phaseEtaDays,
   phaseIsFree,
@@ -66,6 +70,7 @@ const LIVE_MS = 3_000;
     ErrorState,
     LoadingState,
     LiveProgress,
+    BackfillFailed,
   ],
   template: `
     <app-page-header [title]="'Backfill' | t" [description]="standfirst()">
@@ -82,7 +87,7 @@ const LIVE_MS = 3_000;
             <span class="muted when">{{ when }}</span>
           }
         </div>
-        @if (v.state === 'failed' || v.state === 'stopped') {
+        @if (v.state === 'failed' || v.state === 'stopped' || lowDisk(v)) {
           <p class="callout" [attr.data-tone]="v.state === 'failed' ? 'loss' : 'warn'">
             {{ sentence() }}
           </p>
@@ -98,7 +103,7 @@ const LIVE_MS = 3_000;
             >
               {{ v.state === 'pausing' ? ('Pausing…' | t) : ('Pause' | t) }}
             </button>
-          } @else if (v.state === 'paused' || v.state === 'stopped') {
+          } @else if (resumable(v)) {
             <button
               type="button"
               class="btn btn-primary"
@@ -210,6 +215,9 @@ const LIVE_MS = 3_000;
           }"
         />
       </section>
+      @if (canRun() && anyFailed()) {
+        <app-backfill-failed [phases]="v.phases" (retried)="status.reload()" />
+      }
     } @else if (status.error(); as err) {
       <app-error-state
         [title]="'Could not load the backfill' | t"
@@ -315,6 +323,7 @@ const LIVE_MS = 3_000;
 export class BackfillPage {
   private readonly api = inject(IngestService);
   private readonly session = inject(SessionService);
+  private readonly confirm = inject(ConfirmService);
 
   protected readonly status = resource({ loader: () => this.api.backfillStatus() });
   protected readonly auto = autoRefresh(() => [this.status], { everyMs: REFRESH_MS });
@@ -356,6 +365,11 @@ export class BackfillPage {
   protected readonly canRun = computed(() => this.session.can('operations.run'));
   protected readonly words = BACKFILL_STATE_WORDS;
   protected readonly pill = BACKFILL_STATE_PILL;
+  protected readonly lowDisk = pausedByDisk;
+  protected readonly resumable = canResume;
+  protected readonly anyFailed = computed(() =>
+    (this.shown()?.phases ?? []).some((p) => p.failed > 0),
+  );
 
   protected readonly sentence = computed(() => {
     const v = this.shown();
@@ -503,12 +517,22 @@ export class BackfillPage {
     return formatNumber(n, { digits: 0 });
   }
 
-  protected pause(): Promise<void> {
-    return this.act(() => this.api.pauseBackfill());
+  protected async pause(): Promise<void> {
+    const reason = await this.confirm.confirmWithReason({
+      title: t('Pause the backfill?'),
+      message: t('It stops once the batch in flight is stored, and stays paused over a restart.'),
+      confirmLabel: t('Pause'),
+    });
+    if (reason !== null) await this.act(() => this.api.pauseBackfill(reason));
   }
 
-  protected resume(): Promise<void> {
-    return this.act(() => this.api.resumeBackfill());
+  protected async resume(): Promise<void> {
+    const reason = await this.confirm.confirmWithReason({
+      title: t('Resume the backfill?'),
+      message: t('It picks up where it stopped and spends vendor calls up to the daily budget.'),
+      confirmLabel: t('Resume'),
+    });
+    if (reason !== null) await this.act(() => this.api.resumeBackfill(reason));
   }
 
   private async act(call: () => Promise<BackfillStatusView>): Promise<void> {

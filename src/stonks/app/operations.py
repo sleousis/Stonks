@@ -3,7 +3,8 @@ policy, the full health report and real / shadow P&L."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -12,7 +13,7 @@ from pydantic import BaseModel
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedBlockView
-from stonks.app.errors import NotFoundError
+from stonks.app.errors import LakeUnavailableError, NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
@@ -28,6 +29,7 @@ from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_o
 from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.store.bars import prices_relation
+from stonks.store.lake import DuckDBLake
 
 
 class PnlRowView(BaseModel):
@@ -147,6 +149,20 @@ class HealthCheckView(BaseModel):
     error_detail: str | None = None
 
 
+class DataJobView(BaseModel):
+    """One scheduled job that fills the lake, and its last success."""
+
+    job: str
+    #: What it brings, e.g. ``Prices``.
+    title: str
+    #: ``None``: it never succeeded on this install.
+    last_success_at: UtcDatetime | None
+    age_seconds: int | None
+    last_run_at: UtcDatetime | None
+    #: ``succeeded``, ``skipped`` (nothing to do) or ``failed``.
+    last_status: str | None
+
+
 class HealthReportView(BaseModel):
     healthy: bool
     checked_at: UtcDatetime
@@ -198,9 +214,16 @@ class OperationsService:
         halts but never opens or clears one (TO-03). Raw errors are kept
         for admins and in-process callers (REQ-DATA-SURF-14)."""
         p = self._ctx.settings.production
-        with self._ctx.state() as state, self._ctx.lake() as lake:
-            universe = _health_universe(lake, p.universe, tickers)
-            report = read_health(state, lake, universe, p.health, settings=self._ctx.settings)
+        with self._ctx.state() as state, self._health_lake() as (lake, problem):
+            universe = _health_universe(lake, p.universe, tickers) if lake is not None else []
+            report = read_health(
+                state,
+                lake,
+                universe,
+                p.health,
+                settings=self._ctx.settings,
+                lake_problem=problem,
+            )
         return self._with_warnings(
             _health_view(report, p.health, self._degraded(), admin=sees_all(principal))
         )
@@ -213,12 +236,56 @@ class OperationsService:
         Callers are trusted (the scheduler, an admin through
         ``operations.run``)."""
         p = self._ctx.settings.production
-        with self._ctx.state() as state, self._ctx.lake() as lake:
-            universe = _health_universe(lake, p.universe, tickers)
+        with self._ctx.state() as state, self._health_lake() as (lake, problem):
+            universe = _health_universe(lake, p.universe, tickers) if lake is not None else []
             report = run_health(
-                state, lake, universe, p.health, actor=actor, settings=self._ctx.settings
+                state,
+                lake,
+                universe,
+                p.health,
+                actor=actor,
+                settings=self._ctx.settings,
+                lake_problem=problem,
             )
         return self._with_warnings(_health_view(report, p.health, self._degraded()))
+
+    @contextmanager
+    def _health_lake(self) -> Iterator[tuple[DuckDBLake | None, str | None]]:
+        """The lake, or ``None`` and why it does not open: the report then
+        fails ``lake_open`` instead of failing itself (REQ-DATA-STORE-14)."""
+        with ExitStack() as stack:
+            try:
+                lake = stack.enter_context(self._ctx.lake())
+            except LakeUnavailableError as exc:
+                yield None, str(exc)
+                return
+            yield lake, None
+
+    def data_jobs(self) -> list[DataJobView]:
+        """How long ago each scheduled data job last succeeded
+        (REQ-DATA-FRESH-9). Reads the state only."""
+        from stonks.scheduling.data_jobs import data_job_ages
+
+        now = datetime.now(UTC)
+        scheduler = self._ctx.settings.scheduler
+        if not scheduler.enabled:
+            return []
+        with self._ctx.state() as state:
+            jobs = data_job_ages(state, scheduler)
+        out: list[DataJobView] = []
+        for job in jobs:
+            age = job.age(now)
+            out.append(
+                DataJobView(
+                    job=job.job,
+                    title=job.title,
+                    last_success_at=job.last_success_at,
+                    age_seconds=None if age is None else int(age.total_seconds()),
+                    last_run_at=job.last_run_at,
+                    last_status=job.last_status,
+                )
+            )
+        return out
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:
         return view.model_copy(

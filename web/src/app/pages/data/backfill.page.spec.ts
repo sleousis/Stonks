@@ -5,9 +5,10 @@ import { provideRouter } from '@angular/router';
 import type { BackfillStatusView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { BackfillPage } from './backfill.page';
-import { backfillSentence, budgetLine, phaseLeft } from './backfill-state';
+import { backfillSentence, budgetLine, canResume, phaseLeft } from './backfill-state';
 
 export const RUNNING: BackfillStatusView = {
   state: 'running',
@@ -55,6 +56,24 @@ export const RUNNING: BackfillStatusView = {
   eta_days: 0.4,
 };
 
+const FAILED = {
+  items: [
+    {
+      phase: 'prices',
+      title: 'Daily prices',
+      unit: 'AAA.US',
+      exchange: 'US',
+      error: 'HTTP 500 from the vendor',
+      attempts: 5,
+      crashes: 0,
+      failed_at: '2026-12-05T06:30:00Z',
+    },
+  ],
+  total: 1,
+  limit: 25,
+  offset: 0,
+};
+
 describe('backfill words', () => {
   it('says what the backfill is doing in one sentence', () => {
     expect(backfillSentence(RUNNING)).toBe('Running. 120 parts stored, 2 failed in this run.');
@@ -67,6 +86,24 @@ describe('backfill words', () => {
     expect(
       backfillSentence({ ...RUNNING, state: 'failed', running: false, error: 'HTTP 402' }),
     ).toBe('Stopped with an error: HTTP 402');
+  });
+
+  it('says it paused itself, and why, when the disk is too full (REQ-DATA-BF-15)', () => {
+    const paused = { ...RUNNING, state: 'paused', running: false, paused: true } as const;
+    const detail = '10.0 GB free of 4.0 TB (0%) on the data disk';
+    expect(backfillSentence({ ...paused, last_stop: 'disk', detail })).toBe(
+      `Paused by itself: ${detail}`,
+    );
+    expect(backfillSentence({ ...paused, last_stop: 'stopped', detail: 'stop requested' })).toBe(
+      'Paused. Resume picks up where it stopped.',
+    );
+  });
+
+  it('offers Resume after it finished only when parts are waiting for a retry', () => {
+    const finished = { ...RUNNING, state: 'finished', running: false } as const;
+    expect(canResume(finished)).toBe(true);
+    const none = RUNNING.phases.map((p) => ({ ...p, retry: 0 }));
+    expect(canResume({ ...finished, phases: none })).toBe(false);
   });
 
   it('reads the calls today against the budget', () => {
@@ -84,14 +121,19 @@ describe('BackfillPage', () => {
   let http: HttpTestingController;
   let el: HTMLElement;
   let admin: boolean;
+  let answer: string | null;
 
   beforeEach(() => {
     admin = true;
+    answer = 'Quiet evening';
     TestBed.configureTestingModule({
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
+    vi.spyOn(TestBed.inject(ConfirmService), 'confirmWithReason').mockImplementation(() =>
+      Promise.resolve(answer),
+    );
     vi.spyOn(session, 'can').mockImplementation(() => admin);
     vi.spyOn(session, 'whyNot').mockImplementation(() => (admin ? null : 'Admins only.'));
   });
@@ -105,6 +147,11 @@ describe('BackfillPage', () => {
     (await nextRequest(http, '/api/ingest/backfill/status')).flush(view);
     await tick();
     fixture.detectChanges();
+    if (admin && view.phases.some((p) => p.failed > 0)) {
+      (await nextRequest(http, '/api/ingest/backfill/failed')).flush(FAILED);
+      await tick();
+      fixture.detectChanges();
+    }
   }
 
   const button = (text: string) =>
@@ -139,11 +186,44 @@ describe('BackfillPage', () => {
     await render();
     button('Pause')!.click();
     const req = await nextRequest(http, '/api/ingest/backfill/pause', 'POST');
+    expect(req.request.body).toEqual({ reason: 'Quiet evening' });
     req.flush({ ...RUNNING, state: 'pausing' });
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('.state app-status-pill')?.textContent).toContain('Pausing');
     expect(button('Pause')).toBeNull();
+  });
+
+  it('does nothing when no reason is given', async () => {
+    answer = null;
+    await render();
+    button('Pause')!.click();
+    await tick();
+    http.expectNone((r) => r.url.includes('/pause'));
+  });
+
+  it('lists the failed parts with their error and tries a phase again', async () => {
+    await render();
+    const failed = el.querySelector('app-backfill-failed')!;
+    expect(failed.textContent).toContain('AAA.US');
+    expect(failed.textContent).toContain('HTTP 500 from the vendor');
+    expect(failed.textContent).toContain('2 failed');
+    failed.querySelector<HTMLButtonElement>('.btn')!.click();
+    const req = await nextRequest(http, '/api/ingest/backfill/retry', 'POST');
+    expect(req.request.body).toEqual({ reason: 'Quiet evening', phases: ['prices'] });
+    req.flush({ units: 2, phases: ['prices'] });
+    // the page reads the status again: nothing failed is left, so the list goes
+    const phases = RUNNING.phases.map((p) => ({ ...p, failed: 0 }));
+    (await nextRequest(http, '/api/ingest/backfill/status')).flush({ ...RUNNING, phases });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('app-backfill-failed')).toBeNull();
+  });
+
+  it('keeps the failed parts and their errors for admins', async () => {
+    admin = false;
+    await render();
+    expect(el.querySelector('app-backfill-failed')).toBeNull();
   });
 
   it('resumes a paused backfill', async () => {

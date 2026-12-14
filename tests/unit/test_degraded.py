@@ -81,12 +81,18 @@ class _State:
         return [r for r in self._rows if r["channel"] == params[0]]
 
 
-def _context(settings: Settings, deliveries: list[dict[str, Any]] | None = None) -> SimpleNamespace:
+def _context(
+    settings: Settings,
+    deliveries: list[dict[str, Any]] | None = None,
+    lake_problem: str | None = None,
+) -> SimpleNamespace:
     @contextmanager
     def state() -> Iterator[_State]:
         yield _State(deliveries or [])
 
-    return SimpleNamespace(settings=settings, base_settings=settings, state=state)
+    return SimpleNamespace(
+        settings=settings, base_settings=settings, state=state, lake_problem=lake_problem
+    )
 
 
 def _service(
@@ -97,12 +103,13 @@ def _service(
     jobs: _Jobs | None = None,
     model: FakeChatModel | None = None,
     base_url: str | None = None,
+    lake_problem: str | None = None,
 ) -> tuple[DegradedService, _Assistant]:
     settings = Settings()
     settings.assistant.base_url = base_url
     assistant = _Assistant(settings, model or FakeChatModel())
     service = DegradedService(
-        _context(settings, deliveries),  # type: ignore[arg-type]
+        _context(settings, deliveries, lake_problem),  # type: ignore[arg-type]
         jobs=jobs or _Jobs(),
         backfill=_Backfill(backfill or _idle(), backfill_failure),
         assistant=assistant,
@@ -391,3 +398,15 @@ def test_a_dead_stream_is_named_only_while_streaming_is_on(tmp_path):
     [block] = service.blocks()
     assert (block.block, block.subject) == ("streaming", "eng-1")
     assert block.message.startswith("The live engine has not reported for 20 min.")
+
+
+def test_a_lake_that_does_not_open_is_listed_first():
+    """REQ-DATA-STORE-14: the app serves without its lake and says so."""
+    service, *_ = _service(lake_problem="the lake file lake.duckdb cannot be opened: it is damaged")
+    for fresh in (True, False):
+        block = service.blocks(fresh=fresh)[0]
+        assert block.block == "lake"
+        assert block.message == (
+            "The lake file lake.duckdb cannot be opened: it is damaged. "
+            "Pages that read market data stay empty until it opens."
+        )

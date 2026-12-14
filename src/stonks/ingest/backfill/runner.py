@@ -55,6 +55,12 @@ The runner stores the step (cursor kept, in-flight mark cleared), leaves
 the gate so the writer gets in, and takes the gate again to write the
 same fetched rows on from the cursor. A stop asked meanwhile leaves the
 unit at its cursor for the next run.
+
+``low_disk`` says why the disk is too full to go on (``None``: it is not).
+It is asked wherever a stop request is, so the batch in flight is stored
+and the run returns ``disk`` with the reason (REQ-DATA-BF-15). ``pulse`` is
+told when the work moves and when the run waits on purpose, which is how a
+stall shows (REQ-DATA-BF-13, :mod:`stonks.ingest.backfill.pulse`).
 """
 
 from __future__ import annotations
@@ -67,7 +73,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import requests
 
@@ -82,7 +88,23 @@ from stonks.store.ingest_runs import recover_interrupted_ingest_runs
 
 _log = get_logger("stonks.ingest.backfill.runner")
 
-StopReason = Literal["finished", "budget", "cap", "waiting", "stopped"]
+StopReason = Literal["finished", "budget", "cap", "waiting", "stopped", "disk"]
+
+
+class RunPulse(Protocol):
+    """Told when the work moves (``pulse.PulseWriter``)."""
+
+    def moved(self) -> None: ...
+
+    def waiting(self, until: datetime) -> None: ...
+
+
+class _NoPulse:
+    def moved(self) -> None:
+        return None
+
+    def waiting(self, until: datetime) -> None:
+        return None
 
 
 class StopRun(BaseException):  # a signal, not an error: never a unit's failure
@@ -139,14 +161,21 @@ class BackfillRunner:
         write_gate: Callable[[], AbstractContextManager[object]] | None = None,
         heartbeat: Callable[[str], None] | None = None,
         give_way: Callable[[], bool] | None = None,
+        low_disk: Callable[[], str | None] | None = None,
+        pulse: RunPulse | None = None,
     ) -> None:
         self._ctx = ctx
-        self._should_stop = should_stop or (lambda: False)
+        self._host_stop = should_stop or (lambda: False)
+        self._low_disk = low_disk or (lambda: None)
+        #: Why the disk is too full, once it was. Kept for the rest of the
+        #: run: space that comes back does not restart it.
+        self._disk_problem: str | None = None
+        self._pulse = pulse or _NoPulse()
         self._write_gate = write_gate or contextlib.nullcontext
         self._heartbeat = heartbeat or (lambda detail: None)
         # a long write stops between chunks and says how far it got
         ctx.should_stop = self._should_stop
-        ctx.heartbeat = self._beat
+        ctx.heartbeat = self._chunk_stored
         # a long write lets a waiting lake writer in between chunks
         ctx.should_give_way = give_way or (lambda: False)
         self._phases = list(phases)
@@ -158,6 +187,8 @@ class BackfillRunner:
         self._rate_pauses = 0
         #: Phases whose listing failed in the current pass.
         self._unlisted: list[str] = []
+        #: Phases that cannot run now (a source that is not set up).
+        self._skipped: set[str] = set()
         self._exchanges = sorted(ctx.exchanges) if ctx.exchanges is not None else None
         #: While the budget is used up, free phases run until this moment.
         self._deadline: datetime | None = None
@@ -169,6 +200,8 @@ class BackfillRunner:
         try:
             return self._loop()
         except StopRun as exc:
+            if self._disk_problem is not None and not self._host_stop():
+                return self._stop("disk", self._disk_problem)
             return self._stop("stopped", str(exc) or "stop requested")
         finally:
             # an interrupt or a crash still stores the calls already spent
@@ -192,6 +225,22 @@ class BackfillRunner:
             if unit.status == "failed":
                 self._report.units_failed += 1
 
+    def _should_stop(self) -> bool:
+        """The host asked for a stop, or the disk is too full to go on."""
+        if self._host_stop():
+            return True
+        if self._disk_problem is None:
+            try:
+                self._disk_problem = self._low_disk()
+            except Exception as exc:  # a disk that cannot be asked is not full
+                _log.warning("backfill.disk_check_failed", error=str(exc))
+        return self._disk_problem is not None
+
+    def _chunk_stored(self, detail: str) -> None:
+        """A long write stored a chunk: the run moved and is alive."""
+        self._pulse.moved()
+        self._beat(detail)
+
     def _check_stop(self) -> None:
         if self._should_stop():
             raise StopRun("stop requested")
@@ -205,7 +254,7 @@ class BackfillRunner:
 
     def _loop(self) -> RunReport:
         while True:
-            self._unlisted = []
+            self._unlisted, self._skipped = [], set()
             try:
                 for phase in self._phases:
                     self._check_stop()
@@ -223,8 +272,11 @@ class BackfillRunner:
                 self._budget.refresh()
                 continue
             self._flush_calls()
+            # a phase this pass could not run is not waited for: its retries
+            # may be due already, and the run would spin on them
+            idle = self._skipped | set(self._unlisted)
             retry_at = self._ctx.state.next_retry_at(
-                [p.phase_id for p in self._phases], self._exchanges
+                [p.phase_id for p in self._phases if p.phase_id not in idle], self._exchanges
             )
             if retry_at is None:
                 detail = "no work left"
@@ -279,6 +331,7 @@ class BackfillRunner:
             left = (moment - self._clock()).total_seconds()
             if left <= 0:
                 return
+            self._pulse.waiting(moment)
             self._beat(f"waiting until {moment.isoformat(timespec='minutes')}")
             self._sleep(min(left, _NAP_SECONDS))
 
@@ -288,6 +341,7 @@ class BackfillRunner:
         ctx = self._ctx
         why_not = phase.ready(ctx)
         if why_not is not None:
+            self._skipped.add(phase.phase_id)
             _log.info("backfill.phase_skipped", phase=phase.phase_id, reason=why_not)
             return
         listed = ctx.state.listed_at(phase.phase_id)
@@ -361,6 +415,7 @@ class BackfillRunner:
             self._unlisted.append(phase.phase_id)
             return False
         self._flush_calls()
+        self._pulse.moved()
         _log.info("backfill.phase_listed", phase=phase.phase_id, new_units=added)
         return True
 
@@ -585,6 +640,7 @@ class BackfillRunner:
             state.mark_progress(
                 item.unit, cursor=outcome.cursor, calls=item.calls, rows=outcome.rows
             )
+            self._pulse.moved()
         else:
             state.mark_done(item.unit, calls=item.calls, rows=outcome.rows, note=outcome.note)
             self._count(phase, "done")
@@ -604,6 +660,7 @@ class BackfillRunner:
         self._count(phase, "failed" if status == "failed" else "retry")
 
     def _count(self, phase: BackfillPhase, status: str) -> None:
+        self._pulse.moved()
         report = self._report
         if status == "done":
             report.units_done += 1

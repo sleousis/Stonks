@@ -79,8 +79,7 @@ def test_status_and_retry_read_the_state(runner, cli_env):
     # REQ-DATA-GOV-3: a hand retry is audited with the actor and the reason
     with SqliteState(cli_env / "data" / "state.sqlite") as sqlite:
         [row] = sqlite.sql(
-            "SELECT actor, target_kind, details_json FROM audit_log"
-            " WHERE action = 'backfill.retried'"
+            "SELECT actor, target_kind, details_json FROM audit_log WHERE action = 'backfill.retry'"
         )
     assert row["actor"].startswith("cli") and row["target_kind"] == "backfill"
     details = json.loads(row["details_json"])
@@ -158,18 +157,28 @@ def server(monkeypatch):
 def test_start_asks_the_running_app(runner, cli_env, server):
     result = runner.invoke(
         app,
-        ["ingest", "backfill", "start", "--phases", "daily,fx", "--budget", "50000"],
+        [
+            "ingest",
+            "backfill",
+            "start",
+            "--phases",
+            "daily,fx",
+            "--budget",
+            "50000",
+            "--reason",
+            "go",
+        ],
     )
     assert result.exit_code == 0, result.output
     method, path, body = server["seen"][0]
     assert (method, path) == ("POST", "/api/ingest/backfill/start")
-    assert json.loads(body) == {"phases": ["daily", "fx"], "budget": 50000}
+    assert json.loads(body) == {"phases": ["daily", "fx"], "budget": 50000, "reason": "go"}
     assert "running" in result.output
 
 
 def test_pause_and_resume_ask_the_running_app(runner, cli_env, server):
-    assert runner.invoke(app, ["ingest", "backfill", "pause"]).exit_code == 0
-    assert runner.invoke(app, ["ingest", "backfill", "resume"]).exit_code == 0
+    assert runner.invoke(app, ["ingest", "backfill", "pause", "--reason", "r"]).exit_code == 0
+    assert runner.invoke(app, ["ingest", "backfill", "resume", "--reason", "r"]).exit_code == 0
     paths = [(m, p) for m, p, _ in server["seen"]]
     assert paths == [
         ("POST", "/api/ingest/backfill/pause"),
@@ -181,7 +190,7 @@ def test_an_api_refusal_is_shown(runner, cli_env, server):
     server["answer"].update(
         status=409, body={"title": "Conflict", "detail": "set run_in_app = true"}
     )
-    result = runner.invoke(app, ["ingest", "backfill", "start"])
+    result = runner.invoke(app, ["ingest", "backfill", "start", "--reason", "r"])
     assert result.exit_code == 2
     assert "run_in_app" in result.output
 
@@ -189,7 +198,7 @@ def test_an_api_refusal_is_shown(runner, cli_env, server):
 def test_start_needs_the_token(runner, cli_env, server, monkeypatch):
     monkeypatch.delenv("STONKS_API_TOKEN")
     monkeypatch.delenv("STONKS_CLI_TOKEN", raising=False)
-    result = runner.invoke(app, ["ingest", "backfill", "pause"])
+    result = runner.invoke(app, ["ingest", "backfill", "pause", "--reason", "r"])
     assert result.exit_code == 2
     assert "STONKS_CLI_TOKEN" in result.output
 
@@ -215,3 +224,41 @@ def test_status_without_a_server_reads_the_state_file(runner, cli_env, server, m
     result = runner.invoke(app, ["ingest", "backfill", "status", "--json"])
     assert result.exit_code == 0, result.output
     assert server["seen"] == []
+
+
+def test_every_control_needs_a_reason(runner, cli_env, server):
+    """REQ-DATA-BF-14: nobody starts, pauses or retries without saying why."""
+    for action in ("start", "pause", "resume", "retry"):
+        result = runner.invoke(app, ["ingest", "backfill", action])
+        assert result.exit_code == 2, action
+    assert server["seen"] == []
+
+
+def test_failed_lists_the_units_and_retry_is_audited(runner, cli_env):
+    """REQ-DATA-BF-12 and REQ-DATA-BF-14 from the shell."""
+    from datetime import timedelta
+
+    state_path = cli_env / "data" / "state.sqlite"
+    state_path.parent.mkdir(exist_ok=True)
+    from stonks.ingest.backfill.state import BackfillState, UnitSpec
+    from stonks.store.state import SqliteState
+
+    with SqliteState(state_path) as sqlite:
+        sqlite.migrate()
+        state = BackfillState(sqlite)
+        state.add_units("daily", [UnitSpec("AAA.US", "US")])
+        (unit,) = state.next_units("daily", 5)
+        state.mark_failure(unit, error="HTTP 500", calls=1, max_attempts=1, backoff=timedelta(0))
+    listed = runner.invoke(app, ["ingest", "backfill", "failed"])
+    assert listed.exit_code == 0, listed.output
+    assert "AAA.US" in listed.output and "HTTP 500" in listed.output
+
+    retried = runner.invoke(app, ["ingest", "backfill", "retry", "--reason", "vendor is back"])
+    assert retried.exit_code == 0, retried.output
+    assert "no failed units" in runner.invoke(app, ["ingest", "backfill", "failed"]).output
+    with SqliteState(state_path) as sqlite:
+        (row,) = sqlite.sql(
+            "SELECT actor, details_json FROM audit_log WHERE action = 'backfill.retry'"
+        )
+    assert row["actor"].startswith("cli:")
+    assert json.loads(row["details_json"])["reason"] == "vendor is back"

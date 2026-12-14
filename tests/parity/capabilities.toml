@@ -44,7 +44,7 @@ domain = "data"
 title = "List a source's exchanges, run the full backfill in the shell"
 routes = []
 console = { limited = "operator bulk jobs, run by the scheduler" }
-cli = ["stonks ingest exchanges", "stonks ingest backfill run", "stonks ingest backfill status", "stonks ingest backfill retry"]
+cli = ["stonks ingest exchanges", "stonks ingest backfill run", "stonks ingest backfill status"]
 mcp = { limited = "operator bulk jobs, run by the scheduler" }
 
 [[capability]]
@@ -64,6 +64,24 @@ routes = ["GET /api/ingest/backfill/status", "POST /api/ingest/backfill/start", 
 console = { limited = "operator job for admins, run from the CLI or started with the app (run_in_app, auto_start)" }
 cli = ["stonks ingest backfill start", "stonks ingest backfill pause", "stonks ingest backfill resume"]
 mcp = "backfill_status"
+
+[[capability]]
+id = "ingest.backfill_failed"
+domain = "data"
+title = "Read the backfill's failed units with their last error, and try them again"
+routes = ["GET /api/ingest/backfill/failed", "POST /api/ingest/backfill/retry"]
+console = "retryBackfill"
+cli = ["stonks ingest backfill failed", "stonks ingest backfill retry"]
+mcp = { limited = "operator job for admins; backfill_status shows how many units failed" }
+
+[[capability]]
+id = "data.jobs"
+domain = "data"
+title = "See how long ago each scheduled data job last succeeded"
+routes = ["GET /api/data/jobs"]
+console = "listDataJobs"
+cli = "stonks health"
+mcp = { limited = "the health report carries each job's age" }
 
 [[capability]]
 id = "data.quarantine"

@@ -540,11 +540,13 @@ class Services:
         services.stream_host = StreamHostService(context, runner)
         return services
 
-    def start(self) -> None:
+    def start(self, *, need_lake: bool = False) -> None:
         """Migrate both stores, fail jobs a previous process left behind and
         let registered code strategies be imported by class path while
-        ``api.allow_code_strategies`` is on (see ``app.user_strategies``)."""
-        self.context.start()
+        ``api.allow_code_strategies`` is on (see ``app.user_strategies``).
+        A lake that does not open leaves the app serving without it, unless
+        ``need_lake`` (``AppContext.start``)."""
+        self.context.start(need_lake=need_lake)
         self._crash_watch().started()
         # Held, parked and queued jobs are kept and resume after the app
         # serves (resume_after_start); only jobs left running by a crash

@@ -95,6 +95,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Wait for the time in Retry-After and try again."),
     _E("state_busy", 503, "The database is busy with another write.",
        "Wait for the time in Retry-After and try again."),
+    _E("lake_unavailable", 503, "The market data file cannot be opened. The rest of the app works.",
+       "Read the detail for the reason. The app tries the file again by itself."),
     _E("timeout", 503, "The server did not finish in its time budget. It may still finish.",
        "Reload in a moment to see whether it went through before you try again."),
     _E("upstream_unavailable", 503, "A broker or data vendor did not answer in time.",

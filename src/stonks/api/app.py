@@ -85,7 +85,8 @@ def create_app(
     def start_up() -> None:
         """The slow part of a start, on the gate's thread: the app already
         answers its liveness probe (REQ-QUAL-RES-1)."""
-        svc.start()
+        # A lake file that does not open must fail a rehearsal, never a start.
+        svc.start(need_lake=rehearsal_mode())
         if rehearsal_mode():
             # The deployer's rehearsal on a scratch copy (REQ-OPS-CD-17): no
             # scheduler, bot, delivery, backfill or job resumes, so nothing

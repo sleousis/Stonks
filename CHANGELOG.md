@@ -37,6 +37,14 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - `GET /api/market/bars` answers split- and dividend-adjusted prices. Pass `adjusted=false` for prices as traded.
 - `InsightsTotalsView` and `PortfolioTotalsView` give `cash` and `total_value` apart for paper and real money, never added together.
 
+### Operations
+
+- The backfill pauses itself when the lake's disk falls below the floor of the `disk_space` check, and only an admin resumes it. A running backfill that stores nothing fails the new `backfill_stalled` check. See `docs/backfill.md`.
+- The Backfill page and `stonks ingest backfill failed` list failed units with their last error, and the page can try a phase again.
+- Upgrading: start, pause, resume and retry of the backfill now need a reason (`--reason`, or `reason` in the API body) and write an audit row.
+- `stonks serve` starts without a lake it cannot open, says which file and why (`lake_open`), and picks the file up once it is fixed.
+- Health and the Data page show how long ago each scheduled data job last succeeded.
+
 ### Fixed
 
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.

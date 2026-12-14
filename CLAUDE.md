@@ -41,8 +41,8 @@ uv run stonks ingest aggregate --tickers AAPL.US --from 1h --to 4h
 uv run stonks ingest all-intervals --tickers AAPL.US
 uv run stonks audit statements [--tickers AAPL.US]   # statement audit (also runs after ingest fundamentals)
 uv run stonks ingest backfill run [--phases ... --exchanges US,LSE --max-calls N --budget N --until-budget]   # resumable full EODHD backfill plus free EDGAR, borrow and TVL phases (docs/backfill.md)
-uv run stonks ingest backfill status [--json] | retry [--phases ...]   # progress per phase, calls today, ETA
-uv run stonks ingest backfill start|pause|resume [--server URL]   # the backfill inside `stonks serve` ([ingest.backfill] run_in_app, STONKS_BACKFILL_IN_APP)
+uv run stonks ingest backfill status [--json] | failed [--phases ...] | retry [--phases ...] --reason "..."   # progress per phase, calls today, ETA, failed units
+uv run stonks ingest backfill start|pause|resume --reason "..." [--server URL]   # the backfill inside `stonks serve` ([ingest.backfill] run_in_app, STONKS_BACKFILL_IN_APP)
 
 # Universes and on-demand data (docs/universes.md)
 uv run stonks universe list | show ID | members ID --as-of YYYY-MM-DD
@@ -188,7 +188,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - **Bars.** `bars (ticker, timestamp, interval, ...)` holds every interval. `prices` is a read-only view of `interval='1d'`. Bars sit behind the `BarStore` seam: the DuckDB table or hive-partitioned Parquet under `<lake dir>/bars`, recorded in `lake_settings.bars_backend`.
 - **Instruments.** `instruments` (renamed from `tickers`) carries `asset_class` and the domain identifiers. The EODHD ticker (`AAPL.US`) is one access key among many.
 - **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events`, `assistant_tool_audit`, `controls_reviews` and `engine_events`, `pnl_corrections` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete. `order_overrides` allows one update, the use, and refuses every delete. `lab_runs` and their `lab_trials` refuse every update and delete once the run has its verdict (migration 098, P2).
-- **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry` resets it.
+- **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry --reason "..."` resets it.
 - **Error columns.** `jobs.error` and `lab_runs.error` hold a plain sentence for everyone. `*.error_detail` holds the raw error and is returned to admins only.
 
 ## Conventions to match

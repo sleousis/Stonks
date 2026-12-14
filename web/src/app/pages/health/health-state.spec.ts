@@ -448,3 +448,30 @@ describe('how the install runs', () => {
     }
   });
 });
+
+describe('data checks', () => {
+  const check = (name: string, detail: string, ok = true) => ({ name, ok, detail, warning: false });
+
+  it('names each scheduled data job and says when it last worked', () => {
+    expect(checkTitle('data_job:ingest_prices')).toBe('Scheduled update: ingest prices');
+    const old = check(
+      'data_job:ingest_metadata',
+      'last success 2026-04-02 22:00 UTC (9d old, max 4d)',
+      false,
+    );
+    expect(checkLevel(old)).toBe('warning');
+    expect(plainDetail(old)).toBe('Last worked 9d ago.');
+  });
+
+  it('says in plain words that the backfill hangs or the data file does not open', () => {
+    const stalled = check(
+      'backfill_stalled',
+      'running, but nothing was stored for 95 min (limit 90 min)',
+      false,
+    );
+    expect(checkLevel(stalled)).toBe('critical');
+    expect(plainDetail(stalled)).toBe('Running, but nothing was stored for 95 minutes.');
+    expect(checkTitle('lake_open')).toBe('Market data file');
+    expect(degradedTitle('lake')).toBe('Market data file');
+  });
+});

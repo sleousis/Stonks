@@ -107,6 +107,25 @@ const HOLDS: DataHoldsView = {
   ],
 };
 
+const JOBS = [
+  {
+    job: 'ingest_prices',
+    title: 'Prices',
+    last_success_at: new Date().toISOString(),
+    age_seconds: 60,
+    last_run_at: new Date().toISOString(),
+    last_status: 'succeeded',
+  },
+  {
+    job: 'ingest_borrow',
+    title: 'Borrow rates',
+    last_success_at: null,
+    age_seconds: null,
+    last_run_at: new Date().toISOString(),
+    last_status: 'failed',
+  },
+];
+
 describe('DataPage', () => {
   let fixture: ComponentFixture<DataPage>;
   let http: HttpTestingController;
@@ -155,7 +174,18 @@ describe('DataPage', () => {
       { id: 'eodhd', configured: true, default: true, detail: null },
     ]);
     (await nextRequest(http, '/api/ingest/runs')).flush(RUNS);
+    (await nextRequest(http, '/api/data/jobs')).flush(JOBS);
     await settle();
+  });
+
+  it('shows when each scheduled data job last worked (REQ-DATA-FRESH-9)', () => {
+    const jobs = el.querySelector('[aria-labelledby="jobs-title"]')!;
+    const rows = [...jobs.querySelectorAll('tbody tr')].map((r) => r.textContent);
+    expect(rows[0]).toContain('Prices');
+    expect(rows[0]).toContain('Worked');
+    expect(rows[1]).toContain('Borrow rates');
+    expect(rows[1]).toContain('Never');
+    expect(rows[1]).toContain('Failed');
   });
 
   it('links to the stored universes from the update basket (F63)', () => {

@@ -29,6 +29,7 @@ import { EmptyDataHints } from './empty-data';
 import { IngestPanel } from './ingest-panel';
 import { IngestRunsPanel } from './ingest-runs-panel';
 import { OptionStoragePanel } from './option-storage-panel';
+import { DataJobsPanel } from './data-jobs-panel';
 import { DataTabs } from './data-tabs';
 import { priceFreshnessLine } from './freshness';
 import { InstrumentSearch } from './instrument-search';
@@ -62,6 +63,7 @@ const FRESHNESS_LIMIT = 500;
     IngestPanel,
     IngestRunsPanel,
     OptionStoragePanel,
+    DataJobsPanel,
     DataTabs,
   ],
   templateUrl: './data.page.html',

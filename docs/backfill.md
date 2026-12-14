@@ -37,7 +37,8 @@ uv run stonks ingest backfill run --until-budget     # exits when today's budget
 uv run stonks ingest backfill run --phases daily,actions --exchanges US,LSE
 uv run stonks ingest backfill run --max-calls 5000   # a short trial
 uv run stonks ingest backfill status [--json]
-uv run stonks ingest backfill retry [--phases daily] # failed units get new attempts
+uv run stonks ingest backfill failed [--phases daily] # what failed, with the last error
+uv run stonks ingest backfill retry [--phases daily] --reason "vendor is back" # failed units get new attempts
 ```
 
 Use `--until-budget` when a scheduler starts the run each day. Without it the process sleeps until 10 minutes after midnight UTC and goes on. Start a long run hidden and at low priority, for example on Windows:
@@ -63,19 +64,23 @@ daily_budget = 95000
 or `STONKS_BACKFILL_IN_APP=true` and `STONKS_BACKFILL_AUTO_START=true` in `.env`. Then start, pause and resume it from the CLI (it asks the running app) or the API. Both need an admin, so set `STONKS_CLI_TOKEN` to a personal API token with the admin scope:
 
 ```bash
-uv run stonks ingest backfill start [--phases daily,actions --exchanges US --budget 50000]
-uv run stonks ingest backfill pause
-uv run stonks ingest backfill resume
+uv run stonks ingest backfill start [--phases daily,actions --exchanges US --budget 50000] --reason "first fill"
+uv run stonks ingest backfill pause --reason "quiet evening"
+uv run stonks ingest backfill resume --reason "go on"
 uv run stonks ingest backfill status [--json] --server http://127.0.0.1:8000
 ```
+
+Start, pause, resume and retry need a reason. Each one writes an audit row with who did it and why (`backfill.start`, `backfill.pause`, `backfill.resume`, `backfill.retry`).
 
 The CLI finds the app at `--server`, else `STONKS_API_URL`, `[scheduler].api_url` or `[mcp].api_url`. `status` reads the app only when `--server`, `STONKS_API_URL` or `[scheduler].api_url` names it; otherwise it reads the state database as before.
 
 | Route | What it does |
 |---|---|
-| `POST /api/ingest/backfill/start` | starts it (`phases`, `exchanges`, `budget`, all optional) |
-| `POST /api/ingest/backfill/pause` | stops it once the batch in flight is stored |
-| `POST /api/ingest/backfill/resume` | starts it again with the same phases |
+| `POST /api/ingest/backfill/start` | starts it (`reason`, plus `phases`, `exchanges` and `budget`, all three optional) |
+| `POST /api/ingest/backfill/pause` | stops it once the batch in flight is stored (`reason`) |
+| `POST /api/ingest/backfill/resume` | starts it again with the same phases (`reason`) |
+| `GET /api/ingest/backfill/failed` | the failed units with their last error, newest first in each phase (`phase` limits them to one) |
+| `POST /api/ingest/backfill/retry` | failed units get new attempts (`reason`, and `phases`, default every phase) |
 | `GET /api/ingest/backfill/status` | what `status --json` prints, plus `state` (`off`, `idle`, `running`, `pausing`, `paused`, `finished`, `stopped`, `failed`), `running`, `paused`, and `summary_age_seconds` and `note` (below) |
 
 The MCP read tool `backfill_status` returns the same status.
@@ -102,7 +107,17 @@ How it shares the lake:
 
 Pause and stop come between batches, never inside a write, so no unit is left marked in flight. A bulk day is stored differently. One `daily_topup` unit of a big exchange (EUFUND has about 72,000 funds) took over two hours to store ticker by ticker, so it is stored in chunks of `write_chunk_tickers`, and a pause ends it after the chunk in hand. The unit keeps the last ticker stored as its cursor, and the next run fetches the day again and stores the rest. A pause also stops a wait for the lane at once, and a fetch that does not answer within two minutes of a pause is left behind with its unit as it was. What it was doing (running, paused or finished, with its phases) is kept in `backfill_app.json` next to the state database. When the app starts again, a backfill that was running carries on from `backfill_units`, and a paused one stays paused. `auto_start` starts it when nothing was saved yet, or after it finished.
 
-`start` refuses with HTTP 409 while `run_in_app` is false, and with 503 on a plan other than All-in-one.
+`start` refuses with HTTP 409 while `run_in_app` is false or the disk is too full (below), and with 503 on a plan other than All-in-one.
+
+### It pauses itself when the disk fills up
+
+Before each batch the backfill checks the disk that holds the lake. When free space falls below the floor of the `disk_space` health check (`[production.health] min_free_disk_pct`, 15, and `min_free_disk_gb`, 20), it stores the batch in flight and stops. Inside the app it is then `paused`, `last_stop` is `disk`, and `detail` says how much is free and how much it needs. The audit log has a `backfill.pause` row from `service:backfill`.
+
+It stays paused until an admin resumes it, over restarts and with `auto_start` on. Start and resume refuse while the disk is still too full. Free space with [runbooks/disk-full.md](runbooks/disk-full.md). The standalone `run` stops the same way and exits with code 1. The short `backfill_topup` job has no such guard: it adds one day of prices, and `disk_space` fails long before that fills a disk.
+
+### When it stalls
+
+The run writes `backfill_pulse.json` next to the state database: when it last listed a phase or stored a unit or a chunk, and until when it waits on purpose (the budget reset, a retry that is not due). When a running backfill moved nothing for `[production.health] stalled_backfill_minutes` (90), the `backfill_stalled` health check fails and alerts once per stall. Waiting on purpose is not a stall, and neither is a run whose process is gone. Pause and resume it, or restart the app, and read `detail` in the status for what it was doing.
 
 ## Phases
 
@@ -168,7 +183,7 @@ The next batch is fetched while the last one is stored, so it leaves room for th
 
 ## Failures
 
-A unit that fails is tried again later, waiting 30 minutes and then twice as long each time. After 4 attempts it is marked failed. `retry` gives failed units new attempts. A ticker the vendor does not know (HTTP 404) is done with nothing stored and never asked again. A phase whose listing fails (the exchange list is down, say) is skipped for this pass and listed again on the next run. A write that raises is tried again one unit at a time, so only the unit that cannot be stored fails. The calls spent are stored however the run ends, Ctrl+C included. Every write goes through the ingest pipeline, so bars get the usual quality checks and quarantine, and each batch has an `ingest_runs` row.
+A unit that fails is tried again later, waiting 30 minutes and then twice as long each time. After 4 attempts it is marked failed. `stonks ingest backfill failed` and the console's Backfill page (admins) list the failed units with their last error, and `retry` or the page's Try again button gives a phase's failed units new attempts. A ticker the vendor does not know (HTTP 404) is done with nothing stored and never asked again. A phase whose listing fails (the exchange list is down, say) is skipped for this pass and listed again on the next run. A write that raises is tried again one unit at a time, so only the unit that cannot be stored fails. The calls spent are stored however the run ends, Ctrl+C included. Every write goes through the ingest pipeline, so bars get the usual quality checks and quarantine, and each batch has an `ingest_runs` row.
 
 ## If the process crashes
 
@@ -182,10 +197,10 @@ Two things deal with it:
 To try failed units again, for example after a DuckDB upgrade:
 
 ```bash
-uv run stonks ingest backfill retry --phases edgar
+uv run stonks ingest backfill retry --phases edgar --reason "DuckDB upgrade"
 ```
 
-`retry` also resets the crash count. To see which units failed and why, look at `last_error` in `backfill_units`.
+`retry` also resets the crash count. A running backfill gets to the retried units before it ends. Otherwise they wait for the next run.
 
 ## Keeping it current
 
