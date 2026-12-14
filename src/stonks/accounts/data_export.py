@@ -41,7 +41,14 @@ _SECRET = re.compile(
 )
 #: Tables never exported (only hashes or link tokens in them).
 _SKIP = frozenset(
-    {"sessions", "recovery_codes", "account_tokens", "account_emails", "login_attempts"}
+    {
+        "sessions",
+        "recovery_codes",
+        "account_tokens",
+        "account_emails",
+        "login_attempts",
+        "login_refusals",
+    }
 )
 
 

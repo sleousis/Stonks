@@ -26,7 +26,9 @@ from stonks.frames import columns
 from stonks.frames import rows as masked
 from stonks.logging import get_logger
 from stonks.processes import this_owner
-from stonks.store import bar_series
+from stonks.store import bar_series, restore_marks
+from stonks.store import bar_writes as _writes
+from stonks.store import instrument_ids as _ids
 from stonks.store.bar_revisions import REVISED_COLUMNS
 from stonks.store.bars import (
     BAR_COLUMNS,
@@ -110,6 +112,7 @@ CREATE TABLE {name} (
 )
 """
 _BAR_BACKEND_KEY = "bars_backend"
+_INSTRUMENT_IDS = "instrument_ids"
 _MIGRATE_HINT = (
     "run `python -m stonks.store.bars_migrate` (or DuckDBLake.migrate_bars_to_parquet / "
     "migrate_bars_to_duckdb) to move the bars first"
@@ -415,6 +418,10 @@ def _non_negative_lag(days: int) -> int:
     return days
 
 
+def _utc_date() -> date:
+    return datetime.now(UTC).date()
+
+
 def _as_calendar_date(value: Any) -> date:
     if isinstance(value, datetime):
         return value.date()
@@ -464,6 +471,11 @@ class LakeLocked(RuntimeError):
             "--server option"
         )
         self.path = path
+
+
+#: The error DuckDB raises when another process holds the lake's write lock
+#: (among other IO failures: check with :func:`is_lock_conflict`).
+LakeIOError = duckdb.IOException
 
 
 def is_lock_conflict(exc: BaseException) -> bool:
@@ -524,7 +536,7 @@ class DuckDBLake:
         self._column_type_cache: dict[str, dict[str, str]] = {}
         self._requested_bar_backend = bar_backend
         try:
-            self._bars: BarStore = self._open_bar_store()
+            self._bars: BarStore = self._recorded(self._open_bar_store())
             self._reconcile_bar_backend()
         except BaseException:
             self.close()
@@ -757,7 +769,7 @@ class DuckDBLake:
             self._install_bar_view(store)
             raise
         self._column_type_cache.pop("bars", None)
-        self._bars = DuckDBTableBarStore(self)
+        self._bars = self._recorded(DuckDBTableBarStore(self))
         return BarsMigrationReport(
             backend="duckdb",
             series=len(expected),
@@ -765,6 +777,11 @@ class DuckDBLake:
             files=len(store.files()),
             seconds=round(time.perf_counter() - started, 3),
         )
+
+    def _recorded(self, store: BarStore) -> BarStore:
+        """``store`` with every upsert recorded in ``bar_series_writes``."""
+        store.write_sink = self._record_bar_write
+        return store
 
     def _open_bar_store(self) -> BarStore:
         if self._persisted_bar_backend() == "parquet":
@@ -826,7 +843,7 @@ class DuckDBLake:
                 "INSERT OR REPLACE INTO lake_settings VALUES (?, 'parquet')", [_BAR_BACKEND_KEY]
             )
         self._column_type_cache.pop("bars", None)
-        self._bars = store
+        self._bars = self._recorded(store)
         self._install_bar_view(store)
         self._watch_bar_series(store)
 
@@ -1072,7 +1089,8 @@ class DuckDBLake:
         ``(ticker, timestamp, interval)``, in whichever bar store the lake
         uses. A stored bar whose OHLCV the batch changes keeps its old
         values in ``bar_revisions`` with ``run_id`` and ``source``
-        (REQ-DATA-PIT-7, ``store/bar_revisions.py``).
+        (REQ-DATA-PIT-7, ``store/bar_revisions.py``), and the series
+        records both as its last writer (``store/bar_writes.py``).
         """
         if df.empty:
             return 0
@@ -1087,7 +1105,8 @@ class DuckDBLake:
         store = self._bars
         store.revision_sink = revised.append if track else None
         try:
-            count = store.upsert(columns(frame, _BAR_COLS))
+            with _writes.write_tag(store, source, run_id):
+                count = store.upsert(columns(frame, _BAR_COLS))
         finally:
             store.revision_sink = None
         if revised:
@@ -1096,8 +1115,8 @@ class DuckDBLake:
 
     @contextmanager
     def revision_tag(self, run_id: int | None, source: str | None) -> Iterator[None]:
-        """Stamp bar revisions written inside the block with ``run_id`` and
-        ``source`` (the ingest pipeline wraps each run in it)."""
+        """Stamp bars and bar revisions written inside the block with
+        ``run_id`` and ``source`` (the ingest pipeline wraps each run in it)."""
         before = getattr(self, "_revision_tag", (None, None))
         self._revision_tag = (run_id, source)
         try:
@@ -1107,9 +1126,50 @@ class DuckDBLake:
 
     def _tracks_bar_revisions(self) -> bool:
         """True once the lake has ``bar_revisions`` (lake migration 030)."""
-        if not getattr(self, "_has_bar_revisions", False):
-            self._has_bar_revisions = "bar_revisions" in self._base_tables()
-        return self._has_bar_revisions
+        return self._has_table("bar_revisions")
+
+    def _has_table(self, name: str) -> bool:
+        """Whether the lake holds table ``name`` (remembered once it does:
+        no migration drops one these callers ask for)."""
+        seen: set[str] = self.__dict__.setdefault("_seen_tables", set())
+        if name not in seen and name in self._base_tables():
+            seen.add(name)
+        return name in seen
+
+    # ---- who wrote each bar series (migration 031) ---------------------------
+
+    def _record_bar_write(self, frame: pd.DataFrame, tag: _writes.WriteTag) -> None:
+        if self.read_only or not self._has_table(_writes.TABLE):
+            return
+        _writes.record(self.con, frame, tag, own_transaction=self.bar_backend == "parquet")
+
+    def bar_writes(self, tickers: Iterable[str]) -> pd.DataFrame:
+        """Every source that wrote a series of ``tickers``, newest write
+        first within a series: ``ticker, interval, source, run_id, first_bar,
+        last_bar, written_at`` (REQ-DATA-STORE-13)."""
+        if not self._has_table(_writes.TABLE):
+            return pd.DataFrame(columns=["ticker", "interval", "source", "run_id"])
+        return _writes.writes(self.con, list(tickers))
+
+    def bar_last_writes(self, tickers: Iterable[str]) -> pd.DataFrame:
+        """The last writer of each series of ``tickers``: ``ticker, interval,
+        source, run_id, written_at``. A series stored before migration 031 and
+        not written since has no row."""
+        if not self._has_table(_writes.TABLE):
+            return pd.DataFrame(columns=["ticker", "interval", "source", "run_id"])
+        return _writes.last_writes(self.con, list(tickers))
+
+    # ---- restores (migration 031) ---------------------------------------------
+
+    def record_restore(
+        self, backup_id: str, *, restored_at: datetime, backup_at: datetime | None = None
+    ) -> None:
+        """Mark this lake as restored from ``backup_id`` (REQ-DATA-GOV-7)."""
+        restore_marks.record(self.con, backup_id, restored_at=restored_at, backup_at=backup_at)
+
+    def last_restore(self) -> restore_marks.RestoreMark | None:
+        """The newest restore of this lake, ``None`` when there was none."""
+        return restore_marks.last(self.con)
 
     def _append_bar_revisions(
         self, changed: pd.DataFrame, run_id: int | None, source: str | None
@@ -1192,7 +1252,17 @@ class DuckDBLake:
             raise ValueError(
                 f"target interval {target.code} must be coarser than source {source.code}"
             )
-        return self._bars.aggregate(ticker, source, target)
+        added = self._bars.aggregate(ticker, source, target)
+        span = "SELECT MIN(timestamp), MAX(timestamp) FROM "
+        read = self.con.execute(span + self.bars_for([ticker], source)).fetchone()
+        built = self.con.execute(span + self.bars_for([ticker], target)).fetchone()
+        # with no source bars nothing was built, whoever wrote the target bars
+        if read and built and read[0] is not None and built[0] is not None:
+            self._record_bar_write(
+                pd.DataFrame({"ticker": ticker, "interval": target.code, "timestamp": list(built)}),
+                (f"aggregate:{source.code}", None),
+            )
+        return added
 
     # ---- prices (back-compat shim over daily bars) -------------------------
 
@@ -1818,12 +1888,14 @@ class DuckDBLake:
             start_date=[d.date() for d in start],
             end_date=[None if pd.isna(d) else d.date() for d in end],
         )
-        return self._upsert(
+        count = self._upsert(
             df,
             table="universe_membership",
             cols=self._UNIVERSE_MEMBERSHIP_COLS,
             pk=("universe_id", "ticker", "start_date"),
         )
+        self._assign_instrument_ids([str(t) for t in df["ticker"].unique()], profiles=False)
+        return count
 
     # ---- symbol changes (migration 028) ---------------------------------------
 
@@ -1852,7 +1924,49 @@ class DuckDBLake:
                 "new_symbol = EXCLUDED.new_symbol, valid_from = EXCLUDED.valid_from, "
                 "note = EXCLUDED.note"
             )
+        changes: list[_ids.KeyChange] = []
+        row: Any
+        for row in self.get_symbol_changes().itertuples(index=False):
+            start = None if pd.isna(row.valid_from) else _as_calendar_date(row.valid_from)
+            end = _as_calendar_date(row.valid_to)
+            changes.append(_ids.KeyChange(str(row.old_symbol), str(row.new_symbol), end, start))
+        self.apply_instrument_changes(changes)
         return len(df)
+
+    def apply_instrument_changes(
+        self, changes: Iterable[_ids.KeyChange], *, today: date | None = None
+    ) -> int:
+        """Move permanent ids along every due ticker change
+        (``store/instrument_ids.py``). Safe to repeat. Returns how many moved."""
+        if not self._has_table(_INSTRUMENT_IDS):
+            return 0
+        with self.transaction():
+            return len(_ids.apply_changes(self.con, changes, today=today or _utc_date()))
+
+    def instrument_ids(self, tickers: Iterable[str]) -> dict[str, str]:
+        """``{ticker: permanent instrument id}`` for the stored keys that have
+        one (REQ-DATA-UNI-7). For a ticker of a past day use
+        ``universes.instruments.InstrumentIndex``."""
+        if not self._has_table(_INSTRUMENT_IDS):
+            return {}
+        return _ids.ids_of(self.con, tickers)
+
+    def tickers_by_instrument_id(self, ids: Iterable[str]) -> dict[str, str]:
+        """``{instrument id: its ticker today}`` for the ids still in use."""
+        if not self._has_table(_INSTRUMENT_IDS):
+            return {}
+        return _ids.tickers_of(self.con, ids)
+
+    def _assign_instrument_ids(self, tickers: Iterable[str], *, profiles: bool) -> None:
+        """Give new keys their id. ``profiles``: an instrument profile was
+        written, so a reused ticker may show (see ``instrument_ids.split_reused``)."""
+        if not self._has_table(_INSTRUMENT_IDS):
+            return
+        wanted = list(tickers)
+        with self.transaction():
+            _ids.assign(self.con, wanted)
+            if profiles:
+                _ids.split_reused(self.con, wanted, today=_utc_date())
 
     def get_symbol_changes(self) -> pd.DataFrame:
         """Every stored ticker change, oldest ``valid_to`` first."""
@@ -2583,7 +2697,9 @@ class DuckDBLake:
             pk=("id",),
         )
         stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
-        self._record_sector_versions([str(t) for t in df["id"].dropna().unique()], stamp)
+        tickers = [str(t) for t in df["id"].dropna().unique()]
+        self._record_sector_versions(tickers, stamp)
+        self._assign_instrument_ids(tickers, profiles=True)
         return count
 
     def insert_missing_instruments(self, df: pd.DataFrame) -> int:
@@ -2616,6 +2732,7 @@ class DuckDBLake:
                 f"SELECT {', '.join(cols)} FROM _in ON CONFLICT (id) DO NOTHING"
             )
         after = self.con.execute("SELECT COUNT(*) FROM instruments").fetchone()
+        self._assign_instrument_ids([str(i) for i in frame["id"]], profiles=True)
         return int(after[0] if after else 0) - int(before[0] if before else 0)
 
     def _record_sector_versions(self, tickers: list[str], known_at: datetime) -> None:

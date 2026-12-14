@@ -42,6 +42,7 @@ from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
+from stonks.people.settings import PeopleSettings
 from stonks.platform_alerts.settings import PlatformAlertsSettings
 from stonks.platform_view.settings import PlatformSettings
 from stonks.portfolio.lots import LotSettings
@@ -323,8 +324,23 @@ class RegistryConfig(BaseModel):
     artifacts_dir: Path = Path("data/artifacts")
     #: An approved strategy is due for review this many days after its
     #: approval or last review (owner STRAT5, REQ-STRAT-MON-4). A missed
-    #: review only alerts the admins; trading goes on.
+    #: review only alerts the admins; trading goes on. This is the number
+    #: for a strategy that trades real money. One that does not is reviewed
+    #: less often (REQ-STRAT-INV-7).
     review_every_days: int = Field(default=90, ge=1, le=3650)
+    #: ... for a strategy followed on paper or for alerts only.
+    review_every_days_paper: int = Field(default=180, ge=1, le=3650)
+    #: ... for a strategy nobody follows.
+    review_every_days_research: int = Field(default=365, ge=1, le=3650)
+
+    def review_days(self) -> dict[str, int]:
+        """Days between reviews per materiality tier
+        (``stonks.registry.materiality``)."""
+        return {
+            "real_money": self.review_every_days,
+            "paper": self.review_every_days_paper,
+            "research": self.review_every_days_research,
+        }
 
 
 class LoggingConfig(BaseModel):
@@ -619,6 +635,10 @@ class ApiConfig(BaseModel):
     # A broker or vendor call inside a request gives up after this and
     # answers 503 ``upstream_unavailable`` (REQ-API-ERR-12).
     upstream_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    # A request that has not started its answer after this answers 503
+    # ``timeout`` instead of holding the connection (REQ-API-JOBS-9). Long
+    # work belongs in a job. 0 turns the budget off.
+    request_budget_seconds: float = Field(default=120.0, ge=0, le=3600)
     # A repeated Idempotency-Key returns the first answer for this long.
     idempotency_hours: int = Field(default=24, ge=1, le=168)
     # Finished jobs are kept this long, then the ``api_housekeeping`` job
@@ -695,13 +715,15 @@ class AuthConfig(BaseModel):
 
 
 class AccountsConfig(BaseModel):
-    """``[accounts]``: open sign-up (``[accounts.signup]``) and per-person
-    quotas (``[accounts.quotas]``). See docs/signup.md."""
+    """``[accounts]``: open sign-up (``[accounts.signup]``), per-person
+    quotas (``[accounts.quotas]``, docs/signup.md) and the people portal
+    (``[accounts.people]``, docs/people.md)."""
 
     model_config = ConfigDict(extra="forbid")
 
     signup: SignupSettings = Field(default_factory=SignupSettings)
     quotas: QuotaSettings = Field(default_factory=QuotaSettings)
+    people: PeopleSettings = Field(default_factory=PeopleSettings)
     #: The currency admin totals convert every book to (REQ-ACCT-TEN-6).
     totals_currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
 

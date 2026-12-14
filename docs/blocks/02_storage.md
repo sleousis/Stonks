@@ -59,6 +59,8 @@ uv run python -m stonks.store.bars_migrate --to parquet   # stop stonks serve fi
 
 The copy is checked per ticker and interval (row count and checksum) before the lake switches.
 
+The table `bar_series_writes` (migration 031) says who wrote each series: one row per ticker, interval and source, with the first and last bar that source wrote, its latest ingest run and when. The newest row is the last writer, and the Data page shows it in a series' detail. After a fallback it reads `yahoo`, bars built from shorter ones read `aggregate:1h`, live bars read `stream`, and a write that named no source reads `unknown`. A series written before migration 031 has no row until its next write (`store/bar_writes.py`).
+
 A Parquet lake keeps a small index of its series, `bar_series` and `bar_partitions` (first bar, last bar, row count), updated on every write. Whole-store summaries read it instead of listing every file. A store that held bars before migration 027 is indexed once:
 
 ```bash
@@ -91,6 +93,7 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 018 | `income_statement_versions`, `balance_sheet_versions`, `cash_flow_statement_versions` (P12) |
 | 025 | `macro_indicators_versions`, `fund_holdings_versions` (P12) |
 | 030 | `instruments.delisting_reason`, `delisting_price`; `bar_revisions`; release columns on `quarantined_bars` |
+| 031 | `bar_series_writes`, `lake_restores`, `instrument_ids`, `instrument_id_changes` |
 
 ### Statement versions
 

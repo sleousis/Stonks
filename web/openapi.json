@@ -1405,6 +1405,30 @@
         "title": "AttachmentView",
         "type": "object"
       },
+      "AttentionView": {
+        "description": "A person with something to fix.",
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "problems": {
+            "title": "Problems",
+            "type": "integer"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "problems",
+          "blocked"
+        ],
+        "title": "AttentionView",
+        "type": "object"
+      },
       "AuditEntryView": {
         "properties": {
           "action": {
@@ -4472,6 +4496,19 @@
             "title": "Amount",
             "type": "number"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of amount. Default: the portfolio's base currency. Another one is converted at the stored rate of the flow's day.",
+            "title": "Currency"
+          },
           "flow_date": {
             "anyOf": [
               {
@@ -4519,10 +4556,27 @@
             "title": "Amount",
             "type": "number"
           },
+          "currency": {
+            "description": "The currency of amount.",
+            "title": "Currency",
+            "type": "string"
+          },
           "flow_date": {
             "format": "date",
             "title": "Flow Date",
             "type": "string"
+          },
+          "fx_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Units of currency per unit of original_currency, as recorded.",
+            "title": "Fx Rate"
           },
           "id": {
             "anyOf": [
@@ -4555,6 +4609,29 @@
             ],
             "title": "Note"
           },
+          "original_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was paid, when it was in another currency.",
+            "title": "Original Amount"
+          },
+          "original_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Currency"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -4574,6 +4651,7 @@
           "flow_date",
           "kind",
           "amount",
+          "currency",
           "source"
         ],
         "title": "CashFlowView",
@@ -4600,6 +4678,41 @@
           "fallback"
         ],
         "title": "ChannelDefaultView",
+        "type": "object"
+      },
+      "ChannelStateView": {
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          },
+          "targets": {
+            "title": "Targets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "targets",
+          "last_sent_at",
+          "failed"
+        ],
+        "title": "ChannelStateView",
         "type": "object"
       },
       "ChartFillView": {
@@ -5552,6 +5665,42 @@
           "fields"
         ],
         "title": "ConnectWithKeysRequest",
+        "type": "object"
+      },
+      "ConnectionStateView": {
+        "properties": {
+          "broker": {
+            "title": "Broker",
+            "type": "string"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync At"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "not_finished",
+              "failing",
+              "sign_in_expired"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "broker",
+          "state",
+          "last_sync_at"
+        ],
+        "title": "ConnectionStateView",
         "type": "object"
       },
       "ConnectionView": {
@@ -6847,6 +6996,28 @@
             "title": "Rows",
             "type": "integer"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
@@ -6860,6 +7031,195 @@
           "rows"
         ],
         "title": "CoverageRow",
+        "type": "object"
+      },
+      "CoveredCallRowView": {
+        "description": "One held underlying and the call it could be written against.",
+        "properties": {
+          "annualized_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annualized Yield"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "contract_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Id"
+          },
+          "contracts": {
+            "default": 0,
+            "title": "Contracts",
+            "type": "integer"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry"
+          },
+          "income": {
+            "default": 0.0,
+            "title": "Income",
+            "type": "number"
+          },
+          "premium": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium"
+          },
+          "premium_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Yield"
+          },
+          "shares": {
+            "title": "Shares",
+            "type": "number"
+          },
+          "spot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "too_few_shares",
+              "no_call",
+              "no_chain"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "strike": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strike"
+          },
+          "underlying": {
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying",
+          "shares",
+          "status"
+        ],
+        "title": "CoveredCallRowView",
+        "type": "object"
+      },
+      "CoveredCallsView": {
+        "description": "Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8).\nResearch only: nothing is sold.",
+        "properties": {
+          "delta": {
+            "title": "Delta",
+            "type": "number"
+          },
+          "dte": {
+            "title": "Dte",
+            "type": "integer"
+          },
+          "income": {
+            "title": "Income",
+            "type": "number"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CoveredCallRowView"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "delta",
+          "dte",
+          "rows",
+          "income"
+        ],
+        "title": "CoveredCallsView",
         "type": "object"
       },
       "DataCoverage": {
@@ -8228,6 +8588,12 @@
             ],
             "description": "The contribution rule, when one applies.",
             "title": "Note"
+          },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
@@ -11533,6 +11899,41 @@
         "title": "FactorView",
         "type": "object"
       },
+      "FailedJobView": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed_at": {
+            "title": "Failed At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "error",
+          "failed_at"
+        ],
+        "title": "FailedJobView",
+        "type": "object"
+      },
       "FailingCheck": {
         "description": "One go-live check that failed (``GoLiveCheck`` without ``passed``).",
         "properties": {
@@ -14170,7 +14571,7 @@
       },
       "ImageUpload": {
         "additionalProperties": false,
-        "description": "A chart screenshot for a trade review: a PNG, JPEG or WebP image of\nat most 5 MB, base64 encoded.",
+        "description": "A chart screenshot for a trade review: a PNG or JPEG image of\nat most 5 MB, base64 encoded.",
         "properties": {
           "data": {
             "maxLength": 6991540,
@@ -14586,7 +14987,7 @@
         "type": "object"
       },
       "InsightsTotalsView": {
-        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers, sectors or per-person numbers (decision 2026-09-26). Money is\nconverted to ``currency`` (EUR), with paper and real-money books apart\n(REQ-ACCT-TEN-6, REQ-BOOKS-X-11).",
+        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers, sectors or per-person numbers (decision 2026-09-26). Money is\nconverted to ``currency`` (EUR), with paper and real-money books apart\nand never added together (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).",
         "properties": {
           "asset_class": {
             "items": {
@@ -14594,11 +14995,6 @@
             },
             "title": "Asset Class",
             "type": "array"
-          },
-          "cash": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Cash",
-            "type": "number"
           },
           "currency": {
             "default": "EUR",
@@ -14645,18 +15041,11 @@
             "default": false,
             "title": "Suppressed",
             "type": "boolean"
-          },
-          "total_value": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Total Value",
-            "type": "number"
           }
         },
         "required": [
           "portfolios",
           "owners",
-          "cash",
-          "total_value",
           "asset_class",
           "exposure"
         ],
@@ -14688,6 +15077,12 @@
             ],
             "description": "The headline value and day change, the same one /api/pnl carries."
           },
+          "enough_history": {
+            "default": true,
+            "description": "False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14).",
+            "title": "Enough History",
+            "type": "boolean"
+          },
           "exposure": {
             "$ref": "#/components/schemas/Exposure"
           },
@@ -14716,8 +15111,20 @@
                 "type": "null"
               }
             ],
-            "description": "Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value).",
+            "description": "Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8).",
             "title": "Mwr"
+          },
+          "mwr_annualized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return.",
+            "title": "Mwr Annualized"
           },
           "net_flows": {
             "default": 0.0,
@@ -21980,6 +22387,87 @@
         "title": "Migrations",
         "type": "object"
       },
+      "MistakeFlagView": {
+        "properties": {
+          "losing_trades": {
+            "title": "Losing Trades",
+            "type": "integer"
+          },
+          "lost": {
+            "description": "What the losing trades lost together (below 0).",
+            "title": "Lost",
+            "type": "number"
+          },
+          "mistake": {
+            "title": "Mistake",
+            "type": "string"
+          },
+          "statement": {
+            "description": "The fact in one sentence. Never a suggestion to trade.",
+            "title": "Statement",
+            "type": "string"
+          },
+          "trades": {
+            "description": "Every trade with the tag that closed in the window.",
+            "title": "Trades",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mistake",
+          "losing_trades",
+          "trades",
+          "lost",
+          "statement"
+        ],
+        "title": "MistakeFlagView",
+        "type": "object"
+      },
+      "MistakeFlagsView": {
+        "properties": {
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "flags": {
+            "description": "The costliest mistake first.",
+            "items": {
+              "$ref": "#/components/schemas/MistakeFlagView"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "since": {
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          },
+          "unconverted": {
+            "description": "Tagged trades left out because no exchange rate converts them.",
+            "title": "Unconverted",
+            "type": "integer"
+          },
+          "until": {
+            "format": "date",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "base_currency",
+          "since",
+          "until",
+          "flags",
+          "unconverted"
+        ],
+        "title": "MistakeFlagsView",
+        "type": "object"
+      },
       "ModelAdminAction": {
         "additionalProperties": false,
         "properties": {
@@ -23321,6 +23809,16 @@
             "title": "Spot",
             "type": "number"
           },
+          "stress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StressGridView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "structure": {
             "title": "Structure",
             "type": "string"
@@ -23533,6 +24031,11 @@
       },
       "OptionUnderlyingView": {
         "properties": {
+          "bytes": {
+            "default": 0,
+            "title": "Bytes",
+            "type": "integer"
+          },
           "contracts": {
             "title": "Contracts",
             "type": "integer"
@@ -23550,6 +24053,11 @@
             "format": "date",
             "title": "Last Day",
             "type": "string"
+          },
+          "rows": {
+            "default": 0,
+            "title": "Rows",
+            "type": "integer"
           },
           "sources": {
             "items": {
@@ -25089,6 +25597,37 @@
           "offset"
         ],
         "title": "Page[AlertView]",
+        "type": "object"
+      },
+      "Page_AttentionView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttentionView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[AttentionView]",
         "type": "object"
       },
       "Page_AuditEntryView_": {
@@ -27982,6 +28521,244 @@
         "title": "PeriodPnl",
         "type": "object"
       },
+      "PersonProblemView": {
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "enable",
+                  "approve",
+                  "resend_confirmation",
+                  "unlock",
+                  "send_test"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "fix": {
+            "title": "Fix",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "blocked",
+              "warning",
+              "note"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "level",
+          "text",
+          "fix",
+          "values",
+          "action"
+        ],
+        "title": "PersonProblemView",
+        "type": "object"
+      },
+      "PersonSignedOutView": {
+        "properties": {
+          "signed_out": {
+            "title": "Signed Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signed_out"
+        ],
+        "title": "PersonSignedOutView",
+        "type": "object"
+      },
+      "PersonView": {
+        "description": "One person, for troubleshooting. No holdings, amounts or secrets.",
+        "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelStateView"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "checks_failed": {
+            "title": "Checks Failed",
+            "type": "integer"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionStateView"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "failed_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/FailedJobView"
+            },
+            "title": "Failed Jobs",
+            "type": "array"
+          },
+          "failed_tries": {
+            "title": "Failed Tries",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "mfa_enrolled": {
+            "title": "Mfa Enrolled",
+            "type": "boolean"
+          },
+          "origin": {
+            "enum": [
+              "admin",
+              "self"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PersonProblemView"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "sign_ins": {
+            "items": {
+              "$ref": "#/components/schemas/SignInView"
+            },
+            "title": "Sign Ins",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "role",
+          "status",
+          "origin",
+          "approval",
+          "mfa_enrolled",
+          "created_at",
+          "last_login_at",
+          "deleted_at",
+          "problems",
+          "checks_failed",
+          "sign_ins",
+          "failed_tries",
+          "failed_jobs",
+          "channels",
+          "connections",
+          "window_days"
+        ],
+        "title": "PersonView",
+        "type": "object"
+      },
       "PlanConfirm": {
         "additionalProperties": false,
         "properties": {
@@ -29532,6 +30309,17 @@
             ],
             "title": "Mwr"
           },
+          "mwr_annualized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mwr Annualized"
+          },
           "net_flows": {
             "default": 0.0,
             "title": "Net Flows",
@@ -30007,13 +30795,8 @@
         "type": "object"
       },
       "PortfolioTotalsView": {
-        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers and no per-person numbers (decision 2026-09-26). Every book is\nconverted to ``currency`` (EUR) at the latest FX rate, and paper and\nreal-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).",
+        "description": "Sums over every active portfolio's latest snapshot, for admins. No\ntickers and no per-person numbers (decision 2026-09-26). Every book is\nconverted to ``currency`` (EUR) at the latest FX rate, and paper and\nreal-money books are summed apart and never added together: each sum\nnames its kind (REQ-ACCT-TEN-6, REQ-BOOKS-X-11, REQ-PORT-PNL-14).",
         "properties": {
-          "cash": {
-            "description": "Paper and real money together, in the totals currency.",
-            "title": "Cash",
-            "type": "number"
-          },
           "currency": {
             "default": "EUR",
             "description": "The currency of every sum.",
@@ -30072,21 +30855,14 @@
           },
           "suppressed": {
             "default": false,
-            "description": "True when too few other people own books for the sums to hide anyone's numbers: cash and value then read 0.",
+            "description": "True when too few other people own books for the sums to hide anyone's numbers: the paper and live sums then read 0.",
             "title": "Suppressed",
             "type": "boolean"
-          },
-          "total_value": {
-            "description": "Paper and real money together: each book's value at its latest snapshot, in the totals currency.",
-            "title": "Total Value",
-            "type": "number"
           }
         },
         "required": [
           "portfolios",
-          "owners",
-          "cash",
-          "total_value"
+          "owners"
         ],
         "title": "PortfolioTotalsView",
         "type": "object"
@@ -30869,6 +31645,19 @@
               "short"
             ],
             "title": "Kind",
+            "type": "string"
+          },
+          "matching": {
+            "default": "lot",
+            "description": "lot, or the uk rule that matched the shares. A section_104 holding has no one purchase day: acquired is its oldest.",
+            "enum": [
+              "lot",
+              "same_day",
+              "thirty_days",
+              "section_104",
+              "later_buy"
+            ],
+            "title": "Matching",
             "type": "string"
           },
           "open_fill_id": {
@@ -34767,6 +35556,16 @@
             },
             "title": "State Migrations Applied",
             "type": "array"
+          },
+          "tokens_revoked": {
+            "default": 0,
+            "title": "Tokens Revoked",
+            "type": "integer"
+          },
+          "tokens_working": {
+            "default": 0,
+            "title": "Tokens Working",
+            "type": "integer"
           }
         },
         "required": [
@@ -38879,6 +39678,39 @@
         "title": "ShortfallView",
         "type": "object"
       },
+      "SignInView": {
+        "properties": {
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "signed_in": {
+            "title": "Signed In",
+            "type": "boolean"
+          },
+          "signed_in_at": {
+            "title": "Signed In At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "place",
+          "signed_in_at",
+          "last_seen_at",
+          "signed_in"
+        ],
+        "title": "SignInView",
+        "type": "object"
+      },
       "SignOffRequest": {
         "properties": {
           "notes": {
@@ -40222,6 +41054,17 @@
             ],
             "title": "As Of"
           },
+          "content_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -41161,6 +42004,11 @@
             "title": "Id",
             "type": "string"
           },
+          "in_words": {
+            "default": "",
+            "title": "In Words",
+            "type": "string"
+          },
           "kind": {
             "default": "",
             "title": "Kind",
@@ -41351,6 +42199,17 @@
             "title": "Due",
             "type": "boolean"
           },
+          "every_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every Days"
+          },
           "last_reviewed_at": {
             "anyOf": [
               {
@@ -41385,6 +42244,16 @@
               }
             ],
             "title": "Next Review On"
+          },
+          "tier": {
+            "default": "research",
+            "enum": [
+              "research",
+              "paper",
+              "real_money"
+            ],
+            "title": "Tier",
+            "type": "string"
           }
         },
         "title": "StrategyReviewView",
@@ -41573,6 +42442,11 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "in_words": {
+            "default": "",
+            "title": "In Words",
             "type": "string"
           },
           "kind": {
@@ -41831,6 +42705,57 @@
           "events_url"
         ],
         "title": "StreamToken",
+        "type": "object"
+      },
+      "StressGridView": {
+        "description": "The structure repriced today under spot moves and vol shifts\n(REQ-ADV-OPTRISK-6). Vol shifts are absolute: 0.1 is 10 vol points.",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StressRowView"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "vol_shifts": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Vol Shifts",
+            "type": "array"
+          },
+          "worst": {
+            "title": "Worst",
+            "type": "number"
+          }
+        },
+        "required": [
+          "vol_shifts",
+          "rows",
+          "worst"
+        ],
+        "title": "StressGridView",
+        "type": "object"
+      },
+      "StressRowView": {
+        "properties": {
+          "profits": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Profits",
+            "type": "array"
+          },
+          "spot_move": {
+            "title": "Spot Move",
+            "type": "number"
+          }
+        },
+        "required": [
+          "spot_move",
+          "profits"
+        ],
+        "title": "StressRowView",
         "type": "object"
       },
       "StudioCapabilities": {
@@ -43284,6 +44209,64 @@
         "title": "SwitchView",
         "type": "object"
       },
+      "SymbolMappingRequest": {
+        "additionalProperties": false,
+        "description": "Map an instrument no ticker was found for to a ticker, by hand.",
+        "properties": {
+          "raw_symbol": {
+            "description": "The ISIN or symbol as the file had it.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Raw Symbol",
+            "type": "string"
+          },
+          "ticker": {
+            "description": "The ticker to use, e.g. ABI.BR.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.\\-_]*$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_symbol",
+          "ticker"
+        ],
+        "title": "SymbolMappingRequest",
+        "type": "object"
+      },
+      "SymbolMappingView": {
+        "properties": {
+          "portfolio_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Portfolio Ids",
+            "type": "array"
+          },
+          "raw_symbol": {
+            "title": "Raw Symbol",
+            "type": "string"
+          },
+          "rows_mapped": {
+            "title": "Rows Mapped",
+            "type": "integer"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_symbol",
+          "ticker",
+          "rows_mapped",
+          "portfolio_ids"
+        ],
+        "title": "SymbolMappingView",
+        "type": "object"
+      },
       "SyncResultView": {
         "properties": {
           "accounts_seen": {
@@ -43651,6 +44634,12 @@
             "title": "Lots",
             "type": "array"
           },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
@@ -43851,6 +44840,12 @@
             "title": "Base Currency",
             "type": "string"
           },
+          "coverage": {
+            "default": "",
+            "description": "What the estimate covers and leaves out in this jurisdiction.",
+            "title": "Coverage",
+            "type": "string"
+          },
           "domicile": {
             "default": "non_domiciled",
             "description": "cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not.",
@@ -43874,7 +44869,7 @@
             "title": "Exemption"
           },
           "jurisdiction": {
-            "description": "us applies wash sales when switched on; cy (Cyprus) exempts gains on listed securities.",
+            "description": "us applies wash sales when switched on; uk matches shares by the HMRC rules; cy (Cyprus) exempts gains on listed securities.",
             "enum": [
               "us",
               "eu",
@@ -43899,8 +44894,31 @@
             "title": "Lot Method",
             "type": "string"
           },
+          "matching_rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How sales find their cost where the jurisdiction decides it (uk share matching). The lot method then has no effect.",
+            "title": "Matching Rule"
+          },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
+          },
           "portfolio_id": {
             "title": "Portfolio Id",
+            "type": "string"
+          },
+          "supported": {
+            "description": "The jurisdictions Stonks estimates for. Any other is not supported.",
+            "title": "Supported",
             "type": "string"
           },
           "updated_at": {
@@ -43988,6 +45006,12 @@
           "long_term_gain": {
             "title": "Long Term Gain",
             "type": "number"
+          },
+          "notice": {
+            "default": "Stonks tax estimate: an aid for you or your adviser. It is not a tax filing and not tax advice.",
+            "description": "Says this is an estimate, not a tax filing and not tax advice.",
+            "title": "Notice",
+            "type": "string"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
@@ -44505,6 +45529,19 @@
           "channels"
         ],
         "title": "TestNotificationView",
+        "type": "object"
+      },
+      "TestSentView": {
+        "properties": {
+          "deliveries": {
+            "title": "Deliveries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deliveries"
+        ],
+        "title": "TestSentView",
         "type": "object"
       },
       "TickRequest": {
@@ -47409,6 +48446,19 @@
         "title": "UniverseView",
         "type": "object"
       },
+      "UnlockedView": {
+        "properties": {
+          "cleared": {
+            "title": "Cleared",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "title": "UnlockedView",
+        "type": "object"
+      },
       "UsRegulatoryFees": {
         "additionalProperties": false,
         "description": "US regulatory transaction fees, passed through by IBKR on either plan.",
@@ -47806,6 +48856,17 @@
             "title": "Restated Tickers",
             "type": "array"
           },
+          "restored_since_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored Since Run"
+          },
           "run_id": {
             "anyOf": [
               {
@@ -47816,6 +48877,17 @@
               }
             ],
             "title": "Run Id"
+          },
+          "run_on_restored_lake": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run On Restored Lake"
           },
           "score_delta": {
             "anyOf": [
@@ -68868,6 +69940,105 @@
         ]
       }
     },
+    "/api/exports/cash-flows": {
+      "get": {
+        "description": "Every deposit and withdrawal of one of your portfolios, oldest first,\nwith the rate used when one was in another currency.",
+        "operationId": "exportCashFlows",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deposits and withdrawals as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/exports/fills": {
       "get": {
         "description": "Every fill of one of your portfolios, newest first.",
@@ -69267,7 +70438,7 @@
     },
     "/api/exports/pnl": {
       "get": {
-        "description": "Daily value, change, return and drawdown, oldest first.",
+        "description": "Daily value, change, return and drawdown, oldest first, in the\nportfolio's base currency.",
         "operationId": "exportPnl",
         "parameters": [
           {
@@ -69376,6 +70547,105 @@
           }
         ],
         "summary": "Daily P&L as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/exports/positions": {
+      "get": {
+        "description": "What one of your portfolios holds now, at the latest close, with a\nlast row for its cash.",
+        "operationId": "exportPositions",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Positions as CSV",
         "tags": [
           "exports"
         ]
@@ -74760,6 +76030,104 @@
         ]
       }
     },
+    "/api/journal/mistakes": {
+      "get": {
+        "description": "The mistake tags that cost money in 3 or more trades of the last 30\ndays, the costliest first. A statement of what happened, never a\nsuggestion to trade.",
+        "operationId": "listCostlyMistakes",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MistakeFlagsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Costly Mistakes",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
     "/api/journal/orphaned-reviews": {
       "get": {
         "description": "Reviews whose trade is gone, newest first: an import undo removed the\ntrade that opened it. Each keeps its ticker and dates and never shows on\nanother trade.",
@@ -75838,7 +77206,7 @@
         ]
       },
       "post": {
-        "description": "Keep a chart screenshot with the trade's review: PNG, JPEG or WebP,\nat most 5 MB, at most 3 per trade. Only you can see it.",
+        "description": "Keep a chart screenshot with the trade's review: PNG or JPEG,\nat most 5 MB, at most 3 per trade. Only you can see it.",
         "operationId": "addJournalTradeImage",
         "parameters": [
           {
@@ -82151,6 +83519,129 @@
         "x-permission": "data.read"
       }
     },
+    "/api/options/covered-calls": {
+      "get": {
+        "description": "Covered call yield on your holdings: for each stock the portfolio\nholds, the call nearest ``delta`` and ``dte`` days on its latest stored\nchain, its bid as premium, the yield over the spot and per year, and\nthe contracts the shares cover. Research only, nothing is sold.",
+        "operationId": "getCoveredCallYields",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "delta",
+            "required": false,
+            "schema": {
+              "default": 0.3,
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "title": "Delta",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dte",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 60,
+              "minimum": 7,
+              "title": "Dte",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoveredCallsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Covered Calls",
+        "tags": [
+          "options"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/options/payoff": {
       "post": {
         "description": "One unit of a structure picked from a stored chain by delta and days\nto expiry, and its profit at expiry over a range of underlying prices,\nwith max loss, max gain and breakevens. A read sent as a POST.",
@@ -83860,6 +85351,554 @@
           "orders"
         ],
         "x-permission": "portfolio.trade"
+      }
+    },
+    "/api/people": {
+      "get": {
+        "description": "The people with something to fix, those who cannot sign in first.\nEveryone with an account is at ``GET /api/auth/users``.",
+        "operationId": "listPeopleNeedingAttention",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AttentionView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List People Needing Attention",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.read"
+      }
+    },
+    "/api/people/{user_id}": {
+      "get": {
+        "description": "One person: what is wrong and how to fix it, their last sign-ins,\nfailed jobs, notifications and broker connections. Each call is written\nto the audit log.",
+        "operationId": "openPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Person",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.read"
+      }
+    },
+    "/api/people/{user_id}/confirmation-email": {
+      "post": {
+        "description": "Send a new link to confirm the email. 409 when there is nothing to\nconfirm or this server cannot send email, 429 past the email limit.",
+        "operationId": "resendPersonConfirmation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resend Person Confirmation",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.support"
+      }
+    },
+    "/api/people/{user_id}/sign-out": {
+      "post": {
+        "description": "Sign a person out of every browser (fresh second factor needed).\nTheir API tokens go on. The person is told.",
+        "operationId": "signOutPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSignedOutView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sign Out Person",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/api/people/{user_id}/test-notification": {
+      "post": {
+        "description": "Send the person a test notification on every channel they turned on.\nOne a minute.",
+        "operationId": "sendPersonTestNotification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Person Test Notification",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.support"
+      }
+    },
+    "/api/people/{user_id}/unlock": {
+      "post": {
+        "description": "Let a person locked out after failed sign-ins try again (fresh\nsecond factor needed). The person is told.",
+        "operationId": "unlockPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnlockedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unlock Person",
+        "tags": [
+          "people"
+        ],
+        "x-permission": "users.manage"
       }
     },
     "/api/planner/confirm": {
@@ -92593,6 +94632,94 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/statement-imports/symbols": {
+      "post": {
+        "description": "Give an instrument no ticker was found for (an uncovered holding) a\nticker by hand. Every imported row of yours with that ISIN or symbol\nand no ticker gets it, and the holdings are worked out again, without\nimporting the file again (404 when no row of yours has it).",
+        "operationId": "mapStatementSymbol",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymbolMappingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolMappingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Map Statement Symbol",
+        "tags": [
+          "statement-imports"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
     "/api/statement-imports/{import_id}/undo": {
       "post": {
         "description": "Remove exactly the rows this import added and rebuild the holdings.",
@@ -93132,6 +95259,85 @@
         ]
       }
     },
+    "/api/strategies/inventory/export": {
+      "get": {
+        "description": "Every registered strategy, one row each: name, class, status, tier,\ncreator, approval, reviews and the current model version. Admins only.",
+        "operationId": "exportStrategyInventory",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Strategy inventory as CSV",
+        "tags": [
+          "strategies"
+        ],
+        "x-permission": "strategy.promote"
+      }
+    },
     "/api/strategies/leaderboard": {
       "get": {
         "description": "Every strategy ranked by its risk-adjusted paper result (the model\nbook the tick keeps for it): return, Sharpe, Sortino and worst\ndrawdown, trade counts, survival tests passed and the go-live verdict.",
@@ -93628,6 +95834,118 @@
         ]
       }
     },
+    "/api/strategies/{strategy_id}/history/export": {
+      "get": {
+        "description": "Status changes, interventions, reviews and model version events of one\nstrategy, oldest first. JSON also holds the check reports. Admins only.",
+        "operationId": "exportStrategyHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "csv or json",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "description": "csv or json",
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The history as a file"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "A strategy's full history as a file",
+        "tags": [
+          "strategies"
+        ],
+        "x-permission": "strategy.promote"
+      }
+    },
     "/api/strategies/{strategy_id}/promote": {
       "post": {
         "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter). Needs a second factor from the\nlast few minutes (step-up), so API tokens get 403.",
@@ -93842,7 +96160,7 @@
     },
     "/api/strategies/{strategy_id}/review": {
       "post": {
-        "description": "Record an admin's periodic review of an approved strategy\n(REQ-STRAT-MON-4): the next review is due ``[registry]\nreview_every_days`` from today. 409 for a strategy that is not approved.",
+        "description": "Record an admin's periodic review of an approved strategy\n(REQ-STRAT-MON-4): the next review is due after the days of its\nmateriality tier (``[registry] review_every_days*``), from today. 409 for a strategy that is not approved.",
         "operationId": "markStrategyReviewed",
         "parameters": [
           {
@@ -97380,6 +99698,118 @@
           }
         ],
         "summary": "Open tax lots as CSV",
+        "tags": [
+          "tax"
+        ]
+      }
+    },
+    "/api/tax/exports/pack": {
+      "get": {
+        "description": "One file for you or your accountant: the year's gains, dividends,\nfees and interest, and the open lots at the end of the year, each as\nCSV. An estimate, not tax advice.",
+        "operationId": "exportTaxPack",
+        "parameters": [
+          {
+            "description": "Calendar year, e.g. 2025",
+            "in": "query",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "description": "Calendar year, e.g. 2025",
+              "maximum": 2200,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A ZIP of CSV files and a README"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The year's tax pack as a ZIP",
         "tags": [
           "tax"
         ]
@@ -101860,5 +104290,679 @@
         "x-permission": "portfolio.manage"
       }
     }
-  }
+  },
+  "x-error-codes": [
+    {
+      "action": "Reload the chat.",
+      "code": "already_answered",
+      "generic": false,
+      "meaning": "This question was already answered.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Reload to see how it ended.",
+      "code": "already_finished",
+      "generic": false,
+      "meaning": "The job already finished, so there is nothing to cancel.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Read the detail and try again.",
+      "code": "assistant",
+      "generic": false,
+      "meaning": "The assistant could not do this.",
+      "refusal": false,
+      "status": 400
+    },
+    {
+      "action": "Fix each item in blockers, then try again.",
+      "code": "auto_blocked",
+      "generic": false,
+      "meaning": "Auto mode cannot be turned on yet.",
+      "refusal": true,
+      "status": 409
+    },
+    {
+      "action": "Wait for the approval email.",
+      "code": "awaiting_approval",
+      "generic": false,
+      "meaning": "Your account waits for an admin to approve it.",
+      "refusal": false,
+      "status": 403
+    },
+    {
+      "action": "Check the request and send it again.",
+      "code": "bad_request",
+      "generic": true,
+      "meaning": "The request is malformed.",
+      "refusal": false,
+      "status": 400
+    },
+    {
+      "action": "Wait for it to finish, or stop it.",
+      "code": "busy",
+      "generic": false,
+      "meaning": "The chat is busy with another turn.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Rephrase it, or leave it out.",
+      "code": "cannot_remember",
+      "generic": false,
+      "meaning": "The assistant cannot remember this.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Try the check again.",
+      "code": "captcha_failed",
+      "generic": false,
+      "meaning": "The check that you are a person failed.",
+      "refusal": false,
+      "status": 403
+    },
+    {
+      "action": "Ask the assistant again.",
+      "code": "card_expired",
+      "generic": false,
+      "meaning": "This card is no longer valid.",
+      "refusal": false,
+      "status": 410
+    },
+    {
+      "action": "Answer or dismiss the card first.",
+      "code": "card_open",
+      "generic": false,
+      "meaning": "A card in this chat waits for your answer.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Reload to see its current state, then try again.",
+      "code": "conflict",
+      "generic": true,
+      "meaning": "The item is not in a state that allows this.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Tick the box and send the form again.",
+      "code": "consent_missing",
+      "generic": false,
+      "meaning": "A required agreement box is not ticked.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Read and accept the terms, then try again.",
+      "code": "consent_required",
+      "generic": false,
+      "meaning": "You have not accepted the current terms.",
+      "refusal": true,
+      "status": 403
+    },
+    {
+      "action": "Reload the page and try again.",
+      "code": "csrf_failed",
+      "generic": false,
+      "meaning": "The session check failed.",
+      "refusal": false,
+      "status": 403
+    },
+    {
+      "action": "Ask your admin to free some space.",
+      "code": "disk_low",
+      "generic": false,
+      "meaning": "The server is low on disk, so uploads are paused.",
+      "refusal": false,
+      "status": 507
+    },
+    {
+      "action": "Make a new draft.",
+      "code": "draft_voided",
+      "generic": false,
+      "meaning": "This order draft is no longer valid.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Ask your admin to set up email.",
+      "code": "email_unavailable",
+      "generic": false,
+      "meaning": "The server cannot send email now.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Use the link in the email we sent you.",
+      "code": "email_unverified",
+      "generic": false,
+      "meaning": "Your email address is not confirmed yet.",
+      "refusal": false,
+      "status": 403
+    },
+    {
+      "action": "Add some content and send it again.",
+      "code": "empty",
+      "generic": false,
+      "meaning": "The message or file is empty.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Read the detail, fix the request and try again.",
+      "code": "error",
+      "generic": true,
+      "meaning": "The request failed for a reason with no code of its own.",
+      "refusal": false,
+      "status": 400
+    },
+    {
+      "action": "Pick a model that passed, or run the evaluation again.",
+      "code": "eval_gate",
+      "generic": false,
+      "meaning": "The model did not pass the assistant's evaluation.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Ask an admin if you need it.",
+      "code": "forbidden",
+      "generic": true,
+      "meaning": "Your role cannot do this.",
+      "refusal": true,
+      "status": 403
+    },
+    {
+      "action": "Wait a moment, then send it again with the same key.",
+      "code": "idempotency_key_in_flight",
+      "generic": false,
+      "meaning": "The first request with this key is still running.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Send a fresh key with the request.",
+      "code": "idempotency_key_required",
+      "generic": false,
+      "meaning": "This write needs an Idempotency-Key header.",
+      "refusal": false,
+      "status": 400
+    },
+    {
+      "action": "Send a fresh key.",
+      "code": "idempotency_key_reused",
+      "generic": false,
+      "meaning": "The Idempotency-Key was used for a different request.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Reload and make your change again.",
+      "code": "instructions_conflict",
+      "generic": false,
+      "meaning": "Your instructions changed since you opened them.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Try again. If it keeps happening, tell your admin.",
+      "code": "internal_error",
+      "generic": true,
+      "meaning": "Something failed on the server. Nothing was changed.",
+      "refusal": false,
+      "status": 500
+    },
+    {
+      "action": "Read the detail, change the value and try again.",
+      "code": "invalid",
+      "generic": true,
+      "meaning": "A value in the request is not allowed.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Check them and try again.",
+      "code": "invalid_credentials",
+      "generic": false,
+      "meaning": "The email, password or code did not match.",
+      "refusal": false,
+      "status": 401
+    },
+    {
+      "action": "Read the detail, change the value and try again.",
+      "code": "invalid_request",
+      "generic": true,
+      "meaning": "A value in the request is not allowed.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Start it again if you still need it.",
+      "code": "job_expired",
+      "generic": false,
+      "meaning": "The job finished long ago and its record was removed.",
+      "refusal": false,
+      "status": 404
+    },
+    {
+      "action": "Wait for one to finish, or cancel one.",
+      "code": "lab_queue_full",
+      "generic": false,
+      "meaning": "You have too many lab runs waiting.",
+      "refusal": false,
+      "status": 429
+    },
+    {
+      "action": "Wait for the time in Retry-After and try again.",
+      "code": "lake_busy",
+      "generic": false,
+      "meaning": "The market data store is busy with another write.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Type the amount shown and send it again.",
+      "code": "large_order_unconfirmed",
+      "generic": false,
+      "meaning": "A large order needs its amount typed to confirm.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Make another person an admin first.",
+      "code": "last_admin",
+      "generic": false,
+      "meaning": "You are the last admin, so this account cannot be deleted.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Ask for a new link.",
+      "code": "link_invalid",
+      "generic": false,
+      "meaning": "This link has expired or was replaced.",
+      "refusal": false,
+      "status": 400
+    },
+    {
+      "action": "Sign in, or ask for a new link.",
+      "code": "link_used",
+      "generic": false,
+      "meaning": "This link was already used.",
+      "refusal": false,
+      "status": 400
+    },
+    {
+      "action": "Move each portfolio named in blockers off a live stage first.",
+      "code": "live_portfolio",
+      "generic": false,
+      "meaning": "A portfolio still trades real money.",
+      "refusal": true,
+      "status": 409
+    },
+    {
+      "action": "Ask your admin if you need another model.",
+      "code": "locked",
+      "generic": false,
+      "meaning": "Your admin fixed the model for all chats.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Check the API reference for the right method.",
+      "code": "method_not_allowed",
+      "generic": true,
+      "meaning": "This path does not take this method.",
+      "refusal": false,
+      "status": 405
+    },
+    {
+      "action": "Enter the code from your authenticator app, or set one up.",
+      "code": "mfa_required",
+      "generic": false,
+      "meaning": "Signing in needs your second factor.",
+      "refusal": false,
+      "status": 401
+    },
+    {
+      "action": "Ask your admin if you need it changed.",
+      "code": "mode_locked",
+      "generic": false,
+      "meaning": "Your admin fixed this setting for all chats.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Try again, or pick a smaller model.",
+      "code": "model_first_byte_timeout",
+      "generic": false,
+      "meaning": "The assistant's model did not start answering in time.",
+      "refusal": false,
+      "status": 504
+    },
+    {
+      "action": "Try again in a minute.",
+      "code": "monitor_unavailable",
+      "generic": false,
+      "meaning": "The platform monitor cannot be read now.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Pick another name.",
+      "code": "name_invalid",
+      "generic": false,
+      "meaning": "The name is not allowed.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Sign in again.",
+      "code": "not_authenticated",
+      "generic": true,
+      "meaning": "You are signed out.",
+      "refusal": false,
+      "status": 401
+    },
+    {
+      "action": "Ask your admin to set it up.",
+      "code": "not_configured",
+      "generic": true,
+      "meaning": "A setting or key this needs is missing on the server.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Try again in a moment.",
+      "code": "not_deleted",
+      "generic": false,
+      "meaning": "The item could not be deleted now.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Reload the page. It may have been removed.",
+      "code": "not_found",
+      "generic": true,
+      "meaning": "The item does not exist or is not yours.",
+      "refusal": false,
+      "status": 404
+    },
+    {
+      "action": "Ask your admin whether it can be turned on.",
+      "code": "not_implemented",
+      "generic": false,
+      "meaning": "This is not available on this server.",
+      "refusal": false,
+      "status": 501
+    },
+    {
+      "action": "Switch models on the model server.",
+      "code": "not_managed",
+      "generic": false,
+      "meaning": "This model server loads models by itself.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Wait a moment and try again.",
+      "code": "not_ready",
+      "generic": false,
+      "meaning": "The service is still starting.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Try again, or attach a text copy.",
+      "code": "ocr_failed",
+      "generic": false,
+      "meaning": "Reading the text from a scanned page failed.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Read the detail and the halt or risk_adjustments fields, then change the order.",
+      "code": "order_refused",
+      "generic": false,
+      "meaning": "The order was refused by a halt, a risk rule or the live stage.",
+      "refusal": true,
+      "status": 409
+    },
+    {
+      "action": "Attach a copy without a password.",
+      "code": "pdf_locked",
+      "generic": false,
+      "meaning": "The PDF is password protected.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Type the name exactly as shown.",
+      "code": "portfolio_name_mismatch",
+      "generic": false,
+      "meaning": "The name you typed is not this portfolio's name.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Type the portfolio's name to confirm.",
+      "code": "portfolio_name_required",
+      "generic": false,
+      "meaning": "Approve and auto need the portfolio's name typed.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Review the new price and make a new draft.",
+      "code": "price_moved",
+      "generic": false,
+      "meaning": "The price moved too far since the draft was made.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Wait for one to run, or remove one.",
+      "code": "queue_full",
+      "generic": false,
+      "meaning": "Too many messages wait in this chat.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Stop the turn instead.",
+      "code": "queue_item_started",
+      "generic": false,
+      "meaning": "That queued message already started.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Delete one first.",
+      "code": "quota",
+      "generic": false,
+      "meaning": "You have as many as you can keep.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Wait until it resets, shown in the detail.",
+      "code": "quota_exceeded",
+      "generic": false,
+      "meaning": "You used up your allowance for this.",
+      "refusal": false,
+      "status": 429
+    },
+    {
+      "action": "Wait for the time in Retry-After and try again.",
+      "code": "rate_limited",
+      "generic": false,
+      "meaning": "Too many requests in a short time.",
+      "refusal": false,
+      "status": 429
+    },
+    {
+      "action": "Make your own copy and change that.",
+      "code": "read_only",
+      "generic": false,
+      "meaning": "This item cannot be changed.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Sign in to continue.",
+      "code": "reads_open",
+      "generic": false,
+      "meaning": "Reads are open here, but this needs a sign-in.",
+      "refusal": false,
+      "status": 401
+    },
+    {
+      "action": "Ask an admin for the real-money grant.",
+      "code": "real_money_locked",
+      "generic": false,
+      "meaning": "Real-money trading is not unlocked for you.",
+      "refusal": true,
+      "status": 409
+    },
+    {
+      "action": "Say why you switch, then try again.",
+      "code": "reason_required",
+      "generic": false,
+      "meaning": "Approve and auto need a reason, kept in the audit log.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Pick a local model.",
+      "code": "remote_model",
+      "generic": false,
+      "meaning": "This does not work with a remote model.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Attach a clearer scan or a text copy.",
+      "code": "scan_unreadable",
+      "generic": false,
+      "meaning": "No text could be read from this file.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Ask the admin for an account.",
+      "code": "signup_closed",
+      "generic": false,
+      "meaning": "Sign-up is closed on this server.",
+      "refusal": false,
+      "status": 403
+    },
+    {
+      "action": "Reload and make your change again.",
+      "code": "skill_conflict",
+      "generic": false,
+      "meaning": "The skill changed since you opened it.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Pick another name.",
+      "code": "skill_exists",
+      "generic": false,
+      "meaning": "A skill with this name already exists.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Confirm it is you with a code, then try again.",
+      "code": "step_up_required",
+      "generic": false,
+      "meaning": "This needs a fresh code from your authenticator app.",
+      "refusal": true,
+      "status": 403
+    },
+    {
+      "action": "Reload in a moment to see whether it went through before you try again.",
+      "code": "timeout",
+      "generic": false,
+      "meaning": "The server did not finish in its time budget. It may still finish.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Send a smaller file or split the request.",
+      "code": "too_large",
+      "generic": true,
+      "meaning": "The request body or file is over the size limit.",
+      "refusal": false,
+      "status": 413
+    },
+    {
+      "action": "Wait a few minutes, then try again.",
+      "code": "too_many_attempts",
+      "generic": true,
+      "meaning": "Too many failed tries.",
+      "refusal": false,
+      "status": 429
+    },
+    {
+      "action": "Close another tab or chat and try again.",
+      "code": "too_many_streams",
+      "generic": false,
+      "meaning": "Too many open live streams for your account.",
+      "refusal": false,
+      "status": 429
+    },
+    {
+      "action": "Sign in again.",
+      "code": "unauthorized",
+      "generic": false,
+      "meaning": "The request has no valid sign-in.",
+      "refusal": false,
+      "status": 401
+    },
+    {
+      "action": "Pick a model from the list.",
+      "code": "unknown_model",
+      "generic": false,
+      "meaning": "That model is not one of the assistant's models.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Attach a supported file type.",
+      "code": "unsupported",
+      "generic": false,
+      "meaning": "This file type is not accepted.",
+      "refusal": false,
+      "status": 415
+    },
+    {
+      "action": "Try again later. If it keeps happening, check the provider's status.",
+      "code": "upstream_failed",
+      "generic": false,
+      "meaning": "A broker or data vendor answered with an error.",
+      "refusal": false,
+      "status": 502
+    },
+    {
+      "action": "Try again in a minute. The provider field names who did not answer.",
+      "code": "upstream_unavailable",
+      "generic": false,
+      "meaning": "A broker or data vendor did not answer in time.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Fix the fields listed in errors and send it again.",
+      "code": "validation_failed",
+      "generic": true,
+      "meaning": "The request does not match its schema.",
+      "refusal": false,
+      "status": 422
+    }
+  ]
 }

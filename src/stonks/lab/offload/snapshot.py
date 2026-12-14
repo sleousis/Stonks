@@ -68,6 +68,8 @@ _HASHED_TABLES = (
     "universe_membership",
     "index_constituent_snapshots",
     "index_constituent_changes",
+    # a restore puts older data back (REQ-DATA-GOV-7)
+    "lake_restores",
 )
 
 

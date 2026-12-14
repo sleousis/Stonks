@@ -40,7 +40,8 @@ export type RoutePermission =
   | 'tokens.manage'
   | 'tokens.revoke'
   | 'users.manage'
-  | 'users.read';
+  | 'users.read'
+  | 'users.support';
 
 /** `"METHOD /api/path/{param}"` to the permission the route needs. */
 export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
@@ -119,9 +120,12 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/ops/retention': 'settings.read',
   'GET /api/options/backtests/{job_id}/result': 'data.read',
   'GET /api/options/chains/{underlying}': 'data.read',
+  'GET /api/options/covered-calls': 'data.read',
   'GET /api/options/strategies': 'data.read',
   'GET /api/options/structures': 'data.read',
   'GET /api/options/underlyings': 'data.read',
+  'GET /api/people': 'users.read',
+  'GET /api/people/{user_id}': 'users.read',
   'GET /api/platform': 'platform.read',
   'GET /api/platform/history': 'platform.read',
   'GET /api/platform/logs': 'platform.read',
@@ -142,6 +146,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/settings/system': 'settings.read',
   'GET /api/settings/system/{key}': 'settings.read',
   'GET /api/status/components': 'status.read',
+  'GET /api/strategies/{strategy_id}/history/export': 'strategy.promote',
+  'GET /api/strategies/inventory/export': 'strategy.promote',
   'GET /api/stream/engine-books': 'data.read',
   'GET /api/stream/status': 'data.read',
   'GET /api/subscriptions': 'data.read',
@@ -275,6 +281,10 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/orders/manual/overrides': 'risk.override',
   'POST /api/orders/manual/plan': 'portfolio.trade',
   'POST /api/orders/manual/preview': 'portfolio.trade',
+  'POST /api/people/{user_id}/confirmation-email': 'users.support',
+  'POST /api/people/{user_id}/sign-out': 'users.manage',
+  'POST /api/people/{user_id}/test-notification': 'users.support',
+  'POST /api/people/{user_id}/unlock': 'users.manage',
   'POST /api/planner/confirm': 'portfolio.trade',
   'POST /api/planner/plan': 'data.read',
   'POST /api/portfolios': 'paper.manage',
@@ -298,6 +308,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/statement-imports': 'portfolio.manage',
   'POST /api/statement-imports/{import_id}/undo': 'portfolio.manage',
   'POST /api/statement-imports/preview': 'portfolio.manage',
+  'POST /api/statement-imports/symbols': 'portfolio.manage',
   'POST /api/strategies/{strategy_id}/promote': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/retire': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/review': 'strategy.promote',

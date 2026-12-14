@@ -77,7 +77,8 @@ class JobConfig(BaseModel):
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
-    #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``).
+    #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
+    #: ``pnl_agreement``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -144,6 +145,8 @@ def default_jobs() -> list[JobConfig]:
     lab job with no progress for 30 minutes, once per job.
     ``strategy_reviews`` (08:15 UTC) alerts the admins of approved
     strategies due for their periodic review, once per due date.
+    ``pnl_agreement`` (05:15 UTC) compares each book's realised P&L of the
+    year in the journal and in tax and alerts the admins on a difference.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
     quarterly controls review once per quarter until it is signed off.
     ``platform_alerts`` (every 5 minutes) sends the platform monitor's
@@ -451,6 +454,14 @@ def default_jobs() -> list[JobConfig]:
             name="strategy_reviews",
             action="strategy_reviews",
             trigger=DailyTriggerConfig(at=time(8, 15)),
+            catch_up="none",
+        ),
+        # REQ-BOOKS-PNL-16: realised P&L in the journal and in tax (before
+        # wash sales) agree to the cent; a difference alerts the admins.
+        JobConfig(
+            name="pnl_agreement",
+            action="pnl_agreement",
+            trigger=DailyTriggerConfig(at=time(5, 15)),
             catch_up="none",
         ),
         # The finished EODHD backfill's lake kept current: yesterday's bars

@@ -1,7 +1,13 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 
-import { type CsvFile, type ExportKind, ExportsService } from '../../api/exports.service';
+import {
+  type CsvFile,
+  type ExportFormat,
+  type ExportKind,
+  ExportsService,
+} from '../../api/exports.service';
+import { formatNumber } from '../../core/format/format';
 import { ApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -68,6 +74,9 @@ export class ExportButton {
   readonly kind = input.required<ExportKind>();
   readonly label = input(msg('Download CSV'));
   readonly runId = input<string | null>(null);
+  /** For `strategy-history`: which strategy, and CSV or JSON. */
+  readonly strategyId = input<string | null>(null);
+  readonly format = input<ExportFormat>('csv');
   readonly ghost = input(false);
 
   private readonly exports = inject(ExportsService);
@@ -78,8 +87,22 @@ export class ExportButton {
   protected async download(): Promise<void> {
     this.busy.set(true);
     try {
-      const file = await this.exports.download(this.kind(), { runId: this.runId() ?? undefined });
+      const file = await this.exports.download(this.kind(), {
+        runId: this.runId() ?? undefined,
+        strategyId: this.strategyId() ?? undefined,
+        format: this.format(),
+      });
       saveFile(this.doc, file);
+      if (file.cut) {
+        this.toasts.info(
+          t('The file holds only the newest {rows} rows, from {first} to {last}.', {
+            rows: formatNumber(file.cut.rows, { digits: 0 }),
+            first: file.cut.first,
+            last: file.cut.last,
+          }),
+          t('File cut short'),
+        );
+      }
     } catch (err) {
       const message = err instanceof ApiError ? err.message : t('The file could not be made.');
       this.toasts.error(message, t('Download failed'));

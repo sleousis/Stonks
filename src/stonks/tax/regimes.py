@@ -6,6 +6,9 @@ A :class:`TaxRegime` names whether gains on listed securities are exempt
 contribution that depends on the person's domicile. A regime is registered
 with :func:`register_regime`; one per jurisdiction.
 
+The UK (``uk``) matches shares by rule instead of closing lots
+(REQ-BOOKS-TAX-21), so the lot method does not apply there.
+
 Cyprus (``cy``): gains on the disposal of listed securities are exempt from
 income tax, so they stay out of the estimate. A Cyprus tax-resident person
 who is domiciled there pays the Special Defence Contribution (SDC) on
@@ -25,6 +28,7 @@ from stonks.core.jurisdictions import JURISDICTIONS, Jurisdiction
 __all__ = [
     "DOMICILES",
     "Domicile",
+    "LotMatching",
     "TaxRegime",
     "dividend_contribution",
     "rate_for_year",
@@ -34,12 +38,18 @@ __all__ = [
 ]
 
 Domicile = Literal["domiciled", "non_domiciled"]
+LotMatching = Literal["lots", "uk_shares"]
 DOMICILES: tuple[Domicile, ...] = ("domiciled", "non_domiciled")
 
 
 @dataclass(frozen=True)
 class TaxRegime:
     jurisdiction: Jurisdiction
+    #: The jurisdiction's name in plain words, e.g. "United States".
+    name: str = ""
+    #: What the estimate covers and leaves out, named in every tax file
+    #: (REQ-QUAL-COMP-8, REQ-QUAL-I18N-7).
+    coverage: str = ""
     #: Gains on listed securities are exempt and left out of the estimate.
     gains_exempt: bool = False
     #: The rule behind the exemption, in plain words, shown on screen.
@@ -48,6 +58,12 @@ class TaxRegime:
     adviser_note: str | None = None
     #: Dividends of a domiciled person carry a contribution (Cyprus SDC).
     dividend_contribution: str | None = None
+    #: How a sale finds its cost: the lots it closes (``lot_method``), or UK
+    #: share matching (:mod:`stonks.tax.uk_shares`).
+    lot_matching: LotMatching = "lots"
+    #: The matching rule in plain words, shown on screen in place of the lot
+    #: method when the jurisdiction leaves no choice.
+    matching_rule: str | None = None
 
 
 _REGIMES: dict[str, TaxRegime] = {}
@@ -73,12 +89,48 @@ def registered_regimes() -> list[TaxRegime]:
     return [_REGIMES[j] for j in JURISDICTIONS if j in _REGIMES]
 
 
-register_regime(TaxRegime("us"))
-register_regime(TaxRegime("eu"))
-register_regime(TaxRegime("uk"))
+register_regime(
+    TaxRegime(
+        "us",
+        name="United States",
+        coverage=(
+            "Federal tax on gains at the short and long term rates in your settings. "
+            "State and local tax are not included."
+        ),
+    )
+)
+register_regime(
+    TaxRegime(
+        "eu",
+        name="European Union",
+        coverage=(
+            "One estimate for the whole EU at the rates in your settings. "
+            "It does not apply any member state's own rules or allowances."
+        ),
+    )
+)
+register_regime(
+    TaxRegime(
+        "uk",
+        name="United Kingdom",
+        coverage=(
+            "Capital gains at the rate in your settings. The annual exempt amount is not applied."
+        ),
+        lot_matching="uk_shares",
+        matching_rule=(
+            "UK share matching: a sale takes the cost of shares bought the same day, then in "
+            "the 30 days after it, then the average cost of your section 104 holding."
+        ),
+    )
+)
 register_regime(
     TaxRegime(
         "cy",
+        name="Cyprus",
+        coverage=(
+            "Gains on listed securities are exempt. Dividends of a domiciled person carry "
+            "the Special Defence Contribution at the rate of the dividend's year."
+        ),
         gains_exempt=True,
         exemption=(
             "Cyprus exempts gains on the disposal of listed securities from income tax, so "

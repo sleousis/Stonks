@@ -84,6 +84,23 @@ An index history names each member by the symbol it had then. The lake keeps bar
 
 When no stored series covers a member window, the refresh keeps the key and adds a warning that names the series it found. Two spans the index lists under one key stay apart, so each is judged on its own (old Fox until 2019, new Fox after).
 
+### Permanent instrument ids
+
+A ticker is a name, and names move. The lake table `instrument_ids` (migration 031) gives the instrument behind each stored key an id (`ins_...`) that never changes. Every table that has a ticker joins to it on that ticker, so bars, membership and profiles join with one line of SQL:
+
+```sql
+SELECT m.universe_id, n.instrument_id, m.start_date, m.end_date
+  FROM universe_membership m JOIN instrument_ids n USING (ticker);
+```
+
+- **A ticker change.** When a symbol change takes effect, the id moves to the new key and the old key gets a new id for its next owner. This runs when a change is stored and on every universe refresh. A key the lake first saw after the change already names today's company, so nothing moves.
+- **A reused ticker.** When the vendor moves the old company to `<symbol>_old`, the id follows it if the ISINs prove the move: the `_old` key carries the ISIN the plain key had, and the plain key now carries another. Without an ISIN, add a symbol change to the `_old` key.
+- **An ISIN change alone** keeps the id. A reverse split or a new domicile changes the ISIN of the same company.
+
+`instrument_id_changes` keeps every move. An id that turned out to be a second id of the same company still finds it. `InstrumentIndex` (`universes/instruments.py`) reads by id: `ids_at` gives the id a ticker named on a past day, `bars`, `membership` and `fund_holdings` return rows with their `instrument_id`. Fund holdings use the ticker of the day of the list, so a 2021 list that says `FB.US` joins Meta.
+
+The symbol changes above stay the one source of renames. The id is added next to the ticker, which stays the key of every table.
+
 ### Reused tickers
 
 A key can still hold a later company's bars: the index names the old member by a symbol that a later company took, and no change or `_old` series maps it. The sign is the series' first bar. When it comes more than 31 days after both the span start and the lake's horizon (the earliest first bar of the universe), the span is a reused ticker (`universes/member_series.py`). The horizon guard keeps a lake that holds only recent years from flagging every member. A series that starts where the lake first asked the vendor for it (the data ensurer fetches only a run's window) is cut by that fetch, so it is never flagged.

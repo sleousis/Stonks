@@ -32,8 +32,12 @@ path = "data/state.sqlite"
 [registry]
 artifacts_dir = "data/artifacts"
 # Days from approval or the last review to the next review of an approved
-# strategy (owner STRAT5). A missed review only alerts the admins.
+# strategy (owner STRAT5). A missed review only alerts the admins. The
+# number depends on who follows it: with real money, on paper or for alerts
+# only, or nobody.
 review_every_days = 90
+review_every_days_paper = 180
+review_every_days_research = 365
 
 [logging]
 level = "INFO"
@@ -807,6 +811,9 @@ max_body_bytes = 10485760
 max_upload_bytes = 52428800
 # A broker or vendor call inside a request gives up after this many seconds.
 upstream_timeout_seconds = 10.0
+# A request with no answer started after this many seconds gets 503 timeout.
+# 0 turns the budget off.
+request_budget_seconds = 120.0
 # A repeated Idempotency-Key returns the first answer for this many hours.
 idempotency_hours = 24
 # Finished jobs are deleted after this many days (api_housekeeping job).
@@ -861,6 +868,13 @@ terms_version = 1                  # raise a version to make everyone accept aga
 privacy_version = 1
 risk_version = 1
 password_screen_online = false     # also ask Have I Been Pwned (network)
+
+[accounts.people]
+# The people portal (docs/people.md): how far back it looks, how long its
+# lists are, and after how many failed syncs in a row a broker needs a look.
+window_days = 7
+rows = 10
+sync_failures = 3
 
 [accounts.quotas]
 # Per-person limits, all off on a family install (Owner S6): only the
@@ -1169,6 +1183,7 @@ log_days = 90
 log_dirs = []
 quarantine_days = 730
 ingest_run_days = 730
+option_quote_days = 0             # days of option quotes kept; 0 keeps every day
 dormant_months = 24
 dormant_grace_days = 30
 

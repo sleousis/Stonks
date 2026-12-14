@@ -173,6 +173,22 @@ class RegimeFilter(InnerStrategyWrapper):
         ]
         return tuple(dict.fromkeys([*super().data_tickers(), *own]))
 
+    def clause_words(self) -> str:
+        calm = [cond.calm_words() for cond in self.conditions]
+        # it trades while fewer than k of n signs show, so n - k + 1 are calm
+        needed = len(calm) - int(self.params["k"]) + 1
+        if needed >= len(calm):
+            when = " and ".join(calm)
+        else:
+            verb = "holds" if needed == 1 else "hold"
+            when = f"at least {needed} of these {len(calm)} {verb}: {', '.join(calm)}"
+        start = {
+            "exit_all": "only when",
+            "block_new_buys": "buying only when",
+            "scale": "buying less unless",
+        }[self.params["mode"]]
+        return f"{start} {when}"
+
     # ---- regime -------------------------------------------------------------------
 
     def _state(self, lake: Any) -> _LakeState:

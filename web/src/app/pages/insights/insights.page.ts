@@ -14,6 +14,7 @@ import { LookThroughPanel } from './look-through';
 import type {
   AllocationSlice,
   HoldingAgreement,
+  InsightsView,
   Opinion,
   PeriodPnl,
   SnapshotView,
@@ -45,6 +46,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { BookStamp } from '../../shared/ui/book-stamp';
 
 const HISTORY_PAGE = 20;
 /** A share this large reads as all of it. */
@@ -112,6 +114,7 @@ const SHADES = [
   selector: 'app-insights-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookStamp,
     TranslatePipe,
     RouterLink,
     PageHeader,
@@ -289,9 +292,15 @@ export class InsightsPage {
   protected readonly periodLabel = (p: PeriodPnl) => t(PERIOD_LABELS[p.period]);
   /** The time-weighted return of a period: deposits and withdrawals left out. */
   protected readonly twrText = (p: PeriodPnl) => (p.twr == null ? '–' : this.pct(p.twr, true));
-  /** The money-weighted return since the start, per year. */
+  /** The money-weighted return since the start: per year over a year or
+   * more, the plain rate over a shorter range (REQ-BOOKS-PNL-8). */
   protected readonly mwrText = (mwr: number | null | undefined) =>
     mwr == null ? '–' : this.pct(mwr, true);
+  /** Names whether the money-weighted figure is per year or since the start. */
+  protected readonly mwrLabel = (iv: InsightsView) =>
+    iv.mwr_annualized === false
+      ? msg('Money-weighted, since the start')
+      : msg('Money-weighted, per year');
 
   /** The value in the portfolio's base currency, when it differs (or why it is missing). */
   protected readonly baseLine = computed(() => {

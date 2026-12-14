@@ -553,11 +553,20 @@ mcp = "promote_strategy"
 [[capability]]
 id = "strategies.review"
 domain = "strategies"
-title = "Periodic review of an approved strategy every 90 days (Review due, Mark reviewed)"
+title = "Periodic review of an approved strategy, as often as its tier asks (Review due, Mark reviewed)"
 routes = ["POST /api/strategies/{strategy_id}/review"]
 console = "markStrategyReviewed"
 cli = { limited = "an admin review done on the strategy's page in the console" }
 mcp = { limited = "an admin review done on the strategy's page in the console" }
+
+[[capability]]
+id = "strategies.files"
+domain = "strategies"
+title = "The strategy inventory (CSV) and one strategy's full history (CSV or JSON) as files"
+routes = ["GET /api/strategies/inventory/export", "GET /api/strategies/{strategy_id}/history/export"]
+console = ["exportStrategyInventory", "exportStrategyHistory"]
+cli = { limited = "admins download the files in the console" }
+mcp = { limited = "files for an admin, the assistant reads the same data with its own tools" }
 
 [[capability]]
 id = "lab.lockbox"
@@ -1025,6 +1034,15 @@ routes = ["GET /api/journal/breakdown"]
 console = "getJournalBreakdown"
 cli = "stonks journal breakdown"
 mcp = "get_journal_breakdown"
+
+[[capability]]
+id = "journal.mistakes"
+domain = "journal"
+title = "Mistakes that cost money in 3 or more trades of the last 30 days"
+routes = ["GET /api/journal/mistakes"]
+console = "listCostlyMistakes"
+cli = "stonks journal mistakes"
+mcp = { limited = "get_journal_breakdown by mistake returns the same figures" }
 
 [[capability]]
 id = "journal.playbooks"
@@ -1680,6 +1698,24 @@ cli = ["stonks users create", "stonks users set-role", "stonks users disable", "
 mcp = { limited = "step-up: user admin is refused over MCP" }
 
 [[capability]]
+id = "people.portal"
+domain = "accounts"
+title = "The people portal: who needs attention, and one person's page with what is wrong"
+routes = ["GET /api/people", "GET /api/people/{user_id}"]
+console = ["listPeopleNeedingAttention", "openPerson"]
+cli = { limited = "people admin with the fixes next to it is a console page" }
+mcp = { limited = "user admin is refused over MCP" }
+
+[[capability]]
+id = "people.fixes"
+domain = "accounts"
+title = "Help a person: sign out everywhere, unlock, send the confirmation email or a test notification"
+routes = ["POST /api/people/{user_id}/sign-out", "POST /api/people/{user_id}/unlock", "POST /api/people/{user_id}/confirmation-email", "POST /api/people/{user_id}/test-notification"]
+console = ["signOutPerson", "unlockPerson", "resendPersonConfirmation", "sendPersonTestNotification"]
+cli = { limited = "an admin does it from the person's page, where the reason shows" }
+mcp = { limited = "user admin is refused over MCP" }
+
+[[capability]]
 id = "users.reset_mfa"
 domain = "accounts"
 title = "Reset a user's 2FA"
@@ -2026,7 +2062,7 @@ mcp = { limited = "risk limits stay with a person" }
 [[capability]]
 id = "exports.csv"
 domain = "portfolio"
-title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L and lab trials"
+title = "CSV downloads: orders, fills, journal, round trips, snapshots, P&L, positions, cash flows and lab trials"
 routes = [
   "GET /api/exports/orders",
   "GET /api/exports/fills",
@@ -2034,9 +2070,11 @@ routes = [
   "GET /api/exports/round-trips",
   "GET /api/exports/snapshots",
   "GET /api/exports/pnl",
+  "GET /api/exports/positions",
+  "GET /api/exports/cash-flows",
   "GET /api/exports/lab-trials",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportLabTrials"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -2075,8 +2113,26 @@ domain = "options"
 title = "A structure's legs from a stored chain and its payoff at expiry"
 routes = ["GET /api/options/structures", "POST /api/options/payoff"]
 console = ["listOptionStructures", "getOptionPayoff"]
-cli = { limited = "a picture, shown in the console" }
+cli = "stonks options stress"
 mcp = ["list_option_structures", "get_option_payoff"]
+
+[[capability]]
+id = "options.surface"
+domain = "options"
+title = "A day's volatility surface and its static no-arbitrage checks"
+routes = []
+console = { limited = "a research check for quants, run from the CLI" }
+cli = "stonks options surface"
+mcp = { limited = "a research check for quants, run from the CLI" }
+
+[[capability]]
+id = "options.covered_calls"
+domain = "options"
+title = "Covered call yield on a portfolio's holdings"
+routes = ["GET /api/options/covered-calls"]
+console = "getCoveredCallYields"
+cli = "stonks options covered-calls"
+mcp = "get_covered_call_yields"
 
 [[capability]]
 id = "options.backtest"
@@ -2395,10 +2451,15 @@ mcp = "list_tax_lot_picks"
 [[capability]]
 id = "tax.exports"
 domain = "portfolio"
-title = "Tax exports as CSV: realized gains per lot, dividends and withholding, open lots"
-routes = ["GET /api/tax/exports/gains", "GET /api/tax/exports/dividends", "GET /api/tax/exports/lots"]
-console = ["exportTaxGains", "exportTaxDividends", "exportTaxLots"]
-cli = ["stonks tax gains", "stonks tax dividends", "stonks tax lots"]
+title = "Tax exports: realized gains per lot, dividends and withholding, open lots, and the yearly pack"
+routes = [
+  "GET /api/tax/exports/gains",
+  "GET /api/tax/exports/dividends",
+  "GET /api/tax/exports/lots",
+  "GET /api/tax/exports/pack",
+]
+console = ["exportTaxGains", "exportTaxDividends", "exportTaxLots", "exportTaxPack"]
+cli = ["stonks tax gains", "stonks tax dividends", "stonks tax lots", "stonks tax pack"]
 mcp = { limited = "CSV files are downloads for the console and the CLI" }
 
 [[capability]]
@@ -2839,6 +2900,15 @@ console = [
 ]
 cli = ["stonks imports preview", "stonks imports commit", "stonks imports list", "stonks imports undo", "stonks imports presets"]
 mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
+
+[[capability]]
+id = "statements.map_symbol"
+domain = "portfolio"
+title = "Map an uncovered instrument of your CSV imports to a ticker by hand, without importing again (REQ-BOOKS-IMP-14)"
+routes = ["POST /api/statement-imports/symbols"]
+console = { limited = "not in the console yet: the API and the CLI map a symbol" }
+cli = ["stonks imports map"]
+mcp = { limited = "a person maps their own imported instruments in the CLI or the API" }
 
 [[capability]]
 id = "strategies.retirement_choices"

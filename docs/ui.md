@@ -608,7 +608,8 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 | Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
 | Data quality | `/ops/data-quality` | Statement audit flags, filtered by ticker and severity |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
-| Users | `/admin/users` | People, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
+| Users | `/admin/users` | People, who needs attention, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
+| Person | `/admin/users/:id` | What keeps Stonks from working for one person, each with its fix, then sign-ins, failed jobs, notifications, broker connections and the account ([people.md](people.md)) |
 | Settings, System | `/settings?tab=system` | Broker, data sources and cost presets, read only, and the System settings form (`/api/settings/system`) |
 | Universes | `/universes`, `/universes/:id` | List, create and edit each kind, index history import, members on a date, membership history, Refresh, Fetch missing data and Delete (see Universes below) |
 
@@ -837,6 +838,15 @@ top of Settings, System. It reads `GET /api/settings/system` through
   shows a confirmation as an order ticket: `<app-side-tag>` (solid B, outlined
   S), mono figures and `<app-mode-stamp>` (grey PAPER, brass LIVE). A real
   trading run confirms this way. Brass means real money only.
+- **Stamps on money pages.** Every books page (Journal, Insights, Risk, Cash
+  flows, Behaviour, Tax) puts `<app-book-stamp stamp />` in its page header,
+  beside the H1. It shows the shown portfolio's PAPER, BROKER PAPER, LIVE or
+  READ ONLY stamp. The approval ticket lists each of your portfolios that
+  will trade the strategy with its own stamp and follow mode.
+- **Research, never money.** Lab and backtest results, the forecast fan and
+  generated option chains carry one muted line from `<app-research-only>`
+  ("Simulated research on past prices, nothing trades."). They never carry a
+  PAPER or LIVE stamp and never use brass.
 - **Strategy status.** One vocabulary in `shared/governance-labels.ts`
   (`docs/design/vocabulary.md`): Put on trial, Approve, Back on trial,
   Retire, and the ladder Draft, On trial, Approved, Retired. A strategy is
@@ -1310,7 +1320,8 @@ flowchart LR
   withdrawal can take at most the cash (and refuses more), and that
   nothing can be recorded while a trading run is running.
 - **Returns.** Insights shows each period's change (deposits count) and its
-  time-weighted return (they do not), the money-weighted return per year
+  time-weighted return (they do not), the money-weighted return (per
+  year over a year or more, else since the start)
   and net deposits. Today's portfolio card adds a one-line summary. Both
   show the value in the base currency when it differs, or which exchange
   rate is missing (`shared/base-currency.ts`). Glossary terms: time-weighted
@@ -1430,7 +1441,11 @@ flowchart LR
   (`responseType: 'blob'`) over the session, then saves it through a
   temporary link. Orders and fills (Orders page), the journal (Trade costs),
   P&L and snapshots (Insights) and lab trials (Lab history, and one run).
-  A failure toasts the API's reason.
+  A failure toasts the API's reason. A file holds the newest 100,000 rows
+  at most. When the cap cuts one, the server's file name ends
+  `-cut-<first day>-to-<last day>` and the button toasts File cut short
+  with the rows kept and the days they span (`X-Export-Cut`,
+  `X-Export-Range`).
 
 ## Trader screens added in Phase 20
 

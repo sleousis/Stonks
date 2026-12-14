@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
-import { ApiError, errorMessage, toApiError } from './api-error';
+import { ApiError, codeCopy, errorMessage, toApiError } from './api-error';
+import { ERROR_CODES } from './error-codes.gen';
 
 describe('toApiError', () => {
   it('uses the problem-details detail as the message', () => {
@@ -264,5 +265,44 @@ describe('errorMessage', () => {
     expect(errorMessage(new ApiError(409, 'Conflict', 'already active'))).toBe('already active');
     expect(errorMessage(new Error('boom'))).toBe('boom');
     expect(errorMessage(42)).toBe('Something went wrong.');
+  });
+});
+
+describe('codeCopy (REQ-API-ERR-6)', () => {
+  it('has copy for every code the API lists', () => {
+    for (const [code, info] of Object.entries(ERROR_CODES)) {
+      expect(info.meaning.length).toBeGreaterThan(0);
+      expect(codeCopy(code) === null).toBe(info.generic);
+    }
+  });
+
+  it('says what a busy lake means and what to do when the server only named the status', () => {
+    const err = toApiError(
+      { title: 'Service Unavailable', status: 503, code: 'lake_busy' },
+      {
+        status: 503,
+      },
+    );
+    expect(err.code).toBe('lake_busy');
+    expect(err.message).toBe(codeCopy('lake_busy'));
+    expect(err.message).toContain('Retry-After');
+  });
+
+  it('keeps the status wording for a generic code and the server sentence when there is one', () => {
+    const generic = toApiError(
+      { title: 'Not Found', status: 404, code: 'not_found' },
+      {
+        status: 404,
+      },
+    );
+    expect(generic.message).toBe(
+      'It may have been removed. Reload the page to see what is there now.',
+    );
+    const told = toApiError(
+      { title: 'Service Unavailable', status: 503, code: 'timeout', detail: 'it may still finish' },
+      { status: 503 },
+    );
+    expect(told.message).toBe('it may still finish');
+    expect(codeCopy('no_such_code')).toBeNull();
   });
 });

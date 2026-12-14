@@ -46,6 +46,13 @@ describe('TicketCountService', () => {
   let count: TicketCountService;
   let events: ReturnType<typeof fakeEvents>;
 
+  /**
+   * Only the poll timer is faked, and tests move it with `poll()`: on the
+   * real clock a poll could fire between any two steps of a test.
+   */
+  const POLL_MS = 1000;
+  const poll = (times = 1) => vi.advanceTimersByTime(POLL_MS * times);
+
   function setup(pollMs: number) {
     events = fakeEvents();
     TestBed.configureTestingModule({
@@ -75,22 +82,24 @@ describe('TicketCountService', () => {
   }
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       get: () => 'visible',
     });
   });
+  afterEach(() => vi.useRealTimers());
 
   it('reads the waiting count and polls while the tab is visible', async () => {
-    setup(5);
+    setup(POLL_MS);
     const { ref, destroy } = fakeDestroyRef();
     count.watch(ref);
     await answer(2);
     expect(count.waiting()).toBe(2);
+    poll();
     await answer(3);
     expect(count.waiting()).toBe(3);
     destroy();
-    flushAll(3);
   });
 
   it('reads again when tickets or suggested orders moved elsewhere (REQ-UX-XAREA-3)', async () => {
@@ -112,16 +121,18 @@ describe('TicketCountService', () => {
   });
 
   it('rests the poll while the event stream is up', async () => {
-    setup(5);
+    setup(POLL_MS);
     const { ref, destroy } = fakeDestroyRef();
     count.watch(ref);
     await answer(2);
     events.connected.set(true);
-    // A slow run can poll again before the stream is up: those reads are not it.
-    await tick();
-    flushAll(2);
-    await tick(30);
+    poll(3);
+    await tick(5);
     expect(http.match((r) => r.url === SUMMARY)).toEqual([]);
+    events.connected.set(false);
+    poll();
+    await answer(3);
+    expect(count.waiting()).toBe(3);
     destroy();
   });
 
@@ -139,13 +150,13 @@ describe('TicketCountService', () => {
   });
 
   it('pauses while the tab is hidden', async () => {
-    setup(5);
+    setup(POLL_MS);
     const { ref, destroy } = fakeDestroyRef();
     count.watch(ref);
     await answer(1);
     setVisibility('hidden');
-    flushAll(1);
-    await tick(30);
+    poll(3);
+    await tick(5);
     expect(http.match((r) => r.url === SUMMARY).length).toBe(0);
     destroy();
     setVisibility('visible');

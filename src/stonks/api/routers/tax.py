@@ -170,6 +170,32 @@ def export_tax_lots(
     return _csv(body, f"tax-lots-{portfolio_id}-{day.isoformat()}.csv")
 
 
+@router.get(
+    "/exports/pack",
+    operation_id="exportTaxPack",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "A ZIP of CSV files and a README",
+            "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+    summary="The year's tax pack as a ZIP",
+)
+def export_tax_pack(services: ServicesDep, portfolio_id: PortfolioIdDep, year: Year) -> Response:
+    """One file for you or your accountant: the year's gains, dividends,
+    fees and interest, and the open lots at the end of the year, each as
+    CSV. An estimate, not tax advice."""
+    return Response(
+        content=_service(services).pack(portfolio_id, year),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="tax-pack-{portfolio_id}-{year}.zip"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.get("/preview", response_model=TaxPreviewView, operation_id="previewTradeTax")
 def preview_trade_tax(
     services: ServicesDep,

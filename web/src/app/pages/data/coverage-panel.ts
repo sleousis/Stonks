@@ -25,7 +25,7 @@ import {
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
-import { intervalLabel } from './data-labels';
+import { intervalLabel, writerLabel } from './data-labels';
 import { FRESHNESS_LABEL, FRESHNESS_TONE, type Freshness, freshnessOf } from './freshness';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -205,6 +205,17 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
                 <dt>{{ 'Last price' | t }}</dt>
                 <dd class="num">{{ bar(row.last_bar, row.interval) }}</dd>
               </div>
+              @if (row.source) {
+                <div>
+                  <dt>{{ 'Last written by' | t }}</dt>
+                  <dd>
+                    {{ writer(row.source) }}
+                    @if (row.run_id) {
+                      <span class="num">({{ 'update {id}' | t: { id: row.run_id } }})</span>
+                    }
+                  </dd>
+                </div>
+              }
             </dl>
             <button
               type="button"
@@ -252,6 +263,7 @@ export class CoveragePanel {
   protected readonly freshnessValues = FRESHNESS;
   protected readonly intervalText = intervalLabel;
   protected readonly bar = barTime;
+  protected readonly writer = writerLabel;
   protected readonly q = signal('');
   protected readonly freshness = signal<Freshness | ''>('');
   protected readonly sort = signal<SortState | null>(null);

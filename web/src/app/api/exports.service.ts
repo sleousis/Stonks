@@ -1,19 +1,44 @@
+import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { toApiError } from '../core/http/api-error';
 import {
+  exportCashFlows,
   exportFills,
   exportJournal,
   exportLabTrials,
   exportOrders,
   exportPnl,
+  exportPositions,
   exportRoundTrips,
   exportSnapshots,
+  exportStrategyHistory,
+  exportStrategyInventory,
 } from './generated/sdk.gen';
 
 export type ExportKind =
-  'orders' | 'fills' | 'journal' | 'round-trips' | 'snapshots' | 'pnl' | 'lab-trials';
+  | 'orders'
+  | 'fills'
+  | 'journal'
+  | 'round-trips'
+  | 'snapshots'
+  | 'pnl'
+  | 'positions'
+  | 'cash-flows'
+  | 'lab-trials'
+  | 'strategy-inventory'
+  | 'strategy-history';
+
+export type ExportFormat = 'csv' | 'json';
+
+export interface ExportOptions {
+  runId?: string;
+  since?: string;
+  /** The strategy of a `strategy-history` file, and its format. */
+  strategyId?: string;
+  format?: ExportFormat;
+}
 
 /**
  * The generated client asks Angular for JSON by default. CSV routes need the
@@ -22,66 +47,104 @@ export type ExportKind =
  */
 const AS_BLOB = { responseType: 'blob' } as object;
 
-/** A CSV file ready to save. */
+/** A file ready to save. */
 export interface CsvFile {
   blob: Blob;
   filename: string;
+  /** Set when the row cap cut the file: the rows kept (the newest) and the days they span. */
+  cut?: { rows: number; first: string; last: string };
 }
 
 /**
  * CSV downloads of the picked portfolio (orders, fills, journal, round
- * trips, snapshots, P&L) and of the lab's trial results. They ride on the session like any
- * other call, then the page saves the blob.
+ * trips, snapshots, P&L, positions, cash flows), of the lab's trial results, and an admin's files
+ * of the strategies (the inventory, one strategy's history). They ride on
+ * the session like any other call, then the page saves the blob.
  */
 @Injectable({ providedIn: 'root' })
 export class ExportsService {
   private readonly ctx = inject(PortfolioContextService);
 
-  async download(kind: ExportKind, options: { runId?: string; since?: string } = {}) {
+  async download(kind: ExportKind, options: ExportOptions = {}) {
     const portfolio = this.ctx.query();
-    let data: unknown;
+    let got: Unwrapped;
     switch (kind) {
       case 'orders':
-        data = await unwrapBlob(exportOrders({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportOrders({ query: portfolio, ...AS_BLOB }));
         break;
       case 'fills':
-        data = await unwrapBlob(exportFills({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportFills({ query: portfolio, ...AS_BLOB }));
         break;
       case 'journal':
-        data = await unwrapBlob(exportJournal({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportJournal({ query: portfolio, ...AS_BLOB }));
         break;
       case 'round-trips':
-        data = await unwrapBlob(exportRoundTrips({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportRoundTrips({ query: portfolio, ...AS_BLOB }));
         break;
       case 'snapshots':
-        data = await unwrapBlob(exportSnapshots({ query: portfolio, ...AS_BLOB }));
+        got = await unwrapBlob(exportSnapshots({ query: portfolio, ...AS_BLOB }));
         break;
       case 'pnl':
-        data = await unwrapBlob(
+        got = await unwrapBlob(
           exportPnl({ query: { ...portfolio, since: options.since ?? null }, ...AS_BLOB }),
         );
         break;
+      case 'positions':
+        got = await unwrapBlob(exportPositions({ query: portfolio, ...AS_BLOB }));
+        break;
+      case 'cash-flows':
+        got = await unwrapBlob(exportCashFlows({ query: portfolio, ...AS_BLOB }));
+        break;
       case 'lab-trials':
-        data = await unwrapBlob(
+        got = await unwrapBlob(
           exportLabTrials({ query: { run_id: options.runId ?? null }, ...AS_BLOB }),
         );
         break;
+      case 'strategy-inventory':
+        got = await unwrapBlob(exportStrategyInventory({ ...AS_BLOB }));
+        break;
+      case 'strategy-history':
+        got = await unwrapBlob(
+          exportStrategyHistory({
+            path: { strategy_id: options.strategyId ?? '' },
+            query: { format: options.format ?? 'csv' },
+            ...AS_BLOB,
+          }),
+        );
+        break;
     }
-    const scope =
-      kind === 'lab-trials' ? (options.runId ?? 'all') : (portfolio.portfolio_id ?? 'mine');
-    return { blob: asBlob(data), filename: csvName(kind, scope) } satisfies CsvFile;
+    const scope = fileScope(kind, options) ?? portfolio.portfolio_id ?? 'mine';
+    const name = csvName(kind, scope);
+    const fallback = options.format === 'json' ? name.replace(/\.csv$/, '.json') : name;
+    const file: CsvFile = {
+      blob: asBlob(got.data),
+      filename: attachmentName(got.headers) ?? fallback,
+    };
+    const cut = cutOf(got.headers);
+    if (cut) file.cut = cut;
+    return file;
   }
+}
+
+interface Unwrapped {
+  data: unknown;
+  headers: HttpHeaders | null;
 }
 
 /**
  * Like `unwrap`, but a failed blob request carries its problem details as a
- * Blob: read it back as JSON so the error says what went wrong.
+ * Blob: read it back as JSON so the error says what went wrong. A good one
+ * keeps the response headers (file name, cut).
  */
 async function unwrapBlob(
   request: Promise<{ data?: unknown; error?: unknown; response?: unknown }>,
-): Promise<unknown> {
+): Promise<Unwrapped> {
   const result = await request;
-  if (result.error === undefined) return result.data;
+  if (result.error === undefined) {
+    const response = result.response;
+    const headers = response instanceof HttpResponse ? response.headers : null;
+    return { data: result.data, headers };
+  }
   let body = result.error;
   if (body instanceof Blob) {
     const text = await body.text();
@@ -94,9 +157,30 @@ async function unwrapBlob(
   throw toApiError(body, result.response);
 }
 
+/** The server's file name from `Content-Disposition`, when it sent one. */
+function attachmentName(headers: HttpHeaders | null): string | null {
+  const match = /filename="([^"]+)"/.exec(headers?.get('Content-Disposition') ?? '');
+  return match ? match[1] : null;
+}
+
+/** REQ-BOOKS-X-14: the server marks a file the row cap cut. */
+function cutOf(headers: HttpHeaders | null): CsvFile['cut'] | null {
+  const rows = Number(headers?.get('X-Export-Cut') ?? NaN);
+  const [first, last] = (headers?.get('X-Export-Range') ?? '').split('/');
+  if (!Number.isFinite(rows) || !first || !last) return null;
+  return { rows, first, last };
+}
+
 function asBlob(data: unknown): Blob {
   if (data instanceof Blob) return data;
   return new Blob([typeof data === 'string' ? data : ''], { type: 'text/csv' });
+}
+
+/** What the file is about, when it is not a portfolio. */
+function fileScope(kind: ExportKind, options: ExportOptions): string | null {
+  if (kind === 'lab-trials') return options.runId ?? 'all';
+  if (kind === 'strategy-inventory') return 'all';
+  return kind === 'strategy-history' ? (options.strategyId ?? 'all') : null;
 }
 
 /** `stonks-orders-mine-2026-09-27.csv`, like the server's own name. */

@@ -13,7 +13,7 @@ import json
 import time
 import traceback
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from functools import partial
@@ -698,9 +698,11 @@ class IngestPipeline:
             clean, quarantined = self._validate(
                 frame, ticker, interval, stale_ref, run["id"], supplier, quality
             )
-            if interval == Interval.DAY_1:
-                self._readjust(ticker, clean, quality)
-            upsert(clean)
+            # the series names the source that supplied it, the fallback too
+            with self._tag(run["id"], supplier):
+                if interval == Interval.DAY_1:
+                    self._readjust(ticker, clean, quality)
+                upsert(clean)
             if not clean.empty:
                 # a price-only ticker still needs an asset class to trade
                 profile = minimal_profile(ticker, source_id=supplier)
@@ -894,6 +896,11 @@ class IngestPipeline:
         if same:
             self._lake.delete_bars(ticker, interval, same)
 
+    def _tag(self, run_id: int, source: str) -> AbstractContextManager[None]:
+        """Bars written inside name ``run_id`` and ``source``."""
+        tag = getattr(self._lake, "revision_tag", None)
+        return tag(run_id, source) if tag is not None else nullcontext()
+
     def _alert(self, result: IngestRunResult, summary: dict[str, Any], breaches: list[str]) -> None:
         if not breaches or self._notifier is None:
             return
@@ -946,12 +953,11 @@ class IngestPipeline:
         unexpected: list[tuple[str, str]] = []
         unexpected_detail: str | None = None
         last_error: str | None = None
-        tag = getattr(self._lake, "revision_tag", None)
         beat = time.monotonic()
         try:
             unit = _UNIT_WORDS.get(event, event)
             with (
-                tag(run_id, self._source.source_id) if tag is not None else nullcontext(),
+                self._tag(run_id, self._source.source_id),
                 step("fetch", "Fetching", total=len(units), unit=unit) as fetching,
             ):
                 for context, work in units:

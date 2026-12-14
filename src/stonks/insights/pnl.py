@@ -20,7 +20,8 @@ def _row(
     points: Sequence[tuple[date, float]] = (),
     flows: Sequence[Flow] = (),
 ) -> PeriodPnl:
-    if start is None:
+    # one snapshot is not a history: no change rather than 0 (REQ-BOOKS-PNL-14)
+    if start is None or start[0] >= end[0]:
         return PeriodPnl(
             period=period,
             start_day=None,

@@ -13,12 +13,19 @@ import { JournalService } from '../../api/journal.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PermissionNote } from '../../shared/ui/permission-note';
 
 export const MAX_SHOTS = 3;
 export const MAX_SHOT_BYTES = 5 * 1024 * 1024;
-const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+/** PNG or JPEG by the first bytes: a file's name and type can be wrong. */
+export async function isPngOrJpeg(file: Blob): Promise<boolean> {
+  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  const starts = (magic: number[]) => magic.every((b, i) => head[i] === b);
+  return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) || starts([0xff, 0xd8, 0xff]);
+}
 
 /** A file's bytes as base64, without the data URL prefix. */
 export async function toBase64(file: Blob): Promise<string> {
@@ -32,7 +39,8 @@ export async function toBase64(file: Blob): Promise<string> {
 
 /**
  * Chart screenshots kept with a trade's review (REQ-BOOKS-JRN-19): up to 3,
- * each a PNG, JPEG or WebP of at most 5 MB, seen only by the owner.
+ * each a PNG or JPEG of at most 5 MB, seen only by the owner. A file that is
+ * too big or no PNG or JPEG is refused before it is sent (REQ-BOOKS-LIM-4).
  */
 @Component({
   selector: 'app-journal-screenshots',
@@ -72,12 +80,12 @@ export async function toBase64(file: Blob): Promise<string> {
             <input
               type="file"
               class="visually-hidden"
-              accept="image/png,image/jpeg,image/webp"
+              accept="image/png,image/jpeg"
               [disabled]="busy()"
               (change)="add($any($event.target))"
             />
           </label>
-          <p class="hint">{{ 'PNG, JPEG or WebP, at most 5 MB. Only you can see them.' | t }}</p>
+          <p class="hint">{{ 'PNG or JPEG, at most 5 MB. Only you can see them.' | t }}</p>
         }
         <app-permission-note permission="portfolio.manage" />
       </div>
@@ -146,12 +154,12 @@ export class JournalScreenshots {
     const file = target.files?.[0];
     target.value = '';
     if (!file) return;
-    if (!TYPES.includes(file.type)) {
-      this.toasts.error('Pick a PNG, JPEG or WebP image.', 'Not added');
+    if (file.size > MAX_SHOT_BYTES) {
+      this.toasts.error(t('A screenshot is at most 5 MB.'), t('Not added'));
       return;
     }
-    if (file.size > MAX_SHOT_BYTES) {
-      this.toasts.error('A screenshot is at most 5 MB.', 'Not added');
+    if (!(await isPngOrJpeg(file))) {
+      this.toasts.error(t('Pick a PNG or JPEG image.'), t('Not added'));
       return;
     }
     this.busy.set(true);
