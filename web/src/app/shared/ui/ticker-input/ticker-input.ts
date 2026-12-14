@@ -161,6 +161,10 @@ type SaveMode = 'new' | 'existing';
           (paste)="onPaste($event)"
           (keydown)="onKey($event)"
         />
+        @if (error(); as e) {
+          <!-- Phones: this sheet covers the message under the field. Screen readers hear that one. -->
+          <p class="ti-sheet-error" aria-hidden="true">{{ e | t }}</p>
+        }
         <ul
           class="ti-list"
           role="listbox"

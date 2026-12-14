@@ -1,4 +1,5 @@
 import type { HaltView } from '../../api/models';
+import { formatDateTime } from '../format/format';
 import { msg, t } from '../i18n/translate';
 
 const KIND_TEXT: Record<HaltView['kind'], string> = {
@@ -168,4 +169,49 @@ export function otherHaltsText(others: readonly HaltView[]): string | null {
   return n === 1
     ? t('{n} other portfolio stopped', { n })
     : t('{n} other portfolios stopped', { n });
+}
+
+/**
+ * Who started or ended a halt, in words: "You", the person's name, or
+ * "Automatic" for a rule, a check or the server. Never an id (AO-17).
+ */
+export function actorText(
+  actor: string | null | undefined,
+  meId: string | null,
+  names: ReadonlyMap<string, string> = new Map(),
+): string {
+  const raw = (actor ?? '').trim();
+  const person = raw.startsWith('user:') || raw.startsWith('usr_');
+  if (!person) return t('Automatic');
+  const id = raw.replace(/^user:/, '');
+  if (id === meId) return t('You');
+  return names.get(id) ?? t('Another person');
+}
+
+/** "You, 10 Oct 15:39": who started a halt and when. */
+export function startedText(h: HaltView, meId: string | null, names?: ReadonlyMap<string, string>) {
+  return `${actorText(h.tripped_by, meId, names)}, ${formatDateTime(h.tripped_at)}`;
+}
+
+/**
+ * The halt that stops most in `portfolioId`, or null: one that stops every
+ * order before one that only stops buys, Stop trading before a breaker.
+ */
+export function haltOnPortfolio(
+  halts: readonly HaltView[],
+  portfolioId: string,
+  meId: string | null = null,
+): HaltView | null {
+  const on = halts.filter((h) =>
+    haltHolding([h], { portfolio_id: portfolioId, side: 'buy' }, meId),
+  );
+  const rank = (h: HaltView) => (h.halt === 'all' ? 0 : 2) + (h.kind === 'kill' ? 0 : 1);
+  return on.sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
+/** Why an action is off: "Trading is stopped for Main book." (REQ-UX-STATE-4). */
+export function haltBlockedText(h: Pick<HaltView, 'halt'>, portfolio: string): string {
+  return h.halt === 'all'
+    ? t('Trading is stopped for {portfolio}.', { portfolio })
+    : t('New buys are stopped for {portfolio}. Sells still go out.', { portfolio });
 }

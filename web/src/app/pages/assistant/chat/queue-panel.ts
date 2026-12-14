@@ -251,7 +251,7 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
         min-width: var(--touch-min);
       }
       .edit {
-        font-size: 16px;
+        font-size: var(--text-lg);
       }
     }
   `,

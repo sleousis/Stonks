@@ -20,6 +20,7 @@ import anyio
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.timezones import user_zone_name
 from stonks.app.assistant import AssistantService
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, FieldError, NotFoundError
@@ -32,6 +33,7 @@ from stonks.assistant.switch_store import SwitchRecord, SwitchStore
 from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
 from stonks.config_overrides.store import OverrideStore
+from stonks.core.zones import clock_text
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.assistant_models")
@@ -102,7 +104,7 @@ class ModelStateView(BaseModel):
     state: ModelState
     state_text: str = Field(
         description='What the picker shows: "Loaded", "About 9 s to load", "Not installed", '
-        '"Load failed, try again at 15:42", "Locked by your admin".'
+        '"Load failed, try again at 15:42 Berlin time", "Locked by your admin".'
     )
     estimate_seconds: float | None
     last_load_seconds: float | None
@@ -270,6 +272,8 @@ class ModelSlotService:
         require(principal, Permission.READ)
         cfg = self._cfg
         slot = self._assistant.slot
+        with self._ctx.state() as state:
+            zone = user_zone_name(state, principal.user_id)
         if not cfg.enabled or slot is None:
             return ModelSlotView(
                 managed=False,
@@ -286,7 +290,7 @@ class ModelSlotService:
                 lock_to_default=cfg.lock_to_default,
                 thinking_allowed=cfg.thinking_allowed,
                 default_model=cfg.default_spec.id if cfg.enabled else None,
-                models=[self._model_state(cfg, m, None) for m in cfg.models],
+                models=[self._model_state(cfg, m, None, zone) for m in cfg.models],
                 health=[],
             )
         snap = slot.snapshot(principal.user_id)
@@ -333,13 +337,17 @@ class ModelSlotService:
             lock_to_default=cfg.lock_to_default,
             thinking_allowed=cfg.thinking_allowed,
             default_model=cfg.default_spec.id,
-            models=[self._model_state(cfg, m, by_model.get(m.model)) for m in cfg.models],
+            models=[self._model_state(cfg, m, by_model.get(m.model), zone) for m in cfg.models],
             health=[HealthItemView(code=c, message=m) for c, m in slot.health()],
             admin=admin,
         )
 
     def _model_state(
-        self, cfg: AssistantConfig, spec: AssistantModelSpec, live: dict[str, Any] | None
+        self,
+        cfg: AssistantConfig,
+        spec: AssistantModelSpec,
+        live: dict[str, Any] | None,
+        zone: str,
     ) -> ModelStateView:
         live = live or {}
         estimate = live.get("estimate_seconds")
@@ -351,8 +359,8 @@ class ModelSlotService:
         elif live.get("installed") is False:
             state, text = "not_installed", "Not installed"
         elif failed_until is not None:
-            local = failed_until.astimezone().strftime("%H:%M")
-            state, text = "load_failed", f"Load failed, try again at {local}"
+            at = clock_text(failed_until, zone)
+            state, text = "load_failed", f"Load failed, try again at {at}"
         elif estimate is not None:
             state, text = "loadable", f"About {estimate:g} s to load"
         else:

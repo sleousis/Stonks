@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
 
+from stonks.accounts.timezones import user_zone_name
 from stonks.calendars import alert_kinds as _package
 from stonks.calendars.alert_kinds.base import AlertAudience, EventAlertKind, EventHit
 from stonks.calendars.store import CalendarStore
@@ -109,6 +110,7 @@ def check_event_alerts(
             tickers=tuple(tracked_tickers(router.state, user_id)),
             countries=choices.countries,
             min_importance=choices.min_importance,
+            time_zone=user_zone_name(router.state, user_id),
         )
         wanted = switches.switches(user_id)
         heard = False

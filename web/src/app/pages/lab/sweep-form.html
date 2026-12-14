@@ -298,14 +298,12 @@
         }}
       </p>
     }
-    <button
-      type="submit"
-      class="btn btn-primary"
-      [disabled]="busy() || !canRun()"
-      [attr.aria-busy]="busy()"
-    >
-      {{ busy() ? ('Starting…' | t) : ('Start sweep' | t) }}
-    </button>
-    <app-permission-note permission="lab.run" />
+    @if (canRun()) {
+      <button type="submit" class="btn btn-primary" [disabled]="busy()" [attr.aria-busy]="busy()">
+        {{ busy() ? ('Starting…' | t) : ('Start sweep' | t) }}
+      </button>
+    } @else {
+      <app-permission-note permission="lab.run" instead />
+    }
   </div>
 </form>

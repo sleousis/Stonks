@@ -1,6 +1,6 @@
 # Calendars and news
 
-Stonks keeps three event calendars in the lake: company earnings, ex-dividend dates and economic releases (CPI, payrolls, rate decisions). You read them for your holdings, a watchlist, some tickers or the whole market. News and daily sentiment come from the tables the metadata ingest already fills.
+Stonks keeps three event calendars in the lake: company earnings, ex-dividend dates and economic releases (CPI, payrolls, rate decisions). You read them for your holdings, a watchlist, some tickers or the whole market. News and daily sentiment come from the tables the metadata update already fills.
 
 ```mermaid
 flowchart LR

@@ -51,7 +51,7 @@ flowchart LR
 
 - It never registers, approves, swaps or retires a strategy or a model. It can
   draft a Studio rule, and you decide what happens to the draft.
-- It never loads market data. Ingests and backfills are started by a person.
+- It never loads market data. Data updates and backfills are started by a person.
 - It reads your books and never writes on them: no journal notes or reviews,
   no deposits or withdrawals, no tax settings, no imports.
 - It reads option chains, payoffs and the engine's status. It cannot place an

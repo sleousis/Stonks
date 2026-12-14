@@ -23,7 +23,7 @@ export type ChartColor =
   'brass' | 'primary' | 'gain' | 'loss' | 'muted' | 'info' | 'warn' | 'violet' | 'ink';
 export type ChartValueFormat = 'money' | 'percent' | 'number';
 
-export interface ChartSeries {
+interface SeriesBase {
   id: string;
   label: string;
   /** `area` fills between the line and zero (drawdown, underwater curves). */
@@ -31,11 +31,17 @@ export interface ChartSeries {
   color: ChartColor;
   /** 0 = main pane; 1 = a lower pane (e.g. drawdown under equity). */
   pane?: number;
-  format?: ChartValueFormat;
   /** Dashed line; pairs with a colour so more lines stay distinct. */
   dashed?: boolean;
   points: readonly ChartPoint[];
 }
+
+/** One line. A money line names its currency (ISO 4217), or null when nobody knows it. */
+export type ChartSeries = SeriesBase &
+  (
+    | { format: 'money'; currency: string | null | undefined }
+    | { format?: Exclude<ChartValueFormat, 'money'>; currency?: undefined }
+  );
 
 /**
  * Line styles for series that are peers (several strategies on one chart),
@@ -115,6 +121,8 @@ export interface PriceChartData {
   markers: readonly PriceMarker[];
   /** Volume bars in their own unlabeled pane under the price (F65). */
   showVolume: boolean;
+  /** What the candles are priced in (ISO 4217, `GBX` for pence); null when unknown. */
+  currency: string | null | undefined;
 }
 
 export interface PriceReadout {

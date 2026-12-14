@@ -36,7 +36,7 @@ function costWords(r: Request): string {
   if (typeof r.cost_model === 'string') return settingText(r.cost_model);
   if (r.cost_model) return t('Custom');
   if (r.slippage_bps || r.fee_per_trade)
-    return t('{bps} bps slippage, {fee} per trade', {
+    return t("{bps} bps slippage, {fee} per trade in each price's currency", {
       bps: formatNumber(r.slippage_bps ?? 0),
       fee: formatNumber(r.fee_per_trade ?? 0),
     });

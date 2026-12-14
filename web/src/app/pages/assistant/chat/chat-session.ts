@@ -410,7 +410,9 @@ export class ChatSession {
       if (isUnauthorized(e) && (await this.sessionPort.reauthenticate())) {
         return this.open(conversationId, draftKey, focusMessageId);
       }
-      this.loadError.set(e instanceof ApiError ? e.message : t('Cannot load this chat.'));
+      this.loadError.set(
+        e instanceof ApiError ? e.message : t('Cannot load this chat. Try again.'),
+      );
     } finally {
       this.loading.set(false);
     }
@@ -780,7 +782,9 @@ export class ChatSession {
       this._state.update((s) => prependPage(s, older));
       this.hasMore.set(!!detail.hasMore);
     } catch (e) {
-      this.olderError.set(e instanceof ApiError ? e.message : t('Cannot load older messages.'));
+      this.olderError.set(
+        e instanceof ApiError ? e.message : t('Cannot load older messages. Try again.'),
+      );
     } finally {
       this.loadingOlder.set(false);
     }

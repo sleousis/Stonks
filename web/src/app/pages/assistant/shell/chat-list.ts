@@ -22,6 +22,7 @@ import { filterByTitle, groupChats } from './list-groups';
 import type { ChatSummary, SearchHit } from './models';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { personZone } from '../../../core/format/format';
 
 /** One search hit's snippet in three parts, so the match is a <mark> made by code. */
 export function splitHit(hit: SearchHit): [string, string, string] {
@@ -63,9 +64,13 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
         <h2 id="chats-title">
           {{ 'Chats' | t }}
           @if (store.state() !== 'loading' || store.chats().length) {
-            <span class="count num" [attr.aria-label]="'{n} chats' | t: { n: store.count() }">{{
-              store.count()
-            }}</span>
+            <span
+              class="count num"
+              [attr.aria-label]="
+                store.count() === 1 ? ('1 chat' | t) : ('{n} chats' | t: { n: store.count() })
+              "
+              >{{ store.count() }}</span
+            >
           }
         </h2>
         <button type="button" class="btn" (click)="newChat.emit()">{{ copyNew }}</button>
@@ -392,7 +397,7 @@ export class ChatList {
   private readonly doc = inject(DOCUMENT);
 
   readonly currentId = input<string | null>(null);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   readonly newChat = output<void>();
   readonly openChat = output<string>();
   readonly openHit = output<SearchHit>();

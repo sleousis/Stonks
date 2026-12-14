@@ -108,8 +108,9 @@ describe('trading runs on the blotter', () => {
     expect(todaysRuns(runs, now).map((r) => r.id)).toEqual(['a']);
     expect(runDetail(run({}))).toBe('3 orders, 1 fill in your portfolios.');
     expect(runDetail(run({ status: 'running' }))).toContain('now');
-    expect(runDetail(run({ status: 'error', summary: { error: 'Broker down' } }))).toBe(
-      'Broker down',
+    // The plain reason, never the raw error (REQ-UX-TODAY-11).
+    expect(runDetail(run({ status: 'error', summary: { error: 'KeyError: x' } }))).toBe(
+      'Something went wrong inside Stonks.',
     );
   });
 });

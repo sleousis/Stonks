@@ -9,6 +9,7 @@ import {
   effect,
   inject,
   input,
+  resource,
   signal,
   untracked,
 } from '@angular/core';
@@ -18,12 +19,15 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderRequest, ManualOrderResult, TradePlanView } from '../../api/models';
+import { PortfolioService } from '../../api/portfolio.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
-import { formatMoney, formatNumber } from '../../core/format/format';
+import { formatMoney, formatNumber, formatPrice, formatQuantity } from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import { haltBlockedText } from '../../core/halts/halt-view';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -120,8 +124,8 @@ export function isStop(type: string): boolean {
 }
 
 /** "Limit at 95.00", "Stop at 110.00" or "Stop at 110.00, limit 111.00". */
-export function typeText(r: ManualOrderResult, currency: string): string {
-  const money = (v: number | null | undefined) => formatMoney(v ?? 0, { currency });
+export function typeText(r: ManualOrderResult): string {
+  const money = (v: number | null | undefined) => formatPrice(v ?? 0, r.currency);
   if (r.order_type === 'stop_limit') {
     return t('Stop at {trigger}, limit {price}', {
       trigger: money(r.trigger_price),
@@ -157,15 +161,15 @@ function optionalPrice(raw: string): number | null {
 }
 
 /** "Risk 498.00 at the stop, 166 shares, 3.0 to 1" for a worked-out size. */
-export function planText(p: TradePlanView, currency: string): string {
+export function planText(p: TradePlanView): string {
   if (p.quantity === 0) {
     if (p.capped_by === 'cash') return t('Not enough cash for one share.');
     return p.note ? tidyMessage(p.note) : t('The risk is too small for one share.');
   }
   const parts = [
     t('{quantity} shares risk {risk} at the stop', {
-      quantity: formatNumber(p.quantity),
-      risk: formatMoney(p.risk_amount, { currency }),
+      quantity: formatQuantity(p.quantity),
+      risk: formatMoney(p.risk_amount, { currency: p.currency }),
     }),
   ];
   if (p.reward_risk !== null && p.reward_risk !== undefined) {
@@ -190,33 +194,31 @@ function newKey(): string {
 }
 
 /** Ticket lines for a checked order: what would be placed, at what price. */
-export function orderLines(
-  r: ManualOrderResult,
-  portfolio: string,
-  currency: string,
-): TicketLine[] {
+export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[] {
+  // The prices and amounts are the instrument's, not the portfolio's.
+  const { currency } = r;
   const lines: TicketLine[] = [
     { label: t('Portfolio'), value: portfolio },
     { label: t('Ticker'), value: r.ticker },
-    { label: t('Quantity'), value: formatNumber(r.quantity) },
+    { label: t('Quantity'), value: formatQuantity(r.quantity) },
   ];
   if (r.quantity !== r.requested_quantity) {
-    lines.push({ label: t('Asked for'), value: formatNumber(r.requested_quantity) });
+    lines.push({ label: t('Asked for'), value: formatQuantity(r.requested_quantity) });
   }
-  lines.push({ label: t('Type'), value: typeText(r, currency) });
+  lines.push({ label: t('Type'), value: typeText(r) });
   if (r.time_in_force) {
     lines.push({
       label: t('Works'),
       value: r.time_in_force === 'gtc' ? t('Until cancelled') : t('Today only'),
     });
   }
-  lines.push({ label: t('Last close'), value: formatMoney(r.reference_price, { currency }) });
-  lines.push(...brokerQuoteLine(r, currency));
+  lines.push({ label: t('Last close'), value: formatPrice(r.reference_price, currency) });
+  lines.push(...brokerQuoteLine(r));
   if (r.stop_price !== null && r.stop_price !== undefined) {
-    lines.push({ label: t('Stop'), value: formatMoney(r.stop_price, { currency }) });
+    lines.push({ label: t('Stop'), value: formatPrice(r.stop_price, currency) });
   }
   if (r.target_price !== null && r.target_price !== undefined) {
-    lines.push({ label: t('Target'), value: formatMoney(r.target_price, { currency }) });
+    lines.push({ label: t('Target'), value: formatPrice(r.target_price, currency) });
   }
   if (r.reward_risk !== null && r.reward_risk !== undefined) {
     lines.push({
@@ -575,11 +577,15 @@ export function orderLines(
               class="btn confirm"
               [class.btn-live]="live()"
               [class.btn-primary]="!live()"
-              [disabled]="busy() || placing() || !canTrade()"
+              [disabled]="busy() || placing() || !canTrade() || !!stopped()"
               [attr.aria-busy]="placing() || null"
+              [attr.aria-describedby]="stopped() ? 'ticket-stopped' : null"
             >
               {{ 'Review order' | t }}
             </button>
+            @if (stopped(); as why) {
+              <p id="ticket-stopped" class="stopped">{{ why }}</p>
+            }
             <p class="checking" role="status">
               @if (slow()) {
                 {{
@@ -631,21 +637,21 @@ export function orderLines(
                         : {
                             filled: num(r.filled_quantity ?? 0),
                             quantity: num(r.quantity),
-                            price: money(r.fill_price),
+                            price: price(r.fill_price, r.currency),
                             rest: num(r.quantity - (r.filled_quantity ?? 0)),
                           }
                   }}
                 </p>
               } @else if (r.fill_price !== null && r.fill_price !== undefined) {
                 <p class="num-text">
-                  {{ 'Filled at {price}' | t: { price: money(r.fill_price) } }}
+                  {{ 'Filled at {price}' | t: { price: price(r.fill_price, r.currency) } }}
                 </p>
               }
               @if (r.protective_stop) {
                 <p>
                   {{
                     'Your stop at {price} is working at the broker.'
-                      | t: { price: money(r.stop_price ?? 0) }
+                      | t: { price: price(r.stop_price ?? 0, r.currency) }
                   }}
                 </p>
               } @else if (r.stop_price && live()) {
@@ -741,7 +747,7 @@ export function orderLines(
     }
     .label {
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       font-weight: var(--weight-label);
     }
     .pair {
@@ -833,6 +839,11 @@ export function orderLines(
       font-size: var(--text-sm);
     }
     /* What the ticket says so far: mono rows on a sunk well. */
+    .stopped {
+      flex-basis: 100%;
+      color: var(--warn);
+      font-size: var(--text-sm);
+    }
     .checking {
       margin: 0;
       color: var(--ink-2);
@@ -941,7 +952,11 @@ export class ManualTicketPage implements OnInit {
   protected readonly risk = signal('');
   protected readonly plan = signal<TradePlanView | null>(null);
   /** The ticker's last close, once a size or a check has read it. */
-  private readonly lastClose = signal<{ ticker: string; price: number } | null>(null);
+  private readonly lastClose = signal<{
+    ticker: string;
+    price: number;
+    currency: string | null | undefined;
+  } | null>(null);
   private readonly triedPlan = signal(false);
 
   protected readonly busy = signal(false);
@@ -960,8 +975,37 @@ export class ManualTicketPage implements OnInit {
   protected readonly portfolioName = computed(
     () => this.ctx.current()?.name ?? t('your portfolio'),
   );
-  private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
+  private readonly currency = computed(() => this.ctx.current()?.base_currency ?? null);
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
+  private readonly halts = inject(HaltStateService);
+  private readonly portfolioApi = inject(PortfolioService);
+  /** The halt that holds this order's side in the picked portfolio. */
+  private readonly halt = computed(() => {
+    const id = this.ctx.current()?.id;
+    return id ? this.halts.holding()(id, this.sideField()) : null;
+  });
+  /** A halt on buys still lets a buy close a short, so look whether there is one. */
+  private readonly holdings = resource({
+    params: () =>
+      this.halt()?.halt === 'buys' ? { portfolio: this.ctx.current()?.id } : undefined,
+    loader: () => this.portfolioApi.get(),
+  });
+  /** Why Review order is off: "Trading is stopped for Main book." (REQ-UX-STATE-4). */
+  protected readonly stopped = computed(() => {
+    const halt = this.halt();
+    if (!halt) return null;
+    if (halt.halt === 'buys') {
+      // Not known yet, or not readable: the server's own check decides.
+      if (!this.holdings.hasValue()) return null;
+      const typed = this.tickerField().trim().toUpperCase();
+      const shorts = this.holdings
+        .value()
+        .positions.filter((p) => p.quantity < 0)
+        .flatMap((p) => [p.ticker, p.ticker.split('.')[0]]);
+      if (shorts.includes(typed)) return null;
+    }
+    return haltBlockedText(halt, this.portfolioName());
+  });
   protected readonly canOverride = computed(() => this.session.can('risk.override'));
   /** Stop orders rest at a broker, so only a broker book offers them. */
   protected readonly types = computed(() =>
@@ -1039,36 +1083,38 @@ export class ManualTicketPage implements OnInit {
   /** The ticket so far, for the preview rows. */
   protected readonly previewQty = computed(() => {
     const qty = Number(this.quantity());
-    return qty > 0 ? formatNumber(qty) : '0';
+    return qty > 0 ? formatQuantity(qty) : '0';
   });
   protected readonly previewPrice = computed(() => {
     if (isStop(this.orderType())) {
       const trigger = Number(this.trigger());
       return trigger > 0
-        ? t('Stop at {trigger}', { trigger: this.money(trigger) })
+        ? t('Stop at {trigger}', { trigger: this.typedPrice(trigger) })
         : t('Stop, no trigger yet');
     }
     if (this.orderType() === 'limit') {
       const limit = Number(this.limit());
       return limit > 0
-        ? t('Limit {price}', { price: this.money(limit) })
+        ? t('Limit {price}', { price: this.typedPrice(limit) })
         : t('Limit, no price yet');
     }
     if (this.live()) return t('Market, at the next price');
     const close = this.lastClose();
     return close && close.ticker === this.tickerField()
-      ? t('Market. Fills at the last close, {price}', { price: this.money(close.price) })
+      ? t('Market. Fills at the last close, {price}', {
+          price: formatPrice(close.price, close.currency),
+        })
       : t('Market. Fills at the last close');
   });
   protected readonly previewValue = computed(() => {
     const qty = Number(this.quantity());
     const price = this.entryPrice();
-    return qty > 0 && price !== null ? this.money(qty * price) : null;
+    return qty > 0 && price !== null ? this.typedPrice(qty * price, false) : null;
   });
 
-  protected readonly num = (v: number) => formatNumber(v);
+  protected readonly num = formatQuantity;
   protected planLine(p: TradePlanView): string {
-    return planText(p, this.currency());
+    return planText(p);
   }
 
   private planErrors(out: TicketErrors): void {
@@ -1124,7 +1170,8 @@ export class ManualTicketPage implements OnInit {
       // other inputs, so it must not fill the quantity.
       if (JSON.stringify(this.sizingBody()) !== JSON.stringify(body)) return;
       this.triedPlan.set(false);
-      if (result.entry_is_close) this.lastClose.set({ ticker, price: result.entry_price });
+      if (result.entry_is_close)
+        this.lastClose.set({ ticker, price: result.entry_price, currency: result.currency });
       if (result.quantity > 0) this.edit(this.quantity, String(result.quantity));
       this.plan.set(result);
     } catch (err) {
@@ -1149,8 +1196,12 @@ export class ManualTicketPage implements OnInit {
     };
   }
 
-  protected money(v: number): string {
-    return formatMoney(v, { currency: this.currency() });
+  protected readonly price = formatPrice;
+  /** A price or amount typed here: in the instrument's currency once a check named it. */
+  private typedPrice(v: number, price = true): string {
+    const close = this.lastClose();
+    const known = close?.ticker === this.tickerField().trim().toUpperCase() ? close.currency : null;
+    return formatMoney(v, { currency: known, price });
   }
 
   /** Any change to the order makes the old check stale and needs a new key. */
@@ -1183,7 +1234,11 @@ export class ManualTicketPage implements OnInit {
     );
     try {
       const result = await this.api.preview(body);
-      this.lastClose.set({ ticker: result.ticker, price: result.reference_price });
+      this.lastClose.set({
+        ticker: result.ticker,
+        price: result.reference_price,
+        currency: result.currency,
+      });
       this.preview.set(result);
       this.refusal.set(null);
       return result;
@@ -1236,11 +1291,11 @@ export class ManualTicketPage implements OnInit {
       title:
         checked.side === 'buy'
           ? t('Buy {quantity} {ticker}?', {
-              quantity: formatNumber(checked.quantity),
+              quantity: formatQuantity(checked.quantity),
               ticker: checked.ticker,
             })
           : t('Sell {quantity} {ticker}?', {
-              quantity: formatNumber(checked.quantity),
+              quantity: formatQuantity(checked.quantity),
               ticker: checked.ticker,
             }),
       message: this.confirmText(checked, live),
@@ -1250,7 +1305,7 @@ export class ManualTicketPage implements OnInit {
       ticket: {
         side: checked.side,
         live,
-        lines: orderLines(checked, this.portfolioName(), this.currency()),
+        lines: orderLines(checked, this.portfolioName()),
       },
     });
     if (!ok) return;
@@ -1305,7 +1360,7 @@ export class ManualTicketPage implements OnInit {
       // REQ-EXEC-MAN-14: the size in shares is named too.
       title: large.quantity
         ? t('This order is for {quantity} shares, worth {value}', {
-            quantity: formatNumber(large.quantity),
+            quantity: formatQuantity(large.quantity),
             value,
           })
         : t('This order is worth {value}', { value }),
@@ -1372,8 +1427,8 @@ export class ManualTicketPage implements OnInit {
         : t('This order trades with pretend money in your paper portfolio.'),
     ];
     if (r.quantity < r.requested_quantity) {
-      const cut = formatNumber(r.quantity);
-      const asked = formatNumber(r.requested_quantity);
+      const cut = formatQuantity(r.quantity);
+      const asked = formatQuantity(r.requested_quantity);
       parts.push(
         t('The risk limits cut it to {cut} of the {asked} you asked for.', { cut, asked }),
       );
@@ -1384,9 +1439,9 @@ export class ManualTicketPage implements OnInit {
 
   private placedText(r: ManualOrderResult): string {
     const values = {
-      quantity: formatNumber(r.quantity),
+      quantity: formatQuantity(r.quantity),
       ticker: r.ticker,
-      price: this.money(r.fill_price ?? r.reference_price),
+      price: formatPrice(r.fill_price ?? r.reference_price, r.currency),
     };
     if (r.duplicate) return t('This order was already placed. {ticker} is unchanged.', values);
     if (r.status === 'filled') {

@@ -104,16 +104,24 @@ def strategy_summary(services: ServicesDep, response: Response) -> StrategyStatu
 @router.get("/leaderboard", response_model=LeaderboardView, operation_id="getLeaderboard")
 def get_leaderboard(
     services: ServicesDep,
+    principal: OptionalPrincipalDep,
     sort: Annotated[
-        SortKey, Query(description="rank by paper Sharpe, total return, drawdown or trades")
-    ] = "sharpe",
+        SortKey,
+        Query(
+            description="rank by verdict, paper Sharpe, drawdown or trades "
+            "(return is accepted from older clients and ranks by verdict)"
+        ),
+    ] = "verdict",
     include_retired: Annotated[bool, Query(description="also list stopped strategies")] = False,
 ) -> LeaderboardView:
-    """Every strategy ranked by its risk-adjusted paper result (the model
-    book the tick keeps for it): return, Sharpe, Sortino and worst
-    drawdown, trade counts, survival tests passed and the go-live verdict."""
+    """Every strategy ranked by its verdict, never by return alone: its paper
+    result (the model book the tick keeps for it), trade counts, survival
+    tests passed and the go-live verdict. ``figures`` says how to read the
+    result: its source and period, whether it is too early or old, and the
+    lab trials behind it. One strategy that cannot be read is marked
+    ``unavailable`` and the others still show."""
     board = LeaderboardService(services.context, services.strategies)
-    return board.leaderboard(sort=sort, include_retired=include_retired)
+    return board.leaderboard(sort=sort, include_retired=include_retired, principal=principal)
 
 
 @router.get(
@@ -171,11 +179,14 @@ def export_history(
 
 
 @router.get("/{strategy_id}/tearsheet", response_model=TearSheetView, operation_id="getTearSheet")
-def get_tear_sheet(strategy_id: str, services: ServicesDep) -> TearSheetView:
+def get_tear_sheet(
+    strategy_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> TearSheetView:
     """One strategy on one page: paper figures and value curve, monthly
     returns, recent model-book trades, survival verdicts, the go-live report
     and the status history. Stored data only; backtests run in the lab."""
-    return LeaderboardService(services.context, services.strategies).tear_sheet(strategy_id)
+    board = LeaderboardService(services.context, services.strategies)
+    return board.tear_sheet(strategy_id, principal)
 
 
 def _change(

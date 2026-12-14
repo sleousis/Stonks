@@ -26,6 +26,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.types import Order
+from stonks.core.zones import clock_text
 from stonks.production.rules import (
     EPS,
     RiskAdjustment,
@@ -68,8 +69,8 @@ def refusal(settings: ManualDisciplineSettings, manual: ManualContext) -> str | 
         until = last + timedelta(minutes=settings.cooldown_minutes)
         if manual.now < until:
             return (
-                f"cooling down after a losing manual exit at {last:%H:%M} UTC; "
-                f"new entries from {until:%H:%M} UTC"
+                f"cooling down after a losing manual exit at {clock_text(last, manual.time_zone)}; "
+                f"new entries from {clock_text(until, manual.time_zone)}"
             )
     cap = settings.max_entries_per_day
     if cap is not None and manual.entries_today >= cap:

@@ -24,6 +24,12 @@ describe('JobFailure', () => {
     expect(el.querySelector('details')).toBeNull();
   });
 
+  it('says what to do next after a job that just failed (REQ-UX-COPY-11)', () => {
+    expect(render(false, null).textContent).toContain(
+      'Try again. If it keeps happening, tell your admin.',
+    );
+  });
+
   it('an admin sees the raw error under Details', () => {
     const el = render(true, "TypeError: cannot pickle '_thread.lock' object");
     expect(el.querySelector('details summary')!.textContent!.trim()).toBe('Details');
@@ -46,7 +52,7 @@ describe('JobFailure', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[role="alert"]')).toBeNull();
-    expect(el.textContent).toContain('The run stopped.');
+    expect(el.textContent!.trim()).toBe('The run stopped.');
   });
 
   it('an admin sees no Details when there is no raw error', () => {
