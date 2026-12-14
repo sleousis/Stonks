@@ -11,7 +11,7 @@ import logging
 from fastapi import FastAPI
 
 from stonks.api.app import create_app
-from stonks.config import load_settings
+from stonks.config import configured_secrets, load_settings
 from stonks.logging import configure_logging
 
 
@@ -21,7 +21,7 @@ def app_factory() -> FastAPI:
     load_env()
     # the API never serves on the looser code defaults (no shipped risk limits)
     settings = load_settings(required=True)
-    configure_logging(level=settings.logging.level)
+    configure_logging(level=settings.logging.level, secrets=configured_secrets(settings))
     # uvicorn's access log prints full URLs, query strings included, which
     # can carry a job stream token; the app logs every request itself
     # (path only, see stonks.api.app._RequestLogMiddleware).

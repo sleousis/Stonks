@@ -19,7 +19,7 @@ from rich.console import Console
 from rich.table import Table
 
 from stonks.cli_common import ExitCode
-from stonks.config import Settings, load_settings
+from stonks.config import Settings, configured_secrets, load_settings
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
 from stonks.ingest.sources.base import DataSource, DataSourceError
@@ -135,7 +135,7 @@ def _settings() -> Settings:
 
     load_env()
     settings = load_settings()
-    configure_logging(level=settings.logging.level)
+    configure_logging(level=settings.logging.level, secrets=configured_secrets(settings))
     # the admin's console overrides (stonks.config_overrides) on top of TOML
     from stonks.config_overrides import with_overrides
 
