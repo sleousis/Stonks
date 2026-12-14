@@ -344,6 +344,18 @@ class Visit:
         assert not violations, f"{name}: axe violations {[v['id'] for v in violations]}"
 
 
+def filter_long_table(page: Page, text: str) -> None:
+    """Type ``text`` in the table's filter when the table is long enough to have one.
+
+    A table shows its filter only past 20 rows, and other tests add rows too,
+    so a journey cannot know which it gets.
+    """
+    expect(page.locator("main tbody tr").first).to_be_visible()
+    box = page.get_by_role("searchbox")
+    if box.count():
+        box.first.fill(text)
+
+
 _AXE = Axe()
 
 

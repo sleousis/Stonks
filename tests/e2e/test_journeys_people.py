@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from stonks.store.state import SqliteState
+from tests.e2e.conftest import filter_long_table
 from tests.e2e.test_journeys_account import (
     allow_step_up,
     answer_step_up_if_asked,
@@ -41,7 +42,7 @@ def test_an_admin_finds_out_why_a_person_cannot_sign_in_and_fixes_it(browse, sta
     admin.guard.expect_refusal(403, r"/api/people/[^/]+/unlock$", "a stale code asks for a new one")
     page = admin.go("/admin/users")
     # The table shows 50 people a page, and other tests add people too.
-    page.get_by_role("searchbox").fill(person.email)
+    filter_long_table(page, person.email)
     row = page.locator("main tr", has_text=person.email)
     expect(row).to_contain_text("Cannot sign in")
     row.get_by_role("link", name=name, exact=True).click()
