@@ -152,6 +152,10 @@ Costs are EODHD's, measured on an All-in-one account:
 
 The new reference endpoints were measured on 2026-10-12 against the account's own count while another run shared the key. Index members cost 10 each time, and the others came out at about one call a request. EODHD's own docs also say one for the Treasury endpoints.
 
+These costs are settings under `[sources.eodhd.call_costs]` (`other`, `intraday`, `news`, `sentiment`, `fundamentals`, `market_cap`, `insiders`, `macro`, `bulk_day`, `user`), so a change in EODHD's prices is a config change. The history window of each plan is `[ensure.history_days]` (`0` means no limit). A unit test pins the shipped values.
+
+A key EODHD refuses (HTTP 401, or a 403 that is not the free-tier answer) stops the run at once. The run ends `error` with "The data key is missing or was refused.", and the Data page shows EODHD as not set up until the key changes. Every run's `error` is a plain sentence, and the provider's own error text is kept for admins.
+
 Before each request the budget:
 
 - paces requests to `requests_per_minute` (900, EODHD allows 1000),

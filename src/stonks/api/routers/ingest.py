@@ -29,10 +29,16 @@ router = APIRouter(
 def list_runs(
     services: ServicesDep,
     page: PageDep,
+    principal: OptionalPrincipalDep,
     kind: str | None = None,
     status: str | None = None,
 ) -> Page[IngestRunView]:
-    return services.ingest.runs(kind=kind, status=status, limit=page.limit, offset=page.offset)
+    """The ingest ledger, newest first, with each bar run's quality summary.
+    ``error`` is a plain sentence. The raw vendor error (``error_detail``)
+    is returned to admins only."""
+    return services.ingest.runs(
+        kind=kind, status=status, limit=page.limit, offset=page.offset, principal=principal
+    )
 
 
 @router.post(

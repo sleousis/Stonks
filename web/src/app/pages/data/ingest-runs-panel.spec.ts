@@ -6,7 +6,7 @@ import type { IngestRunView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { CoveragePanel } from './coverage-panel';
-import { IngestRunsPanel, runMs } from './ingest-runs-panel';
+import { fallbackSources, IngestRunsPanel, runMs, warningCount } from './ingest-runs-panel';
 
 function runRow(i: number): IngestRunView {
   return {
@@ -28,6 +28,24 @@ describe('runMs', () => {
       runMs({ started_at: '2026-12-06T18:23:00', finished_at: '2026-12-06T18:23:00.400Z' }),
     ).toBe(400);
     expect(runMs({ started_at: '2026-12-06T18:23:00Z', finished_at: null })).toBeNull();
+  });
+});
+
+describe('the quality summary', () => {
+  it('counts the warnings and names the fallback sources', () => {
+    const run: IngestRunView = {
+      ...runRow(1),
+      quality: {
+        bars_checked: 30,
+        bars_quarantined: 1,
+        warnings: { gap: 2, stale: 1 },
+        supplied_by: { 'A.US': 'yahoo', 'B.US': 'yahoo' },
+      },
+    };
+    expect(warningCount(run)).toBe(3);
+    expect(fallbackSources(run)).toContain('(2)');
+    expect(warningCount(runRow(2))).toBeNull();
+    expect(fallbackSources(runRow(2))).toBe('');
   });
 });
 
