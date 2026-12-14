@@ -354,7 +354,9 @@ def run_axe(page: Page) -> list[dict[str, Any]]:
     for v in violations:
         nodes = v.get("nodes", [])
         if v["id"] == "target-size":
-            nodes = [n for n in nodes if _small_in_view(page, n.get("target"))]
+            # The second look's reason is the one to report.
+            looks = [(n, _small_in_view(page, n.get("target"))) for n in nodes]
+            nodes = [{**n, "failureSummary": why} for n, why in looks if why]
             if not nodes:
                 continue
         found.append(
@@ -369,14 +371,14 @@ def run_axe(page: Page) -> list[dict[str, Any]]:
     return found
 
 
-def _small_in_view(page: Page, target: list[Any]) -> bool:
+def _small_in_view(page: Page, target: list[Any]) -> str | None:
     """axe measures the part of a control it can see, so a full-size button
     half under the sticky bar reads as a small one, and so does the bar's own
     button. Ask axe again from the top of the page, with that control scrolled
-    to the middle when it can be: still small means small. The page is put
-    back where it was."""
+    to the middle when it can be: still small means small, and the answer says why, with
+    the scroll position. The page is put back where it was."""
     if len(target) != 1 or not isinstance(target[0], str):
-        return True
+        return f"not measured again: {target}"
     # "instant": the console scrolls smoothly otherwise, and axe would run mid-scroll.
     was = page.evaluate(
         """(selector) => {
@@ -393,8 +395,10 @@ def _small_in_view(page: Page, target: list[Any]) -> bool:
         context=target[0],
         options={"runOnly": {"type": "rule", "values": ["target-size"]}},
     )
+    at = page.evaluate("() => [scrollX, scrollY]")
     page.evaluate("([x, y]) => scrollTo({ left: x, top: y, behavior: 'instant' })", was)
-    return bool(again.response.get("violations"))
+    reasons = [n.get("failureSummary") for v in again.response["violations"] for n in v["nodes"]]
+    return f"scrolled from {was} to {at}: {' '.join(map(str, reasons))}" if reasons else None
 
 
 def record_axe(page: Page, name: str, viewport: str) -> list[dict[str, Any]]:
