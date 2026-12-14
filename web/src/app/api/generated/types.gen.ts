@@ -1815,6 +1815,18 @@ export type BehaviourView = {
      */
     trades: number;
     /**
+     * Unmatched Symbols
+     *
+     * The broker's symbols of the trades left out.
+     */
+    unmatched_symbols?: Array<string>;
+    /**
+     * Unmatched Trades
+     *
+     * Broker trades left out: Stonks knows no ticker for them, so they pair with nothing.
+     */
+    unmatched_trades?: number;
+    /**
      * Versus Strategies
      *
      * Trades with, against or without a view of the signals of the strategies that were active on the entry day.
@@ -2271,6 +2283,12 @@ export type BreakdownView = {
      * Fx Missing
      */
     fx_missing: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     /**
      * Groups
      */
@@ -5493,6 +5511,12 @@ export type DividendYearView = {
      * The newest one.
      */
     fx_last_day?: string | null;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     /**
      * Gross
      */
@@ -9668,6 +9692,12 @@ export type InsightsView = {
      */
     fx_missing?: Array<string>;
     /**
+     * Fx Stale Day
+     *
+     * fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Monthly Returns
      *
      * Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.
@@ -9734,6 +9764,12 @@ export type InsightsView = {
      * tick (the Stonks ledger) or sync (a broker).
      */
     source: 'tick' | 'sync' | null;
+    /**
+     * Stale Day
+     *
+     * The day the figures are as of when the last trading run, broker sync or price behind them is older than one trading day; null when they are fresh (REQ-BOOKS-ST-3).
+     */
+    stale_day?: string | null;
     /**
      * Taken At
      *
@@ -12504,6 +12540,12 @@ export type LookThroughView = {
      * Total Value
      */
     total_value: number;
+    /**
+     * Unpriced
+     *
+     * Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unpriced?: Array<string>;
 };
 
 /**
@@ -17885,6 +17927,12 @@ export type PeriodReportView = {
      */
     fx_missing?: Array<string>;
     /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Kind
      */
     kind: 'month' | 'quarter' | 'year';
@@ -17958,6 +18006,12 @@ export type PeriodReportView = {
      * Start Value
      */
     start_value: number | null;
+    /**
+     * Unpriced
+     *
+     * Open positions with no close in their currency, left out of unrealised P&L (REQ-BOOKS-ST-2).
+     */
+    unpriced?: Array<string>;
     /**
      * Unrealised
      *
@@ -18771,6 +18825,12 @@ export type PnlCalendarView = {
      * Fx Missing
      */
     fx_missing: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     /**
      * Months
      */
@@ -27553,6 +27613,12 @@ export type TaxYearView = {
      */
     fx_last_day?: string | null;
     /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Jurisdiction
      */
     jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
@@ -27700,6 +27766,12 @@ export type TcaSummaryView = {
      * Fx Missing
      */
     fx_missing?: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the base amounts that is more than 7 days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     /**
      * Groups
      */
@@ -31047,6 +31119,12 @@ export type InsightsViewWritable = {
      */
     fx_missing?: Array<string>;
     /**
+     * Fx Stale Day
+     *
+     * fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Monthly Returns
      *
      * Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.
@@ -31113,6 +31191,12 @@ export type InsightsViewWritable = {
      * tick (the Stonks ledger) or sync (a broker).
      */
     source: 'tick' | 'sync' | null;
+    /**
+     * Stale Day
+     *
+     * The day the figures are as of when the last trading run, broker sync or price behind them is older than one trading day; null when they are fresh (REQ-BOOKS-ST-3).
+     */
+    stale_day?: string | null;
     /**
      * Taken At
      *

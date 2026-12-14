@@ -12,12 +12,13 @@ import { RouterLink } from '@angular/router';
 import type { JournalEntryView, JournalNoteView } from '../../api/models';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { TcaService } from '../../api/tca.service';
-import { ApiError } from '../../core/http/api-error';
+import { ApiError, errorMessage } from '../../core/http/api-error';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DateTimePipe, MoneyPipe, QtyPipe } from '../../shared/format.pipes';
+import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
@@ -68,6 +69,7 @@ interface CostLine {
     QtyPipe,
     DateTimePipe,
     WhyNotPanel,
+    WriteError,
   ],
   templateUrl: './trade-order.page.html',
   styleUrl: './trade-order.page.scss',
@@ -196,24 +198,30 @@ export class TradeOrderPage {
     return formatBps(value);
   }
 
+  /** Why the last note write failed, beside its own button (REQ-BOOKS-ST-5). */
+  protected readonly addFailed = signal<string | null>(null);
+  protected readonly editFailed = signal<string | null>(null);
+
   async addNote(): Promise<void> {
     const text = this.draft().trim();
     const e = this.entry();
     if (!text || !e || this.adding()) return;
+    this.addFailed.set(null);
     this.adding.set(true);
     try {
       const note = await this.tca.addNote(e.client_id, text);
       this.order.update((v) => (v ? { ...v, notes: [...v.notes, note] } : v));
       this.draft.set('');
       this.toasts.success(t('Added the note.'));
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.addFailed.set(errorMessage(err));
     } finally {
       this.adding.set(false);
     }
   }
 
   startEdit(note: JournalNoteView): void {
+    this.editFailed.set(null);
     this.editingId.set(note.id);
     this.editText.set(note.note);
   }
@@ -225,6 +233,7 @@ export class TradeOrderPage {
   async saveEdit(note: JournalNoteView): Promise<void> {
     const text = this.editText().trim();
     if (!text || this.saving()) return;
+    this.editFailed.set(null);
     this.saving.set(true);
     try {
       const saved = await this.tca.editNote(note.id, text);
@@ -233,8 +242,8 @@ export class TradeOrderPage {
       );
       this.editingId.set(null);
       this.toasts.success(t('Saved the note.'));
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.editFailed.set(errorMessage(err));
     } finally {
       this.saving.set(false);
     }

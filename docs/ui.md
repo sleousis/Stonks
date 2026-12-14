@@ -1140,6 +1140,15 @@ flowchart LR
   `GET /api/insights/totals`: sums only, never holdings. While the sums are
   held back (fewer than three people with real money) it is one quiet line.
   The headline value is brass only for a live portfolio.
+- **Partial, stale and failed figures look the same on every books page**
+  (`shared/ui/figure-notes.ts`). `<app-left-out-note>` is a "Partial" tag with
+  how many items are left out and why. `<app-stale-note>` says "As of" and
+  the day in the warning tone. The server decides when an input is old
+  (`stale_day`, `fx_stale_day`): a run, sync or price over one trading day, or
+  an exchange rate over 7 days older than the day it converts.
+  `<app-write-error>` shows the server's sentence beside the button of a write
+  that failed. What was typed stays, and no toast repeats it. A panel that
+  fails to load has its own Retry and leaves the others alone.
 - **Risk** puts each reading next to its limit in `limitRows()`
   (`pages/insights/limit-rows.ts`): largest holding, open positions,
   largest sector, asset-class weights, gross and net exposure, volatility
@@ -1704,7 +1713,7 @@ flowchart LR
 | `RUN_WORDS`, `runWords()` | `shared/status-words.ts` | Done, Partly done, Failed for a trading run |
 | `FeatureFlagsService` | `core/features/` | Hide a page whose feature is off (the assistant) |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few: a radio group with arrow keys, 44px on phones |
-| `<app-as-of>` | `shared/ui/states.ts` | The date a figure is as of. Orange with the reason once it is older than the last session (`isStaleDay()`, the server's `stale_as_of` rule) or the server says stale. The one stale mark |
+| `<app-as-of>` | `shared/ui/states.ts` | The date a figure is as of. Orange with the reason once it is older than the last session (`isStaleDay()`, the server's `stale_as_of` rule) or the server says stale. The stale mark for dates |
 | `<app-partial-note>` | `shared/ui/states.ts` | "2 of 5 did not load: AAA.US, BBB.US." with Try again: a short result is never silent |
 | `<app-halt-note>`, `HaltStateService.holding()`, `haltBlockedText()` | `shared/ui/halt-note.ts`, `core/halts/` | The halt at the top of a page that can act on the portfolio, and the same words beside an action it turns off |
 | `firstRunText()` | `core/schedule/first-run.ts` | When a portfolio with no P&L gets its first figures |

@@ -11,7 +11,9 @@ import {
 import { InsightsService } from '../../api/insights.service';
 import type { LookThroughView } from '../../api/models';
 import { formatDate, formatMoney, formatPercent } from '../../core/format/format';
+import { unpricedText } from './unpriced';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
+import { LeftOutNote } from '../../shared/ui/figure-notes';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -112,7 +114,7 @@ export function lookThroughRows(
 @Component({
   selector: 'app-look-through',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Segmented, LoadingState, ErrorState, EmptyState],
+  imports: [TranslatePipe, Segmented, LoadingState, ErrorState, EmptyState, LeftOutNote],
   host: { '[class.is-hidden]': 'hidden()' },
   template: `
     <section class="page-section" aria-labelledby="look-title">
@@ -182,6 +184,9 @@ export function lookThroughRows(
                 }}</span>
               }
             </p>
+          }
+          @if (partial(); as text) {
+            <app-left-out-note [text]="text" />
           }
           @for (note of notes(); track note) {
             <p class="hint">{{ note }}</p>
@@ -253,18 +258,24 @@ export class LookThroughPanel {
   });
   /**
    * Only worth a panel when a held fund has a published list, a holding has
-   * no matching ticker (REQ-BOOKS-LT-9), or the load failed.
+   * no matching ticker (REQ-BOOKS-LT-9), or the load failed. While it loads it
+   * holds its place with a skeleton (REQ-BOOKS-ST-1).
    */
   protected readonly hidden = computed(
     () =>
-      !this.data.error() &&
-      (!this.data.hasValue() ||
-        (this.funds().length === 0 && !this.data.value().not_looked_through?.length)),
+      !this.portfolio() ||
+      (this.data.hasValue() &&
+        this.funds().length === 0 &&
+        !this.data.value().not_looked_through?.length),
   );
   protected readonly funds = computed(() =>
     this.data.hasValue() ? this.data.value().look_through.funds : [],
   );
   protected readonly notes = computed(() => (this.data.hasValue() ? this.data.value().notes : []));
+  /** Holdings left out for want of a price: how many, and which (REQ-BOOKS-ST-2). */
+  protected readonly partial = computed(() =>
+    this.data.hasValue() ? unpricedText(this.data.value().unpriced ?? []) : null,
+  );
   protected readonly listLabel = computed(() =>
     t(DIMENSIONS.find((d) => d.value === this.dimension())?.label ?? 'Look-through'),
   );

@@ -40,6 +40,7 @@ import { ratesLine, returnCovers } from '../../shared/returns';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { LeftOutNote, STALE_FIGURES, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { ExportButton } from '../../shared/ui/export-button';
@@ -49,6 +50,7 @@ import { StatTile } from '../../shared/ui/stat-tile';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
+import { unpricedText } from './unpriced';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
@@ -142,11 +144,13 @@ const SHADES = [
     UpdatedAgo,
     LoadingState,
     AsOf,
-    PartialNote,
+    LeftOutNote,
     EmptyState,
     ErrorState,
     NoBook,
     LookThroughPanel,
+    PartialNote,
+    StaleNote,
   ],
   templateUrl: './insights.page.html',
   styleUrl: './insights.page.scss',
@@ -293,9 +297,10 @@ export class InsightsPage {
   );
 
   /**
-   * The day the figures are as of (REQ-PORT-PNL-13, REQ-UX-RESIL-6). When
-   * the last saved day is old but the prices are newer, the change and the
-   * returns are what lag, and the sentence says so.
+   * The day the figures are as of, and why they are old (REQ-PORT-PNL-13,
+   * REQ-UX-RESIL-6, REQ-BOOKS-ST-3). When the last saved day is old but the
+   * prices are newer, the change and the returns are what lag, and the
+   * sentence says so.
    */
   protected readonly prices = computed<{ day: string | null; stale?: boolean; why?: string }>(
     () => {
@@ -303,27 +308,33 @@ export class InsightsPage {
       const series = this.pnl.hasValue() ? this.pnl.value() : null;
       const newest = i?.data_as_of ?? null;
       const saved = i?.day_change?.day ?? series?.as_of ?? null;
-      const stale = !!(i?.day_change?.stale || series?.stale);
+      const old = i?.stale_day ?? null;
+      const stale = !!(old || i?.day_change?.stale || series?.stale);
       if (!stale) return { day: newest ?? saved };
-      return newest && saved && newest > saved
-        ? { day: saved, stale, why: t('The change and the returns wait for the next trading run.') }
-        : { day: saved, stale };
+      if (newest && saved && newest > saved && (!old || old === saved)) {
+        return {
+          day: saved,
+          stale,
+          why: t('The change and the returns wait for the next trading run.'),
+        };
+      }
+      return old ? { day: old, stale, why: t(STALE_FIGURES) } : { day: saved, stale };
     },
   );
-  /** Every holding, priced or not: what the missing prices are counted against. */
-  protected readonly holdingCount = computed(() => {
-    if (!this.insights.hasValue()) return 0;
-    const i = this.insights.value();
-    const priced = i.allocation.ticker.filter(
-      (s) => s.key !== 'cash' && !i.unpriced.includes(s.key),
-    );
-    return priced.length + i.unpriced.length;
-  });
   protected readonly skippedStrategies = computed(() =>
     this.agreement.hasValue()
       ? this.agreement.value().skipped.map((id) => this.strategyName(id))
       : [],
   );
+  protected readonly staleRate = STALE_RATE;
+  /** Holdings left out for want of a price: how many, and which (REQ-BOOKS-ST-2). */
+  protected readonly partial = computed(() =>
+    this.insights.hasValue() ? unpricedText(this.insights.value().unpriced) : null,
+  );
+  protected readonly totalsPartial = (missing: readonly string[]) =>
+    t('Holdings in {currencies} are left out: no exchange rate converts them.', {
+      currencies: missing.join(', '),
+    });
   protected readonly costs = computed(() =>
     this.pnl.hasValue() && (this.pnl.value().rows ?? []).length > 1
       ? (this.pnl.value().costs ?? null)

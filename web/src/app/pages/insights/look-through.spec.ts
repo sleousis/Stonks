@@ -209,4 +209,20 @@ describe('LookThroughPanel', () => {
       },
     ]);
   });
+
+  it('shows a skeleton while it loads and nothing without a portfolio (REQ-BOOKS-ST-1)', async () => {
+    const { fixture, el } = await render();
+    expect(el.classList).not.toContain('is-hidden');
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    (await nextRequest(http, '/api/insights/look-through')).flush({
+      ...LOOK_THROUGH,
+      unpriced: ['AAA.US'],
+    });
+    await settle(fixture);
+    // REQ-BOOKS-ST-2
+    expect(el.querySelector('app-left-out-note')?.textContent).toContain(
+      '1 holding has no price and is left out: AAA.US.',
+    );
+    expect((await render(null)).el.classList).toContain('is-hidden');
+  });
 });

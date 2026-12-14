@@ -71,6 +71,12 @@
       [stale]="prices().stale"
       [why]="prices().why ?? null"
     />
+    @if (insights.hasValue() && insights.value().fx_stale_day; as day) {
+      <app-stale-note class="stale-note" [day]="day" [text]="staleRate | t" />
+    }
+    @if (partial(); as text) {
+      <app-left-out-note class="partial-note" [text]="text" />
+    }
     <details class="explain">
       <summary>
         <span class="disclosure-chev" aria-hidden="true"></span>{{ 'What these figures mean' | t }}
@@ -110,11 +116,6 @@
       @if (baseLine(); as line) {
         <p class="base-line">{{ line }}</p>
       }
-      <app-partial-note
-        [missing]="i.unpriced"
-        [total]="holdingCount()"
-        [note]="'They have no price yet, so the numbers leave them out.' | t"
-      />
       @if (notes().length || i.uncovered.length) {
         <ul class="callout notes" [attr.aria-label]="'About these numbers' | t">
           @for (note of notes(); track note) {
@@ -132,7 +133,15 @@
       }
     }
 
-    @if (costs(); as c) {
+    @if (pnl.error(); as err) {
+      <app-error-state
+        [title]="'Could not load what moved the value' | t"
+        [error]="err"
+        (retry)="pnl.reload()"
+      />
+    } @else if (pnl.isLoading() && !pnl.hasValue()) {
+      <app-loading-state [label]="'Loading what moved the value' | t" [rows]="3" />
+    } @else if (costs(); as c) {
       <!-- REQ-PORT-PNL-15 and PNL-19: what the change is made of, and corrected days. -->
       <section *appSection class="page-section cost-split" aria-labelledby="costs-title">
         <header class="section-head">
@@ -537,7 +546,14 @@
   }
 }
 
-<!-- Admin totals: only when there are sums to show (F125). -->
+<!-- Admin totals: only when there are sums to show (F125), or the read failed. -->
+@if (canSeeTotals() && totals.error(); as err) {
+  <app-error-state
+    [title]="'Could not load the totals of all portfolios' | t"
+    [error]="err"
+    (retry)="totals.reload()"
+  />
+}
 @if (canSeeTotals() && totals.hasValue() && !totals.value().suppressed) {
   @let t = totals.value();
   <div class="totals-grid">
@@ -574,6 +590,9 @@
             </div>
           }
         </dl>
+        @if (t.fx_missing?.length) {
+          <app-left-out-note [text]="totalsPartial(t.fx_missing ?? [])" />
+        }
         <p class="hint">
           {{
             "Sums only, each book converted to {currency}. Paper and real money are never added together. Admins never see anyone's holdings."
