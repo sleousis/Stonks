@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 from stonks.cli_common import NO_REASON, shell_reason, split_csv
 from stonks.cli_forward import RunningApp
+from stonks.core.progress import counted
 
 INGEST = "/api/ingest/runs"
 
@@ -508,10 +509,10 @@ def plan_confirm(
     if not trades:
         app.say("nothing to trade")
         return
-    confirm(f"Write {len(trades)} ticket(s) for approval?", yes=yes)
+    confirm(f"Write {counted(len(trades), 'ticket')} for approval?", yes=yes)
     done = app.post("/api/planner/confirm", {**body, "reason": reason}, what="plan")
     app.done(
-        f"{done['written']} ticket(s) written (key {done['key']}): "
+        f"{counted(done['written'], 'ticket')} written (key {done['key']}): "
         "approve them with stonks tickets approve"
     )
     for tid in done["ticket_ids"]:

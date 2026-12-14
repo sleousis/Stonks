@@ -9,8 +9,10 @@ import time
 import pytest
 from PIL import Image
 
+from stonks.accounts import UserRepository
 from stonks.assistant import catalog
 from stonks.assistant.fake import FakeChatModel, Script, call
+from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
 from tests.unit.assistant.chat_support import FakeBridge
 
@@ -93,7 +95,7 @@ def test_a_skill_narrows_the_tools_and_reaches_the_prompt_as_the_persons_words(
 def test_prefs_instructions_with_a_version_check(app, client, people, model):
     alice = people["alice"]
     p = client.get(f"{API}/prefs", headers=alice["headers"]).json()
-    assert p["instructionsVersion"] == 0 and p["timeZone"] == "Europe/Berlin"
+    assert p["instructionsVersion"] == 0 and p["timeZone"] == "UTC"
     put = client.put(
         f"{API}/prefs",
         json={"instructions": "Answer in German.", "baseInstructionsVersion": 0},
@@ -112,13 +114,16 @@ def test_prefs_instructions_with_a_version_check(app, client, people, model):
         ).status_code
         == 422
     )
+    # the zone on the account is the assistant's too (REQ-ACCT-ID-9)
+    with SqliteState(app.state.services.context.settings.state.path) as state:
+        UserRepository(state).set_timezone(alice["id"], "Europe/Athens", actor="service:test")
     cid = _chat(client, alice["headers"])
     model.turns = [Script(text="Gut.")]
     tid = _send(client, alice["headers"], cid, "hi", "c-00000001").json()["turn"]["id"]
     _wait(app, tid)
     system = model.requests[0][0][0].content
     assert '<instructions trust="user">\nAnswer in German.' in system
-    assert "Europe/Berlin" in system
+    assert "Europe/Athens" in system
 
 
 def _png(w: int = 64, h: int = 48) -> bytes:

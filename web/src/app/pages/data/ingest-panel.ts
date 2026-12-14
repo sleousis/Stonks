@@ -31,9 +31,11 @@ import {
   type IngestSource,
   buildIngestRequest,
   describeIngest,
+  failingField,
   ingestProblems,
   parseTickers,
 } from './ingest-request';
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -183,6 +185,7 @@ export class IngestPanel {
   private readonly jobs = inject(JobsService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
+  private readonly formFocus = inject(FormFocusService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(SessionService);
   /** POST /api/ingest/runs needs operations.run. */
@@ -277,6 +280,8 @@ export class IngestPanel {
       ...ingestProblems(value),
     ];
     this.problems.set(problems);
+    if (problems.length)
+      this.formFocus.fail(unknown.length ? 'ingest-tickers-input' : failingField(value));
     if (problems.length || this.busy() || !this.allowed()) return;
 
     const request = buildIngestRequest(value);

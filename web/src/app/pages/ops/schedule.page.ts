@@ -28,6 +28,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import {
+  activeFormat,
   formatDate,
   formatDateTime,
   formatNumber,
@@ -99,15 +100,6 @@ export const OFF_REASONS: Readonly<Record<string, string>> = {
 
 const DAILY_AT = /\bat (\d{2}):(\d{2}) (\S+)$/;
 
-/** The viewer's own zone, or null when the browser does not say. */
-function viewerZone(): string | null {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * When a job runs, with a daily time in the viewer's zone and the server's
  * zone in brackets ("Every day at 06:00 (05:00 UTC)"), so it matches Next
@@ -119,12 +111,10 @@ export function localWhen(
   const text = job.trigger_text || job.trigger;
   const match = DAILY_AT.exec(text);
   if (!match || !job.next_run_at) return text;
-  const next = new Date(job.next_run_at);
-  if (Number.isNaN(next.getTime())) return text;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const local = `${pad(next.getHours())}:${pad(next.getMinutes())}`;
+  if (!parseInstant(job.next_run_at)) return text;
+  const local = formatTime(job.next_run_at);
   const server = `${match[1]}:${match[2]}`;
-  if (local === server || match[3] === viewerZone()) return text;
+  if (local === server || match[3] === activeFormat().timeZone) return text;
   return `${text.slice(0, match.index)}at ${local} (${server} ${match[3]})`;
 }
 
@@ -357,7 +347,9 @@ export class SchedulePage {
     const next = this.nextJob();
     const head =
       state.running === null
-        ? t('Could not check the scheduler. {jobs} are set up.', { jobs })
+        ? t('Could not check the scheduler. {jobs} are set up. Reload the page to try again.', {
+            jobs,
+          })
         : state.running
           ? t('The scheduler is running {jobs}.', { jobs })
           : t('No scheduler is running. {jobs} wait.', { jobs });
@@ -649,7 +641,7 @@ export class SchedulePage {
     const reason = await this.confirm.confirmWithReason({
       title: t('Restore the backup from {when}?', { when: this.when(backup.created_at) }),
       message: t(
-        'Copies this backup into a new folder on the server and checks it. The live data is never touched. Switching to the restored copy is a separate step, explained when it finishes.',
+        'Copies this backup into a new folder on the server and checks it. The data in use is never touched. Switching to the restored copy is a separate step, explained when it finishes.',
       ),
       confirmLabel: t('Restore'),
       tone: 'danger',

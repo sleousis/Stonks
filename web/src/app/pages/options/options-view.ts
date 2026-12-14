@@ -10,6 +10,7 @@ import {
   formatDate,
   formatMoney,
   formatNumber,
+  formatPrice,
   formatPercent,
 } from '../../core/format/format';
 import { humanize } from '../../shared/ui/param-form/param-spec';
@@ -291,11 +292,15 @@ export function paramLabel(name: string): string {
   return t(PARAM_LABELS[name] ?? humanize(name));
 }
 
-/** "Sell 1 call 105, 2026-02-20" or "Hold 100 shares of AAPL.US". */
-export function legText(leg: PayoffLegView): string {
+/** "Sell 1 call US$105.00, 2026-02-20" or "Hold 100 shares of AAPL.US". */
+export function legText(leg: PayoffLegView, currency: string | null | undefined): string {
   const qty = Math.abs(leg.quantity);
   if (leg.kind === 'shares') {
     const values = { n: formatNumber(qty, { digits: 0 }), instrument: leg.instrument ?? '' };
+    if (qty === 1)
+      return leg.quantity >= 0
+        ? t('Hold 1 share of {instrument}', values)
+        : t('Short 1 share of {instrument}', values);
     return leg.quantity >= 0
       ? t('Hold {n} shares of {instrument}', values)
       : t('Short {n} shares of {instrument}', values);
@@ -304,7 +309,7 @@ export function legText(leg: PayoffLegView): string {
   const values = {
     n: formatNumber(qty, { digits: 0 }),
     right: leg.right ?? '',
-    strike: formatNumber(leg.strike, { digits: 2 }),
+    strike: formatPrice(leg.strike, currency),
   };
   const line =
     leg.quantity >= 0
@@ -314,15 +319,18 @@ export function legText(leg: PayoffLegView): string {
 }
 
 /** "Unlimited" for a missing bound, money otherwise. */
-export function boundText(value: number | null | undefined): string {
-  return value === null || value === undefined ? t('Unlimited') : formatMoney(value);
+export function boundText(
+  value: number | null | undefined,
+  currency: string | null | undefined,
+): string {
+  return value === null || value === undefined ? t('Unlimited') : formatMoney(value, { currency });
 }
 
 /** "Debit $250.00" or "Credit $200.00". */
-export function costText(cost: number): string {
+export function costText(cost: number, currency: string | null | undefined): string {
   return cost >= 0
-    ? t('Debit {amount}', { amount: formatMoney(cost) })
-    : t('Credit {amount}', { amount: formatMoney(-cost) });
+    ? t('Debit {amount}', { amount: formatMoney(cost, { currency }) })
+    : t('Credit {amount}', { amount: formatMoney(-cost, { currency }) });
 }
 
 // ---- the payoff diagram ------------------------------------------------------------
@@ -379,6 +387,7 @@ function round(n: number): string {
 export function payoffGeometry(
   points: readonly PayoffPointView[],
   spot: number | null,
+  currency: string | null | undefined,
   box: Box = PAYOFF_BOX,
 ): PayoffGeometry | null {
   if (points.length < 2) return null;
@@ -416,7 +425,7 @@ export function payoffGeometry(
     xTicks: ticks(x0, x1, 6).map((v) => ({ x: xOf(v), label: formatNumber(v, { digits: 0 }) })),
     yTicks: ticks(y0, y1, 4).map((v) => ({
       y: yOf(v),
-      label: formatMoney(v, { compact: true }),
+      label: formatMoney(v, { currency, compact: true }),
     })),
   };
 }

@@ -12,8 +12,6 @@ import { signal } from '@angular/core';
 import { type Language, activeLanguage } from '../i18n/language';
 import { msg, t } from '../i18n/translate';
 
-/** Used when the API sends no currency for a figure. */
-export const DEFAULT_CURRENCY = 'USD';
 export const MISSING = '–';
 
 /** `iso` shows 2026-09-26 (unambiguous everywhere); `locale` follows the locale. */
@@ -44,6 +42,9 @@ export function browserFormat(): ActiveFormat {
 
 /** Written only by FormatService; read by every formatter below. */
 export const activeFormat = signal<ActiveFormat>(browserFormat());
+
+/** The zone times show in now, for a formatter that takes one. */
+export const personZone = (): string => activeFormat().timeZone;
 
 /** Languages the console's own text is written in. */
 export type UiLanguage = Language;
@@ -96,6 +97,9 @@ export const moneyHidden = signal(false);
 /** What a hidden money amount shows. Screen readers hear "hidden". */
 export const MONEY_MASK = '•••••';
 
+/** A calendar date with no time: it is never shifted by a zone. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 type Num = number | null | undefined;
 
 export interface NumberOptions {
@@ -103,12 +107,31 @@ export interface NumberOptions {
   signed?: boolean;
   /** 1.2K / 3.4M (axes, tight tiles). */
   compact?: boolean;
-  /** Decimals. formatNumber defaults to 2 (1 when compact), formatMoney to 2. */
+  /**
+   * Decimals. formatNumber defaults to 2 (1 when compact), formatMoney to the
+   * currency's minor unit (2 for EUR, 0 for JPY).
+   */
   digits?: number;
-  /** ISO 4217 code from the API (`PortfolioView.currency`); defaults to USD. */
-  currency?: string | null;
   /** formatNumber: always show `digits` decimals (one precision for a column). */
   fixed?: boolean;
+}
+
+/**
+ * Money always says which currency it is in, so `currency` is not optional
+ * (REQ-UX-MONEY-10): the instrument's for a quote, the portfolio's for a
+ * book. Pass null only when nobody knows it. The figure then has no symbol,
+ * never a guessed dollar sign.
+ */
+export interface MoneyOptions extends NumberOptions {
+  /** ISO 4217 code from the API. */
+  currency: string | null | undefined;
+  /**
+   * A price per share or coin, not an amount: below 1 it keeps four figures
+   * after the zeros, so a coin at 0.00001234 never reads as zero.
+   */
+  price?: boolean;
+  /** No symbol, the same rounding: only under a header that names the currency. */
+  bare?: boolean;
 }
 
 // Intl formatters are costly to build; keep one per locale and option set.
@@ -146,25 +169,83 @@ function signedText(fmt: Intl.NumberFormat, value: number, signed: boolean | und
   return signed && value > 0 ? `+${text}` : text;
 }
 
-export function formatMoney(value: Num, opts: NumberOptions = {}): string {
+/** The decimals a currency is written with: 2 for EUR, 0 for JPY, 3 for KWD. */
+export function currencyDigits(currency: string | null | undefined): number {
+  const code = currencyCode(currency);
+  if (!code) return 2;
+  const { locale } = activeFormat();
+  const options = { style: 'currency', currency: code } as const;
+  return numberFormat(locale, options).resolvedOptions().maximumFractionDigits ?? 2;
+}
+
+/** The code in capitals, or null for a missing or malformed one (Intl would throw). */
+function currencyCode(currency: string | null | undefined): string | null {
+  const code = currency?.trim() ?? '';
+  // Some vendors write pence as "GBp": in capitals that would read as pounds.
+  if (code === 'GBp') return 'GBX';
+  return /^[a-z]{3}$/i.test(code) ? code.toUpperCase() : null;
+}
+
+/**
+ * Money in its currency, rounded to the currency's minor unit for display
+ * only. Add amounts up before calling this, never after (docs/design/figures.md).
+ */
+export function formatMoney(value: Num, opts: MoneyOptions): string {
   if (!isNum(value)) return MISSING;
   if (moneyHidden()) return MONEY_MASK;
   const { locale } = activeFormat();
-  const options: Intl.NumberFormatOptions = opts.compact
-    ? {
-        style: 'currency',
-        currency: opts.currency || DEFAULT_CURRENCY,
-        notation: 'compact',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 1,
-      }
-    : {
-        style: 'currency',
-        currency: opts.currency || DEFAULT_CURRENCY,
-        minimumFractionDigits: opts.digits ?? 2,
-        maximumFractionDigits: opts.digits ?? 2,
-      };
+  const code = currencyCode(opts.currency);
+  const least = opts.digits ?? currencyDigits(code);
+  const most = opts.price && opts.digits === undefined ? priceDigits(value, least) : least;
+  const options: Intl.NumberFormatOptions = {
+    ...(code && !opts.bare ? { style: 'currency', currency: code } : {}),
+    ...(opts.compact
+      ? { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }
+      : { minimumFractionDigits: least, maximumFractionDigits: most }),
+  };
   return capitalSuffix(signedText(numberFormat(locale, options), value, opts.signed), locale);
+}
+
+/**
+ * Amounts in more than one currency, each apart: "US$120.00 + €40.00". They
+ * are never added up without a conversion (REQ-UX-MONEY-10).
+ */
+export function formatMoneyApart(
+  amounts: readonly { amount: number; currency: string | null | undefined }[],
+): string {
+  const sums = new Map<string | null, number>();
+  for (const a of amounts) {
+    const code = a.currency || null;
+    sums.set(code, (sums.get(code) ?? 0) + a.amount);
+  }
+  if (!sums.size) return MISSING;
+  return [...sums].map(([currency, sum]) => formatMoney(sum, { currency })).join(' + ');
+}
+
+/** The most decimals a price shows: the minor unit, or four figures below 1. */
+function priceDigits(value: number, minor: number): number {
+  const size = Math.abs(value);
+  if (size === 0 || size >= 1) return minor;
+  return Math.max(minor, Math.min(12, Math.floor(-Math.log10(size)) + 4));
+}
+
+/** A price per share or coin in its currency: `formatMoney` with `price`. */
+export function formatPrice(value: Num, currency: string | null | undefined): string {
+  return formatMoney(value, { currency, price: true });
+}
+
+/**
+ * A quantity as it was sized: the server has already rounded it to the
+ * instrument's lot, so whole lots show no decimals and a fraction keeps up
+ * to four, or eight below one unit (a coin). Never rounded to a size nobody
+ * holds.
+ */
+export function formatQuantity(value: Num): string {
+  if (!isNum(value)) return MISSING;
+  const fmt = numberFormat(activeFormat().locale, {
+    maximumFractionDigits: Math.abs(value) < 1 ? 8 : 4,
+  });
+  return signedText(fmt, value, false);
 }
 
 /** `value` is a fraction: 0.0123 → "1.23%". */
@@ -220,7 +301,7 @@ function capitalSuffix(text: string, locale: string): string {
 export function formatDate(value: string | null | undefined): string {
   if (!value) return MISSING;
   const { timeZone, dateStyle } = activeFormat();
-  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const dateOnly = DATE_ONLY.test(value);
   if (dateOnly && dateStyle === 'iso') return value;
   const d = dateOnly ? new Date(`${value}T00:00:00Z`) : parseInstant(value);
   if (!d) return value;
@@ -247,6 +328,12 @@ export function formatDateTime(value: string | null | undefined): string {
     timeZone,
   }).format(d);
   return `${isoDate(d, timeZone)} ${time}`;
+}
+
+/** An instant in UTC, whatever the preferred zone: "2026-09-26 11:05". */
+export function formatInstantUtc(value: string | null | undefined): string {
+  const d = value ? parseInstant(value) : null;
+  return d ? d.toISOString().slice(0, 16).replace('T', ' ') : MISSING;
 }
 
 /** Clock time in the preferred zone, 24-hour: "14:05". For the tape and the session strip. */
@@ -287,8 +374,7 @@ export function exchangeTime(
     const day = otherDay
       ? `${dateFormat(locale, { weekday: 'short', timeZone: zone }).format(d)} `
       : '';
-    const city = (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
-    return t('Exchange time: {time}', { time: `${day}${time} ${city}` });
+    return t('Exchange time: {time}', { time: `${day}${time} ${zoneCity(zone)}` });
   } catch {
     return null; // a zone this browser does not know
   }
@@ -306,6 +392,39 @@ export function marketDateTime(
   const own = formatDateTime(value);
   const there = exchangeTime(value, zone);
   return there ? `${own} (${there})` : own;
+}
+
+/** {@link marketDateTime} with clock times alone: "15:30 (Exchange time: 09:30 New York)". */
+export function marketTime(
+  value: string | null | undefined,
+  zone: string | null | undefined,
+): string {
+  const own = formatTime(value);
+  const there = exchangeTime(value, zone);
+  return there ? `${own} (${there})` : own;
+}
+
+/**
+ * A chart point's time: a daily bar is a date and never shifts, an intraday
+ * bar is a moment in the person's zone, with the exchange's time when known.
+ */
+export function formatPoint(value: string | null | undefined, zone?: string | null): string {
+  return value && DATE_ONLY.test(value) ? formatDate(value) : marketDateTime(value, zone);
+}
+
+/** The zone times show in, named: "Berlin (GMT+1)", "UTC". */
+export function zoneName(now: Date = new Date()): string {
+  const { timeZone } = activeFormat();
+  const city = zoneCity(timeZone);
+  if (!timeZone.includes('/')) return city;
+  const offset = dateFormat('en-GB', { timeZone, timeZoneName: 'shortOffset' })
+    .formatToParts(now)
+    .find((p) => p.type === 'timeZoneName')?.value;
+  return offset ? `${city} (${offset})` : city;
+}
+
+function zoneCity(zone: string): string {
+  return (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
 }
 
 /** A day spelled out in the preferred zone, in the console's language: "Sunday, September 27". */

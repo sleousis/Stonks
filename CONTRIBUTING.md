@@ -20,6 +20,7 @@ cd web && npm ci                  # Node 22+
 - **Principles.** Changes respect [docs/principles.md](docs/principles.md).
 - **Guide commands.** `uv run python -m tools.cli_snippets` checks every `stonks` command in the guides against the real CLI. CI runs it when a guide or the code changes, so a renamed option fails the build until the guide follows.
 - **Words.** `uv run python -m tools.text_gate` checks three things: no em dash in the docs, nothing says Stonks is closed to strangers (anyone who reaches it can sign up), and every P-number cited exists in [docs/principles.md](docs/principles.md).
+- **Trader words.** The words people read come from [docs/design/vocabulary.md](docs/design/vocabulary.md), and "live" means real money only. `npm run lint` in `web/` checks the console, and `uv run python -m tools.copy_check` checks CLI help, alerts, Telegram, the assistant, MCP tools and the guides for traders. Both read one word list, `web/scripts/copy-words.json`. Add `--warn` to see the list without failing.
 - **Migrations that cannot be undone.** See [Migrations](#migrations).
 - **Writing.** Docs are plain, short English, one topic per page, with no em dashes. `uv run python -m tools.docs_check` finds an em dash, or a page with no top heading or more than one, in every Markdown page and on the docs site. The unit tests run it on code changes and on every push to main. A pull request that only touches docs skips the unit tests, so run it yourself before you push.
 

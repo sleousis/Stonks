@@ -504,8 +504,8 @@ def offsite_drill(
 ) -> None:
     """Restore drill: fetch a copy from the bucket (or with --local the
     newest local backup), verify it, restore it into a scratch folder and
-    check it, timed against the RTO. Never touches the live data. The
-    result goes to <backups>/offsite/drills.jsonl."""
+    check it, timed against the RTO. Never touches the data in use.
+    The result goes to <backups>/offsite/drills.jsonl."""
     from stonks.ops.offsite.service import run_local_restore_drill, run_restore_drill
 
     drill = run_local_restore_drill if local else run_restore_drill

@@ -21,6 +21,7 @@ from stonks.accounts import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.price_currency import Priced, quoted_currencies
 from stonks.app.reasons import PersonReason, person_reason
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
@@ -132,7 +133,7 @@ def retention_table(settings: Any) -> list[RetentionTableRow]:
 # ---- quarantine ---------------------------------------------------------------------
 
 
-class QuarantinedBarView(BaseModel):
+class QuarantinedBarView(Priced):
     id: int
     run_id: int | None
     ticker: str
@@ -231,7 +232,7 @@ class QuarantineService:
             frame = lake.quarantined_bars(**wanted, limit=limit, offset=offset)
             total = lake.count_quarantined_bars(**wanted)
         return Page[QuarantinedBarView](
-            items=[_view(r) for r in frame.to_dict("records")],
+            items=_quoted(self._ctx, [_view(r) for r in frame.to_dict("records")]),
             total=total,
             limit=limit,
             offset=offset,
@@ -279,4 +280,12 @@ def release_quarantined(
             },
             ip=ip,
         )
-    return _view(row)
+    return _quoted(ctx, [_view(row)])[0]
+
+
+def _quoted(ctx: AppContext, views: list[QuarantinedBarView]) -> list[QuarantinedBarView]:
+    """Name what the bars are priced in: the lake's own quote unit."""
+    units = quoted_currencies(ctx, (v.ticker for v in views))
+    for view in views:
+        view.currency = units.get(view.ticker)
+    return views

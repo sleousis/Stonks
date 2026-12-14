@@ -36,6 +36,7 @@ import { StepUpService } from '../core/auth/step-up.service';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
 import { ActionFeedbackService } from '../core/feedback/action-feedback.service';
+import { FormFocusService } from '../core/forms/form-focus.service';
 import { FormKeeperService } from '../core/forms/form-keeper.service';
 import { isEditing } from '../core/pwa/app-update.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
@@ -51,6 +52,7 @@ import { SessionStrip } from '../shared/ui/session-strip';
 import { ShortcutHelp } from '../shared/ui/shortcut-help';
 import { ToastOutlet } from '../shared/ui/toast-outlet';
 import { VersionStamp } from '../shared/ui/version-stamp';
+import { ZoneNote } from '../shared/ui/zone-note';
 import { AccountMenu } from './account-menu';
 import { BottomNav } from './bottom-nav';
 import { IdleWarning } from './idle-warning';
@@ -102,6 +104,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     NotificationBell,
     RunningJobs,
     VersionStamp,
+    ZoneNote,
     Disclaimer,
   ],
   templateUrl: './shell.html',
@@ -160,6 +163,8 @@ export class Shell {
     inject(SessionPulseService).watch(inject(DestroyRef));
     // Keeps a half-filled form over the end of the session (REQ-ACCT-SESS-13).
     inject(FormKeeperService).watch(inject(DestroyRef));
+    // A failed save moves focus to the first failing field (REQ-UX-PAGE-11).
+    inject(FormFocusService).watch(inject(DestroyRef));
     // Every action shows that it runs (REQ-UX-PERF-4).
     inject(ActionFeedbackService).watch(inject(DestroyRef));
     // Says within 10 s that Stonks is gone (REQ-QUAL-RES-12), and what is

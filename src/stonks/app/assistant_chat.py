@@ -122,7 +122,7 @@ STARTERS: tuple[tuple[str, str, str], ...] = (
     ("halts", "Is trading stopped anywhere right now?", "portfolio"),
     ("strategies", "Which of my strategies are on trial, and how are they doing?", "research"),
     ("coverage", "Which tickers in my watchlists have stale prices?", "data"),
-    ("learn", "Explain the go-live checks in plain words.", "learn"),
+    ("learn", "Explain the approval checks in plain words.", "learn"),
 )
 
 

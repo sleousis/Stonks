@@ -15,13 +15,14 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type {
   LeaderboardRow,
   ShadowPnlSummary,
+  StrategyFigures,
   StrategyStatus,
   StrategySummary,
 } from '../../api/models';
 import { ShadowService } from '../../api/shadow.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { SubscriptionsService, type SubscriptionView } from '../../api/subscriptions.service';
-import { formatPercent, isoDay } from '../../core/format/format';
+import { isoDay } from '../../core/format/format';
 import { mapSettledLimit } from '../../core/http/map-limit';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -37,6 +38,10 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { DaysRing } from '../../shared/ui/days-ring';
 import { Sparkline } from '../../shared/chart/sparkline';
+import { explainsNoReturn, quotable } from '../../shared/strategy-figures';
+import { keepLoaded } from '../../shared/ui/data-table/keep-latest';
+import { StrategyReturn } from '../../shared/ui/figures-note';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DECISION_ORDER, type Decision, decisionOf } from './decision';
 import { DecisionPill } from './decision-pill';
 import { STATUS_FILTERS, asStatus, strategyDisplayName, strategyKindName } from './strategy-format';
@@ -63,21 +68,24 @@ export interface Following {
   live: boolean | null;
 }
 
-/** A registry row with its trial result, when it has a test book. */
 /** The change over a trend line, for sorting by it; null without two points. */
 export function curveReturn(curve: readonly number[] | null | undefined): number | null {
   if (!curve || curve.length < 2 || !curve[0]) return null;
   return curve[curve.length - 1] / curve[0] - 1;
 }
 
+/** A registry row with its trial result, when it has a test book. */
 export interface StrategyRow extends StrategySummary {
   /** The name to show (UX-27): a starter's title, else from the id. */
   name: string;
   /** A starter strategy's one-line summary. */
   summary: string | null;
   kind: string;
+  /** Null while it is too early to quote or cannot be worked out. */
   paper_return: number | null;
   max_drawdown: number | null;
+  /** Where its return was earned, its period, too early, stale, unavailable. */
+  figures: StrategyFigures | null;
   paper_days: number | null;
   /** The last 60 days of its test book value, for the trend line. */
   curve: number[] | null;
@@ -101,13 +109,18 @@ export function withPerformance(
   return items.map((s) => {
     const p = byId.get(s.id);
     const c = checks.get(s.id);
+    // The ranking covers every strategy and tells admins why one has no
+    // figures; the test book's own summary is there when the ranking is not.
+    const figures = c?.figures ?? p?.figures ?? null;
+    const quote = quotable(figures);
     return {
       ...s,
       name: strategyDisplayName(s.id, { starter: s.starter, name: s.name }),
       summary: s.starter?.summary ?? null,
       kind: s.kind || strategyKindName(s.class_path),
-      paper_return: p?.cumulative_return ?? null,
-      max_drawdown: p?.max_drawdown ?? null,
+      paper_return: quote ? (p?.cumulative_return ?? null) : null,
+      max_drawdown: quote ? (p?.max_drawdown ?? null) : null,
+      figures,
       paper_days: p ? p.days : null,
       curve: null,
       following: null,
@@ -117,7 +130,6 @@ export function withPerformance(
         survival_passed: c?.survival_passed ?? null,
         survival_total: c?.survival_total ?? null,
         days: p?.days ?? null,
-        total_return: p?.cumulative_return ?? null,
       }),
     };
   });
@@ -152,8 +164,9 @@ export function followingByStrategy(
 }
 
 /**
- * The standfirst, from the data: "3 approved, 2 on trial. Quant value leads
- * at +8.42%." Retired strategies are counted only when nothing else is.
+ * The standfirst, from the data: "3 approved, 2 on trial." It names no
+ * leader: a return alone never ranks strategies (REQ-STRAT-INV-8). Retired
+ * strategies are counted only when nothing else is.
  */
 export function strategiesStandfirst(rows: readonly StrategyRow[]): string {
   if (!rows.length) return t('No strategies yet. Build one, or test one in the lab.');
@@ -163,31 +176,7 @@ export function strategiesStandfirst(rows: readonly StrategyRow[]): string {
     count('shadow') ? t('{n} on trial', { n: count('shadow') }) : null,
   ].filter((p): p is string => p !== null);
   const head = parts.length ? parts.join(', ') : t('{n} retired', { n: count('retired') });
-  const leader = bestReturn(rows);
-  return leader && (leader.paper_return ?? 0) > 0
-    ? `${capitalise(head)}. ${t('{name} leads at {pct}.', {
-        name: leader.name,
-        pct: formatPercent(leader.paper_return, { signed: true }),
-      })}`
-    : `${capitalise(head)}.`;
-}
-
-/** The strategy with the best trial return, retired ones left out. */
-export function bestReturn(rows: readonly StrategyRow[]): StrategyRow | null {
-  return (
-    rows
-      .filter((r) => r.status !== 'retired' && r.paper_return !== null)
-      .sort((a, b) => b.paper_return! - a.paper_return!)[0] ?? null
-  );
-}
-
-/** The strategy with the worst drop on trial, retired ones left out. */
-export function worstDrop(rows: readonly StrategyRow[]): StrategyRow | null {
-  return (
-    rows
-      .filter((r) => r.status !== 'retired' && r.max_drawdown !== null)
-      .sort((a, b) => a.max_drawdown! - b.max_drawdown!)[0] ?? null
-  );
+  return `${capitalise(head)}.`;
 }
 
 function capitalise(text: string): string {
@@ -213,7 +202,7 @@ export function asView(value: string | null | undefined, approver: boolean): Str
 /** The header's standfirst before a view has loaded its data. */
 const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
   all: msg('Every strategy, its status and how it does on trial.'),
-  ranked: msg('Every strategy side by side, ranked by its trial result.'),
+  ranked: msg('Every strategy side by side, ranked by its verdict.'),
   'on-trial': msg('Each strategy on its own paper test book, next to your portfolio.'),
   review: msg('Strategies on trial and whether each is ready to approve.'),
 };
@@ -225,7 +214,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
  *   row per strategy with its one decision pill, trial return, a 60-day trend
  *   line, worst drop, days on trial and how you follow it. On phones each
  *   row is a card.
- * - Ranked (was Leaderboard): side by side, ranked by trial result.
+ * - Ranked (was Leaderboard): side by side, ranked by verdict.
  * - On trial (was Trial results): each test book against your portfolio.
  * - To review (was Strategy review, traders and admins): the approval queue.
  *
@@ -246,6 +235,8 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
     StatusPill,
     ModeStamp,
     Sparkline,
+    StrategyReturn,
+    RefreshNote,
     DaysRing,
     UpdatedAgo,
     ExportButton,
@@ -369,7 +360,7 @@ export class StrategiesPage {
    */
   protected readonly checks = resource({
     params: () => (this.isAll() ? {} : undefined),
-    loader: () => this.strategiesApi.leaderboard({ sort: 'return', include_retired: true }),
+    loader: () => this.strategiesApi.leaderboard({ sort: 'verdict', include_retired: true }),
   });
 
   /** Your subscriptions, for the Following column. A failure leaves it empty. */
@@ -413,31 +404,57 @@ export class StrategiesPage {
     },
   });
 
+  // What each read answered last: a failed refresh never takes rows or
+  // figures off the screen (REQ-STRAT-STATE-6).
+  protected readonly listShown = keepLoaded(this.strategies);
+  private readonly paperShown = keepLoaded(this.paper);
+  private readonly checksShown = keepLoaded(this.checks);
+  private readonly subscriptionsShown = keepLoaded(this.subscriptions);
+  private readonly curvesShown = keepLoaded(this.curves);
+  /** Something on the list could not be read again: what shows is older. */
+  protected readonly refreshFailed = computed(
+    () =>
+      (!!this.strategies.error() && !!this.listShown()) ||
+      (!!this.paper.error() && !!this.paperShown()) ||
+      (!!this.checks.error() && !!this.checksShown()) ||
+      (!!this.subscriptions.error() && !!this.subscriptionsShown()),
+  );
+  /** The trial results never loaded: those columns are empty. */
+  protected readonly noResults = computed(() => !!this.paper.error() && !this.paperShown());
+
+  protected retryAll(): void {
+    for (const r of [this.strategies, this.paper, this.checks, this.subscriptions]) {
+      if (r.error()) r.reload();
+    }
+  }
+
   private readonly following = computed(() => {
-    if (!this.subscriptions.hasValue()) return new Map<string, Following>();
+    const subs = this.subscriptionsShown();
+    if (!subs) return new Map<string, Following>();
     const portfolios = this.portfolioCtx.options();
     return followingByStrategy(
-      this.subscriptions.value(),
+      subs,
       this.portfolioCtx.selectedId(),
       (id) => portfolios.find((p) => p.id === id)?.trading === 'live',
     );
   });
 
   private readonly rows = computed<StrategyRow[]>(() => {
-    if (!this.strategies.hasValue()) return [];
-    const paper = this.paper.hasValue() ? this.paper.value().items : [];
-    const curves = this.curves.hasValue() ? this.curves.value() : null;
+    const list = this.listShown();
+    if (!list) return [];
+    const paper = this.paperShown()?.items ?? [];
+    const curves = this.curvesShown() ?? null;
     const following = this.following();
     const status = this.statusFilter();
     const own = this.byStatus.hasValue() ? this.byStatus.value() : null;
     // The status read, while it answers for the picked status, adds the
     // rows the cut-off read left out.
-    const items = this.strategies.value().items;
+    const items = list.items;
     const merged =
       own && status && own.items.every((s) => s.status === status)
         ? [...items.filter((s) => s.status !== status), ...own.items]
         : items;
-    const board = this.checks.hasValue() ? this.checks.value().rows : [];
+    const board = this.checksShown()?.rows ?? [];
     return withPerformance(merged, paper, board).map((r) => ({
       ...r,
       curve: curves?.get(r.id) ?? null,
@@ -473,7 +490,7 @@ export class StrategiesPage {
   });
 
   protected readonly countLabel = computed(() => {
-    if (!this.strategies.hasValue()) return null;
+    if (!this.listShown()) return null;
     const total = this.rows().length;
     const shown = this.visible().length;
     if (shown === total) {
@@ -485,7 +502,7 @@ export class StrategiesPage {
   });
 
   protected readonly standfirst = computed(() =>
-    this.strategies.hasValue()
+    this.listShown()
       ? strategiesStandfirst(this.rows())
       : t('Every strategy, its status and how it does on trial.'),
   );
@@ -505,9 +522,10 @@ export class StrategiesPage {
       label: msg('Trial return'),
       format: 'signedPercent',
       digits: 2,
-      tone: true,
       hoist: 'never',
-      mobile: 'show',
+      keepEmpty: (s) => explainsNoReturn(s.figures),
+      // Phones: the return and its trend line on the right (REQ-STRAT-UI-6).
+      mobile: 'figure',
     },
     {
       key: 'curve',
@@ -524,9 +542,9 @@ export class StrategiesPage {
       format: 'percent',
       digits: 2,
       tone: true,
-      mobile: 'show',
+      mobile: 'hide',
     },
-    { key: 'paper_days', label: msg('Days on trial'), format: 'integer' },
+    { key: 'paper_days', label: msg('Days on trial'), format: 'integer', mobile: 'hide' },
     {
       key: 'following',
       label: msg('Following'),

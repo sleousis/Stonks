@@ -386,10 +386,12 @@ describe('LabRunFormView', () => {
   it('shows a note instead of Start to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
     fillBasics();
-    const start = submitButton(el);
-    expect(start.disabled).toBe(true);
-    expect(el.querySelector('.permission-note')?.textContent).toContain('Traders and admins only.');
-    submit();
+    expect(() => submitButton(el)).toThrow('No submit button');
+    expect(el.querySelector('.permission-note')?.textContent).toContain(
+      'This needs the Trader role. Ask an admin to give it to you.',
+    );
+    // Enter in a field can still send the form: nothing goes out.
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
     expect(emitted).toEqual([]);
   });
 });

@@ -6,6 +6,8 @@ import { provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import type { HaltView } from '../../api/models';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { nextRequest, tick } from '../../../testing/http';
@@ -76,6 +78,7 @@ describe('WaitingBlock', () => {
               book({ id: 'pf_paper', name: 'Practice' }),
               book({ id: 'pf_live', name: 'Real', trading: 'live' }),
             ]),
+            current: () => book({ id: 'pf_paper', name: 'Practice' }),
             selectedId: computed(() => 'pf_paper'),
             query: () => ({}),
           },
@@ -204,6 +207,31 @@ describe('WaitingBlock', () => {
     const el = await render([ticket(), ticket({ id: 'tk2' })]);
     expect(el.querySelector('section')).not.toBeNull();
     expect(el.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('says once that approving still works while trading is stopped (REQ-UX-STATE-4)', async () => {
+    TestBed.inject(HaltStateService).add({
+      id: 1,
+      kind: 'kill',
+      scope: 'global',
+      portfolio_id: null,
+      user_id: null,
+      halt: 'all',
+      active: true,
+      reason: 'Odd fills.',
+      tripped_by: 'system',
+      tripped_at: '2026-12-11T15:39:00Z',
+    } as HaltView);
+    const el = await render([
+      ticket({ id: 'tk_1', portfolio_id: 'pf_paper' }),
+      ticket({ id: 'tk_2', portfolio_id: 'pf_live' }),
+    ]);
+    const runs = [...el.querySelectorAll('.run')];
+    const of = (name: string) => runs.find((r) => r.textContent?.includes(name))!;
+    // The top of Today already says why for the picked portfolio.
+    expect(of('Practice').querySelector('.callout')).toBeNull();
+    expect(of('Practice').textContent).toContain('You can still approve.');
+    expect(of('Real').querySelector('.callout')?.textContent).toContain('Reason: Odd fills.');
   });
 
   it('words the count', () => {

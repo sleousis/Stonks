@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -25,6 +26,7 @@ import type {
 } from '../../api/models';
 import { StudioService } from '../../api/studio.service';
 import { SessionService } from '../../core/auth/session.service';
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { t } from '../../core/i18n/translate';
@@ -142,6 +144,8 @@ export class DraftTest {
   private readonly toasts = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(SessionService);
+  private readonly formFocus = inject(FormFocusService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly lockbox = inject(LabLockboxState);
 
   /** Backtests and lab runs need `lab.run`. */
@@ -339,7 +343,10 @@ export class DraftTest {
 
   async runBacktest(): Promise<void> {
     this.submitted.set(true);
-    if (!this.formValid()) return;
+    if (!this.formValid()) {
+      this.formFocus.follow(this.host.nativeElement);
+      return;
+    }
     await this.sendBacktest({
       ...this.window(),
       initial_cash: this.initialCash(),
@@ -370,6 +377,7 @@ export class DraftTest {
   async runLab(): Promise<void> {
     this.submitted.set(true);
     this.labTried.set(true);
+    if (!this.formValid()) this.formFocus.follow(this.host.nativeElement);
     if (!this.formValid() || !this.runTests().length || !this.canLab()) return;
     if (this.hypothesisError()) {
       document.getElementById('t-hypothesis')?.focus();

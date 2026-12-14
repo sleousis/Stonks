@@ -21,7 +21,7 @@ export type StatTone = 'gain' | 'loss' | '';
  * tip automatically; pass `help` to name the glossary term explicitly, or
  * `[help]="false"` to hide it.
  *
- *   <app-stat-tile label="Cash" [value]="p.cash | money" [detail]="cashShare() | pct" />
+ *   <app-stat-tile label="Cash" [value]="p.cash | money: { currency: p.currency }" [detail]="cashShare() | pct" />
  *
  * The page's headline figure is `featured`: split-flap board cells
  * (`app-flap-figure`) in the condensed figure face, in brass when `live`
@@ -145,7 +145,7 @@ export type StatTone = 'gain' | 'loss' | '';
     }
     /* Cents are smaller in the same ink, so brass stays brass. */
     .minor {
-      font-size: 0.6em;
+      font-size: max(var(--text-2xs), 0.6em);
     }
     .minor:empty {
       display: none;

@@ -20,7 +20,7 @@ retention_app = typer.Typer(
     help="How long records are kept (docs/retention.md)", no_args_is_help=True
 )
 data_app = typer.Typer(help="Data rules: quarantined bars", no_args_is_help=True)
-quarantine_app = typer.Typer(help="Bars the ingest checks kept out", no_args_is_help=True)
+quarantine_app = typer.Typer(help="Bars the data checks kept out", no_args_is_help=True)
 data_app.add_typer(quarantine_app, name="quarantine")
 
 

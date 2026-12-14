@@ -55,7 +55,7 @@ describe('strategyVerdict (F33)', () => {
     expect(v.level).toBe('worth');
     expect(v.tone).toBe('positive');
     expect(v.reasons[0]).toBe('It passed all 2 checks of the approval check.');
-    expect(v.reasons[1]).toMatch(/^On trial it made \+3\.00% over 40 days/);
+    expect(v.reasons[1]).toMatch(/^On paper it made \+3\.00% over 40 days/);
   });
 
   it('says how far the trial is when only time-bound checks fail', () => {

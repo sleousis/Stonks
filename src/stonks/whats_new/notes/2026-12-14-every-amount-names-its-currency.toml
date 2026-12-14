@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Every amount names its currency"
+el = "Κάθε ποσό δείχνει το νόμισμά του"
+
+[body]
+en = "Prices, orders and fees now show the currency the stock trades in, so a pound or a euro price never looks like dollars. Orders in different currencies are listed apart, not added up. Gains always have a plus and losses a minus."
+el = "Οι τιμές, οι εντολές και τα έξοδα δείχνουν πλέον το νόμισμα στο οποίο διαπραγματεύεται η μετοχή, ώστε μια τιμή σε λίρες ή ευρώ να μη μοιάζει με δολάρια. Οι εντολές σε διαφορετικά νομίσματα εμφανίζονται χωριστά και δεν αθροίζονται. Τα κέρδη έχουν πάντα συν και οι ζημίες μείον."

@@ -26,6 +26,7 @@ function run(i: number, over: Partial<LedgerRunView> = {}): LedgerRunView {
     finished_at: '2026-09-25T10:05:00Z',
     verdict: 'fail',
     n_trials: 20,
+    n_trials_class: 140,
     n_failed: 2,
     robustness: 'did_not_survive',
     trials_ran: 18,
@@ -268,6 +269,35 @@ describe('LedgerRunPage', () => {
       http.verify();
     });
   }
+
+  it('says a stopped run has no verdict, and that its figures are hypothetical (REQ-LAB-STATE-2, UI-5)', async () => {
+    TestBed.configureTestingModule({
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LedgerRunPage);
+    fixture.componentRef.setInput('runId', 'lab_2');
+    fixture.detectChanges();
+    const detail: LedgerRunDetail = {
+      ...run(2, { robustness: 'stopped', verdict: 'error' }),
+      trials: [],
+      outcome: null,
+    };
+    for (let i = 0; i < 4; i++) {
+      await tick();
+      for (const req of http.match(() => true)) {
+        if (req.request.url.endsWith('/lab_2')) req.flush(detail);
+        else if (req.request.url.includes('/catalog/strategies')) req.flush(CATALOG);
+        else req.flush(LAB_OBJECTIVES);
+      }
+      fixture.detectChanges();
+    }
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.stopped')?.textContent).toContain('Stopped before the verdict.');
+    expect(el.querySelector('.failed-reason')).toBeNull();
+    expect(el.querySelector('app-research-only')?.textContent).toContain('hypothetical');
+    expect(el.textContent).toContain('140');
+  });
 
   it('says a missing run is gone, links back and offers no export', async () => {
     TestBed.configureTestingModule({

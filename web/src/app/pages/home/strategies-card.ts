@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 
 import type { SubscriptionView } from '../../api/subscriptions.service';
-import { formatPercent, toneClass } from '../../core/format/format';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { FollowControl } from '../../shared/follow/follow-control';
@@ -10,13 +9,15 @@ import { isGatedMode, lockedModesLine } from '../../shared/follow/follow-rules';
 import { modeLabel } from '../../shared/governance-labels';
 import { Disclaimer } from '../../shared/ui/disclaimer';
 import { rowStrategyName, strategyDisplayName } from '../../shared/strategy-names';
+import { quotable } from '../../shared/strategy-figures';
+import { StrategyReturn } from '../../shared/ui/figures-note';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { Sheet } from '../../shared/ui/sheet';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { whenNear } from '../../shared/when-near';
-import { HomeStore } from './home-store';
+import { HomeStore, type PaperRecord } from './home-store';
 import { Sparkline } from '../../shared/chart/sparkline';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -28,9 +29,8 @@ interface Row {
   mode: string;
   /** The portfolio it trades, when the follows sit in more than one. */
   portfolio: string | null;
-  /** The strategy's paper return so far, signed, or null without a record. */
-  ret: string | null;
-  tone: string;
+  /** Its trial result so far with its label, or null without a record. */
+  record: PaperRecord | null;
   points: readonly number[];
 }
 
@@ -57,6 +57,7 @@ interface Row {
     ErrorState,
     PermissionNote,
     Sparkline,
+    StrategyReturn,
     Sheet,
     Disclaimer,
   ],
@@ -129,10 +130,11 @@ interface Row {
               @if (row.points.length > 1) {
                 <app-sparkline class="spark" [values]="row.points" />
               }
-              @if (row.ret; as r) {
-                <span class="ret num" [class]="row.tone"
-                  ><span class="visually-hidden">{{ 'Paper return' | t }} </span>{{ r }}</span
-                >
+              @if (row.record; as r) {
+                <span class="ret"
+                  ><span class="visually-hidden">{{ 'Trial return' | t }} </span
+                  ><app-strategy-return [value]="r.cumulativeReturn" [figures]="r.figures"
+                /></span>
               }
               <button
                 type="button"
@@ -325,7 +327,9 @@ export class StrategiesCard {
   }
 
   /** A return shows on some row: say that it is simulated (REQ-QUAL-COMP-2). */
-  protected readonly hasReturns = computed(() => this.rows().some((r) => r.ret !== null));
+  protected readonly hasReturns = computed(() =>
+    this.rows().some((r) => r.record?.cumulativeReturn != null && quotable(r.record.figures)),
+  );
   protected readonly rows = computed<Row[]>(() => {
     const books = this.portfolios.options();
     const follows = this.store.follows();
@@ -333,13 +337,11 @@ export class StrategiesCard {
     const several = new Set(follows.map((s) => s.portfolio_id)).size > 1;
     return follows.map((sub) => {
       const record = paper?.get(sub.strategy_id) ?? null;
-      const value = record?.cumulativeReturn ?? null;
       return {
         sub,
         name: rowStrategyName(sub) ?? strategyDisplayName(sub.strategy_id),
         portfolio: several ? (books.find((p) => p.id === sub.portfolio_id)?.name ?? null) : null,
-        ret: value == null ? null : formatPercent(value, { signed: true, digits: 2 }),
-        tone: toneClass(value),
+        record,
         points: record?.points ?? [],
         mode: sub.enabled
           ? modeLabel(sub.mode)

@@ -14,6 +14,9 @@
   z-index: var(--z-skip);
   top: var(--space-2);
   left: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--r-ctl);
   background: var(--accent);
@@ -75,9 +78,9 @@ main.bare {
 .app-footer {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-6);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
   // The gap is padding, so `auto` can take the rest of a short page. Taps go
   // through it: the assistant's pinned composer reaches over this space.
   pointer-events: none;
@@ -86,6 +89,7 @@ main.bare {
   background: linear-gradient(var(--rule), var(--rule)) 0 var(--space-8) / 100% 1px no-repeat;
   animation: none;
 
+  > app-zone-note,
   > app-version-stamp {
     pointer-events: auto;
   }
