@@ -37,6 +37,11 @@ from stonks.store.state import SqliteState
 
 _ALLOWED_STATUSES = ("active", "shadow", "retired")
 
+#: Folder under the artifacts folder with the fitted strategies of passing
+#: lab runs nobody registered yet, one folder per run id. The underscore
+#: keeps it apart from every strategy id.
+FITTED_SUBDIR = "_fitted"
+
 #: Minimum length (after trimming) of the reason for a promotion override.
 MIN_OVERRIDE_REASON_CHARS = 20
 
@@ -173,6 +178,52 @@ class StrategyRegistry:
                 shutil.rmtree(artifact_path, ignore_errors=True)
             raise
         return sid
+
+    @property
+    def fitted_dir(self) -> Path:
+        return self._artifacts_dir / FITTED_SUBDIR
+
+    def keep_fitted(
+        self,
+        run_id: str,
+        strategy: Strategy,
+        reports: Sequence[SurvivalReport],
+        *,
+        meta: Mapping[str, Any] | None = None,
+    ) -> str:
+        """Keep a lab run's fitted strategy without registering it, and
+        return the hash of its files. Nothing stays when a step fails."""
+        folder = self.fitted_dir / check_name(run_id, what="run id")
+        try:
+            self._write_bundle(
+                strategy,
+                folder,
+                f"{type(strategy).__module__}:{type(strategy).__name__}",
+                dict(getattr(strategy, "params", {})),
+                reports,
+                self._now_iso(),
+                meta,
+            )
+            sha = bundle_sha256(folder)
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        if sha is None:  # pragma: no cover - the folder was just written
+            raise FileNotFoundError(folder)
+        return sha
+
+    def load_fitted(
+        self, run_id: str, class_path: str, sha256: str
+    ) -> tuple[Strategy, list[SurvivalReport], dict[str, Any]]:
+        """The strategy :meth:`keep_fitted` kept, with its reports and
+        provenance. The folder and the hash are checked first, as in
+        :meth:`load`."""
+        folder = self.fitted_dir / check_name(run_id, what="run id")
+        self.trusted_path(FITTED_SUBDIR, folder)
+        verify_bundle(f"lab run {run_id!r}", folder, sha256)
+        bundle = ArtifactBundle.load(folder)
+        strategy = _restore(class_path, bundle.params, lambda: folder)
+        return strategy, bundle.reports, bundle.meta
 
     def _write_bundle(
         self,
@@ -383,15 +434,11 @@ class StrategyRegistry:
             handle.artifact_path,
             handle.artifact_sha256,
         )
-        module_name, cls_name = handle.class_path.split(":", 1)
-        module = importlib.import_module(module_name)
-        cls = getattr(module, cls_name)
-        # Prefer the class's own loader so fitted state saved at register
-        # time is restored; bare constructors only get the params.
-        loader = getattr(cls, "load", None)
-        if callable(loader):
-            return loader(self.trusted_path(strategy_id, handle.artifact_path))
-        return cls(handle.params)
+        return _restore(
+            handle.class_path,
+            handle.params,
+            lambda: self.trusted_path(strategy_id, handle.artifact_path),
+        )
 
     def list_active(self) -> list[StrategyHandle]:
         return self._query("SELECT * FROM strategies WHERE status='active' ORDER BY created_at")
@@ -516,6 +563,16 @@ class StrategyRegistry:
 
     def _generate_id(self, strategy: Strategy) -> str:
         return generated_id(getattr(strategy, "id", None), uuid.uuid4().hex[:8])
+
+
+def _restore(class_path: str, params: dict[str, Any], folder: Callable[[], Path]) -> Strategy:
+    """The strategy of a checked bundle. Prefers the class's own loader, so
+    the fitted state saved with it is restored; a bare constructor only gets
+    the params (and ``folder`` is never asked for)."""
+    module_name, cls_name = class_path.split(":", 1)
+    cls = getattr(importlib.import_module(module_name), cls_name)
+    loader = getattr(cls, "load", None)
+    return loader(folder()) if callable(loader) else cls(params)
 
 
 def _require_actor(actor: str | None) -> str:

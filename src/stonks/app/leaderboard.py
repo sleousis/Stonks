@@ -37,6 +37,7 @@ from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
 from stonks.app.strategy_figures import FigureReader, StrategyFigures, may_read_details
 from stonks.app.strategy_names import StrategyNamed
+from stonks.app.strategy_trials import strategy_trials
 from stonks.auth.principal import Principal
 from stonks.backtest import metrics
 from stonks.core.protocols import needed
@@ -80,6 +81,8 @@ class LeaderboardRow(StrategyNamed):
     paper: PaperFigures
     #: How to read ``paper``: source, period, too early, old, trials.
     figures: StrategyFigures
+    #: Settings the lab ever tried for it (P2), 0 when the lab never ran it.
+    n_trials: int = 0
     #: Filled orders this strategy placed in real (paper or live) books.
     book_trades: int
     #: When it last went live; null unless it is live now.
@@ -353,9 +356,10 @@ def _row(
     """One strategy's row. Nothing about it can fail the board: what cannot
     be read leaves the row with no figures and the reason for admins."""
     paper = paper_figures([], 0)
-    passed = total = 0
+    passed = total = tried = 0
     live_since = None
     try:
+        tried = strategy_trials(state, handle.id, handle.class_path)
         reports = registry.get_reports(handle.id)
         judged = needed(reports)
         passed, total = sum(1 for r in judged if r.passed), len(judged)
@@ -373,6 +377,7 @@ def _row(
         status=handle.status,
         paper=paper,
         figures=figures,
+        n_trials=tried,
         book_trades=trades[1],
         live_since=live_since,
         survival_passed=passed,

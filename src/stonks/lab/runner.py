@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.config import Settings, configured_secrets
+from stonks.core.cancel import Cancelled, checkpoint
 from stonks.core.params import tunable_only
 from stonks.core.progress import current, plan, step
 from stonks.core.protocols import (
@@ -194,6 +195,16 @@ def suite_dataset(dataset: Any, strategy: Strategy) -> Any:
         dataset = dataclasses.replace(dataset)
     for_strategy = getattr(dataset, "for_strategy", None)
     return for_strategy(strategy) if callable(for_strategy) else dataset
+
+
+def _asked_to_stop() -> bool:
+    """True when the job around this run was cancelled or stopped: the cancel
+    interrupts a lake query, which then raises an error of its own."""
+    try:
+        checkpoint()
+    except Cancelled:
+        return True
+    return False
 
 
 @dataclass
@@ -481,7 +492,7 @@ class LabRunner:
         """The plain message and the raw error the ledger keeps for a failed
         run. A crash keeps its exception with secrets scrubbed (shown to
         admins only); a run stopped from outside (a cancel) keeps none."""
-        if not isinstance(exc, Exception):
+        if not isinstance(exc, Exception) or _asked_to_stop():
             return LAB_RUN_STOPPED_MESSAGE, None
         secrets = configured_secrets(self._settings) if isinstance(self._settings, Settings) else []
         message = (

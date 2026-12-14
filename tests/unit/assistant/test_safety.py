@@ -270,7 +270,7 @@ def test_the_gate_freezes_on_a_burst_and_on_the_kill_switch(path):
             on=NOW.date(),
         )
         killed = guard.gate_for(state, "usr_a", env, now=NOW)
-        assert killed.research_only and killed.reason == "the kill switch is on"
+        assert killed.research_only and killed.reason == "Stop trading is on"
 
 
 def test_the_gate_fails_closed():

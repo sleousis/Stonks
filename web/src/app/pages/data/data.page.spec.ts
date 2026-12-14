@@ -232,7 +232,8 @@ describe('DataPage', () => {
     coverage.querySelector<HTMLButtonElement>('.row-toggle')!.click();
     fixture.detectChanges();
     const detail = coverage.textContent!.replace(/\s+/g, ' ');
-    expect(detail).toContain('Last written by Yahoo Finance (update 7)');
+    expect(detail).toContain('Last written by Yahoo Finance');
+    expect(detail).not.toContain('update 7');
   });
 
   it('shows data updates with status and error text in trader words', () => {

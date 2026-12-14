@@ -20,7 +20,7 @@ export function checkSentences(c: TestCheck): string[] {
   const n = c.n_checks ?? 1;
   out.push(
     n === 1
-      ? t('This strategy was checked once so far.')
+      ? t('This strategy was checked 1 time so far.')
       : t(
           'This strategy was checked {n} times so far. The more checks, the likelier one is luck.',
           {

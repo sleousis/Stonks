@@ -25,6 +25,7 @@ import type {
   BacktestRequest,
   BacktestResult,
   Job,
+  LabRunPartial,
   LabRunRequest,
   LabRunView,
   SignalIcView,
@@ -44,6 +45,8 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PermissionNote } from '../../shared/ui/permission-note';
+import { ResearchOnly } from '../../shared/ui/research-only';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { BacktestFormView } from './backtest-form';
@@ -58,6 +61,7 @@ import { SignalIcResult } from '../../shared/lab-results/signal-ic-result';
 import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
 import { type LabRunForm, SUITES, formFromRequest, strategyTitle } from './lab-requests';
 import { strategyDisplayName } from '../../shared/strategy-names';
+import { LabPartialResult, STOPPED_TITLE } from '../../shared/lab-results/lab-partial-result';
 import { SweepResult } from '../../shared/lab-results/sweep-result';
 import { ColumnsPicker, visibleColumns } from '../../shared/ui/columns-picker';
 import { LabNav } from './lab-nav';
@@ -89,6 +93,7 @@ interface Followed {
 /** What to do after a finished lab run (UX-22). */
 export type NextStep =
   | { kind: 'paper'; strategyId: string }
+  | { kind: 'register' }
   | { kind: 'passed' }
   | { kind: 'failed'; failed: string[]; total: number };
 
@@ -96,7 +101,9 @@ export function nextStep(result: LabRunView): NextStep {
   if (result.registered_strategy_id) {
     return { kind: 'paper', strategyId: result.registered_strategy_id };
   }
-  if (heldUp(result)) return { kind: 'passed' };
+  // A run that kept its strategy goes on trial as it is; one with no reason
+  // written before it (P1) has to run again.
+  if (heldUp(result)) return { kind: result.fitted_sha256 ? 'register' : 'passed' };
   return {
     kind: 'failed',
     failed: neededReports(result.survival_reports)
@@ -152,9 +159,11 @@ export function jobStrategy(
   return '–';
 }
 
-/** Queued jobs can always be cancelled; running ones only for lab runs (cooperative). */
+/** Queued jobs can always be cancelled; running ones for lab runs and sweeps (cooperative). */
 export function canCancel(kind: string, status: string | null | undefined): boolean {
-  return status === 'queued' || (status === 'running' && kind === 'lab_run');
+  return (
+    status === 'queued' || (status === 'running' && (kind === 'lab_run' || kind === 'lab_sweep'))
+  );
 }
 
 @Component({
@@ -165,6 +174,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
     TranslatePipe,
     ColumnsPicker,
     PageHeader,
+    PermissionNote,
     StatusPill,
     DataTable,
     TableCell,
@@ -178,10 +188,12 @@ export function canCancel(kind: string, status: string | null | undefined): bool
     SimpleTestFormView,
     BacktestResultView,
     LabRunResultView,
+    LabPartialResult,
     SweepResult,
     SignalIcResult,
     LabNav,
     RouterLink,
+    ResearchOnly,
   ],
   templateUrl: './lab.page.html',
   styleUrl: './lab.page.scss',
@@ -390,6 +402,10 @@ export class LabPage {
   protected readonly starting = signal(false);
   protected readonly followed = signal<Followed | null>(null);
   protected readonly shown = signal<Shown | null>(null);
+  /** What a stopped lab run left behind; null for any other job. */
+  protected readonly partial = signal<LabRunPartial | null>(null);
+  /** The finished run is being put on trial. */
+  protected readonly registering = signal(false);
   protected readonly resultLoading = signal(false);
   protected readonly resultError = signal<unknown>(null);
   protected readonly cancelling = signal<string | null>(null);
@@ -646,14 +662,21 @@ export class LabPage {
   }
 
   protected async cancel(jobId: string, kind: string, label: string): Promise<void> {
-    const running = kind === 'lab_run';
+    const f = this.followed();
+    const going =
+      (f?.jobId === jobId && f.handle.status() === 'running') ||
+      (this.history.hasValue() &&
+        this.history.value().some((j) => j.id === jobId && j.status === 'running'));
     const ok = await this.confirm.confirm({
       title: t(CANCEL_TITLES[kind] ?? 'Cancel this job?'),
-      message: running
-        ? t('{label} stops after the current trial or robustness test. Nothing goes on trial.', {
-            label,
-          })
-        : t('{label} has not started yet and will not run.', { label }),
+      message:
+        kind === 'lab_run'
+          ? t('{label} stops after the current trial or robustness test. Nothing goes on trial.', {
+              label,
+            })
+          : kind === 'lab_sweep' && going
+            ? t('Runs that finished keep their results. The rest are marked as cancelled.')
+            : t('{label} has not started yet and will not run.', { label }),
       confirmLabel: t('Cancel job'),
       cancelLabel: t('Keep running'),
       tone: 'danger',
@@ -731,6 +754,7 @@ export class LabPage {
     const handle = this.jobs.track(jobId, this.destroyRef);
     this.followed.set({ jobId, kind, label, handle, params });
     this.shown.set(null);
+    this.partial.set(null);
     this.fetched.set(null);
     this.resultError.set(null);
     this.announcement.set(handle.done() ? '' : t(KIND_WORDS[kind].started));
@@ -742,6 +766,48 @@ export class LabPage {
     if (last?.status === 'succeeded') await this.loadResult(jobId, kind);
     else if (jobBroke(last?.status)) this.announcement.set(t(KIND_WORDS[kind].stopped));
     else if (last?.status === 'cancelled') this.announcement.set(t(KIND_WORDS[kind].cancelled));
+    if (last && last.status !== 'succeeded') await this.loadStopped(jobId, kind);
+  }
+
+  /**
+   * What a job that ended early had finished: a lab run's stages and trials,
+   * a sweep's rows. The live region says it; focus stays where it is.
+   */
+  private async loadStopped(jobId: string, kind: LabKind): Promise<void> {
+    try {
+      if (kind === 'lab_run') {
+        const partial = await this.lab.labRunPartial(jobId);
+        if (this.followed()?.jobId !== jobId || partial.has_verdict) return;
+        this.partial.set(partial);
+        this.announcement.update((said) => `${said} ${t(STOPPED_TITLE)}.`);
+      } else if (kind === 'lab_sweep') {
+        const result = await this.lab.sweepResult(jobId);
+        if (this.followed()?.jobId === jobId) this.shown.set({ kind, jobId, result });
+      }
+    } catch {
+      // It ended before anything finished: the job's own line says why.
+    }
+  }
+
+  /** Put the finished run's strategy on trial as it is (REQ-LAB-XAREA-7). */
+  protected async register(): Promise<void> {
+    const s = this.shown();
+    if (s?.kind !== 'lab_run' || this.registering()) return;
+    this.registering.set(true);
+    try {
+      const result = await this.lab.registerLabRun(s.jobId);
+      if (this.shown()?.jobId !== s.jobId) return;
+      this.shown.set({ ...s, result });
+      this.announcement.set(t('It passed and is on trial'));
+      // The button is gone: keep the keyboard at the result.
+      afterNextRender(() => document.getElementById('lab-verdict')?.focus(), {
+        injector: this.injector,
+      });
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.registering.set(false);
+    }
   }
 
   /** Say the verdict once in the live region and move focus to its heading. */

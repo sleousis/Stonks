@@ -30,7 +30,7 @@ import { explainsNoReturn, quotable } from '../../../shared/strategy-figures';
 import { StrategyReturn } from '../../../shared/ui/figures-note';
 import { RefreshNote } from '../../../shared/ui/refresh-note';
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
-import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
+import { EmptyState, ErrorState, LoadingState, PartialNote } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
 import { TickerInput } from '../../../shared/ui/ticker-input/ticker-input';
 import { TrialMeter } from '../../../shared/ui/trial-meter';
@@ -128,6 +128,7 @@ const DECISION_STATUS: Record<string, { word: string; tone: PillTone; status: st
     RefreshNote,
     TickerInput,
     LoadingState,
+    PartialNote,
     EmptyState,
     ErrorState,
   ],
@@ -198,12 +199,8 @@ export class OnTrialView {
   });
   /** The last loaded series stay on the chart while a refresh loads. */
   protected readonly seriesShown = keepLoaded(this.series);
-  protected readonly failedSeries = computed(() => this.seriesShown()?.failed ?? []);
-  protected readonly failedNames = computed(() =>
-    this.failedSeries()
-      .map((id) => this.name(id))
-      .join(', '),
-  );
+  private readonly failedSeries = computed(() => this.seriesShown()?.failed ?? []);
+  protected readonly failedNames = computed(() => this.failedSeries().map((id) => this.name(id)));
   protected readonly hiddenCount = computed(() =>
     Math.max(0, (this.shown()?.items.length ?? 0) - (this.strategyIds()?.length ?? 0)),
   );

@@ -62,12 +62,12 @@ def ingest_cancel_preview(job: dict[str, Any]) -> dict[str, Any]:
     status = job.get("status")
     warnings: list[str] = []
     if job.get("kind") != "ingest":
-        warnings.append(f"job is a {job.get('kind')} job, not an ingest; applying fails (404)")
+        warnings.append(f"job is a {job.get('kind')} job, not a data update; applying fails (404)")
     if status == "queued":
-        warnings.append("the ingest has not started: it will not run")
+        warnings.append("the data update has not started: it will not run")
     elif status == "running":
         warnings.append(
-            "the ingest stops once the ticker in flight is stored; "
+            "the data update stops once the ticker in flight is stored; "
             "the tickers already stored stay in the lake"
         )
     else:
@@ -96,7 +96,7 @@ def status_change_preview(strategy: dict[str, Any], new_status: str) -> dict[str
             warnings.append(f"failed survival tests: {', '.join(map(str, failed))}")
         if not reports:
             warnings.append("no survival reports on record")
-        warnings.append("active strategies are ranked and traded by the next production tick")
+        warnings.append("active strategies are ranked and traded by the next trading run")
     return preview(
         strategy_id=strategy.get("id"),
         class_path=strategy.get("class_path"),
@@ -164,7 +164,7 @@ def draft_preview(
         )
         warnings.append(
             "it starts with no survival reports, so approving it will need a lab run with the "
-            "promotion suite"
+            "`promotion` suite"
         )
         warnings.append(
             "everyone on this install will see its name, rules and results; only the draft is "

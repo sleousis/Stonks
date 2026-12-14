@@ -4,7 +4,7 @@
 For each portfolio with tickets due:
 
 1. Open the broker. A broker that cannot be opened leaves the tickets as
-   they are. They expire at the deadline and the next tick decides afresh.
+   they are. They expire at the deadline and the next trading run decides afresh.
 2. The submit gate of 19.5 (:func:`~stonks.production.live.checks.submit_gate`):
    reconcile every open order by client id, compare the broker with the
    ledger and store a ``submit`` report. Nothing is sent unless
@@ -52,6 +52,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.core.options import is_option_id
+from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Order
 from stonks.execution.brokers.base import (
@@ -330,7 +331,7 @@ def _gate_reason(gate: CheckResult) -> str:
     unknown = [i.key for i in report.items if i.kind == "unresolved_order"]
     if unknown:
         names = ", ".join(unknown[:5])
-        return f"submit check {report.id}: order(s) still unknown until reconciled: {names}"
+        return f"submit check {report.id}: orders still unknown until reconciled: {names}"
     kinds = ", ".join(sorted({i.kind for i in report.items if i.material}))
     what = f": {kinds}" if kinds else ""
     detail = f" ({report.detail})" if report.detail else ""
@@ -387,9 +388,9 @@ def _alert_gaps(
         level="warning",
         urgency="high",
         title="Orders held before the open",
-        body=f"{len(tickets)} opening order(s) held at submit: "
+        body=f"{counted(len(tickets), 'opening order')} held at submit: "
         f"{reasons[tickets[0].client_id]}. They are checked again before the open and go out "
-        "only if they pass. Otherwise they expire and the next tick decides afresh.",
+        "only if they pass. Otherwise they expire and the next trading run decides afresh.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"preopen_gap:{portfolio_id}:{today(clock).isoformat()}",
         deep_link="/orders/approvals",

@@ -52,7 +52,7 @@ def _ok(args):
 
 def test_retrain_then_swap_through_the_cli(cli_env):
     out = _ok(["registry", "retrain", "mf", "--as-of", "2026-03-18", "--tickers", "UP.US"])
-    assert "1 candidate(s)" in out
+    assert "1 candidate" in out
 
     out = _ok(["registry", "versions", "mf"])
     assert "candidate" in out and "live" in out

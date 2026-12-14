@@ -72,7 +72,7 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "market": (
-        "market data: coverage, catalog, charts, watchlists, the live stream and engine status",
+        "market data: coverage, catalog, charts, watchlists, the price stream and engine status",
         frozenset(
             {
                 "get_coverage",
@@ -99,7 +99,7 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "strategies": (
-        "strategies: history, go-live checks, leaderboard, tear sheets, shadow results",
+        "strategies: history, approval checks, leaderboard, tear sheets, test book results",
         frozenset(
             {
                 "get_strategy_history",
@@ -114,8 +114,8 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "risk": (
-        "risk: policy, your limits, daily and intraday risk snapshots, broker reconcile reports, and the kill "
-        "switch (asks you first)",
+        "risk: policy, your limits, daily and intraday risk snapshots, "
+        "broker reconcile reports, and Stop trading (asks you first)",
         frozenset(
             {
                 "get_risk_policy",
@@ -356,7 +356,7 @@ LABELS: dict[str, str] = {
     "list_watchlists": "List your watchlists",
     "get_watchlist": "Read a watchlist",
     "list_sources": "List data providers",
-    "get_stream_status": "Read the live engine status",
+    "get_stream_status": "Read the intraday engine status",
     "list_option_underlyings": "List option underlyings",
     "get_option_chain": "Read an option chain",
     "list_option_strategies": "List options strategies",
@@ -374,7 +374,7 @@ LABELS: dict[str, str] = {
     "list_shadow_pnl": "Read trial results",
     "get_shadow_pnl": "Read trial results",
     "list_halts": "Check whether trading is stopped",
-    "get_live_risk": "Read live risk",
+    "get_live_risk": "Read current risk",
     "get_portfolio_greeks": "Read the option risk of a portfolio",
     "get_risk_policy": "Read the risk limits",
     "get_my_risk_limits": "Read your risk limits",

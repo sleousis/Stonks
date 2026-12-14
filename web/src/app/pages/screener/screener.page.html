@@ -103,7 +103,9 @@
                 }
               </select>
               <span class="hint"
-                ><a routerLink="/universes">{{ 'See or make universes' | t }}</a></span
+                ><a class="text-link" routerLink="/universes">{{
+                  'See or make universes' | t
+                }}</a></span
               >
             </div>
             <div class="field">
@@ -428,8 +430,10 @@
         @if (fxMissing.length) {
           <p class="callout" role="status">
             {{
-              'No FX rate for {n} ticker(s), so their money values are left out: {tickers}'
-                | t: { n: fxMissing.length, tickers: fxMissing.slice(0, 10).join(', ') }
+              (fxMissing.length === 1
+                ? 'No FX rate for 1 ticker, so its money values are left out: {tickers}'
+                : 'No FX rate for {n} tickers, so their money values are left out: {tickers}'
+              ) | t: { n: fxMissing.length, tickers: fxMissing.slice(0, 10).join(', ') }
             }}
           </p>
         }

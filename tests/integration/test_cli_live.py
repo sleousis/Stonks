@@ -54,7 +54,7 @@ def test_stage_path_lists_every_gate_left(runner, home):
     """REQ-UX-MONEY-13: the operator's shell reads the same path."""
     got = runner.invoke(app, ["live", "stage", "path", "pf_default"])
     assert got.exit_code == 0, got.output
-    assert "Paper days" in got.output and "Kill switch drill" in got.output
+    assert "Paper days" in got.output and "Stop trading drill" in got.output
     assert "next:" in got.output
 
 

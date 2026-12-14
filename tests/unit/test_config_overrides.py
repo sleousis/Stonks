@@ -66,6 +66,17 @@ def test_no_secret_or_store_path_is_editable(base):
             apply_override(base, key, "x")
 
 
+def test_the_contact_address_is_a_setting_and_never_ships(base):
+    """REQ-QUAL-COMP-7, owner decision QUAL9."""
+    key = "accounts.signup.contact_email"
+    assert find_setting(base, key) is not None
+    assert read_value(base, key) is None  # config/default.toml names none
+    assert read_value(apply_override(base, key, " help@example.com "), key) == "help@example.com"
+    assert read_value(apply_override(base, key, "  "), key) is None
+    with pytest.raises(ValidationError):
+        apply_override(base, key, "not an address")
+
+
 def test_an_override_changes_only_its_key(base):
     out = apply_override(base, "production.risk.max_weight_per_ticker", 0.1)
     assert out.production.risk.max_weight_per_ticker == 0.1
