@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "A report for any month, quarter or year"
+el = "Αναφορά για κάθε μήνα, τρίμηνο ή έτος"
+
+[body]
+en = "You can now open, print or download a report of one portfolio with its returns, profit and loss, fees and dividends. Every return says which dates it covers, and your portfolio page compares it with the market over the same dates."
+el = "Μπορείτε πλέον να ανοίξετε, να τυπώσετε ή να κατεβάσετε μια αναφορά για ένα χαρτοφυλάκιο με αποδόσεις, κέρδη και ζημίες, προμήθειες και μερίσματα. Κάθε απόδοση λέει ποιες ημερομηνίες καλύπτει, και η σελίδα του χαρτοφυλακίου τη συγκρίνει με την αγορά στις ίδιες ημερομηνίες."

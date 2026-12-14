@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "See how your options react to the market"
+el = "Δείτε πώς αντιδρούν τα δικαιώματά σας στην αγορά"
+
+[body]
+en = "The Risk page now adds up how much your whole portfolio moves when prices move, when the market gets nervous and as time passes. An option without a price is named, never guessed."
+el = "Η σελίδα Κίνδυνος αθροίζει πλέον πόσο κινείται όλο το χαρτοφυλάκιό σας όταν αλλάζουν οι τιμές, όταν η αγορά γίνεται νευρική και καθώς περνά ο χρόνος. Ένα δικαίωμα χωρίς τιμή αναφέρεται με το όνομά του και δεν υπολογίζεται στην τύχη."

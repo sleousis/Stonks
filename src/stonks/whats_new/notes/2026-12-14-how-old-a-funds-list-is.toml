@@ -1,0 +1,10 @@
+kind = "better"
+link = "/insights"
+
+[title]
+en = "See how old a fund's list of holdings is"
+el = "Δείτε πόσο παλιά είναι η λίστα θέσεων ενός αμοιβαίου"
+
+[body]
+en = "When Stonks looks inside the funds you own, it now shows the date of each fund's list and marks one older than 120 days. With a paid data plan, the lists also refresh every week."
+el = "Όταν το Stonks κοιτά μέσα στα αμοιβαία που έχετε, δείχνει πλέον την ημερομηνία της λίστας κάθε αμοιβαίου και σημειώνει όποια είναι παλιότερη από 120 ημέρες. Με συνδρομή σε δεδομένα επί πληρωμή, οι λίστες ανανεώνονται και κάθε εβδομάδα."

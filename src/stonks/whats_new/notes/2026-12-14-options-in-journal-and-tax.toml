@@ -1,0 +1,10 @@
+kind = "better"
+link = "/journal"
+
+[title]
+en = "Options now count in your journal and tax files"
+el = "Τα δικαιώματα μετρούν πλέον στο ημερολόγιο και στα φορολογικά αρχεία σας"
+
+[body]
+en = "Your journal now includes your option trades. When an option turns into shares, what you paid or received for it now becomes part of the cost or sale price of those shares."
+el = "Το ημερολόγιό σας περιλαμβάνει πλέον και τις συναλλαγές σας σε δικαιώματα. Όταν ένα δικαίωμα μετατρέπεται σε μετοχές, όσα πληρώσατε ή εισπράξατε για αυτό γίνονται μέρος του κόστους ή της τιμής πώλησης των μετοχών."

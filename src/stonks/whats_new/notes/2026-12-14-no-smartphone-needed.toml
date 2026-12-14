@@ -1,0 +1,10 @@
+kind = "better"
+link = "/profile"
+
+[title]
+en = "No smartphone needed to protect your account"
+el = "Δεν χρειάζεστε smartphone για να προστατέψετε τον λογαριασμό σας"
+
+[body]
+en = "Setting up sign-in codes now names apps for a phone, a computer and a password manager. The first steps also leave out anything your account cannot do."
+el = "Η ρύθμιση των κωδικών σύνδεσης προτείνει πλέον εφαρμογές για κινητό, για υπολογιστή και για διαχειριστή κωδικών. Τα πρώτα βήματα αφήνουν επίσης έξω ό,τι δεν μπορεί να κάνει ο λογαριασμός σας."

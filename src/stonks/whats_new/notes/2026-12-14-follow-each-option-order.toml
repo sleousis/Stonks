@@ -1,0 +1,10 @@
+kind = "new"
+link = "/orders"
+
+[title]
+en = "Know what happened to each option order"
+el = "Μάθετε τι έγινε με κάθε εντολή σε δικαίωμα"
+
+[body]
+en = "You now get a message when an option order waits for you, is refused, does not go through, is cancelled or runs out of time. The message opens that order."
+el = "Λαμβάνετε πλέον μήνυμα όταν μια εντολή σε δικαίωμα σας περιμένει, απορρίπτεται, δεν εκτελείται, ακυρώνεται ή λήγει ο χρόνος της. Το μήνυμα ανοίγει αυτήν την εντολή."

@@ -1,0 +1,11 @@
+kind = "better"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Stonks opens even when its market data cannot"
+el = "Το Stonks ανοίγει ακόμη κι όταν δεν ανοίγουν τα δεδομένα αγοράς"
+
+[body]
+en = "If the market data file is damaged, you can now still sign in and see which file it is and why. Stonks tries it again by itself."
+el = "Αν το αρχείο με τα δεδομένα αγοράς έχει χαλάσει, μπορείτε πλέον να συνδεθείτε και να δείτε ποιο αρχείο είναι και γιατί. Το Stonks το δοκιμάζει ξανά μόνο του."
