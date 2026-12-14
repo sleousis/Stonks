@@ -17,7 +17,13 @@ import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
-import { formatAgo, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import {
+  formatAgo,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatTime,
+} from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -97,24 +103,14 @@ export function draftOrigin(d: OrderDraftView): DraftOrigin {
   };
 }
 
-/** "14:02" in the person's zone. */
-function hhmm(iso: string, timeZone = 'Europe/Berlin'): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone,
-  }).format(Date.parse(iso));
-}
-
 /** C-ORD-18 when the quote is known, else the plain source line. */
-export function assistantSourceLine(d: OrderDraftView, timeZone?: string): string {
+export function assistantSourceLine(d: OrderDraftView): string {
   const o = draftOrigin(d);
   if (d.source !== 'assistant' || !o.quote) return draftSourceLine(d.source);
   const quote = o.quote.length > 140 ? `${o.quote.slice(0, 139)}…` : o.quote;
   const at = o.at ?? d.created_at;
   return t('Suggested by the assistant from your message at {time}: "{quote}"', {
-    time: hhmm(at, timeZone),
+    time: formatTime(at),
     quote,
   });
 }

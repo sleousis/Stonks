@@ -14,7 +14,7 @@ import type { TaxSettingsView } from '../../api/models';
 import { TaxService } from '../../api/tax.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDateTime, formatMoney } from '../../core/format/format';
+import { formatDateTime, formatMoney, isoDay } from '../../core/format/format';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -57,15 +57,14 @@ export const LOT_METHODS: readonly SegmentOption<LotMethod>[] = [
   { value: 'specific', label: msg('Specific lots') },
 ];
 
-/** `YYYY-MM-DD` of a date in the browser's time zone. */
+/** `YYYY-MM-DD` of a date in the person's time zone. */
 export function localDay(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return isoDay(d);
 }
 
 /** The last few tax years, this one first. */
 export function taxYears(now = new Date(), count = 6): number[] {
-  const year = now.getFullYear();
+  const year = Number(isoDay(now).slice(0, 4));
   return Array.from({ length: count }, (_, i) => year - i);
 }
 

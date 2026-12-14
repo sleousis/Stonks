@@ -9289,5 +9289,9 @@
   "Show all {count}": "Εμφάνιση και των {count}",
   "On its way again. It arrives within a minute.": "Στάλθηκε ξανά. Φτάνει μέσα σε ένα λεπτό.",
   "You can send one again each minute. Try again shortly.": "Μπορείτε να στέλνετε μία ξανά κάθε λεπτό. Δοκιμάστε σε λίγο.",
-  "Could not send it again.": "Δεν στάλθηκε ξανά."
+  "Could not send it again.": "Δεν στάλθηκε ξανά.",
+  "Times are in {zone}": "Ώρες σε ζώνη {zone}",
+  "Times will show in {zone}. You can change that in your profile.": "Οι ώρες θα εμφανίζονται στη ζώνη {zone}. Μπορείτε να την αλλάξετε στο προφίλ σας.",
+  "Every time you see, your quiet hours and your daily summary use it.": "Τη χρησιμοποιούν όλες οι ώρες που βλέπετε, οι ώρες ησυχίας και η ημερήσια σύνοψή σας.",
+  "{timing}, {time}": "{timing}, {time}"
 }

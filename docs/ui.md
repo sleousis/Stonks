@@ -92,7 +92,7 @@ web/src/
       theme/                  ThemeService
       storage/                stored.ts: readStored / writeStored with codecs, the one way
                               to keep a choice in localStorage or sessionStorage
-      format/                 money / percent / date formatting; FormatService (locale, time zone)
+      format/                 money / percent / date formatting; FormatService (locale, time zone), TimeZoneService (the zone on the account)
       pwa/                    ConnectivityService (offline, updates), NotificationPermissionService,
                               PushSubscriptionApi (Web Push seam, HTTP implementation)
     shared/

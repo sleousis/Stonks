@@ -11,6 +11,7 @@ from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
 from stonks.accounts.models import NotFound, Role, UiLanguage, User, UserKind, UserStatus
+from stonks.core.zones import DEFAULT_ZONE, known_zone
 from stonks.store.state import SqliteState
 
 
@@ -50,22 +51,25 @@ class UserRepository:
         actor: str,
         email: str | None = None,
         kind: UserKind = "human",
-        timezone: str = "UTC",
+        timezone: str | None = None,
     ) -> User:
+        """``timezone`` None: not known yet, the console sets it from the
+        browser at the person's first sign-in."""
         user_id = f"usr_{uuid.uuid4().hex[:12]}"
         now = iso_now()
         with self._state.transaction():
             self._state.execute(
-                "INSERT INTO users (id, kind, email, display_name, role, timezone, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO users (id, kind, email, display_name, role, timezone, created_at,"
+                " timezone_set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     user_id,
                     kind,
                     normalize_email(email) if email else None,
                     display_name,
                     Role(role).value,
-                    timezone,
+                    timezone or DEFAULT_ZONE,
                     now,
+                    now if timezone else None,
                 ],
             )
             self._audit.record(
@@ -105,6 +109,32 @@ class UserRepository:
             self._audit.record(
                 actor, "user.language", "user", user_id, details={"language": language}
             )
+        return self.get(user_id)
+
+    def set_timezone(
+        self, user_id: str, timezone: str, *, actor: str, only_if_unset: bool = False
+    ) -> User:
+        """Keep the person's IANA time zone (REQ-ACCT-ID-9). Quiet hours,
+        daily summaries and the times in messages follow it at once.
+        ``only_if_unset`` fills in an account that has none and leaves any
+        other alone, so a browser never overrides a choice."""
+        if known_zone(timezone) is None:
+            raise ValueError(f"unknown time zone {timezone[:64]!r}")
+        before = self.get(user_id)
+        with self._state.transaction():
+            unset = " AND timezone_set_at IS NULL" if only_if_unset else ""
+            cur = self._state.execute(
+                f"UPDATE users SET timezone = ?, timezone_set_at = ? WHERE id = ?{unset}",
+                [timezone, iso_now(), user_id],
+            )
+            if cur.rowcount:
+                self._audit.record(
+                    actor,
+                    "user.timezone",
+                    "user",
+                    user_id,
+                    details={"from": before.timezone, "to": timezone},
+                )
         return self.get(user_id)
 
     def pause_trading_follows(self, user_id: str, reason: str, *, actor: str) -> int:

@@ -377,3 +377,22 @@ def test_a_button_never_confirms_a_pending_kill(client, people, app, books, sett
     bot.poll_once(timeout=0)
     with SqliteState(settings.state.path) as state:
         assert state.sql("SELECT COUNT(*) FROM risk_halts")[0][0] == 0
+
+
+def test_today_is_the_persons_day(client, people, app, books, settings):
+    """REQ-ACCT-ID-9: their date and their day's orders, not the UTC ones."""
+    from datetime import timedelta
+
+    from stonks.accounts import UserRepository
+
+    now = datetime.now(UTC)
+    # Kiritimati is UTC+14 and Pago Pago UTC-11: one of them is on another date.
+    zone = "Pacific/Kiritimati" if now.hour >= 10 else "Pacific/Pago_Pago"
+    offset = timedelta(hours=14 if now.hour >= 10 else -11)
+    with SqliteState(settings.state.path) as state:
+        UserRepository(state).set_timezone(people["alice"]["id"], zone, actor="service:test")
+    bot, api = _bot(app)
+    api.push(1, f"/link {_code(client, people, 'alice')}")
+    api.push(1, "/today")
+    bot.poll_once(timeout=0)
+    assert f"Today ({(now + offset).date().isoformat()})" in api.replies(1)[-1]

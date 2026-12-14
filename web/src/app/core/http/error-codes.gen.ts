@@ -615,6 +615,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  timezone_unknown: {
+    status: 422,
+    meaning: 'The time zone is not one Stonks knows.',
+    action: 'Pick a time zone from the list.',
+    refusal: false,
+    generic: false,
+  },
   too_large: {
     status: 413,
     meaning: 'The request body or file is over the size limit.',
