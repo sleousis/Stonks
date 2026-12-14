@@ -398,6 +398,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  order_held: {
+    status: 409,
+    meaning: 'Stonks is updating, so the order was not sent.',
+    action: 'Confirm it again in Approvals after the update.',
+    refusal: false,
+    generic: false,
+  },
   order_refused: {
     status: 409,
     meaning: 'The order was refused by a halt, a risk rule or the live stage.',

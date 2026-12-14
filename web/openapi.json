@@ -105084,6 +105084,14 @@
       "status": 422
     },
     {
+      "action": "Confirm it again in Approvals after the update.",
+      "code": "order_held",
+      "generic": false,
+      "meaning": "Stonks is updating, so the order was not sent.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Read the detail and the halt or risk_adjustments fields, then change the order.",
       "code": "order_refused",
       "generic": false,

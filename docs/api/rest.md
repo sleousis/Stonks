@@ -948,6 +948,7 @@ it leaves a `request.refused` row in the audit log.
 | `not_managed` | 409 | This model server loads models by itself. | Switch models on the model server. |
 | `not_ready` | 503 | The service is still starting. | Wait a moment and try again. |
 | `ocr_failed` | 422 | Reading the text from a scanned page failed. | Try again, or attach a text copy. |
+| `order_held` | 409 | Stonks is updating, so the order was not sent. | Confirm it again in Approvals after the update. |
 | `order_refused` | 409 | The order was refused by a halt, a risk rule or the live stage. | Read the detail and the halt or risk_adjustments fields, then change the order. Audited. |
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
