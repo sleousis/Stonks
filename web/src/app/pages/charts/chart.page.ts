@@ -23,6 +23,7 @@ import { PriceChart } from '../../shared/chart/price-chart';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PctPipe } from '../../shared/format.pipes';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { activeFormat, formatDate } from '../../core/format/format';
@@ -79,6 +80,7 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
   selector: 'app-chart-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     RouterLink,
     PageHeader,
     PriceChart,
@@ -141,7 +143,8 @@ export class ChartPage {
   /**
    * Compare and the rolling Sharpe sit below the candles, off the first
    * screen on phones and tablets: their request and charts wait until the
-   * panel nears the viewport, so the first paint costs one chart.
+   * panel nears the viewport or someone uses it, so the first paint costs
+   * one chart.
    */
   private readonly analysis = viewChild<ElementRef<HTMLElement>>('analysis');
   private readonly analysisNear = signal(false);
@@ -373,10 +376,13 @@ export class ChartPage {
   /** Keep the compared tickers in the address, so a link reopens the same chart. */
   private setCompared(list: string[]): void {
     this.compared.set(list);
+    this.analysisNear.set(true);
     void this.router.navigate([], {
       queryParams: { vs: list.length ? list.join(',') : null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
+      // Stay at the panel: by default every navigation goes to the top.
+      scroll: 'manual',
     });
   }
 

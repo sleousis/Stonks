@@ -1,0 +1,9 @@
+kind = "new"
+
+[title]
+en = "Know at once when something is down"
+el = "Μάθετε αμέσως πότε κάτι δεν λειτουργεί"
+
+[body]
+en = "When Stonks cannot be reached, or a part it needs is down, such as your broker or the price service, one line at the top says which one and since when. If one part of a page breaks, the rest keeps working and you can try that part again."
+el = "Όταν δεν υπάρχει σύνδεση με το Stonks ή κάτι που χρειάζεται δεν λειτουργεί, όπως ο μεσίτης σας ή η υπηρεσία τιμών, μια γραμμή στην κορυφή λέει ποιο είναι και από πότε. Αν χαλάσει ένα τμήμα μιας σελίδας, τα υπόλοιπα συνεχίζουν να λειτουργούν και μπορείτε να δοκιμάσετε ξανά μόνο εκείνο."

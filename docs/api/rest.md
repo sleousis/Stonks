@@ -187,6 +187,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/tokens` | List Tokens | sign-in |  | [Page_TokenView_](#page_tokenview_) |
 | POST | `/api/auth/tokens` | Create Token | `tokens.manage` | [TokenCreateRequest](#tokencreaterequest) | [TokenCreatedView](#tokencreatedview) |
 | DELETE | `/api/auth/tokens/{token_id}` | Revoke Token | `tokens.revoke` |  |  |
+| GET | `/api/auth/tokens/{token_id}/uses` | List Token Uses | `account.self` |  | [Page_TokenUseView_](#page_tokenuseview_) |
 | GET | `/api/auth/toolsets` | List Toolsets | sign-in |  | [Page_ToolsetView_](#page_toolsetview_) |
 | GET | `/api/auth/users` | List Users | `users.read` |  | [Page_UserView_](#page_userview_) |
 | POST | `/api/auth/users` | Create User | `users.manage` | [UserCreateRequest](#usercreaterequest) | [UserView](#userview) |
@@ -889,7 +890,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/status/components` | Every component's coarse health, for the status page | `status.read` |  | [StatusComponentsView](#statuscomponentsview) |
+| GET | `/api/status/outages` | What is down now, and since when | sign-in |  | [OutagesView](#outagesview) |
 | GET | `/api/status/page` | Where the public status page is | sign-in |  | [StatusPageView](#statuspageview) |
+| GET | `/api/status/service-levels` | The written service levels, their 28-day result and error budget | `operations.run` |  | [ServiceLevelsView](#servicelevelsview) |
 
 ## strategies endpoints
 
@@ -1119,6 +1122,7 @@ it leaves a `request.refused` row in the audit log.
 | `live_portfolio` | 409 | A portfolio still trades real money. | Move each portfolio named in blockers off a live stage first. Audited. |
 | `locked` | 409 | Your admin fixed the model for all chats. | Ask your admin if you need another model. |
 | `method_not_allowed` | 405 | This path does not take this method. | Check the API reference for the right method. |
+| `mfa_locked` | 403 | Too many wrong codes. Codes are off for this account. | Ask an admin to reset your second factor. |
 | `mfa_required` | 401 | Signing in needs your second factor. | Enter the code from your authenticator app, or set one up. |
 | `mode_locked` | 409 | Your admin fixed this setting for all chats. | Ask your admin if you need it changed. |
 | `model_first_byte_timeout` | 504 | The assistant's model did not start answering in time. | Try again, or pick a smaller model. |
@@ -3272,6 +3276,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `error_detail` | string \| null | no | The raw error behind a failed check, for admins only: null for everyone else. |
 | `issues` | list[[ValidationIssue](#validationissue)] | yes |  |
 | `smoke` | [SmokeCheck](#smokecheck) \| null | no |  |
 | `valid` | boolean | yes |  |
@@ -6043,6 +6048,7 @@ The admin's model block (CHAT-MODEL-33).
 | `created_at` | string | yes |  |
 | `created_by` | string | yes |  |
 | `error` | string \| null | yes |  |
+| `error_detail` | string \| null | no | The raw error of a failed refit, for admins only: null for everyone else. |
 | `fit` | object | yes |  |
 | `status` | string | yes |  |
 | `strategy_id` | string | yes |  |
@@ -6265,6 +6271,7 @@ An objective a lab request can name in ``objective``.
 | `delta` | number \| null | no |  |
 | `gamma` | number \| null | no |  |
 | `iv` | number \| null | no |  |
+| `iv_reason` | "no_spot" \| "expired" \| "no_two_sided_quote" \| "below_intrinsic" \| "no_solution" \| null | no |  |
 | `mark` | number \| null | no |  |
 | `open_interest` | number \| null | no |  |
 | `theta` | number \| null | no |  |
@@ -6571,6 +6578,26 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `trade_id` | integer | yes |  |
 | `updated_at` | string | yes |  |
 | `updated_by` | string | yes |  |
+
+### OutageView
+
+One part that is down, in one line for the console.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `key` | string | yes | The component's stable key (`scheduler`, `broker`, ...). |
+| `message` | string | yes | A plain sentence on what is wrong. No figures. |
+| `name` | string | yes | The component's name for people. |
+| `since` | date-time | yes | Since when it is down, as far as Stonks knows. |
+
+### OutagesView
+
+What is down now that a signed-in person should know about.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked_at` | date-time | yes |  |
+| `outages` | list[[OutageView](#outageview)] | yes |  |
 
 ### OvertradingView
 
@@ -7083,6 +7110,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[TicketView](#ticketview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_TokenUseView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[TokenUseView](#tokenuseview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -8249,6 +8285,7 @@ Hide money amounts in what web push, Telegram, email and the webhook send you (R
 | `blockers` | list[string] \| null | no |  |
 | `code` | string \| null | no |  |
 | `detail` | string \| null | no |  |
+| `error_detail` | string \| null | no |  |
 | `errors` | list[object] \| null | no |  |
 | `failing_checks` | list[[FailingCheck](#failingcheck)] \| null | no |  |
 | `field` | string \| null | no |  |
@@ -9571,6 +9608,32 @@ One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the dep
 | `sentiment` | number \| null | no |  |
 | `ticker` | string | yes |  |
 
+### ServiceLevelView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `budget_allowed` | number | yes |  |
+| `budget_missed` | number | yes |  |
+| `budget_used` | number \| null | yes |  |
+| `good` | number | yes |  |
+| `key` | string | yes |  |
+| `name` | string | yes |  |
+| `objective` | number | yes |  |
+| `promise` | string | yes |  |
+| `result` | number \| null | yes |  |
+| `state` | "met" \| "below" \| "spent" \| "no_data" \| "off" | yes |  |
+| `total` | number | yes |  |
+| `unit` | "sessions" \| "minutes" \| "alerts" | yes |  |
+
+### ServiceLevelsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked_at` | date-time | yes |  |
+| `levels` | list[[ServiceLevelView](#servicelevelview)] | yes |  |
+| `quarter` | string | yes |  |
+| `window_days` | integer | yes |  |
+
 ### SessionTimesView
 
 | Field | Type | Required | Description |
@@ -10310,6 +10373,7 @@ How many registered strategies are in each lifecycle status.
 | `future_ticks` | integer | no |  |
 | `gaps` | integer | yes |  |
 | `last_error` | string \| null | yes |  |
+| `last_error_detail` | string \| null | no |  |
 | `last_event_age_seconds` | number \| null | yes |  |
 | `last_event_at` | date-time \| null | yes |  |
 | `late_ticks` | integer | yes |  |
@@ -11076,6 +11140,17 @@ One order ticket: the order a live book decided, why, and what became of it.
 |-------|------|----------|-------------|
 | `token` | string | yes |  |
 
+### TokenUseView
+
+One use of a token: a request, or a burst of them within a minute.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `ip` | string \| null | yes |  |
+| `place` | string | yes |  |
+| `route_group` | string | yes |  |
+| `used_at` | string | yes |  |
+
 ### TokenView
 
 | Field | Type | Required | Description |
@@ -11087,6 +11162,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `name` | string | yes |  |
 | `revoked_at` | string \| null | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |
+| `stale` | boolean | no |  |
 | `toolsets` | list[string] \| null | no |  |
 
 ### ToolCallView
@@ -11576,9 +11652,11 @@ Identity and status only. Admins never see holdings here.
 | `last_login_at` | string \| null | yes |  |
 | `last_token_used_at` | string \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
+| `mfa_locked` | boolean | no |  |
 | `origin` | "admin" \| "self" | no |  |
 | `role` | [Role](#role) | yes |  |
 | `signup_place` | string \| null | no |  |
+| `stale_tokens` | integer | no |  |
 | `status` | "active" \| "disabled" | yes |  |
 
 ### ValidateRequest

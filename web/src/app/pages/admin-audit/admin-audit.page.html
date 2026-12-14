@@ -10,7 +10,7 @@
   </button>
 </app-page-header>
 
-<section class="page-section" aria-labelledby="audit-filters-title">
+<section *appSection class="page-section" aria-labelledby="audit-filters-title">
   <h2 id="audit-filters-title" class="visually-hidden">{{ 'Filters' | t }}</h2>
   <form class="filters" [formGroup]="form" (ngSubmit)="apply()" novalidate>
     <div class="field">
@@ -80,7 +80,7 @@
   </form>
 </section>
 
-<section class="page-section" aria-labelledby="audit-rows-title">
+<section *appSection class="page-section" aria-labelledby="audit-rows-title">
   <h2 id="audit-rows-title" class="visually-hidden">{{ 'Recorded actions' | t }}</h2>
   @if (rows.error(); as err) {
     <app-error-state

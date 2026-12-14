@@ -20,6 +20,7 @@ from typing import IO, Any
 import structlog
 
 from stonks.core.redact import REDACTED, mask_account, redact
+from stonks.log_privacy import PRIVATE_KEYS, ScrubbingFormatter, scrub_handlers
 
 _CONFIGURED = False
 #: The one processor list every logger shares. A reconfigure changes it in
@@ -35,8 +36,13 @@ _SECRETS: tuple[str, ...] = ()
 #: string) at DEBUG.
 _QUIET_HTTP_LOGGERS = ("httpx", "httpx2", "httpcore", "urllib3", "websockets")
 
-#: Keys whose values are never logged: credentials, emails and user content
-#: (review text, notes, CSV contents).
+#: Keys holding a broker account: logged masked, never in full (REQ-EXEC-X-12).
+ACCOUNT_KEYS: frozenset[str] = frozenset(
+    {"account", "account_id", "account_number", "account_no", "broker_account"}
+)
+
+#: Keys whose values are never logged: credentials, emails, names and user
+#: content (review text, notes, CSV contents).
 SENSITIVE_KEYS: frozenset[str] = frozenset(
     {
         "password",
@@ -59,12 +65,8 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
         "csv",
         "csv_text",
     }
-)
+) | (PRIVATE_KEYS - ACCOUNT_KEYS)
 _SENSITIVE_SUFFIXES = ("_password", "_secret", "_token", "_api_key", "_email", "_note", "_notes")
-#: Keys holding a broker account: logged masked, never in full (REQ-EXEC-X-12).
-ACCOUNT_KEYS: frozenset[str] = frozenset(
-    {"account", "account_id", "account_number", "account_no", "broker_account"}
-)
 
 
 def set_log_secrets(secrets: Iterable[str]) -> None:
@@ -93,8 +95,10 @@ def _scrub_value(key: str, value: Any) -> Any:
         return scrub_text(value)
     if isinstance(value, dict):
         return {k: _scrub_value(str(k), v) for k, v in value.items()}  # pyright: ignore[reportUnknownVariableType]
-    if isinstance(value, list | tuple):
+    if isinstance(value, list | tuple | set | frozenset):
         return [_scrub_value("", v) for v in value]  # pyright: ignore[reportUnknownVariableType]
+    if isinstance(value, BaseException):
+        return scrub_text(str(value))
     return value
 
 
@@ -220,7 +224,11 @@ def configure_logging(
     line is scrubbed, the file's too. ``secrets`` are the values to remove."""
     global _CONFIGURED, _FILE_HANDLER
     numeric = getattr(logging, level.upper(), logging.INFO)
-    logging.basicConfig(level=numeric, stream=sys.stderr, format="%(message)s")
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(ScrubbingFormatter(logging.Formatter("%(message)s"), scrub_text))
+    logging.basicConfig(level=numeric, handlers=[handler])
+    # uvicorn writes through handlers of its own, set before this runs.
+    scrub_handlers("uvicorn", "uvicorn.error", scrub=scrub_text)
     for name in _QUIET_HTTP_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
 
@@ -233,7 +241,7 @@ def configure_logging(
     if file is not None:
         sink = RotatingLogFile(file, max_bytes=int(max_mb) * 1024 * 1024, files=files)
         handler = _SinkHandler(sink)
-        handler.setFormatter(logging.Formatter("%(message)s"))
+        handler.setFormatter(ScrubbingFormatter(logging.Formatter("%(message)s"), scrub_text))
         root.addHandler(handler)
         root.setLevel(numeric)
         for other in list(root.handlers):

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { BriefingsService } from '../../api/briefings.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BriefingPrefs } from '../../shared/ui/briefing-prefs';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NotificationPrefs } from '../../shared/ui/notification-prefs';
 import { NotificationSettings } from '../../shared/ui/notification-settings';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -22,6 +23,7 @@ import { TelegramLink } from './telegram-link';
   selector: 'app-alert-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     RouterLink,
     PageHeader,
     NotificationsTabs,
@@ -40,7 +42,7 @@ import { TelegramLink } from './telegram-link';
     <app-notifications-tabs />
 
     <div class="layout">
-      <section class="group" aria-labelledby="where-group">
+      <section *appSection class="group" aria-labelledby="where-group">
         <h2 id="where-group" class="group-title">{{ 'Where alerts reach you' | t }}</h2>
         <app-telegram-link />
         <app-notification-settings />
@@ -48,7 +50,7 @@ import { TelegramLink } from './telegram-link';
         <app-notification-prefs [only]="['webhook']" />
       </section>
 
-      <section class="group" aria-labelledby="what-group">
+      <section *appSection class="group" aria-labelledby="what-group">
         <h2 id="what-group" class="group-title">{{ 'What reaches you, and when' | t }}</h2>
         <app-notification-prefs [only]="['channels', 'events', 'quiet']" />
         @if (briefingsOn()) {

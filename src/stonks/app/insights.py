@@ -21,6 +21,7 @@ from typing import Any, Literal
 import pandas as pd
 from pydantic import BaseModel, Field, computed_field
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.portfolio import (
     DEFAULT_CURRENCY,
@@ -741,12 +742,16 @@ class InsightsService:
 
     # ---- admins ----------------------------------------------------------------
 
-    def totals(self, principal: Principal) -> InsightsTotalsView:
-        """Asset-class allocation and exposure summed over every active book."""
+    def totals(self, principal: Principal, *, ip: str | None = None) -> InsightsTotalsView:
+        """Asset-class allocation and exposure summed over every active book.
+        Every read is audited (REQ-ACCT-TEN-7)."""
         require(principal, Permission.PORTFOLIO_TOTALS)
         with self._ctx.state() as state:
             rows = state.sql(TOTALS_PORTFOLIOS_SQL)
             trading = self._portfolio.book_trading(state, [r["id"] for r in rows])
+            AuditLog(state).record_admin_read(
+                principal.actor, "insights_totals", target_kind="portfolio", ip=ip
+            )
         owners = {str(r["owner_id"]) for r in rows}
         hidden = totals_suppressed(owners, principal.user_id)
         cash = 0.0

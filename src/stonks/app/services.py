@@ -33,6 +33,7 @@ from stonks.app.drain import DrainController
 from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
+from stonks.app.http_metrics import HttpMetrics
 from stonks.app.indices import IndexService
 from stonks.app.ingest import IngestService
 from stonks.app.insights import InsightsService
@@ -357,6 +358,10 @@ class Services:
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
+    #: Request counts and times of this process, for ``/metrics``.
+    http_metrics: HttpMetrics = field(default_factory=HttpMetrics)
+    #: Seconds the last start took to migrate and open the stores.
+    start_seconds: float | None = None
     order_gate: OrderGate = field(default_factory=OrderGate)
     chat_streams: ChatStreams = field(default_factory=ChatStreams)
     #: Reads that can stall, bounded and served from their last known value

@@ -14,7 +14,7 @@ from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
 from datetime import datetime
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.app.status_board.models import ComponentGroup, ComponentState
 from stonks.core.discovery import import_once
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from stonks.config import Settings
 
 __all__ = [
+    "Audience",
     "Probe",
     "ProbeEnv",
     "ProbeResult",
@@ -37,6 +38,9 @@ __all__ = [
 class ProbeResult:
     state: ComponentState
     message: str
+    #: Since when it is down, when the component keeps that itself. Else the
+    #: board uses the first time it saw it down.
+    since: datetime | None = None
 
 
 @dataclass
@@ -53,6 +57,9 @@ class ProbeEnv:
     def config(self) -> StatusBoardConfig:
         return self.settings.status_board
 
+
+#: Who the console tells that a part is down.
+Audience = Literal["everyone", "broker_books"]
 
 ProbeFn = Callable[[ProbeEnv], ProbeResult]
 
@@ -71,6 +78,10 @@ class Probe:
     #: default; ``down`` where a failed check means the part is broken (a
     #: store that cannot be read).
     on_error: ComponentState = "unknown"
+    #: Who reads a line in the console while it is down
+    #: (``GET /api/status/outages``): ``None`` nobody, ``everyone``, or
+    #: ``broker_books`` for admins and people with a broker portfolio.
+    audience: Audience | None = None
 
 
 _PROBES: dict[str, Probe] = {}
@@ -84,6 +95,7 @@ def status_probe(
     order: int,
     refresh: str = "refresh_seconds",
     on_error: ComponentState = "unknown",
+    audience: Audience | None = None,
     registry: MutableMapping[str, Probe] | None = None,
 ) -> Callable[[ProbeFn], ProbeFn]:
     """Register ``fn`` as the probe of component ``key`` (unique)."""
@@ -106,6 +118,7 @@ def status_probe(
             read=fn,
             refresh=refresh,
             on_error=on_error,
+            audience=audience,
         )
         return fn
 

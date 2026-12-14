@@ -83,9 +83,8 @@ def register(app: typer.Typer) -> None:
             table.add_column(col)
         for v in rows:
             window = f"{v.train_start} .. {v.train_end}" if v.train_end else "registered fit"
-            table.add_row(
-                str(v.version), v.status, window, v.created_at, v.created_by, v.error or ""
-            )
+            note = v.error_detail or v.error or ""  # the shell is admin
+            table.add_row(str(v.version), v.status, window, v.created_at, v.created_by, note)
         console.print(table)
 
     @app.command("version-history")

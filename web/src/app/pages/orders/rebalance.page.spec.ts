@@ -200,4 +200,13 @@ describe('RebalancePage', () => {
       }),
     );
   });
+
+  it('drops the plan on screen when another portfolio is picked (REQ-UX-SHELL-14)', async () => {
+    const { page, current } = setup();
+    page.rows.set([{ id: 1, ticker: 'AAPL.US', weight: '50' }]);
+    await page.preview();
+    expect(page.plan()).not.toBeNull();
+    current.set(book({ id: 'pf_2', name: 'Other' }));
+    expect(page.plan()).toBeNull();
+  });
 });

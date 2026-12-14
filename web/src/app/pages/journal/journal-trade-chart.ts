@@ -12,6 +12,7 @@ import type { ChartView, JournalTradeDetailView } from '../../api/models';
 import { formatMoney } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import type { ChartSeries, PriceChartData, PriceMarker } from '../../shared/chart/chart-engine';
 import { PriceChart } from '../../shared/chart/price-chart';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -152,11 +153,16 @@ export function tradeChartSummary(trade: JournalTradeDetailView): string {
 export class JournalTradeChart {
   readonly trade = input.required<JournalTradeDetailView>();
   private readonly charts = inject(ChartsService);
+  private readonly ctx = inject(PortfolioContextService);
 
   protected readonly chart = resource({
     params: () => {
       const trade = this.trade();
-      return { ticker: trade.ticker, ...tradeWindow(trade, new Date().toISOString().slice(0, 10)) };
+      return {
+        ticker: trade.ticker,
+        portfolio: this.ctx.selectedId(),
+        ...tradeWindow(trade, new Date().toISOString().slice(0, 10)),
+      };
     },
     loader: ({ params }) =>
       this.charts.chart(params.ticker, { start: params.start, end: params.end, limit: 1000 }),

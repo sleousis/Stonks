@@ -36,7 +36,9 @@ def governed(settings, seeded) -> str:
             }
         )
         registry.register(wrapped, reports=[], strategy_id="gov")
-        registry.register(Momentum({}), reports=[], strategy_id="=evil")
+        # register refuses such an id now, but an older row may still hold one
+        registry.register(Momentum({}), reports=[], strategy_id="evil")
+        state.execute("UPDATE strategies SET id = '=evil' WHERE id = 'evil'")
         registry.set_status("gov", "active", actor=actor, override=True, reason=OVERRIDE)
         registry.record_intervention(
             "config", actor=actor, reason="=HYPERLINK(1)", strategy_id="gov"

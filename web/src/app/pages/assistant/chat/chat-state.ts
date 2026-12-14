@@ -756,7 +756,7 @@ function reduceCustom(
     case 'stonks.outcome':
       return updateAnswer(s, event.value.runId, (m) => ({ ...m, outcome: event.value }));
     case 'stonks.queue':
-      return { ...s, queue: event.value };
+      return { ...s, queue: withUnsentRows(event.value, s.queue) };
     case 'stonks.conversation': {
       const v = event.value;
       const needsRefetch = s.needsRefetch || (v.activeLeafId !== undefined && !s.run);
@@ -963,6 +963,27 @@ export function removeLocal(s: ChatState, clientMessageId: string): ChatState {
 export function addLocalQueueItem(s: ChatState, item: QueueItem): ChatState {
   if (s.queue.items.some((q) => q.clientMessageId === item.clientMessageId)) return s;
   return { ...s, queue: { ...s.queue, items: [...s.queue.items, item] } };
+}
+
+/**
+ * A server snapshot of the queue, plus the rows whose send has not answered
+ * yet: the server may not have them, and a row that comes and goes renumbers
+ * the others under the person's finger (CHAT-QUEUE-1). Sends go one at a time,
+ * so those rows always follow the ones the server has.
+ */
+export function withUnsentRows(snapshot: QueueSnapshot, shown: QueueSnapshot): QueueSnapshot {
+  const known = new Set(snapshot.items.map((q) => q.clientMessageId));
+  const unsent = shown.items.filter(
+    (q) => q.id.startsWith('local:') && !known.has(q.clientMessageId),
+  );
+  return unsent.length ? { ...snapshot, items: [...snapshot.items, ...unsent] } : snapshot;
+}
+
+/** The server's row takes the place of its local one, or joins at the end. */
+export function settleQueueItem(s: ChatState, item: QueueItem): ChatState {
+  const i = s.queue.items.findIndex((q) => q.clientMessageId === item.clientMessageId);
+  const items = i >= 0 ? replaceAt(s.queue.items, i, item) : [...s.queue.items, item];
+  return { ...s, queue: { ...s.queue, items } };
 }
 
 // ---- Detail (REST) to state --------------------------------------------------

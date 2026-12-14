@@ -30,7 +30,7 @@ from stonks.engine.status import EngineStatus, EngineStatusStore
 from stonks.logging import get_logger
 from stonks.notify.store import redact_text
 from stonks.scheduling.calendar import get_calendar
-from stonks.streaming.health import StreamHealth
+from stonks.streaming.health import StreamHealth, StreamProblem
 
 _log = get_logger("stonks.app.stream")
 
@@ -48,6 +48,19 @@ _WORST: tuple[EngineStage, ...] = ("crashed", "stale", "starting", "live", "clos
 
 #: Stream error text can carry a vendor URL. Keys named here are scrubbed too.
 _SECRET_ENV = ("EODHD_API_KEY",)
+
+
+#: What everyone reads about a stream's last problem. The raw error goes to
+#: admins only (``last_error_detail``).
+PROBLEM_TEXT: dict[StreamProblem, str] = {
+    "login": "The price feed refused our login. An admin has to check the feed's key or account.",
+    "disconnect": "The price feed dropped the connection. The engine reconnects on its own.",
+    "stale": "The price feed stopped sending prices. The engine reconnects on its own.",
+    "bar_write": "Some minute prices could not be stored yet. The engine tries again.",
+    "backfill": "A gap in the minute prices could not be filled from the data vendor.",
+}
+#: An error an older engine recorded without its kind.
+PROBLEM_OTHER = "The price feed had a problem."
 
 
 class LatencyView(BaseModel):
@@ -75,7 +88,10 @@ class StreamHealthView(BaseModel):
     gaps: int
     backfills_ok: int
     backfills_failed: int
+    #: The last problem in one plain sentence.
     last_error: str | None
+    #: The raw error, keys scrubbed. Admins only, ``null`` for everyone else.
+    last_error_detail: str | None = None
     #: Delayed quotes and bars received (an account without a market data
     #: subscription).
     delayed_events: int = 0
@@ -305,7 +321,10 @@ def stream_health_view(
         gaps=sum(h.gaps_total.values()),
         backfills_ok=h.backfills_ok,
         backfills_failed=h.backfills_failed,
-        last_error=redact_text(h.last_error, _secrets()) if h.last_error else None,
+        last_error=_plain_problem(h.last_problem) if h.last_error else None,
+        last_error_detail=(
+            redact_text(h.last_error, _secrets()) if admin and h.last_error else None
+        ),
         delayed_events=h.delayed_events,
         delayed_only=h.delayed_only,
         symbols=len(h.tickers),
@@ -316,6 +335,10 @@ def stream_health_view(
         bars_quarantined=h.bars_quarantined,
         recording=h.recording,
     )
+
+
+def _plain_problem(problem: StreamProblem | None) -> str:
+    return PROBLEM_OTHER if problem is None else PROBLEM_TEXT[problem]
 
 
 def _market_open(status: EngineStatus, now: datetime, calendar_for: CalendarFor) -> bool:
@@ -338,6 +361,7 @@ def engine_view(
     last_run: str | None = None,
     real_money: Collection[str] = (),
 ) -> EngineView:
+    """One engine's row for a person. ``admin`` adds the raw stream error."""
     live = status.is_live(now, stale_after=stale_after)
     market_open = _market_open(status, now, calendar_for)
     silence = silence_of(

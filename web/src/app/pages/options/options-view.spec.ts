@@ -8,6 +8,7 @@ import {
   costText,
   defaultBacktestForm,
   inTheMoney,
+  ivReason,
   legText,
   paramLabel,
   phoneColumnTerms,
@@ -148,6 +149,20 @@ describe('options view helpers', () => {
       params: { delta: 0.3 },
       validation: false,
     });
+  });
+
+  it('gives a reason for an IV that could not be solved, and only for IV', () => {
+    const call = { ...CHAIN.rows[0].call!, iv: null, iv_reason: 'no_two_sided_quote' as const };
+    const row = { ...CHAIN.rows[0], call };
+    const cells = chainLayout('both').calls;
+    const iv = cells.find((c) => c.key === 'call:iv')!;
+    expect(iv.show(row)).not.toContain('0');
+    expect(iv.why(row)).toContain('Nobody quotes both a bid and an ask');
+    expect(iv.why(CHAIN.rows[0])).toBeNull();
+    expect(cells.find((c) => c.key === 'call:bid')!.why(row)).toBeNull();
+    expect(ivReason({ ...call, iv_reason: 'below_intrinsic' })).toContain('at or below');
+    expect(ivReason({ ...call, iv_reason: null })).toContain('No volatility gives this price');
+    expect(ivReason(null)).toBeNull();
   });
 
   it('keeps bid, ask, IV and delta when not every column is asked for (F74)', () => {

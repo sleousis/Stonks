@@ -28,7 +28,7 @@ The second factor is required for every person. There is no way to skip it.
 
 Emails are stored and matched in lower case, so `Alice@Example.com` and `alice@example.com` are the same account.
 
-Cookies: `stonks_session` is `HttpOnly; Secure; SameSite=Lax`. `stonks_csrf` is readable by the app. Send its value as `X-CSRF-Token` on every POST, PUT, PATCH and DELETE made with the cookie.
+Cookies: `__Host-stonks_session` is `HttpOnly; Secure; SameSite=Lax`. `__Host-stonks_csrf` is readable by the app. Send its value as `X-CSRF-Token` on every POST, PUT, PATCH and DELETE made with the cookie. The `__Host-` prefix makes the browser keep them only when this exact host set them over a secure connection, so a page on a sibling subdomain cannot plant one. With `cookie_secure = false` (plain http in tests) the names are `stonks_session` and `stonks_csrf`, because a browser refuses the prefix without `Secure`. The server reads only the names of the current mode, so everyone signs in once more after the update that added the prefix.
 
 ## Signed-in devices and security alerts
 
@@ -145,6 +145,10 @@ Some actions need a second factor checked in the last 10 minutes: user admin, a 
 
 Create one in the browser with `POST /api/auth/tokens` (name, scopes, expiry in days). Every token expires: after 365 days by default, and never later. A token cannot be made without an end date. Seven days before a token expires, its owner gets a notification (the daily `api_housekeeping` job). The token looks like `stk_<id>_<secret>` and is shown once. Only its SHA-256 is stored. List with `GET /api/auth/tokens`, revoke with `DELETE /api/auth/tokens/{id}`. Use it as `Authorization: Bearer stk_...`, for example in the MCP server's `STONKS_MCP_TOKEN`.
 
+**Last uses.** Profile, API tokens, Last uses shows the last 20 uses of a token: the time, the address and the part of the API (`GET /api/auth/tokens/{id}/uses`, signed-in browser only). Calls from one address to one part of the API within a minute count as one use. An address you do not know means the token leaked: revoke it.
+
+**Unused tokens.** A working token nobody used for 90 days is flagged on its owner's Profile and, as a count, under People for admins. A token that was never used counts from the day it was made.
+
 A token's MCP tool groups (`toolsets`) are not a boundary. They only pick which tools `stonks mcp` offers, and the REST API does not check them. Scopes and the user's role are the boundary. See [docs/mcp.md](mcp.md).
 
 ## Job event streams
@@ -201,6 +205,10 @@ Failed bearer tokens (a wrong, revoked or expired `stk_...` token, or a wrong sh
 When one is full, tries get `429` with a `Retry-After` header. A right password resets the password counter only. The code counter resets only on a right code, so a stolen password does not buy more code guesses. A TOTP code is never accepted twice.
 
 If the account database is held by another writer for longer than its busy timeout (10 seconds), sign-in and token checks answer `503 busy` with `Retry-After` instead of waiting longer or failing with a database error.
+
+**Wrong codes in a row.** After 100 wrong codes in a row on one account, over any length of time, codes are off for it (`403 mfa_locked`, `[auth] max_consecutive_code_failures`). App codes and recovery codes count together, and a right one starts the count again. A right code no longer helps then: an admin resets the second factor under People, or a sole admin runs `stonks users reset-2fa` on the server. A passkey still signs in, because it cannot be guessed. The person gets a security alert, the audit log keeps `auth.mfa.locked`, and People shows **Codes off**.
+
+**The phone's clock.** An app code lasts 30 seconds. When the phone's clock is further off, every code fails. After three wrong codes in a row the code screen says so and how to fix it.
 
 Each try is counted before the slow check runs, in one locked write. So a burst of parallel tries gets no more guesses than the limit. The TOTP step is claimed with one conditional update, so of two parallel checks of the same code only one wins.
 
@@ -266,7 +274,7 @@ Without the key no second factor opens, so nobody can finish signing in. Put a n
 
 Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled.
 
-A disable also unlinks the person's Telegram chat and turns off their push devices, in the same step. Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens and turn push and Telegram on again. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings.
+A disable also unlinks the person's Telegram chat and turns off their push devices, in the same step. Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens and turn push and Telegram on again. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings. Each read across people leaves an `admin.read.*` row in the audit log with who read it and from where: the people list, who needs attention, the sign-ups list, the totals, the Insights totals, and one person's real-money status or quotas. The count of waiting sign-ups in the menu names nobody and leaves none.
 
 ## Sign-up
 
@@ -342,14 +350,27 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 
 Job errors, API errors and log lines are scrubbed of every configured secret: each `SecretStr` in the settings, the EODHD key, the global webhook URL, and the env-only secrets (`STONKS_SECRET_KEYS` and each of its keys, `STONKS_METRICS_TOKEN`, `STONKS_SMTP_PASSWORD`, `STONKS_VAPID_PRIVATE_KEY`, `STONKS_SNAPTRADE_CONSUMER_KEY`, `STONKS_TELEGRAM_BOT_TOKEN`, `STONKS_ASSISTANT_API_KEY`).
 
-Log lines carry ids and counts only. Every line, from Stonks or from a library such as uvicorn, passes one scrub in `src/stonks/logging.py`:
+Log lines carry ids and counts only, and name people by user id. Every line, from Stonks or from a library such as uvicorn, passes one scrub in `src/stonks/logging.py`:
 
-- Values under credential or content keys (`password`, `token`, `secret`, `api_key`, `email`, `cookie`, `recovery_codes`, `review_text`, `csv` and names ending in `_token`, `_password`, `_email`, `_note`, `_notes`) become `***`.
+- Values under credential or content keys (`password`, `token`, `secret`, `api_key`, `email`, `cookie`, `recovery_codes`, `review_text`, `csv`, `display_name`, `username` and names ending in `_token`, `_password`, `_email`, `_note`, `_notes`) become `***`.
 - Broker accounts under `account` or `account_id` are masked to their letters and last two characters (`U***67`).
-- In any text: emails, bearer headers, `stk_` tokens, `api_token=` style parameters, Telegram bot tokens, IBANs and Interactive Brokers account numbers are replaced.
+- No log call in the code passes an email, a person's name or an account number (`src/stonks/log_privacy.py`). A test reads every log call.
+- In any text, the libraries' lines and tracebacks included: emails, bearer headers, `stk_` tokens, `api_token=` style parameters, Telegram bot tokens, IBANs and Interactive Brokers account numbers are replaced.
 - The websocket and HTTP client libraries log at WARNING and above, so the URLs they open (with a vendor key) never reach a line.
 
 `tests/integration/app/multiuser/test_logs_no_secrets.py` captures a sign-in, a failed sign-in, a token create, a password change, a manual order, a CSV import and a keyed vendor stream, and finds none of those values in a line or a recording. Log files are deleted after 90 days ([retention.md](retention.md)).
+
+## Spike alerts
+
+`stonks serve` looks once a minute at the last 5 minutes of three counts and alerts every admin when one spikes, quiet hours or not. The alert holds the count only.
+
+| Count | A spike from |
+|---|---|
+| Failed sign-ins | 20 |
+| Sign-ups people made themselves | 10 |
+| Requests refused with 429 | 100 |
+
+A count must also reach 4 times the last day's usual, so a busy but normal day stays quiet. A spike that lasts is told again after an hour. Change the numbers under `[access_alerts]`.
 
 ## Audit
 
@@ -412,6 +433,11 @@ What the worker cannot do:
 | A time limit per run: 60 s for a smoke run (`smoke_timeout_seconds`), 1 hour for a backtest (`backtest_timeout_seconds`), 6 hours for a lab run (`lab_run_timeout_seconds`) | Many slow calls, each inside its own limit. The run is stopped and fails with a sentence that names the limit |
 | The server checks every reply | Orders are rebuilt and validated, scores must be finite, a saved artifact may only name files in its own folder. Nothing from the worker is unpickled |
 
+Who reads what:
+
+- The source of a code draft goes to its writer and to admins. It never goes to the assistant or another MCP client, a log line or a notification.
+- A person reads one plain sentence when the code fails: the step, the error type and the line. The raw error (it can name paths) is in `error_detail`, which the API sends to admins only.
+
 Its `lake` is a read-only handle: only `get_*` reads and a few others (`members_as_of`, `fund_holdings`, ...) reach the lake the caller passed, so it sees the same point-in-time data as a built-in strategy. No SQL, no writes, no connection.
 
 `tests/integration/test_sandbox_escapes.py` tries each way out on Windows and Linux. What is left: an audit hook is not a hard boundary on its own, so a bug in CPython or a native library could still reach the OS; on Linux as root, or where user namespaces are off, the process and network limits rest on the audit hook. Run the Docker image (non-root) for the strongest setup. The limits are under `[sandbox]` in `config/default.toml`.
@@ -434,6 +460,13 @@ To accept a finding for now, add an entry to `.github/audit/allowlist.json`:
 
 After that day the entry stops counting and the build fails again. Fix it, or look at it afresh and write a new reason. `uv run python -m tools.audit_allowlist check` checks the file.
 
+## Strategy artifacts
+
+A strategy's saved files can hold a fitted model, which Python unpickles. Two rules keep that safe:
+
+- A strategy id is also a folder name, so it is checked before any file is written: letters, digits, `_`, `-` and `.`, starting with a letter or digit, with no `..`.
+- A strategy loads only from its own folder, `data/artifacts/<id>/`. A path outside it, or a link on the way or inside, is refused. If older files sit elsewhere, move them into that folder.
+
 ## Settings
 
 The `[auth]` section of `config/default.toml`. Each value can be overridden by `STONKS_AUTH_<NAME>` in the environment.
@@ -447,6 +480,7 @@ The `[auth]` section of `config/default.toml`. Each value can be overridden by `
 | `step_up_minutes` | 10 |
 | `max_failures` | 5 |
 | `failure_window_minutes` | 15 |
+| `max_consecutive_code_failures` | 100 (5 to 100) |
 | `totp_issuer` | Stonks |
 
 Secrets stay in the environment only: `STONKS_SECRET_KEYS`, `STONKS_API_TOKEN`, `STONKS_MCP_TOKEN`, `STONKS_CLI_TOKEN`, `STONKS_SCHEDULER_TOKEN`. See `.env.example`.

@@ -153,7 +153,7 @@ export class JournalTrades {
         ...tradeSort(params.sort),
       }),
   });
-  protected readonly latest = keepLatest(this.trades);
+  protected readonly latest = keepLatest(this.trades, this.ctx.selectedId);
 
   /** Open trades have no R or exit yet, so the Open filter leaves those columns out. */
   protected readonly columns = computed(() =>

@@ -68,6 +68,10 @@ uv run huggingface-cli download NeoQuasar/Kronos-small
 uv run huggingface-cli download NeoQuasar/Kronos-Tokenizer-base
 ```
 
+A lab run with a model that is not installed stops before any work with the
+preflight error `forecast_unavailable` and the install command. This check
+also runs with `--no-preflight`.
+
 All models run on the CPU by default.
 
 ## Pick a model

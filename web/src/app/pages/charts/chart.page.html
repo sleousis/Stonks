@@ -124,7 +124,7 @@
   </app-empty-state>
   <!-- With a watchlist picked its tickers are the row above already. -->
   @if (quickTickers().length && !listTickers().length) {
-    <section class="page-section quick" aria-labelledby="quick-title">
+    <section *appSection class="page-section quick" aria-labelledby="quick-title">
       <header class="section-head">
         <h2 id="quick-title">{{ 'From your lists' | t }}</h2>
       </header>
@@ -153,7 +153,7 @@
     </section>
   }
 } @else {
-  <section class="chart-area" aria-labelledby="chart-title">
+  <section *appSection class="chart-area" aria-labelledby="chart-title">
     <h2 id="chart-title" class="visually-hidden">
       {{ 'Price chart of {ticker}' | t: { ticker: symbol() } }}
     </h2>
@@ -208,7 +208,7 @@
   </section>
 
   <div class="analysis" #analysis>
-    <section class="page-section" aria-labelledby="compare-title">
+    <section *appSection class="page-section" aria-labelledby="compare-title">
       <header class="section-head">
         <h2 id="compare-title">{{ 'Compare' | t }}</h2>
         <span class="muted head-note">{{ 'Rebased to 100' | t }}</span>
@@ -283,7 +283,7 @@
       </div>
     </section>
 
-    <section class="page-section" aria-labelledby="perf-title">
+    <section *appSection class="page-section" aria-labelledby="perf-title">
       <header class="section-head">
         <h2 id="perf-title">
           {{ 'Rolling Sharpe and drawdown' | t }} <app-help-tip term="sharpe" />
@@ -335,7 +335,7 @@
 
   @if (chart.hasValue()) {
     <div class="lists">
-      <section class="page-section section-flush" aria-labelledby="fills-title">
+      <section *appSection class="page-section section-flush" aria-labelledby="fills-title">
         <header class="section-head">
           <h2 id="fills-title">
             {{ 'Your fills' | t }}
@@ -370,7 +370,7 @@
           }
         </div>
       </section>
-      <section class="page-section section-flush" aria-labelledby="signals-title">
+      <section *appSection class="page-section section-flush" aria-labelledby="signals-title">
         <header class="section-head">
           <h2 id="signals-title">
             {{ 'Strategy signals' | t }}

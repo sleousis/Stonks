@@ -8,9 +8,9 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 
-from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.period_query import BenchmarkQuery, PeriodQuery
 from stonks.api.safe_json import SafeJSONRoute
@@ -109,7 +109,9 @@ def get_look_through(
     operation_id="getInsightsTotals",
     dependencies=needs(Permission.PORTFOLIO_TOTALS),
 )
-def get_totals(services: ServicesDep, principal: PrincipalDep) -> InsightsTotalsView:
+def get_totals(
+    request: Request, services: ServicesDep, principal: PrincipalDep
+) -> InsightsTotalsView:
     """Admins: asset-class allocation and exposure summed over every active
     portfolio. No tickers and no per-person numbers."""
-    return services.insights.totals(principal)
+    return services.insights.totals(principal, ip=client_ip(request))

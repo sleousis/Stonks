@@ -562,7 +562,7 @@ class FactorService:
 
     def _check_universe(self, owner_id: str | None, request: _UniverseMixin) -> None:
         if request.universe_id is not None:
-            UniverseAccess(self._ctx).check_user(owner_id, request.universe_id)
+            UniverseAccess(self._ctx).check_usable(owner_id, request.universe_id)
 
     def _known_universe(self, lake: Any, universe_id: str) -> None:
         if universe_id not in lake.universe_ids():

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/options"
+
+[title]
+en = "See why an option shows a dash"
+el = "Δείτε γιατί ένα δικαίωμα δείχνει παύλα"
+
+[body]
+en = "Some options have no implied volatility, the size of the price swings the market expects. Tap the dash in the list to read why."
+el = "Κάποια δικαιώματα δεν έχουν τεκμαρτή μεταβλητότητα, δηλαδή πόσο μεγάλες κινήσεις περιμένει η αγορά. Πατήστε την παύλα στη λίστα για να διαβάσετε τον λόγο."

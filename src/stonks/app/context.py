@@ -209,6 +209,11 @@ class AppContext:
         finally:
             self._lake_lock.release()
 
+    @property
+    def started(self) -> bool:
+        """Both stores are migrated and the lake is held open."""
+        return self._anchor is not None
+
     def close(self) -> None:
         with self._lake_lock:
             if self._anchor is not None:

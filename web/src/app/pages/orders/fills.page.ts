@@ -307,7 +307,7 @@ export class FillsPage {
     loader: ({ params }) => this.ordersApi.fills(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
-  protected readonly page = keepLatest(this.fills);
+  protected readonly page = keepLatest(this.fills, this.portfolioCtx.selectedId);
   protected readonly auto = autoRefresh(() => [this.fills]);
 
   /** Recent runs for the Trading run filter; quiet, the filter just lists fewer. */

@@ -20,7 +20,7 @@
 
 <div class="section-stack">
   @if (creating() && canEdit()) {
-    <section id="create-panel" class="sheet-box create" aria-labelledby="create-title">
+    <section *appSection id="create-panel" class="sheet-box create" aria-labelledby="create-title">
       <h2 id="create-title" class="create-title">{{ 'New universe' | t }}</h2>
       <app-universe-editor
         mode="create"
@@ -46,7 +46,7 @@
     </div>
   }
 
-  <section class="page-section section-flush" aria-labelledby="list-title">
+  <section *appSection class="page-section section-flush" aria-labelledby="list-title">
     <header class="section-head">
       <h2 id="list-title">
         {{ 'Stored universes' | t }}

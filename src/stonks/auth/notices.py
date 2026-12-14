@@ -42,6 +42,7 @@ NoticeKind = Literal[
     "password_reset",
     "mfa_enrolled",
     "mfa_reset",
+    "mfa_locked",
     "recovery_codes",
     "token_created",
     "token_revoked",
@@ -169,6 +170,7 @@ _TITLES: dict[str, str] = {
     "password_reset": "Your password was reset",
     "mfa_enrolled": "Two-step sign-in was set up",
     "mfa_reset": "Your two-step sign-in was reset",
+    "mfa_locked": "Your sign-in codes were turned off",
     "recovery_codes": "New recovery codes were made",
     "token_created": "A new API token was created",
     "token_revoked": "An API token was revoked",
@@ -214,6 +216,10 @@ def notice_event(notice: SecurityNotice) -> Event:
     else:
         title = _TITLES[notice.kind]
         body = f"From {where}." if (notice.ip or notice.user_agent) else ""
+        if notice.kind == "mfa_locked":
+            body = (
+                f"Too many wrong codes in a row. Ask an admin to reset your second factor. {body}"
+            )
         if notice.token_name:
             body = f"Token {notice.token_name!r}. {body}".strip()
         if notice.kind == "deletion_cancelled":

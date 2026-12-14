@@ -1,8 +1,8 @@
 """Identity: sign-in, second factor, tokens and the person's own row.
 
 Stop revokes every API token and session. Erase keeps the token rows,
-revoked, for the security log, and deletes sessions, recovery codes, passkeys, link tokens and queued
-account emails. The ``users`` row itself is scrubbed by
+revoked, for the security log, and deletes their use log, sessions, recovery codes, passkeys, link
+tokens and queued account emails. The ``users`` row itself is scrubbed by
 :class:`~stonks.accounts.erasure.AccountErasure` after every hook ran: it
 is the pseudonymous id the kept rows point at.
 
@@ -34,6 +34,7 @@ class IdentityHook(AccountDataHook):
     personal: ClassVar[tuple[tuple[str, str], ...]] = (
         *_SECRET_ONLY,
         ("passkeys", "user_id"),
+        ("api_token_uses", "user_id"),
         ("usage_counters", "user_id"),
         ("onboarding_steps", "user_id"),
         ("onboarding_status", "user_id"),

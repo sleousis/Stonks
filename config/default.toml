@@ -924,6 +924,10 @@ slow_read_wait_seconds = 3.0
 # A request with no answer started after this many seconds gets 503 timeout.
 # 0 turns the budget off.
 request_budget_seconds = 120.0
+# How long one busy thread may hold Python's interpreter lock before another
+# gets a turn, in milliseconds. Python's own 5 makes every read wait behind a
+# lab run in the same process (docs/capacity.md). Read at start.
+switch_interval_ms = 0.2
 # A repeated Idempotency-Key returns the first answer for this many hours.
 idempotency_hours = 24
 # Finished jobs are deleted after this many days (api_housekeeping job).
@@ -940,6 +944,7 @@ step_up_minutes = 10.0            # sensitive actions need a second factor this 
 dormant_days = 90                 # the users list marks a person dormant after this long unseen
 max_failures = 5                  # per account, per second factor and per IP
 failure_window_minutes = 15.0
+max_consecutive_code_failures = 100  # wrong codes in a row, ever, before an admin must reset the second factor
 totp_issuer = "Stonks"
 passkeys_enabled = true           # passkeys and phone biometrics as the second factor
 # passkey_rp_id = "stonks.example.ts.net"   # unset: the host name the browser used
@@ -1250,6 +1255,19 @@ timeout_seconds = 2       # a silent monitor never holds a request
 cache_seconds = 10        # one read serves the tab's polls
 spark_hours = 6           # how far back the sparklines reach
 
+[access_alerts]
+# A spike in sign-ups, failed sign-ins or rate-limited requests (429) tells
+# every admin, quiet hours or not (docs/security.md). A window is a spike at
+# the count below or at `factor` times the last day's usual, whichever is more.
+enabled = true
+check_seconds = 60         # how often the app looks, at most 240
+window_minutes = 5
+min_signups = 10
+min_failed_signins = 20
+min_rate_limited = 100
+factor = 4
+repeat_minutes = 60        # a spike that lasts is told again after this long
+
 [platform_alerts]
 # The platform monitor's warnings to admins, once per episode (job
 # platform_alerts, docs/monitoring.md "Alerts"). Critical alerts go out from
@@ -1259,6 +1277,20 @@ enabled = true
 monitor_url = "http://127.0.0.1:8096"   # env STONKS_MONITOR_URL
 timeout_seconds = 5
 backup_warning = true                   # newest backup older than [status_board] backup_late_hours
+
+[slo]
+# The written service level targets (docs/slo.md), measured on the machine
+# Stonks runs on. A missed target warns the admins. It never blocks a release.
+enabled = true
+window_days = 28                # what the console shows
+calendar = "XNYS"               # whose sessions are market hours
+tick_objective = 0.99           # sessions whose trading run met its deadline
+ingest_objective = 0.99         # sessions whose price update met its deadline
+availability_objective = 0.995  # market-hour minutes the app answered
+alert_objective = 0.99          # alerts sent within alert_minutes
+alert_minutes = 5
+probe_timeout_seconds = 5
+# probe_url = "http://127.0.0.1:8000"   # default: STONKS_API_URL, else this machine
 
 [status_board]
 # GET /api/status/components: each component's state for the public status

@@ -39,6 +39,7 @@ from stonks.core.options import OptionContract, is_option_id, parse_contract_id
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import QuoteSource
 from stonks.execution.brokers.capability_checks import OPTION_QUOTES, record_check
+from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.options.chain import OptionQuote
 from stonks.options.live.approval import approvals_enabled, get_approval
@@ -80,7 +81,10 @@ OPTIONS_HOLD = "options"
 class PortfolioOptionsRun:
     portfolio_id: str
     status: Literal["ok", "skipped", "error"]
+    #: Why it did not run, in plain words.
     reason: str | None = None
+    #: The raw error behind ``reason`` (admins only, see ``app/schedule.py``).
+    error_detail: str | None = None
     events_booked: int = 0
     tickets: int = 0
     awaiting_approval: int = 0
@@ -103,6 +107,7 @@ class OptionsLiveRun:
                 p.portfolio_id: {
                     "status": p.status,
                     "reason": p.reason,
+                    **({"error_detail": p.error_detail} if p.error_detail else {}),
                     "events_booked": p.events_booked,
                     "tickets": p.tickets,
                     "awaiting_approval": p.awaiting_approval,
@@ -116,6 +121,17 @@ class OptionsLiveRun:
     @property
     def errors(self) -> dict[str, str]:
         return {p.portfolio_id: p.reason or "" for p in self.portfolios if p.status == "error"}
+
+
+#: What everyone reads when a portfolio's options run did not finish.
+BROKER_UNAVAILABLE = "The broker could not be reached, so no option order was planned."
+RUN_FAILED = (
+    "The options check stopped because of a problem on our side. Check expiring options by hand."
+)
+
+
+def _errored(pid: str, reason: str, exc: Exception) -> PortfolioOptionsRun:
+    return PortfolioOptionsRun(pid, "error", reason=reason, error_detail=format_exception(exc))
 
 
 def option_portfolios(state: SqliteState) -> list[str]:
@@ -171,7 +187,7 @@ def run_options_live(
             broker = open_broker(pid)
         except Exception as exc:
             _log.warning("options.live.broker_unavailable", portfolio_id=pid, error=str(exc))
-            results.append(PortfolioOptionsRun(pid, "error", reason=f"{type(exc).__name__}: {exc}"))
+            results.append(_errored(pid, BROKER_UNAVAILABLE, exc))
             continue
         try:
             if not isinstance(broker, OptionBroker):
@@ -185,7 +201,7 @@ def run_options_live(
                 results.append(_plan(run, pid, broker))
         except Exception as exc:
             _log.warning("options.live.failed", portfolio_id=pid, error=str(exc))
-            results.append(PortfolioOptionsRun(pid, "error", reason=f"{type(exc).__name__}: {exc}"))
+            results.append(_errored(pid, RUN_FAILED, exc))
         finally:
             close = getattr(broker, "close", None)
             if callable(close):

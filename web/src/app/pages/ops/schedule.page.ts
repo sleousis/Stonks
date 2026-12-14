@@ -41,6 +41,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { TRADING_RUN_ACTION, jobLabel } from '../../core/schedule/job-labels';
 
 import { runWord } from '../../core/schedule/run-status';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { shortWhen } from './schedule-when';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -231,6 +232,7 @@ export function passedRun(jobs: readonly ScheduledJobView[], now: number): strin
   selector: 'app-schedule-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     RouterLink,
     PageHeader,
     DataTable,

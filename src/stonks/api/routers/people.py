@@ -185,11 +185,13 @@ def _view(page: PersonPage) -> PersonView:
     dependencies=needs(Permission.USERS_READ),
 )
 def list_people_needing_attention(
-    principal: PrincipalDep, people: PeopleDep, page: PageDep
+    request: Request, principal: PrincipalDep, people: PeopleDep, page: PageDep
 ) -> Page[AttentionView]:
     """The people with something to fix, those who cannot sign in first.
-    Everyone with an account is at ``GET /api/auth/users``."""
-    return page_of([AttentionView(**a.__dict__) for a in people.attention(principal)], page)
+    Everyone with an account is at ``GET /api/auth/users``. Each call is
+    written to the audit log."""
+    found = people.attention(principal, ip=client_ip(request))
+    return page_of([AttentionView(**a.__dict__) for a in found], page)
 
 
 @router.get(

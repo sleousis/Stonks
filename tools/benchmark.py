@@ -7,6 +7,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tick [--strategies 1,5,20 --portfolios 1,5,20]
     uv run python -m tools.benchmark lab [--presets quick,standard,promotion --workers 1]
     uv run python -m tools.benchmark api [--seconds 15]
+    uv run python -m tools.benchmark memory
     uv run python -m tools.benchmark ingest [--count 5000]
     uv run python -m tools.benchmark bars [--count 50]
     uv run python -m tools.benchmark risk [--positions 100]
@@ -14,6 +15,9 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
     uv run python -m tools.benchmark preview [--positions 100]
+    uv run python -m tools.benchmark tick-full
+    uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
+    uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
 
 Sections:
 
@@ -25,6 +29,8 @@ Sections:
 - ``api``: starts the seeded e2e server, measures its memory, and API
   latency under light load (``tools.api_load``): idle, with a lab run inside
   the API, and with the same run on a lab worker (roadmap 14.9).
+- ``memory``: the API's resident memory idle and with one lab run inside it
+  (REQ-QUAL-PERF-9).
 - ``ingest``: seconds for the daily prices ingest of N tickers, one new bar
   each, into a lake with a year of history (REQ-DATA-STORE-16).
 - ``bars``: p95 of ``GET /api/market/bars`` for 20 years of daily bars on
@@ -41,10 +47,17 @@ Sections:
   budget prints a warning and still exits 0.
 - ``preview``: p50 and p95 seconds of a manual order preview, on a paper
   book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
+- ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
+  (REQ-QUAL-PERF-5).
+- ``reads``: read latency with 20 signed-in people at once
+  (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
+- ``actions``: kill switch, ticket approval and order preview over HTTP
+  (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
 
-``tools/benchmark_gate.py`` runs small versions of tick, ingest, risk,
-tickets, registry and preview in CI and compares them with a stored baseline
-(REQ-OPS-PERF-7).
+``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
+and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
+``tools/load_target.py`` holds the written load target and its test
+(REQ-OPS-PERF-11).
 """
 
 from __future__ import annotations
@@ -305,6 +318,11 @@ def bench_tick(
         bench_tick_once(mid, p, n_tickers=n_tickers, ticks=ticks) for p in portfolios if p != 1
     ]
     return runs
+
+
+def bench_tick_full(ticks: int = 2) -> dict[str, Any]:
+    """The largest install the tick must serve (REQ-QUAL-PERF-5)."""
+    return bench_tick_once(20, 50, n_tickers=500, ticks=ticks)
 
 
 # ---- lab ------------------------------------------------------------------------------
@@ -1241,6 +1259,39 @@ def bench_api(seconds: float = 15.0, clients: int = 4) -> dict[str, Any]:
     return out
 
 
+def bench_memory(*, idle_seconds: float = 3.0, job_seconds: float = 10.0) -> dict[str, Any]:
+    """Resident memory of the API after its pages were read once, then the
+    most it held while one lab run ran inside it (REQ-QUAL-PERF-9)."""
+    from tests.e2e.stack import build_stack, start_server, stop_server
+    from tools.api_load import DEFAULT_PATHS
+
+    token = "bench-" + os.urandom(8).hex()
+    with workdir() as root:
+        stack = build_stack(root / "stack")
+        stack.env["STONKS_API_TOKEN"] = token
+        start_server(stack)
+        try:
+            assert stack.process is not None
+            pid = stack.process.pid
+            for path in DEFAULT_PATHS:
+                _get(stack.base_url, path, token)
+            time.sleep(idle_seconds)
+            idle = rss_bytes(pid)
+            job = _post(stack.base_url, "/api/lab/runs", token, _lab_body(stack))
+            status = _wait_running(stack.base_url, token, job["id"])
+            peak = 0
+            deadline = time.monotonic() + job_seconds
+            while status == "running" and time.monotonic() < deadline:
+                peak = max(peak, rss_bytes(pid) or 0)
+                time.sleep(0.25)
+                status = _get(stack.base_url, f"/api/jobs/{job['id']}", token)["status"]
+            with contextlib.suppress(Exception):
+                _post(stack.base_url, f"/api/jobs/{job['id']}/cancel", token, {})
+        finally:
+            stop_server(stack)
+    return {"idle_mb": _mb(idle), "with_lab_mb": _mb(peak or None), "job_status": status}
+
+
 def _mb(value: int | None) -> float | None:
     return None if value is None else round(value / MB, 1)
 
@@ -1267,6 +1318,7 @@ SECTIONS = (
     "tick",
     "lab",
     "api",
+    "memory",
     "ingest",
     "bars",
     "risk",
@@ -1274,6 +1326,9 @@ SECTIONS = (
     "registry",
     "imports",
     "preview",
+    "tick-full",
+    "reads",
+    "actions",
 )
 
 
@@ -1294,10 +1349,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--budget", type=int, default=10, help="lab: tuning trials")
     parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
     parser.add_argument("--seconds", type=float, default=15.0, help="api: seconds per load")
-    parser.add_argument("--clients", type=int, default=4, help="api: concurrent clients")
+    parser.add_argument(
+        "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
+    )
     parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
+    parser.add_argument("--samples", type=int, default=40, help="actions: calls timed of each")
+    parser.add_argument(
+        "--broker-seconds", type=float, default=0.25, help="actions: time of one broker call"
+    )
     parser.add_argument(
         "--count",
         type=int,
@@ -1326,7 +1387,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             [p for p in args.presets.split(",") if p], budget=args.budget, workers=args.workers
         )
     if "api" in wanted:
-        report["api"] = bench_api(seconds=args.seconds, clients=args.clients)
+        report["api"] = bench_api(seconds=args.seconds, clients=args.clients or 4)
+    if "memory" in wanted:
+        report["memory"] = bench_memory()
     if "ingest" in wanted:
         report["ingest"] = bench_ingest(args.count or 5000)
     if "bars" in wanted:
@@ -1343,6 +1406,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"warning: {warning}", file=sys.stderr)
     if "preview" in wanted:
         report["preview"] = bench_preview(args.positions)
+    if "tick-full" in wanted:
+        report["tick_full"] = bench_tick_full()
+    if "reads" in wanted:
+        from tools.bench_api import bench_reads
+
+        report["reads"] = bench_reads(args.clients or 20, args.seconds)
+    if "actions" in wanted:
+        from tools.bench_api import bench_actions
+
+        report["actions"] = bench_actions(
+            args.samples, batch=args.batch, broker_seconds=args.broker_seconds
+        )
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:

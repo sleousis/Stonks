@@ -227,9 +227,9 @@ class CostStressTest:
         ran = run(batch)
         borrow_stress = ran.pop() if shorting is not None else None
         results = dict(zip(levels, ran, strict=True))
-        errors = [f"{m:g}x: {r.error}" for m, r in results.items() if not r.ok]
+        errors = [f"{m:g}x: {r.note}" for m, r in results.items() if not r.ok]
         if borrow_stress is not None and not borrow_stress.ok:
-            errors.append(f"borrow {opts.borrow_stress_multiplier:g}x: {borrow_stress.error}")
+            errors.append(f"borrow {opts.borrow_stress_multiplier:g}x: {borrow_stress.note}")
         base = results[1.0]
         costs_note = "no dataset costs, 1x = CostModelSettings.realistic()" if realistic else ""
         if errors or base.n_round_trips == 0:

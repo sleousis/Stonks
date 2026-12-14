@@ -250,7 +250,9 @@ def leg_state(broker: IbkrBroker, client_id: str) -> BrokerOrderState | None:
     ref = broker.broker_ref(m.group("combo"))
     trade = _bag_trade(broker, ref)
     index = int(m.group("index"))
-    if trade is None or index >= len(trade.contract.combo_legs):
+    if trade is None:
+        return _forgotten_leg(broker, client_id, ref)
+    if index >= len(trade.contract.combo_legs):
         return None
     leg = trade.contract.combo_legs[index]
     execs = [
@@ -274,6 +276,28 @@ def leg_state(broker: IbkrBroker, client_id: str) -> BrokerOrderState | None:
         filled_quantity=filled,
         avg_fill_price=avg,
         state=state,
+    )
+
+
+def _forgotten_leg(broker: IbkrBroker, client_id: str, ref: str) -> BrokerOrderState | None:
+    """A leg whose ``BAG`` order the gateway no longer lists. With an
+    execution under its reference the combo did reach IBKR, so the leg is
+    ``unknown`` and never "not found", which would free it to be sent again.
+    ``None`` when IBKR has no trace of the combo."""
+    execs = broker.guarded("executions", broker.client.executions)
+    e = next((e for e in execs if e.order_ref == ref), None)
+    if e is None:
+        return None
+    return BrokerOrderState(
+        client_id=client_id,
+        broker_order_id=str(e.perm_id),
+        ticker=broker.ticker_of(e.contract),
+        side="buy" if e.side == "BOT" else "sell",
+        status=ledger_status("unknown"),
+        quantity=0.0,
+        filled_quantity=0.0,
+        avg_fill_price=None,
+        state="unknown",
     )
 
 

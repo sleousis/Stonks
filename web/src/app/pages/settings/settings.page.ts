@@ -21,6 +21,7 @@ import { type ThemeMode, ThemeService } from '../../core/theme/theme.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DisplayPrefs } from '../../shared/ui/display-prefs';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { SystemSettings } from './system-settings';
 import { AdminDetail } from '../../shared/ui/admin-detail';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -71,6 +72,7 @@ const THEME_WORDS: Record<ThemeMode, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AdminDetail,
+    GuardedSection,
     SystemSettings,
     DisplayPrefs,
     PageHeader,

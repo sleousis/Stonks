@@ -33,6 +33,7 @@ import {
 } from '../../shared/live-rules';
 import { type LiveStage, atBroker, stageWords } from '../../shared/live-stages';
 import { FlapFigure } from '../../shared/ui/flap-figure';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented } from '../../shared/ui/segmented';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -141,6 +142,7 @@ export function profileText(p: {
   selector: 'app-live-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     FlapFigure,
     PermissionNote,
     Segmented,

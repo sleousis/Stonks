@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { provideApi } from '../../api/provide-api';
 import { ADMIN, FORBIDDEN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { FormKeeperService } from '../forms/form-keeper.service';
 import { ToastService } from '../notify/toast.service';
 import { NO_ACCESS_PATH, adminGuard } from './auth.guards';
 import { AuthTokenService } from './auth-token.service';
@@ -97,6 +98,21 @@ describe('sessionInterceptor', () => {
       await expect(result).rejects.toBeTruthy();
       expect(session.status()).toBe('signed-out');
       expect(nav).toHaveBeenCalledWith(['/login'], { queryParams: { next: '/' } });
+    });
+
+    it('puts a half-filled form aside before it leaves the page (REQ-ACCT-SESS-13)', async () => {
+      await signIn();
+      vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      let who: string | undefined;
+      const keep = vi
+        .spyOn(TestBed.inject(FormKeeperService), 'keep')
+        .mockImplementation(() => void (who = session.me()?.user_id));
+      const result = firstValueFrom(http.post('/api/orders', {}));
+      controller.expectOne('/api/orders').flush(problem(401, 'not_authenticated'), UNAUTHORIZED);
+      await expect(result).rejects.toBeTruthy();
+      expect(keep).toHaveBeenCalledOnce();
+      // While the person is still known: the text is theirs alone.
+      expect(who).toBe(TRADER.user_id);
     });
 
     it('stays put in open-reads mode (dev) and leaves the toast to the error interceptor', async () => {

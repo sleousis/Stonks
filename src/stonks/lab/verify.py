@@ -230,7 +230,8 @@ def verify(
                 restated = restated_tickers(stored_fp, current)
                 tables = changed_tables(stored_fp, current)
         except Exception as exc:
-            errors.append(f"fingerprint: {type(exc).__name__}: {exc}")
+            _log.warning("lab.verify.fingerprint_failed", target=target.target, error=str(exc))
+            errors.append("the data it read could not be compared")
     stored_config = manifest.get("config_hash")
     config_changed = (
         None
@@ -245,7 +246,8 @@ def verify(
         try:
             current_score = _rescore(target, lake, settings, objectives)
         except Exception as exc:
-            errors.append(f"rescore: {type(exc).__name__}: {exc}")
+            _log.warning("lab.verify.rescore_failed", target=target.target, error=str(exc))
+            errors.append("it could not be scored again")
     report = VerifyReport(
         target=target.target,
         kind=target.kind,

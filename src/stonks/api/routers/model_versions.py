@@ -36,10 +36,12 @@ Version = Annotated[int, Path(ge=1, le=1_000_000)]
     response_model=Page[ModelVersionView],
     operation_id="listModelVersions",
 )
-def list_versions(strategy_id: str, services: ServicesDep, page: PageDep) -> Page[ModelVersionView]:
+def list_versions(
+    strategy_id: str, services: ServicesDep, principal: OptionalPrincipalDep, page: PageDep
+) -> Page[ModelVersionView]:
     """The strategy's model versions, oldest first: the live one, candidates
     running as model books, and archived, rejected or failed fits."""
-    return page_of(services.model_versions.list(strategy_id), page)
+    return page_of(services.model_versions.list(strategy_id, principal), page)
 
 
 @router.get(
@@ -48,10 +50,10 @@ def list_versions(strategy_id: str, services: ServicesDep, page: PageDep) -> Pag
     operation_id="getModelVersionHistory",
 )
 def version_history(
-    strategy_id: str, services: ServicesDep, page: PageDep
+    strategy_id: str, services: ServicesDep, principal: OptionalPrincipalDep, page: PageDep
 ) -> Page[VersionEventView]:
     """The strategy's append-only version log, oldest first."""
-    return page_of(services.model_versions.history(strategy_id), page)
+    return page_of(services.model_versions.history(strategy_id, principal), page)
 
 
 @router.get(

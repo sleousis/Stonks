@@ -19,6 +19,7 @@ import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { saveFile } from '../../shared/ui/export-button';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -80,6 +81,7 @@ const CURRENCY = /^[A-Z]{3}$/;
   selector: 'app-tax-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     BookStamp,
     TranslatePipe,
     RouterLink,
@@ -113,7 +115,7 @@ const CURRENCY = /^[A-Z]{3}$/;
     } @else {
       <app-tax-year-card class="year-card" [portfolio]="portfolioId()" [paper]="paper()" />
       <div class="cols">
-        <section class="page-section" aria-labelledby="tax-settings-title">
+        <section *appSection class="page-section" aria-labelledby="tax-settings-title">
           <div class="section-head">
             <h2 id="tax-settings-title">{{ 'Settings' | t }}</h2>
           </div>
@@ -301,7 +303,7 @@ const CURRENCY = /^[A-Z]{3}$/;
           </div>
         </section>
 
-        <section class="page-section" aria-labelledby="tax-files-title">
+        <section *appSection class="page-section" aria-labelledby="tax-files-title">
           <div class="section-head">
             <h2 id="tax-files-title">{{ 'Tax files' | t }}</h2>
           </div>
@@ -423,7 +425,7 @@ const CURRENCY = /^[A-Z]{3}$/;
         settings.value().lot_method === 'specific' &&
         settings.value().jurisdiction !== 'uk'
       ) {
-        <section class="page-section lots" aria-labelledby="tax-lots-title">
+        <section *appSection class="page-section lots" aria-labelledby="tax-lots-title">
           <div class="section-head">
             <h2 id="tax-lots-title">
               {{ 'Specific lots' | t }} <app-help-tip term="specific_lots" />

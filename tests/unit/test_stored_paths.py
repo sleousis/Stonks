@@ -75,11 +75,11 @@ def test_missing_foreign_bundle_still_points_under_the_base(tmp_path: Path) -> N
     assert got == base / "gone_1" / "versions" / "v2"
 
 
-def test_native_absolute_path_outside_the_base_is_kept(tmp_path: Path) -> None:
+def test_native_absolute_path_outside_the_base_is_never_returned(tmp_path: Path) -> None:
     base = tmp_path / "artifacts"
     elsewhere = tmp_path / "elsewhere" / "mom_1"
     elsewhere.mkdir(parents=True)
-    assert resolve_stored_path(str(elsewhere), base) == elsewhere
+    assert resolve_stored_path(str(elsewhere), base) == base / "mom_1"  # REQ-STRAT-SEC-9
 
 
 def test_registry_reads_a_windows_row(tmp_path: Path) -> None:

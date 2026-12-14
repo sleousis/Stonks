@@ -386,6 +386,8 @@ class ResearchService:
     def start(self, principal: Principal, body: ResearchStart) -> Job:
         """Queue a research session as a job (research only, never registers)."""
         require(principal, Permission.LAB_RUN)
+        if body.universe_id is not None:
+            UniverseAccess(self._ctx).check_usable(principal.user_id, body.universe_id)
         if not self.config.enabled:
             raise ConfigurationError(NO_ENDPOINT)
         try:

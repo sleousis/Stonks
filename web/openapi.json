@@ -10729,6 +10729,18 @@
       },
       "DraftValidation": {
         "properties": {
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The raw error behind a failed check, for admins only: null for everyone else.",
+            "title": "Error Detail"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/ValidationIssue"
@@ -25411,6 +25423,18 @@
             ],
             "title": "Error"
           },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The raw error of a failed refit, for admins only: null for everyone else.",
+            "title": "Error Detail"
+          },
           "fit": {
             "additionalProperties": true,
             "title": "Fit",
@@ -26467,6 +26491,24 @@
               }
             ],
             "title": "Iv"
+          },
+          "iv_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_spot",
+                  "expired",
+                  "no_two_sided_quote",
+                  "below_intrinsic",
+                  "no_solution"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iv Reason"
           },
           "mark": {
             "anyOf": [
@@ -28147,6 +28189,63 @@
           "updated_at"
         ],
         "title": "OrphanedReviewView",
+        "type": "object"
+      },
+      "OutageView": {
+        "description": "One part that is down, in one line for the console.",
+        "properties": {
+          "key": {
+            "description": "The component's stable key (`scheduler`, `broker`, ...).",
+            "title": "Key",
+            "type": "string"
+          },
+          "message": {
+            "description": "A plain sentence on what is wrong. No figures.",
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "description": "The component's name for people.",
+            "title": "Name",
+            "type": "string"
+          },
+          "since": {
+            "description": "Since when it is down, as far as Stonks knows.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "message",
+          "since"
+        ],
+        "title": "OutageView",
+        "type": "object"
+      },
+      "OutagesView": {
+        "description": "What is down now that a signed-in person should know about.",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "outages": {
+            "items": {
+              "$ref": "#/components/schemas/OutageView"
+            },
+            "title": "Outages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_at",
+          "outages"
+        ],
+        "title": "OutagesView",
         "type": "object"
       },
       "OvertradingView": {
@@ -29929,6 +30028,37 @@
           "offset"
         ],
         "title": "Page[TicketView]",
+        "type": "object"
+      },
+      "Page_TokenUseView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TokenUseView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[TokenUseView]",
         "type": "object"
       },
       "Page_TokenView_": {
@@ -36156,6 +36286,17 @@
               }
             ],
             "title": "Detail"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
           },
           "errors": {
             "anyOf": [
@@ -42770,6 +42911,132 @@
         "title": "SentimentDay",
         "type": "object"
       },
+      "ServiceLevelView": {
+        "properties": {
+          "budget_allowed": {
+            "title": "Budget Allowed",
+            "type": "number"
+          },
+          "budget_missed": {
+            "title": "Budget Missed",
+            "type": "number"
+          },
+          "budget_used": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Used"
+          },
+          "good": {
+            "title": "Good",
+            "type": "number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "title": "Objective",
+            "type": "number"
+          },
+          "promise": {
+            "title": "Promise",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "state": {
+            "enum": [
+              "met",
+              "below",
+              "spent",
+              "no_data",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "unit": {
+            "enum": [
+              "sessions",
+              "minutes",
+              "alerts"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "promise",
+          "objective",
+          "unit",
+          "state",
+          "result",
+          "good",
+          "total",
+          "budget_used",
+          "budget_missed",
+          "budget_allowed"
+        ],
+        "title": "ServiceLevelView",
+        "type": "object"
+      },
+      "ServiceLevelsView": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceLevelView"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "quarter": {
+            "title": "Quarter",
+            "type": "string"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_at",
+          "window_days",
+          "quarter",
+          "levels"
+        ],
+        "title": "ServiceLevelsView",
+        "type": "object"
+      },
       "SessionTimesView": {
         "properties": {
           "close": {
@@ -46345,6 +46612,17 @@
               }
             ],
             "title": "Last Error"
+          },
+          "last_error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error Detail"
           },
           "last_event_age_seconds": {
             "anyOf": [
@@ -50740,6 +51018,42 @@
         "title": "TokenRequest",
         "type": "object"
       },
+      "TokenUseView": {
+        "description": "One use of a token: a request, or a burst of them within a minute.",
+        "properties": {
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "route_group": {
+            "title": "Route Group",
+            "type": "string"
+          },
+          "used_at": {
+            "title": "Used At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "used_at",
+          "ip",
+          "place",
+          "route_group"
+        ],
+        "title": "TokenUseView",
+        "type": "object"
+      },
       "TokenView": {
         "properties": {
           "created_at": {
@@ -50793,6 +51107,11 @@
             },
             "title": "Scopes",
             "type": "array"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "toolsets": {
             "anyOf": [
@@ -53051,6 +53370,11 @@
             "title": "Mfa Enrolled",
             "type": "boolean"
           },
+          "mfa_locked": {
+            "default": false,
+            "title": "Mfa Locked",
+            "type": "boolean"
+          },
           "origin": {
             "default": "admin",
             "enum": [
@@ -53073,6 +53397,11 @@
               }
             ],
             "title": "Signup Place"
+          },
+          "stale_tokens": {
+            "default": 0,
+            "title": "Stale Tokens",
+            "type": "integer"
           },
           "status": {
             "enum": [
@@ -67950,6 +68279,145 @@
         "x-permission": "tokens.revoke"
       }
     },
+    "/api/auth/tokens/{token_id}/uses": {
+      "get": {
+        "description": "The last 20 uses of one of your tokens, newest first: time, address\nand part of the API. Calls from one address to one part within a minute\ncount as one use. Another person's token is a 404.",
+        "operationId": "listApiTokenUses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "title": "Token Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TokenUseView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Token Uses",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
+      }
+    },
     "/api/auth/toolsets": {
       "get": {
         "description": "The MCP tool groups a token can be limited to, in the order the MCP\nserver registers them. A limited token keeps ``whoami`` too.",
@@ -68081,7 +68549,7 @@
     },
     "/api/auth/users": {
       "get": {
-        "description": "Every person with an account: identity, role, status. No holdings.\nWith ``origin=self``: self-service accounts, pending approvals first,\nthen newest.",
+        "description": "Every person with an account: identity, role, status. No holdings.\nWith ``origin=self``: self-service accounts, pending approvals first,\nthen newest. Every read is kept in the audit log.",
         "operationId": "listUsers",
         "parameters": [
           {
@@ -92633,7 +93101,7 @@
     },
     "/api/people": {
       "get": {
-        "description": "The people with something to fix, those who cannot sign in first.\nEveryone with an account is at ``GET /api/auth/users``.",
+        "description": "The people with something to fix, those who cannot sign in first.\nEveryone with an account is at ``GET /api/auth/users``. Each call is\nwritten to the audit log.",
         "operationId": "listPeopleNeedingAttention",
         "parameters": [
           {
@@ -99224,7 +99692,7 @@
     },
     "/api/schedule": {
       "get": {
-        "description": "Scheduled jobs with their next fire, and the most recent runs.",
+        "description": "Scheduled jobs with their next fire, and the most recent runs. A raw\nerror in a run's ``detail`` (``error_detail``) is for admins only.",
         "operationId": "getSchedule",
         "parameters": [
           {
@@ -103269,6 +103737,83 @@
         "x-permission": "status.read"
       }
     },
+    "/api/status/outages": {
+      "get": {
+        "description": "The scheduler, the market data vendor, the data lake, the assistant\nmodel and the broker: each one that is down, with a plain sentence and\nsince when, for the line the console shows. Empty while all is well. A\nbroker outage is listed for admins and for people with a broker\nportfolio only. It answers within about a second from the last readings.",
+        "operationId": "getStatusOutages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutagesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "What is down now, and since when",
+        "tags": [
+          "status"
+        ]
+      }
+    },
     "/api/status/page": {
       "get": {
         "description": "``[status_board] page_url``, for the console's Status link (null when\nnot set).",
@@ -103344,6 +103889,84 @@
         "tags": [
           "status"
         ]
+      }
+    },
+    "/api/status/service-levels": {
+      "get": {
+        "description": "Each service level (docs/slo.md) with its target, the share that was\ngood over the last 28 days, and how much of this calendar quarter's\nerror budget is used. Admins only. A missed target warns and never\nblocks anything.",
+        "operationId": "getServiceLevels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceLevelsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The written service levels, their 28-day result and error budget",
+        "tags": [
+          "status"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/strategies": {
@@ -113824,6 +114447,14 @@
       "meaning": "This path does not take this method.",
       "refusal": false,
       "status": 405
+    },
+    {
+      "action": "Ask an admin to reset your second factor.",
+      "code": "mfa_locked",
+      "generic": false,
+      "meaning": "Too many wrong codes. Codes are off for this account.",
+      "refusal": false,
+      "status": 403
     },
     {
       "action": "Enter the code from your authenticator app, or set one up.",

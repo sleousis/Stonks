@@ -178,7 +178,8 @@ def _get_routes() -> list[str]:
 ENDLESS = {"/api/console/events"}
 
 
-def test_no_get_route_shows_an_admin_another_persons_book(app, client, people, bob_book):
+def test_no_get_route_shows_an_admin_another_persons_book(app, client, settings, people, bob_book):
+    settings.api.rate_ceiling_per_minute = 0  # a 429 would hide the routes after it
     allow_step_up(app)
     ada = people["ada"]["headers"]
     leaks: list[str] = []
@@ -188,6 +189,7 @@ def test_no_get_route_shows_an_admin_another_persons_book(app, client, people, b
         url = re.sub(r"\{(\w+)\}", lambda m: bob_book.get(m.group(1), "x"), route)
         for params in ({}, {"portfolio_id": bob_book["portfolio_id"]}):
             resp = client.get(url, params=params, headers=ada)
+            assert resp.status_code != 429, route
             assert resp.status_code < 500 or resp.status_code == 503, (route, resp.text[:300])
             leaks += [f"{route} {params}: {m}" for m in MARKERS if m in resp.text]
     assert leaks == []

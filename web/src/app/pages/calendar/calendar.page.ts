@@ -19,6 +19,7 @@ import { enumCodec, readStored, writeStored } from '../../core/storage/stored';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { DataPlanNote } from '../../shared/ui/data-plan-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -109,6 +110,7 @@ interface DayRange {
   selector: 'app-calendar-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,

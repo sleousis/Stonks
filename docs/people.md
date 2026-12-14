@@ -22,6 +22,7 @@ Problems that block sign-in come first.
 | The email is not confirmed | Send the email again (or set up email on the server first) |
 | Locked out after failed sign-ins | Unlock |
 | An address they use is locked, maybe by someone else on the same network | Unlock |
+| Codes turned off after 100 wrong ones in a row | Reset the authenticator app |
 | No authenticator app | The person sets it up at their next sign-in |
 | The current terms are not accepted | Only the person can accept them |
 | Notifications do not arrive | Send a test |
@@ -53,7 +54,7 @@ Every action is written to the audit log. An unlock keeps the failed tries on re
 
 Admins see totals only. The portal never shows a person's positions, orders, profit and loss, balances, broker account numbers, chats or secrets. It also leaves out IP addresses, session ids, the name a person gave a connection, raw errors and job settings. There is no way to sign in as someone else, and nothing about real money: that is each trader's own business.
 
-Each opening of a person's page writes a `people.opened` audit row with the admin and the person. Opening the list does not.
+Each opening of a person's page writes a `people.opened` audit row with the admin and the person. Each read of the list writes an `admin.read.users` and an `admin.read.attention` row.
 
 ## Settings
 

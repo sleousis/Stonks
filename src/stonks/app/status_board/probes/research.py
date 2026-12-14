@@ -38,7 +38,7 @@ def lab(env: ProbeEnv) -> ProbeResult:
     return ProbeResult("up", "Lab jobs start and make progress.")
 
 
-@status_probe("scheduler", name="Scheduler", group="research", order=31)
+@status_probe("scheduler", name="Scheduler", group="research", order=31, audience="everyone")
 def scheduler(env: ProbeEnv) -> ProbeResult:
     """The scheduler's heartbeat and each job's last run."""
     view = env.services.schedule.overview(limit=50)

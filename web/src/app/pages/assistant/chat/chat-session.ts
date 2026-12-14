@@ -39,8 +39,10 @@ import {
   reduce,
   removeLocal,
   setLocal,
+  settleQueueItem,
   startSentRun,
   stampAnswerModel,
+  withUnsentRows,
 } from './chat-state';
 import { COPY } from './copy';
 import { COPY as KEYS_COPY } from '../shell/copy';
@@ -432,9 +434,12 @@ export class ChatSession {
     const messages = replay
       ? next.messages.filter((m) => !(m.role === 'assistant' && m.runId === turn!.id))
       : next.messages;
+    // Rows still being sent stay, unless the detail shows they already started.
+    const unsent = prev.queue.items.filter((q) => !known.has(q.clientMessageId));
     this._state.set({
       ...next,
       messages: [...messages, ...locals],
+      queue: withUnsentRows(next.queue, { ...prev.queue, items: unsent }),
       lastSeq: replay
         ? Math.max(0, Math.min(next.lastSeq, turn!.startSeq! - 1))
         : Math.max(next.lastSeq, 0),
@@ -1031,14 +1036,9 @@ export class ChatSession {
         this.pendingEdits.delete(clientMessageId);
         this._state.update((s) => {
           const without = removeLocal(s, clientMessageId);
+          if (!back) return settleQueueItem(without, result.queueItem as QueueItem);
           const items = without.queue.items.filter((q) => q.clientMessageId !== clientMessageId);
-          return {
-            ...without,
-            queue: {
-              ...without.queue,
-              items: back ? items : [...items, result.queueItem as QueueItem],
-            },
-          };
+          return { ...without, queue: { ...without.queue, items } };
         });
         const item = result.queueItem as QueueItem;
         if (removed) {

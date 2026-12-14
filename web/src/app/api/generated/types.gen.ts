@@ -5759,6 +5759,12 @@ export type DraftUpdate = {
  */
 export type DraftValidation = {
     /**
+     * Error Detail
+     *
+     * The raw error behind a failed check, for admins only: null for everyone else.
+     */
+    error_detail?: string | null;
+    /**
      * Issues
      */
     issues: Array<ValidationIssue>;
@@ -13695,6 +13701,12 @@ export type ModelVersionView = {
      */
     error: string | null;
     /**
+     * Error Detail
+     *
+     * The raw error of a failed refit, for admins only: null for everyone else.
+     */
+    error_detail?: string | null;
+    /**
      * Fit
      */
     fit: {
@@ -14250,6 +14262,10 @@ export type OptionQuoteView = {
      * Iv
      */
     iv?: number | null;
+    /**
+     * Iv Reason
+     */
+    iv_reason?: 'no_spot' | 'expired' | 'no_two_sided_quote' | 'below_intrinsic' | 'no_solution' | null;
     /**
      * Mark
      */
@@ -15202,6 +15218,54 @@ export type OrphanedReviewView = {
      * Updated By
      */
     updated_by: string;
+};
+
+/**
+ * OutageView
+ *
+ * One part that is down, in one line for the console.
+ */
+export type OutageView = {
+    /**
+     * Key
+     *
+     * The component's stable key (`scheduler`, `broker`, ...).
+     */
+    key: string;
+    /**
+     * Message
+     *
+     * A plain sentence on what is wrong. No figures.
+     */
+    message: string;
+    /**
+     * Name
+     *
+     * The component's name for people.
+     */
+    name: string;
+    /**
+     * Since
+     *
+     * Since when it is down, as far as Stonks knows.
+     */
+    since: string;
+};
+
+/**
+ * OutagesView
+ *
+ * What is down now that a signed-in person should know about.
+ */
+export type OutagesView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Outages
+     */
+    outages: Array<OutageView>;
 };
 
 /**
@@ -16454,6 +16518,28 @@ export type PageTicketView = {
      * Items
      */
     items: Array<TicketView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[TokenUseView]
+ */
+export type PageTokenUseView = {
+    /**
+     * Items
+     */
+    items: Array<TokenUseView>;
     /**
      * Limit
      */
@@ -19868,6 +19954,10 @@ export type ProblemDetails = {
      * Detail
      */
     detail?: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
     /**
      * Errors
      */
@@ -23300,6 +23390,82 @@ export type SentimentDay = {
 };
 
 /**
+ * ServiceLevelView
+ */
+export type ServiceLevelView = {
+    /**
+     * Budget Allowed
+     */
+    budget_allowed: number;
+    /**
+     * Budget Missed
+     */
+    budget_missed: number;
+    /**
+     * Budget Used
+     */
+    budget_used: number | null;
+    /**
+     * Good
+     */
+    good: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Objective
+     */
+    objective: number;
+    /**
+     * Promise
+     */
+    promise: string;
+    /**
+     * Result
+     */
+    result: number | null;
+    /**
+     * State
+     */
+    state: 'met' | 'below' | 'spent' | 'no_data' | 'off';
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Unit
+     */
+    unit: 'sessions' | 'minutes' | 'alerts';
+};
+
+/**
+ * ServiceLevelsView
+ */
+export type ServiceLevelsView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Levels
+     */
+    levels: Array<ServiceLevelView>;
+    /**
+     * Quarter
+     */
+    quarter: string;
+    /**
+     * Window Days
+     */
+    window_days: number;
+};
+
+/**
  * SessionTimesView
  */
 export type SessionTimesView = {
@@ -25312,6 +25478,10 @@ export type StreamHealthView = {
      * Last Error
      */
     last_error: string | null;
+    /**
+     * Last Error Detail
+     */
+    last_error_detail?: string | null;
     /**
      * Last Event Age Seconds
      */
@@ -27651,6 +27821,30 @@ export type TokenRequest = {
 };
 
 /**
+ * TokenUseView
+ *
+ * One use of a token: a request, or a burst of them within a minute.
+ */
+export type TokenUseView = {
+    /**
+     * Ip
+     */
+    ip: string | null;
+    /**
+     * Place
+     */
+    place: string;
+    /**
+     * Route Group
+     */
+    route_group: string;
+    /**
+     * Used At
+     */
+    used_at: string;
+};
+
+/**
  * TokenView
  */
 export type TokenView = {
@@ -27682,6 +27876,10 @@ export type TokenView = {
      * Scopes
      */
     scopes: Array<ApiScope>;
+    /**
+     * Stale
+     */
+    stale?: boolean;
     /**
      * Toolsets
      */
@@ -29047,6 +29245,10 @@ export type UserView = {
      */
     mfa_enrolled: boolean;
     /**
+     * Mfa Locked
+     */
+    mfa_locked?: boolean;
+    /**
      * Origin
      */
     origin?: 'admin' | 'self';
@@ -29055,6 +29257,10 @@ export type UserView = {
      * Signup Place
      */
     signup_place?: string | null;
+    /**
+     * Stale Tokens
+     */
+    stale_tokens?: number;
     /**
      * Status
      */
@@ -36898,6 +37104,71 @@ export type RevokeApiTokenResponses = {
 };
 
 export type RevokeApiTokenResponse = RevokeApiTokenResponses[keyof RevokeApiTokenResponses];
+
+export type ListApiTokenUsesData = {
+    body?: never;
+    path: {
+        /**
+         * Token Id
+         */
+        token_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/auth/tokens/{token_id}/uses';
+};
+
+export type ListApiTokenUsesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListApiTokenUsesError = ListApiTokenUsesErrors[keyof ListApiTokenUsesErrors];
+
+export type ListApiTokenUsesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageTokenUseView;
+};
+
+export type ListApiTokenUsesResponse = ListApiTokenUsesResponses[keyof ListApiTokenUsesResponses];
 
 export type ListMcpToolsetsData = {
     body?: never;
@@ -53761,6 +54032,47 @@ export type GetStatusComponentsResponses = {
 
 export type GetStatusComponentsResponse = GetStatusComponentsResponses[keyof GetStatusComponentsResponses];
 
+export type GetStatusOutagesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/outages';
+};
+
+export type GetStatusOutagesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStatusOutagesError = GetStatusOutagesErrors[keyof GetStatusOutagesErrors];
+
+export type GetStatusOutagesResponses = {
+    /**
+     * Successful Response
+     */
+    200: OutagesView;
+};
+
+export type GetStatusOutagesResponse = GetStatusOutagesResponses[keyof GetStatusOutagesResponses];
+
 export type GetStatusPageData = {
     body?: never;
     path?: never;
@@ -53801,6 +54113,47 @@ export type GetStatusPageResponses = {
 };
 
 export type GetStatusPageResponse = GetStatusPageResponses[keyof GetStatusPageResponses];
+
+export type GetServiceLevelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/service-levels';
+};
+
+export type GetServiceLevelsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetServiceLevelsError = GetServiceLevelsErrors[keyof GetServiceLevelsErrors];
+
+export type GetServiceLevelsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ServiceLevelsView;
+};
+
+export type GetServiceLevelsResponse = GetServiceLevelsResponses[keyof GetServiceLevelsResponses];
 
 export type ListStrategiesData = {
     body?: never;

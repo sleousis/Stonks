@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 
 import { ApiError, codeCopy, errorMessage, toApiError } from './api-error';
 import { ERROR_CODES } from './error-codes.gen';
@@ -168,6 +168,43 @@ describe('toApiError', () => {
       expect(err.code).toBe(code);
       expect(err.message).toBe(message);
     }
+  });
+
+  it('says how long to wait after too many tries, from Retry-After (REQ-ACCT-UX-7)', () => {
+    const body = { title: 'Too Many Requests', status: 429, code: 'too_many_attempts' };
+    const after = (wait: string) =>
+      toApiError(
+        new HttpErrorResponse({
+          status: 429,
+          error: body,
+          headers: new HttpHeaders({ 'Retry-After': wait }),
+        }),
+      ).message;
+    expect(after('290')).toBe('Too many tries. Wait 5 minutes, then try again.');
+    expect(after('40')).toBe('Too many tries. Wait a minute, then try again.');
+    expect(after('soon')).toBe('Too many tries. Wait a few minutes, then try again.');
+    // The generated client hands the body and the response apart.
+    expect(
+      toApiError(body, { status: 429, headers: new Headers({ 'Retry-After': '120' }) }),
+    ).toEqual(
+      expect.objectContaining({ message: 'Too many tries. Wait 2 minutes, then try again.' }),
+    );
+  });
+
+  it('says a missing server setting plainly, with who can fix it (REQ-ACCT-UX-7)', () => {
+    const body = {
+      title: 'Not configured',
+      status: 503,
+      code: 'not_configured',
+      detail: 'STONKS_SECRET_KEYS is not set',
+    };
+    const err = toApiError(new HttpErrorResponse({ status: 503, error: body }));
+    expect(err.code).toBe('not_configured');
+    expect(err.isNetwork).toBe(false);
+    expect(err.title).toBe('This is not set up yet');
+    expect(err.message).toBe(
+      'This server is missing a setting or key that this needs. Ask your admin to set it up.',
+    );
   });
 
   it('has no code when the detail does not start with one', () => {

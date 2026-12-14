@@ -20,6 +20,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SweepResult } from '../../shared/lab-results/sweep-result';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { JobProgress } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -37,6 +38,7 @@ import { SweepFormView } from './sweep-form';
   selector: 'app-sweeps-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     PageHeader,
     LabNav,
@@ -57,7 +59,7 @@ import { SweepFormView } from './sweep-form';
     <app-lab-nav />
 
     <div class="lab-layout">
-      <section class="panel" aria-labelledby="sweep-form-title">
+      <section *appSection class="panel" aria-labelledby="sweep-form-title">
         <div class="panel-head">
           <h2 id="sweep-form-title">{{ 'New sweep' | t }}</h2>
         </div>
@@ -88,7 +90,7 @@ import { SweepFormView } from './sweep-form';
         </div>
       </section>
 
-      <section class="panel result-panel" aria-labelledby="sweep-result-title">
+      <section *appSection class="panel result-panel" aria-labelledby="sweep-result-title">
         <div class="panel-head">
           <h2 id="sweep-result-title">{{ 'Result' | t }}</h2>
         </div>

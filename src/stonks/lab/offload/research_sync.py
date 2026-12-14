@@ -31,7 +31,9 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from stonks.app.errors import ConflictError, ValidationError
+from stonks.core.paths import resolve_stored_path
 from stonks.lab.trials import TRIALS_SUBDIR
+from stonks.registry.ids import UnsafeStrategyId, check_name
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -78,11 +80,10 @@ def _rows(state: SqliteState, sql: str, params: Iterable[Any] = ()) -> list[dict
 def _bundle_dir(artifacts_dir: Path, stored: str) -> tuple[str, Path]:
     """``(name sent over the wire, folder on this machine)`` for a stored
     ``artifact_path`` (relative since TO-09, absolute on older rows)."""
-    path = Path(stored)
-    if not path.is_absolute():
-        return path.as_posix(), artifacts_dir / path
-    moved = artifacts_dir / path.name
-    return path.name, moved if moved.exists() else path
+    folder = resolve_stored_path(stored, artifacts_dir)
+    if ".." in folder.relative_to(artifacts_dir).parts:
+        raise ValidationError("a strategy's saved files are outside the artifacts folder")
+    return folder.relative_to(artifacts_dir).as_posix(), folder
 
 
 def _files_under(root: Path, prefix: str) -> list[ArtifactFile]:
@@ -259,6 +260,11 @@ def _apply(
             trials += _insert(state, "lab_trials", trial, or_ignore=True)
         for strategy in rows.strategies:
             sid = str(strategy["id"])
+            if not keep_status:  # sent by a worker: its id names a new folder here
+                try:
+                    check_name(sid)
+                except UnsafeStrategyId as exc:
+                    raise ValidationError(str(exc)) from None
             existing = state.sql("SELECT class_path FROM strategies WHERE id = ?", [sid])
             if existing:
                 if existing[0]["class_path"] != strategy.get("class_path"):

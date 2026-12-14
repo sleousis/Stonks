@@ -22,7 +22,7 @@ stateDiagram-v2
 | `candidate` | A new fit. Runs as a model book, never trades. |
 | `archived` | A former live model. |
 | `rejected` | Dropped by hand, or replaced by a newer candidate. |
-| `failed` | The fit raised. The error is kept. |
+| `failed` | The fit raised. Everyone reads one plain sentence, and admins also get the raw error (`error_detail`). |
 
 Version 1 is the fit the strategy was registered with. It is recorded the first time you ask for versions. Later versions live in `data/artifacts/<id>/versions/v<n>/`.
 

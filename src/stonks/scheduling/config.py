@@ -84,7 +84,7 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``).
+    #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -163,6 +163,8 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
+    ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
+    sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
     quarterly controls review once per quarter until it is signed off.
     ``platform_alerts`` (every 5 minutes) sends the platform monitor's
@@ -503,6 +505,14 @@ def default_jobs() -> list[JobConfig]:
             trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
             params={"source": "eodhd"},
             retries=3,
+        ),
+        # REQ-QUAL-OBS-8: the service levels, once a week, and a warning the
+        # day a quarter's error budget is spent. It never blocks anything.
+        JobConfig(
+            name="slo_report",
+            action="slo_report",
+            trigger=DailyTriggerConfig(at=time(8, 30)),
+            catch_up="none",
         ),
         # The finished EODHD backfill's lake kept current: yesterday's bars
         # for every stored ticker by one bulk call per exchange, through the

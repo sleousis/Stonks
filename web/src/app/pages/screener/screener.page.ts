@@ -22,6 +22,7 @@ import type {
   ScreenUniverseView,
 } from '../../api/models';
 import { DataCoverageService } from '../../shared/ui/data-plan-note';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { exchangeLabel } from '../data/data-labels';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { JobsApiService } from '../../api/jobs-api.service';
@@ -77,6 +78,7 @@ interface OpenScreen {
   selector: 'app-screener-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,

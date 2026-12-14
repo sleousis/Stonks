@@ -13,6 +13,8 @@ uv run python -m tools.benchmark storage --tickers 200 --years 10
 uv run python -m tools.benchmark tick                 # 1, 5, 20 strategies, then 5 and 20 portfolios
 uv run python -m tools.benchmark lab --workers 1      # quick, standard, promotion
 uv run --with psutil python -m tools.benchmark api --seconds 15
+uv run python -m tools.benchmark memory               # the API idle and with a lab run
+uv run python -m tools.load_target                    # the load target
 uv run python -m tools.benchmark all --out benchmark.json   # everything
 uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
 uv run python -m tools.benchmark bars                 # bar reads, alone and during an ingest
@@ -20,6 +22,10 @@ uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
+uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
+uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
+uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
+uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 ```
 
@@ -66,7 +72,7 @@ About 0.1 s per strategy on 30 tickers, and about 0.04 s per extra portfolio. St
 
 These rows are one process from start to end. Earlier rows here were lower because `--workers 1` only held the tuner to one process: the survival tests still started pools on every core. Now `[lab.parallel] max_workers` caps every pool in the run.
 
-With pools of 4 processes for the survival tests, the same promotion run took 82 s. The quick and standard runs were no faster with a pool, because starting it costs as much as it saves. The pool pays off once one task takes seconds.
+With pools of 4 processes for the survival tests, the same promotion run took 82 s. The target is under 120 s on 4 processes (REQ-QUAL-PERF-6). On 2026-12-13 it took 119.4 s while other heavy work ran on the PC, so it has no margin left and needs a new reading on an idle machine. The quick and standard runs were no faster with a pool, because starting it costs as much as it saves. The pool pays off once one task takes seconds.
 
 Run time grows with tickers, bars and trials. A promotion run on 100 tickers over 5 years with 50 trials is more than 100 times the work of the promotion row, many hours on one core (estimate). Give lab work several cores.
 
@@ -74,10 +80,12 @@ Run time grows with tickers, bars and trials. A promotion run on 100 tickers ove
 
 | Process | Resident memory |
 |---------|-----------------|
-| API (`stonks serve`), idle | 245 MB |
+| API (`stonks serve`), idle | 245 MB, and 360 MB on 2026-12-13 |
 | API after the load test | 250 MB |
-| API with a lab run inside | 293 MB |
+| API with a lab run inside | 293 MB, and 402 MB on 2026-12-13 |
 | Lab worker with a lab run | 258 MB |
+
+The target is under 400 MB idle plus 50 MB for each running job (REQ-QUAL-PERF-9). The second figures come from `tools.benchmark memory`, which reads the common pages once first. They are close to the limit, so the gate below watches them.
 
 | Round (4 clients) | p50 | p95 | p99 | Requests/s |
 |-------------------|-----|-----|-----|------------|
@@ -86,6 +94,38 @@ Run time grows with tickers, bars and trials. A promotion run on 100 tickers ove
 | Same run on a lab worker | 10 ms | 32 ms | 34 ms | 35 |
 
 A lab run inside the API made the median read 60 % slower. On the worker the API answered as fast as idle. This run used one process. A run that uses every core hurts more, which is why the worker has its own CPU limit and a lower CPU weight.
+
+### Reads beside running jobs
+
+`uv run python -m tools.load_jobs` starts the seeded e2e server and measures three rounds: one signed-in person, then 4 clients beside one lab run, then 10 signed-in people beside two lab runs, each person opening about a page a second at moments of their own. Measured on the same PC on 2026-12-13, while other work ran on it.
+
+| Round | p95, jobs inside the API | p95, jobs on lab workers | Target |
+|-------|--------------------------|--------------------------|--------|
+| 1 person, no job | 35 to 46 ms | 38 to 53 ms | none |
+| 4 clients, 1 lab run | 63 to 78 ms | 79 ms | under 100 ms (REQ-OPS-PERF-3), met |
+| 10 people, 2 lab runs | 53 to 72 ms | 52 to 70 ms | none |
+| 10 people against one person | 1.3 to 1.9 times, 1.6 in the middle | 1.2 to 1.7 times, 1.4 in the middle | 1.5 times (REQ-API-OPS-7), met on workers in most runs, not inside the API |
+
+The last two rows are six runs. When ten people never click at the same moment the ratio inside the API is 1.34 to 1.47.
+
+The jobs and the requests share one Python process, where one thread runs at a time. Python lets a busy thread keep its turn for 5 ms, so each step of a read waited behind the lab runs: with that setting the ten people waited 3.5 times as long as one person. `[api] switch_interval_ms` (0.2) makes turns shorter. Two threads of pandas work took no longer with it. Shorter still (0.1 and 0.05) was no better. Use a lab worker when many people read while labs run. A GitHub runner has too few cores for this test: its ratio was 6.2, so CI prints the ratio and does not judge it.
+
+### Load target
+
+Sign-up is open, so the home PC has a written load it must carry (REQ-OPS-PERF-11): **20 people signed in at once, sending 40 requests a second together**. That is each of them opening Today, with its 12 reads, about every 6 seconds.
+
+`tools/load_target.py` proves it on the seeded e2e stack. 20 traders, each with a portfolio and a full cost password hash, sign in at the same moment. Then they all keep opening Today, and a trading run starts in the middle.
+
+| Step | Budget | Measured 2026-12-13 |
+|------|--------|---------------------|
+| Sign-in, password and code, everyone at once | p95 under 2 s | p95 1.03 s |
+| Today, one read | p95 under 150 ms, p99 under 500 ms | p95 51 ms, p99 62 ms |
+| Today, while the trading run works | the same | p95 55 ms, p99 95 ms |
+| The trading run under that load | under 5 s | 0.4 s |
+
+No request failed. The stack has a small lake (5 tickers) and 4 active strategies, and the 20 books follow none of them, so a real trading run takes longer. Measuring on the full lake is left to the owner.
+
+Use `--people` and `--rps` to look for the ceiling, and `--strict` to exit 1 on a missed budget.
 
 ### Throughput
 
@@ -107,25 +147,57 @@ Measured on the same PC, best of several runs.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
 - **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
 
+### Large ticks and API latency on the CI runner
+
+Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. These are not numbers of the owner PC, which still has to run `tick-full`, `reads` and `actions`.
+
+| Case | Result | Target |
+|------|--------|--------|
+| Tick, 20 strategies, 1 portfolio | 1.71 s | under 5 s |
+| Tick, 5 strategies, 20 portfolios | 0.92 s | under 5 s |
+| Tick, 20 strategies, 50 portfolios, 500 tickers | 16 s | under 5 min |
+| Reads by 20 signed-in people, p95 | 24 ms | under 150 ms |
+| Reads by 20 signed-in people, p99 | 35 ms | under 500 ms |
+| Kill switch, p95 | 18 ms | under 1 s |
+| Approval of 50 tickets, p95 | 18 ms | under 2 s |
+| Order preview, paper, p95 | 27 ms | under 2 s |
+| Order preview, live, p95, broker time excluded | 40 ms | under 5 s |
+
 ## Slowdown gate
 
-`tools/benchmark_gate.py` runs small versions of seven cases and compares them with `tools/benchmark_baseline.json`. CI runs it in the `benchmark` job on every push to main, nightly, and on a pull request that changes the gate's own files.
+`tools/benchmark_gate.py` runs these cases, most of them small, and compares them with `tools/benchmark_baseline.json`. CI runs it in the `benchmark` job on every push to main, nightly, and on a pull request that changes the gate's own files.
 
 | Case | What runs | Limit | On a breach |
 |------|-----------|-------|-------------|
 | tick | 5 strategies, 1 portfolio, 30 tickers, best of 5 ticks | 1.25x baseline | CI fails (REQ-OPS-PERF-7) |
+| tick_20_strategies | 20 strategies, 1 portfolio, 30 tickers, best of 4 ticks | 1.25x baseline, warns over 5 s | CI fails (REQ-OPS-PERF-2) |
+| tick_20_portfolios | 5 strategies, 20 portfolios, 30 tickers, best of 4 ticks | 1.25x baseline, warns over 5 s | CI fails (REQ-OPS-PERF-2) |
+| tick_full | 20 strategies, 50 portfolios, 500 tickers, best of 2 ticks | 1.5x baseline or over 5 min | warning (REQ-QUAL-PERF-5) |
 | ingest | daily prices for 300 tickers, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
 | risk | one book, 100 positions, every rule on | 1.5x baseline or over 1 s | warning |
 | tickets | p95 of 20 approvals of 50 tickets | 1.5x baseline or over 2 s | warning |
 | registry | slowest read with 2,000 strategies and 20 versions each | 1.5x baseline or over 1 s | warning |
 | preview_paper | p95 of 20 manual previews on a paper book | 1.5x baseline or over 2 s | warning |
 | preview_live | p95 of 20 previews at a fake broker, 0.1 s an answer | 1.5x baseline or over 5 s | warning |
+| reads_p95, reads_p99 | 20 signed-in people reading console pages for 20 s, about a second between reads | 1.5x baseline or over 150 ms, 2x baseline or over 500 ms | warning (REQ-QUAL-PERF-1) |
+| kill_switch | p95 of 20 kill switch calls | 1.5x baseline or over 1 s | warning (REQ-QUAL-PERF-2) |
+| ticket_approval | p95 of 20 approvals of 50 tickets over HTTP | 1.5x baseline or over 2 s | warning (REQ-QUAL-PERF-2) |
+| preview_paper_http | p95 of 20 order previews of a paper book over HTTP | 1.5x baseline or over 2 s | warning (REQ-QUAL-PERF-2) |
+| preview_live_http | p95 of 20 live previews over HTTP through a fake broker that answers at once | 1.5x baseline or over 5 s | warning (REQ-QUAL-PERF-2) |
+| reads_lab | p95 of 4 clients while a lab run works in the API | 1.5x baseline or over 100 ms | warning |
+| reads_people | p95 of 10 people beside 2 lab runs, against one person alone | 1.5 times, on a PC only | warning |
+| lab | promotion preset, 10 tickers, 500 days, 10 trials, 4 workers | 1.5x baseline or over 120 s | warning (REQ-QUAL-PERF-6) |
+| api_idle | memory of the API after its pages were read | 1.2x baseline or over 400 MB | warning (REQ-QUAL-PERF-9) |
+| api_lab | the most it holds with one lab run inside | 1.2x baseline or over 450 MB | warning (REQ-QUAL-PERF-9) |
+| sign_in, today, tick_load | the [load target](#load-target) | 1.5x baseline or over its budget | warning (REQ-OPS-PERF-11) |
 
+- **Home PC budgets.** The lab, sign-in, Today and tick load budgets are written for the owner's PC. CI compares those cases with its own baseline only.
+- **Memory.** Megabytes are compared as they are, without the calibration. Growth under 15 MB is ignored.
 - **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
 - **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner (stored from the first CI run) and `local-windows` for a PC (not stored yet). A machine without an entry passes with a notice.
-- **Noise.** A case over its limit is measured once more and keeps its better time. A slowdown under 5 ms is ignored.
-- **Warn, never block.** The risk step, tickets, registry and preview cases only warn, as the owner decided (EXEC11).
-- **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`.
+- **Noise.** A case that would fail CI is measured once more and keeps its better time. A slowdown under 5 ms is ignored.
+- **Warn, never block.** Everything except tick and ingest only warns, as the owner decided (EXEC11, QUAL11). A warning case that cannot run is reported as a warning too.
+- **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`. GitHub hands out faster and slower runners, and the calibration does not cancel all of the difference: the tick reads up to 1.4 times higher on a fast one. Take the entry from a run with a `calibration` under 0.04 s, or a blocking case can fail on a fast runner with no change in the code. A new case needs its entry before its pull request can pass.
 
 ## Recommended sizes
 
@@ -145,7 +217,7 @@ Add to each row:
 
 Why these sizes:
 
-- The API needs about 250 MB plus about 50 MB per running job (`[api].max_concurrent_jobs`, default 2). The scheduler and Caddy add a few hundred MB. A worker needs about 250 MB plus its pool processes.
+- The API needs about 360 MB plus about 50 MB per running job (`[api].max_concurrent_jobs`, default 2). The scheduler and Caddy add a few hundred MB. A worker needs about 250 MB plus its pool processes.
 - The tick is a few seconds a day even at 20 traders. What grows with traders is lab work, and that goes to the worker.
 - Keep the disk under 70 % full. Backups snapshot the data, and with the DuckDB bar table each lab snapshot copies the whole lake (two are kept). Use the Parquet bar store before you turn the worker on: its snapshots are hard links.
 - For a big search, resize the VM for an hour rather than buying for the peak.
@@ -169,6 +241,6 @@ Optional Compose profiles need memory on top of the rows above ([deploy.md](depl
 
 - **DuckDB has one writer.** Only the API process opens the lake read-write. Ingests and data fetches share one lane and run one at a time. A short lake write from a request waits up to 60 s for that lane and then answers 503 `lake_busy` with `Retry-After`. The in-app backfill gives the lane up after each batch, so a queued ingest starts after one batch. Other processes read copies: the lab worker reads a snapshot, and CLI writes go through the API. More API processes would need a different lake, so grow the VM before adding processes.
 - **SQLite in WAL mode** has one writer at a time and many readers. Writes wait up to 10 s for the lock. A wait that runs out is logged as `state.lock_timeout` with the statement and thread, and the API answers 503 `state_busy` with `Retry-After`. That is plenty for 20 traders, but the state DB must sit on a local disk, so the `lab-worker` service runs on the same host as the API. A worker on another machine pulls jobs through the API instead ([deploy.md](deploy.md#a-worker-on-another-machine)).
-- **One API process.** `stonks serve` runs one process with a small job pool. Heavy reads from many clients at once queue behind each other. Measure with `tools/api_load.py --clients 20` before you grow past 20 traders.
+- **One API process.** `stonks serve` runs one process with a small job pool. Heavy reads from many clients at once queue behind each other. Measure with `tools.load_target --people 40 --rps 80` before you grow past 20 traders.
 - **The EODHD plan.** The free tier gives end-of-day prices only, for one year, with a small daily call limit. A paid end-of-day plan (about 20 USD a month) covers daily prices for a few thousand tickers. Fundamentals need a more expensive plan (about 60 to 100 USD a month), and each fundamentals call counts as several calls. Check the current plan page.
 - **Disk alerts.** `deploy/monitor/check-host.sh` warns when the disk passes 80 % (roadmap 14.6).

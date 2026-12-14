@@ -1,0 +1,129 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+
+import type { OutageView } from '../api/models';
+import { formatTime, formatWeekday, isoDay } from '../core/format/format';
+import { msg, t } from '../core/i18n/translate';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { RELOAD_PAGE } from '../core/pwa/app-update.service';
+import { ConnectivityService } from '../core/pwa/connectivity.service';
+import { OutagesService } from '../core/status/outages.service';
+
+/** What each outage means for the person reading, by component key. */
+const MEANING: Readonly<Record<string, string>> = {
+  scheduler: msg('The scheduler is stopped, so no planned run starts.'),
+  vendor: msg('The market data vendor does not answer, so new prices are late.'),
+  lake: msg('The data store does not answer, so prices and charts may not load.'),
+  broker: msg('The broker does not answer, so no order reaches it.'),
+  assistant: msg('The assistant model is offline, so the assistant cannot answer.'),
+};
+
+/** "14:02" today, else "Fri 14:02". */
+export function sinceText(at: number, now = Date.now()): string {
+  const iso = new Date(at).toISOString();
+  const sameDay = isoDay(new Date(at)) === isoDay(new Date(now));
+  return sameDay ? formatTime(iso) : `${formatWeekday(iso)} ${formatTime(iso)}`;
+}
+
+/** "The broker does not answer, so no order reaches it. Down since 14:02." */
+export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): string {
+  return `${t(MEANING[o.key] ?? o.message)} ${t('Down since {time}.', {
+    time: sinceText(Date.parse(o.since)),
+  })}`;
+}
+
+/**
+ * The lines between the chrome and the page that say what does not work now:
+ *
+ * - Stonks itself is gone or too busy to answer, and from when the figures
+ *   on the page are (REQ-QUAL-RES-12). It stays in view while scrolling.
+ * - Stonks is back, but the page was left alone because someone was typing:
+ *   its figures may still be old, with Reload.
+ * - A part behind Stonks is down, and since when (REQ-UX-RESIL-8). The rest
+ *   of the console works, so this is one quiet line.
+ *
+ * Offline, the page says it and these lines rest.
+ */
+@Component({
+  selector: 'app-shell-notices',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
+  template: `
+    <div role="status">
+      @if (lost(); as l) {
+        <p class="notice lost" data-notice="lost">
+          <strong>{{ l.title }}</strong> {{ l.text }}
+        </p>
+      } @else if (stale()) {
+        <p class="notice lost" data-notice="stale">
+          <span>{{
+            'Stonks answers again. This page was kept because you are typing, so its figures may be old.'
+              | t
+          }}</span>
+          <button type="button" class="btn btn-compact" (click)="reload()">
+            {{ 'Reload the page' | t }}
+          </button>
+        </p>
+      } @else if (connectivity.online() && outages.outages().length) {
+        <div class="notice" data-notice="outage">
+          @for (o of outages.outages(); track o.key) {
+            <p>{{ text(o) }}</p>
+          }
+        </div>
+      }
+    </div>
+  `,
+  styles: `
+    :host {
+      display: block;
+      position: sticky;
+      z-index: calc(var(--z-sticky) - 1);
+      top: var(--header-h, 0);
+    }
+    :host:has([data-notice='outage']) {
+      position: static;
+    }
+    p {
+      margin: 0;
+    }
+    .notice {
+      padding: var(--space-2) var(--gutter);
+      border-bottom: 1px solid var(--rule);
+      background: var(--warn-soft);
+      color: var(--ink);
+      font-size: var(--text-md);
+    }
+    .notice > * {
+      max-width: 90ch;
+    }
+    .lost {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1) var(--space-2);
+      border-bottom-color: var(--warn);
+      background: color-mix(in srgb, var(--warn) 14%, var(--raise));
+    }
+  `,
+})
+export class ShellNotices {
+  protected readonly connectivity = inject(ConnectivityService);
+  protected readonly outages = inject(OutagesService);
+  protected readonly reload = inject(RELOAD_PAGE);
+  /** Stonks came back while someone was typing: the page was not read again. */
+  readonly stale = input(false);
+  protected readonly text = outageText;
+
+  protected readonly lost = computed(() => {
+    const api = this.connectivity.api();
+    if (api === 'ok' || !this.connectivity.online()) return null;
+    const at = this.connectivity.lostAt();
+    const time = at === null ? t('now') : sinceText(at);
+    return {
+      title: api === 'busy' ? t('Stonks is too busy to answer.') : t('Stonks cannot be reached.'),
+      text: t(
+        'No answer since {time}, so every figure on this page is from before then. It comes back on its own.',
+        { time },
+      ),
+    };
+  });
+}

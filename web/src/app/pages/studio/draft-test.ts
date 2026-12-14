@@ -32,6 +32,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BacktestResultView } from '../../shared/lab-results/backtest-result';
 import { LabRunResultView } from '../../shared/lab-results/lab-run-result';
 import { AgoPipe } from '../../shared/format.pipes';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -114,6 +115,7 @@ class DraftRun<T, B> {
   selector: 'app-draft-test',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     BacktestResultView,
     LabRunResultView,
     PermissionNote,

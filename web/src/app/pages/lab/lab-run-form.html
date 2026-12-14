@@ -275,7 +275,7 @@
       </p>
 
       @if (selected(); as cls) {
-        <section class="adv-section" aria-labelledby="lr-space-title">
+        <section *appSection class="adv-section" aria-labelledby="lr-space-title">
           <h3 id="lr-space-title" class="adv-title">
             {{ 'Search space' | t }}
             <span class="legend-note">{{
@@ -304,7 +304,7 @@
         </section>
       }
 
-      <section class="adv-section" aria-labelledby="lr-search-title">
+      <section *appSection class="adv-section" aria-labelledby="lr-search-title">
         <h3 id="lr-search-title" class="adv-title">{{ 'Parameter search' | t }}</h3>
         <div class="grid-2">
           <div class="field">
@@ -483,7 +483,7 @@
         </div>
       </section>
 
-      <section class="adv-section" aria-labelledby="lr-heatmap-title">
+      <section *appSection class="adv-section" aria-labelledby="lr-heatmap-title">
         <h3 id="lr-heatmap-title" class="adv-title">{{ 'Parameter heatmap' | t }}</h3>
         <div class="checks-col">
           <label class="check">
@@ -773,7 +773,7 @@
         </div>
       }
 
-      <section class="adv-section" aria-labelledby="lr-opts-title">
+      <section *appSection class="adv-section" aria-labelledby="lr-opts-title">
         <h3 id="lr-opts-title" class="adv-title">{{ 'Test pass rules' | t }}</h3>
         @if (testCatalog.error(); as err) {
           <app-error-state
@@ -860,7 +860,7 @@
         }
       </section>
 
-      <section class="adv-section" aria-labelledby="lr-notes-title">
+      <section *appSection class="adv-section" aria-labelledby="lr-notes-title">
         <h3 id="lr-notes-title" class="adv-title">{{ 'More research notes' | t }}</h3>
         <label class="check">
           <input

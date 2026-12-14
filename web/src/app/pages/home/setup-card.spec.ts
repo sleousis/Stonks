@@ -25,12 +25,16 @@ const VIEW = {
 describe('SetupCard', () => {
   let http: HttpTestingController;
 
-  beforeEach(async () => {
+  /** A fresh visit: new services, the same browser storage. */
+  function configure() {
+    TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting(), HomeStore],
     });
     http = TestBed.inject(HttpTestingController);
-  });
+  }
+
+  beforeEach(configure);
 
   async function signIn(me = TRADER) {
     const session = TestBed.inject(SessionService);
@@ -94,7 +98,8 @@ describe('SetupCard', () => {
     expect(localStorage.getItem(`stonks.setupShown.${TRADER.user_id}`)).toBe('0');
 
     // Next visit: the guide was closed, so nothing is held.
-    fixture.destroy();
+    configure();
+    await signIn();
     fixture = TestBed.createComponent(SetupCard);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.reserve')).toBeNull();

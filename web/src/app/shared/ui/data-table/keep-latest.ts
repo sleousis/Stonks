@@ -10,16 +10,27 @@ import { type Resource, type Signal, linkedSignal } from '@angular/core';
  * arrives. An error clears it, so a retry starts from the loading state.
  *
  *   protected readonly page = keepLatest(this.orders);
+ *
+ * Rows of one portfolio must not stay under another one's name: pass the
+ * picked portfolio as `of`, and the old page goes at once when it changes
+ * (REQ-UX-SHELL-14).
+ *
+ *   keepLatest(this.orders, this.portfolioCtx.selectedId)
  */
-export function keepLatest<T>(res: Resource<T>): Signal<T | undefined> {
-  return linkedSignal<{ value: T | undefined; failed: boolean }, T | undefined>({
+export function keepLatest<T>(
+  res: Resource<T>,
+  of: () => unknown = () => null,
+): Signal<T | undefined> {
+  return linkedSignal<{ value: T | undefined; failed: boolean; of: unknown }, T | undefined>({
     source: () => ({
       value: res.hasValue() ? res.value() : undefined,
       failed: res.error() != null,
+      of: of(),
     }),
-    computation: ({ value, failed }, prev) => {
-      if (failed) return undefined;
-      return value !== undefined ? value : prev?.value;
+    computation: (now, prev) => {
+      if (now.failed) return undefined;
+      if (now.value !== undefined) return now.value;
+      return prev && prev.source.of === now.of ? prev.value : undefined;
     },
   });
 }

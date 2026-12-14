@@ -3,7 +3,7 @@
 The registry stores each strategy's artifact path relative to its artifacts
 folder, so a restore into a new data folder loads from the new folder.
 Rows written before this change hold an absolute path; they resolve to the
-same bundle under the current artifacts folder when it is there.
+same bundle under the current artifacts folder.
 """
 
 from __future__ import annotations
@@ -11,9 +11,11 @@ from __future__ import annotations
 import json
 import shutil
 
+import pytest
+
 from stonks.ops.backup import DataPaths, create_backup
 from stonks.ops.restore import restore_backup
-from stonks.registry.store import StrategyRegistry
+from stonks.registry.store import ArtifactChangedError, StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.momentum import Momentum
@@ -70,9 +72,9 @@ def test_a_legacy_absolute_path_resolves_under_the_current_artifacts_folder(tmp_
         assert reg.load(sid).params["lookback_days"] == 20
 
 
-def test_a_legacy_absolute_path_is_kept_when_the_bundle_is_not_in_the_artifacts_folder(
-    tmp_path,
-):
+def test_a_legacy_absolute_path_outside_the_artifacts_folder_is_not_loaded(tmp_path):
+    """A bundle holds models that are unpickled, so only the artifacts folder
+    is trusted (REQ-STRAT-SEC-9). Moving the bundle back makes it load."""
     with SqliteState(tmp_path / "state.sqlite") as state:
         state.migrate()
         reg = StrategyRegistry(state, tmp_path / "artifacts")
@@ -82,5 +84,8 @@ def test_a_legacy_absolute_path_is_kept_when_the_bundle_is_not_in_the_artifacts_
         state.execute("UPDATE strategies SET artifact_path = ? WHERE id = ?", [str(elsewhere), sid])
 
         [handle] = reg.list_all()
-        assert handle.artifact_path == elsewhere
+        assert handle.artifact_path == tmp_path / "artifacts" / sid
+        with pytest.raises(ArtifactChangedError):
+            reg.load(sid)
+        shutil.move(elsewhere, tmp_path / "artifacts" / sid)
         assert reg.load(sid).params["lookback_days"] == 20

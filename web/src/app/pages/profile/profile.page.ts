@@ -21,6 +21,7 @@ import { formatDate } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -30,6 +31,7 @@ import { ProfileMfaRecovery } from './profile-mfa-recovery';
 import { ProfilePasskeys } from './profile-passkeys';
 import { ProfileSecurityHistory } from './profile-security-history';
 import { ProfileSessions } from './profile-sessions';
+import { TokenUses } from './token-uses';
 import { YourData } from './your-data';
 
 interface ScopeOption {
@@ -115,6 +117,7 @@ const ROLE_LABELS: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ProfileMfaRecovery,
+    GuardedSection,
     ProfilePasskeys,
     RouterLink,
     ReactiveFormsModule,
@@ -127,6 +130,7 @@ const ROLE_LABELS: Record<string, string> = {
     ProfileDisplay,
     ProfileSessions,
     ProfileSecurityHistory,
+    TokenUses,
     YourData,
     TranslatePipe,
   ],
@@ -338,6 +342,8 @@ export class ProfilePage {
   private loadingToolsets = false;
   protected readonly createdToken = signal<string | null>(null);
   protected readonly creatingToken = signal(false);
+  /** The token whose last uses are open (REQ-API-AUTH-20). */
+  protected readonly usesOf = signal<string | null>(null);
   protected readonly revoking = signal<string | null>(null);
 
   protected async changePassword(): Promise<void> {

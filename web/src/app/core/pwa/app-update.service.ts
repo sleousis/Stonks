@@ -21,6 +21,13 @@ export const RELOAD_PAGE = new InjectionToken<() => void>('RELOAD_PAGE', {
   },
 });
 
+/** Someone is typing, or a form on the page has unsaved changes: leave the page alone. */
+export function isEditing(doc: Document): boolean {
+  if (doc.querySelector(EDITING)) return true;
+  const active = doc.activeElement;
+  return active instanceof Element && active.matches(FIELD);
+}
+
 /** Being edited: a dirty Angular form control, or the focus in a field. */
 const EDITING = '.ng-dirty, [data-unsaved]';
 const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -80,14 +87,8 @@ export class AppUpdateService {
   }
 
   private tryReload(): void {
-    if (this.safe()) void this.reload();
+    if (!isEditing(this.doc)) void this.reload();
     else this.schedule(RELOAD_RETRY_MS);
-  }
-
-  private safe(): boolean {
-    if (this.doc.querySelector(EDITING)) return false;
-    const active = this.doc.activeElement;
-    return !(active instanceof Element && active.matches(FIELD));
   }
 
   private async reload(): Promise<void> {

@@ -3,7 +3,6 @@ clear message when the optional group is missing."""
 
 from __future__ import annotations
 
-import importlib.util
 from collections.abc import Sequence
 from typing import Any, ClassVar
 
@@ -44,17 +43,10 @@ class PretrainedForecaster(Forecaster):
             raise ValueError(f"max_context must be >= {self.min_context}")
         self._model: Any = None
 
-    @classmethod
-    def missing(cls) -> list[str]:
-        return [m for m in cls.requires if importlib.util.find_spec(m) is None]
-
     def _require(self) -> None:
-        gone = self.missing()
-        if gone:
-            raise ModelUnavailableError(
-                f"forecaster {self.name!r} needs {', '.join(gone)}: install the optional "
-                f"group with `uv sync --extra {self.extra}`"
-            )
+        reason = self.unavailable_reason()
+        if reason is not None:
+            raise ModelUnavailableError(reason)
 
     def model(self) -> Any:
         """The loaded model (loads it once)."""

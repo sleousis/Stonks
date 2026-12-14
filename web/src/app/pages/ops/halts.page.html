@@ -31,7 +31,7 @@
   <!-- Stale or disputed prices: the tickers, the reason, PAPER or LIVE. -->
   <app-data-holds-panel />
   <!-- Active: each halt in the halt colour, with its way out -------------->
-  <section class="page-section" aria-labelledby="active-title">
+  <section *appSection class="page-section" aria-labelledby="active-title">
     <div class="section-head">
       <h2 id="active-title">
         {{ 'Active halts' | t }}
@@ -180,7 +180,7 @@
 
   <!-- Past: only once there is some history; the standfirst counts it (F87). -->
   @if (halts.error() || !halts.hasValue() || past().length) {
-    <section class="page-section" aria-labelledby="past-title">
+    <section *appSection class="page-section" aria-labelledby="past-title">
       <div class="section-head">
         <h2 id="past-title">
           {{ 'Past halts' | t }}

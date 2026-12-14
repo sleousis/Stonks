@@ -1,5 +1,5 @@
 <!-- Setup --------------------------------------------------------------------->
-<section class="panel" aria-labelledby="test-setup-title">
+<section *appSection class="panel" aria-labelledby="test-setup-title">
   <div class="panel-head">
     <h2 id="test-setup-title">{{ 'Test setup' | t }}</h2>
     <span class="muted">{{ 'Shared by the backtest and the lab run' | t }}</span>
@@ -115,7 +115,7 @@
 </section>
 
 <!-- Backtest ------------------------------------------------------------------>
-<section class="panel" aria-labelledby="bt-title">
+<section *appSection class="panel" aria-labelledby="bt-title">
   <div class="panel-head">
     <h2 id="bt-title">{{ 'Backtest' | t }}</h2>
     <button
@@ -178,7 +178,7 @@
 </section>
 
 <!-- Lab run ------------------------------------------------------------------->
-<section class="panel" aria-labelledby="lab-title">
+<section *appSection class="panel" aria-labelledby="lab-title">
   <div class="panel-head">
     <h2 id="lab-title">{{ 'Lab run' | t }}</h2>
     <button

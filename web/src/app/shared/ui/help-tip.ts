@@ -50,7 +50,7 @@ let nextId = 0;
         type="button"
         class="trigger"
         [attr.popovertarget]="id"
-        [attr.aria-label]="'What is {term}?' | t: { term: m.entry.term | t }"
+        [attr.aria-label]="ask() || ('What is {term}?' | t: { term: m.entry.term | t })"
       >
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.3" />
@@ -168,6 +168,8 @@ export class HelpTip {
   readonly text = input<string | null | undefined>(null);
   /** The name the `text` explains. */
   readonly heading = input<string | null | undefined>(null);
+  /** The button's question, when "What is ...?" is the wrong one. */
+  readonly ask = input<string | null | undefined>(null);
 
   protected readonly match = computed<{
     key: string | null;

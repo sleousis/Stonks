@@ -1,5 +1,5 @@
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal } from '@angular/core';
+import { Component, ErrorHandler, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
@@ -10,7 +10,9 @@ import { SessionService } from '../core/auth/session.service';
 import { StepUpService } from '../core/auth/step-up.service';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
-import { ConnectivityService } from '../core/pwa/connectivity.service';
+import { ConsoleErrorHandler } from '../core/errors/console-error-handler';
+import { ToastService } from '../core/notify/toast.service';
+import { type ApiState, ConnectivityService } from '../core/pwa/connectivity.service';
 import { TRADER } from '../../testing/auth-fixtures';
 import { tick } from '../../testing/http';
 import { Shell } from './shell';
@@ -37,10 +39,23 @@ class LandingStub {
   }
 }
 
+@Component({ selector: 'app-broken-stub', template: '<h1>{{ boom() }}</h1>' })
+class BrokenPage {
+  protected boom(): string {
+    throw new Error('boom');
+  }
+}
+
 const me = signal<MeView | null>(TRADER);
+/** The connection as the shell sees it, without a timer asking the network. */
+const online = signal(true);
+const apiState = signal<ApiState>('ok');
+const restored = signal(0);
 
 function configureShell(): void {
   me.set(TRADER);
+  online.set(true);
+  apiState.set('ok');
   TestBed.configureTestingModule({
     providers: [
       ...provideApi(),
@@ -49,6 +64,7 @@ function configureShell(): void {
         { path: '', component: TodayPage },
         { path: 'orders', component: OrdersPage },
         { path: 'chat', component: OrdersPage, data: { worksOffline: true } },
+        { path: 'broken', component: BrokenPage },
         { path: 'login', component: LoginPage, data: { bare: true } },
         {
           path: 'landing',
@@ -57,6 +73,19 @@ function configureShell(): void {
           loadComponent: () => Promise.resolve(LandingStub),
         },
       ]),
+      { provide: ErrorHandler, useExisting: ConsoleErrorHandler },
+      {
+        provide: ConnectivityService,
+        useValue: {
+          online,
+          api: apiState,
+          lostAt: signal(Date.now()),
+          restored,
+          watch: () => undefined,
+          answered: () => undefined,
+          suspect: () => undefined,
+        },
+      },
       {
         provide: SessionService,
         useValue: {
@@ -113,7 +142,7 @@ describe('Shell', () => {
   });
 
   it('offline, a page shows the offline notice instead of failing reads', async () => {
-    TestBed.inject(ConnectivityService).online.set(false);
+    online.set(false);
     await settle();
     expect(el.querySelector('main#main app-offline-page')).not.toBeNull();
     expect(el.querySelector('main#main h1')!.textContent).not.toBe('Today');
@@ -122,7 +151,7 @@ describe('Shell', () => {
   it('CHAT-STATE-8, CHAT-PHONE-17: a page marked worksOffline stays, with its own offline state', async () => {
     await router.navigateByUrl('/chat');
     await settle();
-    TestBed.inject(ConnectivityService).online.set(false);
+    online.set(false);
     await settle();
     expect(el.querySelector('main#main app-offline-page')).toBeNull();
     expect(el.querySelector('main#main h1')!.textContent).toBe('Orders');
@@ -204,6 +233,52 @@ describe('Shell', () => {
     } as HaltView);
     fixture.detectChanges();
     expect(el.querySelector('header.chrome')!.getAttribute('data-tone')).toBe('kill');
+  });
+
+  it('a broken page says so, and the chrome, the toasts and the next page go on (REQ-UX-RESIL-3)', async () => {
+    TestBed.inject(ConsoleErrorHandler).log = vi.fn();
+    await router.navigateByUrl('/broken');
+    await settle();
+    expect(el.querySelector('main#main app-section-error')!.textContent).toContain(
+      'This page stopped working',
+    );
+    expect(el.querySelector('header.chrome app-session-strip')).not.toBeNull();
+    expect(el.querySelector('app-bottom-nav nav.bottom-nav')).not.toBeNull();
+    TestBed.inject(ToastService).info('still here');
+    await settle();
+    expect(el.querySelector('app-toast-outlet')!.textContent).toContain('still here');
+
+    await router.navigateByUrl('/orders');
+    await settle();
+    expect(el.querySelector('main#main h1')!.textContent).toBe('Orders');
+    expect(el.querySelector('app-section-error')).toBeNull();
+  });
+
+  it('builds the page anew when Stonks answers again, unless someone types (REQ-QUAL-RES-12)', async () => {
+    const made = TodayPage.made;
+    apiState.set('unreachable');
+    await settle();
+    // The page stays, under a line that says how old it is.
+    expect(el.querySelector('main#main h1')!.textContent).toBe('Today');
+    expect(el.querySelector('[data-notice="lost"]')).not.toBeNull();
+    apiState.set('ok');
+    restored.update((n) => n + 1);
+    await settle();
+    expect(TodayPage.made).toBe(made + 1);
+    expect(el.querySelector('main#main h1')!.textContent).toBe('Today');
+    expect(el.querySelector('[data-notice]')).toBeNull();
+
+    const draft = document.createElement('textarea');
+    document.body.append(draft);
+    draft.focus();
+    restored.update((n) => n + 1);
+    await settle();
+    expect(TodayPage.made).toBe(made + 1);
+    expect(el.querySelector('[data-notice="stale"]')).not.toBeNull();
+    draft.remove();
+    await router.navigateByUrl('/orders');
+    await settle();
+    expect(el.querySelector('[data-notice="stale"]')).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { AssistantChatService } from '../../../api/assistant-chat.service';
+import type { QueueItem } from '../../../api/assistant-events';
 import { ASSISTANT_STREAM } from '../../../api/assistant-stream';
 import { ApiError } from '../../../core/http/api-error';
 import { ANNOUNCER, ATTACHMENTS_PORT, SESSION_PORT } from '../contracts';
@@ -418,6 +419,44 @@ describe('ChatSession', () => {
     expect(api['send'].mock.calls[1][1]).toMatchObject({ text: 'Charlie' });
   });
 
+  it('CHAT-QUEUE-2: a row the server confirms keeps its place before rows still being sent', async () => {
+    // ACHAT-E2E-30 on CI: the confirmed row moved to the end, so "Remove
+    // queued message 2" removed the first message and the second one ran.
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    const answers: ((v: unknown) => void)[] = [];
+    api['send'].mockImplementation(() => new Promise((r) => answers.push(r)));
+    const row = (id: string, clientMessageId: string, text: string) => ({
+      message: null,
+      queueItem: {
+        id,
+        clientMessageId,
+        text,
+        attachmentIds: [],
+        contextRefs: [],
+        state: 'queued',
+        createdAt: T0,
+      },
+    });
+    const one = session.send({ text: 'one', attachmentIds: [], contextRefs: [] }, 'cm-1');
+    const two = session.send({ text: 'two', attachmentIds: [], contextRefs: [] }, 'cm-2');
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0](row('q1', 'cm-1', 'one'));
+    await one;
+    expect(session.queue().items.map((q) => q.id)).toEqual(['q1', 'local:cm-2']);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1](row('q2', 'cm-2', 'two'));
+    await two;
+    expect(session.queue().items.map((q) => q.id)).toEqual(['q1', 'q2']);
+  });
+
   it('CHAT-QUEUE-2: an edit saved before the server has the row reaches the server', async () => {
     // ACHAT-E2E-30 on CI: Save came while the row was still local, so the
     // edit stayed in the page and the server ran the old text.
@@ -518,6 +557,64 @@ describe('ChatSession', () => {
     await sent;
     await vi.waitFor(() => expect(api['removeQueueItem']).toHaveBeenCalledWith('cnv_1', 'q2'));
     expect(session.queue().items).toEqual([]);
+  });
+
+  describe('CHAT-QUEUE-1: rows keep their typed order while sends are in flight', () => {
+    // ACHAT-E2E-30 on CI: "Remove queued message 2" removed row 1, because an
+    // answered send moved its row behind the one still on its way.
+    const row = (n: number): QueueItem => ({
+      id: `q${n}`,
+      clientMessageId: `cm-${n}`,
+      text: `row ${n}`,
+      attachmentIds: [],
+      contextRefs: [],
+      state: 'queued',
+      createdAt: T0,
+    });
+    const texts = () => session.queue().items.map((q) => q.text);
+    const answers: ((v: unknown) => void)[] = [];
+
+    beforeEach(async () => {
+      answers.length = 0;
+      await session.open('cnv_1', 'cnv_1');
+      stream.emit(
+        ev({
+          type: 'RUN_STARTED',
+          threadId: 'cnv_1',
+          runId: 'trn_1',
+          input: { userMessageId: 1, kind: 'message' },
+        }),
+      );
+      session.flush();
+      api['send'].mockImplementation(() => new Promise((r) => answers.push(r)));
+      for (const n of [1, 2])
+        void session.send({ text: `row ${n}`, attachmentIds: [], contextRefs: [] }, `cm-${n}`);
+      await vi.waitFor(() => expect(answers.length).toBe(1));
+      expect(texts()).toEqual(['row 1', 'row 2']);
+    });
+
+    it('an answered send keeps its place', async () => {
+      answers[0]({ message: null, queueItem: row(1) });
+      await vi.waitFor(() => expect(session.queue().items[0].id).toBe('q1'));
+      expect(texts()).toEqual(['row 1', 'row 2']);
+    });
+
+    it('a server snapshot keeps the row still being sent, once', async () => {
+      const snapshot = (items: QueueItem[]) => {
+        stream.emit(
+          ev({
+            type: 'CUSTOM',
+            name: 'stonks.queue',
+            value: { conversationId: 'cnv_1', items, hold: null },
+          }),
+        );
+        session.flush();
+      };
+      snapshot([row(1)]);
+      expect(texts()).toEqual(['row 1', 'row 2']);
+      snapshot([row(1), row(2)]);
+      expect(session.queue().items.map((q) => q.id)).toEqual(['q1', 'q2']);
+    });
   });
 
   it('CHAT-QUEUE-1: a send while a turn runs joins the queue at once', async () => {

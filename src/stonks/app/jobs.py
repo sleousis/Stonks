@@ -1105,6 +1105,8 @@ class JobRunner:
         #: Work submitted to each lane and not finished yet (jobs and short
         #: writes), so :meth:`lane_waiting` can count what waits its turn.
         self._lane_work: dict[str, set[Future[Any]]] = {}
+        #: When each future of ``_lane_work`` was queued (``time.monotonic``).
+        self._lane_since: dict[Future[Any], float] = {}
         self._handlers: dict[str, _Registration] = {}
         self._futures: dict[str, Future[None]] = {}
         self._contexts: dict[str, JobContext] = {}
@@ -1516,15 +1518,32 @@ class JobRunner:
             work = list(self._lane_work.get(lane, ()))
         return sum(1 for f in work if not f.running() and not f.done())
 
+    def lane_waits(self) -> dict[str, tuple[int, float]]:
+        """Per lane: the work waiting its turn and how many seconds the
+        oldest of it has waited, for the metrics (REQ-QUAL-OBS-4)."""
+        now = time.monotonic()
+        with self._guard:
+            work = {
+                lane: [(f, self._lane_since.get(f, now)) for f in self._lane_work.get(lane, ())]
+                for lane in self._lanes
+            }
+        out = {}
+        for lane, rows in work.items():
+            waits = [now - since for f, since in rows if not f.running() and not f.done()]
+            out[lane] = (len(waits), max(waits, default=0.0))
+        return out
+
     def _track_lane(self, lane: str, future: Future[Any]) -> None:
         with self._guard:
             self._lane_work.setdefault(lane, set()).add(future)
+            self._lane_since[future] = time.monotonic()
         # a future already done runs the callback here, after the add
         future.add_done_callback(lambda f, name=lane: self._untrack_lane(name, f))
 
     def _untrack_lane(self, lane: str, future: Future[Any]) -> None:
         with self._guard:
             self._lane_work.get(lane, set()).discard(future)
+            self._lane_since.pop(future, None)
 
     def _cancellable_kind(self, kind: str) -> bool:
         reg = self._handlers.get(kind)
@@ -1897,8 +1916,13 @@ class JobRunner:
         if isinstance(exc, AppError):
             message = redact_secrets(str(exc), self.secrets())
             log.warning("job.failed", error=message, error_type=type(exc).__name__)
+            detail = exc.admin_detail
             self._finish_safely(
-                job_id, "failed", error=message, progress_json=self._frozen(ctx, "failed")
+                job_id,
+                "failed",
+                error=message,
+                error_detail=None if detail is None else redact_secrets(detail, self.secrets()),
+                progress_json=self._frozen(ctx, "failed"),
             )
             return
         message = format_exception(exc, self.secrets())

@@ -1,0 +1,11 @@
+kind = "new"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "See how well Stonks keeps its promises"
+el = "Δείτε πόσο καλά κρατά τις υποσχέσεις του το Stonks"
+
+[body]
+en = "The new Service levels page shows how often the trading run, the prices and the alerts were on time in the last 28 days, and how often the app was there in market hours. You get a short report each week."
+el = "Η νέα σελίδα Επίπεδα υπηρεσίας δείχνει πόσο συχνά η εκτέλεση συναλλαγών, οι τιμές και οι ειδοποιήσεις ήταν στην ώρα τους τις τελευταίες 28 ημέρες, και πόσο συχνά η εφαρμογή ήταν διαθέσιμη σε ώρες αγοράς. Λαμβάνετε μια σύντομη αναφορά κάθε εβδομάδα."

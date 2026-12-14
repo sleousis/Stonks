@@ -13,6 +13,7 @@ import { provideApi } from '../../api/provide-api';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PASSKEYS, type Passkeys } from '../../core/auth/webauthn';
+import { KEPT_FORM_KEY } from '../../core/forms/kept-form';
 import { DEVICE_INFO, NOTIFICATION_API } from '../../core/pwa/notification-permission.service';
 import { PUSH_SUBSCRIPTION_API } from '../../core/pwa/push-subscription-api';
 import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
@@ -189,6 +190,20 @@ describe('LoginPage', () => {
     });
     await settle();
     expect(el.querySelector('[data-testid="use-passkey"]')).toBeNull();
+  });
+
+  it('says that a half-filled form was not saved and comes back (REQ-ACCT-SESS-13)', () => {
+    expect(render().textContent).not.toContain('What you typed');
+    sessionStorage.setItem(
+      KEPT_FORM_KEY,
+      JSON.stringify({ userId: 'u1', path: '/x', at: Date.now(), fields: [] }),
+    );
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+    });
+    controller = TestBed.inject(HttpTestingController);
+    expect(render({ idle: '1' }).textContent).toContain('What you typed was not saved or sent');
   });
 
   it('says why after an idle sign-out (REQ-UX-A11Y-9)', () => {
@@ -505,6 +520,48 @@ describe('LoginPage', () => {
     await settle();
     expect(el.querySelector('[data-testid="recovery-sent"]')?.textContent).toContain(
       'Check your email and open the link.',
+    );
+  });
+
+  it('names the phone clock after three wrong codes in a row (REQ-ACCT-MFA-11)', async () => {
+    const el = render({ step: 'code' });
+    (await nextRequest(controller, '/api/auth/mfa/enrol', 'POST')).flush(problem(409, 'conflict'), {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await settle();
+    const alert = () => el.querySelector('[role="alert"]')?.textContent ?? '';
+    for (let i = 1; i <= 3; i++) {
+      type(el, '#verify-code', `00000${i}`);
+      submit(el);
+      (await nextRequest(controller, '/api/auth/mfa/verify', 'POST')).flush(
+        problem(401, 'invalid_credentials'),
+        UNAUTHORIZED,
+      );
+      await settle();
+      expect(alert()).toContain('did not match');
+      if (i < 3) expect(alert()).not.toContain('clock');
+    }
+    expect(alert()).toContain("Your phone's clock may be off");
+    expect(alert()).toContain('Turn on automatic date and time');
+  });
+
+  it('sends a locked account to an admin (REQ-ACCT-MFA-10)', async () => {
+    const el = render({ step: 'code' });
+    (await nextRequest(controller, '/api/auth/mfa/enrol', 'POST')).flush(problem(409, 'conflict'), {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await settle();
+    type(el, '#verify-code', '000000');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/mfa/verify', 'POST')).flush(
+      problem(403, 'mfa_locked'),
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await settle();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'Ask an admin to reset your authenticator app.',
     );
   });
 

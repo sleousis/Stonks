@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 
 import { LiveService } from '../../api/live.service';
 import type { LivePreviewView, PreviewOrderView } from '../../api/models';
@@ -56,7 +64,11 @@ export class LivePreviewPanel {
 
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
   protected readonly running = signal(false);
-  protected readonly result = signal<LivePreviewView | null>(null);
+  /** The last dry run, of this portfolio only: another one picked clears it. */
+  protected readonly result = linkedSignal<string, LivePreviewView | null>({
+    source: () => this.portfolioId(),
+    computation: () => null,
+  });
   protected readonly failed = signal<unknown>(null);
   protected readonly outcome = previewOutcome;
   protected readonly date = formatDate;

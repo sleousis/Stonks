@@ -142,3 +142,57 @@ def test_the_console_reads_the_page_link(http, auth, settings):
     resp = http.get("/api/status/page", headers=_h(token))
     assert resp.status_code == 200
     assert resp.json() == {"url": "https://status.example.net:8443/"}
+
+
+def test_a_signed_in_person_reads_what_is_down(app, http, auth, settings):
+    """REQ-UX-RESIL-8: one plain line per part that is down, and since when."""
+    token = _token(auth, settings, "viewer@example.com", Role.VIEWER, ["read"])
+    board = app.state.services.status_board
+    http.get("/api/status/outages", headers=_h(token))
+    assert board.wait_idle(30)
+    resp = http.get("/api/status/outages", headers=_h(token))
+    assert resp.status_code == 200
+    body = resp.json()
+    # No scheduler runs in this app; the simulated broker is never an outage.
+    down = {o["key"]: o for o in body["outages"]}
+    assert "scheduler" in down
+    assert "broker" not in down
+    assert down["scheduler"]["message"] == "The scheduler has not checked in lately."
+    assert datetime.fromisoformat(down["scheduler"]["since"]) <= datetime.fromisoformat(
+        body["checked_at"]
+    )
+
+
+def test_the_status_token_does_not_read_the_outages(app, probe_token):
+    with TestClient(app, client=("203.0.113.7", 50000)) as http:
+        assert http.get("/api/status/outages", headers=_h(probe_token)).status_code == 403
+
+
+# ---- the service levels (REQ-OPS-OBS-9) -------------------------------------------------
+
+
+def test_an_admin_reads_the_service_levels(http, auth, settings):
+    token = _token(auth, settings, "admin@example.com", Role.ADMIN, ["read", "admin"])
+    resp = http.get("/api/status/service-levels", headers=_h(token))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["window_days"] == 28
+    levels = {v["key"]: v for v in body["levels"]}
+    assert {k: v["objective"] for k, v in levels.items()} == {
+        "tick_on_time": 0.99,
+        "ingest_on_time": 0.99,
+        "api_availability": 0.995,
+        "alert_delivery": 0.99,
+    }
+
+
+@pytest.mark.parametrize(
+    ("role", "scopes"), [(Role.VIEWER, ["read"]), (Role.TRADER, ["read", "lab"])]
+)
+def test_only_admins_read_the_service_levels(http, auth, settings, role, scopes):
+    token = _token(auth, settings, f"{role.value}@example.com", role, scopes)
+    assert http.get("/api/status/service-levels", headers=_h(token)).status_code == 403
+
+
+def test_the_status_token_cannot_read_the_service_levels(http, probe_token):
+    assert http.get("/api/status/service-levels", headers=_h(probe_token)).status_code == 403

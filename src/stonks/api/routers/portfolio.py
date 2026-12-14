@@ -4,9 +4,16 @@ every trader. Reads take an optional ``portfolio_id`` that must be yours
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
-from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import (
+    PageDep,
+    PortfolioIdDep,
+    PrincipalDep,
+    ServicesDep,
+    client_ip,
+    needs,
+)
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
@@ -57,7 +64,9 @@ def get_construction(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Con
     operation_id="getPortfolioTotals",
     dependencies=needs(Permission.PORTFOLIO_TOTALS),
 )
-def get_totals(services: ServicesDep, principal: PrincipalDep) -> PortfolioTotalsView:
+def get_totals(
+    request: Request, services: ServicesDep, principal: PrincipalDep
+) -> PortfolioTotalsView:
     """Admins: cash and value summed across every active portfolio. No
     tickers and no per-person numbers."""
-    return services.portfolio.totals(principal)
+    return services.portfolio.totals(principal, ip=client_ip(request))

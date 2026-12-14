@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 
 import type { InstrumentAssetClass } from '../../api/search.service';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -46,7 +47,7 @@ const MAX_INDICATORS = 32;
 @Component({
   selector: 'app-rule-builder',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ConditionEditor, TickerInput, TranslatePipe],
+  imports: [GuardedSection, ConditionEditor, TickerInput, TranslatePipe],
   templateUrl: './rule-builder.html',
   styleUrl: './rule-builder.scss',
 })

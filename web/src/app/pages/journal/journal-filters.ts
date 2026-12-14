@@ -14,6 +14,7 @@ import { ActivatedRoute, type ParamMap, Router } from '@angular/router';
 import { JournalService } from '../../api/journal.service';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { planLabel, sleeveLabel } from './journal-format';
 
@@ -334,13 +335,14 @@ export class JournalFilterBar {
   readonly withStatus = input(false);
 
   private readonly journal = inject(JournalService);
+  private readonly ctx = inject(PortfolioContextService);
   protected readonly statuses = STATUSES;
   protected readonly plans = ['followed', 'broke', 'not_said'] as const;
   protected readonly f = computed(() => this.state().filters());
   protected readonly more = signal(false);
 
   private readonly labels = resource({
-    params: () => (this.more() ? {} : undefined),
+    params: () => (this.more() ? { portfolio: this.ctx.selectedId() } : undefined),
     loader: () => this.journal.labels(),
   });
   private readonly playbooks = resource({

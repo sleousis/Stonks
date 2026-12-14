@@ -23,6 +23,7 @@ from stonks.app.errors import (
     NotFoundError,
     ValidationError,
 )
+from stonks.app.ownership import sees_all
 from stonks.app.strategies import FailingCheck
 from stonks.app.universes import UniverseUser
 from stonks.ingest.redact import redact_secrets
@@ -87,6 +88,8 @@ class ProblemDetails(BaseModel):
     used_by: list[UniverseUser] | None = None
     #: A write a halt refused (409, REQ-API-WRITE-7): the halt.
     halt: ProblemHalt | None = None
+    #: The raw error behind ``detail``, sent to admins only.
+    error_detail: str | None = None
 
 
 _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (
@@ -152,6 +155,9 @@ def install_error_handlers(app: FastAPI) -> None:
         extend = getattr(exc, "problem_extensions", None)
         extensions = extend() if callable(extend) else None
         code = getattr(exc, "code", None)
+        raw = _admin_detail(request, exc)
+        if raw is not None:
+            extensions = {**(extensions if isinstance(extensions, dict) else {}), **raw}
         if request.method not in _SAFE_METHODS and is_refusal(code):
             await run_in_threadpool(_audit_refusal, request, str(code), status)
         return problem(
@@ -197,15 +203,23 @@ def install_error_handlers(app: FastAPI) -> None:
         held = _lake_lock_in(exc)
         if held is not None:
             return _busy_problem(request, held)
+        # This answer is sent outside the request log, so it names the id itself.
+        request_id = getattr(request.state, "request_id", None)
         # Never echo internals (paths, SQL, credentials) to the client, and
         # scrub the configured credentials from the log line too.
         _log.error(
             "api.unhandled_error",
+            request_id=request_id,
             path=request.url.path,
             error=redact_secrets(str(exc), _configured_secrets(request)),
             error_type=type(exc).__name__,
         )
-        return problem(request, 500, detail="internal server error")
+        return problem(
+            request,
+            500,
+            detail="internal server error",
+            headers={"X-Request-Id": request_id} if request_id else None,
+        )
 
 
 def _busy_problem(request: Request, exc: BaseException) -> JSONResponse:
@@ -244,6 +258,15 @@ def _lake_lock_in(exc: BaseException) -> BaseException | None:
             return current
         current = current.__cause__ or current.__context__
     return None
+
+
+def _admin_detail(request: Request, exc: AppError) -> dict[str, str] | None:
+    """``error_detail`` with the raw error for a signed-in admin, ``None``
+    for everyone else (REQ-STRAT-XC-2)."""
+    principal = getattr(request.state, "principal", None)
+    if exc.admin_detail is None or principal is None or not sees_all(principal):
+        return None
+    return {"error_detail": redact_secrets(exc.admin_detail, _configured_secrets(request))}
 
 
 def _audit_refusal(request: Request, code: str, status: int) -> None:

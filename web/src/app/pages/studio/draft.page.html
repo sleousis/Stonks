@@ -147,7 +147,7 @@
           <p>{{ 'Code strategies are turned off on this server. Ask your admin.' | t }}</p>
         </div>
       } @else {
-        <section class="page-section" aria-labelledby="code-title">
+        <section *appSection class="page-section" aria-labelledby="code-title">
           <div class="section-head">
             <h2 id="code-title">{{ 'Source' | t }}</h2>
             <button
@@ -196,7 +196,7 @@
       }
     } @else if (spec(); as s) {
       <div class="build-grid">
-        <section class="page-section builder" aria-labelledby="rules-title">
+        <section *appSection class="page-section builder" aria-labelledby="rules-title">
           <header class="section-head">
             <h2 id="rules-title">{{ 'Rules' | t }}</h2>
           </header>
@@ -212,7 +212,7 @@
         </section>
 
         <aside class="preview" aria-labelledby="check-title">
-          <section class="page-section">
+          <section *appSection class="page-section">
             <header class="section-head">
               <h2 id="check-title">{{ 'Check' | t }}</h2>
               @switch (validationState()) {
@@ -309,6 +309,13 @@
                     }
                   } @else {
                     <span>{{ 'Fix the problems above, then check again.' | t }}</span>
+                  }
+                  @if (sm.error_detail) {
+                    <app-job-failure
+                      [text]="'The check failed.' | t"
+                      [detail]="sm.error_detail"
+                      [live]="false"
+                    />
                   }
                 </div>
               }

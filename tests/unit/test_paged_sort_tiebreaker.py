@@ -107,6 +107,8 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     "services.assistant.turns": ("assistant/store.py", "ORDER BY started_at, id"),
     "auth.list_passkeys": ("auth/service.py", "ORDER BY created_at, id"),
     "auth.list_tokens": ("auth/service.py", "ORDER BY created_at, id"),
+    # One call: the last uses of one API token (auth.token_uses).
+    "uses": ("auth/token_uses.py", "ORDER BY id DESC"),
     "auth.list_sessions": (
         "auth/service.py",
         "ORDER BY last_seen_at DESC, created_at DESC, id_hash",
@@ -161,7 +163,8 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     # PRIMARY KEY (old_symbol, valid_to, source). The bundled list follows,
     # sorted by the same day and symbol.
     "changes.list": ("store/lake.py", "FROM symbol_changes ORDER BY valid_to, old_symbol, source"),
-    "people.attention": ("app/people.py", "key=lambda a: (not a.blocked, -a.problems, a.user_id)"),
+    # One call: GET /api/people reads it before it pages (people.attention).
+    "found": ("app/people.py", "key=lambda a: (not a.blocked, -a.problems, a.user_id)"),
     # PRIMARY KEY (sell_fill_id, buy_fill_id).
     "_service(services).picks": ("app/tax.py", "ORDER BY p.sell_fill_id, p.buy_fill_id"),
     "services.tickets.list": ("production/tickets.py", "ORDER BY created_at DESC, ticker, id"),

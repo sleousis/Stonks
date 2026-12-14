@@ -24,11 +24,39 @@ _USER_NAMESPACE = "stonks_user_strategies"
 _MAX_REQUEST_BYTES = 1 << 31
 
 
+#: Stonks' own code: a ValueError or TypeError raised there is a check that
+#: refused the strategy, with a message written for people.
+_STONKS_ROOT = str(Path(__file__).resolve().parents[1]) + os.sep
+
+
+def _failure(exc: BaseException, module_file: str | None) -> dict[str, Any]:
+    """How a raised ``exc`` goes to the server: its type and text, the line
+    of the user module it came from, and whether a Stonks check raised it."""
+    line: int | None = None
+    last = ""
+    tb = exc.__traceback__
+    while tb is not None:
+        last = tb.tb_frame.f_code.co_filename
+        if module_file is not None and last == module_file:
+            line = tb.tb_lineno
+        tb = tb.tb_next
+    if isinstance(exc, SyntaxError) and exc.filename == module_file:
+        line = exc.lineno
+    return {
+        "ok": False,
+        "error_type": type(exc).__name__,
+        "message": str(exc),
+        "line": line,
+        "rule": type(exc) in (ValueError, TypeError) and last.startswith(_STONKS_ROOT),
+    }
+
+
 class _Worker:
     def __init__(self, inp: IO[bytes], out: IO[bytes]) -> None:
         self._in = inp
         self._out = out
         self._cls: type | None = None
+        self.module_file: str | None = None
         self._instances: dict[int, Any] = {}
         self._next_id = 1
         self._workdir = Path(".")
@@ -99,7 +127,7 @@ class _Worker:
         package = sys.modules.setdefault(_USER_NAMESPACE, types.ModuleType(_USER_NAMESPACE))
         package.__path__ = []  # type: ignore[attr-defined]
         module = types.ModuleType(module_name)
-        module.__file__ = str(message["file"])
+        module.__file__ = self.module_file = str(message["file"])
         sys.modules[module_name] = module
         code = compile(source, module.__file__, "exec")
         exec(code, module.__dict__)
@@ -222,7 +250,7 @@ class _Worker:
             except BaseException as exc:
                 if isinstance(exc, KeyboardInterrupt):
                     raise
-                self._send({"ok": False, "error_type": type(exc).__name__, "message": str(exc)})
+                self._send(_failure(exc, self.module_file))
                 continue
             self._send({"ok": True, "result": result})
 
@@ -274,7 +302,7 @@ def main() -> None:
     try:
         described = worker.boot(boot)
     except BaseException as exc:
-        worker._send({"ok": False, "error_type": type(exc).__name__, "message": str(exc)})
+        worker._send(_failure(exc, worker.module_file))
         return
     worker._send({"ok": True, "result": described})
     worker.serve()

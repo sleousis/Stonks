@@ -37,19 +37,19 @@
   @let s = sheet.value();
 
   @if (verdict(); as v) {
-    <section class="verdict-card" [attr.aria-label]="'Verdict' | t">
+    <section *appSection class="verdict-card" [attr.aria-label]="'Verdict' | t">
       <app-strategy-verdict [verdict]="v" />
     </section>
   }
 
-  <section class="tiles summary-strip strip-4" [attr.aria-label]="'Trial result' | t">
+  <section *appSection class="tiles summary-strip strip-4" [attr.aria-label]="'Trial result' | t">
     @for (t of tiles(); track t.label) {
       <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
     }
   </section>
 
   <div class="sheet-grid">
-    <section class="page-section span-wide" aria-labelledby="curve-title">
+    <section *appSection class="page-section span-wide" aria-labelledby="curve-title">
       <header class="section-head">
         <h2 id="curve-title">{{ 'Test book value' | t }}</h2>
         @if (s.paper.latest_day) {
@@ -73,7 +73,7 @@
       </div>
     </section>
 
-    <section class="page-section span-wide" aria-labelledby="months-title">
+    <section *appSection class="page-section span-wide" aria-labelledby="months-title">
       <header class="section-head">
         <h2 id="months-title">{{ 'Monthly returns' | t }}</h2>
       </header>
@@ -84,7 +84,7 @@
       }
     </section>
 
-    <section class="page-section" aria-labelledby="golive-title">
+    <section *appSection class="page-section" aria-labelledby="golive-title">
       <header class="section-head">
         <h2 id="golive-title">{{ 'Approval check' | t }}</h2>
         <app-status-pill
@@ -115,7 +115,7 @@
       }
     </section>
 
-    <section class="page-section" aria-labelledby="tests-title">
+    <section *appSection class="page-section" aria-labelledby="tests-title">
       <header class="section-head">
         <h2 id="tests-title">{{ 'Robustness tests' | t }}</h2>
         @if (tests().length) {
@@ -147,7 +147,7 @@
       }
     </section>
 
-    <section class="page-section span-wide" aria-labelledby="trades-title">
+    <section *appSection class="page-section span-wide" aria-labelledby="trades-title">
       <header class="section-head">
         <h2 id="trades-title">{{ 'Recent test book trades' | t }}</h2>
       </header>
@@ -168,7 +168,7 @@
       }
     </section>
 
-    <section class="page-section span-wide" aria-labelledby="history-title">
+    <section *appSection class="page-section span-wide" aria-labelledby="history-title">
       <header class="section-head">
         <h2 id="history-title">{{ 'Status history' | t }}</h2>
       </header>

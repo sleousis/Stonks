@@ -6,9 +6,11 @@ import {
   type OnInit,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -1010,6 +1012,22 @@ export class ManualTicketPage implements OnInit {
       price: p.limit_price ?? p.reference_price,
     };
   });
+
+  constructor() {
+    // A check, a size or a refusal was for the portfolio picked then:
+    // another one picked clears them, and the typed ticket stays (REQ-UX-SHELL-14).
+    let before: string | null = null;
+    effect(() => {
+      const now = this.ctx.current()?.id ?? null;
+      untracked(() => {
+        if (before !== null && now !== before) {
+          this.edit(this.plan, null);
+          this.placed.set(null);
+        }
+      });
+      before = now ?? before;
+    });
+  }
 
   ngOnInit(): void {
     const t = this.ticker();

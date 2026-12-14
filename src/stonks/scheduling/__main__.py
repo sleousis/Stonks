@@ -71,15 +71,20 @@ def _store(settings: Any) -> RunStore:
 
 
 def _watchdog(ld: _Loaded, store: RunStore, notifier: Any) -> Any:
-    """The deadline watchdog plus the engine dead-man (roadmap 21.3.4)."""
+    """The deadline watchdog plus the engine dead-man (roadmap 21.3.4) and
+    the API availability probe (docs/slo.md)."""
     from stonks.engine.deadman import engine_deadman_from_settings
     from stonks.scheduling.deadman import DeadlineWatchdog
+    from stonks.slo.probe import api_probe_from_settings
 
     return DeadlineWatchdog(
         ld.specs,
         store,
         notifier,
-        extra_checks=[engine_deadman_from_settings(ld.settings, store, notifier)],
+        extra_checks=[
+            engine_deadman_from_settings(ld.settings, store, notifier),
+            api_probe_from_settings(ld.settings),
+        ],
     )
 
 

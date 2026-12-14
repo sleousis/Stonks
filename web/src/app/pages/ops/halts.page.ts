@@ -24,6 +24,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { NoBook, bookState } from '../../shared/ui/no-book';
@@ -117,6 +118,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DataHoldsPanel,
+    GuardedSection,
     ModeStamp,
     PageHeader,
     DataTable,

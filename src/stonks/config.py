@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from stonks.access_alerts.settings import AccessAlertsSettings
 from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
@@ -69,6 +70,7 @@ from stonks.sandbox.settings import SandboxSettings
 from stonks.scheduling.config import SchedulerConfig
 from stonks.screener.settings import ScreenerSettings
 from stonks.signup.settings import SignupSettings
+from stonks.slo.settings import SloSettings
 from stonks.status_board.settings import StatusBoardConfig
 from stonks.store.audit import AuditTolerances
 from stonks.store.bars import BarBackend
@@ -669,6 +671,10 @@ class ApiConfig(BaseModel):
     # Lifetime of a job-scoped ``?token=`` for event streams (EventSource
     # can't send the bearer header); see POST /api/jobs/{id}/stream-token.
     stream_token_ttl_seconds: int = Field(default=300, ge=10, le=3600)
+    # How long one busy thread may hold Python's interpreter lock before
+    # another gets a turn. Python's own 5 ms makes every step of a request
+    # wait behind a lab run in the same process. Read at start.
+    switch_interval_ms: float = Field(default=0.2, ge=0.05, le=100)
     default_page_size: int = Field(default=50, ge=1)
     max_page_size: int = Field(default=500, ge=1)
     ui_dist: Path = Path("web/dist")
@@ -775,6 +781,10 @@ class AuthConfig(BaseModel):
     #: per account for second-factor codes, and per client IP.
     max_failures: int = Field(default=5, ge=1)
     failure_window_minutes: float = Field(default=15.0, gt=0)
+    #: Wrong codes in a row, over any length of time, before codes stop
+    #: working for the account until an admin resets its second factor
+    #: (REQ-ACCT-MFA-10). NIST 800-63B allows at most 100.
+    max_consecutive_code_failures: int = Field(default=100, ge=5, le=100)
     totp_issuer: str = "Stonks"
     #: Passkeys and phone biometrics (WebAuthn) as a second factor
     #: (docs/security.md#passkeys). Off: nobody can add or use one.
@@ -1000,10 +1010,14 @@ class Settings(BaseSettings):
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
+    # ``[slo]``: the written service level targets (docs/slo.md).
+    slo: SloSettings = Field(default_factory=SloSettings)
     # ``[retention]``: how long each kind of record is kept (docs/retention.md).
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
     # ``[sandbox]``: the limits code strategies run under (REQ-STRAT-CODE-7).
     sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
+    # ``[access_alerts]``: spikes in sign-ups, failed sign-ins and 429 answers.
+    access_alerts: AccessAlertsSettings = Field(default_factory=AccessAlertsSettings)
     # ``[platform_alerts]``: the platform monitor's warnings sent to admins
     # (docs/monitoring.md "Alerts"). The monitor token is env only.
     platform_alerts: PlatformAlertsSettings = Field(default_factory=PlatformAlertsSettings)

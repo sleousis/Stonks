@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import os
+import time
 import urllib.error
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
-from tools import api_load, benchmark
+from tools import api_load, bench_api, benchmark, load_target
 
 
 def test_percentile_interpolates():
@@ -45,6 +50,64 @@ def test_run_load_cycles_paths_across_clients():
     assert {"/a", "/boom"} <= set(seen)
     assert result.errors == seen.count("/boom")
     assert result.requests == len(seen)
+
+
+def test_clients_do_not_click_in_step():
+    """20 clients that start together and pause alike would queue behind
+    each other, which measures the burst and not the server."""
+    starts: list[float] = []
+
+    def fetch(_path: str) -> None:
+        starts.append(time.perf_counter())
+
+    result = api_load.run_load(
+        "http://unused", clients=8, seconds=0.3, think_seconds=0.2, paths=["/a"], fetch=fetch
+    )
+    assert max(starts[:8]) - min(starts[:8]) > 0.05
+    assert set(result.p95_ms_by_path) == {"/a"}
+
+
+def test_each_client_reads_as_its_own_person():
+    """REQ-QUAL-PERF-1: 20 clients are 20 signed-in people, not one."""
+    used: set[str] = set()
+
+    def make_fetch(_base, headers, _timeout):
+        return lambda _path: used.add(headers["Cookie"])
+
+    people = [{"Cookie": f"stonks_session=s{i}"} for i in range(3)]
+    result = api_load.run_load(
+        "http://unused",
+        clients=3,
+        seconds=0.2,
+        think_seconds=0.01,
+        people=people,
+        make_fetch=make_fetch,
+    )
+    assert used == {p["Cookie"] for p in people}
+    assert result.errors == 0
+
+
+def test_timed_leaves_the_warm_up_out():
+    answers = iter([9.0, 1.0, 2.0, 3.0])
+    out = bench_api.timed(3, lambda: next(answers))
+    assert out["p50_seconds"] == 2.0
+    assert out["max_seconds"] == 3.0
+    assert 2.0 < out["p95_seconds"] <= 3.0
+
+
+def test_failed_reads_stop_the_benchmark(monkeypatch):
+    @contextlib.contextmanager
+    def no_server(env=None):
+        yield type("S", (), {"base_url": "http://unused"})()
+
+    monkeypatch.setattr(bench_api, "seeded_server", no_server)
+    monkeypatch.setattr(bench_api, "add_trader", lambda *_: ("u", "p"))
+    monkeypatch.setattr(bench_api, "sign_in", lambda *_: {})
+    monkeypatch.setattr(
+        bench_api, "run_load", lambda *a, **k: api_load.summarize([5.0], errors=1, seconds=1.0)
+    )
+    with pytest.raises(RuntimeError, match="1 of 2 reads failed"):
+        bench_api.bench_reads(2, 0.1)
 
 
 def test_api_load_main_prints_a_summary(monkeypatch, capsys):
@@ -149,7 +212,18 @@ def test_the_preview_section_times_a_paper_and_a_broker_book(tmp_path):
 
 
 def test_the_parser_knows_the_throughput_sections():
-    sections = ("ingest", "bars", "risk", "tickets", "registry", "imports", "preview")
+    sections = (
+        "ingest",
+        "bars",
+        "risk",
+        "tickets",
+        "registry",
+        "imports",
+        "preview",
+        "tick-full",
+        "reads",
+        "actions",
+    )
     for section in sections:
         assert benchmark.build_parser().parse_args([section]).section == section
 
@@ -171,3 +245,79 @@ def test_the_imports_section_warns_over_budget_and_never_fails(monkeypatch, caps
     assert benchmark.main(["imports", "--count", "20"]) == 0
     err = capsys.readouterr().err
     assert "warning: preview took" in err and "warning: commit took" in err
+
+
+# ---- the load target (REQ-OPS-PERF-11) and memory (REQ-QUAL-PERF-9) -----------------------
+
+
+def test_a_paced_load_keeps_its_rate_and_each_client_its_session():
+    seen: dict[int, int] = {}
+
+    def fetch_for(k: int):
+        def fetch(path: str) -> None:
+            seen[k] = seen.get(k, 0) + 1
+
+        return fetch
+
+    result = api_load.run_load(
+        "", clients=4, seconds=0.5, paths=["/a"], fetch_for=fetch_for, pace_seconds=0.1
+    )
+    assert set(seen) == {0, 1, 2, 3}
+    assert 12 <= result.requests <= 24  # 4 clients, every 0.1 s, for 0.5 s
+
+
+def _load(**patch) -> api_load.LoadResult:
+    base = api_load.LoadResult(600, 0, 15.0, 40.0, 10.0, 60.0, 90.0, 120.0)
+    return replace(base, **patch)
+
+
+def _load_report(**patch) -> load_target.LoadReport:
+    base = load_target.LoadReport(
+        target=load_target.TARGET,
+        sign_in_p50_ms=400.0,
+        sign_in_p95_ms=900.0,
+        today=_load(),
+        today_during_tick=_load(),
+        tick_seconds=1.2,
+        tick_status="succeeded",
+    )
+    return replace(base, **patch)
+
+
+def test_the_written_load_target():
+    t = load_target.TARGET
+    assert (t.people, t.requests_per_second) == (20, 40.0)
+    assert (t.today_p95_ms, t.today_p99_ms) == (150.0, 500.0)  # REQ-QUAL-PERF-1
+    assert t.tick_seconds == 5.0  # REQ-OPS-PERF-2
+    assert load_target.missed(_load_report()) == []
+
+
+@pytest.mark.parametrize(
+    ("patch", "words"),
+    [
+        ({"sign_in_p95_ms": 2500.0}, "sign-in"),
+        ({"today": _load(p95_ms=200.0)}, "Today (p95)"),
+        ({"today_during_tick": _load(p99_ms=900.0)}, "Today during a tick (p99)"),
+        ({"today": _load(errors=3)}, "3 of 600 requests failed"),
+        ({"today": _load(requests_per_second=20.0)}, "under the 40 target"),
+        ({"tick_seconds": 6.0}, "the tick took 6 s"),
+        ({"tick_status": "failed"}, "the tick ended failed"),
+    ],
+)
+def test_each_budget_is_named_when_missed(patch, words):
+    [miss] = load_target.missed(_load_report(**patch))
+    assert words in miss
+
+
+def test_a_missed_budget_warns_and_fails_only_when_strict(monkeypatch, capsys):
+    slow = _load_report(tick_seconds=9.0)
+    monkeypatch.setattr(load_target, "bench_load", lambda target, seconds: slow)
+    assert load_target.main([]) == 0
+    assert "WARN  the tick took 9 s" in capsys.readouterr().out
+    assert load_target.main(["--strict"]) == 1
+
+
+def test_today_paths_are_real_routes():
+    spec = json.loads(Path("web/openapi.json").read_text(encoding="utf-8"))
+    for path in load_target.TODAY_PATHS:
+        assert "get" in spec["paths"].get(path.split("?")[0], {}), path

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
-from stonks.app.stream import engine_view, latency_view
+import pytest
+
+from stonks.app.stream import PROBLEM_OTHER, PROBLEM_TEXT, engine_view, latency_view
 from stonks.engine.monitor import LatencyHistogram
 from stonks.engine.status import EngineStatus
 from stonks.scheduling.calendar import MarketCalendar, Session
-from stonks.streaming.health import StreamHealth
+from stonks.streaming.health import STREAM_PROBLEMS, StreamHealth
 
 OPEN = datetime(2026, 9, 28, 13, 30, tzinfo=UTC)
 CLOSE = datetime(2026, 9, 28, 20, 0, tzinfo=UTC)
@@ -26,13 +28,14 @@ def cal(name: str) -> MarketCalendar:
 
 
 def status(
-    *, updated=OPEN + timedelta(minutes=10), stopped=None, error=None, delayed=0
+    *, updated=OPEN + timedelta(minutes=10), stopped=None, error=None, problem=None, delayed=0
 ) -> EngineStatus:
     health = StreamHealth(source="eodhd", state="streaming", bars_written=9, late_ticks=1)
     health.delayed_events = delayed
     health.live_events = 0 if delayed else 5
     health.last_event_at = OPEN + timedelta(minutes=10)
     health.last_error = error
+    health.last_problem = problem
     lag = LatencyHistogram()
     lag.observe(0.2)
     return EngineStatus(
@@ -57,9 +60,9 @@ def status(
     )
 
 
-def view(s: EngineStatus, now: datetime):
+def view(s: EngineStatus, now: datetime, *, admin: bool = False):
     return engine_view(
-        s, now, deadman_minutes=5, stale_after=timedelta(minutes=2), calendar_for=cal
+        s, now, deadman_minutes=5, stale_after=timedelta(minutes=2), calendar_for=cal, admin=admin
     )
 
 
@@ -101,9 +104,28 @@ def test_closed_and_stopped():
 
 def test_stream_errors_are_scrubbed():
     s = status(error="connect failed: wss://x/ws/us?api_token=SECRET123 refused")
-    v = view(s, OPEN + timedelta(minutes=11))
-    assert v.stream is not None
-    assert "SECRET123" not in (v.stream.last_error or "")
+    for admin in (False, True):
+        v = view(s, OPEN + timedelta(minutes=11), admin=admin)
+        assert v.stream is not None
+        assert "SECRET123" not in v.stream.model_dump_json()
+
+
+@pytest.mark.parametrize("problem", [*STREAM_PROBLEMS, None])
+def test_a_stream_error_is_a_plain_sentence_and_the_raw_text_is_for_admins(problem):
+    """REQ-ADV-XC-5: the same row, read by a trader and by an admin."""
+    raw = "OSError: [WinError 10054] C:/srv/lake.duckdb"
+    s = status(error=raw, problem=problem)
+    trader = view(s, OPEN + timedelta(minutes=11)).stream
+    admin = view(s, OPEN + timedelta(minutes=11), admin=True).stream
+    assert trader is not None and admin is not None
+    assert trader.last_error == admin.last_error == PROBLEM_TEXT.get(problem, PROBLEM_OTHER)
+    assert "WinError" not in trader.model_dump_json() and trader.last_error_detail is None
+    assert admin.last_error_detail == raw
+
+
+def test_every_stream_problem_has_words():
+    assert set(PROBLEM_TEXT) == set(STREAM_PROBLEMS)
+    assert view(status(), OPEN + timedelta(minutes=11)).stream.last_error is None  # type: ignore[union-attr]
 
 
 def test_a_stream_of_only_delayed_data_is_reported():

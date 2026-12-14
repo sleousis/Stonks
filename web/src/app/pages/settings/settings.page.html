@@ -28,6 +28,7 @@
   @switch (section()) {
     @case ('system') {
       <section
+        *appSection
         class="settings-body"
         role="tabpanel"
         [id]="tabs.panelId('system')"
@@ -263,6 +264,7 @@
     }
     @default {
       <section
+        *appSection
         class="settings-body narrow"
         role="tabpanel"
         [id]="tabs.panelId('display')"

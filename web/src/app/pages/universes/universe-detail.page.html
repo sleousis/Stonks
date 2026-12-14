@@ -158,7 +158,7 @@
 
   <div class="section-stack body">
     @if (editing() && u) {
-      <section id="edit-panel" class="sheet-box edit" aria-labelledby="edit-title">
+      <section *appSection id="edit-panel" class="sheet-box edit" aria-labelledby="edit-title">
         <h2 id="edit-title" class="edit-title">
           {{ 'Edit {name}' | t: { name: u.name || u.id } }}
         </h2>
@@ -174,7 +174,7 @@
     }
 
     @if (refreshRun() || refreshResult.value()) {
-      <section class="page-section" aria-labelledby="refresh-title">
+      <section *appSection class="page-section" aria-labelledby="refresh-title">
         <header class="section-head">
           <h2 id="refresh-title">{{ 'Last refresh' | t }}</h2>
         </header>
@@ -213,7 +213,11 @@
 
     <div class="cols">
       <!-- Membership history ------------------------------------------------->
-      <section class="page-section section-flush history" aria-labelledby="history-title">
+      <section
+        *appSection
+        class="page-section section-flush history"
+        aria-labelledby="history-title"
+      >
         <div class="section-head">
           <h2 id="history-title">{{ 'Membership history' | t }}</h2>
           @if (history.hasValue()) {
@@ -294,7 +298,11 @@
       </section>
 
       <!-- Members on a date --------------------------------------------------->
-      <section class="page-section section-flush members" aria-labelledby="members-title">
+      <section
+        *appSection
+        class="page-section section-flush members"
+        aria-labelledby="members-title"
+      >
         <div class="section-head">
           <h2 id="members-title">{{ 'Members on a date' | t }}</h2>
           @if (members.hasValue()) {
@@ -362,7 +370,7 @@
     </div>
 
     <!-- Ensure data ---------------------------------------------------------->
-    <section class="page-section" aria-labelledby="ensure-title">
+    <section *appSection class="page-section" aria-labelledby="ensure-title">
       <div class="section-head">
         <h2 id="ensure-title">{{ 'Fetch missing data' | t }}</h2>
       </div>

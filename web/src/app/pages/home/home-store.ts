@@ -1,4 +1,12 @@
-import { Injectable, computed, inject, linkedSignal, resource, signal } from '@angular/core';
+import {
+  Injectable,
+  type WritableSignal,
+  computed,
+  inject,
+  linkedSignal,
+  resource,
+  signal,
+} from '@angular/core';
 
 import type {
   FillView,
@@ -65,14 +73,20 @@ export class HomeStore {
   private readonly onboardingApi = inject(OnboardingService);
   private readonly session = inject(SessionService);
   private readonly ctx = inject(PortfolioContextService);
-  private readonly wanted = signal<ReadonlySet<HomeRead>>(new Set());
+  /** One signal per read: a section that asks later never restarts another read. */
+  private readonly wanted = new Map<HomeRead, WritableSignal<boolean>>();
 
   /** Start these reads (each once). Call from a section's constructor. */
   need(...reads: HomeRead[]): void {
-    this.wanted.update((w) => new Set([...w, ...reads]));
+    for (const read of reads) this.want(read).set(true);
   }
   private wants(read: HomeRead): boolean {
-    return this.wanted().has(read);
+    return this.want(read)();
+  }
+  private want(read: HomeRead): WritableSignal<boolean> {
+    let on = this.wanted.get(read);
+    if (!on) this.wanted.set(read, (on = signal(false)));
+    return on;
   }
 
   /**
