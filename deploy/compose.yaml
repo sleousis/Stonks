@@ -62,7 +62,7 @@ x-app: &app
 # and write the image as ghcr.io/gnzsnz/ib-gateway:<tag>@sha256:<digest>.
 # Update it on purpose, like the Stonks image, and test on paper first.
 x-ib-gateway: &ib-gateway
-  image: ghcr.io/gnzsnz/ib-gateway:10.53.1b
+  image: ghcr.io/gnzsnz/ib-gateway:10.53.1c
   restart: unless-stopped
   # The image has TWS_PASSWORD_FILE but no file variant for the user id.
   # Read it from its secret file here, so no credential sits in the Compose
@@ -316,7 +316,7 @@ services:
   #   docker compose exec model-server ollama pull <model>
   # Pinned to the version the owner's PC runs natively, by digest.
   model-server:
-    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+    image: ollama/ollama:0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
     profiles: ["ai"]
     restart: unless-stopped
     expose:
@@ -418,7 +418,7 @@ services:
   # output: the app redacts its own logs, nothing else does. Actions
   # (restart, shell) stay off: a restart here would skip the drain.
   dozzle:
-    image: amir20/dozzle:v11.6.1@sha256:9acf3d1fbaa75807432d9c88a66f237b276e587cf02d6b0bcb7cfa8df569f56d
+    image: amir20/dozzle:v11.6.2@sha256:eb26b30adc2284e7b1a0ba2aeda78b1665c5271942c4b00c9d68e5a313ea4ac9
     profiles: ["dozzle"]
     restart: unless-stopped
     environment:
