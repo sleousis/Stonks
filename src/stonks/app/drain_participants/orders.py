@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from stonks.app.drain_participants._base import BaseParticipant
 from stonks.autodeploy.contract import DrainItem, DrainStatus
+from stonks.core.progress import counted
 
 
 class OrdersParticipant(BaseParticipant):
@@ -25,7 +26,7 @@ class OrdersParticipant(BaseParticipant):
             DrainItem(
                 participant=self.name,
                 kind="order",
-                label=f"{self.gate.sending} order(s) being sent to a broker",
+                label=f"{counted(self.gate.sending, 'order')} being sent to a broker",
                 state="busy",
             )
         ]

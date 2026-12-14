@@ -638,6 +638,8 @@ describe('StrategyDetailPage', () => {
   it('shows the LIVE stamp by the title of an approved strategy on a real broker', async () => {
     await load({ ...DETAIL, status: 'active' }, HISTORY, { broker: REAL });
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('LIVE');
+    // Its trial figures stay simulated, whatever its followers trade (REQ-QUAL-COMP-2).
+    expect(el.querySelector('app-disclaimer')!.textContent).toContain('simulated with paper money');
   });
 
   it('stamps LIVE when a follower portfolio is at a real-money stage (STRAT-UI-4)', async () => {

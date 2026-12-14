@@ -146,6 +146,11 @@ describe('ScreenerPage', () => {
     const cells = [...root.querySelectorAll('td')].map((td) => td.textContent?.trim());
     expect(cells).toContain('3.1%');
     expect(cells).toContain('$62.50');
+    // REQ-UNIV-XC-7: a phone card keeps the sort metric beside the ticker.
+    const figures = [...root.querySelectorAll('td.cell-figure')];
+    expect(new Set(figures.map((td) => td.getAttribute('data-label')))).toEqual(
+      new Set(['Dividend yield']),
+    );
   });
 
   it('brings the matches into view after a run below desktop', async () => {

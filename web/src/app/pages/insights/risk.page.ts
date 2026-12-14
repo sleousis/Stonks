@@ -20,12 +20,13 @@ import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { strategyDisplayName } from '../../shared/strategy-names';
+import { STALE_FIGURES, StaleNote } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SessionService } from '../../core/auth/session.service';
 import { NoBook, bookState } from '../../shared/ui/no-book';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { GreeksCard } from './greeks-card';
 import { InsightsNav } from './insights-nav';
 import { type LimitRow, STATUS_TEXT, limitRows, noLimitText } from './limit-rows';
@@ -87,9 +88,11 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
     TimeSeriesChart,
     UpdatedAgo,
     LoadingState,
+    AsOf,
     EmptyState,
     ErrorState,
     NoBook,
+    StaleNote,
   ],
   templateUrl: './risk.page.html',
   styleUrl: './risk.page.scss',
@@ -109,6 +112,7 @@ export class RiskPage {
   private readonly bookParams = computed(() =>
     this.book() === 'ready' ? { portfolio: this.portfolioCtx.selectedId() } : undefined,
   );
+  protected readonly staleText = STALE_FIGURES;
   protected readonly live = resource({
     params: () => this.bookParams(),
     loader: () => this.riskApi.live(),

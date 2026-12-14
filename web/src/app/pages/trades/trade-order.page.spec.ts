@@ -205,4 +205,25 @@ describe('TradeOrderPage', () => {
     expect(back?.getAttribute('href')).toBe('/orders');
     expect(back?.textContent).toContain('Orders');
   });
+
+  it('keeps the typed note and says why it was not added (REQ-BOOKS-ST-5)', async () => {
+    setup(TRADER);
+    await load();
+    const area = el.querySelector<HTMLTextAreaElement>('#new-note')!;
+    area.value = 'Filled late.';
+    area.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.add-note button[type=submit]')!.click();
+    const url = `/api/tca/orders/${encodeURIComponent(CLIENT_ID)}/notes`;
+    (await nextRequest(controller, url, 'POST')).flush(
+      { title: 'x', status: 422, detail: 'A note is at most 4000 letters.' },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await settle();
+    expect(el.querySelector('.add-note [role=alert]')?.textContent).toBe(
+      'A note is at most 4000 letters. Check the form and try again.',
+    );
+    expect(el.querySelector<HTMLTextAreaElement>('#new-note')!.value).toBe('Filled late.');
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+  });
 });

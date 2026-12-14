@@ -4,6 +4,7 @@ import { JournalService } from '../../api/journal.service';
 import type { OrphanedReviewView } from '../../api/models';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DayPipe } from '../../shared/format.pipes';
+import { ErrorState } from '../../shared/ui/states';
 import { planLabel } from './journal-format';
 import { t } from '../../core/i18n/translate';
 import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
@@ -18,10 +19,16 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-journal-orphans',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PrivateTextPipe, TranslatePipe],
+  imports: [PrivateTextPipe, TranslatePipe, ErrorState],
   styleUrl: './journal.scss',
   template: `
-    @if (orphans.hasValue() && orphans.value().length > 0) {
+    @if (orphans.error(); as err) {
+      <app-error-state
+        [title]="'Could not load the reviews of trades that are gone' | t"
+        [error]="err"
+        (retry)="orphans.reload()"
+      />
+    } @else if (orphans.hasValue() && orphans.value().length > 0) {
       <section class="page-section" aria-labelledby="orphans-title">
         <header class="section-head">
           <h2 id="orphans-title">

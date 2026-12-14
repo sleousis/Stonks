@@ -8,7 +8,7 @@
 .flow {
   position: absolute;
   inset: 0 0 auto;
-  z-index: 0;
+  z-index: var(--z-base);
   height: var(--flow-h, 100%);
   overflow: hidden;
   pointer-events: none;

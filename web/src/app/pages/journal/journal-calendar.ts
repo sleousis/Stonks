@@ -22,13 +22,14 @@ import {
 } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { FirstTrade } from '../../shared/ui/first-trade';
+import { LeftOutNote, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { JournalDayNote } from './journal-day-note';
 import { JournalDayNoteView } from './journal-day-note-view';
 import { JournalDaySheet } from './journal-day-sheet';
 import { JournalFilterBar, filterQuery, journalFilterState } from './journal-filters';
-import { monthGrid, monthName, shiftMonth } from './journal-format';
+import { monthGrid, monthName, shiftMonth, unconvertedText } from './journal-format';
 import { msg, t } from '../../core/i18n/translate';
 import { ratesLine } from '../../shared/returns';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -62,6 +63,8 @@ const WEEKDAYS = [
     JournalDayNoteView,
     JournalDaySheet,
     JournalFilterBar,
+    LeftOutNote,
+    StaleNote,
   ],
   styleUrl: './journal.scss',
   template: `
@@ -155,17 +158,10 @@ const WEEKDAYS = [
             />
           </div>
           @if (cal.unconverted > 0) {
-            <p class="lead band-warn">
-              {{
-                '{n} trades are left out: no exchange rate from {from} to {to}.'
-                  | t
-                    : {
-                        n: cal.unconverted,
-                        from: cal.fx_missing.join(', '),
-                        to: cal.base_currency,
-                      }
-              }}
-            </p>
+            <app-left-out-note [text]="leftOut(cal)" />
+          }
+          @if (cal.fx_stale_day; as old) {
+            <app-stale-note [day]="old" [text]="staleRate | t" />
           }
           @if (rates(cal.fx_first_day, cal.fx_last_day); as line) {
             <p class="lead">{{ line }}</p>
@@ -327,6 +323,8 @@ const WEEKDAYS = [
 export class JournalCalendar {
   protected readonly missing = MISSING;
   protected readonly rates = ratesLine;
+  protected readonly staleRate = STALE_RATE;
+  protected readonly leftOut = unconvertedText;
   private readonly journal = inject(JournalService);
   private readonly ctx = inject(PortfolioContextService);
 

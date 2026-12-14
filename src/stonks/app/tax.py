@@ -228,6 +228,11 @@ class TaxYearView(BaseModel):
         "null when no rate was needed (REQ-BOOKS-X-12).",
     )
     fx_last_day: date | None = Field(default=None, description="The newest one.")
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts that is more than 7 days "
+        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+    )
     notice: str = Field(
         default=ESTIMATE_NOTICE,
         description="Says this is an estimate, not a tax filing and not tax advice.",
@@ -272,6 +277,11 @@ class DividendYearView(BaseModel):
         "null when no rate was needed (REQ-BOOKS-X-12).",
     )
     fx_last_day: date | None = Field(default=None, description="The newest one.")
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts that is more than 7 days "
+        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+    )
     notice: str = Field(
         default=ESTIMATE_NOTICE,
         description="Says this is an estimate, not a tax filing and not tax advice.",
@@ -556,6 +566,7 @@ class TaxService:
             adviser_note=rules.adviser_note,
             fx_first_day=fx.first,
             fx_last_day=fx.last,
+            fx_stale_day=fx.stale,
         )
 
     # ---- exports ----------------------------------------------------------------------
@@ -846,6 +857,7 @@ class TaxService:
             note=rules.dividend_contribution,
             fx_first_day=fx.first,
             fx_last_day=fx.last,
+            fx_stale_day=fx.stale,
         )
 
     def _dividend_events(

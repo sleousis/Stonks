@@ -462,6 +462,8 @@ describe('StrategiesCard', () => {
     expect(el.querySelector('.ret .num')?.classList).toContain('gain');
     // Where it was earned and when, in sight (REQ-UX-DATA-5).
     expect(el.querySelector('.ret')?.textContent).toMatch(/Paper, .* to .*2026/);
+    // The return says it is simulated (REQ-QUAL-COMP-2).
+    expect(el.querySelector('app-disclaimer')?.textContent).toContain('simulated');
     expect(el.querySelector('app-sparkline path.line')).not.toBeNull();
     expect(el.querySelector('h2')?.textContent).toContain('Strategies I follow');
   });

@@ -31,6 +31,8 @@ import {
   formatPercent,
 } from '../../core/format/format';
 import { dayChangeFrom, dayChangeLine } from '../../core/format/day-change';
+import { firstRunText } from '../../core/schedule/first-run';
+import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { baseCurrencyLine } from '../../shared/base-currency';
@@ -38,6 +40,7 @@ import { ratesLine, returnCovers } from '../../shared/returns';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { LeftOutNote, STALE_FIGURES, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { ExportButton } from '../../shared/ui/export-button';
@@ -45,8 +48,9 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { NoBook, bookState } from '../../shared/ui/no-book';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
+import { unpricedText } from './unpriced';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
@@ -139,10 +143,14 @@ const SHADES = [
     MonthlyReturns,
     UpdatedAgo,
     LoadingState,
+    AsOf,
+    LeftOutNote,
     EmptyState,
     ErrorState,
     NoBook,
     LookThroughPanel,
+    PartialNote,
+    StaleNote,
   ],
   templateUrl: './insights.page.html',
   styleUrl: './insights.page.scss',
@@ -266,8 +274,7 @@ export class InsightsPage {
   protected readonly asOf = computed(() => {
     if (!this.insights.hasValue()) return '';
     const i = this.insights.value();
-    if (!i.taken_at)
-      return t('No snapshot yet. The first trading run or broker sync fills this page.');
+    if (!i.taken_at) return '';
     const when = formatDateTime(i.taken_at);
     const from =
       i.source === 'sync'
@@ -280,13 +287,54 @@ export class InsightsPage {
     return [from, prices, ratesLine(i.fx_as_of)].filter(Boolean).join(' ');
   });
 
-  /** The as-of day when the newest price behind the figures is stale (REQ-PORT-PNL-13). */
-  protected readonly staleDay = computed(() => {
-    const view = this.insights.hasValue() ? this.insights.value().day_change : null;
-    const series = this.pnl.hasValue() ? this.pnl.value() : null;
-    const day = view?.stale ? view.day : series?.stale ? series.as_of : null;
-    return day ? formatDate(day) : null;
-  });
+  /** No snapshot yet: nothing to measure, so no figures at all (REQ-PORT-PNL-17). */
+  protected readonly noPnl = computed(
+    () => this.insights.hasValue() && !this.insights.value().taken_at,
+  );
+  private readonly tradingDay = inject(TradingDayService);
+  protected readonly firstRun = computed(() =>
+    firstRunText(this.tradingDay.jobs(), this.tradingDay.schedulerStopped()),
+  );
+
+  /**
+   * The day the figures are as of, and why they are old (REQ-PORT-PNL-13,
+   * REQ-UX-RESIL-6, REQ-BOOKS-ST-3). When the last saved day is old but the
+   * prices are newer, the change and the returns are what lag, and the
+   * sentence says so.
+   */
+  protected readonly prices = computed<{ day: string | null; stale?: boolean; why?: string }>(
+    () => {
+      const i = this.insights.hasValue() ? this.insights.value() : null;
+      const series = this.pnl.hasValue() ? this.pnl.value() : null;
+      const newest = i?.data_as_of ?? null;
+      const saved = i?.day_change?.day ?? series?.as_of ?? null;
+      const old = i?.stale_day ?? null;
+      const stale = !!(old || i?.day_change?.stale || series?.stale);
+      if (!stale) return { day: newest ?? saved };
+      if (newest && saved && newest > saved && (!old || old === saved)) {
+        return {
+          day: saved,
+          stale,
+          why: t('The change and the returns wait for the next trading run.'),
+        };
+      }
+      return old ? { day: old, stale, why: t(STALE_FIGURES) } : { day: saved, stale };
+    },
+  );
+  protected readonly skippedStrategies = computed(() =>
+    this.agreement.hasValue()
+      ? this.agreement.value().skipped.map((id) => this.strategyName(id))
+      : [],
+  );
+  protected readonly staleRate = STALE_RATE;
+  /** Holdings left out for want of a price: how many, and which (REQ-BOOKS-ST-2). */
+  protected readonly partial = computed(() =>
+    this.insights.hasValue() ? unpricedText(this.insights.value().unpriced) : null,
+  );
+  protected readonly totalsPartial = (missing: readonly string[]) =>
+    t('Holdings in {currencies} are left out: no exchange rate converts them.', {
+      currencies: missing.join(', '),
+    });
   protected readonly costs = computed(() =>
     this.pnl.hasValue() && (this.pnl.value().rows ?? []).length > 1
       ? (this.pnl.value().costs ?? null)

@@ -5,6 +5,7 @@ import {
   inject,
   input,
   linkedSignal,
+  output,
   resource,
   signal,
 } from '@angular/core';
@@ -18,7 +19,9 @@ import {
   formatNumber,
   formatQuantity,
 } from '../../core/format/format';
+import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { t } from '../../core/i18n/translate';
@@ -73,7 +76,7 @@ export function picksError(
 @Component({
   selector: 'app-lot-picks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PermissionNote, LoadingState, EmptyState, ErrorState],
+  imports: [TranslatePipe, PermissionNote, LoadingState, EmptyState, ErrorState, WriteError],
   template: `
     @if (fills.error(); as err) {
       <app-error-state
@@ -172,6 +175,7 @@ export function picksError(
               }
               <app-permission-note permission="portfolio.manage" />
             </div>
+            <app-write-error [message]="failed()" />
           </form>
         }
       }
@@ -243,6 +247,8 @@ export class LotPicks {
   /** The portfolio shown (reloads the lists when it changes). */
   readonly portfolioId = input<string | null>(null);
   readonly canManage = input(false);
+  /** The picks changed: the tax figures above are read again (REQ-BOOKS-ST-4). */
+  readonly saved = output<void>();
 
   protected readonly fills = resource({
     params: () => ({ portfolio: this.portfolioId() }),
@@ -306,6 +312,11 @@ export class LotPicks {
   });
 
   protected readonly busy = signal(false);
+  /** Why the last save failed; gone when another sale is picked. */
+  protected readonly failed = linkedSignal<number | null, string | null>({
+    source: () => this.saleId(),
+    computation: () => null,
+  });
 
   protected readonly when = (at: string) => formatDateTime(at);
   protected readonly num = formatQuantity;
@@ -349,13 +360,15 @@ export class LotPicks {
     picks: { buy_fill_id: number; quantity: number }[],
     done: string,
   ): Promise<void> {
+    this.failed.set(null);
     this.busy.set(true);
     try {
       await this.tax.setPicks({ sell_fill_id: s.id, picks });
       this.toasts.success(done);
       this.picks.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+      this.saved.emit();
+    } catch (err) {
+      this.failed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }

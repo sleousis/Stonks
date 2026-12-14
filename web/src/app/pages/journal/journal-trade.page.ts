@@ -14,7 +14,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { JournalService } from '../../api/journal.service';
-import { ApiError } from '../../core/http/api-error';
+import { ApiError, errorMessage } from '../../core/http/api-error';
 import type { JournalTradeDetailView, JournalTradeView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, toneClass } from '../../core/format/format';
@@ -22,6 +22,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DateTimePipe, DayPipe, MoneyPipe, QtyPipe } from '../../shared/format.pipes';
 import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
+import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { GrowText } from '../../shared/ui/grow-text';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -105,6 +106,7 @@ const STOP_SOURCES: Record<string, string> = {
     QtyPipe,
     DateTimePipe,
     DayPipe,
+    WriteError,
   ],
   styleUrl: './journal.scss',
   providers: [KeyboardViewport],
@@ -302,6 +304,13 @@ const STOP_SOURCES: Record<string, string> = {
                   }
                 </select>
               </div>
+              @if (playbooks.error() || labels.error(); as err) {
+                <app-error-state
+                  [title]="'Could not load your playbooks and labels' | t"
+                  [error]="err"
+                  (retry)="reloadChoices()"
+                />
+              }
               <div class="field">
                 <span class="label">{{ 'Did you follow your plan?' | t }}</span>
                 <app-segmented
@@ -335,6 +344,7 @@ const STOP_SOURCES: Record<string, string> = {
                   {{ 'Save review' | t }}
                 </button>
               </div>
+              <app-write-error [message]="failed()" />
             </form>
           } @else {
             <dl class="facts">
@@ -363,10 +373,12 @@ const STOP_SOURCES: Record<string, string> = {
           <!-- Each save is a version kept with who saved it (REQ-BOOKS-JRN-22). -->
           <details class="review-history" (toggle)="showHistory.set($any($event.target).open)">
             <summary>{{ 'Earlier versions' | t }}</summary>
-            @if (history.error()) {
-              <p class="muted">
-                {{ 'Could not load the earlier versions. Reload the page to try again.' | t }}
-              </p>
+            @if (history.error(); as err) {
+              <app-error-state
+                [title]="'Could not load the earlier versions.' | t"
+                [error]="err"
+                (retry)="history.reload()"
+              />
             } @else if (history.hasValue()) {
               @if (history.value().length === 0) {
                 <p class="muted">{{ 'This review has not been saved yet.' | t }}</p>
@@ -409,7 +421,7 @@ const STOP_SOURCES: Record<string, string> = {
                 </ol>
               }
             } @else if (showHistory()) {
-              <p class="muted">{{ 'Loading the earlier versions' | t }}</p>
+              <app-loading-state [label]="'Loading the earlier versions' | t" [rows]="2" />
             }
           </details>
         </section>
@@ -436,6 +448,8 @@ export class JournalTradePage {
   readonly plan = signal<Plan>('unsaid');
   protected readonly text = signal('');
   protected readonly saving = signal(false);
+  /** Why the last save failed, under the button. What was typed stays (REQ-BOOKS-ST-5). */
+  protected readonly failed = signal<string | null>(null);
 
   protected readonly trade = resource({
     // A link with no number in it never asks the API (it would answer 422).
@@ -492,6 +506,11 @@ export class JournalTradePage {
     });
   }
 
+  protected reloadChoices(): void {
+    if (this.playbooks.error()) this.playbooks.reload();
+    if (this.labels.error()) this.labels.reload();
+  }
+
   private fill(t: JournalTradeDetailView): void {
     this.tags.set(t.tags.join(', '));
     this.mistakes.set(t.mistakes.join(', '));
@@ -504,6 +523,7 @@ export class JournalTradePage {
 
   protected async save(): Promise<void> {
     if (this.saving()) return;
+    this.failed.set(null);
     this.saving.set(true);
     const plan = this.plan();
     try {
@@ -518,8 +538,8 @@ export class JournalTradePage {
       this.trade.reload();
       this.labels.reload();
       this.history.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.failed.set(errorMessage(err));
     } finally {
       this.saving.set(false);
     }

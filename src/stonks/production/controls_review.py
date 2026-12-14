@@ -271,7 +271,7 @@ def send_reminder(state: SqliteState, today: date, publish: Any = None) -> bool:
         title=f"Controls review for {quarter}",
         body=(
             "Check every risk limit and its last change, the halts that tripped this quarter, "
-            "and run the kill switch drill (stonks halts drill). Then sign the review off on "
+            "and run the Stop trading drill (stonks halts drill). Then sign the review off on "
             "the Halts page. Nothing is blocked while it waits."
         ),
         audience=Audience.admins(),

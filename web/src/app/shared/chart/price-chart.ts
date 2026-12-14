@@ -183,7 +183,7 @@ import { readChartTheme } from './chart-theme';
        surface with a soft shadow, never catching the pointer itself. */
     .pointer-readout {
       position: absolute;
-      z-index: 2;
+      z-index: var(--z-float);
       display: grid;
       gap: 2px;
       min-width: 8.5rem;
@@ -191,7 +191,7 @@ import { readChartTheme } from './chart-theme';
       border: 1px solid var(--rule);
       border-radius: var(--r-ctl);
       background: var(--raise);
-      box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+      box-shadow: var(--shadow-overlay);
       color: var(--ink);
       font-size: var(--text-xs);
       pointer-events: none;

@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, inject, input, resource } from '@an
 
 import { TaxService } from '../../api/tax.service';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
+import { LeftOutNote, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
-import { msg } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { ratesLine } from '../../shared/returns';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -16,7 +17,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-tax-year-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, ErrorState, LoadingState],
+  imports: [TranslatePipe, ErrorState, LoadingState, LeftOutNote, StaleNote],
   template: `
     <section class="page-section" aria-labelledby="tax-year-title">
       <div class="section-head">
@@ -34,7 +35,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           <p class="owed">
             <span class="big headline-figure">{{ money(y.estimated_tax, y.base_currency) }}</span>
             <span class="muted">{{
-              'estimated on {n} sales in {year}' | t: { n: num(y.disposals), year: y.year }
+              y.disposals === 1
+                ? ('estimated on 1 sale in {year}' | t: { year: y.year })
+                : ('estimated on {n} sales in {year}' | t: { n: num(y.disposals), year: y.year })
             }}</span>
           </p>
           <dl class="sums">
@@ -61,12 +64,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             </div>
           </dl>
           @if (y.unconverted > 0) {
-            <p class="muted">
-              {{
-                '{n} sales are left out: no exchange rate converts them.'
-                  | t: { n: num(y.unconverted) }
-              }}
-            </p>
+            <app-left-out-note [text]="leftOut(y.unconverted)" />
+          }
+          @if (y.fx_stale_day; as old) {
+            <app-stale-note [day]="old" [text]="staleRate | t" />
           }
           @if (rates(y.fx_first_day, y.fx_last_day); as line) {
             <p class="muted">{{ line }}</p>
@@ -86,7 +87,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
       gap: var(--space-2);
     }
     .big {
-      font-size: 40px;
+      font-size: var(--text-figure-fluid);
     }
     .owed {
       margin-bottom: var(--space-4);
@@ -127,15 +128,23 @@ export class TaxYearCard {
   readonly portfolio = input<string | null>(null);
   /** Simulated money: the figure is what the tax would be, not what is owed. */
   readonly paper = input(false);
+  /** Grows when a setting or a lot pick was saved: the estimate is read again. */
+  readonly version = input(0);
 
   protected readonly year = resource({
     // Nothing to ask until a portfolio is known: the server has no book to estimate.
-    params: () => (this.portfolio() ? { portfolio: this.portfolio() } : undefined),
+    params: () =>
+      this.portfolio() ? { portfolio: this.portfolio(), version: this.version() } : undefined,
     loader: () => this.api.year(),
   });
 
   protected readonly tone = toneClass;
   protected readonly rates = ratesLine;
+  protected readonly staleRate = STALE_RATE;
+  protected readonly leftOut = (n: number) =>
+    n === 1
+      ? t('1 sale is left out: no exchange rate converts it.')
+      : t('{n} sales are left out: no exchange rate converts them.', { n: formatNumber(n) });
   protected num(v: number): string {
     return formatNumber(v);
   }

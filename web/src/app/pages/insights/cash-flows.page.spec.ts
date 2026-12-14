@@ -281,4 +281,22 @@ describe('CashFlowsPage', () => {
     const buttons = [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
     expect(buttons).not.toContain('Correct');
   });
+
+  it('keeps the typed amount and says why a deposit failed (REQ-BOOKS-ST-5)', async () => {
+    await render();
+    type('#flow-amount', '1500');
+    type('#flow-note', 'bonus');
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    await tick();
+    (await nextRequest(http, '/api/portfolios/pf_1/cash-flows', 'POST')).flush(
+      { title: 'x', status: 409, detail: 'This portfolio is synced from a broker.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await flushAll();
+    expect(el.querySelector('form app-write-error [role=alert]')?.textContent).toBe(
+      'This portfolio is synced from a broker. Reload the page to see where it stands, then try again.',
+    );
+    expect(el.querySelector<HTMLInputElement>('#flow-amount')!.value).toBe('1500');
+    expect(el.querySelector<HTMLInputElement>('#flow-note')!.value).toBe('bonus');
+  });
 });

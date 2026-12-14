@@ -282,4 +282,28 @@ describe('RiskPage', () => {
     expect(el.textContent).toContain('You have set none of your own.');
     expect(el.querySelector('a[href^="/going-live"]')).toBeNull();
   });
+
+  it('dates old readings and retries one failed panel (REQ-BOOKS-ST-3, REQ-BOOKS-X-5)', async () => {
+    insights = { ...INSIGHTS, stale_day: '2026-11-30' };
+    const path = (r: TestRequest) => new URL(r.request.urlWithParams, 'http://x').pathname;
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    for (let i = 0; i < 6; i++) {
+      for (const r of http.match(() => true))
+        if (path(r) === '/api/risk/limits')
+          r.flush({ detail: 'busy' }, { status: 503, statusText: 'Unavailable' });
+        else respond(r);
+      await tick(5);
+      fixture.detectChanges();
+    }
+    expect(el.querySelector('app-stale-note')?.textContent).toContain('As of');
+    const failed = el.querySelectorAll<HTMLElement>('app-error-state');
+    expect(failed).toHaveLength(1);
+    expect(failed[0].textContent).toContain('Your own limits could not load');
+    seen.length = 0;
+    failed[0].querySelector('button')!.click();
+    await flushAll();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain('/api/risk/limits');
+    expect(el.querySelector('app-error-state')).toBeNull();
+  });
 });

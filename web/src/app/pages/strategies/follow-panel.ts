@@ -273,6 +273,7 @@ export const FOLLOW_MODES = MODES.filter(
       align-items: flex-start;
       gap: var(--space-2);
       min-width: 0;
+      min-height: var(--touch-min);
       cursor: pointer;
     }
     .mode input {

@@ -34,6 +34,7 @@ from stonks.app.strategy_access import (
 )
 from stonks.app.strategy_figures import StrategyProvenance, load_provenance
 from stonks.app.strategy_names import draft_refs, strategy_authors, strategy_display_name
+from stonks.app.strategy_trials import strategy_trials
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Strategy
 from stonks.ingest.redact import format_exception
@@ -255,6 +256,9 @@ class StrategyDetail(StrategySummary):
     #: Who made the strategy, named in the follow dialog (REQ-QUAL-COMP-6),
     #: or null when nobody is on record.
     author: str | None = None
+    #: Settings the lab ever tried for it (P2): its Studio draft's, or its
+    #: class's over every recorded run. 0 when the lab never ran it.
+    n_trials: int = 0
     survival_reports: list[SurvivalReportView]
     status_history: list[StatusChangeView]
     quit_rule: QuitRuleView
@@ -325,9 +329,11 @@ class StrategyService:
             quit_view = self._quit_view(state, strategy_id, reports)
             can_manage = manages(state, principal, strategy_id)
             people = _people(state, [c.actor for c in history])
+            n_trials = strategy_trials(state, strategy_id, handle.class_path)
         return StrategyDetail(
             **self._summary(handle, draft, review).model_dump(),
             author=author,
+            n_trials=n_trials,
             survival_reports=[
                 SurvivalReportView(
                     test_id=r.test_id,

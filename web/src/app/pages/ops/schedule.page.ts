@@ -641,7 +641,7 @@ export class SchedulePage {
     const reason = await this.confirm.confirmWithReason({
       title: t('Restore the backup from {when}?', { when: this.when(backup.created_at) }),
       message: t(
-        'Copies this backup into a new folder on the server and checks it. The live data is never touched. Switching to the restored copy is a separate step, explained when it finishes.',
+        'Copies this backup into a new folder on the server and checks it. The data in use is never touched. Switching to the restored copy is a separate step, explained when it finishes.',
       ),
       confirmLabel: t('Restore'),
       tone: 'danger',
