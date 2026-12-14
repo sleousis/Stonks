@@ -44,7 +44,13 @@ export class FormatService {
   private readonly state = signal<FormatPrefs>(readPrefs());
 
   readonly prefs = this.state.asReadonly();
-  readonly active = computed<ActiveFormat>(() => resolve(this.state()));
+  private readonly account = signal<string | null>(null);
+  /** The signed-in account's zone, which wins over this device's. Set by TimeZoneService. */
+  readonly accountZone = this.account.asReadonly();
+  readonly active = computed<ActiveFormat>(() => {
+    const format = resolve(this.state());
+    return { ...format, timeZone: this.account() ?? format.timeZone };
+  });
   /** The browser's defaults, for "Browser default (…)" labels. */
   readonly browser = browserFormat();
 
@@ -55,9 +61,15 @@ export class FormatService {
   update(change: Partial<FormatPrefs>): void {
     const next = sanitize({ ...this.state(), ...change });
     this.state.set(next);
-    activeFormat.set(resolve(next));
+    activeFormat.set(this.active());
     // Storage blocked: the choice still applies for this page view.
     writeStored(FORMAT_STORAGE_KEY, next, CODEC, 'local', { removeWhen: isDefault });
+  }
+
+  /** Never stored on the device: it goes with the sign-out. */
+  setAccountZone(zone: string | null): void {
+    this.account.set(validTimeZone(zone) ? zone : null);
+    activeFormat.set(this.active());
   }
 
   reset(): void {

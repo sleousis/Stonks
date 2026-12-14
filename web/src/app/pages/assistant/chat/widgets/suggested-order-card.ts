@@ -2,11 +2,16 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 
 import type { SuggestedOrder, SuggestedOrderStatus } from '../../../../api/assistant-events';
-import { formatMoney, formatNumber, formatPercent } from '../../../../core/format/format';
+import {
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  personZone,
+} from '../../../../core/format/format';
 import { ModeStamp } from '../../../../shared/ui/mode-stamp';
 import { SideTag } from '../../../../shared/ui/side-tag';
 import { COPY } from '../copy';
-import { DEFAULT_ZONE, dayMonth, shortTime } from '../message-time';
+import { dayMonth, shortTime } from '../message-time';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { msg, t } from '../../../../core/i18n/translate';
 
@@ -317,7 +322,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
 export class SuggestedOrderCard {
   readonly order = input.required<SuggestedOrder>();
   readonly now = input(0);
-  readonly timeZone = input(DEFAULT_ZONE);
+  readonly timeZone = input(personZone());
   readonly busy = input(false);
   readonly discard = output<string>();
   /** Show the tool step a figure came from (CHAT-GENUI-9). */

@@ -2900,6 +2900,17 @@
             "readOnly": true,
             "title": "Data As Of"
           },
+          "exchange_time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Time Zone"
+          },
           "interval": {
             "title": "Interval",
             "type": "string"
@@ -11715,6 +11726,17 @@
             ],
             "title": "Eps Estimate"
           },
+          "exchange_time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Time Zone"
+          },
           "name": {
             "anyOf": [
               {
@@ -11735,6 +11757,18 @@
             "format": "date",
             "title": "Report Date",
             "type": "string"
+          },
+          "session_edge_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Edge At"
           },
           "surprise_percent": {
             "anyOf": [
@@ -24722,6 +24756,17 @@
             "title": "Scopes",
             "type": "array"
           },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
           "toolsets": {
             "anyOf": [
               {
@@ -25898,7 +25943,7 @@
             "type": "string"
           },
           "state_text": {
-            "description": "What the picker shows: \"Loaded\", \"About 9 s to load\", \"Not installed\", \"Load failed, try again at 15:42\", \"Locked by your admin\".",
+            "description": "What the picker shows: \"Loaded\", \"About 9 s to load\", \"Not installed\", \"Load failed, try again at 15:42 Berlin time\", \"Locked by your admin\".",
             "title": "State Text",
             "type": "string"
           },
@@ -35704,7 +35749,7 @@
             "type": "boolean"
           },
           "timeZone": {
-            "default": "Europe/Berlin",
+            "default": "UTC",
             "title": "Timezone",
             "type": "string"
           }
@@ -44618,6 +44663,18 @@
             "title": "Password",
             "type": "string"
           },
+          "timezone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
           "website": {
             "anyOf": [
               {
@@ -51531,6 +51588,39 @@
           "created_at"
         ],
         "title": "TicketView",
+        "type": "object"
+      },
+      "TimezoneRequest": {
+        "properties": {
+          "only_if_unset": {
+            "default": false,
+            "title": "Only If Unset",
+            "type": "boolean"
+          },
+          "timezone": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timezone"
+        ],
+        "title": "TimezoneRequest",
+        "type": "object"
+      },
+      "TimezoneView": {
+        "properties": {
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timezone"
+        ],
+        "title": "TimezoneView",
         "type": "object"
       },
       "TokenCreateRequest": {
@@ -65894,6 +65984,114 @@
         "tags": [
           "auth"
         ]
+      }
+    },
+    "/api/auth/me/timezone": {
+      "put": {
+        "description": "Set your time zone (REQ-ACCT-ID-9). Every time you see, your quiet\nhours and your daily summary follow it. 422 ``timezone_unknown`` for a\nname that is not an IANA time zone.",
+        "operationId": "setMyTimezone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimezoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimezoneView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set My Timezone",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
       }
     },
     "/api/auth/mfa/enrol": {
@@ -116204,6 +116402,14 @@
       "meaning": "The server did not finish in its time budget. It may still finish.",
       "refusal": false,
       "status": 503
+    },
+    {
+      "action": "Pick a time zone from the list.",
+      "code": "timezone_unknown",
+      "generic": false,
+      "meaning": "The time zone is not one Stonks knows.",
+      "refusal": false,
+      "status": 422
     },
     {
       "action": "Send a smaller file or split the request.",

@@ -11,7 +11,13 @@ import {
 
 import type { BarView } from '../../api/models';
 import { MarketService } from '../../api/market.service';
-import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
+import {
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  formatPoint,
+  toneClass,
+} from '../../core/format/format';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -169,6 +175,7 @@ export function pointTime(bar: BarView, interval: string): string {
             [summary]="summary()"
             [series]="series()"
             [height]="340"
+            [exchangeZone]="exchangeZone()"
           />
         </div>
         <!-- The chart's numbers for the keyboard and screen readers (REQ-DATA-SURF-13). -->
@@ -259,6 +266,10 @@ export class PricePanel {
     return series;
   });
 
+  protected readonly exchangeZone = computed(() =>
+    this.bars.hasValue() ? (this.bars.value().exchange_time_zone ?? null) : null,
+  );
+
   protected readonly tableOpen = signal(false);
   protected readonly newestFirst = computed(() =>
     this.bars.hasValue() ? [...this.bars.value().bars].reverse() : [],
@@ -307,8 +318,8 @@ export class PricePanel {
       t('{ticker} {interval} closes from {from} to {to}: ', {
         ticker: this.ticker() ?? '',
         interval: this.interval(),
-        from: first.time.slice(0, 10),
-        to: last.time.slice(0, 10),
+        from: formatPoint(first.time),
+        to: formatPoint(last.time),
       }) +
       t('{first} to {last} ({change}), high {high}, low {low}, {count} prices.', {
         first: formatMoney(first.close),

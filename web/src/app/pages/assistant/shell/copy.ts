@@ -5,6 +5,7 @@
  * CONSOLE-CORE keeps the chat's own rows in `chat/copy.ts`.
  */
 import { msg, t } from '../../../core/i18n/translate';
+import { personZone } from '../../../core/format/format';
 
 const EN = {
   'C-NOTICE-1': msg(
@@ -158,7 +159,7 @@ export const COPY: typeof EN = new Proxy(EN, {
 export type CopyId = keyof typeof COPY;
 
 /** 18:42 in the person's zone (default Europe/Berlin). */
-export function hhmm(epochMs: number, timeZone = 'Europe/Berlin', locale = 'en-GB'): string {
+export function hhmm(epochMs: number, timeZone = personZone(), locale = 'en-GB'): string {
   try {
     return new Intl.DateTimeFormat(locale, {
       hour: '2-digit',

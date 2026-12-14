@@ -1664,6 +1664,10 @@ export type BarSeries = {
      */
     readonly data_as_of: string | null;
     /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Interval
      */
     interval: string;
@@ -6285,6 +6289,10 @@ export type EarningsEvent = {
      */
     eps_estimate?: number | null;
     /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Name
      */
     name?: string | null;
@@ -6296,6 +6304,10 @@ export type EarningsEvent = {
      * Report Date
      */
     report_date: string;
+    /**
+     * Session Edge At
+     */
+    session_edge_at?: string | null;
     /**
      * Surprise Percent
      */
@@ -13321,6 +13333,10 @@ export type MeView = {
      */
     scopes: Array<ApiScope>;
     /**
+     * Timezone
+     */
+    timezone?: string | null;
+    /**
      * Toolsets
      */
     toolsets?: Array<string> | null;
@@ -13980,7 +13996,7 @@ export type ModelStateView = {
     /**
      * State Text
      *
-     * What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42", "Locked by your admin".
+     * What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42 Berlin time", "Locked by your admin".
      */
     state_text: string;
     /**
@@ -24379,6 +24395,10 @@ export type SignupRequest = {
      */
     password: string;
     /**
+     * Timezone
+     */
+    timezone?: string | null;
+    /**
      * Website
      */
     website?: string | null;
@@ -28135,6 +28155,30 @@ export type TicketView = {
 };
 
 /**
+ * TimezoneRequest
+ */
+export type TimezoneRequest = {
+    /**
+     * Only If Unset
+     */
+    only_if_unset?: boolean;
+    /**
+     * Timezone
+     */
+    timezone: string;
+};
+
+/**
+ * TimezoneView
+ */
+export type TimezoneView = {
+    /**
+     * Timezone
+     */
+    timezone: string;
+};
+
+/**
  * TokenCreateRequest
  */
 export type TokenCreateRequest = {
@@ -30505,6 +30549,10 @@ export type BarSeriesWritable = {
      * Currency
      */
     currency?: string | null;
+    /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
     /**
      * Interval
      */
@@ -35992,6 +36040,55 @@ export type GetMyRealMoneyResponses = {
 };
 
 export type GetMyRealMoneyResponse = GetMyRealMoneyResponses[keyof GetMyRealMoneyResponses];
+
+export type SetMyTimezoneData = {
+    body: TimezoneRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/timezone';
+};
+
+export type SetMyTimezoneErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetMyTimezoneError = SetMyTimezoneErrors[keyof SetMyTimezoneErrors];
+
+export type SetMyTimezoneResponses = {
+    /**
+     * Successful Response
+     */
+    200: TimezoneView;
+};
+
+export type SetMyTimezoneResponse = SetMyTimezoneResponses[keyof SetMyTimezoneResponses];
 
 export type StartMfaEnrolmentData = {
     body?: never;

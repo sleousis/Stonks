@@ -22,7 +22,8 @@ import {
   createSeriesMarkers,
 } from 'lightweight-charts';
 
-import { axisFormatter, flatRange } from './axis-format';
+import { formatPoint } from '../../core/format/format';
+import { axisFormatter, axisTick, flatRange, isDay } from './axis-format';
 import type {
   Candle,
   ChartEngine,
@@ -41,7 +42,7 @@ import { newCandleWindow } from './chart-engine';
 const LOWER_PANE_STRETCH = 0.35;
 
 function toTime(time: string): Time {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(time)) return time;
+  if (isDay(time)) return time;
   return Math.floor(Date.parse(time) / 1000) as UTCTimestamp;
 }
 
@@ -52,6 +53,14 @@ function fromTime(time: Time | undefined): string | null {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${time.year}-${pad(time.month)}-${pad(time.day)}`;
 }
+
+/** Both charts label moments in the person's zone; the library alone would use UTC. */
+const TIME_SCALE = {
+  borderVisible: false,
+  fixLeftEdge: true,
+  fixRightEdge: true,
+  tickMarkFormatter: (time: Time, mark: number) => axisTick(fromTime(time), mark),
+};
 
 function toData(points: readonly ChartPoint[]): LineData<Time>[] {
   // The library requires strictly ascending, unique times.
@@ -88,7 +97,8 @@ class LightweightChart implements ChartHandle {
       },
       handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
       rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
+      timeScale: TIME_SCALE,
+      localization: { timeFormatter: (time: Time) => formatPoint(fromTime(time)) },
       crosshair: { mode: 0 },
       layout: { attributionLogo: false, panes: { enableResize: false } },
     });
@@ -161,7 +171,8 @@ class LightweightChart implements ChartHandle {
     }
     // One point has no time span: a lone day label under it says nothing.
     const longest = Math.max(0, ...specs.map((s) => s.points.length));
-    this.chart.applyOptions({ timeScale: { visible: longest >= 2 } });
+    const timeVisible = specs.some((s) => s.points.some((p) => !isDay(p.time)));
+    this.chart.applyOptions({ timeScale: { visible: longest >= 2, timeVisible } });
     const panes = this.chart.panes();
     if (panes.length > 1) {
       panes[0].setStretchFactor(1 - LOWER_PANE_STRETCH);
@@ -307,7 +318,8 @@ class LightweightPriceChart implements PriceChartHandle {
       // The wheel scrolls the page; zoom with the range buttons, a pinch or the axis.
       handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.06 } },
-      timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
+      timeScale: TIME_SCALE,
+      localization: { timeFormatter: (time: Time) => formatPoint(fromTime(time)) },
       crosshair: { mode: 0 },
       layout: { attributionLogo: false, panes: { enableResize: false } },
     });
@@ -343,6 +355,9 @@ class LightweightPriceChart implements PriceChartHandle {
           })),
       ),
     );
+    this.chart.applyOptions({
+      timeScale: { timeVisible: data.candles.some((c) => !isDay(c.time)) },
+    });
     this.showVolumePane(data.showVolume);
     this.paintVolume();
     const wanted = new Set(data.overlays.map((o) => o.id));

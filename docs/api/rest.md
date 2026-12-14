@@ -158,6 +158,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PATCH | `/api/auth/me` | Update Me | `account.self` | [MeUpdateRequest](#meupdaterequest) | [MeView](#meview) |
 | PUT | `/api/auth/me/language` | Set My Language | `account.self` | [LanguageRequest](#languagerequest) | [LanguageView](#languageview) |
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
+| PUT | `/api/auth/me/timezone` | Set My Timezone | `account.self` | [TimezoneRequest](#timezonerequest) | [TimezoneView](#timezoneview) |
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | `auth.sign_in` |  | [EnrolStartView](#enrolstartview) |
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | `auth.sign_in` | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | GET | `/api/auth/mfa/recovery` | Get Mfa Recovery | `account.self` |  | [MfaRecoveryView](#mfarecoveryview) |
@@ -1172,6 +1173,7 @@ it leaves a `request.refused` row in the audit log.
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
 | `still_reading` | 503 | The answer is still being worked out and no earlier one is known. | Wait for the time in Retry-After and try again. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
+| `timezone_unknown` | 422 | The time zone is not one Stonks knows. | Pick a time zone from the list. |
 | `too_large` | 413 | The request body or file is over the size limit. | Send a smaller file or split the request. |
 | `too_many_attempts` | 429 | Too many failed tries. | Wait a few minutes, then try again. |
 | `too_many_streams` | 429 | Too many open live streams for your account. | Close another tab or chat and try again. |
@@ -1804,6 +1806,7 @@ A short notice for every signed-in user, until ``until``.
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar; null with no bars (REQ-API-CORE-18). |
+| `exchange_time_zone` | string \| null | no |  |
 | `interval` | string | yes |  |
 | `ticker` | string | yes |  |
 | `truncated` | boolean | yes |  |
@@ -3489,9 +3492,11 @@ Where rows a preview calls duplicates were imported before.
 | `eps_actual` | number \| null | no |  |
 | `eps_difference` | number \| null | no |  |
 | `eps_estimate` | number \| null | no |  |
+| `exchange_time_zone` | string \| null | no |  |
 | `name` | string \| null | no |  |
 | `period_end` | date | yes |  |
 | `report_date` | date | yes |  |
+| `session_edge_at` | date-time \| null | no |  |
 | `surprise_percent` | number \| null | no |  |
 | `ticker` | string | yes |  |
 
@@ -5930,6 +5935,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `passkeys` | integer | no |  |
 | `role` | [Role](#role) | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |
+| `timezone` | string \| null | no |  |
 | `toolsets` | list[string] \| null | no |  |
 | `user_id` | string | yes |  |
 | `via` | "session" \| "token" \| "legacy" \| "cli" \| "scheduler" \| "assistant" \| "telegram" | yes |  |
@@ -6160,7 +6166,7 @@ The admin's model block (CHAT-MODEL-33).
 | `model` | string | yes | The name the model server serves. |
 | `research` | boolean | yes | The research loop can run with it (it has a cutoff). |
 | `state` | "loaded" \| "loadable" \| "first_load" \| "not_installed" \| "load_failed" \| "locked" | yes |  |
-| `state_text` | string | yes | What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42", "Locked by your admin". |
+| `state_text` | string | yes | What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42 Berlin time", "Locked by your admin". |
 | `supports_thinking` | boolean | yes |  |
 | `supports_vision` | boolean | yes |  |
 | `thinking_first_answer_seconds` | number \| null | yes | Median seconds to the first answer token with thinking on, from recent turns. |
@@ -9980,6 +9986,7 @@ What the sign-up page needs before the person types anything.
 | `display_name` | string | yes |  |
 | `email` | string | yes |  |
 | `password` | string | yes |  |
+| `timezone` | string \| null | no |  |
 | `website` | string \| null | no |  |
 
 ### SignupsPendingView
@@ -11258,6 +11265,19 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `tick_id` | string \| null | yes |  |
 | `ticker` | string | yes |  |
 | `what_if` | object \| null | yes | The broker's preview: commission and margin (when it has one). |
+
+### TimezoneRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `only_if_unset` | boolean | no |  |
+| `timezone` | string | yes |  |
+
+### TimezoneView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `timezone` | string | yes |  |
 
 ### TokenCreateRequest
 
