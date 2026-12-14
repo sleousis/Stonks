@@ -1568,6 +1568,24 @@ cli = { limited = "a personal feed lives in the console and MCP" }
 mcp = ["list_notifications", "mark_notifications_read"]
 
 [[capability]]
+id = "notifications.one"
+domain = "notifications"
+title = "One of your notifications, for the page its link opens (REQ-UX-XAREA-2)"
+routes = ["GET /api/notifications/{notification_id}"]
+console = ["getNotification"]
+cli = { limited = "a personal feed lives in the console and MCP" }
+mcp = { limited = "list_notifications gives the same rows" }
+
+[[capability]]
+id = "notifications.trigger"
+domain = "notifications"
+title = "What triggered an alert: its rule and the prices then and now (REQ-UX-XAREA-5)"
+routes = ["GET /api/alert-triggers/{ref}"]
+console = ["getAlertTrigger"]
+cli = { limited = "the page a notification link opens is in the console" }
+mcp = { limited = "list_price_alert_events and the signal tools give the same facts" }
+
+[[capability]]
 id = "notifications.test"
 domain = "notifications"
 title = "Send yourself a test notification"
@@ -1820,7 +1838,7 @@ id = "audit.portfolio"
 domain = "accounts"
 title = "A portfolio's audit trail for its owner (REQ-ACCT-AUD-5)"
 routes = ["GET /api/audit/portfolios/{portfolio_id}"]
-console = { limited = "the per-portfolio history panel is REQ-UX-AUDIT-1" }
+console = ["listPortfolioAudit"]
 cli = { limited = "read over the API" }
 mcp = { limited = "the audit trail stays out of the assistant" }
 

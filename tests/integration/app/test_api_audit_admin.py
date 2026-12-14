@@ -12,8 +12,10 @@ import pytest
 
 from stonks.accounts import Role
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.models import Mode
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.scope import Scope
+from stonks.accounts.subscriptions import SubscriptionRepository
 from stonks.auth.notices import notice_event
 from stonks.signup.tokens import AccountTokens, LinkInvalid
 from stonks.store.state import SqliteState
@@ -108,6 +110,28 @@ def test_a_portfolio_trail_is_for_its_owner_only(app, settings):  # noqa: F811
         with _client(app) as c:
             _sign_in(c, other)
             assert c.get(f"/api/audit/portfolios/{pf.id}").status_code == 404
+
+
+def test_a_portfolio_change_names_the_strategy_it_was_about(app, settings):  # noqa: F811
+    """REQ-UX-AUDIT-1: "Strategy followed" says which one, in its own name."""
+    alice = add_user(settings.state.path, "alice@example.com")
+    now = "2026-01-01T00:00:00+00:00"
+    with SqliteState(settings.state.path) as state:
+        scope = Scope(alice, Role.TRADER)
+        pf = PortfolioRepository(state).create(scope, name="Growth")
+        state.execute(
+            "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
+            " VALUES ('momentum_1a2b3c4d', 'x.Y', '{}', 'active', ?, ?)",
+            [now, now],
+        )
+        SubscriptionRepository(state).subscribe(
+            scope, portfolio_id=pf.id, strategy_id="momentum_1a2b3c4d", mode=Mode.PAPER
+        )
+    with _client(app) as a:
+        _sign_in(a, "alice@example.com")
+        [row, *_] = a.get(f"/api/audit/portfolios/{pf.id}").json()["items"]
+    assert row["action"] == "subscription.create"
+    assert row["target_name"] == "Momentum"
 
 
 def test_a_person_changes_their_display_name(app, settings):  # noqa: F811

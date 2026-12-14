@@ -55,6 +55,7 @@ import { BottomNav } from './bottom-nav';
 import { IdleWarning } from './idle-warning';
 import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
+import { OpenedNotice } from './opened-notice-strip';
 import { ShellNotices } from './shell-notices';
 import { WorkingLine } from './working-line';
 import { WorkspaceMenu } from './workspace-menu';
@@ -92,6 +93,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     ShortcutHelp,
     OfflinePage,
     SectionError,
+    OpenedNotice,
     ShellNotices,
     WorkingLine,
     StepUpDialog,

@@ -1881,6 +1881,18 @@ which admins also see without a single recipient.
   `{"notification": {"title": "...", "body": "...", "icon": "icons/icon-192.png",
   "data": {"onActionClick": {"default": {"operation": "navigateLastFocusedOrOpen",
   "url": "/strategies/momentum-v3"}}}}}`.
+- A link names its item. A price alert, a screen alert and a signal open
+  `/charts/{ticker}?alert=<kind>.<id>`: `pages/charts/alert-callout.ts` shows
+  what was sent, the rule that fired and the price then and now
+  (`GET /api/alert-triggers/{ref}`), and Place order opens a ticket with no
+  side and no quantity. Any other link carries `?notice=<id>`, and
+  `shell/opened-notice-strip.ts` keeps the notification's words above the page
+  until it is closed.
+- A linked item that is missing or someone else's says "No access" in the same
+  words: give `app-error-state` the `item` attribute.
+- `app-change-history` lists what changed on a portfolio, who, when and why,
+  from the audit log. `shared/actor-name.ts` turns an actor into "You", a name
+  or "Stonks".
 - Every deep link a notification carries must open a console page.
   `tests/unit/test_notify_deep_links.py` reads the links the backend writes
   and checks them against `app.routes.ts`. Old links (`/alerts`,

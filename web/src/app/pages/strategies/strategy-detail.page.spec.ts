@@ -14,6 +14,7 @@ import type {
 } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { actorWords } from '../../shared/actor-name';
 import { ToastService } from '../../core/notify/toast.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
@@ -30,7 +31,6 @@ import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { FollowPanel } from './follow-panel';
 import {
   StrategyDetailPage,
-  actorName,
   asTab,
   autoDemoteWords,
   detailActions,
@@ -864,8 +864,10 @@ describe('strategy page helpers', () => {
     expect(asTab('review')).toBe('review');
     expect(asTab('nope')).toBe('overview');
     expect(asTab(undefined)).toBe('overview');
-    expect(actorName('service:system')).toBe('Stonks');
-    expect(actorName('user:ann')).toBe('ann');
+    expect(actorWords('service:system', null, 'me')).toBe('Stonks');
+    expect(actorWords('user:usr_1', 'Ann', 'me')).toBe('Ann');
+    expect(actorWords('user:me', 'Ann', 'me')).toBe('You');
+    expect(actorWords('user:usr_1', null, 'me')).toBe('Another person');
   });
 
   it('computes performance from the P&L rows', () => {

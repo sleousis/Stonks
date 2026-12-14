@@ -3,6 +3,9 @@ import { TestBed } from '@angular/core/testing';
 
 import { ApiError } from '../../core/http/api-error';
 import { LoadRetryService } from '../../core/http/load-watch';
+import { provideRouter } from '@angular/router';
+
+import { toApiError } from '../../core/http/api-error';
 import { EmptyState, ErrorState, LoadingState } from './states';
 
 @Component({
@@ -144,5 +147,26 @@ describe('shared states', () => {
     fixture.detectChanges();
     expect(el.classList).toContain('compact');
     expect(el.querySelectorAll('.board .row')).toHaveLength(1);
+  });
+});
+
+describe('ErrorState for one linked item (REQ-UX-NAV-13)', () => {
+  function text(status: number, item: boolean): string {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(ErrorState);
+    fixture.componentRef.setInput('error', toApiError({ detail: 'why' }, { status }));
+    fixture.componentRef.setInput('item', item);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).textContent!;
+  }
+
+  it.each([403, 404])('says the same No access for %i', (status) => {
+    expect(text(status, true)).toContain('No access');
+    expect(text(status, true)).not.toContain('Try again');
+  });
+
+  it('keeps the error for a failed read and for a list', () => {
+    expect(text(500, true)).toContain('Try again');
+    expect(text(404, false)).toContain('Try again');
   });
 });

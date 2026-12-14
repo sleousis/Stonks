@@ -290,6 +290,114 @@ export type AlertEmailUpdate = {
 };
 
 /**
+ * AlertTriggerView
+ *
+ * What triggered one alert, for the ticker page and the order ticket.
+ */
+export type AlertTriggerView = {
+    /**
+     * Condition
+     */
+    condition?: 'crosses_above' | 'crosses_below' | 'moves_pct' | null;
+    /**
+     * Detail
+     *
+     * The alert's text, as it was sent to you.
+     */
+    detail: string;
+    /**
+     * Fired At
+     */
+    fired_at: string;
+    /**
+     * Kind
+     */
+    kind: 'price' | 'screen' | 'signal';
+    /**
+     * Last Price
+     *
+     * The latest stored close; null when none.
+     */
+    last_price: number | null;
+    /**
+     * Last Price As Of
+     *
+     * The day of the latest close.
+     */
+    last_price_as_of: string | null;
+    /**
+     * Level
+     */
+    level?: number | null;
+    /**
+     * Matched
+     *
+     * How many names the screen matched.
+     */
+    matched?: number | null;
+    /**
+     * Pct
+     */
+    pct?: number | null;
+    /**
+     * Price
+     *
+     * The close the alert was decided at, as traded that day; null when unknown.
+     */
+    price: number | null;
+    /**
+     * Price As Of
+     *
+     * The day of that close.
+     */
+    price_as_of: string | null;
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Rule Name
+     *
+     * The name you gave the alert, the screen's name or the strategy's name.
+     */
+    rule_name: string | null;
+    /**
+     * Rule State
+     *
+     * Whether a price alert's rule is still the one that fired. The condition is only given while it is.
+     */
+    rule_state: 'same' | 'changed' | 'deleted';
+    /**
+     * Screen Id
+     */
+    screen_id?: string | null;
+    /**
+     * Strategy Id
+     */
+    strategy_id?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Tickers
+     *
+     * Every name a screen alert found, this one included.
+     */
+    tickers?: Array<string>;
+    /**
+     * Title
+     *
+     * The alert's title, as it was sent to you.
+     */
+    title: string;
+    /**
+     * Window Days
+     */
+    window_days?: number | null;
+};
+
+/**
  * AlertView
  */
 export type AlertView = {
@@ -24705,6 +24813,10 @@ export type StageChangeView = {
      */
     actor: string;
     /**
+     * Actor Name
+     */
+    actor_name?: string | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -25207,6 +25319,10 @@ export type StatusChangeView = {
      * Actor
      */
     actor: string;
+    /**
+     * Actor Name
+     */
+    actor_name?: string | null;
     /**
      * Created At
      */
@@ -27996,6 +28112,12 @@ export type TicketView = {
      * Decided By
      */
     decided_by: string | null;
+    /**
+     * Decided With
+     *
+     * How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh second factor in the browser, ``typed`` with the typed phrase on the server. Null for a rejection, an automatic decision and one made before this was recorded.
+     */
+    decided_with?: 'code' | 'typed' | null;
     /**
      * Decision Reason
      */
@@ -31270,6 +31392,61 @@ export type GetMyQuotasResponses = {
 };
 
 export type GetMyQuotasResponse = GetMyQuotasResponses[keyof GetMyQuotasResponses];
+
+export type GetAlertTriggerData = {
+    body?: never;
+    path: {
+        /**
+         * Ref
+         *
+         * price.<id>, screen.<id> or signal.<id>, as links carry
+         */
+        ref: string;
+    };
+    query?: {
+        /**
+         * Ticker
+         *
+         * one of the names a screen alert found
+         */
+        ticker?: string | null;
+    };
+    url: '/api/alert-triggers/{ref}';
+};
+
+export type GetAlertTriggerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAlertTriggerError = GetAlertTriggerErrors[keyof GetAlertTriggerErrors];
+
+export type GetAlertTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    200: AlertTriggerView;
+};
+
+export type GetAlertTriggerResponse = GetAlertTriggerResponses[keyof GetAlertTriggerResponses];
 
 export type ListAlertsData = {
     body?: never;
@@ -47939,6 +48116,52 @@ export type RotateWebhookSecretResponses = {
 };
 
 export type RotateWebhookSecretResponse = RotateWebhookSecretResponses[keyof RotateWebhookSecretResponses];
+
+export type GetNotificationData = {
+    body?: never;
+    path: {
+        /**
+         * Notification Id
+         */
+        notification_id: number;
+    };
+    query?: never;
+    url: '/api/notifications/{notification_id}';
+};
+
+export type GetNotificationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetNotificationError = GetNotificationErrors[keyof GetNotificationErrors];
+
+export type GetNotificationResponses = {
+    /**
+     * Successful Response
+     */
+    200: FeedItemView;
+};
+
+export type GetNotificationResponse = GetNotificationResponses[keyof GetNotificationResponses];
 
 export type GetOnboardingData = {
     body?: never;

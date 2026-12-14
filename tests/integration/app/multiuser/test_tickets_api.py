@@ -7,8 +7,9 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 from stonks.accounts import PortfolioRepository, Scope
+from stonks.accounts.credential import acting_through
 from stonks.core.types import Order
-from stonks.production.tickets import SubmitWindow, write_tickets
+from stonks.production.tickets import SubmitWindow, decide_tickets, write_tickets
 from stonks.store.state import SqliteState
 from tests.integration.app.stepup import allow_step_up
 
@@ -172,3 +173,28 @@ def test_an_admin_cannot_decide_a_traders_tickets(app, client, settings, people)
     with SqliteState(settings.state.path) as state:
         rows = state.sql("SELECT status FROM order_tickets")
     assert {r["status"] for r in rows} == {"awaiting_approval"}
+
+
+def test_a_decision_says_how_it_was_confirmed_and_why(app, client, settings, people):
+    """REQ-UX-AUDIT-3: an approval from a signed-in browser needed a fresh
+    code, one from the server's shell the typed phrase. The time and the
+    reason stay on the ticket."""
+    pf, ids = _book_with_tickets(settings, people["alice"], n=3)
+    actor = f"user:{people['alice']['id']}"
+    with SqliteState(settings.state.path) as state:
+        for ticket, way in zip(ids[:2], ("session", "cli"), strict=True):
+            with acting_through(way):
+                decide_tickets(
+                    state, [ticket], approve=True, actor=actor, now=datetime.now(UTC), reason="ok"
+                )
+        with acting_through("session"):
+            decide_tickets(
+                state, [ids[2]], approve=False, actor=actor, now=datetime.now(UTC), reason="no"
+            )
+    alice = people["alice"]["headers"]
+    listed = {t["id"]: t for t in client.get("/api/tickets", headers=alice).json()["items"]}
+    assert [listed[i]["decided_with"] for i in ids] == ["code", "typed", None]
+    assert [listed[i]["decision_reason"] for i in ids] == ["ok", "ok", "no"]
+    assert all(listed[i]["decided_at"] for i in ids)
+    one = client.get(f"/api/tickets/{ids[0]}", headers=alice).json()
+    assert one["decided_with"] == "code"

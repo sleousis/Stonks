@@ -31,6 +31,7 @@ import { SubscriptionsService } from '../../api/subscriptions.service';
 import { ModelVersionsService } from '../../api/model-versions.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
+import { actorWords } from '../../shared/actor-name';
 import {
   MISSING,
   formatDate,
@@ -192,12 +193,6 @@ const PREMISE_LABELS: Record<StrategyMetadataView['premise'], string> = {
   none: msg('None stated'),
 };
 
-/** Who changed a status, as people read it: the system is "Stonks" (F31). */
-export function actorName(actor: string): string {
-  if (!actor || /^(service|system)(:|$)/i.test(actor)) return 'Stonks';
-  return actor.replace(/^user:/i, '');
-}
-
 export interface HistoryEntry {
   /** `move`: from one status to another, `added`: the first status, `note`: a reason only. */
   shape: 'move' | 'added' | 'note';
@@ -213,7 +208,10 @@ export interface HistoryEntry {
 }
 
 /** Newest first, for the timeline. */
-export function historyEntries(items: readonly StatusChangeView[]): HistoryEntry[] {
+export function historyEntries(
+  items: readonly StatusChangeView[],
+  meId: string | null = null,
+): HistoryEntry[] {
   return [...items]
     .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
     .map((h) => ({
@@ -223,7 +221,7 @@ export function historyEntries(items: readonly StatusChangeView[]): HistoryEntry
       from: h.from_status,
       to: h.to_status,
       kind: h.kind,
-      actor: actorName(h.actor),
+      actor: actorWords(h.actor, h.actor_name, meId),
       reason: h.reason,
       override: h.override,
       golive: h.golive_passed,
@@ -412,7 +410,9 @@ export class StrategyDetailPage {
     loader: ({ params }) => this.strategiesApi.history(params.id),
   });
   protected readonly timeline = computed(() =>
-    this.history.hasValue() ? historyEntries(this.history.value()) : [],
+    this.history.hasValue()
+      ? historyEntries(this.history.value(), this.session.me()?.user_id ?? null)
+      : [],
   );
 
   /**

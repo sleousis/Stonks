@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.default_book import ensure_default_subscription
+from stonks.app.actors import actor_names
 from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -131,6 +132,8 @@ class StatusChangeView(BaseModel):
     from_status: str | None
     to_status: str | None
     actor: str
+    #: The person's name when the actor is one.
+    actor_name: str | None = None
     reason: str
     override: bool
     golive_passed: bool | None
@@ -317,6 +320,7 @@ class StrategyService:
             review = self._reviews(state, [strategy_id]).get(strategy_id)
             quit_view = self._quit_view(state, strategy_id, reports)
             can_manage = manages(state, principal, strategy_id)
+            names = actor_names(state, (c.actor for c in history))
         return StrategyDetail(
             **self._summary(handle, draft, review).model_dump(),
             author=author,
@@ -330,7 +334,7 @@ class StrategyService:
                 )
                 for r in reports
             ],
-            status_history=[_change_view(c) for c in history],
+            status_history=[_change_view(c, names) for c in history],
             quit_rule=quit_view,
             can_manage=can_manage,
         )
@@ -681,13 +685,14 @@ def _promotion_warnings(meta: StrategyMetadata | StrategyMetadataView) -> list[s
     return warnings
 
 
-def _change_view(c: StatusChange) -> StatusChangeView:
+def _change_view(c: StatusChange, names: dict[str, str]) -> StatusChangeView:
     return StatusChangeView(
         id=c.id,
         kind=c.kind,
         from_status=c.from_status,
         to_status=c.to_status,
         actor=c.actor,
+        actor_name=names.get(c.actor),
         reason=c.reason,
         override=c.override,
         golive_passed=c.golive_passed,

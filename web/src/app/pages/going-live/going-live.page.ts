@@ -76,6 +76,13 @@ import { lastPreview } from './preview-memory';
       />
     } @else if (ctx.state() !== 'ready' && ctx.state() !== 'missing') {
       <app-loading-state [label]="'Loading your portfolios' | t" [rows]="4" />
+    } @else if (notYours()) {
+      <app-empty-state
+        [title]="'No access' | t"
+        [message]="'This is not there any more, or it belongs to someone else.' | t"
+      >
+        <a class="btn" routerLink="/">{{ 'Go to Today' | t }}</a>
+      </app-empty-state>
     } @else if (!picked()) {
       <app-empty-state
         [title]="'No portfolio yet' | t"
@@ -512,6 +519,11 @@ export class GoingLivePage {
   };
 
   private readonly chosen = linkedSignal(() => this.portfolio() ?? null);
+  /** The link names a portfolio that is not among yours: never show another instead. */
+  protected readonly notYours = computed(() => {
+    const id = this.chosen();
+    return !!id && !this.ctx.options().some((p) => p.id === id);
+  });
   protected readonly picked = computed(() => {
     const id = this.chosen();
     const list = this.ctx.options();

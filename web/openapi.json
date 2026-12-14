@@ -442,6 +442,222 @@
         "title": "AlertEmailUpdate",
         "type": "object"
       },
+      "AlertTriggerView": {
+        "description": "What triggered one alert, for the ticker page and the order ticket.",
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "crosses_above",
+                  "crosses_below",
+                  "moves_pct"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "detail": {
+            "description": "The alert's text, as it was sent to you.",
+            "title": "Detail",
+            "type": "string"
+          },
+          "fired_at": {
+            "format": "date-time",
+            "title": "Fired At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "price",
+              "screen",
+              "signal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest stored close; null when none.",
+            "title": "Last Price"
+          },
+          "last_price_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the latest close.",
+            "title": "Last Price As Of"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many names the screen matched.",
+            "title": "Matched"
+          },
+          "pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The close the alert was decided at, as traded that day; null when unknown.",
+            "title": "Price"
+          },
+          "price_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of that close.",
+            "title": "Price As Of"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "rule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name you gave the alert, the screen's name or the strategy's name.",
+            "title": "Rule Name"
+          },
+          "rule_state": {
+            "description": "Whether a price alert's rule is still the one that fired. The condition is only given while it is.",
+            "enum": [
+              "same",
+              "changed",
+              "deleted"
+            ],
+            "title": "Rule State",
+            "type": "string"
+          },
+          "screen_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screen Id"
+          },
+          "strategy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Id"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "tickers": {
+            "description": "Every name a screen alert found, this one included.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          },
+          "title": {
+            "description": "The alert's title, as it was sent to you.",
+            "title": "Title",
+            "type": "string"
+          },
+          "window_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Days"
+          }
+        },
+        "required": [
+          "ref",
+          "kind",
+          "ticker",
+          "title",
+          "detail",
+          "rule_name",
+          "rule_state",
+          "price",
+          "price_as_of",
+          "fired_at",
+          "last_price",
+          "last_price_as_of"
+        ],
+        "title": "AlertTriggerView",
+        "type": "object"
+      },
       "AlertView": {
         "properties": {
           "context": {
@@ -45180,6 +45396,17 @@
             "title": "Actor",
             "type": "string"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -46174,6 +46401,17 @@
           "actor": {
             "title": "Actor",
             "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
           },
           "created_at": {
             "title": "Created At",
@@ -51248,6 +51486,22 @@
             ],
             "title": "Decided By"
           },
+          "decided_with": {
+            "anyOf": [
+              {
+                "enum": [
+                  "code",
+                  "typed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh second factor in the browser, ``typed`` with the typed phrase on the server. Null for a rejection, an automatic decision and one made before this was recorded.",
+            "title": "Decided With"
+          },
           "decision_reason": {
             "anyOf": [
               {
@@ -56157,6 +56411,116 @@
           "account"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/alert-triggers/{ref}": {
+      "get": {
+        "description": "What triggered one of your alerts: its words as they were sent, the\nrule, the close it was decided at and the latest close, each with its\nday. 404 for another person's alert.",
+        "operationId": "getAlertTrigger",
+        "parameters": [
+          {
+            "description": "price.<id>, screen.<id> or signal.<id>, as links carry",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "price.<id>, screen.<id> or signal.<id>, as links carry",
+              "maxLength": 32,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "description": "one of the names a screen alert found",
+            "in": "query",
+            "name": "ticker",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "one of the names a screen alert found",
+              "title": "Ticker"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertTriggerView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Alert Trigger",
+        "tags": [
+          "alerts"
+        ]
       }
     },
     "/api/alerts": {
@@ -90971,6 +91335,95 @@
           "notifications"
         ],
         "x-permission": "notifications.manage"
+      }
+    },
+    "/api/notifications/{notification_id}": {
+      "get": {
+        "description": "One of your notifications. The console shows its words on the page\nits link opens. 404 for another person's.",
+        "operationId": "getNotification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Notification Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedItemView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Notification",
+        "tags": [
+          "notifications"
+        ]
       }
     },
     "/api/onboarding": {

@@ -35,6 +35,7 @@ import { NoBook } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
+import { AlertCallout } from './alert-callout';
 import { ForecastFan } from './forecast-fan';
 import { InstrumentFacts } from './instrument-facts';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -80,6 +81,7 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
   selector: 'app-chart-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AlertCallout,
     GuardedSection,
     RouterLink,
     PageHeader,
@@ -108,6 +110,8 @@ export class ChartPage {
   readonly ticker = input<string>();
   /** Query param `?vs=MSFT.US,SPY.US`: tickers compared with this one. */
   readonly vs = input<string>();
+  /** Query param `?alert=price.12`: the alert whose notification opened this page. */
+  readonly alert = input<string>();
 
   private readonly api = inject(ChartsService);
   private readonly router = inject(Router);

@@ -31,6 +31,7 @@ import zoneinfo
 from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import parse_qs
 
 import pandas as pd
 import pytest
@@ -492,12 +493,16 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(
     assert _deliver(settings, datetime.now(UTC) + timedelta(seconds=1)) == len(expected)
     assert _sent(telegram, expected) == expected
     by_title = dict(expected)
-    for _, text in telegram.sent:  # each links to its strategy's page
+    for _, text in telegram.sent:  # each links to its ticker, with the signal that fired
         title, _, link = text.splitlines()[:3]
         # The link also names the feed row, so opening it marks the row read.
-        assert link.split("?notice=")[0].endswith(f"/strategies/{by_title[_unstamped(title)]}"), (
-            text
-        )
+        path, _, query = link.partition("?")
+        facts = parse_qs(query)
+        assert facts["notice"], text
+        fired = client.get(f"/api/alert-triggers/{facts['alert'][0]}", headers=owner).json()
+        assert path.endswith(f"/charts/{fired['ticker']}"), text
+        assert fired["title"] == _unstamped(title), text
+        assert fired["strategy_id"] == by_title[_unstamped(title)], text
 
     # The feed shows them too.
     feed = client.get("/api/notifications", headers=owner).json()

@@ -64,6 +64,7 @@
     }
   </header>
   <app-shell-notices [stale]="staleFigures()" />
+  <app-opened-notice />
 
   <main id="main" #main tabindex="-1">
     @if (!connectivity.online() && !worksOffline()) {

@@ -204,20 +204,24 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
 
     # 6. The signal is in the feed...
     feed = v.api("GET", "/api/notifications").json()["items"]
-    # NB-10: the text is for the follower, so the strategy is found by its link.
-    signals = [
-        n for n in feed if n["category"] == "signal" and n["deep_link"] == f"/strategies/{sid}"
-    ]
+    # NB-10: the text is for the follower, so the strategy is found by its
+    # link: the ticker's page, with the signal that fired (REQ-UX-XAREA-5).
+    with _state(stack) as state:
+        links = {
+            f"/charts/{r['ticker']}?alert=signal.{r['id']}"
+            for r in state.sql("SELECT id, ticker FROM signal_events WHERE strategy_id = ?", [sid])
+        }
+    signals = [n for n in feed if n["category"] == "signal" and n["deep_link"] in links]
     assert signals, feed
     title = signals[0]["title"]
     v.go("/notifications")
     expect(page.locator("main")).to_contain_text(title)
     v.check_page("no-broker-feed")
 
-    # ...and reached Telegram, only Telegram, with a link to the strategy.
+    # ...and reached Telegram, only Telegram, with a link to the signal.
     sent = _telegram(stack, title)
     mine = [m for m in sent if m["chat_id"] == chat and title in m["text"]]
-    assert mine and f"/strategies/{sid}" in mine[0]["text"], sent
+    assert mine and signals[0]["deep_link"] in mine[0]["text"], sent
     with _state(stack) as state:
         rows = state.sql(
             "SELECT d.channel, d.status FROM notification_deliveries d"

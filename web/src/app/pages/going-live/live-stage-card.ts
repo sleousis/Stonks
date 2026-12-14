@@ -13,6 +13,7 @@ import {
 
 import { LiveService } from '../../api/live.service';
 import type { GateDayView, GateReportView, PromotionPreviewView } from '../../api/models';
+import { actorWords } from '../../shared/actor-name';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -128,6 +129,9 @@ export class LiveStageCard {
   protected readonly checkLabel = checkLabel;
   protected readonly checkState = checkState;
   protected readonly checkWords = CHECK_STATE_WORDS;
+  /** "You", a name or "Stonks", never an id (REQ-UX-AUDIT-1). */
+  protected readonly who = (c: { actor: string; actor_name?: string | null }) =>
+    actorWords(c.actor, c.actor_name, this.session.me()?.user_id);
   protected readonly date = formatDate;
   protected readonly dateTime = formatDateTime;
   protected readonly keptChecks = keptChecks;

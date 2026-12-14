@@ -31,6 +31,7 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { Segmented } from '../../shared/ui/segmented';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
@@ -39,8 +40,12 @@ import { RejectSheet } from './reject-sheet';
 import { SuggestedOrders } from './suggested-orders';
 import { TicketActions, type TicketRun, ticketRuns, ticketsWhat } from './ticket-actions';
 import {
+  HISTORY_RANGES,
+  type HistoryRange,
+  confirmedWords,
   deciderWords,
   holdWords,
+  inRange,
   ruleLines,
   ticketStatusDetail,
   ticketStatusLook,
@@ -72,6 +77,7 @@ type Group = TicketRun;
     TranslatePipe,
     PageTabs,
     RouterLink,
+    Segmented,
     SideTag,
     ModeStamp,
     StatusPill,
@@ -110,6 +116,13 @@ type Group = TicketRun;
         />
       } @else if (!list.hasValue()) {
         <app-loading-state [label]="'Loading your tickets' | t" [rows]="3" />
+      } @else if (notFound()) {
+        <app-empty-state
+          [title]="'No access' | t"
+          [message]="'This is not there any more, or it belongs to someone else.' | t"
+        >
+          <a routerLink="/orders/approvals" class="btn">{{ 'See your approvals' | t }}</a>
+        </app-empty-state>
       } @else if (view() === 'waiting') {
         @if (waitingCount() === 0) {
           <app-empty-state
@@ -348,12 +361,25 @@ type Group = TicketRun;
               "
             />
           } @else {
+            @if (!only()) {
+              <div class="history-range">
+                <app-segmented
+                  [label]="'Decided in the last' | t"
+                  [options]="ranges"
+                  [(value)]="historyRange"
+                />
+              </div>
+            }
             <div>
               <app-data-table
                 [caption]="'Your order tickets, newest first' | t"
                 [rows]="historyRows()"
                 [columns]="columns"
                 [rowKey]="key"
+                [empty]="{
+                  title: 'No tickets in this range' | t,
+                  message: 'Pick a longer range to see older ones.' | t,
+                }"
               >
                 <ng-template appCell="ticker" [appCellOf]="historyRows()" let-t>
                   <span class="order-cell"
@@ -493,6 +519,9 @@ type Group = TicketRun;
     .tickets .ticket.linked {
       box-shadow: inset 3px 0 0 var(--accent);
       padding-left: var(--space-3);
+    }
+    .history-range {
+      padding: var(--space-3) 0;
     }
     .linked-note {
       display: flex;
@@ -752,7 +781,17 @@ export class TicketsPage {
   );
   protected readonly historyRows = computed(() => {
     const id = this.only();
-    return id ? this.history().filter((t) => t.id === id) : this.history();
+    if (id) return this.history().filter((t) => t.id === id);
+    const range = this.historyRange();
+    return this.history().filter((t) => inRange(t, range));
+  });
+  protected readonly ranges = HISTORY_RANGES;
+  /** Every ticket is kept, so the whole history shows until the trader narrows it (REQ-UX-AUDIT-3). */
+  protected readonly historyRange = signal<HistoryRange>('all');
+  /** The link names a ticket that is not among yours (REQ-UX-NAV-13). */
+  protected readonly notFound = computed(() => {
+    const id = this.linkedId();
+    return !!id && this.list.hasValue() && !this.items().some((t) => t.id === id);
   });
   /** Strategy tickets and suggested orders that wait, together (F9). */
   protected readonly waitingCount = computed(
@@ -800,7 +839,20 @@ export class TicketsPage {
       label: msg('Decided by'),
       value: (row) => deciderWords(row.decided_by),
     },
-    { key: 'as_of', label: msg('Decided'), format: 'date' },
+    // Your own decision: when, how it was confirmed, and why (REQ-UX-AUDIT-3).
+    { key: 'decided_at', label: msg('Decided'), format: 'datetime', mobile: 'inline' },
+    {
+      key: 'decided_with',
+      label: msg('Confirmed'),
+      value: (row) => confirmedWords(row) ?? '',
+    },
+    {
+      key: 'decision_reason',
+      label: msg('Your reason'),
+      value: (row) => row.decision_reason ?? '',
+      wrap: true,
+    },
+    { key: 'as_of', label: msg('Trading day'), format: 'date' },
   ];
   protected readonly key = (t: TicketView) => t.id;
   protected readonly look = ticketStatusLook;

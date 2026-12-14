@@ -24,6 +24,10 @@
   </p>
 }
 
+@if (symbol() && alert(); as ref) {
+  <app-alert-callout [alert]="ref" [ticker]="symbol()" />
+}
+
 <div class="toolbar">
   <div class="finder" role="search">
     <app-ticker-input
