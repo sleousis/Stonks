@@ -384,7 +384,6 @@ def test_universe_members_and_calendar_tables_fit_a_phone(browse, stack):
     page.get_by_role("radiogroup", name="Whose events").get_by_role(
         "radio", name="Everything"
     ).click()
-    page.get_by_role("button", name="Show events").click()
     show = page.get_by_role("radiogroup", name="Show")
     expect(page.locator("li.event").first).to_be_visible()
     _check(page, "calendar, everything")
