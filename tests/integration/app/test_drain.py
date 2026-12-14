@@ -18,6 +18,8 @@ from stonks.app.ingest import IngestRequest
 from stonks.app.services import Services
 from stonks.autodeploy.contract import DrainRequest
 from stonks.ingest.schemas import RawPriceBar
+from stonks.ops.backup import _working_in, configured_target
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from tests.integration.app.conftest import FakeDataSource
 
@@ -130,6 +132,45 @@ def test_the_deploy_backup_still_runs_while_drained(settings, seeded):
         assert wait_until(lambda: svc.runner.store.get(job.id).status == "succeeded", WAIT)
         assert _drained(svc)
     finally:
+        svc.shutdown()
+
+
+def test_the_backup_is_prepared_beside_a_lake_writer_and_once_at_a_time(settings, seeded):
+    """REQ-OPS-CD-18: the links for the next backup are made while an ingest
+    holds the lake lane; a second ask joins the one under way."""
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.migrate_bars_to_parquet()
+    svc = _fresh(settings, FakeDataSource())
+    hold, busy = threading.Event(), threading.Event()
+
+    def writer(params, ctx):
+        busy.set()
+        assert hold.wait(WAIT)
+
+    svc.runner.register("test_writer", writer, lock="lake_write", restart="wait")
+    root = configured_target(settings).root
+    try:
+        svc.runner.submit("test_writer", {})
+        assert busy.wait(WAIT)
+        with _working_in(root, lambda: None):  # the first one waits here
+            first = svc.backups.submit_prepare()
+            assert svc.backups.submit_prepare().id == first.id
+            # It is nothing an update has to wait for.
+            kinds = {b.label.split()[0] for b in svc.drain.readiness().blockers}
+            assert "backup" not in kinds
+        done = svc.runner.wait(first.id, timeout=WAIT)
+        assert done.status == "succeeded" and done.result["files"] > 0
+        assert svc.backups.list() == []
+        assert (root / "bars.spare").is_dir()
+        hold.set()
+        svc.drain.start(_request(), actor="test")
+        assert wait_until(lambda: _drained(svc), WAIT)
+        job = svc.runner.wait(svc.backups.submit(during_drain=True).id, timeout=WAIT)
+        assert job.status == "succeeded"
+        assert svc.backups.verify(job.result["backup_id"]).ok
+        assert not (root / "bars.spare").exists()  # the backup took them
+    finally:
+        hold.set()
         svc.shutdown()
 
 

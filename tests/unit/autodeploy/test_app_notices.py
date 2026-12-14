@@ -113,6 +113,75 @@ def test_a_failed_backup_job_names_its_error() -> None:
         _client(http).backup(FakeClock(), drain_id=None, timeout_s=600)
 
 
+def _job(http: FakeHttp, answers) -> None:
+    http.on("POST", f"{BASE}/api/deploy/backup", json_response(202, {"id": "j3"}))
+    http.on("GET", f"{BASE}/api/deploy/backup/j3", lambda *a: json_response(200, answers()))
+    http.on(
+        "POST",
+        f"{BASE}/api/deploy/backup/j3/verify",
+        json_response(200, {"backup_id": "b3", "ok": True, "problems": []}),
+    )
+
+
+def test_a_slow_backup_that_moves_is_waited_for() -> None:
+    """REQ-OPS-CD-18: judged by its progress, not by one fixed hour."""
+    http, clock = FakeHttp(), FakeClock()
+
+    def answers():
+        if clock.slept >= 5000:
+            return {"id": "j3", "status": "succeeded", "backup_id": "b3", "progress_at": "end"}
+        return {"id": "j3", "status": "running", "progress_at": f"{clock.slept // 500}"}
+
+    _job(http, answers)
+    told: list[float] = []
+    got = _client(http).backup(
+        clock,
+        drain_id="d1",
+        timeout_s=7200,
+        stall_s=600,
+        on_wait=lambda: told.append(clock.slept),
+    )
+    assert got == "b3"
+    assert len(told) == 5000 // 60  # the deployer's state file stays fresh
+
+
+def test_a_backup_that_stands_still_is_given_up_early() -> None:
+    http, clock = FakeHttp(), FakeClock()
+    _job(http, lambda: {"id": "j3", "status": "running", "progress_at": "t1"})
+    with pytest.raises(BackupFailed, match="no progress for 10 min"):
+        _client(http).backup(clock, drain_id="d1", timeout_s=7200, stall_s=600)
+    assert clock.slept < 700
+
+
+def test_a_backup_that_moves_for_ever_ends_at_the_upper_limit() -> None:
+    http, clock = FakeHttp(), FakeClock()
+    _job(http, lambda: {"id": "j3", "status": "running", "progress_at": str(clock.slept)})
+    with pytest.raises(BackupFailed, match="did not finish within 7200 s"):
+        _client(http).backup(clock, drain_id="d1", timeout_s=7200, stall_s=600)
+
+
+def test_an_older_app_that_names_no_progress_gets_the_whole_limit() -> None:
+    http, clock = FakeHttp(), FakeClock()
+    _job(http, lambda: {"id": "j3", "status": "running"})
+    with pytest.raises(BackupFailed, match="did not finish within 3600 s"):
+        _client(http).backup(clock, drain_id="d1", timeout_s=3600, stall_s=600)
+
+
+def test_preparing_waits_for_the_job_and_skips_an_app_without_it() -> None:
+    http, clock = FakeHttp(), FakeClock()
+    http.on("GET", f"{BASE}/api/deploy/backup/p1", json_response(200, {"status": "succeeded"}))
+    http.on(
+        "POST", f"{BASE}/api/deploy/backup/prepare", json_response(202, {"id": "p1", "status": "q"})
+    )
+    assert _client(http).prepare_backup(clock, timeout_s=600, stall_s=60) is True
+    for status in (404, 405):
+        http.on("POST", f"{BASE}/api/deploy/backup/prepare", json_response(status, {}))
+        assert _client(http).prepare_backup(clock, timeout_s=600, stall_s=60) is False
+    http.on("POST", f"{BASE}/api/deploy/backup/prepare", HttpUnavailable("gone"))
+    with pytest.raises(BackupFailed, match="could not be prepared"):
+        _client(http).prepare_backup(clock, timeout_s=600, stall_s=60)
+
+
 def _notifier(tmp_path: Path, http: FakeHttp, app: AppClient) -> Notifier:
     return Notifier(
         home=tmp_path,
