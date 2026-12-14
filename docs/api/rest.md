@@ -3129,7 +3129,7 @@ Daily summaries. Only what is given changes.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `categories` | list[[DigestCategoryItem](#digestcategoryitem)] | no |  |
-| `send_at` | string \| null | no |  |
+| `send_time` | string \| null | no |  |
 
 ### DigestView
 
@@ -3138,7 +3138,7 @@ How many alerts each category sent you, and which come once a day.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `categories` | list[[CategoryVolumeView](#categoryvolumeview)] | yes |  |
-| `send_at` | string | yes |  |
+| `send_time` | string | yes |  |
 | `timezone` | string | yes |  |
 
 ### DisconnectView

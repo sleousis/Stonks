@@ -143,7 +143,7 @@ class DigestUpdate(BaseModel):
 
     categories: list[DigestCategoryItem] = Field(default_factory=list, max_length=50)
     #: ``HH:MM`` in your time zone.
-    send_at: str | None = Field(default=None, max_length=5)
+    send_time: str | None = Field(default=None, max_length=5)
 
 
 # ---- views ---------------------------------------------------------------------------
@@ -279,7 +279,7 @@ class DigestView(BaseModel):
     """How many alerts each category sent you, and which come once a day."""
 
     #: When the summary goes out, ``HH:MM`` in ``timezone``.
-    send_at: str
+    send_time: str
     timezone: str
     categories: list[CategoryVolumeView]
 
@@ -291,8 +291,8 @@ class FailedDeliveryView(BaseModel):
     channel: str
     category: str
     title: str
-    created_at: datetime
-    failed_at: datetime
+    created_at: UtcDatetime
+    failed_at: UtcDatetime
 
 
 class ResendView(BaseModel):
@@ -366,7 +366,7 @@ def _prefs(p: notify.NotificationPreferences) -> PreferencesView:
 
 def _digest(d: digest.DigestSettings) -> DigestView:
     return DigestView(
-        send_at=d.send_at,
+        send_time=d.send_at,
         timezone=d.timezone,
         categories=[
             CategoryVolumeView.model_validate(c, from_attributes=True) for c in d.categories
@@ -521,7 +521,7 @@ class NotificationsAppService:
                     state,
                     scope,
                     categories={c.category: c.digest for c in request.categories},
-                    send_at=request.send_at,
+                    send_at=request.send_time,
                 )
             )
 

@@ -16,6 +16,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel
 
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.redact import REDACTED, redact
@@ -52,7 +53,7 @@ _PRIVATE_KEY = re.compile(
 class AppLogLine(BaseModel):
     #: Grows by one per line for as long as the app runs.
     number: int
-    at: datetime | None = None
+    at: UtcDatetime | None = None
     level: LogLevel
     event: str
     #: The run, tick, job or request id the line belongs to.
@@ -65,7 +66,7 @@ class AppLogLine(BaseModel):
 
 class AppLogsView(BaseModel):
     #: When the app started. It keeps its lines in memory, so none is older.
-    since: datetime
+    since: UtcDatetime
     level: LogLevel | None = None
     run_id: str | None = None
     #: Newest first.

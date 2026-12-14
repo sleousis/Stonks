@@ -5267,9 +5267,9 @@ export type DigestUpdate = {
      */
     categories?: Array<DigestCategoryItem>;
     /**
-     * Send At
+     * Send Time
      */
-    send_at?: string | null;
+    send_time?: string | null;
 };
 
 /**
@@ -5283,9 +5283,9 @@ export type DigestView = {
      */
     categories: Array<CategoryVolumeView>;
     /**
-     * Send At
+     * Send Time
      */
-    send_at: string;
+    send_time: string;
     /**
      * Timezone
      */

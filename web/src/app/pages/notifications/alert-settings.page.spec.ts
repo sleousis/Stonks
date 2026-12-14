@@ -66,7 +66,7 @@ describe('AlertSettingsPage', () => {
       for (const req of http.match((r) =>
         r.url.split('?')[0].endsWith('/api/notifications/digest'),
       )) {
-        req.flush({ send_at: '18:00', timezone: 'UTC', categories: [] });
+        req.flush({ send_time: '18:00', timezone: 'UTC', categories: [] });
       }
       for (const req of http.match((r) => r.url.split('?')[0].endsWith('/api/telegram/link'))) {
         req.flush({ bot_configured: false, bot_enabled: false, linked: false });

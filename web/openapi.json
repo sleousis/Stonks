@@ -9742,7 +9742,7 @@
             "title": "Categories",
             "type": "array"
           },
-          "send_at": {
+          "send_time": {
             "anyOf": [
               {
                 "maxLength": 5,
@@ -9752,7 +9752,7 @@
                 "type": "null"
               }
             ],
-            "title": "Send At"
+            "title": "Send Time"
           }
         },
         "title": "DigestUpdate",
@@ -9768,8 +9768,8 @@
             "title": "Categories",
             "type": "array"
           },
-          "send_at": {
-            "title": "Send At",
+          "send_time": {
+            "title": "Send Time",
             "type": "string"
           },
           "timezone": {
@@ -9778,7 +9778,7 @@
           }
         },
         "required": [
-          "send_at",
+          "send_time",
           "timezone",
           "categories"
         ],

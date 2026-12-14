@@ -10,7 +10,7 @@ import { DailySummary } from './daily-summary';
 
 const URL = '/api/notifications/digest';
 const VIEW: DigestView = {
-  send_at: '18:00',
+  send_time: '18:00',
   timezone: 'Europe/Berlin',
   categories: [
     { category: 'signal', received_7d: 31, digest: false },
@@ -97,8 +97,8 @@ describe('DailySummary', () => {
     fixture.detectChanges();
     button.click();
     const req = await nextRequest(http, URL, 'PUT');
-    expect(req.request.body).toEqual({ send_at: '07:30' });
-    req.flush({ ...VIEW, send_at: '07:30' });
+    expect(req.request.body).toEqual({ send_time: '07:30' });
+    req.flush({ ...VIEW, send_time: '07:30' });
     await tick();
   });
 });

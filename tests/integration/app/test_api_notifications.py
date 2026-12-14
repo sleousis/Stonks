@@ -450,13 +450,13 @@ def test_daily_summary_round_trip(client):
     client.post("/api/notifications/test")
     view = client.get("/api/notifications/digest").json()
     by = {c["category"]: c for c in view["categories"]}
-    assert view["send_at"] == "18:00"
+    assert view["send_time"] == "18:00"
     assert by["system"] == {"category": "system", "received_7d": 1, "digest": False}
-    body = {"categories": [{"category": "signal", "digest": True}], "send_at": "07:30"}
+    body = {"categories": [{"category": "signal", "digest": True}], "send_time": "07:30"}
     saved = client.put("/api/notifications/digest", json=body).json()
-    assert saved["send_at"] == "07:30"
+    assert saved["send_time"] == "07:30"
     assert [c["category"] for c in saved["categories"] if c["digest"]] == ["signal"]
-    assert client.put("/api/notifications/digest", json={"send_at": "7"}).status_code == 422
+    assert client.put("/api/notifications/digest", json={"send_time": "7"}).status_code == 422
 
 
 def _dead(settings) -> int:

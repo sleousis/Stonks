@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 
+import httpx2
+
+from stonks.api.slow_reads import AGE_HEADER
 from stonks.app.console_events import TOPICS
 
 
@@ -57,3 +60,21 @@ def test_another_persons_portfolio_stays_hidden(client, people):
 
 def test_it_needs_a_credential(client):
     assert client.get("/api/console/first-screen").status_code == 401
+
+
+def test_an_older_answer_is_left_to_the_console(client, people, monkeypatch):
+    """The stream cannot carry the age of a slow read's last known answer, so
+    that path is skipped and never shown as fresh."""
+    path = "/api/watchlists?limit=500&offset=0"
+    send = httpx2.ASGITransport.handle_async_request
+
+    async def aged(self, request):
+        answer = await send(self, request)
+        if request.url.path == "/api/watchlists":
+            answer.headers[AGE_HEADER] = "90"
+        return answer
+
+    monkeypatch.setattr(httpx2.ASGITransport, "handle_async_request", aged)
+    events = _stream(client, people["alice"]["headers"])
+    kinds = {d["path"]: name for name, d in events if d.get("path")}
+    assert kinds[path] == "skip" and kinds["/api/auth/me"] == "read"

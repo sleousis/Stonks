@@ -85,7 +85,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || !canManage() || !sendAt() || sendAt() === view()?.send_at"
+              [disabled]="busy() || !canManage() || !sendAt() || sendAt() === view()?.send_time"
               (click)="saveTime()"
             >
               {{ 'Save time' | t }}
@@ -167,7 +167,7 @@ export class DailySummary {
   );
   protected readonly canManage = computed(() => this.session.can('notifications.self'));
   protected readonly busy = signal(false);
-  private readonly storedAt = computed(() => this.view()?.send_at ?? '');
+  private readonly storedAt = computed(() => this.view()?.send_time ?? '');
   protected readonly sendAt = linkedSignal(() => this.storedAt());
 
   protected readonly rows = computed(() => {
@@ -197,7 +197,7 @@ export class DailySummary {
 
   protected async saveTime(): Promise<void> {
     const at = this.sendAt();
-    if (await this.save({ send_at: at })) {
+    if (await this.save({ send_time: at })) {
       this.toasts.success(t('Your summary comes at {time}.', { time: at }));
     }
   }
