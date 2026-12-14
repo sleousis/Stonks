@@ -297,9 +297,13 @@ def supported_notice() -> str:
     return f"Supported jurisdictions: {names}. Any other jurisdiction is not supported."
 
 
+#: REQ-ADV-OPTLIVE-19.
+_PREMIUM_RULE = " The premium of an assigned or exercised option is in the price of its shares."
+
 _KIND_RULE: dict[TaxFileKind, str] = {
     "gains": (
         "Each lot sold. Costs at the FX rate of the purchase day and proceeds at the rate of the sale day."
+        + _PREMIUM_RULE
     ),
     "dividends": (
         "Each dividend by ex-date. Gross is per share times shares held, net is the cash "
@@ -307,7 +311,7 @@ _KIND_RULE: dict[TaxFileKind, str] = {
     ),
     "open_lots": (
         "Each lot still open, valued at the latest close on or before the day and the FX "
-        "rate of that day. Costs at the FX rate of the purchase day."
+        "rate of that day. Costs at the FX rate of the purchase day." + _PREMIUM_RULE
     ),
     "fees": (
         "Each fee paid, at the FX rate of its day. A trade's commission is already in the "

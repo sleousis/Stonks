@@ -51,6 +51,10 @@ const EXITS: Record<string, string> = {
   // A halt's flatten order, never "By hand" (REQ-BOOKS-INT-3).
   halt: msg('Halt'),
   manual: msg('By hand'),
+  // How an option left the book (REQ-ADV-OPTLIVE-19).
+  assignment: msg('Assigned'),
+  exercise: msg('Exercised'),
+  expiry: msg('Expired'),
 };
 
 /** Why a trade closed, in plain words. */

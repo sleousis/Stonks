@@ -22,7 +22,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
+from stonks.core.options import is_option_id
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.production.ledger import ledger_filter
@@ -50,9 +52,17 @@ def _real_money(state: SqliteState, portfolio_id: str) -> bool:
 
 
 def fill_event(
-    portfolio_id: str, name: str, client_id: str, side: str, ticker: str, *, partial: bool
+    portfolio_id: str,
+    name: str,
+    client_id: str,
+    side: str,
+    ticker: str,
+    *,
+    partial: bool,
+    ticket_id: str | None = None,
 ) -> Event:
-    """The alert for one filled order. No quantity, price or amount."""
+    """The alert for one filled order. No quantity, price or amount. The link
+    opens the order's ticket on Approvals when ``ticket_id`` is given."""
     verb = "partly filled" if partial else "filled"
     return Event(
         category="fill",
@@ -62,9 +72,22 @@ def fill_event(
         body=f"{side.capitalize()} {ticker} {verb}.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"fill:{client_id}",
-        deep_link="/orders",
+        deep_link=(
+            f"/orders/approvals?ticket={quote(ticket_id, safe='')}" if ticket_id else "/orders"
+        ),
         portfolio_id=portfolio_id,
     )
+
+
+def _option_ticket(state: SqliteState, client_id: str, ticker: str) -> str | None:
+    """The ticket of an option order (REQ-ADV-OPTLIVE-18), if it has one."""
+    from stonks.production.tickets import tickets_recorded
+
+    if is_option_id(ticker) and tickets_recorded(state):
+        rows = state.sql("SELECT id FROM order_tickets WHERE client_id = ?", [client_id])
+        if rows:
+            return str(rows[0]["id"])
+    return None
 
 
 def notify_live_fills(
@@ -104,6 +127,7 @@ def notify_live_fills(
                     str(r["side"]),
                     str(r["ticker"]),
                     partial=r["status"] == "partially_filled",
+                    ticket_id=_option_ticket(state, str(r["client_id"]), str(r["ticker"])),
                 )
             )
             sent += 1

@@ -3438,6 +3438,35 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "The summed option Greeks of one of your portfolios in its base\ncurrency, in total and per underlying: dollar delta (shares\nincluded), dollar gamma per 1% move, vega per vol point and theta\nper day. Positions that cannot be priced are in ``unknown`` and not\nin the sums.",
+      "input_schema": {
+        "properties": {
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Portfolio Id"
+          }
+        },
+        "title": "get_portfolio_greeksArguments",
+        "type": "object"
+      },
+      "name": "get_portfolio_greeks",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Admins only: cash and value summed across every active portfolio (no holdings).",
       "input_schema": {
         "properties": {},

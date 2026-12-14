@@ -40,11 +40,10 @@ from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import QuoteSource
 from stonks.execution.brokers.capability_checks import OPTION_QUOTES, record_check
 from stonks.logging import get_logger
-from stonks.notify.events import Urgency
 from stonks.options.chain import OptionQuote
 from stonks.options.live.approval import approvals_enabled, get_approval
 from stonks.options.live.broker import OptionBroker
-from stonks.options.live.events import BookedEvent, book_events
+from stonks.options.live.events import book_events
 from stonks.options.live.expiry import (
     ExpiryWarning,
     SessionsLeft,
@@ -53,6 +52,7 @@ from stonks.options.live.expiry import (
     plan_expiry,
 )
 from stonks.options.live.gate import NO_OPTION_QUOTES, options_live_state
+from stonks.options.live.notices import tell_events, tell_tickets
 from stonks.options.live.orders import to_leg_orders
 from stonks.options.live.pricing import price_combo
 from stonks.options.live.risk import (
@@ -233,7 +233,7 @@ def _spots(
 def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
     state, s = run.state, run.settings
     booked = book_events(state, pid, broker.option_events(), clock=run.clock)
-    _tell_events(run, pid, booked)
+    tell_events(state, pid, booked, run.publish)
     account = broker.fetch_portfolio()
     positions = dict(account.positions)
 
@@ -332,27 +332,17 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         portfolio_id=pid,
     )
     dropped.update(outcome.dropped)
-    tickets, waiting = _write_tickets(run, pid, broker, list(outcome.kept), positions, leg_limits)
+    tickets, awaiting = _write_tickets(run, pid, broker, list(outcome.kept), positions, leg_limits)
     if warnings:
         _tell(
             run, pid, "Option expiry needs you", "An option expiry order could not be made.", "exp"
-        )
-    if waiting:
-        _tell(
-            run,
-            pid,
-            "Option orders wait for you",
-            f"{len(waiting)} option order(s) wait for approval.",
-            "tkt",
-            batch=waiting,
-            urgency="normal",  # an approval never bypasses quiet hours (NOTIF8)
         )
     return PortfolioOptionsRun(
         pid,
         "ok",
         events_booked=len(booked),
         tickets=tickets,
-        awaiting_approval=len(waiting),
+        awaiting_approval=awaiting,
         dropped=dropped,
         warnings=tuple(warnings),
     )
@@ -378,12 +368,11 @@ def _write_tickets(
     combos: list[ComboOrder],
     positions: Mapping[str, float],
     leg_limits: Mapping[str, Mapping[str, float]],
-) -> tuple[int, list[str]]:
-    """How many tickets were written, and the ids of those that wait."""
+) -> tuple[int, int]:
     from stonks.production.tickets import submit_window, tickets_recorded, write_tickets
 
     if not combos or not tickets_recorded(run.state):
-        return 0, []
+        return 0, 0
     orders = []
     previews: dict[str, dict[str, Any]] = {}
     closing: set[str] = set()
@@ -415,9 +404,11 @@ def _write_tickets(
         now=datetime.now(UTC),
         previews=previews,
     )
-    waiting = [t.id for t in written if t.awaiting_approval]
-    _log.info("options.live.tickets", portfolio_id=pid, written=len(written), awaiting=len(waiting))
-    return len(written), waiting
+    waiting = [t for t in written if t.awaiting_approval]
+    tell_tickets(run.state, waiting, run.publish)
+    awaiting = len(waiting)
+    _log.info("options.live.tickets", portfolio_id=pid, written=len(written), awaiting=awaiting)
+    return len(written), awaiting
 
 
 def _what_if(broker: Any, combo: ComboOrder) -> dict[str, Any]:
@@ -493,44 +484,20 @@ def _watch(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
 # ---- notices --------------------------------------------------------------------------
 
 
-def _tell_events(run: _Run, pid: str, booked: Sequence[BookedEvent]) -> None:
-    moved = [b for b in booked if b.event.kind in ("assignment", "exercise")]
-    if moved:
-        _tell(
-            run,
-            pid,
-            "Option assigned or exercised",
-            f"{len(moved)} option position(s) were assigned or exercised. Shares moved.",
-            "eae",
-            batch=[b.event.event_id for b in moved],
-        )
-
-
-def _tell(
-    run: _Run,
-    pid: str,
-    title: str,
-    body: str,
-    key: str,
-    *,
-    level: str = "warning",
-    batch: Sequence[str] = (),
-    urgency: Urgency = "high",
-) -> None:
-    """A notice for the owner, high urgency by default. No tickers or amounts leave
-    the server: the details are in the console. Once per day, or once per
-    ``batch`` (ticket or event ids) when one is given."""
-    from stonks.notify.events import Audience, Event, batch_key
+def _tell(run: _Run, pid: str, title: str, body: str, key: str, *, level: str = "warning") -> None:
+    """A high urgency notice for the owner. No tickers or amounts leave
+    the server: the details are in the console."""
+    from stonks.notify.events import Audience, Event
     from stonks.notify.router import configured_router
 
     event = Event(
         category="risk",
         level=level,  # type: ignore[arg-type]
-        urgency=urgency,
+        urgency="high",
         title=title,
         body=body,
         audience=Audience.owner_of(pid),
-        dedupe_key=f"options:{key}:{pid}:{batch_key(batch) if batch else run.as_of.isoformat()}",
+        dedupe_key=f"options:{key}:{pid}:{run.as_of.isoformat()}",
         deep_link="/orders/approvals",
         portfolio_id=pid,
     )

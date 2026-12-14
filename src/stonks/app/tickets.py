@@ -40,6 +40,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import POLICY, Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
+from stonks.options.live.notices import option_ticket_notices
 from stonks.production.live.stamp import BookStamps
 from stonks.production.tickets import (
     Ticket,
@@ -357,15 +358,16 @@ class TicketService:
     ) -> TicketList:
         with self._ctx.state() as state, _errors():
             names = self._portfolios(state, principal)
-            tickets = decide_tickets(
-                state,
-                ids,
-                approve=approve,
-                actor=principal.actor,
-                reason=reason,
-                now=self._clock(),
-                portfolio_ids=list(names),
-            )
+            with option_ticket_notices(state):
+                tickets = decide_tickets(
+                    state,
+                    ids,
+                    approve=approve,
+                    actor=principal.actor,
+                    reason=reason,
+                    now=self._clock(),
+                    portfolio_ids=list(names),
+                )
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
             return TicketList(items=[_view(t, names, costs, stamps=stamps) for t in tickets])

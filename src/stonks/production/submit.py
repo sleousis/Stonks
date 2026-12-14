@@ -146,7 +146,20 @@ def submit_tickets(
     ``price_band`` sets the gap check. ``live``: ``[production.live]`` for
     the submit gate. ``publish``: where alerts go (the configured router by
     default)."""
+    from stonks.options.live.notices import option_ticket_notices
+
     run = _Run(risk=risk, live=live or LiveSettings(), publish=publish)
+    with option_ticket_notices(state, publish):
+        return _submit_all(state, open_broker, clock, portfolio_id, run)
+
+
+def _submit_all(
+    state: SqliteState,
+    open_broker: BrokerOpener,
+    clock: Clock,
+    portfolio_id: str | None,
+    run: _Run,
+) -> SubmitResult:
     now = clock.now()
     expired = tuple(expire_due(state, now))
     due = due_tickets(state, now, portfolio_id=portfolio_id)

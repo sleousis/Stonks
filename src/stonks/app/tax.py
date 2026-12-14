@@ -26,7 +26,9 @@ from stonks.auth.principal import Principal
 from stonks.connections.activity_match import matched_import_ids
 from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.core.jurisdictions import Jurisdiction
+from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import FxRates, load_fx_rates
+from stonks.options.live.events import settled_fills
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 from stonks.tax import (
@@ -625,16 +627,15 @@ class TaxService:
     def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> dict[str, float]:
         """Realised gains closed in ``[start, end]`` before any wash sale
         adjustment, per trade currency, for the agreement check with the
-        journal (REQ-BOOKS-PNL-16). Only Stonks' own share fills count: the
-        check leaves imported and synced trades out of the journal too, and
-        the journal reads no options."""
+        journal (REQ-BOOKS-PNL-16). Only Stonks' own fills count, options
+        included: the check leaves imported and synced trades out of the
+        journal too."""
         from dataclasses import replace
 
-        from stonks.core.options import is_option_id
         from stonks.insights.realised import tax_realised
 
         inputs = self._lot_inputs(portfolio_id)
-        fills = [f for f in inputs.fills if f.id < _IMPORTED_ID_BASE and not is_option_id(f.ticker)]
+        fills = [f for f in inputs.fills if f.id < _IMPORTED_ID_BASE]
         settings = replace(inputs.settings, wash_sales=False)
         disposals = realized_disposals(fills, settings, inputs.picks, inputs.splits)
         return tax_realised(disposals, start, end, default_currency=inputs.base)
@@ -673,6 +674,7 @@ class TaxService:
                 [portfolio_id],
             )
             imported = _imported(state, portfolio_id, "trade")
+            settled = settled_fills(state, portfolio_id)
         splits = [
             TaxSplit(
                 ticker=r["ticker"],
@@ -716,6 +718,9 @@ class TaxService:
                 fee=fee_of(r),
                 filled_at=_utc(r["filled_at"]),
                 currency=currencies.get(r["ticker"]),
+                # the premium of an assigned or exercised option goes into
+                # the shares it delivered (REQ-ADV-OPTLIVE-19)
+                settles_into=settled.get(int(r["id"])),
             )
             for r in raw
         ]
@@ -849,14 +854,21 @@ class TaxService:
     # ---- lake reads -----------------------------------------------------------------
 
     def _currencies(self, tickers: list[str]) -> dict[str, str]:
+        """Each ticker's currency. An option trades in its underlying's, else
+        in its contract's own."""
         if not tickers:
             return {}
+        options = {t: parse_contract_id(t) for t in tickers if is_option_id(t)}
+        wanted = sorted({*tickers, *(c.underlying for c in options.values())} - set(options))
         with self._ctx.lake() as lake:
             df = lake.sql(
                 "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [tickers],
+                [wanted],
             )
-        return {str(i): str(c) for i, c in zip(df["id"], df["currency"], strict=True)}
+        known = {str(i): str(c) for i, c in zip(df["id"], df["currency"], strict=True)}
+        for cid, contract in options.items():
+            known[cid] = known.get(contract.underlying, contract.currency)
+        return known
 
     def _closes(self, tickers: list[str], day: date) -> dict[str, float]:
         """The latest daily close on or before ``day`` per ticker."""

@@ -6,6 +6,7 @@ import { unwrap } from './api-call';
 import {
   getLiveRisk,
   getMyRiskLimits,
+  getPortfolioGreeks,
   listRiskSnapshots,
   setMyRiskLimits,
 } from './generated/sdk.gen';
@@ -18,6 +19,11 @@ export class RiskService {
 
   live() {
     return unwrap(getLiveRisk({ query: this.ctx.query() }));
+  }
+
+  /** The summed option Greeks of the picked portfolio, and per underlying. */
+  greeks() {
+    return unwrap(getPortfolioGreeks({ query: this.ctx.query() }));
   }
 
   /** Your own limits next to the system policy (not per portfolio). */

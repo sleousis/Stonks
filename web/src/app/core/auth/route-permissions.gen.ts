@@ -156,6 +156,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/reconcile/reports': 'data.read',
   'GET /api/reconcile/reports/{report_id}': 'data.read',
   'GET /api/requests/{key}': 'data.read',
+  'GET /api/risk/greeks': 'data.read',
   'GET /api/risk/intraday': 'data.read',
   'GET /api/screener/alerts/runs/{job_id}/result': 'operations.run',
   'GET /api/screener/jobs/{job_id}/result': 'data.read',

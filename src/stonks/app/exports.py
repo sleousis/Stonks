@@ -262,6 +262,8 @@ class ExportService:
             "tags",
             "mistakes",
             "review",
+            "multiplier",
+            "premium_to_shares",
         ]
         page = JournalService(self._ctx).trades(portfolio_id, limit=MAX_EXPORT_ROWS)
         return _export(
@@ -304,6 +306,8 @@ class ExportService:
                     " | ".join(t.tags),
                     " | ".join(t.mistakes),
                     t.review,
+                    t.multiplier,
+                    t.premium_to_shares,
                 ]
             ),
             lambda t: t.exit_at or t.entry_at,

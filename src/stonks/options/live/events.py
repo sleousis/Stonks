@@ -93,6 +93,22 @@ def _known(state: SqliteState, portfolio_id: str, event_id: str) -> bool:
     return bool(state.sql(sql + ")", params))
 
 
+def settled_fills(state: SqliteState, portfolio_id: str) -> dict[int, int]:
+    """The assigned and exercised options of ``portfolio_id``: the id of the
+    fill that took the option off the book, to the id of the stock fill it
+    settled into. The option's premium belongs in the cost or the proceeds
+    of those shares (REQ-ADV-OPTLIVE-19). An expiry or a cash settlement
+    moves no shares and is not listed."""
+    rows = state.sql(
+        "SELECT o.id AS option_fill, s.id AS stock_fill FROM fills o JOIN fills s"
+        " ON s.order_client_id = substr(o.order_client_id, 1, length(o.order_client_id) - 3)"
+        " || 'stk' WHERE o.portfolio_id = ? AND s.portfolio_id = ?"
+        " AND o.order_client_id LIKE 'eae-%:opt'",
+        [portfolio_id, portfolio_id],
+    )
+    return {int(r["option_fill"]): int(r["stock_fill"]) for r in rows}
+
+
 @dataclass(frozen=True)
 class BookedEvent:
     event: OptionEvent
