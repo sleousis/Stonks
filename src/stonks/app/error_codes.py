@@ -70,6 +70,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Reload to see its current state, then try again."),
     _E("too_large", 413, "The request body or file is over the size limit.",
        "Send a smaller file or split the request."),
+    _E("universe_in_use", 409, "Something still uses this universe, so it was not deleted.",
+       "Point the items listed in used_by at another universe, then delete it."),
     _E("unsupported", 415, "This file type is not accepted.",
        "Attach a supported file type."),
     _E("internal_error", 500, "Something failed on the server. Nothing was changed.",

@@ -134,7 +134,6 @@ _ALSO = {
 #: Routes under those permissions that ask for none, with why.
 _NO_REASON = {
     ("POST", "/api/strategies/{strategy_id}/review"): "a note about a review, no status changes",
-    ("DELETE", "/api/universes/{universe_id}"): "not a status, risk or order change",
     ("POST", "/api/orders/manual/plan"): "computes, places nothing",
     ("POST", "/api/portfolios/{portfolio_id}/live/preview"): "computes, places nothing",
     ("POST", "/api/orders/drafts/{draft_id}/approve"): "the draft carries its required reason,"

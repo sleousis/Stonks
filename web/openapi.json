@@ -108431,6 +108431,14 @@
       "status": 401
     },
     {
+      "action": "Point the items listed in used_by at another universe, then delete it.",
+      "code": "universe_in_use",
+      "generic": false,
+      "meaning": "Something still uses this universe, so it was not deleted.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Pick a model from the list.",
       "code": "unknown_model",
       "generic": false,
