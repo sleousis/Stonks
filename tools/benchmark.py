@@ -16,6 +16,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark imports [--count 20000]
     uv run python -m tools.benchmark books [--count 5000]
     uv run python -m tools.benchmark preview [--positions 100]
+    uv run python -m tools.benchmark rules [--count 10]
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
@@ -51,6 +52,8 @@ Sections:
   (REQ-BOOKS-X-4). Over budget prints a warning and still exits 0.
 - ``preview``: p50 and p95 seconds of a manual order preview, on a paper
   book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
+- ``rules``: seconds of one backtest of each rule template over N tickers and
+  252 daily bars, the best of three (REQ-FLOW-SPEED-1).
 - ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
   (REQ-QUAL-PERF-5).
 - ``reads``: read latency with 20 signed-in people at once
@@ -914,6 +917,54 @@ def bench_preview(
     }
 
 
+# ---- rule backtests --------------------------------------------------------------------
+
+
+def bench_rules(
+    n_tickers: int = 10,
+    *,
+    templates: Sequence[str] = ("sma_trend_following", "rsi_mean_reversion"),
+    repeats: int = 3,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds of one backtest of a Studio template over 252 daily bars, the
+    best of ``repeats`` (REQ-FLOW-SPEED-1)."""
+    from stonks.app.lab import BacktestRequest, backtest_report
+    from stonks.app.strategies import StrategyRef
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
+    from stonks.strategies.rules import TEMPLATES
+
+    names = tickers(n_tickers)
+    out: dict[str, Any] = {"tickers": n_tickers, "bars": TRADING_DAYS}
+    with workdir(keep) as root:
+        seed_lake(root / "lake.duckdb", names, TRADING_DAYS * 2)
+        days = pd.bdate_range(end=date(2026, 9, 25), periods=TRADING_DAYS)
+        settings = settings_for(root, names)
+        lake = DuckDBLake(root / "lake.duckdb")
+        try:
+            for name in templates:
+                spec = TEMPLATES[name].spec
+                request = BacktestRequest(
+                    strategy=StrategyRef(
+                        class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec}
+                    ),
+                    universe=names,
+                    start=days[0].date(),
+                    end=days[-1].date(),
+                )
+                took = []
+                for _ in range(repeats):
+                    strategy = RuleStrategy({"spec": spec})
+                    started = time.perf_counter()
+                    backtest_report(settings, strategy, request, lake)
+                    took.append(time.perf_counter() - started)
+                out[name] = round(min(took), 3)
+        finally:
+            lake.close()
+    return out
+
+
 def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
 
@@ -1448,6 +1499,7 @@ SECTIONS = (
     "imports",
     "books",
     "preview",
+    "rules",
     "tick-full",
     "reads",
     "actions",
@@ -1486,7 +1538,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000)",
+        "imports: rows (20000); books: fills (5000); rules: tickers (10)",
     )
     return parser
 
@@ -1532,6 +1584,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"warning: {warning}", file=sys.stderr)
     if "preview" in wanted:
         report["preview"] = bench_preview(args.positions)
+    if "rules" in wanted:
+        report["rules"] = bench_rules(args.count or 10)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
     if "reads" in wanted:
