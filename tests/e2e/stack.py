@@ -339,9 +339,15 @@ def _seed_people(state: SqliteState, box: SecretBox) -> tuple[Person, Person, st
     return admin, trader, portfolio.id
 
 
-def _seed_snapshot(state: SqliteState, portfolio_id: str, as_of: date, cash: float) -> None:
-    """A starting snapshot (cash only), so each book has a value before any tick."""
-    tick_id = f"tick-e2e-seed-{portfolio_id}"
+def _seed_snapshot(
+    state: SqliteState, label: str, portfolio_id: str, as_of: date, cash: float
+) -> None:
+    """A starting snapshot (cash only), so each book has a value before any tick.
+
+    The run's id holds ``label`` and never the portfolio, like a real run's
+    id: everyone can list the runs, and the privacy journeys look for a
+    portfolio id in every answer."""
+    tick_id = f"tick-e2e-seed-{label}"
     state.execute(
         "INSERT INTO tick_runs (id, started_at, finished_at, status) VALUES (?, ?, ?, 'ok')",
         [tick_id, f"{as_of}T21:00:00+00:00", f"{as_of}T21:01:00+00:00"],
@@ -435,8 +441,10 @@ def build_stack(
     with SqliteState(data_dir / "state.sqlite") as state:
         state.migrate()
         admin, trader, trader_pf = _seed_people(state, box)
-        _seed_snapshot(state, trader_pf, market_end - timedelta(days=25), TRADER_CASH)
-        _seed_snapshot(state, DEFAULT_PORTFOLIO_ID, market_end - timedelta(days=25), ADMIN_CASH)
+        _seed_snapshot(state, "trader", trader_pf, market_end - timedelta(days=25), TRADER_CASH)
+        _seed_snapshot(
+            state, "default", DEFAULT_PORTFOLIO_ID, market_end - timedelta(days=25), ADMIN_CASH
+        )
         if seed_strategies:
             _seed_strategies(state, data_dir / "artifacts")
 

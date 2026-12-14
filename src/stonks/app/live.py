@@ -408,7 +408,7 @@ class UnprotectedPositionView(BaseModel):
     holder: Holder
     quantity: float = Field(description="The holder's whole position. A short is negative.")
     covered: float = Field(description="How much of it a confirmed stop covers.")
-    equity_share: float | None = Field(
+    share_of_portfolio: float | None = Field(
         description="The value with no stop over the portfolio's value (0.05 = 5%); null when "
         "there is no price or no exchange rate."
     )
@@ -1257,7 +1257,7 @@ def _unprotected_views(
             holder=p.holder,
             quantity=p.quantity,
             covered=p.covered,
-            equity_share=share_per_unit[p.ticker] * p.uncovered
+            share_of_portfolio=share_per_unit[p.ticker] * p.uncovered
             if p.ticker in share_per_unit
             else None,
             reason=p.reason,
@@ -1266,7 +1266,7 @@ def _unprotected_views(
         )
         for p in found
     ]
-    return sorted(views, key=lambda v: (-(v.equity_share or 0.0), v.ticker, v.holder))
+    return sorted(views, key=lambda v: (-(v.share_of_portfolio or 0.0), v.ticker, v.holder))
 
 
 def _kept_preview(report: dict[str, Any] | None) -> PromotionPreviewView | None:

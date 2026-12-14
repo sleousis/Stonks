@@ -30462,12 +30462,6 @@ export type UnprotectedPositionView = {
      */
     detail: string | null;
     /**
-     * Equity Share
-     *
-     * The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate.
-     */
-    equity_share: number | null;
-    /**
      * Holder
      */
     holder: 'strategy' | 'by_hand' | 'outside';
@@ -30481,6 +30475,12 @@ export type UnprotectedPositionView = {
      * Reason
      */
     reason: 'stops_off' | 'no_stop_asked' | 'not_placed' | 'unconfirmed' | 'refused' | 'ended' | 'partial' | 'paused' | 'option' | 'outside';
+    /**
+     * Share Of Portfolio
+     *
+     * The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate.
+     */
+    share_of_portfolio: number | null;
     /**
      * Since
      *

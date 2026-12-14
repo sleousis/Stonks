@@ -540,4 +540,4 @@ def test_real_money_positions_without_a_stop_show_their_share(client, settings, 
     rows = {r["ticker"]: r for r in view["unprotected"]}
     assert (rows["UP.US"]["holder"], rows["UP.US"]["reason"]) == ("strategy", "stops_off")
     assert (rows["DOWN.US"]["holder"], rows["DOWN.US"]["reason"]) == ("outside", "outside")
-    assert all(0 < r["equity_share"] < 1 for r in rows.values())
+    assert all(0 < r["share_of_portfolio"] < 1 for r in rows.values())

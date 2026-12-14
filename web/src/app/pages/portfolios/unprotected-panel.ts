@@ -100,9 +100,10 @@ interface Book {
                         '{n} with no stop' | t: { n: quantity(bare(p)) }
                       }}</span>
                       <span class="share num">{{
-                        p.equity_share === null
+                        p.share_of_portfolio === null
                           ? ('Share not known' | t)
-                          : ('{share} of the portfolio' | t: { share: percent(p.equity_share) })
+                          : ('{share} of the portfolio'
+                            | t: { share: percent(p.share_of_portfolio) })
                       }}</span>
                     </div>
                     <p class="why">{{ reason(p) }}</p>

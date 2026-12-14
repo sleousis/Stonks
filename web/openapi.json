@@ -55644,18 +55644,6 @@
             "description": "The broker's words when it refused the stop.",
             "title": "Detail"
           },
-          "equity_share": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate.",
-            "title": "Equity Share"
-          },
           "holder": {
             "enum": [
               "strategy",
@@ -55686,6 +55674,18 @@
             "title": "Reason",
             "type": "string"
           },
+          "share_of_portfolio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate.",
+            "title": "Share Of Portfolio"
+          },
           "since": {
             "anyOf": [
               {
@@ -55709,7 +55709,7 @@
           "holder",
           "quantity",
           "covered",
-          "equity_share",
+          "share_of_portfolio",
           "reason",
           "detail",
           "since"
@@ -119686,6 +119686,14 @@
       "meaning": "Your admin fixed the model for all chats.",
       "refusal": false,
       "status": 409
+    },
+    {
+      "action": "Write only where the key is kept, in words.",
+      "code": "looks_like_a_key",
+      "generic": false,
+      "meaning": "The text looks like a key, so it was not saved.",
+      "refusal": false,
+      "status": 422
     },
     {
       "action": "Check the API reference for the right method.",
