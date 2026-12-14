@@ -180,7 +180,9 @@ export function lookThroughRows(
               <span class="num">{{ day(f.as_of) }}</span>.
               @if (f.stale) {
                 <span class="stale">{{
-                  'Stale: the list is {n} days old' | t: { n: f.age_days ?? 0 }
+                  f.age_days === 1
+                    ? ('Stale: the list is 1 day old' | t)
+                    : ('Stale: the list is {n} days old' | t: { n: f.age_days ?? 0 })
                 }}</span>
               }
             </p>

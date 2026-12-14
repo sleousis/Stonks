@@ -47,7 +47,7 @@ function settingLines(run: LedgerRunDetail): SpecLine[] {
 }
 
 function setupLines({ strategy, run }: NamedRun, scoredBy: (name: string) => string): SpecLine[] {
-  const count = t('{n} tickers', { n: run.tickers ?? 0 });
+  const count = run.tickers === 1 ? t('1 ticker') : t('{n} tickers', { n: run.tickers ?? 0 });
   return [
     { label: msg('Strategy'), text: strategy },
     { label: msg('Tickers'), text: run.universe_id ? `${run.universe_id}, ${count}` : count },

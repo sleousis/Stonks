@@ -260,7 +260,7 @@
     top: 50%;
     left: 50%;
     white-space: nowrap;
-    z-index: 1;
+    z-index: var(--z-raised);
     padding: 2px var(--space-2);
     border-radius: var(--r-pill);
     background: var(--accent);
@@ -305,7 +305,7 @@
     &:not([data-side='both']) .strike {
       position: sticky;
       left: 0;
-      z-index: 1;
+      z-index: var(--z-raised);
     }
 
     font-size: var(--text-xs);

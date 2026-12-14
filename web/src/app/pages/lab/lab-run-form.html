@@ -259,7 +259,9 @@
       {{ 'Search settings and pass rules' | t }}
       @if (optionsFilled()) {
         <span class="legend-note">{{
-          '{n} test options changed' | t: { n: optionsFilled() }
+          optionsFilled() === 1
+            ? ('1 test option changed' | t)
+            : ('{n} test options changed' | t: { n: optionsFilled() })
         }}</span>
       }
       @if (advancedErrorCount(); as n) {

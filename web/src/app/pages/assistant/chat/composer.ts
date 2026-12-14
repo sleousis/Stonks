@@ -453,7 +453,7 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
       .field {
         min-height: var(--touch-min);
         padding-block: 10px;
-        font-size: 16px;
+        font-size: var(--text-lg);
       }
     }
     .bar {

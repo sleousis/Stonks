@@ -1814,7 +1814,8 @@ never says "ask your admin".
 ## Copy rule
 
 No CLI commands, config keys, environment variables, raw ids or system
-words in trader copy. `npm run lint` runs `scripts/check-copy.mjs`, which
+words in trader copy, "live" only for real money, sentence case, no em dash
+and no "order(s)". `npm run lint` runs `scripts/check-copy.mjs`, which
 fails on `stonks <command>`, `STONKS_*`, `[section]` config keys and
 "command line" anywhere, and on the system words tick, ingest, shadow,
 promote, register, `class_path`, `python -m`, model book, kill switch,
@@ -1825,6 +1826,13 @@ skipped. The glossary is allowlisted, since it explains the system names on
 purpose, and so are the nav and command search keywords, where people may
 still type "kill switch". `node scripts/check-copy.mjs src/app/pages/lab`
 checks one folder. The rule's own specs are `scripts/check-copy.test.mjs`.
+The words are in `scripts/copy-words.json`, shared with
+`tools/copy_check.py`, which reads the CLI help, alerts, Telegram, the
+assistant, the MCP tools and the guides for traders.
+
+`scripts/check-tokens.mjs` runs in the same lint. It fails on a raw colour,
+a pixel font size, a shadow or a layer number outside
+`src/styles/_tokens.scss`, and on text under 11 px.
 
 Names, not ids: `strategyDisplayName()` (`shared/strategy-names.ts`)
 turns `stocks_on_the_move_3fa9c21b` into "Stocks on the move 3fa9" (a

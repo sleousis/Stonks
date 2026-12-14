@@ -71,9 +71,11 @@ export class JournalMistakes {
 
 /** "late exit" was on 3 losing trades, which lost $120.00 together. */
 export function mistakeLine(f: MistakeFlagView, currency: string): string {
-  return t('"{mistake}" was on {n} losing trades, which lost {amount} together.', {
-    mistake: f.mistake,
-    n: f.losing_trades,
-    amount: formatMoney(Math.abs(f.lost), { currency }),
-  });
+  const values = { mistake: f.mistake, amount: formatMoney(Math.abs(f.lost), { currency }) };
+  return f.losing_trades === 1
+    ? t('"{mistake}" was on 1 losing trade, which lost {amount}.', values)
+    : t('"{mistake}" was on {n} losing trades, which lost {amount} together.', {
+        ...values,
+        n: f.losing_trades,
+      });
 }

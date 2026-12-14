@@ -390,6 +390,8 @@ describe('StrategiesPage', () => {
     await settle();
     const toggle = el.querySelector<HTMLButtonElement>('tbody button.row-toggle')!;
     expect(getComputedStyle(toggle).position).toBe('relative');
+    // The spec page has no token sheet, so the raised layer is given here.
+    el.style.setProperty('--z-raised', '1');
     expect(getComputedStyle(toggle).zIndex).toBe('1');
     toggle.click();
     await settle();

@@ -159,7 +159,7 @@ export const FIGURE_STYLES = `
     border-radius: 50%;
     background: transparent;
     color: var(--accent);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     line-height: 1;
     vertical-align: super;
     cursor: pointer;

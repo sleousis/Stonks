@@ -123,7 +123,7 @@ import { msg, t } from '../../core/i18n/translate';
       /* The hair colour, a step firmer so the dash reads over the split. */
       color: color-mix(in srgb, var(--rule-control) 50%, var(--rule));
       font-family: var(--font-figure);
-      font-size: 18px;
+      font-size: var(--text-section);
       font-weight: var(--weight-figure);
       line-height: 1;
     }

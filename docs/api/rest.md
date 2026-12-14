@@ -1102,7 +1102,7 @@ it leaves a `request.refused` row in the audit log.
 | `card_expired` | 410 | This card is no longer valid. | Ask the assistant again. |
 | `card_open` | 409 | A card in this chat waits for your answer. | Answer or dismiss the card first. |
 | `conflict` | 409 | The item is not in a state that allows this. | Reload to see its current state, then try again. |
-| `consent_missing` | 422 | A required agreement box is not ticked. | Tick the box and send the form again. |
+| `consent_missing` | 422 | A required agreement box is not ticked. | Check the box and send the form again. |
 | `consent_required` | 403 | You have not accepted the current terms. | Read and accept the terms, then try again. Audited. |
 | `csrf_failed` | 403 | The session check failed. | Reload the page and try again. |
 | `disk_low` | 507 | The server is low on disk, so uploads are paused. | Ask your admin to free some space. |
@@ -1124,7 +1124,7 @@ it leaves a `request.refused` row in the audit log.
 | `invalid_request` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
 | `job_expired` | 404 | The job finished long ago and its record was removed. | Start it again if you still need it. |
 | `lab_queue_full` | 429 | You have too many lab runs waiting. | Wait for one to finish, or cancel one. |
-| `lab_register_failed` | 500 | The lab run finished but its strategy could not be saved. | Nothing was registered. Try the run again. |
+| `lab_register_failed` | 500 | The lab run finished but its strategy could not be saved. | Nothing was put on trial. Try the run again. |
 | `lake_busy` | 503 | The market data store is busy with another write. | Wait for the time in Retry-After and try again. |
 | `lake_unavailable` | 503 | The market data file cannot be opened. The rest of the app works. | Read the detail for the reason. The app tries the file again by itself. |
 | `large_order_unconfirmed` | 409 | A large order needs its amount typed to confirm. | Type the amount shown and send it again. |

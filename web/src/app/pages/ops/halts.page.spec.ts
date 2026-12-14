@@ -133,6 +133,7 @@ describe('HaltsPage', () => {
           useValue: {
             options,
             current: computed(() => options().find((p) => p.is_default) ?? options()[0] ?? null),
+            nameOf: (id: string) => options().find((p) => p.id === id)?.name ?? 'Portfolio',
             load: () => Promise.resolve(),
             state: () => 'ready',
             noBook: () => noBook,

@@ -116961,7 +116961,7 @@
       "status": 409
     },
     {
-      "action": "Tick the box and send the form again.",
+      "action": "Check the box and send the form again.",
       "code": "consent_missing",
       "generic": false,
       "meaning": "A required agreement box is not ticked.",
@@ -117137,7 +117137,7 @@
       "status": 429
     },
     {
-      "action": "Nothing was registered. Try the run again.",
+      "action": "Nothing was put on trial. Try the run again.",
       "code": "lab_register_failed",
       "generic": false,
       "meaning": "The lab run finished but its strategy could not be saved.",
