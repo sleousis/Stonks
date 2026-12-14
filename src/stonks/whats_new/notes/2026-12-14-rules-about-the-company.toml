@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Rules that look at the company"
+el = "Κανόνες που κοιτούν την εταιρεία"
+
+[body]
+en = "Your strategy rules can now use how much a company earns for its price, how profitable it is and how much it owes. When a figure is missing, that rule neither buys nor sells."
+el = "Οι κανόνες της στρατηγικής σας μπορούν πλέον να κοιτούν πόσα κερδίζει μια εταιρεία σε σχέση με την τιμή της, πόσο κερδοφόρα είναι και πόσα χρωστά. Όταν λείπει ένα στοιχείο, ο κανόνας ούτε αγοράζει ούτε πουλά."

@@ -78,9 +78,11 @@ def _portfolio(stack: Stack, person: Person, name: str) -> str:
         return PortfolioRepository(state).create(Scope.for_user(user), name=name).id
 
 
-def _tickets(stack: Stack, pid: str, tickers: list[str]) -> None:
-    """Order tickets waiting for approval, as a trading run writes them."""
+def _tickets(stack: Stack, pid: str, tickers: list[str], *, closes: datetime | None = None) -> None:
+    """Order tickets waiting for approval, as a trading run writes them.
+    ``closes`` ends their submit window, 12 hours from now by default."""
     now = datetime.now(UTC)
+    closes = closes or now + timedelta(hours=12)
     orders = [
         Order(
             client_id=f"{stack.market_end}:{pid}:e2e_shell:{t}:buy",
@@ -101,7 +103,7 @@ def _tickets(stack: Stack, pid: str, tickers: list[str]) -> None:
             portfolio_id=pid,
             tick_id=None,
             as_of=stack.market_end,
-            window=SubmitWindow(now - timedelta(minutes=5), now + timedelta(hours=12)),
+            window=SubmitWindow(now - timedelta(minutes=5), closes),
             hold=lambda _: "approve_mode",  # type: ignore[arg-type,return-value]
             now=now,
         )

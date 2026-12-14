@@ -27,6 +27,7 @@ export class NotificationFeedService {
   private readonly pollMs = inject(NOTIFICATION_POLL_MS);
 
   private readonly count = signal(0);
+  private readonly lastOpened = signal<number | null>(null);
   private watchers = 0;
   /** Numbers each read; a count set after a read started wins over it. */
   private sequence = 0;
@@ -35,6 +36,8 @@ export class NotificationFeedService {
 
   /** Unread notifications from the last read. */
   readonly unread = this.count.asReadonly();
+  /** The notification a link outside the console opened last. */
+  readonly opened = this.lastOpened.asReadonly();
 
   /**
    * Keep the count fresh until `destroyRef` goes. Several watchers (two
@@ -77,6 +80,20 @@ export class NotificationFeedService {
     const result = await this.api.markRead(ids);
     this.set(result.unread_count);
     return result;
+  }
+
+  /**
+   * A push, an email or a Telegram link opened this notification: mark it
+   * read. Quiet when it fails, since nobody asked for it on this page.
+   */
+  async markOpened(id: number): Promise<void> {
+    try {
+      const result = await this.api.markRead([id], true);
+      this.set(result.unread_count);
+      this.lastOpened.set(id);
+    } catch {
+      // Offline or signed out: the row stays unread.
+    }
   }
 
   private visible(): boolean {

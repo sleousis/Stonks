@@ -583,6 +583,15 @@ console = "streamConsoleEvents"
 cli = { limited = "n/a: the CLI reads state when it runs" }
 mcp = { limited = "server-sent events do not fit MCP, the halt and ticket tools read state" }
 
+[[capability]]
+id = "console.first-screen"
+domain = "jobs"
+title = "Today's first reads arrive over one connection"
+routes = ["GET /api/console/first-screen"]
+console = "streamFirstScreen"
+cli = { limited = "n/a: a page load, the CLI reads each thing on its own" }
+mcp = { limited = "n/a: a page load, each read has its own tool" }
+
 # ---- strategies and governance ------------------------------------------------------
 
 [[capability]]
@@ -761,11 +770,11 @@ mcp = "delete_draft"
 [[capability]]
 id = "studio.research"
 domain = "studio"
-title = "Validate, backtest and lab-run a draft"
-routes = ["POST /api/studio/drafts/{draft_id}/validate", "POST /api/studio/drafts/{draft_id}/backtests", "POST /api/studio/drafts/{draft_id}/lab-runs"]
-console = ["validateDraft", "startDraftBacktest", "startDraftLabRun"]
+title = "Validate, backtest, compare and lab-run a draft"
+routes = ["GET /api/studio/drafts/{draft_id}/backtests", "POST /api/studio/drafts/{draft_id}/validate", "POST /api/studio/drafts/{draft_id}/backtests", "POST /api/studio/drafts/{draft_id}/lab-runs"]
+console = ["validateDraft", "listDraftBacktests", "startDraftBacktest", "startDraftLabRun"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
-mcp = ["validate_draft", "run_draft_backtest", "run_draft_lab"]
+mcp = ["validate_draft", "list_draft_backtests", "run_draft_backtest", "run_draft_lab"]
 
 [[capability]]
 id = "studio.lifecycle"
@@ -1446,6 +1455,15 @@ cli = { limited = "the monitor itself on the PC (python -m stonks.platform_monit
 mcp = { limited = "admins in a signed-in browser only (platform.read is session only)" }
 
 [[capability]]
+id = "ops.logs"
+domain = "ops"
+title = "The app's last log lines for admins, redacted, by level and by run"
+routes = ["GET /api/ops/logs"]
+console = "getAppLogs"
+cli = { limited = "the shell reads the log file or the container log itself" }
+mcp = { limited = "admins in a signed-in browser only (platform.read is session only)" }
+
+[[capability]]
 id = "status.components"
 domain = "ops"
 title = "Every component's coarse health, read by the public status page outside the app"
@@ -1583,6 +1601,33 @@ routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/privacy"
 console = ["setQuietHours", "setNotificationPrivacy", "setNotificationWebhook", "rotateWebhookSecret", "setAlertEmail", "clearAlertEmail", "confirmAlertEmail"]
 cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
+
+[[capability]]
+id = "notifications.digest"
+domain = "notifications"
+title = "Daily summary per category and the 7 day counts"
+routes = ["GET /api/notifications/digest", "PUT /api/notifications/digest"]
+console = ["getNotificationDigest", "setNotificationDigest"]
+cli = { limited = "personal settings stay in the console" }
+mcp = { limited = "an agent must never delay or silence alerts" }
+
+[[capability]]
+id = "notifications.failed"
+domain = "notifications"
+title = "Failed deliveries, and send one again"
+routes = ["GET /api/notifications/failed", "POST /api/notifications/failed/{delivery_id}/resend"]
+console = ["listFailedNotifications", "resendNotification"]
+cli = { limited = "a personal list lives in the console" }
+mcp = { limited = "checking a channel works again is a person's check" }
+
+[[capability]]
+id = "notifications.unsubscribe"
+domain = "notifications"
+title = "One-click email unsubscribe (RFC 8058)"
+routes = ["POST /api/notifications/unsubscribe"]
+console = { limited = "n/a: a mail client posts here, the console has the switches" }
+cli = { limited = "n/a: a mail client posts here" }
+mcp = { limited = "an agent must never silence alerts" }
 
 [[capability]]
 id = "push.devices"

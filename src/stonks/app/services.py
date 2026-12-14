@@ -44,6 +44,7 @@ from stonks.app.lab_verify import LabVerifyService
 from stonks.app.lab_workers import LabWorkerService
 from stonks.app.last_known import SlowReads
 from stonks.app.live import LiveService
+from stonks.app.log_view import LogViewService
 from stonks.app.manual_orders import ManualOrdersService
 from stonks.app.market import MarketDataService
 from stonks.app.model_versions import ModelVersionService
@@ -349,6 +350,7 @@ class Services:
     #: Every component's coarse health for the public status page (P49).
     status_board: StatusBoardService = field(init=False)
     platform: PlatformService = field(init=False)
+    logs: LogViewService = field(init=False)
     #: Prepare for restart: the graceful drain every restart uses
     #: (docs/design/auto-deploy.md section 12).
     drain: DrainController = field(init=False)
@@ -540,6 +542,8 @@ class Services:
         services.drain = DrainController(services)
         # The console's Platform tab reads the native monitor (platform.read).
         services.platform = build_platform_service(lambda: context.base_settings.platform)
+        # This process's own last log lines, for admins (REQ-OPS-OBS-8).
+        services.logs = LogViewService(secrets=lambda: _configured_secrets(context))
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)

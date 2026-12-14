@@ -12,7 +12,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Sheet } from '../../shared/ui/sheet';
-import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { ErrorState } from '../../shared/ui/states';
 
 const REASON_MIN = 3;
 const REASON_MAX = 500;
@@ -30,7 +30,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
 @Component({
   selector: 'app-engine-books-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, ModeStamp, PermissionNote, Sheet, ErrorState, LoadingState],
+  imports: [TranslatePipe, RouterLink, ModeStamp, PermissionNote, Sheet, ErrorState],
   template: `
     @if (state() === 'failed') {
       <section class="page-section" aria-labelledby="engine-books-title">
@@ -42,7 +42,9 @@ type LoadState = 'loading' | 'ready' | 'failed';
         />
       </section>
     } @else if (state() === 'loading') {
-      <app-loading-state [label]="'Loading your engine books' | t" [rows]="1" />
+      <!-- Takes no room: most people have no engine book, so a block here
+           would come and go and move the page (REQ-UX-PAGE-8). -->
+      <p class="visually-hidden" role="status">{{ 'Loading your engine books' | t }}</p>
     } @else if (books().length > 0) {
       <section class="page-section" aria-labelledby="engine-books-title">
         <div class="section-head">

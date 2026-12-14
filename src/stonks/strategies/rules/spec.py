@@ -148,6 +148,14 @@ class KamaIndicator(_Indicator):
         return self
 
 
+class FundamentalIndicator(_Indicator):
+    """A company figure from its reports, as known at the decision:
+    earnings or free cash flow of the last twelve months per unit of market
+    cap, return on equity, gross margin, or debts as a share of assets."""
+
+    kind: Literal["earnings_yield", "fcf_yield", "roe", "gross_margin", "leverage"]
+
+
 Indicator = Annotated[
     CloseIndicator
     | VolumeIndicator
@@ -160,9 +168,19 @@ Indicator = Annotated[
     | DonchianHighIndicator
     | DonchianLowIndicator
     | EfficiencyRatioIndicator
-    | KamaIndicator,
+    | KamaIndicator
+    | FundamentalIndicator,
     Field(discriminator="kind"),
 ]
+
+#: Kinds read from a company's reports instead of its bars (P12).
+FUNDAMENTAL_KINDS: tuple[str, ...] = (
+    "earnings_yield",
+    "fcf_yield",
+    "roe",
+    "gross_margin",
+    "leverage",
+)
 
 INDICATOR_KINDS: tuple[str, ...] = (
     "close",
@@ -178,6 +196,7 @@ INDICATOR_KINDS: tuple[str, ...] = (
     "donchian_low",
     "efficiency_ratio",
     "kama",
+    *FUNDAMENTAL_KINDS,
 )
 
 
@@ -331,6 +350,10 @@ class RuleSpec(_Strict):
     def indicator_ids(self) -> list[str]:
         return [ind.id for ind in self.indicators]
 
+    @property
+    def uses_fundamentals(self) -> bool:
+        return any(isinstance(ind, FundamentalIndicator) for ind in self.indicators)
+
 
 # ---- validation -------------------------------------------------------------
 
@@ -407,6 +430,11 @@ def _semantic_issues(spec: RuleSpec) -> Iterator[SpecIssue]:
         if ind.id in known:
             yield SpecIssue(f"indicators[{i}].id", f"duplicate indicator id {ind.id!r}")
         known.add(ind.id)
+        if isinstance(ind, FundamentalIndicator) and "equity" not in spec.universe.asset_classes:
+            yield SpecIssue(
+                f"indicators[{i}].kind",
+                "company figures exist only for equities: add them to the asset classes",
+            )
     if spec.rank.by not in known:
         yield SpecIssue("rank.by", f"unknown indicator {spec.rank.by!r}")
     for name in ("entry", "exit"):

@@ -1,9 +1,10 @@
 """One log line, one request id and one metrics entry per request
 (REQ-QUAL-OBS-2, REQ-API-OPS-2).
 
-The id is made here, never taken from the client, and returned as
-``X-Request-Id``. Every log line written while the request runs carries it
-(structlog context), so one id finds them all.
+The id is made here and returned as ``X-Request-Id``. A signed-in caller's
+own id takes its place once the credential checked out
+(``stonks.api.request_id``). Every log line written while the request runs
+carries it, so one id finds them all.
 
 Pure ASGI (not ``BaseHTTPMiddleware``) so streamed responses pass through
 untouched. The line has the route template and the path, never headers or
@@ -14,16 +15,13 @@ from __future__ import annotations
 import time
 import uuid
 
-import structlog
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from stonks.api.deps import LEGACY_CREDENTIAL_FLAG, LEGACY_WARNING
 from stonks.app.http_metrics import CONSOLE, UNMATCHED, HttpMetrics
-from stonks.logging import get_logger
+from stonks.logging import REQUEST_ID_HEADER, get_logger, request_log_context
 
 __all__ = ["REQUEST_ID_HEADER", "RequestLogMiddleware", "route_template"]
-
-REQUEST_ID_HEADER = "X-Request-Id"
 
 _log = get_logger("stonks.api")
 
@@ -47,9 +45,8 @@ class RequestLogMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        request_id = uuid.uuid4().hex[:12]
         state = scope.setdefault("state", {})
-        state["request_id"] = request_id
+        made = state["request_id"] = uuid.uuid4().hex[:12]
         started = time.perf_counter()
         status = 500
         stream = False
@@ -63,7 +60,7 @@ class RequestLogMiddleware:
                     k.lower() == b"content-type" and v.startswith(b"text/event-stream")
                     for k, v in headers
                 )
-                headers.append((REQUEST_ID_HEADER.lower().encode(), request_id.encode()))
+                headers.append((REQUEST_ID_HEADER.lower().encode(), state["request_id"].encode()))
                 if state.get(LEGACY_CREDENTIAL_FLAG):
                     # The shared STONKS_API_TOKEN goes at the next release
                     # (REQ-ACCT-TOK-10): every answer to it says so. A
@@ -76,7 +73,7 @@ class RequestLogMiddleware:
             await send(message)
 
         try:
-            with structlog.contextvars.bound_contextvars(request_id=request_id):
+            with request_log_context(made):
                 await self.app(scope, receive, send_wrapper)
         finally:
             seconds = time.perf_counter() - started
@@ -86,7 +83,7 @@ class RequestLogMiddleware:
             user_id = getattr(state.get("principal"), "user_id", None)
             _log.info(
                 "api.request",
-                request_id=request_id,
+                request_id=state["request_id"],
                 method=method,
                 route=route,
                 path=scope.get("path"),

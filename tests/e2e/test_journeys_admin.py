@@ -196,6 +196,7 @@ def test_a_trader_cannot_manage_people_or_system_pages(browse, stack, viewport):
         "/admin/audit",
         "/ops/settings",
         "/ops/schedule",
+        "/ops/logs",
         "/health",
         "/ops/data-quality",
     ):

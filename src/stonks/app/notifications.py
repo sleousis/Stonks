@@ -21,6 +21,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, RateLimitedError, ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.calendars.importance import Importance
+from stonks.notify import digest, resend
 from stonks.notify import service as notify
 from stonks.notify.channels import build_channels
 from stonks.notify.events import Audience, Category, Event
@@ -28,6 +29,7 @@ from stonks.notify.prefs import EconomicAlertPrefs, Preference
 from stonks.notify.router import NotificationRouter
 from stonks.notify.service import ENDPOINT_MAX, FEED_LIMIT_MAX, USER_AGENT_MAX, WEBHOOK_MAX
 from stonks.notify.settings import NotifySettings
+from stonks.notify.unsubscribe import UnsubscribeLinks, unsubscribe_email
 from stonks.notify.webpush import vapid_public_key
 from stonks.store.state import SqliteState
 
@@ -128,6 +130,20 @@ class AlertEmailUpdate(BaseModel):
 class MarkReadRequest(BaseModel):
     #: Notification ids to mark read; omitted: all of them.
     ids: list[int] | None = Field(default=None, max_length=FEED_LIMIT_MAX)
+
+
+class DigestCategoryItem(BaseModel):
+    category: Category
+    #: true: one summary a day in place of single messages.
+    digest: bool
+
+
+class DigestUpdate(BaseModel):
+    """Daily summaries. Only what is given changes."""
+
+    categories: list[DigestCategoryItem] = Field(default_factory=list, max_length=50)
+    #: ``HH:MM`` in your time zone.
+    send_time: str | None = Field(default=None, max_length=5)
 
 
 # ---- views ---------------------------------------------------------------------------
@@ -251,6 +267,39 @@ class MarkReadView(BaseModel):
     unread_count: int
 
 
+class CategoryVolumeView(BaseModel):
+    category: Category
+    #: How many notifications you got in the last 7 days.
+    received_7d: int
+    #: They come as one summary a day. Urgent alerts still come at once.
+    digest: bool
+
+
+class DigestView(BaseModel):
+    """How many alerts each category sent you, and which come once a day."""
+
+    #: When the summary goes out, ``HH:MM`` in ``timezone``.
+    send_time: str
+    timezone: str
+    categories: list[CategoryVolumeView]
+
+
+class FailedDeliveryView(BaseModel):
+    """A message a channel could not deliver, after every retry."""
+
+    id: int
+    channel: str
+    category: str
+    title: str
+    created_at: UtcDatetime
+    failed_at: UtcDatetime
+
+
+class ResendView(BaseModel):
+    #: Messages queued: one, or one per push device.
+    deliveries: int
+
+
 class TestNotificationView(BaseModel):
     """What a test notification queued: its feed id and one delivery per
     enabled channel target (a push device, the webhook, email)."""
@@ -312,6 +361,16 @@ def _prefs(p: notify.NotificationPreferences) -> PreferencesView:
         alert_email=p.alert_email,
         alert_email_pending=p.alert_email_pending,
         hide_amounts=p.hide_amounts,
+    )
+
+
+def _digest(d: digest.DigestSettings) -> DigestView:
+    return DigestView(
+        send_time=d.send_at,
+        timezone=d.timezone,
+        categories=[
+            CategoryVolumeView.model_validate(c, from_attributes=True) for c in d.categories
+        ],
     )
 
 
@@ -448,6 +507,63 @@ class NotificationsAppService:
     def rotate_webhook_secret(self, scope: Scope) -> WebhookSecretView:
         with self._state() as state:
             return WebhookSecretView(secret=notify.rotate_webhook_secret(state, scope))
+
+    # ---- daily summaries ----------------------------------------------------------
+
+    def digest(self, scope: Scope) -> DigestView:
+        with self._state() as state:
+            return _digest(digest.digest_settings(state, scope))
+
+    def update_digest(self, scope: Scope, request: DigestUpdate) -> DigestView:
+        with self._state() as state:
+            return _digest(
+                digest.update_digest(
+                    state,
+                    scope,
+                    categories={c.category: c.digest for c in request.categories},
+                    send_at=request.send_time,
+                )
+            )
+
+    def run_digests(self) -> dict[str, int]:
+        """Queue every due daily summary (the ``notification_digest`` job)."""
+        with self._ctx.state() as state:
+            router = NotificationRouter(
+                state,
+                build_channels(self.settings),
+                self.settings.outbox,
+                secrets=self.settings.secrets,
+            )
+            return digest.run_digests(router, now=datetime.now(UTC)).as_dict()
+
+    # ---- failed deliveries ---------------------------------------------------------
+
+    def failed(self, scope: Scope) -> list[FailedDeliveryView]:
+        with self._state() as state:
+            return [
+                FailedDeliveryView.model_validate(f, from_attributes=True)
+                for f in resend.failed_deliveries(state, scope)
+            ]
+
+    def resend(self, scope: Scope, delivery_id: int) -> ResendView:
+        """Send one failed message again. One a minute, like the test."""
+        with self._state() as state:
+            try:
+                queued = resend.resend(state, scope, delivery_id, build_channels(self.settings))
+            except resend.TooSoon as exc:
+                raise RateLimitedError(str(exc), retry_after=exc.retry_after) from None
+        return ResendView(deliveries=queued)
+
+    # ---- one-click unsubscribe -----------------------------------------------------
+
+    def unsubscribe_email(self, token: str) -> None:
+        """Turn email off for the categories a mail's token names
+        (RFC 8058). The token is the only credential."""
+        links = UnsubscribeLinks.from_env(self.settings.outbox.public_base_url)
+        found = links.read(token)
+        with self._ctx.state() as state:
+            if found is None or not unsubscribe_email(state, *found, now=datetime.now(UTC)):
+                raise NotFoundError("this unsubscribe link does not work")
 
     # ---- feed ----------------------------------------------------------------------
 

@@ -135,6 +135,17 @@ def register(t: ToolContext) -> None:
         status. A code draft's Python is never returned: read it in the Studio."""
         return _shown(await t.get(draft_path(draft_id), hints=HINTS))
 
+    @server.tool(annotations=READ)
+    async def list_draft_backtests(
+        draft_id: str, limit: Limit = 20, offset: Offset = 0
+    ) -> dict[str, Any]:
+        """A draft's finished backtests, newest first (return, Sharpe, worst
+        drop, trades), and n_tries: how often the draft was tried. Use it to
+        compare versions, and always give a Sharpe ratio with n_tries. The
+        rules a backtest ran are in its job's params (get_job)."""
+        path = draft_path(draft_id, "backtests")
+        return await t.get(path, {"limit": limit, "offset": offset}, hints=HINTS)
+
     @server.tool(annotations=JOB)
     async def create_draft(
         name: DraftName,

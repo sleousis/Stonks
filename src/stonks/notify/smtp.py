@@ -5,6 +5,10 @@ default per user; it is used for ``high`` urgency when the user has no
 working push device, or wherever the user turns it on. Mail is plain text
 with the same minimal content as a push (title, one line, link), because
 mail relays see it too. The SMTP password is never logged.
+
+Alert mail carries ``List-Unsubscribe`` and ``List-Unsubscribe-Post``, so a
+mail client can turn email off for that category in one click
+(:mod:`stonks.notify.unsubscribe`).
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ import ssl
 from collections.abc import Callable
 from email.headerregistry import Address
 from email.message import EmailMessage
+from email.policy import SMTP as SMTP_POLICY
 from email.utils import formatdate, make_msgid
 from typing import Any
 
@@ -22,7 +27,12 @@ from stonks.ingest.redact import redact_secrets
 from stonks.notify.channels import Channel, DeliveryResult, register_channel
 from stonks.notify.events import Message, clean_text
 from stonks.notify.settings import NotifySettings, SmtpSettings
+from stonks.notify.unsubscribe import UnsubscribeLinks
 from stonks.store.state import SqliteState
+
+#: RFC 5322 allows 998 characters a line. The default 78 would turn the long
+#: unsubscribe address into encoded words, which mail clients cannot follow.
+_LONG_HEADERS = SMTP_POLICY.clone(max_line_length=998)
 
 _EMAIL = re.compile(r"^[^@\s<>,;\"]+@[^@\s<>,;\"]+\.[^@\s<>,;\"]+$")
 _ANY_EMAIL = re.compile(r"[^@\s<>,;:'\"(){}\[\]]+@[^@\s<>,;:'\"(){}\[\]]+")
@@ -37,6 +47,7 @@ class EmailChannel(Channel):
         settings: SmtpSettings,
         *,
         base_url: str | None = None,
+        unsubscribe: UnsubscribeLinks | None = None,
         smtp_factory: Callable[..., Any] = smtplib.SMTP,
         ssl_factory: Callable[..., Any] = smtplib.SMTP_SSL,
     ) -> None:
@@ -45,6 +56,7 @@ class EmailChannel(Channel):
         self._s = settings
         self._password = settings.password.get_secret_value() if settings.password else None
         self._base_url = (base_url or "").rstrip("/")
+        self._unsubscribe = unsubscribe
         self._smtp_factory = smtp_factory
         self._ssl_factory = ssl_factory
 
@@ -55,7 +67,10 @@ class EmailChannel(Channel):
     def from_settings(cls, settings: NotifySettings) -> EmailChannel | None:
         if not settings.smtp.configured:
             return None
-        return cls(settings.smtp, base_url=settings.outbox.public_base_url)
+        base_url = settings.outbox.public_base_url
+        return cls(
+            settings.smtp, base_url=base_url, unsubscribe=UnsubscribeLinks.from_env(base_url)
+        )
 
     def resolve(self, state: SqliteState, user_id: str, target_id: str) -> str | None:
         """The confirmed alert address, else the account address. An address
@@ -65,7 +80,7 @@ class EmailChannel(Channel):
         return PreferenceStore(state).alert_address(user_id)
 
     def _compose(self, message: Message, recipient: str) -> EmailMessage:
-        msg = EmailMessage()
+        msg = EmailMessage(policy=_LONG_HEADERS)
         msg["From"] = self._s.sender
         msg["To"] = recipient
         msg["Subject"] = clean_text(f"[Stonks] {message.title}", 120)
@@ -73,9 +88,17 @@ class EmailChannel(Channel):
         msg["Message-ID"] = make_msgid(domain="stonks")
         if message.urgency == "high":
             msg["X-Priority"] = "1"
+        unsubscribe = (
+            self._unsubscribe.url(message.user_id, message.categories)
+            if self._unsubscribe is not None
+            else None
+        )
+        if unsubscribe:
+            msg["List-Unsubscribe"] = f"<{unsubscribe}>"
+            msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
         lines = [message.title, "", message.body] if message.body else [message.title]
         if message.deep_link:
-            lines += ["", f"Open: {self._base_url}{message.deep_link}"]
+            lines += ["", f"Open: {self._base_url}{message.open_link}"]
         lines += ["", "You get this because email notifications are on in Stonks."]
         msg.set_content("\n".join(lines))
         return msg

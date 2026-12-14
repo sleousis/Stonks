@@ -1,0 +1,10 @@
+kind = "better"
+link = "/profile"
+
+[title]
+en = "Old sign-in records are deleted"
+el = "Τα παλιά στοιχεία σύνδεσης διαγράφονται"
+
+[body]
+en = "Stonks now deletes its records of sign-in attempts and ended sessions after about 90 days. The security history in your profile stays."
+el = "Το Stonks διαγράφει πλέον μετά από περίπου 90 ημέρες τα στοιχεία για προσπάθειες σύνδεσης και για συνδέσεις που έληξαν. Το ιστορικό ασφαλείας στο προφίλ σας παραμένει."

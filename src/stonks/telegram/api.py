@@ -9,6 +9,7 @@ is scrubbed of it before it leaves this module.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,11 +17,29 @@ import requests
 
 #: Telegram's limit on one message's text.
 MAX_TEXT = 4096
+#: Telegram's limit on what one button sends back.
+MAX_BUTTON_DATA = 64
+
+
+@dataclass(frozen=True)
+class Button:
+    """One button under a message: it opens ``url``, or sends ``data`` (at
+    most 64 bytes) back to the bot. There is no button that trades."""
+
+    text: str
+    url: str | None = None
+    data: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.url is None) == (self.data is None):
+            raise ValueError("a button opens a url or sends data")
+        if self.data is not None and len(self.data.encode()) > MAX_BUTTON_DATA:
+            raise ValueError(f"button data is at most {MAX_BUTTON_DATA} bytes")
 
 
 @dataclass(frozen=True)
 class TelegramUpdate:
-    """One incoming text message (other update kinds are skipped)."""
+    """One incoming text message or pressed button (other kinds are skipped)."""
 
     update_id: int
     chat_id: str
@@ -28,6 +47,9 @@ class TelegramUpdate:
     username: str | None = None
     #: ``private``, ``group``, ``supergroup`` or ``channel``.
     chat_type: str = "private"
+    #: A pressed button: what it carried, and the id to answer it with.
+    button: str | None = None
+    callback_id: str | None = None
 
 
 class TelegramApiError(RuntimeError):
@@ -56,8 +78,19 @@ class TelegramApi(ABC):
         seconds for one. Passing a later offset confirms the earlier ones."""
 
     @abstractmethod
-    def send_message(self, chat_id: str, text: str) -> None:
-        """Send plain text (no markup) to ``chat_id``."""
+    def send_message(self, chat_id: str, text: str, buttons: Sequence[Button] = ()) -> None:
+        """Send plain text (no markup) to ``chat_id``, with ``buttons``
+        under it, one a row."""
+
+    @abstractmethod
+    def answer_button(self, callback_id: str) -> None:
+        """Tell Telegram a pressed button was handled, so it stops waiting."""
+
+
+def _button(button: Button) -> dict[str, str]:
+    if button.url is not None:
+        return {"text": button.text, "url": button.url}
+    return {"text": button.text, "callback_data": button.data or ""}
 
 
 def clip(text: str) -> str:
@@ -66,9 +99,11 @@ def clip(text: str) -> str:
 
 def parse_update(raw: Any) -> TelegramUpdate | None:
     """Our update for a Bot API update dict, or ``None`` for anything that
-    is not a text message."""
+    is not a text message or a pressed button."""
     if not isinstance(raw, dict) or not isinstance(raw.get("update_id"), int):
         return None
+    if isinstance(raw.get("callback_query"), dict):
+        return _parse_button(raw["update_id"], raw["callback_query"])
     message = raw.get("message") or raw.get("edited_message")
     if not isinstance(message, dict):
         return None
@@ -86,6 +121,24 @@ def parse_update(raw: Any) -> TelegramUpdate | None:
         text=text,
         username=str(username) if username else None,
         chat_type=str(chat.get("type") or "private"),
+    )
+
+
+def _parse_button(update_id: int, query: dict[str, Any]) -> TelegramUpdate | None:
+    message = query.get("message")
+    chat = message.get("chat") if isinstance(message, dict) else None
+    data, callback_id = query.get("data"), query.get("id")
+    if not isinstance(chat, dict) or chat.get("id") is None:
+        return None
+    if not isinstance(data, str) or callback_id is None:
+        return None
+    return TelegramUpdate(
+        update_id=update_id,
+        chat_id=str(chat["id"]),
+        text="",
+        chat_type=str(chat.get("type") or "private"),
+        button=data,
+        callback_id=str(callback_id),
     )
 
 
@@ -114,18 +167,28 @@ class HttpTelegramApi(TelegramApi):
         return text.replace(self._token, "***")
 
     def get_updates(self, offset: int | None, timeout: int) -> list[TelegramUpdate]:
-        body: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message"]}
+        body: dict[str, Any] = {
+            "timeout": timeout,
+            "allowed_updates": ["message", "callback_query"],
+        }
         if offset is not None:
             body["offset"] = offset
         result = self._call("getUpdates", body, wait=timeout)
         updates = [parse_update(u) for u in (result if isinstance(result, list) else [])]
         return [u for u in updates if u is not None]
 
-    def send_message(self, chat_id: str, text: str) -> None:
-        self._call(
-            "sendMessage",
-            {"chat_id": chat_id, "text": clip(text), "disable_web_page_preview": True},
-        )
+    def send_message(self, chat_id: str, text: str, buttons: Sequence[Button] = ()) -> None:
+        body: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": clip(text),
+            "disable_web_page_preview": True,
+        }
+        if buttons:
+            body["reply_markup"] = {"inline_keyboard": [[_button(b)] for b in buttons]}
+        self._call("sendMessage", body)
+
+    def answer_button(self, callback_id: str) -> None:
+        self._call("answerCallbackQuery", {"callback_query_id": callback_id})
 
     def _call(self, method: str, body: dict[str, Any], *, wait: float = 0.0) -> Any:
         url = f"{self._base}/bot{self._token}/{method}"

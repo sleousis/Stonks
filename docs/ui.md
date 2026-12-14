@@ -497,6 +497,13 @@ strategy's trial count across all runs, with one line on why it matters
 (more trials make a good result more likely to be luck). A lab run's
 result links to it.
 
+`/lab/ledger/compare?a=&b=` puts two runs side by side: both curves and their
+benchmarks rebased to 100, the figures on unseen data, each robustness test,
+the settings picked and what was tested. Every Sharpe ratio shows its trial
+count. The Studio's Test tab compares two backtests of one draft the same
+way (`GET /api/studio/drafts/{draft_id}/backtests`). Both pages build rows for
+the one shared component, `shared/lab-results/compare-results.ts`.
+
 Factors (`pages/lab/factors/`, `api/factors.service.ts`):
 
 - `/lab/factors` lists the library from `GET /api/factors`. Set, family
@@ -642,6 +649,18 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   that tab closes, the next one takes over. The stream ends every minute
   and the console opens a new one, comparing versions so nothing moved in
   between is missed. The halt state and the Approvals badge listen to it.
+- **Today loads in one call.** A phone pays a round trip for each API call,
+  and Today's shell and sections ask for about 25 small things. On a page
+  load of `/`, `FirstScreenService` (`core/http/first-screen.ts`) opens
+  `GET /api/console/first-screen`. The server runs those ordinary reads with
+  the person's own credential and streams each answer as it is ready, and
+  an interceptor hands each one to the read that asks for it, so services
+  and pages do not know about it. A read the stream skips (an error, over
+  4 s, or past 200 KB in all) goes to its own route as before. Answers are
+  dropped 5 s after the stream ends, on any write, and when the event stream
+  says something moved. To add a read to Today, add its path to
+  `_READS` in `src/stonks/app/first_screen.py`. The paper records of the
+  followed strategies load when that section comes near the window.
 - **One Stop trading pattern (M7).** The kill switch is called "Stop
   trading" everywhere. The strip's button, the command palette and the
   Halts page's "Stop trading…" button all open the one `<app-kill-sheet>`
@@ -1510,6 +1529,8 @@ flowchart LR
 - **Price alerts.** The page says alerts read daily closing prices, and each alert's detail says when it is checked ("On daily closes, 40 min after the session close"). Alerts check each day's closing price after the evening data update, not live prices. The editor watches one ticker or a watchlist and fires when the price rises above or falls below a level, or moves by a percent either way over some days (`pct` is in percent, 8 means 8%). Changing an alert keeps its target and condition and starts it fresh. Firings are a server-paged table filtered by alert, with the ticker linking to its chart.
 - **Telegram.** `<app-telegram-link>` (`pages/notifications/telegram-link.ts`) reads `GET /api/telegram/link`. **Get a link code** shows `/link CODE` once in `<app-one-time-secret>`, with the bot's `t.me` link and the time it runs out. **Check the link** reads the status again. **Unlink** asks first. Without a bot on the server the panel says so and offers nothing, and an admin also gets the next step (the operations guide's Telegram section).
 - **Alert settings** (`pages/notifications/alert-settings.page.ts`) is its own page and the one home of every alert setting, the third tab of Notifications. Two groups, in this order: "Where alerts reach you" (`<app-telegram-link>` first, the main channel without a broker, then `<app-notification-settings>` (Push on this device), `<app-push-devices>` (Your devices), and More channels: Email and the webhook through `[only]="['webhook']"`), then "What reaches you, and when" (`<app-notification-prefs [only]="['channels', 'events', 'quiet']">`: Which alerts go where with a one-line hint per alert on wider screens and Send a test notification, upcoming events and economic releases with the countries folded, quiet hours, Hide money amounts in Telegram answers too, Briefings while the server has them on, and a Price alerts panel that links to the tab). The grid shows a column only for a channel that is set up: Push, Telegram once linked, Email and Webhook once added under More channels. The server's own `log` channel is never offered. Two columns on a desktop, one on a phone. Settings has no alerts section, and the Inbox no longer carries the devices list.
+- **Daily summary** (`pages/notifications/daily-summary.ts`) lists every category with its count of the last 7 days and a switch to get it once a day, plus the time. **Not delivered** (`failed-deliveries.ts`) lists messages no retry could deliver, with Send again. It shows only while there are some.
+- **Opened from outside.** Links in push, email and Telegram messages carry `?notice=<feed row>`. `OpenedNoticeService` (`core/notify/`) marks that row read after the navigation and takes the parameter off the address.
 - `<app-notification-prefs>` shows one titled panel per part (`[only]` picks some; all by default). The alert settings table scrolls inside its own box on phones.
 
 ## Calendar, news and the screener (20.7, 20.8)
@@ -1548,7 +1569,7 @@ flowchart LR
 | Demo portfolio | `/demo` | Open, look around in and remove a sample book of made-up holdings and prices |
 | Import a CSV statement | `/connections/import` | Map a broker's CSV onto trades, dividends and cash flows, or read a DEGIRO export with its preset, preview, import and undo |
 
-- **Privacy mode.** `PrivacyService` (`core/privacy/`) holds one switch per device (localStorage). While on, `formatMoney` returns a mask, so the money pipe, tables, tiles and chart axes hide amounts. Percentages, counts and dates stay. `html[data-privacy="on"]` is there for a figure a page formats itself. Hide money amounts in the account menu (and the More sheet on phones), the palette, `h` and Alt+Shift+H (always on) toggle it, and Settings has a check box.
+- **Privacy mode.** `PrivacyService` (`core/privacy/`) holds one switch per device (localStorage). While on, `formatMoney` returns a mask, so the money pipe, tables, tiles and chart axes hide amounts. Percentages, counts and dates stay. `html[data-privacy="on"]` is there for a figure a page formats itself. Text written elsewhere (toasts, the Inbox) goes through the `privateText` pipe, which masks every number with a currency beside it, and `PrivateTitle` does the same for the tab title. In the background `html[data-covered]` empties the page, so a phone's app switcher shows no figures. Hide money amounts in the account menu (and the More sheet on phones), the palette, `h` and Alt+Shift+H (always on) toggle it, and Settings has a check box.
 - **Demo portfolio.** `pages/demo/demo.page.ts`. A band with the PAPER stamp says Sample data above the value, the curve and the facts. The instruments end in `.DEMO`. Get set up (Open the demo portfolio) and the setup card on Today (See a demo) link to it.
 - **Screen alerts.** `<app-screen-alerts>` (`pages/screener/screen-alerts.ts`) sits under Your screens. A When select per screen turns an alert on (Daily, or Weekly on a weekday), Remove asks first, and the newest finds list below. The Screen alerts row in the notification settings decides where alerts reach you.
 - **CSV import.** `pages/connections/statement-import.page.ts`, linked from Broker connections. The first Preview sends no mapping and fills the column selects from the server's guess. Preview and import are silent calls, and a refusal shows under the buttons. Save this mapping as keeps the columns under a name for the next file with the same headers, and Saved mappings at the bottom lists and deletes them. Undo asks the server what else it changes first, and the dialog names each effect. Pure helpers live in `statement-mapping.ts`.
@@ -2273,13 +2294,28 @@ Measured 2026-09-27. Over plain HTTP/1.1 (six connections, so the chunks
 queue) the same pages score 91 to 96, with LCP near 3 s. Initial JS and CSS:
 472 kB raw, 126 kB transferred (the build warns at 600 kB, fails at 1 MB).
 
-CI checks it on every pull request (REQ-UX-PERF-1): the `perf` job in
+CI checks it whenever every journey runs (each push to main, each night and
+pull requests that touch shared code). The `perf` job in
 `.github/workflows/e2e.yml` runs `tests/e2e/perf_check.py` over the seeded
-stack. It measures Today, Portfolio and Strategies at phone settings (Fast
-4G, 4x CPU, median of 3 runs) and loads each page at 320 px wide. LCP over
-2.5 s, CLS over 0.1, TBT over 200 ms or a page that scrolls sideways at
-320 px is a warning in the job summary. It never fails the build. The
-stack in CI is plain HTTP, so its LCP reads higher than the table above.
+stack. Every budget it misses is a warning in the job summary. It never
+fails the build. The stack in CI is plain HTTP, so its LCP reads higher than
+the table above.
+
+| What | How | Budget |
+|---|---|---|
+| Lighthouse on Today, Portfolio and Strategies | Fast 4G, 4x CPU, median of 3 | LCP 2.5 s, CLS 0.1, TBT 200 ms |
+| The same pages at 320 px wide | scroll width | no sideways scroll |
+| Today, Portfolio, Strategies, Orders, Insights | 5 cold loads, p75 (Today also the median) | LCP 2.5 s, CLS 0.1 |
+| Options and the intraday engine | 5 cold loads, p75 | first content 2.5 s |
+| Health, Schedule, Halts | 5 cold loads over a 4G link with a 120 ms round trip, p75 | first content 2 s |
+| Opening a sheet, switching portfolio, typing in a filter | 4x CPU, 5 times, p75 | next paint 200 ms |
+
+First content is the page's own heading, not the frame around it. Layout
+shift, the number of API calls and the loading state do not depend on how
+fast the runner is, so `tests/e2e/test_web_vitals.py` fails the build on
+them: no main page shifts by 0.1 or more on a throttled phone, Today needs
+at most 3 API calls and 200 KB, and the operator pages show a loading state
+while the API is slow.
 
 What keeps it there:
 
@@ -2299,6 +2335,16 @@ What keeps it there:
   files; Archivo Expanded (22 kB) and Condensed (14 kB) load when a page
   shows a headline or a headline figure, and the Latin Extended files only
   for pages that need them (`unicode-range`).
+- The frame has its final size from the first paint. The session rail holds
+  its full height (two lines on phones: the portfolio, then the status)
+  before anyone is known to be signed in, and `main` is as tall as the window,
+  so the footer stays put while a page loads.
+- A new page is filled in before it is painted. `Shell.renderPage` runs change
+  detection right after the router builds a page, so no frame shows an empty
+  heading with the page jumping down after it.
+- A section that loads late asks `HomeStore` for its own read only. A
+  standfirst that grows as its facts load holds its lines on phones
+  (`phoneLines` on `app-page-header`).
 - Nothing jumps as data arrives: the strip holds its phase and trading run
   slots until the schedule is read (`TradingDayService.settled`), Today's
   blotter waits for it too, the setup card holds its place while the guide

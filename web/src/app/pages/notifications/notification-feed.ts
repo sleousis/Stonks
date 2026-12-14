@@ -17,6 +17,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo, formatDateTime, formatTime, formatWeekday } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { nextTradingRun } from '../../core/schedule/job-labels';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { NotificationFeedService, appLink } from '../../core/notify/notification-feed.service';
@@ -72,6 +73,7 @@ export function categoryLabel(category: string | null): string {
     CategoryGlyph,
     ModeStamp,
     TranslatePipe,
+    PrivateTextPipe,
   ],
   template: `
     <section class="page-section" aria-labelledby="feed-title">
@@ -163,9 +165,9 @@ export function categoryLabel(category: string | null): string {
                     />
                   }
                 </div>
-                <p class="title">{{ n.title | t }}</p>
+                <p class="title">{{ n.title | t | privateText }}</p>
                 @if (n.message) {
-                  <p class="message">{{ n.message | t }}</p>
+                  <p class="message">{{ n.message | t | privateText }}</p>
                 }
               </div>
               <div class="actions">
@@ -180,12 +182,14 @@ export function categoryLabel(category: string | null): string {
                       [disabled]="busy() || !canManage()"
                       (click)="markOne(n)"
                     >
-                      {{ 'Mark read' | t }}<span class="visually-hidden">: {{ n.title | t }}</span>
+                      {{ 'Mark read' | t
+                      }}<span class="visually-hidden">: {{ n.title | t | privateText }}</span>
                     </button>
                   }
                   @if (link(n); as href) {
                     <a class="btn btn-compact open" [routerLink]="href" (click)="opened(n)">
-                      {{ 'Open' | t }}<span class="visually-hidden">: {{ n.title | t }}</span>
+                      {{ 'Open' | t
+                      }}<span class="visually-hidden">: {{ n.title | t | privateText }}</span>
                     </a>
                   }
                 </span>
@@ -383,6 +387,14 @@ export class NotificationFeed {
     // Each load carries the server's unread count: keep the bell in step.
     effect(() => {
       if (this.feed.hasValue()) this.counter.set(this.feed.value().unread_count);
+    });
+    // A link outside the console opened one of these rows: show it as read.
+    effect(() => {
+      const id = this.counter.opened();
+      const items = this.items();
+      if (id === null || !items.some((n) => n.id === id && !n.read_at)) return;
+      const readAt = new Date().toISOString();
+      this.items.set(items.map((n) => (n.id === id ? { ...n, read_at: readAt } : n)));
     });
   }
 

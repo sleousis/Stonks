@@ -366,6 +366,13 @@ class TrialLedger:
             return self.n_trials(strategy_class)
         return self._count("r.strategy_class = ? OR r.family = ?", [strategy_class, family])
 
+    def n_trials_draft(self, draft_id: str) -> int:
+        """Trials of every lab run of one Studio draft. Rule drafts share one
+        strategy class, so the class count says nothing about a draft."""
+        return self._count(
+            "r.job_id IN (SELECT job_id FROM draft_runs WHERE draft_id = ?)", [draft_id]
+        )
+
     def unscored_runs(self, family: str | None = None) -> list[tuple[str, int]]:
         """``(run_id, budget)`` of runs with no recorded trial: runs stopped
         or crashed before their trials were written. With ``family``, that

@@ -64,6 +64,12 @@ export class DataCoverageService {
   private readonly market = inject(MarketService);
   readonly coverage = resource({ loader: () => this.market.dataCoverage() });
 
+  /** False until the answer is in (a failed read is an answer too). */
+  settled(): boolean {
+    const status = this.coverage.status();
+    return status !== 'idle' && status !== 'loading';
+  }
+
   /** `true` when stored, `false` when missing, `null` while unknown. */
   has(kind: PaidDataKind): boolean | null {
     return this.coverage.hasValue() ? this.coverage.value()[kind] : null;

@@ -1,0 +1,11 @@
+kind = "new"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Read the app's log in the browser"
+el = "Διαβάστε το αρχείο καταγραφής στον browser"
+
+[body]
+en = "System has a new Logs page with the last 500 lines Stonks wrote. You can show only the errors, or follow one action from start to end. Passwords, emails and names are hidden."
+el = "Το Σύστημα έχει νέα σελίδα με τις τελευταίες 500 γραμμές που κατέγραψε το Stonks. Μπορείτε να δείτε μόνο τα σφάλματα ή να ακολουθήσετε μια ενέργεια από την αρχή ως το τέλος. Κωδικοί, email και ονόματα δεν φαίνονται."

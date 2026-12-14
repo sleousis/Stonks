@@ -71,7 +71,7 @@
     } @else if (!remounting()) {
       <!-- A page that breaks says so here; the chrome and the toasts go on (REQ-UX-RESIL-3). -->
       @boundary {
-        <router-outlet />
+        <router-outlet (activate)="renderPage()" />
       } @error (let again = $reset) {
         <app-section-error place="page" (again)="again()" />
       }

@@ -2,6 +2,7 @@ import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/
 import type { EnvironmentProviders, Provider } from '@angular/core';
 
 import { sessionInterceptor } from '../core/auth/session.interceptor';
+import { firstScreenInterceptor } from '../core/http/first-screen';
 import {
   authInterceptor,
   errorInterceptor,
@@ -22,8 +23,9 @@ import { client } from './generated/client.gen';
  * interceptor, so it toasts what they found. The session interceptor comes last
  * so it sees failures before the error interceptor toasts them (a step-up
  * that succeeds is retried, never toasted), but for the contact interceptor,
- * which tells the connection watch whether Stonks answered. The action
- * feedback interceptor comes first: it marks the tapped button. Tests use it too, followed by
+ * which tells the connection watch whether Stonks answered, and the first
+ * screen interceptor, innermost, which answers Today's first reads from their
+ * one stream. The action feedback interceptor comes first: it marks the tapped button. Tests use it too, followed by
  * provideHttpClientTesting().
  */
 export function provideApi(): (Provider | EnvironmentProviders)[] {
@@ -40,6 +42,7 @@ export function provideApi(): (Provider | EnvironmentProviders)[] {
         writeOutcomeInterceptor,
         sessionInterceptor,
         contactInterceptor,
+        firstScreenInterceptor,
       ]),
     ),
     provideHeyApiClient(client),

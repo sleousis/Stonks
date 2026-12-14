@@ -12,7 +12,7 @@ Every step checks the page has no sideways scroll and passes axe.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -122,7 +122,11 @@ def _stop_and_resume(v: Visit, width: int) -> None:
 def test_execution_pages_work_at_phone_width(browse, stack, width, lift_halts_after):
     person = _trader(stack, f"exec-phone-{width}")
     pid = _portfolio(stack, person, f"Phone book {width}")
-    _tickets(stack, pid, ["AAA.US", "BBB.US"])
+    # Past midnight UTC it is still the day before in New York, so "Send by"
+    # names the weekday there: its longest form, whatever time the test runs.
+    tomorrow = datetime.now(UTC).date() + timedelta(days=1)
+    closes = datetime.combine(tomorrow, time(1), tzinfo=UTC)
+    _tickets(stack, pid, ["AAA.US", "BBB.US"], closes=closes)
     v = browse(person)
     v.page.set_viewport_size({"width": width, "height": 800})
     # A paper follow, so Stop trading shows for this trader (FR-06).

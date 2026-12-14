@@ -74,7 +74,7 @@
         --boot-muted: #59616e;
         --boot-accent: #2a3ee0;
         display: grid;
-        grid-template-rows: 52px 1fr;
+        grid-template-rows: 153px 1fr;
         min-height: 100vh;
         margin: 0;
         background: var(--boot-bg);
@@ -165,7 +165,8 @@
           opacity: 0;
         }
       }
-      /* Tablet and up: the 56px bar plus the 48px session rail. */
+      /* Tablet and up: the 56px bar plus the 48px session rail (phones: the
+         52px bar plus the rail's two lines). */
       @media (min-width: 768px) {
         .boot {
           grid-template-rows: 104px 1fr;

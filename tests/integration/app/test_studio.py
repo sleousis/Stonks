@@ -637,3 +637,40 @@ def test_spec_copy_isolated(studio):
     draft = studio.create_draft(DraftCreate(name="t", spec=spec))
     spec["name"] = "mutated"
     assert studio.get_draft(draft.id).spec["name"] == "trend"
+
+
+def test_the_backtests_of_a_draft_are_listed_with_its_try_count(studio, svc):
+    """REQ-STRAT-STUDIO-25: newest first, each with its figures, and how
+    often the draft was tried, lab trials included (P2)."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    other = studio.create_draft(DraftCreate(name="other", spec=TREND))
+    svc.jobs.wait(studio.submit_backtest(other.id, _bt()).id, timeout=120)
+    empty = studio.backtests(draft.id, limit=10, offset=0)
+    assert (empty.items, empty.total, empty.n_tries) == ([], 0, 0)
+
+    first = svc.jobs.wait(studio.submit_backtest(draft.id, _bt()).id, timeout=120)
+    second = svc.jobs.wait(
+        studio.submit_backtest(draft.id, _bt(end=date(2026, 3, 2))).id, timeout=120
+    )
+    lab = svc.jobs.wait(studio.submit_lab_run(draft.id, _lab()).id, timeout=120)
+    assert {j.status for j in (first, second, lab)} == {"succeeded"}, lab.error
+
+    page = studio.backtests(draft.id, limit=10, offset=0)
+    assert [(r.number, r.job_id) for r in page.items] == [(2, second.id), (1, first.id)]
+    row = page.items[0]
+    assert (row.end, row.tickers, row.interval) == (date(2026, 3, 2), 2, "1d")
+    assert row.sharpe == second.result["sharpe"]
+    assert row.final_return == second.result["final_return"]
+    assert row.max_drawdown == second.result["max_drawdown"]
+    assert (page.total, page.n_backtests, page.n_lab_trials, page.n_tries) == (2, 2, 1, 3)
+    assert [r.number for r in studio.backtests(draft.id, limit=1, offset=1).items] == [1]
+
+
+def test_the_try_count_outlives_the_jobs(studio, svc):
+    """Jobs go after the retention time, the count stays (P2)."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    job = svc.jobs.wait(studio.submit_backtest(draft.id, _bt()).id, timeout=120)
+    with svc.context.state() as state:
+        state.execute("DELETE FROM jobs WHERE id = ?", [job.id])
+    page = studio.backtests(draft.id, limit=10, offset=0)
+    assert (page.items, page.n_backtests) == ([], 1)

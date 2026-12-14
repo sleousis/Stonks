@@ -17,7 +17,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate, isoDay } from '../../core/format/format';
 import { enumCodec, readStored, writeStored } from '../../core/storage/stored';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
-import { DataPlanNote } from '../../shared/ui/data-plan-note';
+import { DataCoverageService, DataPlanNote } from '../../shared/ui/data-plan-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -438,6 +438,9 @@ export class CalendarPage implements OnInit {
       ? t('Filings show for your holdings, a watchlist or the tickers you name.')
       : t('Filings are past events: pick an earlier From date to see what these companies filed.'),
   );
+
+  /** Whether calendars are stored: known before the events show. */
+  protected readonly coverage = inject(DataCoverageService);
 
   constructor() {
     // Watchlists are personal: nothing to read for someone not signed in.

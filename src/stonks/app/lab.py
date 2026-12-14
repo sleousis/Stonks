@@ -30,6 +30,8 @@ from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
+from stonks.app.lab_outcome import outcome_of, price_currency, save_outcome
+from stonks.app.lab_views import BenchmarkStatsView, EquityPoint
 from stonks.app.part_cursor import park_asked
 from stonks.app.run_limits import code_run_limit
 from stonks.app.serialize import FiniteFloat, UtcDatetime, finite, to_jsonable
@@ -63,7 +65,13 @@ from stonks.lab.objectives import (
 )
 from stonks.lab.parallel import ParallelSettings
 from stonks.lab.preflight import PreflightError, PreflightReport
-from stonks.lab.runner import LabRunner, LabRunResult, costs_are_zero, lab_run_stages
+from stonks.lab.runner import (
+    LabRunner,
+    LabRunResult,
+    costs_are_zero,
+    lab_run_stages,
+    with_strategy_references,
+)
 from stonks.lab.survival import registry as survival_registry
 from stonks.lab.survival.base import SurvivalSuite
 from stonks.lab.survival.registry import (
@@ -356,55 +364,6 @@ class McptOptions(BaseModel):
     #: ``fit`` (the promotion preset's choice).
     retune: bool | Literal["auto"] = False
     seed: int | None = 17
-
-
-class EquityPoint(BaseModel):
-    timestamp: UtcDatetime
-    value: float
-
-
-class BenchmarkStatsView(BaseModel):
-    """A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``).
-    Ratios are ``None`` when not finite."""
-
-    #: Display name (a ticker or ``EW``).
-    name: str
-    #: The spec it was resolved from (``auto``, ``EW``, a ticker).
-    spec: str
-    #: Paired return observations the stats use.
-    n_obs: int
-    benchmark_cagr: FiniteFloat
-    #: Strategy CAGR minus benchmark CAGR.
-    excess_cagr: FiniteFloat
-    benchmark_sharpe: FiniteFloat
-    benchmark_max_dd: FiniteFloat
-    beta: FiniteFloat
-    alpha_annual: FiniteFloat
-    #: HAC (Newey-West) t-statistic of the alpha.
-    alpha_tstat: FiniteFloat
-    r2: FiniteFloat
-    residual_sharpe: FiniteFloat
-    tracking_error: FiniteFloat
-    information_ratio: FiniteFloat
-    up_capture: FiniteFloat
-    down_capture: FiniteFloat
-    correlation: FiniteFloat
-    #: Names held by an equal-weight benchmark.
-    members: list[str] = Field(default_factory=list)
-    #: Universe names left out (not priced at the first date).
-    excluded: list[str] = Field(default_factory=list)
-
-    @classmethod
-    def of(cls, result: BenchmarkResult) -> BenchmarkStatsView:
-        stats = {k: v for k, v in result.metrics().items() if k != "n_obs"}
-        return cls(
-            name=result.curve.name,
-            spec=result.curve.spec,
-            n_obs=int(result.stats.n_obs),
-            members=list(result.curve.members),
-            excluded=list(result.curve.excluded),
-            **stats,
-        )
 
 
 class TradeStatsView(BaseModel):
@@ -1011,7 +970,12 @@ def execute_lab_run(
     except PreflightError as exc:  # the data can't support the run
         raise ValidationError(str(exc)) from None
     with step("benchmark", "Comparing with the benchmark", weight=1):
-        benchmark = _validation_benchmark(result, dataset)
+        # the runner resolves a stored universe on its own copy of the dataset
+        dataset = with_strategy_references(prepare_dataset(dataset)[0], cls, fixed_params)
+        validation = _validation_report(result, dataset)
+        benchmark = getattr(validation, "benchmark", None)
+    if state is not None:
+        _keep_outcome(state, result, validation, dataset)
 
     registered: str | None = None
     if request.register_if_passes and result.verdict != "pass":
@@ -1193,12 +1157,25 @@ def lab_benchmark(settings: Any, option: str | None) -> str:
     return option if option is not None else settings.lab.benchmark
 
 
-def _validation_benchmark(result: LabRunResult, dataset: LabDataset) -> BenchmarkResult | None:
-    """The fitted strategy against the dataset's benchmark over the
-    validation window, embargoed for it (one more backtest; ``None`` when
-    off or unpriced)."""
-    report = run_backtest(result.strategy, dataset, scoring_window(dataset, result.strategy))
-    return getattr(report, "benchmark", None)
+def _validation_report(result: LabRunResult, dataset: LabDataset) -> BacktestReport:
+    """The fitted strategy over the validation window, embargoed for it
+    (one more backtest), with its ``benchmark`` unless off or unpriced."""
+    return run_backtest(result.strategy, dataset, scoring_window(dataset, result.strategy))
+
+
+def _keep_outcome(
+    state: Any, result: LabRunResult, validation: BacktestReport, dataset: LabDataset
+) -> None:
+    """Store what the run found beside its ledger row, for the run compare
+    (REQ-LAB-UI-7). The verdict is recorded already, so a failed write
+    costs the stored curves, never the run."""
+    try:
+        currency = price_currency(dataset.lake, dataset.universe)
+        save_outcome(
+            state, result.run_id, outcome_of(result.survival_reports, validation, currency)
+        )
+    except Exception as exc:
+        _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
 
 
 def _register_result(

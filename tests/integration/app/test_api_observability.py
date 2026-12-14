@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from structlog.testing import capture_logs
 
 from stonks.api import create_app, errors, request_log
+from stonks.api.deps import PrincipalDep
 from stonks.app.context import AppContext
 from stonks.app.services import Services
 from stonks.logging import configure_logging, get_logger
@@ -90,6 +91,17 @@ def test_lines_written_inside_a_request_carry_its_id(app, client):
     app.router.routes.insert(0, app.router.routes.pop())
     res = client.get("/api/inside")
     assert seen["request_id"] == res.headers["x-request-id"]
+
+
+def test_lines_written_after_sign_in_carry_the_callers_own_id(app, client, capsys):
+    @app.get("/api/inside")
+    def inside(_: PrincipalDep) -> None:
+        structlog.get_logger("t").info("inside")
+
+    app.router.routes.insert(0, app.router.routes.pop())
+    client.get("/api/inside", headers={**AUTH, "X-Request-Id": "mcp_0123456789ab"})
+    [line] = [x for x in capsys.readouterr().out.splitlines() if '"event": "inside"' in x]
+    assert '"request_id": "mcp_0123456789ab"' in line
 
 
 def test_metrics_show_each_route_and_never_a_raw_path(client):

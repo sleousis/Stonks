@@ -29,6 +29,7 @@ from stonks.api.routers import (
     execution,
     exports,
     factors,
+    first_screen,
     golive,
     halts,
     health,
@@ -47,6 +48,7 @@ from stonks.api.routers import (
     notifications,
     onboarding,
     ops_drain,
+    ops_logs,
     options,
     order_drafts,
     orders,
@@ -115,6 +117,7 @@ API_ROUTERS: list[APIRouter] = [
     risk.router,
     halts.router,
     console_events.router,
+    first_screen.router,
     controls_review.router,
     data_rules.router,
     symbol_changes.router,
@@ -125,6 +128,7 @@ API_ROUTERS: list[APIRouter] = [
     deploys.router,
     deploys.agent_router,
     ops_drain.router,
+    ops_logs.router,
     health.report_router,
     brokers.router,
     alerts.router,
@@ -191,6 +195,8 @@ PUBLIC_ROUTERS: list[APIRouter] = [
     auth.public_router,
     # the iCalendar feed: its path token is the only credential (REQ-UNIV-CAL-17)
     calendars.feed_router,
+    # one-click email unsubscribe: the token is the only credential (RFC 8058)
+    notifications.unsubscribe_router,
 ]
 
 #: ``GET /metrics``: the scrape token or a loopback peer (``authorize_metrics``).

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Two tests side by side"
+el = "Δύο δοκιμές δίπλα δίπλα"
+
+[body]
+en = "You can now put two backtests of your draft next to each other and see what changed. Stonks also shows how often you tried, because the more versions you try, the more likely the best one is luck. Two lab runs can be compared in the same way."
+el = "Μπορείτε πλέον να βάλετε δύο ιστορικές δοκιμές του προχείρου σας τη μία δίπλα στην άλλη και να δείτε τι άλλαξε. Το Stonks δείχνει και πόσες φορές δοκιμάσατε, γιατί όσο περισσότερες εκδοχές δοκιμάζετε, τόσο πιο πιθανό είναι η καλύτερη να είναι τύχη. Με τον ίδιο τρόπο συγκρίνονται και δύο εκτελέσεις εργαστηρίου."

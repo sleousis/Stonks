@@ -9,12 +9,12 @@ export STONKS=http://127.0.0.1:8000
 export TOKEN=stk_...
 ```
 
-## Get Drain
+## The app's last log lines, redacted
 
-`GET /api/ops/drain`. It needs the `app.restart` permission.
+`GET /api/ops/logs`. It needs the `platform.read` permission.
 
 ```bash
-curl -s "$STONKS/api/ops/drain" \
+curl -s "$STONKS/api/ops/logs" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

@@ -199,6 +199,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `retention`: delete log files after 90 days, quarantined bars and ingest rows after 2 years, warn then erase accounts dormant 24 months; never the audit log, trades or bars ([retention.md](retention.md)) | 04:45 UTC daily | none |
 | `api_housekeeping`: delete finished jobs older than 30 days (their ids then answer `job_expired`) and Idempotency-Key answers older than 24 hours, and tell people about API tokens that expire within 7 days ([security.md](security.md)) | 04:45 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
+| `notification_digest`: every daily summary whose local time has passed | every 15 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
 | `tick` | close + 45 min | 60 min |
@@ -400,7 +401,16 @@ Paths no route takes share the label `unmatched`, and the console's own files sh
 
 ### Request ids
 
-Every answer carries an `X-Request-Id` header. The log line `api.request` has the same `request_id` with the method, the route, the path, the status, `duration_ms` and the caller's `user_id`. Every other line written while that request ran carries the id too, so search the log for it when someone reports an error. The server makes the id. One sent by the client is ignored.
+Every answer carries an `X-Request-Id` header. The log line `api.request` has the same `request_id` with the method, the route, the path, the status, `duration_ms` and the caller's `user_id`. Every other line written while that request ran carries the id too, so search the log for it when someone reports an error. The server makes the id, unless a signed-in caller sends its own `X-Request-Id` (8 to 64 letters, digits, `.`, `_` or `-`). The MCP server and the scheduler do this and log the id when a call fails. An id from anyone who is not signed in is ignored.
+
+### Reading the log
+
+**System > Logs** (`/ops/logs`) shows admins the app's last 500 log lines, newest first, with no shell. Pick warnings and errors, or errors only, or type a run, tick, job or request id to see one action from start to end. A line opens to its other fields and its error trace. `/ops/logs?run=<id>` opens on one id.
+
+- The app keeps the lines in memory: the last 5,000, plus the last 1,000 warnings and errors. A restart starts the list again. The files and the container logs still hold the rest.
+- The list holds what the app process wrote. A scheduler, engine or lab worker that runs as its own process keeps its own log.
+- The server replaces secrets, emails, chat ids and names with `***` before a line leaves it.
+- It needs an admin in a signed-in browser (`platform.read`), never an API token. The route is `GET /api/ops/logs`.
 
 ### Intraday engine monitoring
 
@@ -778,7 +788,13 @@ A dedupe key names the event, not the day: the run for rejected orders, the tick
 
 Quiet hours hold everything but high urgency. Only halts, rejected orders, drift and failures on a real-money portfolio are high: the router publishes any event about a paper portfolio as normal, whatever its producer asked. Events about no single portfolio (a global halt, a test) keep their urgency.
 
-Every role manages its own push devices, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
+Anyone can get a category as one **daily summary** (Alert settings, 18:00 in their time zone until they pick a time). The router writes the feed row at once and holds the rest for the `notification_digest` job, which sends one summary per category. High urgency is never held. The same panel counts what each category sent in the last 7 days. **Mute this strategy for a day** (a Telegram button) stops one strategy's alerts on every channel, again with the feed row kept and high urgency let through.
+
+A delivery that went dead shows under Alert settings, Not delivered, for 30 days. **Send again** queues it as a fresh message on the same channel, once a minute per person.
+
+Alert mail carries the RFC 8058 one-click unsubscribe headers when `[notify.outbox] public_base_url` is an `https` address and `STONKS_SECRET_KEYS` is set. The link turns email off for that category only, with no sign-in. The mail client must be able to reach the address, so a private install offers the header but only clients on its network can use it.
+
+Every role manages its own push devices, daily summaries, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
 
 Hide money amounts in Telegram answers too is one switch per person in the alert settings (`PUT /api/notifications/privacy`). It also masks amounts in the answers to Telegram commands, numbers written like money with no currency beside them, and messages that quiet hours still hold. Tickers, quantities and percentages stay, and so do the public market prices in price alerts. The in-app feed keeps the amounts, where privacy mode on the device hides them. The two switches are separate.
 

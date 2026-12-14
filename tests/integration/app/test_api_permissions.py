@@ -40,6 +40,10 @@ PUBLIC_WRITES = {
     ("POST", "/api/auth/mfa/recovery/confirm"),
     ("POST", "/api/auth/password/reset/lost-factor"),
     ("POST", "/api/auth/alert-email/confirm"),
+    # One-click email unsubscribe (RFC 8058): the mail client has no session.
+    # The sealed token in the link is the credential, and it can only turn
+    # email off (REQ-NOTIF-MAIL-3, test_unsubscribe.py).
+    ("POST", "/api/notifications/unsubscribe"),
 }
 
 #: The steps of signing in declare ``auth.sign_in``: each proves its own

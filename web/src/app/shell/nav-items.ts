@@ -211,7 +211,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'h',
     workspace: 'System',
     adminOnly: true,
-    also: ['/dashboard'],
+    also: ['/dashboard', '/ops/logs'],
     keywords: ['health', 'overview', 'system overview', 'status', 'checks'],
   },
   {

@@ -1,4 +1,5 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { EnvironmentInjector, createComponent, createEnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -87,7 +88,7 @@ describe('SetupCard', () => {
 
   it('holds its place while loading only if it showed last time', async () => {
     localStorage.removeItem(`stonks.setupShown.${TRADER.user_id}`);
-    let fixture = TestBed.createComponent(SetupCard);
+    const fixture = TestBed.createComponent(SetupCard);
     fixture.detectChanges();
     // A new trader: the guide is likely, so its place is held.
     expect(fixture.nativeElement.querySelector('.reserve')).not.toBeNull();
@@ -97,14 +98,18 @@ describe('SetupCard', () => {
     expect(fixture.nativeElement.querySelector('.reserve')).toBeNull();
     expect(localStorage.getItem(`stonks.setupShown.${TRADER.user_id}`)).toBe('0');
 
-    // Next visit: the guide was closed, so nothing is held.
-    configure();
-    await signIn();
-    fixture = TestBed.createComponent(SetupCard);
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.reserve')).toBeNull();
+    // Next visit, with a store of its own: the guide was closed, so nothing is held.
+    fixture.destroy();
+    const visit = createEnvironmentInjector([HomeStore], TestBed.inject(EnvironmentInjector));
+    const card = createComponent(SetupCard, { environmentInjector: visit });
+    card.changeDetectorRef.detectChanges();
+    const el = card.location.nativeElement as HTMLElement;
+    expect(el.querySelector('.reserve')).toBeNull();
     (await nextRequest(http, '/api/onboarding')).flush({ ...VIEW, show: false });
     await tick();
+    expect(el.querySelector('.reserve')).toBeNull();
+    card.destroy();
+    visit.destroy();
   });
 
   it('folds to one line once the person has a portfolio and follows a strategy (flow 1)', async () => {

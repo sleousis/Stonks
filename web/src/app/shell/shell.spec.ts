@@ -1,7 +1,7 @@
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, ErrorHandler, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { NavigationEnd, Router, provideRouter } from '@angular/router';
 
 import type { HaltView, MeView } from '../api/models';
 import { provideApi } from '../api/provide-api';
@@ -27,6 +27,12 @@ class TodayPage {
 
 @Component({ selector: 'app-orders-stub', template: '<h1 tabindex="-1">Orders</h1>' })
 class OrdersPage {}
+
+/** Its heading needs change detection, as every real page's does. */
+@Component({ selector: 'app-filled-stub', template: '<h1 tabindex="-1">{{ title() }}</h1>' })
+class FilledPage {
+  protected readonly title = signal('Filled in');
+}
 
 @Component({ selector: 'app-login-stub', template: '<p>Sign in</p>' })
 class LoginPage {}
@@ -63,6 +69,7 @@ function configureShell(): void {
       provideRouter([
         { path: '', component: TodayPage },
         { path: 'orders', component: OrdersPage },
+        { path: 'filled', component: FilledPage },
         { path: 'chat', component: OrdersPage, data: { worksOffline: true } },
         { path: 'broken', component: BrokenPage },
         { path: 'login', component: LoginPage, data: { bare: true } },
@@ -91,6 +98,7 @@ function configureShell(): void {
         useValue: {
           me,
           // No reads: the strip, the bell and the halt poller stay quiet.
+          status: () => 'signed-in',
           canRead: () => false,
           viaSession: () => true,
           passkeyReady: () => false,
@@ -139,6 +147,22 @@ describe('Shell', () => {
     expect(chrome.querySelector('app-session-strip')).not.toBeNull();
     expect(el.querySelector('app-bottom-nav nav.bottom-nav')).not.toBeNull();
     expect(el.querySelector('main#main h1')!.textContent).toBe('Today');
+  });
+
+  it('fills a new page in before the browser can paint it (REQ-UX-PAGE-8)', async () => {
+    // As in the app: change detection runs on its own, a task or a frame later.
+    fixture.autoDetectChanges();
+    const activated = new Promise<void>((resolve) => {
+      const sub = router.events.subscribe((e) => {
+        if (!(e instanceof NavigationEnd)) return;
+        sub.unsubscribe();
+        // Microtasks only: no timer and no frame may come between.
+        queueMicrotask(() => queueMicrotask(resolve));
+      });
+    });
+    void router.navigateByUrl('/filled');
+    await activated;
+    expect(el.querySelector('main#main h1')!.textContent).toBe('Filled in');
   });
 
   it('offline, a page shows the offline notice instead of failing reads', async () => {

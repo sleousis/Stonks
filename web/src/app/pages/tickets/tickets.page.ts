@@ -161,7 +161,7 @@ type Group = TicketRun;
                         <span>{{ 'Decided {day}' | t: { day: date(group.asOf) } }}</span>
                         <span
                           >{{ 'Send by' | t }}
-                          <span class="num">{{
+                          <span class="num-text">{{
                             sendBy(group.expiresAt, group.tickets[0].exchange_time_zone)
                           }}</span>{{ '. Tickets not approved by then expire.' | t }}</span
                         >

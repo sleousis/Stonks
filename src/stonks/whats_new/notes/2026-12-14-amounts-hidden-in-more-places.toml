@@ -1,0 +1,10 @@
+kind = "better"
+link = "/profile"
+
+[title]
+en = "Hidden amounts stay hidden in more places"
+el = "Τα κρυμμένα ποσά μένουν κρυμμένα σε περισσότερα σημεία"
+
+[body]
+en = "If you hide money amounts, they now stay hidden in the browser tab, in short messages on the screen and in your Inbox too."
+el = "Αν κρύβετε τα χρηματικά ποσά, μένουν πλέον κρυμμένα και στην καρτέλα του browser, στα σύντομα μηνύματα της οθόνης και στα εισερχόμενά σας."

@@ -10,6 +10,8 @@ and step-up actions (resuming the kill switch) stay in the web app.
 Unlinked chats may only ``/start``, ``/link`` and ``/help``. The bot only
 answers private chats, so a group cannot act as someone.
 
+A chat that sends 5 wrong ``/link`` codes in 10 minutes has to wait.
+
 ``/kill`` asks for a typed confirmation (:data:`KILL_PHRASE`). Only the
 next message of that chat, within ``kill_confirm_minutes``, confirms it.
 
@@ -19,6 +21,7 @@ amounts masked (REQ-BOOKS-INT-5).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -39,7 +42,7 @@ from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import load_pnl
 from stonks.store.state import SqliteState
 from stonks.telegram.api import TelegramUpdate
-from stonks.telegram.links import LinkError, LinkStore
+from stonks.telegram.links import LinkError, LinkStore, WrongCode
 from stonks.telegram.settings import TelegramConfig
 
 _log = get_logger("stonks.telegram.commands")
@@ -164,8 +167,17 @@ class CommandHandler:
     ) -> str:
         if not code:
             return HELP_LINKED if linked else HELP_UNLINKED
+        store, now = LinkStore(state), self._clock()
+        wait = store.wait_for(chat, now=now)
+        if wait is not None:  # the right code has to wait too
+            minutes = max(1, math.ceil(wait.total_seconds() / 60))
+            unit = "minute" if minutes == 1 else "minutes"
+            return f"Too many wrong codes. Wait {minutes} {unit}, then try again."
         try:
-            LinkStore(state).redeem(code, chat, username, now=self._clock())
+            store.redeem(code, chat, username, now=now)
+        except WrongCode as exc:
+            store.record_wrong_code(chat, now=now)
+            return str(exc)
         except LinkError as exc:
             return str(exc)
         return "Linked. This chat now gets your Stonks notifications. Send /help."

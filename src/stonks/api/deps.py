@@ -20,6 +20,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from stonks.accounts import Scope
 from stonks.accounts.credential import bind_credential
 from stonks.api.cookies import session_cookie
+from stonks.api.request_id import adopt_client_request_id
 from stonks.app.pagination import CURSOR_MAX_LENGTH
 from stonks.app.services import Services
 from stonks.auth import (
@@ -178,6 +179,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
     else:
         raise NotAuthenticated()
     request.state.principal = principal
+    adopt_client_request_id(request)
     bind_credential(principal.via, principal.credential_id)
     if principal.via == "legacy":
         setattr(request.state, LEGACY_CREDENTIAL_FLAG, True)

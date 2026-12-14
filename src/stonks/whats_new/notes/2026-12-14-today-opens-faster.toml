@@ -1,0 +1,10 @@
+kind = "better"
+link = "/"
+
+[title]
+en = "Today opens faster and stays still"
+el = "Το Σήμερα ανοίγει πιο γρήγορα και δεν μετακινείται"
+
+[body]
+en = "The Today page now asks for everything it needs in one go, which helps most on a phone with a slow connection. Pages also keep their shape while they load, so nothing jumps as you go to tap it."
+el = "Η σελίδα Σήμερα ζητά πλέον με τη μία όλα όσα χρειάζεται, κάτι που βοηθά περισσότερο σε κινητό με αργή σύνδεση. Οι σελίδες κρατούν επίσης το σχήμα τους όσο φορτώνουν, ώστε να μη μετακινείται κάτι την ώρα που πάτε να το πατήσετε."

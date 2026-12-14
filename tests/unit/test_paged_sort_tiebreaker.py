@@ -40,6 +40,10 @@ COMPOSITE_KEYS: dict[tuple[str, str], str] = {
         "ingest/backfill/state.py",
         "phase, updated_at DESC, unit_key",
     ): "backfill_units PRIMARY KEY (phase, unit_key)",
+    (
+        "app/studio.py",
+        "d.number DESC",
+    ): "ROW_NUMBER() over one draft's backtests: one number per backtest",
 }
 
 _ID_TAIL = re.compile(r"^(\w+\.)?(id|rowid)(\s+(ASC|DESC))?$", re.I)
@@ -133,6 +137,10 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     "services.model_versions.candidates": (
         "registry/versions.py",
         "ORDER BY s.created_at, mv.strategy_id, mv.version",
+    ),
+    "services.notifications.failed": (
+        "notify/resend.py",
+        "ORDER BY d.updated_at DESC, d.id DESC",
     ),
     "services.notifications.devices": ("notify/service.py", "ORDER BY created_at, rowid"),
     "services.options.underlyings": (

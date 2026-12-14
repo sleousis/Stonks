@@ -29,6 +29,7 @@ from stonks.app.studio import (
     CodeStrategiesDisabledError,
     Draft,
     DraftBacktestRequest,
+    DraftBacktests,
     DraftCreate,
     DraftJobs,
     DraftLabRunRequest,
@@ -203,6 +204,25 @@ def start_backtest(
     return accepted(
         _call(services, lambda s: s.submit_backtest(draft_id, body, owner_id=principal.user_id)),
         response,
+    )
+
+
+@router.get(
+    "/drafts/{draft_id}/backtests",
+    response_model=DraftBacktests,
+    operation_id="listDraftBacktests",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def list_draft_backtests(
+    draft_id: str, services: ServicesDep, principal: PrincipalDep, page: PageDep
+) -> DraftBacktests:
+    """The draft's finished backtests, newest first, to compare two side by
+    side, and how often the draft was tried: the count belongs next to every
+    Sharpe ratio (P2). Results go after the server's job retention time, the
+    count stays."""
+    return _call(
+        services,
+        lambda s: s.backtests(draft_id, limit=page.limit, offset=page.offset, principal=principal),
     )
 
 

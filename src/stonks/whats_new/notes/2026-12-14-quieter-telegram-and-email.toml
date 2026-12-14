@@ -1,0 +1,10 @@
+kind = "new"
+link = "/notifications"
+
+[title]
+en = "Quieter Telegram and email"
+el = "Πιο ήσυχα το Telegram και το email"
+
+[body]
+en = "A Telegram alert about a strategy now has a button that mutes it for a day. Where your mail app offers an unsubscribe button, it turns off email for that kind of alert. Muted alerts still show in your Inbox, and urgent alerts about real money still come."
+el = "Μια ειδοποίηση στο Telegram για μια στρατηγική έχει πλέον κουμπί που τη σιγάζει για μία ημέρα. Όπου η εφαρμογή email σας δείχνει κουμπί διαγραφής, αυτό σταματά τα email για αυτό το είδος ειδοποίησης. Όσες σιγάσατε φαίνονται ακόμη στα εισερχόμενα, και οι επείγουσες για πραγματικά χρήματα έρχονται κανονικά."

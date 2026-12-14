@@ -1,0 +1,10 @@
+kind = "new"
+link = "/notifications"
+
+[title]
+en = "Send a missed alert again"
+el = "Στείλτε ξανά μια ειδοποίηση που χάθηκε"
+
+[body]
+en = "The alert settings now list the messages that could not reach you in the last 30 days, with a button to send each one again. An alert you open from your phone, email or Telegram is also marked as read by itself."
+el = "Οι ρυθμίσεις ειδοποιήσεων δείχνουν πλέον τα μηνύματα που δεν έφτασαν σε εσάς τις τελευταίες 30 ημέρες, με κουμπί για να στείλετε ξανά το καθένα. Μια ειδοποίηση που ανοίγετε από το κινητό, το email ή το Telegram σημειώνεται επίσης μόνη της ως αναγνωσμένη."

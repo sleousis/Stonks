@@ -28,7 +28,7 @@ All modes rebalance on the last session of the ``rebalance_months`` (annual
 by default, or semi-annual) and hold in between. Selected names get
 ``estimate_return = 1.0``.
 
-Point in time: statements come through :class:`QualityValue`'s readers, so a
+Point in time: statements come through :class:`FundamentalsReader`, so a
 row is visible only from its filing date (``period_end +
 missing_filing_lag_days`` when the vendor gave none). EBIT is trailing
 twelve months (or the latest annual report); balance items are the latest
@@ -55,6 +55,7 @@ from stonks.features import fundamentals as fx
 from stonks.features.momentum import is_quarter_rebalance_day
 from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.strategies._common import as_datetime
+from stonks.strategies._fundamentals import FundamentalsReader, is_intraday
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
@@ -63,7 +64,6 @@ from stonks.strategies.examples._cross_section import (
     parse_universe,
     session_cutoff,
 )
-from stonks.strategies.examples.quality_value import QualityValue, _is_intraday
 
 MODES = ("quant_value", "piotroski", "magic_formula")
 _EPS = 1e-9
@@ -252,11 +252,9 @@ class QuantValue(BaseStrategy):
             raise ValueError("min_years must not exceed max_years")
         # Point-in-time statement, price and share-count readers, shared
         # with QualityValue so both apply the same filing-date rules.
-        self._pit = QualityValue(
-            {
-                "missing_filing_lag_days": int(self.params["missing_filing_lag_days"]),
-                "max_statement_age_days": int(self.params["max_statement_age_days"]),
-            }
+        self._pit = FundamentalsReader(
+            missing_filing_lag_days=int(self.params["missing_filing_lag_days"]),
+            max_statement_age_days=int(self.params["max_statement_age_days"]),
         )
         self._memo = CrossSectionMemo()
         self._annual: weakref.WeakKeyDictionary[Any, dict[tuple, Any]]
@@ -470,12 +468,12 @@ class QuantValue(BaseStrategy):
         # Day-stamped rows (share counts) are known once their day ends.
         # A filing is used from the day after it, which ``available_date``
         # already holds, daily or intraday (BE-22).
-        known = day - timedelta(days=1) if _is_intraday(as_of) else day
+        known = day - timedelta(days=1) if is_intraday(as_of) else day
         oldest = day - timedelta(days=int(self.params["max_statement_age_days"]))
 
         years = self._annual_years(lake, ticker, day, oldest)
         balance = self._latest_balance(lake, ticker, day, oldest)
-        ebit_snap = self._pit._flows(
+        ebit_snap = self._pit.flows(
             lake, "income_statement", ticker, day, ("ebit", "operating_income")
         )
         ebit = None
@@ -485,8 +483,8 @@ class QuantValue(BaseStrategy):
             return {}
 
         balance = balance or {}
-        price = self._pit._price(lake, ticker, as_of, day)
-        shares = self._pit._shares(
+        price = self._pit.last_price(lake, ticker, as_of, day)
+        shares = self._pit.shares(
             lake,
             ticker,
             known,
@@ -527,7 +525,7 @@ class QuantValue(BaseStrategy):
         """Consecutive annual reports visible on ``day`` (oldest first, at
         most ``max_years``), income and balance required, cash flow merged
         when present. Empty when the latest is older than ``oldest``."""
-        hists = {t: self._pit._history(lake, t, ticker) for t in _TABLE_COLUMNS}
+        hists = {t: self._pit.history(lake, t, ticker) for t in _TABLE_COLUMNS}
         masks = {t: h.visible(day) & (h.frequency == "A") for t, h in hists.items()}
         key = ("annual", ticker, *(m.tobytes() for m in masks.values()))
         per_lake = self._per_lake(lake)
@@ -568,7 +566,7 @@ class QuantValue(BaseStrategy):
 
     def _latest_balance(self, lake: Any, ticker: str, day: date, oldest: date) -> dict | None:
         """The newest visible balance sheet (quarterly or annual)."""
-        hist = self._pit._history(lake, "balance_sheet", ticker)
+        hist = self._pit.history(lake, "balance_sheet", ticker)
         idx = np.flatnonzero(hist.visible(day))
         if not len(idx):
             return None
@@ -583,7 +581,7 @@ class QuantValue(BaseStrategy):
 
     def _balance_end(self, lake: Any, ticker: str, day: date) -> date | None:
         """The period end of the balance sheet :meth:`_latest_balance` reads."""
-        hist = self._pit._history(lake, "balance_sheet", ticker)
+        hist = self._pit.history(lake, "balance_sheet", ticker)
         idx = np.flatnonzero(hist.visible(day))
         return hist.period_end[int(idx[-1])] if len(idx) else None
 

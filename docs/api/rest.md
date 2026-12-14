@@ -292,6 +292,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/console/events` | Stream Console Events | `data.read` |  | SSE of [JobEvent](#jobevent) |
+| GET | `/api/console/first-screen` | Stream First Screen | `data.read` |  | SSE of [JobEvent](#jobevent) |
 
 ## controls review endpoints
 
@@ -604,12 +605,17 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PUT | `/api/notifications/alert-email` | Set Alert Email | `notifications.self` | [AlertEmailUpdate](#alertemailupdate) | [PreferencesView](#preferencesview) |
 | DELETE | `/api/notifications/alert-email` | Clear Alert Email | `notifications.self` |  | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
+| GET | `/api/notifications/digest` | Get Digest | sign-in |  | [DigestView](#digestview) |
+| PUT | `/api/notifications/digest` | Set Digest | `notifications.self` | [DigestUpdate](#digestupdate) | [DigestView](#digestview) |
+| GET | `/api/notifications/failed` | List Failed | sign-in |  | [Page_FailedDeliveryView_](#page_faileddeliveryview_) |
+| POST | `/api/notifications/failed/{delivery_id}/resend` | Resend Failed | `data.read` |  | [ResendView](#resendview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/privacy` | Set Notification Privacy | `notifications.self` | [PrivacyUpdate](#privacyupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.self` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/read` | Mark Read | `data.read` | [MarkReadRequest](#markreadrequest) | [MarkReadView](#markreadview) |
 | POST | `/api/notifications/test` | Send Test | `data.read` |  | [TestNotificationView](#testnotificationview) |
+| POST | `/api/notifications/unsubscribe` | Unsubscribe Email | `public` |  |  |
 | PUT | `/api/notifications/webhook` | Set Webhook | `notifications.manage` | [WebhookUpdate](#webhookupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/webhook/secret` | Rotate Webhook Secret | `notifications.manage` |  | [WebhookSecretView](#webhooksecretview) |
 
@@ -637,6 +643,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/ops/drain/force` | Force Drain | `app.restart` | [DrainForceBody](#drainforcebody) | [DrainStatus](#drainstatus) |
 | POST | `/api/ops/drain/release` | Release Drain | `app.restart` | [DrainReleaseBody](#drainreleasebody) |  |
 | GET | `/api/ops/drain/resume-report` | Get Resume Report | `app.restart` |  | [ResumeReport](#resumereport) |
+| GET | `/api/ops/logs` | The app's last log lines, redacted | `platform.read` |  | [AppLogsView](#applogsview) |
 
 ## options endpoints
 
@@ -940,6 +947,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/studio/drafts/{draft_id}` | Get Draft | sign-in |  | [Draft](#draft) |
 | PATCH | `/api/studio/drafts/{draft_id}` | Update Draft | `lab.run` | [DraftUpdate](#draftupdate) | [Draft](#draft) |
 | DELETE | `/api/studio/drafts/{draft_id}` | Delete Draft | `lab.run` |  | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/backtests` | List Draft Backtests | `lab.run` |  | [DraftBacktests](#draftbacktests) |
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
@@ -1410,6 +1418,27 @@ A trade's review. Replaces what was there.
 What a credential may do. A token never exceeds its user's role.
 
 Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "status_probe" \| "paper" \| "deploy_agent"
+
+### AppLogLine
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time \| null | no |  |
+| `event` | string | yes |  |
+| `exception` | string \| null | no |  |
+| `fields` | dict[str, string] | yes |  |
+| `level` | "debug" \| "info" \| "warning" \| "error" | yes |  |
+| `number` | integer | yes |  |
+| `run_id` | string \| null | no |  |
+
+### AppLogsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `level` | "debug" \| "info" \| "warning" \| "error" \| null | no |  |
+| `lines` | list[[AppLogLine](#applogline)] | yes |  |
+| `run_id` | string \| null | no |  |
+| `since` | date-time | yes |  |
 
 ### ArtifactFile
 
@@ -2250,6 +2279,14 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `reverses_id` | integer \| null | no | The mistaken flow this entry takes back. |
 | `source` | "manual" \| "broker" | yes |  |
 
+### CategoryVolumeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" \| "briefing" \| "fill" \| "deploy" | yes |  |
+| `digest` | boolean | yes |  |
+| `received_7d` | integer | yes |  |
+
 ### ChannelDefaultView
 
 | Field | Type | Required | Description |
@@ -3078,6 +3115,32 @@ The Deploys view for admins (REQ-OPS-CD-26). Every field is always present, so t
 | `running` | [ReleaseRef](#releaseref) \| null | yes |  |
 | `state` | [DeployState](#deploystate) \| null | yes |  |
 
+### DigestCategoryItem
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" \| "briefing" \| "fill" \| "deploy" | yes |  |
+| `digest` | boolean | yes |  |
+
+### DigestUpdate
+
+Daily summaries. Only what is given changes.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `categories` | list[[DigestCategoryItem](#digestcategoryitem)] | no |  |
+| `send_time` | string \| null | no |  |
+
+### DigestView
+
+How many alerts each category sent you, and which come once a day.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `categories` | list[[CategoryVolumeView](#categoryvolumeview)] | yes |  |
+| `send_time` | string | yes |  |
+| `timezone` | string | yes |  |
+
 ### DisconnectView
 
 | Field | Type | Required | Description |
@@ -3191,6 +3254,38 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `start` | date | yes |  |
 | `threshold` | number | no |  |
 | `universe` | list[string] | yes |  |
+
+### DraftBacktestRow
+
+One finished backtest of a draft. The whole result and the rules it ran are on its job (``GET /api/jobs/{job_id}``).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `end` | date | yes |  |
+| `final_return` | number \| null | yes |  |
+| `interval` | string | yes |  |
+| `job_id` | string | yes |  |
+| `max_drawdown` | number \| null | yes |  |
+| `number` | integer | yes | 1 for the draft's first backtest, then 2, ... |
+| `sharpe` | number \| null | yes |  |
+| `start` | date | yes |  |
+| `tickers` | integer | yes |  |
+| `trade_count` | integer \| null | yes |  |
+
+### DraftBacktests
+
+A draft's finished backtests, newest first, and how often the draft was tried (P2): show the count next to every Sharpe ratio.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[DraftBacktestRow](#draftbacktestrow)] | yes |  |
+| `limit` | integer | yes |  |
+| `n_backtests` | integer | yes | Backtests started on this draft, failed ones included. |
+| `n_lab_trials` | integer | yes | Settings tried by this draft's lab runs. |
+| `n_tries` | integer | yes | Both together. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
 
 ### DraftCreate
 
@@ -3884,6 +3979,19 @@ The owner's own holdings and hand-placed orders: never drift.
 | `lookback_bars` | integer | yes |  |
 | `provenance` | [ProvenanceView](#provenanceview) \| null | no |  |
 | `set` | string \| null | no |  |
+
+### FailedDeliveryView
+
+A message a channel could not deliver, after every retry.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `category` | string | yes |  |
+| `channel` | string | yes |  |
+| `created_at` | date-time | yes |  |
+| `failed_at` | date-time | yes |  |
+| `id` | integer | yes |  |
+| `title` | string | yes |  |
 
 ### FailedJobView
 
@@ -4973,6 +5081,21 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `reason` | string | yes |  |
 | `scope` | "global" \| "user" \| "portfolio" | yes |  |
 
+### LabRunOutcome
+
+The results of one lab run: the best settings over the validation window, which the search never tuned on.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | [BenchmarkStatsView](#benchmarkstatsview) \| null | no | The best settings against the benchmark; null when off. |
+| `benchmark_equity` | list[[EquityPoint](#equitypoint)] | no | The benchmark on the same dates. |
+| `currency` | string \| null | no | The unit of both curves: the currency the run's tickers are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
+| `equity` | list[[EquityPoint](#equitypoint)] | no | Equity of the best settings over the validation window, thinned. |
+| `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | no | Each robustness test's result and figures. |
+| `validation_max_drawdown` | number \| null | no |  |
+| `validation_return` | number \| null | no | Total return of the best settings over the validation window. |
+| `validation_sharpe` | number \| null | no |  |
+
 ### LabRunRequest
 
 Tunes the class the ``strategy`` ref points at over its parameter space. The ref's ``params`` stay fixed for the whole search, such as the ``factor`` of the ``factor`` strategy.
@@ -5138,6 +5261,7 @@ Counts of one trading run over every book, for admins only.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `best_params` | object \| null | no | The settings the search picked; null unless the run finished. |
 | `best_score` | number \| null | yes | Best finite objective score, null if none. |
 | `budget` | integer \| null | yes |  |
 | `end` | string \| null | no |  |
@@ -5153,6 +5277,7 @@ Counts of one trading run over every book, for admins only.
 | `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
 | `objective` | string \| null | yes |  |
 | `objective_label` | string \| null | no | The objective in words ("Sharpe"); null when unknown. |
+| `outcome` | [LabRunOutcome](#labrunoutcome) \| null | no | What the run found: test results, figures and curves over the validation window. Null when the run did not finish or predates stored results. |
 | `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `premortem` | string \| null | yes |  |
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
@@ -6732,6 +6857,15 @@ What is down now that a signed-in person should know about.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[ExportView](#exportview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_FailedDeliveryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[FailedDeliveryView](#faileddeliveryview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -8763,6 +8897,7 @@ Rows of the research tables plus the artifact files that go with them.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `files` | list[[ArtifactFile](#artifactfile)] | no |  |
+| `lab_run_results` | list[object] | no |  |
 | `lab_runs` | list[object] | no |  |
 | `lab_trials` | list[object] | no |  |
 | `strategies` | list[object] | no |  |
@@ -8830,6 +8965,12 @@ A research session: what to look for, on which universe, and budgets that may on
 | `model` | string \| null | no | A model id from the assistant's models; it needs a training cutoff. Null: the default model. |
 | `universe` | list[string] | no |  |
 | `universe_id` | string \| null | no |  |
+
+### ResendView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `deliveries` | integer | yes |  |
 
 ### RestoreRequest
 

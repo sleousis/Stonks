@@ -10,6 +10,7 @@ import {
 import { Router } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { type Toast, ToastService } from '../../core/notify/toast.service';
 
 /**
@@ -28,7 +29,7 @@ import { type Toast, ToastService } from '../../core/notify/toast.service';
 @Component({
   selector: 'app-toast-outlet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, PrivateTextPipe],
   template: `
     <section #layer class="toasts" popover="manual" [attr.aria-label]="'Messages' | t">
       @for (t of toasts.toasts(); track t.id) {
@@ -62,9 +63,9 @@ import { type Toast, ToastService } from '../../core/notify/toast.service';
           </span>
           <div class="body">
             @if (t.title) {
-              <p class="title">{{ t.title | t }}</p>
+              <p class="title">{{ t.title | t | privateText }}</p>
             }
-            <p class="message">{{ t.message | t }}</p>
+            <p class="message">{{ t.message | t | privateText }}</p>
             @if (t.action; as a) {
               <button type="button" class="btn btn-compact action" (click)="act(t)">
                 {{ a.label | t }}

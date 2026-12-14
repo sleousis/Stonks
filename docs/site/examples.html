@@ -314,9 +314,9 @@ export TOKEN=stk_...</code></pre>
   <pre tabindex="0"><code>curl -s "$STONKS/api/onboarding" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="operations">operations</h2>
-  <h3>Get Drain</h3>
-  <p><code>GET /api/ops/drain</code>. It needs the <code>app.restart</code> permission.</p>
-  <pre tabindex="0"><code>curl -s "$STONKS/api/ops/drain" \
+  <h3>The app's last log lines, redacted</h3>
+  <p><code>GET /api/ops/logs</code>. It needs the <code>platform.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/ops/logs" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="options">options</h2>
   <h3>List Strategies</h3>

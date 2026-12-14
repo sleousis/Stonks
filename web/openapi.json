@@ -1010,6 +1010,127 @@
         "title": "ApiScope",
         "type": "string"
       },
+      "AppLogLine": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "exception": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exception"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "level": {
+            "enum": [
+              "debug",
+              "info",
+              "warning",
+              "error"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "required": [
+          "number",
+          "level",
+          "event",
+          "fields"
+        ],
+        "title": "AppLogLine",
+        "type": "object"
+      },
+      "AppLogsView": {
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "debug",
+                  "info",
+                  "warning",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/AppLogLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "lines"
+        ],
+        "title": "AppLogsView",
+        "type": "object"
+      },
       "ArtifactFile": {
         "properties": {
           "content_b64": {
@@ -5265,6 +5386,41 @@
           "source"
         ],
         "title": "CashFlowView",
+        "type": "object"
+      },
+      "CategoryVolumeView": {
+        "properties": {
+          "category": {
+            "enum": [
+              "signal",
+              "order",
+              "risk",
+              "system",
+              "price_alert",
+              "event_alert",
+              "screen_alert",
+              "briefing",
+              "fill",
+              "deploy"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "boolean"
+          },
+          "received_7d": {
+            "title": "Received 7D",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "received_7d",
+          "digest"
+        ],
+        "title": "CategoryVolumeView",
         "type": "object"
       },
       "ChannelDefaultView": {
@@ -9545,6 +9701,90 @@
         "title": "DeploysView",
         "type": "object"
       },
+      "DigestCategoryItem": {
+        "properties": {
+          "category": {
+            "enum": [
+              "signal",
+              "order",
+              "risk",
+              "system",
+              "price_alert",
+              "event_alert",
+              "screen_alert",
+              "briefing",
+              "fill",
+              "deploy"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "category",
+          "digest"
+        ],
+        "title": "DigestCategoryItem",
+        "type": "object"
+      },
+      "DigestUpdate": {
+        "description": "Daily summaries. Only what is given changes.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/DigestCategoryItem"
+            },
+            "maxItems": 50,
+            "title": "Categories",
+            "type": "array"
+          },
+          "send_time": {
+            "anyOf": [
+              {
+                "maxLength": 5,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Time"
+          }
+        },
+        "title": "DigestUpdate",
+        "type": "object"
+      },
+      "DigestView": {
+        "description": "How many alerts each category sent you, and which come once a day.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryVolumeView"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "send_time": {
+            "title": "Send Time",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "send_time",
+          "timezone",
+          "categories"
+        ],
+        "title": "DigestView",
+        "type": "object"
+      },
       "DisconnectView": {
         "properties": {
           "archived_portfolios": {
@@ -10184,6 +10424,152 @@
           "end"
         ],
         "title": "DraftBacktestRequest",
+        "type": "object"
+      },
+      "DraftBacktestRow": {
+        "description": "One finished backtest of a draft. The whole result and the rules it\nran are on its job (``GET /api/jobs/{job_id}``).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "final_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Return"
+          },
+          "interval": {
+            "title": "Interval",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "number": {
+            "description": "1 for the draft's first backtest, then 2, ...",
+            "title": "Number",
+            "type": "integer"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "tickers": {
+            "title": "Tickers",
+            "type": "integer"
+          },
+          "trade_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Count"
+          }
+        },
+        "required": [
+          "job_id",
+          "number",
+          "created_at",
+          "start",
+          "end",
+          "interval",
+          "tickers",
+          "final_return",
+          "sharpe",
+          "max_drawdown",
+          "trade_count"
+        ],
+        "title": "DraftBacktestRow",
+        "type": "object"
+      },
+      "DraftBacktests": {
+        "description": "A draft's finished backtests, newest first, and how often the draft\nwas tried (P2): show the count next to every Sharpe ratio.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DraftBacktestRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "n_backtests": {
+            "description": "Backtests started on this draft, failed ones included.",
+            "title": "N Backtests",
+            "type": "integer"
+          },
+          "n_lab_trials": {
+            "description": "Settings tried by this draft's lab runs.",
+            "title": "N Lab Trials",
+            "type": "integer"
+          },
+          "n_tries": {
+            "description": "Both together.",
+            "title": "N Tries",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "n_backtests",
+          "n_lab_trials",
+          "n_tries"
+        ],
+        "title": "DraftBacktests",
         "type": "object"
       },
       "DraftCreate": {
@@ -13571,6 +13957,47 @@
           "asset_classes"
         ],
         "title": "FactorView",
+        "type": "object"
+      },
+      "FailedDeliveryView": {
+        "description": "A message a channel could not deliver, after every retry.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "title": "Failed At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "category",
+          "title",
+          "created_at",
+          "failed_at"
+        ],
+        "title": "FailedDeliveryView",
         "type": "object"
       },
       "FailedJobView": {
@@ -19578,6 +20005,97 @@
         "title": "KillSwitchRequest",
         "type": "object"
       },
+      "LabRunOutcome": {
+        "description": "The results of one lab run: the best settings over the validation\nwindow, which the search never tuned on.",
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchmarkStatsView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The best settings against the benchmark; null when off."
+          },
+          "benchmark_equity": {
+            "default": [],
+            "description": "The benchmark on the same dates.",
+            "items": {
+              "$ref": "#/components/schemas/EquityPoint"
+            },
+            "title": "Benchmark Equity",
+            "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit of both curves: the currency the run's tickers are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+            "title": "Currency"
+          },
+          "equity": {
+            "default": [],
+            "description": "Equity of the best settings over the validation window, thinned.",
+            "items": {
+              "$ref": "#/components/schemas/EquityPoint"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "survival_reports": {
+            "default": [],
+            "description": "Each robustness test's result and figures.",
+            "items": {
+              "$ref": "#/components/schemas/SurvivalReportView"
+            },
+            "title": "Survival Reports",
+            "type": "array"
+          },
+          "validation_max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Max Drawdown"
+          },
+          "validation_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total return of the best settings over the validation window.",
+            "title": "Validation Return"
+          },
+          "validation_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Sharpe"
+          }
+        },
+        "title": "LabRunOutcome",
+        "type": "object"
+      },
       "LabRunRequest": {
         "description": "Tunes the class the ``strategy`` ref points at over its parameter\nspace. The ref's ``params`` stay fixed for the whole search, such as\nthe ``factor`` of the ``factor`` strategy.\n\nGive ``universe`` (tickers), ``universe_id`` (a stored universe: every\nmember on any day of the window, delisted names included), or both\n(the preflight then reports members missing from the list).",
         "properties": {
@@ -20684,6 +21202,19 @@
       },
       "LedgerRunDetail": {
         "properties": {
+          "best_params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The settings the search picked; null unless the run finished.",
+            "title": "Best Params"
+          },
           "best_score": {
             "anyOf": [
               {
@@ -20824,6 +21355,17 @@
             ],
             "description": "The objective in words (\"Sharpe\"); null when unknown.",
             "title": "Objective Label"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabRunOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the run found: test results, figures and curves over the validation window. Null when the run did not finish or predates stored results."
           },
           "parameters": {
             "default": [],
@@ -28726,6 +29268,37 @@
           "offset"
         ],
         "title": "Page[ExportView]",
+        "type": "object"
+      },
+      "Page_FailedDeliveryView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FailedDeliveryView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[FailedDeliveryView]",
         "type": "object"
       },
       "Page_HaltView_": {
@@ -38672,6 +39245,14 @@
             "title": "Files",
             "type": "array"
           },
+          "lab_run_results": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Lab Run Results",
+            "type": "array"
+          },
           "lab_runs": {
             "items": {
               "additionalProperties": true,
@@ -39124,6 +39705,19 @@
           "goal"
         ],
         "title": "ResearchStart",
+        "type": "object"
+      },
+      "ResendView": {
+        "properties": {
+          "deliveries": {
+            "title": "Deliveries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deliveries"
+        ],
+        "title": "ResendView",
         "type": "object"
       },
       "RestoreRequest": {
@@ -73987,6 +74581,120 @@
         "x-permission": "data.read"
       }
     },
+    "/api/console/first-screen": {
+      "get": {
+        "description": "Server-sent events with everything Today's first screen reads, over\none connection.\n\nEvents: ``start`` first (the paths that follow and the console event\nversions), then for each path either ``read`` (``path`` and the route's\nown JSON ``body``) or ``skip`` (ask for that path yourself), as each one\nfinishes, then ``end``. ``portfolio_id`` picks the portfolio, the\ndefault one without it. Each path is the ordinary route, read with your\nown credential. All bodies together stay under 200 KB, and a read that\ntakes longer than 4 s is skipped.",
+        "operationId": "streamFirstScreen",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "properties": {
+                    "data": {
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/JobEvent"
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stream First Screen",
+        "tags": [
+          "console"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/controls-review": {
       "get": {
         "description": "The quarter's checklist: every risk limit in force with its value and\nlast change, the halts that tripped in the quarter, the newest kill\nswitch drill, and the sign-off when there is one.",
@@ -89044,6 +89752,378 @@
         "x-permission": "data.read"
       }
     },
+    "/api/notifications/digest": {
+      "get": {
+        "description": "How many notifications each category sent you in the last 7 days, and\nwhich categories come as one daily summary.",
+        "operationId": "getNotificationDigest",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Digest",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "description": "Get a category as one summary a day at your chosen time, in place of\nsingle messages. Your Inbox still shows each alert at once, and urgent\nalerts about real money are never held. Every role may set its own.",
+        "operationId": "setNotificationDigest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigestUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Digest",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
+      }
+    },
+    "/api/notifications/failed": {
+      "get": {
+        "description": "Your messages that no retry could deliver, of the last 30 days,\nnewest first.",
+        "operationId": "listFailedNotifications",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_FailedDeliveryView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Failed",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/notifications/failed/{delivery_id}/resend": {
+      "post": {
+        "description": "Send one of those messages again, on the channel that failed. Only\never reaches you, so viewers may do it too. One a minute: a second call\nin the same minute answers 429.",
+        "operationId": "resendNotification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Delivery Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResendView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resend Failed",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/notifications/preferences": {
       "get": {
         "operationId": "getNotificationPreferences",
@@ -89556,6 +90636,85 @@
           "notifications"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/notifications/unsubscribe": {
+      "post": {
+        "description": "What a mail client posts to from the ``List-Unsubscribe`` header of an\nalert email. Turns email off for that alert's category. No sign-in: the\ntoken is the credential and can do nothing else. An unknown token is a\n404.",
+        "operationId": "unsubscribeEmail",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 1024,
+              "minLength": 16,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Unsubscribe Email",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "public"
       }
     },
     "/api/notifications/webhook": {
@@ -90654,6 +91813,141 @@
           "operations"
         ],
         "x-permission": "app.restart"
+      }
+    },
+    "/api/ops/logs": {
+      "get": {
+        "description": "Newest first, since the app started. Secrets, emails and chat ids\nare replaced by ``***``. Admins in a signed-in browser only, never an\nAPI token.",
+        "operationId": "getAppLogs",
+        "parameters": [
+          {
+            "description": "this level and above",
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "debug",
+                    "info",
+                    "warning",
+                    "error"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "this level and above",
+              "title": "Level"
+            }
+          },
+          {
+            "description": "a run, tick, job or request id, in full",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a run, tick, job or request id, in full",
+              "title": "Run Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppLogsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The app's last log lines, redacted",
+        "tags": [
+          "operations"
+        ],
+        "x-permission": "platform.read"
       }
     },
     "/api/ops/retention": {
@@ -107191,6 +108485,133 @@
       }
     },
     "/api/studio/drafts/{draft_id}/backtests": {
+      "get": {
+        "description": "The draft's finished backtests, newest first, to compare two side by\nside, and how often the draft was tried: the count belongs next to every\nSharpe ratio (P2). Results go after the server's job retention time, the\ncount stays.",
+        "operationId": "listDraftBacktests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftBacktests"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Draft Backtests",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      },
       "post": {
         "description": "Queue a backtest of the draft; the job result is a ``BacktestResult``.",
         "operationId": "startDraftBacktest",

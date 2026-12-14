@@ -224,3 +224,21 @@ def test_segment_rejects_path_tricks(bad):
 @pytest.mark.parametrize("ok", ["bah_active", "tick_2026-03-20_33ef4fad", "a1b2c3", "m.v2:x"])
 def test_segment_accepts_ids(ok):
     assert segment(ok) == ok
+
+
+@pytest.mark.anyio
+async def test_each_call_carries_its_own_request_id_and_a_failure_logs_it(capsys):
+    # REQ-API-CORE-5: the API logs its line under the same id
+    sent = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.headers["x-request-id"])
+        return httpx2.Response(404, json={"title": "Not Found"})
+
+    api = _client(handler)
+    for _ in range(2):
+        with pytest.raises(ApiError):
+            await api.get("/api/jobs/x")
+    assert len(set(sent)) == 2 and all(i.startswith("mcp_") for i in sent)
+    out = capsys.readouterr()
+    assert all(i in out.out + out.err for i in sent)

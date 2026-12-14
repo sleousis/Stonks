@@ -80,6 +80,7 @@ def test_every_mutating_route_requires_token(app, client, monkeypatch):
     monkeypatch.setattr(app.state.services.auth.settings, "max_failures", 10_000)
     # Sign-in and sign-out check their own credentials (tests/.../test_api_auth.py).
     # Open sign-up and the reset link have no principal yet (open-signup.md 8.5).
+    # The email unsubscribe link carries a sealed token (RFC 8058).
     public = {
         "/api/auth/login",
         "/api/auth/logout",
@@ -91,6 +92,7 @@ def test_every_mutating_route_requires_token(app, client, monkeypatch):
         "/api/auth/mfa/recovery/confirm",
         "/api/auth/password/reset/lost-factor",
         "/api/auth/alert-email/confirm",
+        "/api/notifications/unsubscribe",
     }
     mutating = [
         (m, p)
