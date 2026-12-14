@@ -1,5 +1,4 @@
 <app-page-header [title]="'Calendar' | t" [description]="standfirst()" />
-<app-data-plan-note kind="calendars" />
 
 <div class="layout">
   <aside class="filters" aria-labelledby="cal-filter-title">
@@ -160,9 +159,12 @@
               [error]="err"
               (retry)="shown().reload()"
             />
-          } @else if (!shown().hasValue()) {
+          } @else if (!shown().hasValue() || !coverage.settled()) {
             <app-loading-state [label]="'Loading the calendar' | t" [rows]="6" />
           } @else {
+            <!-- Stands where the events would be and arrives with them, so it
+                 pushes nothing down (REQ-UX-PAGE-8). -->
+            <app-data-plan-note kind="calendars" />
             @if (shown().value()!.truncated) {
               <p class="callout note" data-tone="warn" role="status">
                 {{

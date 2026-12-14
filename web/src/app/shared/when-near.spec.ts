@@ -17,7 +17,7 @@ describe('whenNear', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('runs once, when the component comes near the window', () => {
-    let seen: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    let seen: (entries: { isIntersecting: boolean }[]) => void = () => undefined;
     const observe = vi.fn();
     const disconnect = vi.fn();
     vi.stubGlobal(

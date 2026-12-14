@@ -1,4 +1,5 @@
 import {
+  ApplicationRef,
   ChangeDetectorRef,
   ChangeDetectionStrategy,
   Component,
@@ -112,6 +113,7 @@ export class Shell {
   /** Pages with `data: { bare: true }` (sign-in) render without the app frame. */
   protected readonly bare = signal(false);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly app = inject(ApplicationRef);
   /**
    * Pages with `data: { worksOffline: true }` (the assistant) stay mounted
    * offline and show their own offline state; every other page swaps for the
@@ -224,6 +226,19 @@ export class Shell {
       next.forEach((el) => resize.observe(el));
       watched = next;
       publish();
+    });
+  }
+
+  /**
+   * Fills a new page in before the browser paints it. The router builds the
+   * page and leaves its text to the next change detection, which can come a
+   * frame later when the router ran inside an animation frame. That frame
+   * shows an empty heading, and everything under it then jumps down
+   * (REQ-UX-PAGE-8). A microtask still runs before the paint.
+   */
+  protected renderPage(): void {
+    queueMicrotask(() => {
+      if (!this.app.destroyed) this.app.tick();
     });
   }
 

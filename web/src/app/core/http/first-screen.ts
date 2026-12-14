@@ -72,7 +72,7 @@ export class FirstScreenService {
     if (this.abort || this.document.location?.pathname !== '/') return;
     if (!token && !this.document.cookie.includes(`${SIGNED_IN_COOKIE}=`)) return;
     const abort = (this.abort = new AbortController());
-    let list = () => {};
+    let list: () => void = () => undefined;
     this.listed = new Promise((resolve) => (list = resolve));
     void this.read(abort.signal, token, list)
       .then(() => {
@@ -189,7 +189,7 @@ function keyOf(url: string): string {
 }
 
 function pending(): Pending {
-  let settle: (body: unknown) => void = () => {};
+  let settle: (body: unknown) => void = () => undefined;
   const answer = new Promise<unknown>((resolve) => (settle = resolve));
   return { answer, settle };
 }

@@ -1,6 +1,7 @@
 """Lighthouse, the 320 px reflow check and the web vitals of a throttled
-phone over the seeded e2e stack (REQ-UX-PERF-1, REQ-QUAL-PERF-3). It only warns: the CI step that runs it never fails the
-build, and this script always exits 0 unless it could not run at all.
+phone over the seeded e2e stack (REQ-UX-PERF-1, REQ-QUAL-PERF-3). It only
+warns: the CI step that runs it never fails the build, and this script always
+exits 0 unless it could not run at all.
 
     uv run python -m tests.e2e.perf_check [--out perf-report] [--runs 3]
 
@@ -58,6 +59,9 @@ from tests.e2e.web_vitals import (
     throttle,
     vitals,
 )
+
+#: The console event stream, open for as long as a page is.
+EVENTS_URL = "**/api/console/events"
 
 #: The pages the requirement names, by the words people see.
 PAGES: dict[str, str] = {"Today": "/", "Portfolio": "/portfolios", "Strategies": "/strategies"}
@@ -348,6 +352,9 @@ def run(out_dir: Path, runs: int) -> int:
                     service_workers="block",
                 )
                 page = context.new_page()
+                # The event stream never ends, so "networkidle" would never come.
+                # Only this tab: Lighthouse opens its own and loads the real thing.
+                page.route(EVENTS_URL, lambda route: route.fulfill(status=204))
                 _sign_in(page, stack.trader)
                 for name, path in PAGES.items():
                     page.goto(path)
@@ -425,7 +432,7 @@ def _measure_phone(
             service_workers="block",
         )
         # The stream never ends, so "networkidle" would never come.
-        context.route("**/api/console/events", lambda route: route.fulfill(status=204))
+        context.route(EVENTS_URL, lambda route: route.fulfill(status=204))
         page = context.new_page()
         _sign_in(page, getattr(stack, role))
         for name, spec in VITALS.items():

@@ -49,7 +49,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           <ng-content select="[stamp]" />
         </div>
         @if (description()) {
-          <p class="standfirst description">{{ description() | t }}</p>
+          <p class="standfirst description" [style.--phone-lines]="phoneLines()">
+            {{ description() | t }}
+          </p>
         }
         <ng-content />
       </div>
@@ -128,6 +130,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
         min-height: var(--touch-min);
         margin-bottom: 0;
       }
+      .description {
+        min-height: calc(var(--phone-lines, 0) * 1lh);
+      }
       /* A two-column grid: the primary across the top, the rest in one row. */
       .actions {
         display: grid;
@@ -140,6 +145,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 export class PageHeader {
   readonly title = input.required<string>();
   readonly description = input<string | null>(null);
+  /**
+   * Lines the standfirst holds on a phone, for one that grows as its facts
+   * load: the page under it then stays where it is (REQ-UX-PAGE-8).
+   */
+  readonly phoneLines = input<number | null>(null);
   /** A sub-page: the parent page's path, shown as a back link above the H1. */
   readonly backPath = input<string | null>(null);
   /** The back link's words (the parent page's name). */

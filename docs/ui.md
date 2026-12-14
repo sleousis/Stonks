@@ -2243,8 +2243,14 @@ What keeps it there:
   for pages that need them (`unicode-range`).
 - The frame has its final size from the first paint. The session rail holds
   its full height (two lines on phones: the portfolio, then the status)
-  before anyone is known to be signed in, and `main` is as tall as the rest
-  of the window, so the footer never slides down while a page loads.
+  before anyone is known to be signed in, and `main` is as tall as the window,
+  so the footer stays put while a page loads.
+- A new page is filled in before it is painted. `Shell.renderPage` runs change
+  detection right after the router builds a page, so no frame shows an empty
+  heading with the page jumping down after it.
+- A section that loads late asks `HomeStore` for its own read only. A
+  standfirst that grows as its facts load holds its lines on phones
+  (`phoneLines` on `app-page-header`).
 - Nothing jumps as data arrives: the strip holds its phase and trading run
   slots until the schedule is read (`TradingDayService.settled`), Today's
   blotter waits for it too, the setup card holds its place while the guide

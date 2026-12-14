@@ -1,4 +1,12 @@
-import { Injectable, computed, inject, linkedSignal, resource, signal } from '@angular/core';
+import {
+  Injectable,
+  type WritableSignal,
+  computed,
+  inject,
+  linkedSignal,
+  resource,
+  signal,
+} from '@angular/core';
 
 import type {
   FillView,
@@ -65,14 +73,28 @@ export class HomeStore {
   private readonly onboardingApi = inject(OnboardingService);
   private readonly session = inject(SessionService);
   private readonly ctx = inject(PortfolioContextService);
-  private readonly wanted = signal<ReadonlySet<HomeRead>>(new Set());
+  /**
+   * One flag per read. With one shared set, a section that asks late (the
+   * paper records wait until they are near the window) would start every
+   * other read again and put their sections back to loading.
+   */
+  private readonly wanted: Record<HomeRead, WritableSignal<boolean>> = {
+    portfolio: signal(false),
+    orders: signal(false),
+    follows: signal(false),
+    paper: signal(false),
+    waiting: signal(false),
+    fills: signal(false),
+    runs: signal(false),
+    guide: signal(false),
+  };
 
   /** Start these reads (each once). Call from a section's constructor. */
   need(...reads: HomeRead[]): void {
-    this.wanted.update((w) => new Set([...w, ...reads]));
+    for (const read of reads) this.wanted[read].set(true);
   }
   private wants(read: HomeRead): boolean {
-    return this.wanted().has(read);
+    return this.wanted[read]();
   }
 
   /**

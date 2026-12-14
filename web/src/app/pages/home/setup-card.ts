@@ -64,7 +64,15 @@ export function foldedProgress(steps: readonly OnboardingStepView[]): string {
           <span class="title">&nbsp;</span>
           <span class="line">&nbsp;</span>
         </div>
-        <div class="actions"><span class="btn">&nbsp;</span></div>
+        <ol class="ticks">
+          <li></li>
+        </ol>
+        <!-- The same three buttons, so a phone's two rows are held too. -->
+        <div class="actions">
+          <span class="btn btn-primary">{{ 'Continue setup' | t }}</span>
+          <span class="btn">{{ 'See a demo' | t }}</span>
+          <span class="btn">{{ 'Hide' | t }}</span>
+        </div>
       </div>
     } @else if (view(); as v) {
       <section class="setup band" aria-labelledby="setup-title">

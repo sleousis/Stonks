@@ -22,9 +22,16 @@ def _stream(client, headers, query="") -> list[tuple[str, dict]]:
     return events
 
 
+def _book(client, headers) -> str:
+    made = client.post("/api/portfolios", json={"name": "Main"}, headers=headers)
+    assert made.status_code == 201, made.text
+    return made.json()["id"]
+
+
 def test_each_read_is_the_ordinary_route_for_that_person(client, people):
     for who in ("alice", "bob"):
         headers = people[who]["headers"]
+        _book(client, headers)
         events = _stream(client, headers)
         assert events[0][0] == "start" and events[-1][0] == "end"
         start = events[0][1]
@@ -41,11 +48,11 @@ def test_each_read_is_the_ordinary_route_for_that_person(client, people):
 
 
 def test_another_persons_portfolio_stays_hidden(client, people):
-    mine = client.get("/api/portfolios", headers=people["bob"]["headers"]).json()["items"]
-    events = _stream(client, people["alice"]["headers"], f"?portfolio_id={mine[0]['id']}")
+    bobs = _book(client, people["bob"]["headers"])
+    events = _stream(client, people["alice"]["headers"], f"?portfolio_id={bobs}")
     kinds = {d["path"].split("?")[0]: n for n, d in events if d.get("path")}
     assert kinds["/api/portfolio"] == kinds["/api/pnl"] == "skip"
-    assert mine[0]["id"] not in json.dumps([d.get("body") for _, d in events])
+    assert bobs not in json.dumps([d.get("body") for _, d in events])
 
 
 def test_it_needs_a_credential(client):

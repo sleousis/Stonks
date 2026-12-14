@@ -31,8 +31,7 @@
 }
 
 // As tall as the window less the bar and the rail (with its 1px rule), so the
-// footer stands at the bottom from the first paint and a page that is still
-// loading never pushes it down the screen (REQ-UX-PAGE-8).
+// footer stands at the bottom while a page is still loading (REQ-UX-PAGE-8).
 main {
   display: flex;
   flex-direction: column;
@@ -52,7 +51,9 @@ main {
   }
 
   @include bp.phone {
-    min-height: calc(100dvh - var(--chrome-phone-h) - var(--rail-phone-h) - 1px);
+    // Phones: a whole window under the header, so the footer starts below the
+    // fold and no page pushes it out of sight as it fills.
+    min-height: 100dvh;
     padding-top: var(--space-5);
   }
 }
@@ -73,9 +74,15 @@ main.bare {
 .app-footer {
   display: flex;
   justify-content: flex-end;
-  // The gap is padding, so `auto` can take the rest of a short page.
+  // The gap is padding, so `auto` can take the rest of a short page. Taps go
+  // through it: the assistant's pinned composer reaches over this space.
+  pointer-events: none;
   margin-top: auto;
   padding-top: calc(var(--space-8) + var(--space-3));
   background: linear-gradient(var(--rule), var(--rule)) 0 var(--space-8) / 100% 1px no-repeat;
   animation: none;
+
+  > * {
+    pointer-events: auto;
+  }
 }

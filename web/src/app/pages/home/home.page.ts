@@ -164,7 +164,7 @@ function runTime(at: string, now: number): string {
     BreadthCard,
   ],
   template: `
-    <app-page-header [title]="'Today' | t" [description]="dateLine()">
+    <app-page-header [title]="'Today' | t" [description]="dateLine()" [phoneLines]="4">
       <app-watchlist-filter actions class="show" ariaLabel="Show fills and signals for" />
     </app-page-header>
 

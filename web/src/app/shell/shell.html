@@ -54,7 +54,7 @@
 
   <main id="main" #main tabindex="-1">
     @if (connectivity.online() || worksOffline()) {
-      <router-outlet />
+      <router-outlet (activate)="renderPage()" />
     } @else {
       <app-offline-page />
     }

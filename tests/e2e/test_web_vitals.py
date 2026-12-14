@@ -94,10 +94,11 @@ def test_a_slow_api_shows_a_loading_state_never_a_blank_page(
 ) -> None:
     visit = browse(stack.admin)
     held: list[Route] = []
+    slow = True
 
     def hold(route: Route) -> None:
         # Who is asking is known. Everything the page itself reads hangs.
-        if re.search(r"/api/auth/", route.request.url):
+        if not slow or re.search(r"/api/auth/", route.request.url):
             route.continue_()
         else:
             held.append(route)
@@ -113,7 +114,7 @@ def test_a_slow_api_shows_a_loading_state_never_a_blank_page(
     assert held, "the page read nothing, so nothing was slow"
     expect(page.locator("app-session-strip .strip")).to_be_visible()
     # The answers arrive: the page fills in.
-    page.unroute_all(behavior="ignoreErrors")
+    slow = False
     for route in held:
         route.continue_()
     expect(main.locator("app-loading-state")).to_have_count(0)
