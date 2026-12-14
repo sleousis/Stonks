@@ -33,9 +33,19 @@ export const PORTFOLIO_COLUMNS: TableColumn<PortfolioRef>[] = [
   {
     key: 'total_return',
     label: msg('Total return'),
+    sub: 'TWR',
     format: 'signedPercent',
     tone: true,
     hoist: 'never',
+  },
+  // The method and the days behind the total return (REQ-BOOKS-PNL-10).
+  {
+    key: 'total_return_label',
+    label: msg('Return covers'),
+    priority: 3,
+    group: msg('Returns'),
+    hoist: 'never',
+    help: false,
   },
   { key: 'cash', label: msg('Cash'), format: 'money', currency: (p) => p.base_currency },
   { key: 'holdings', label: msg('Holdings'), format: 'integer', measure: true },

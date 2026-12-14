@@ -1,15 +1,19 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
   linkedSignal,
   resource,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -17,7 +21,7 @@ import type { OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import { formatDate, formatMoney, formatNumber, marketDateTime } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
@@ -151,9 +155,9 @@ type Group = TicketRun;
                         <span>{{ 'Decided {day}' | t: { day: date(group.asOf) } }}</span>
                         <span
                           >{{ 'Send by' | t }}
-                          <span class="num">{{ dateTime(group.expiresAt) }}</span>{{
-                            '. Tickets not approved by then expire.' | t
-                          }}</span
+                          <span class="num">{{
+                            sendBy(group.expiresAt, group.tickets[0].exchange_time_zone)
+                          }}</span>{{ '. Tickets not approved by then expire.' | t }}</span
                         >
                       </p>
                     </div>
@@ -182,6 +186,8 @@ type Group = TicketRun;
                         <article
                           class="ticket"
                           [class.live]="group.live"
+                          [class.linked]="t.id === linkedId()"
+                          [attr.aria-current]="t.id === linkedId() ? 'true' : null"
                           [attr.aria-labelledby]="'ticket-' + t.id"
                         >
                           <div class="order">
@@ -319,6 +325,14 @@ type Group = TicketRun;
           <header class="section-head">
             <h2 id="history-strategies">{{ 'From strategies you follow' | t }}</h2>
           </header>
+          @if (only()) {
+            <p class="linked-note">
+              {{ 'This is the order from your notification.' | t }}
+              <button type="button" class="btn btn-compact" (click)="only.set(null)">
+                {{ 'Show all tickets' | t }}
+              </button>
+            </p>
+          }
           @if (history().length === 0) {
             <app-empty-state
               [title]="'No tickets yet' | t"
@@ -331,17 +345,17 @@ type Group = TicketRun;
             <div>
               <app-data-table
                 [caption]="'Your order tickets, newest first' | t"
-                [rows]="history()"
+                [rows]="historyRows()"
                 [columns]="columns"
                 [rowKey]="key"
               >
-                <ng-template appCell="ticker" [appCellOf]="history()" let-t>
+                <ng-template appCell="ticker" [appCellOf]="historyRows()" let-t>
                   <span class="order-cell"
                     ><app-side-tag [side]="t.side" />
                     <span class="ticker">{{ t.ticker }}</span></span
                   >
                 </ng-template>
-                <ng-template appCell="status" [appCellOf]="history()" let-t>
+                <ng-template appCell="status" [appCellOf]="historyRows()" let-t>
                   @let l = look(t.status, held(t));
                   <app-status-pill
                     [status]="t.status"
@@ -464,6 +478,18 @@ type Group = TicketRun;
     }
     .tickets .ticket:hover {
       background: var(--sunk);
+    }
+    /* The ticket a notification opened. */
+    .tickets .ticket.linked {
+      box-shadow: inset 3px 0 0 var(--accent);
+      padding-left: var(--space-3);
+    }
+    .linked-note {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
+      padding: var(--space-3) 0;
     }
     .order {
       display: grid;
@@ -650,6 +676,30 @@ export class TicketsPage {
     { value: 'waiting', label: msg('Waiting for you') },
     { value: 'history', label: msg('History') },
   ];
+  /** The ticket a notification links to (`?ticket=`, REQ-ADV-OPTLIVE-18). */
+  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
+  protected readonly linkedId = computed(() => this.params()?.get('ticket') ?? null);
+  /** A decided ticket is in History: the link opens it there, on its own. */
+  protected readonly only = signal<string | null>(null);
+  private openedId: string | null = null;
+  private readonly injector = inject(Injector);
+  private readonly openLinked = effect(() => {
+    const id = this.linkedId();
+    // Once per link: a later decision or refresh never moves the page.
+    if (!id || id === this.openedId || !this.list.hasValue()) return;
+    this.openedId = id;
+    const found = untracked(this.items).find((t) => t.id === id);
+    if (!found) return;
+    if (found.status === 'awaiting_approval') {
+      afterNextRender(
+        () => document.getElementById(`ticket-${id}`)?.scrollIntoView?.({ block: 'center' }),
+        { injector: this.injector },
+      );
+    } else {
+      this.only.set(id);
+      this.view.set('history');
+    }
+  });
   protected readonly view = signal<View>('waiting');
   /** The tab bar, with the count of orders waiting beside its tab. */
   protected readonly tabs = computed<PageTab[]>(() =>
@@ -690,6 +740,10 @@ export class TicketsPage {
   protected readonly history = computed(() =>
     this.items().filter((t) => t.status !== 'awaiting_approval'),
   );
+  protected readonly historyRows = computed(() => {
+    const id = this.only();
+    return id ? this.history().filter((t) => t.id === id) : this.history();
+  });
   /** Strategy tickets and suggested orders that wait, together (F9). */
   protected readonly waitingCount = computed(
     () => this.waiting().length + this.pendingDrafts().length,
@@ -756,7 +810,7 @@ export class TicketsPage {
   }
   protected readonly qty = (v: number) => formatNumber(v);
   protected readonly date = formatDate;
-  protected readonly dateTime = formatDateTime;
+  protected readonly sendBy = marketDateTime;
 
   /** The broker's commission estimate from its what-if preview, when it gave one. */
   protected commission(t: TicketView): number | null {

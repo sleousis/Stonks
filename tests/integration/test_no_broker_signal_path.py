@@ -91,6 +91,8 @@ BROKER_JOBS = (
     "live_sod_check",
     "live_eod_check",
     "live_submit",
+    "live_submit_recheck",
+    "live_submit_last_check",
     "live_stops",
     "live_gate_days",
     "live_margin",

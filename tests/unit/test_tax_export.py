@@ -53,6 +53,16 @@ def test_gains_convert_cost_and_proceeds_at_their_own_days():
     assert float(row["proceeds_base"]) == pytest.approx(1500 * 1.20)
     assert float(row["gain_base"]) == pytest.approx(1500 * 1.20 - 1000 * 1.10)
     assert row["holding_period"] == "short" and row["base_currency"] == "USD"
+    # REQ-BOOKS-X-12: each amount names the day of the rate behind it
+    assert (row["cost_fx_date"], row["proceeds_fx_date"]) == ("2024-01-01", "2024-06-01")
+
+
+def test_no_rate_date_without_one_rate():
+    (same,) = gains_rows([disposal(currency="USD")], 2024, "USD", FX)
+    assert (same["cost_fx_date"], same["proceeds_fx_date"]) == ("", "")
+    # a UK pool holds purchases of many days, each converted at its own
+    (pool,) = gains_rows([disposal(matching="section_104")], 2024, "USD", FX)
+    assert (pool["cost_fx_date"], pool["proceeds_fx_date"]) == ("", "2024-06-01")
 
 
 def test_gains_keep_only_the_year_and_leave_missing_fx_empty():
@@ -71,6 +81,7 @@ def test_dividends_with_withholding():
     (row,) = parse(text)
     assert (row["gross"], row["withholding"], row["net"]) == ("20.00", "5.00", "15.00")
     assert float(row["net_base"]) == pytest.approx(15 * 1.20)
+    assert row["fx_date"] == "2024-06-01"
     assert text.splitlines()[0] == ",".join(DIVIDEND_COLUMNS)
 
 

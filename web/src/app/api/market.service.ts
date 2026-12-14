@@ -9,6 +9,7 @@ import {
   getIndexMembers,
   getMarketBreadth,
   listCoverage,
+  listDataJobs,
   listIndices,
   getInstrumentOverview,
   listInstruments,
@@ -48,6 +49,11 @@ export class MarketService {
 
   coverage(query?: ListCoverageData['query']) {
     return unwrap(listCoverage({ query }));
+  }
+
+  /** When each scheduled data job last worked. */
+  dataJobs() {
+    return unwrap(listDataJobs());
   }
 
   /**

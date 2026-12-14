@@ -92,7 +92,7 @@ from pydantic import BaseModel
 
 from stonks.app.errors import AppError, BusyError, ConflictError, NotFoundError, ValidationError
 from stonks.app.job_lanes import PRIORITY_NORMAL, PRIORITY_TRADING, PriorityLane
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.serialize import UtcDatetime, to_jsonable
 from stonks.core.cancel import Cancelled, cancellation
 from stonks.core.progress import (
@@ -280,6 +280,10 @@ class JobExpired(NotFoundError):
 
     def __init__(self, job_id: str) -> None:
         super().__init__(f"job {job_id!r} finished long ago and its record was deleted")
+
+
+#: Jobs newest first, ending in a unique key (REQ-API-LIST-9).
+_JOB_KEYS = Keyset("created_at", "rowid")
 
 
 class JobAlreadyFinished(ConflictError):
@@ -665,7 +669,10 @@ class JobStore:
         owner_id: str | None = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> Page[Job]:
+        cursor: str | None = None,
+    ) -> CursorPage[Job]:
+        """Jobs newest first; ``cursor`` continues after a page's
+        ``next_cursor`` (REQ-API-LIST-3)."""
         where: list[str] = []
         params: list[Any] = []
         if owner_id is not None:
@@ -684,12 +691,19 @@ class JobStore:
         clause = f" WHERE {' AND '.join(where)}" if where else ""
         with self._state() as s:
             total = int(s.sql(f"SELECT COUNT(*) FROM jobs{clause}", params)[0][0])
+            after, after_params = _JOB_KEYS.after(cursor)
             rows = s.sql(
-                f"SELECT * FROM jobs{clause} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
-                [*params, limit, offset],
+                f"SELECT *, rowid AS row_key FROM jobs{and_where(clause, after)}"
+                f" ORDER BY {_JOB_KEYS.order_by} LIMIT ? OFFSET ?",
+                [*params, *after_params, limit + 1, offset],
             )
-        return Page[Job](
-            items=[self._job(r) for r in rows], total=total, limit=limit, offset=offset
+        next_cursor = _JOB_KEYS.next_cursor(rows, ("created_at", "row_key"), limit)
+        return CursorPage[Job](
+            items=[self._job(r) for r in rows[:limit]],
+            total=total,
+            limit=limit,
+            offset=offset,
+            next_cursor=next_cursor,
         )
 
 

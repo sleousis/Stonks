@@ -175,6 +175,8 @@ export class StepUpDialog {
       await this.stepUp.submit(this.useRecovery() ? { recovery_code: value } : { code: value });
     } catch (err) {
       this.error.set(errorMessage(err));
+      // The alert says what went wrong; the cursor goes back to the code, ready to retype.
+      this.focusCode(true);
     } finally {
       this.busy.set(false);
     }
@@ -197,8 +199,15 @@ export class StepUpDialog {
     this.stepUp.cancel();
   }
 
-  /** Once the field is on screen, put the cursor in it. */
-  private focusCode(): void {
-    afterNextRender(() => this.codeInput()?.nativeElement.focus(), { injector: this.injector });
+  /** Once the field is on screen, put the cursor in it (and select what was typed). */
+  private focusCode(select = false): void {
+    afterNextRender(
+      () => {
+        const field = this.codeInput()?.nativeElement;
+        field?.focus();
+        if (select) field?.select();
+      },
+      { injector: this.injector },
+    );
   }
 }

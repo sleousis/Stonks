@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.ownership import sees_all
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.serialize import UtcDatetime
 from stonks.app.trial_settings import TrialsSummary, trials_summary
 from stonks.app.universe_access import UniverseAccess
@@ -110,6 +110,10 @@ class LedgerRunDetail(LedgerRunView, TrialsSummary):
     )
 
 
+#: Newest first, ending in the unique run id (REQ-API-LIST-9).
+_RUN_KEYS = Keyset("r.started_at", "r.id")
+
+
 class TrialLedgerService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
@@ -140,8 +144,10 @@ class TrialLedgerService:
         strategy_class: str | None = None,
         limit: int,
         offset: int,
-    ) -> Page[LedgerRunView]:
-        """Recorded lab runs, newest first, optionally of one class."""
+        cursor: str | None = None,
+    ) -> CursorPage[LedgerRunView]:
+        """Recorded lab runs, newest first, optionally of one class.
+        ``cursor`` continues after a page's ``next_cursor``."""
         require(principal, Permission.LAB_RUN)
         where, params = (
             ("WHERE r.strategy_class = ?", [strategy_class])
@@ -151,20 +157,25 @@ class TrialLedgerService:
                 [],
             )
         )
+        after, after_params = _RUN_KEYS.after(cursor)
         with self._ctx.state() as state:
             total = int(state.sql(f"SELECT COUNT(*) FROM lab_runs r {where}", params)[0][0])
             rows = state.sql(
                 "SELECT r.*, COUNT(t.trial_index) AS n_trials,"
                 " SUM(CASE WHEN t.status = 'failed' THEN 1 ELSE 0 END) AS n_failed,"
                 " MAX(t.score) AS best_score"
-                f" FROM lab_runs r LEFT JOIN lab_trials t ON t.run_id = r.id {where}"
-                " GROUP BY r.id ORDER BY r.started_at DESC, r.id DESC LIMIT ? OFFSET ?",
-                [*params, limit, offset],
+                f" FROM lab_runs r LEFT JOIN lab_trials t ON t.run_id = r.id"
+                f"{and_where(' ' + where if where else '', after)}"
+                f" GROUP BY r.id ORDER BY {_RUN_KEYS.order_by} LIMIT ? OFFSET ?",
+                [*params, *after_params, limit + 1, offset],
             )
+        next_cursor = _RUN_KEYS.next_cursor(rows, ("started_at", "id"), limit)
         items = self._hide_private(
-            principal, [_run_view(dict(r), sees_all(principal)) for r in rows]
+            principal, [_run_view(dict(r), sees_all(principal)) for r in rows[:limit]]
         )
-        return Page[LedgerRunView](items=items, total=total, limit=limit, offset=offset)
+        return CursorPage[LedgerRunView](
+            items=items, total=total, limit=limit, offset=offset, next_cursor=next_cursor
+        )
 
     def run(self, principal: Principal, run_id: str) -> LedgerRunDetail:
         """One run with every trial and the class's cumulative trial count."""

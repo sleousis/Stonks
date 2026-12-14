@@ -19,6 +19,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from stonks.accounts import Scope
 from stonks.accounts.credential import bind_credential
+from stonks.app.pagination import CURSOR_MAX_LENGTH
 from stonks.app.services import Services
 from stonks.auth import (
     ApiScope,
@@ -504,3 +505,31 @@ def page_params(
 
 
 PageDep = Annotated[PageParams, Depends(page_params)]
+
+
+@dataclass(frozen=True)
+class CursorPageParams(PageParams):
+    """A page of a fast-growing list: ``limit`` and ``offset``, or a
+    ``cursor`` from the last page's ``next_cursor`` (REQ-API-LIST-3)."""
+
+    cursor: str | None = None
+
+
+def cursor_page_params(
+    page: PageDep,
+    cursor: Annotated[
+        str | None,
+        Query(
+            max_length=CURSOR_MAX_LENGTH,
+            description="the next_cursor of the page before; stable while new rows arrive",
+        ),
+    ] = None,
+) -> CursorPageParams:
+    if cursor is not None and page.offset:
+        from stonks.app.errors import ValidationError
+
+        raise ValidationError("pass either cursor or offset, not both")
+    return CursorPageParams(limit=page.limit, offset=page.offset, cursor=cursor)
+
+
+CursorPageDep = Annotated[CursorPageParams, Depends(cursor_page_params)]

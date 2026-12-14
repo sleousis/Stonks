@@ -37,13 +37,19 @@ from stonks.app.book_stamp import MODE_DESCRIPTION, BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import OrderGate, OrderHeld
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.manual_preview import (
+    BrokerPreviewView,
+    BrokerSilentError,
+    broker_preview_view,
+    within_broker_deadline,
+)
 from stonks.app.serialize import UtcDatetime
 from stonks.app.tick_summary import RiskAdjustmentView
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Broker
-from stonks.execution.brokers.base import close_broker
+from stonks.execution.brokers.base import BrokerUnavailableError, close_broker
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
 from stonks.production.fat_finger import LargeOrder
@@ -63,6 +69,7 @@ from stonks.production.manual import (
     place_manual_order,
     plan_manual_order,
 )
+from stonks.production.manual_preview import broker_preview
 from stonks.production.order_overrides import OVERRIDABLE_RULES, OverrideRefused, grant_override
 from stonks.production.settings_builder import build_tick_settings
 from stonks.store.state import SqliteState
@@ -302,6 +309,11 @@ class ManualOrderResult(BaseModel):
     large_order: LargeOrderView | None = Field(
         default=None, description="Set when the order needs its amount typed to place it."
     )
+    broker: BrokerPreviewView | None = Field(
+        default=None,
+        description="A preview of a book at a broker: its commission, margin, buying power and "
+        "latest quote (REQ-EXEC-MAN-11, REQ-EXEC-MAN-12).",
+    )
 
 
 class OrderCancelResult(BookStamped):
@@ -405,8 +417,17 @@ class ManualOrdersService:
 
     def preview(self, who: Who, body: ManualOrderRequest) -> ManualOrderResult:
         """Every check, nothing placed. Needs no second factor, even for a
-        real-money book, because it cannot trade."""
-        return self._place(who, body, preview=True, confirm_live=True)
+        real-money book, because it cannot trade. At a broker it keeps the
+        ``[api] upstream_timeout_seconds`` deadline (REQ-EXEC-MAN-19)."""
+
+        def run() -> ManualOrderResult:
+            return self._place(who, body, preview=True, confirm_live=True)
+
+        with self._ctx.state() as state:
+            at_broker = self._at_broker(self._portfolio(state, who, body.portfolio_id))
+        if not at_broker:
+            return run()
+        return within_broker_deadline(run, timeout=self._ctx.settings.api.upstream_timeout_seconds)
 
     def change(
         self, who: Who, client_id: str, body: ManualOrderChange, *, confirm_live: bool = False
@@ -553,16 +574,30 @@ class ManualOrdersService:
                 time_in_force=body.time_in_force,
                 override_id=body.override_id,
             )
+            now = self._clock()
+            at_broker: BrokerPreviewView | None = None
             with self._ctx.lake() as lake, closing_broker(book.broker):
                 try:
                     result = place_manual_order(
-                        state, lake, order, book, tick, preview=preview, now=self._clock()
+                        state, lake, order, book, tick, preview=preview, now=now
                     )
                 except LargeOrderUnconfirmed as exc:
                     raise _large(exc, account.base_currency) from None
                 except ManualOrderRefused as exc:
                     raise _conflict(exc) from None
-            return self._view(state, result, account.id, live, order, account.base_currency)
+                if book.broker is not None and result.order is not None:
+                    at_broker = broker_preview_view(
+                        broker_preview(
+                            book.broker,
+                            result.order,
+                            result.live_context,
+                            lake,
+                            currency=account.base_currency,
+                            as_of=now.date(),
+                        )
+                    )
+            view = self._view(state, result, account.id, live, order, account.base_currency)
+            return view.model_copy(update={"broker": at_broker})
 
     def _portfolio(
         self, state: SqliteState, who: Who, portfolio_id: str | None
@@ -718,12 +753,15 @@ class ManualOrdersService:
             fat_finger=settings.production.fat_finger,
         )
 
+    def _at_broker(self, account: AccountPortfolio) -> bool:
+        """Whether orders in ``account`` go to a broker, not to simulated fills."""
+        return account.kind == "broker" or (
+            account.id == DEFAULT_PORTFOLIO_ID and self._ctx.settings.brokers.kind != "simulated"
+        )
+
     def _broker(self, account: AccountPortfolio) -> Broker | None:
         settings = self._ctx.settings
-        external_default = (
-            account.id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated"
-        )
-        if account.kind != "broker" and not external_default:
+        if not self._at_broker(account):
             return None
         if self._brokers is not None:
             return self._brokers(account)
@@ -819,7 +857,7 @@ def connection_trader(context: AppContext, account: AccountPortfolio) -> Broker:
     from stonks.connections.settings import ConnectionsConfig
 
     with context.state() as state:
-        if _imported_only(state, account.id):
+        if imported_only(state, account.id):
             raise ConflictError(
                 "this portfolio comes from imported statements, so it is read only"
                 " and has no trading account at a broker"
@@ -827,13 +865,15 @@ def connection_trader(context: AppContext, account: AccountPortfolio) -> Broker:
         service = ConnectionService(state, ConnectionsConfig.load())
         try:
             return service.open_trader(Scope.service("manual_orders"), account.id, session="api")
+        except (BrokerUnavailableError, ConnectionError, TimeoutError):
+            raise BrokerSilentError from None  # opened before anything is sent
         except Exception as exc:
             raise ConflictError(
                 f"the broker of portfolio {account.id} cannot trade: {exc}"
             ) from None
 
 
-def _imported_only(state: SqliteState, portfolio_id: str) -> bool:
+def imported_only(state: SqliteState, portfolio_id: str) -> bool:
     """True when the portfolio is fed by CSV statement imports only."""
     from stonks.app.statement_imports import CSV_PROVIDER
 

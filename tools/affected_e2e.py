@@ -111,7 +111,8 @@ class Area:
     ``pages`` are folders under ``web/src/app/pages``, ``services`` stems of
     ``web/src/app/api/<stem>.service.ts``, ``routers`` modules under
     ``src/stonks/api/routers``, ``packages`` packages or modules under
-    ``src/stonks``. ``tests`` are file name patterns under ``tests/e2e``.
+    ``src/stonks``. ``folders`` are any other folders, from the repo root.
+    ``tests`` are file name patterns under ``tests/e2e``.
     """
 
     name: str
@@ -120,10 +121,13 @@ class Area:
     services: tuple[str, ...] = ()
     routers: tuple[str, ...] = ()
     packages: tuple[str, ...] = ()
+    folders: tuple[str, ...] = ()
 
     def matches(self, path: str) -> bool:
         p = PurePosixPath(path)
         parts = p.parts
+        if path.startswith(tuple(f"{folder}/" for folder in self.folders)):
+            return True
         if len(parts) >= 5 and parts[:4] == ("web", "src", "app", "pages"):
             return parts[4] in self.pages
         if len(parts) == 5 and parts[:4] == ("web", "src", "app", "api"):
@@ -138,6 +142,7 @@ class Area:
 
 
 AREAS: tuple[Area, ...] = (
+    Area("docs site", tests=("test_docs_site.py",), folders=("docs/site",)),
     Area(
         "assistant",
         tests=("test_achat_*.py", "test_chat_*.py", "test_journeys_assistant.py"),

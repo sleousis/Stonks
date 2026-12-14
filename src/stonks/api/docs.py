@@ -1,11 +1,13 @@
-"""Render the REST reference (``docs/api/rest.md``) from ``web/openapi.json``.
+"""Render the REST reference (``docs/api/rest.md``) and the worked examples
+(``stonks.api.examples``) from ``web/openapi.json``.
 
 Regenerate after changing any route or model (after ``stonks.api.openapi``)::
 
-    uv run python -m stonks.api.docs                     # web/openapi.json -> docs/api/rest.md
-    uv run python -m stonks.api.docs spec.json out.md    # custom paths
+    uv run python -m stonks.api.docs                     # rest.md and the example pages
+    uv run python -m stonks.api.docs spec.json out.md    # custom paths, rest.md only
 
-``tests/unit/test_api_docs.py`` fails when the checked-in file is stale.
+``tests/unit/test_api_docs.py`` and ``tests/unit/test_api_examples.py`` fail
+when a checked-in file is stale.
 """
 
 from __future__ import annotations
@@ -15,6 +17,9 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+
+from stonks.api.examples import SITE_URL, write_examples
+from stonks.api.examples import slug as example_slug
 
 DEFAULT_SPEC = Path("web/openapi.json")
 DEFAULT_OUTPUT = Path("docs/api/rest.md")
@@ -89,7 +94,8 @@ def _body_type(content: dict[str, Any]) -> str:
     return f"`{media}`"
 
 
-def _auth(method: str, op: dict[str, Any], spec: dict[str, Any]) -> str:
+def auth_label(method: str, op: dict[str, Any], spec: dict[str, Any]) -> str:
+    """What a route asks for: its permission, only a sign-in, or nothing."""
     permission = op.get("x-permission")
     if permission:
         return f"`{permission}`"
@@ -187,6 +193,8 @@ def render_rest_markdown(spec: dict[str, Any]) -> str:
         out += [
             f"## {tag} endpoints",
             "",
+            f"[Example with curl]({SITE_URL}#{example_slug(tag)})",
+            "",
             "| Method | Path | Summary | Auth | Request | Response |",
             "|--------|------|---------|------|---------|----------|",
         ]
@@ -194,7 +202,7 @@ def render_rest_markdown(spec: dict[str, Any]) -> str:
             request = _body_type(op.get("requestBody", {}).get("content", {}))
             out.append(
                 f"| {method.upper()} | `{path}` | {_cell(op.get('summary', ''))} | "
-                f"{_auth(method, op, spec)} | {request} | {_response_type(op)} |"
+                f"{auth_label(method, op, spec)} | {request} | {_response_type(op)} |"
             )
         out.append("")
     out += _render_error_codes(spec.get("x-error-codes") or [])
@@ -219,6 +227,9 @@ def main(argv: list[str] | None = None) -> None:
     spec = Path(args[0]) if args else DEFAULT_SPEC
     out = Path(args[1]) if len(args) > 1 else DEFAULT_OUTPUT
     print(f"wrote {write_rest(spec, out).as_posix()}")
+    if not args:
+        write_examples(json.loads(spec.read_text(encoding="utf-8")))
+        print("wrote docs/api/examples and docs/site/examples.html")
 
 
 if __name__ == "__main__":

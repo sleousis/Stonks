@@ -8,10 +8,12 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark lab [--presets quick,standard,promotion --workers 1]
     uv run python -m tools.benchmark api [--seconds 15]
     uv run python -m tools.benchmark ingest [--count 5000]
+    uv run python -m tools.benchmark bars [--count 50]
     uv run python -m tools.benchmark risk [--positions 100]
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
+    uv run python -m tools.benchmark preview [--positions 100]
 
 Sections:
 
@@ -25,6 +27,9 @@ Sections:
   the API, and with the same run on a lab worker (roadmap 14.9).
 - ``ingest``: seconds for the daily prices ingest of N tickers, one new bar
   each, into a lake with a year of history (REQ-DATA-STORE-16).
+- ``bars``: p95 of ``GET /api/market/bars`` for 20 years of daily bars on
+  the Parquet store, alone and during an ingest (REQ-DATA-STORE-15,
+  REQ-DATA-PERF-3).
 - ``risk``: seconds for the whole risk step of one book with every optional
   rule on, and its slowest rule (REQ-PORT-RULE-23).
 - ``tickets``: p50 and p95 seconds to approve a batch of tickets, broker
@@ -34,9 +39,11 @@ Sections:
 - ``imports``: seconds to preview and to commit one CSV statement of N rows,
   and to undo it, against a 10 s and a 30 s budget (REQ-BOOKS-IMP-17). Over
   budget prints a warning and still exits 0.
+- ``preview``: p50 and p95 seconds of a manual order preview, on a paper
+  book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
 
 ``tools/benchmark_gate.py`` runs small versions of tick, ingest, risk,
-tickets and registry in CI and compares them with a stored baseline
+tickets, registry and preview in CI and compares them with a stored baseline
 (REQ-OPS-PERF-7).
 """
 
@@ -52,6 +59,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from collections.abc import Iterator, Mapping, Sequence
@@ -445,6 +453,97 @@ def bench_ingest(
         }
 
 
+# ---- bar reads ------------------------------------------------------------------------
+
+
+def bench_bars(
+    n_tickers: int = 50,
+    *,
+    years: int = 20,
+    samples: int = 200,
+    rounds: int = 3,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """p95 seconds of ``GET /api/market/bars`` for one ticker's ``years`` of
+    daily bars on the Parquet store (REQ-DATA-STORE-15), alone and while a
+    daily prices ingest of all ``n_tickers`` writes in the same process, the
+    way ``stonks serve`` runs one (REQ-DATA-PERF-3). Reads of both kinds take
+    turns over ``rounds``, so a slow moment of the machine hits both."""
+    from fastapi.testclient import TestClient
+
+    from stonks.api import create_app
+    from stonks.app.context import AppContext
+    from stonks.config import ApiConfig
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    end = date(2026, 9, 25)
+    names = tickers(n_tickers)
+    bars = years * TRADING_DAYS
+    params = {"ticker": names[0], "limit": bars}
+    with workdir(keep) as root:
+        settings = settings_for(root, names)
+        settings.api = ApiConfig(ui_dist=root / "no-dist", open_reads_on_loopback=True)
+        seed_lake(settings.lake.path, names, bars, end=end)
+        with DuckDBLake(settings.lake.path) as lake:
+            lake.migrate_bars_to_parquet()
+            source = bench_source(last_closes(settings.lake.path))
+        with SqliteState(settings.state.path) as state:
+            state.migrate()
+        days = iter(d.date() for d in pd.bdate_range(start=end, periods=10_000)[1:])
+        stop = threading.Event()
+        written = {"runs": 0, "failed": 0}
+
+        def write() -> None:
+            with context.lake() as lake:
+                pipeline = IngestPipeline(
+                    source, lake, clock=lambda: datetime(2070, 1, 6, tzinfo=UTC)
+                )
+                while not stop.is_set():
+                    day = next(days)
+                    result = pipeline.run_prices(names, since=day, until=day)
+                    written["runs"] += 1
+                    written["failed"] += result.tickers_failed
+
+        def read(client: TestClient, into: list[float]) -> None:
+            for _ in range(max(1, samples // rounds)):
+                started = time.perf_counter()
+                answer = client.get("/api/market/bars", params=params)
+                into.append(time.perf_counter() - started)
+                answer.raise_for_status()
+                if len(answer.json()["bars"]) != bars:
+                    raise RuntimeError(f"expected {bars} bars, got {len(answer.json()['bars'])}")
+
+        alone: list[float] = []
+        busy: list[float] = []
+        context = AppContext(settings)
+        with TestClient(
+            create_app(settings), base_url="http://127.0.0.1", client=("127.0.0.1", 50000)
+        ) as client:
+            read(client, [])  # warm up
+            for _ in range(rounds):
+                read(client, alone)
+                stop.clear()
+                writer = threading.Thread(target=write)
+                writer.start()
+                read(client, busy)
+                stop.set()
+                writer.join()
+    return {
+        "tickers": n_tickers,
+        "bars": bars,
+        "samples": len(alone),
+        "p50_seconds": round(_quantile(alone, 0.5), 4),
+        "p95_seconds": round(_quantile(alone, 0.95), 4),
+        "busy_p50_seconds": round(_quantile(busy, 0.5), 4),
+        "busy_p95_seconds": round(_quantile(busy, 0.95), 4),
+        "busy_max_seconds": round(max(busy), 4),
+        "ingest_runs": written["runs"],
+        "tickers_failed": written["failed"],
+    }
+
+
 # ---- risk step ------------------------------------------------------------------------
 
 #: Every optional risk rule switched on, with limits loose enough that the
@@ -666,6 +765,130 @@ def bench_tickets(
         "seconds": round(_quantile(seconds, 0.5), 4),
         "p95_seconds": round(_quantile(seconds, 0.95), 4),
         "max_seconds": round(max(seconds), 4),
+    }
+
+
+# ---- manual order preview -------------------------------------------------------------
+
+
+class _PreviewBroker:
+    """A fake broker that takes ``delay`` seconds for every answer."""
+
+    def __init__(self, positions: Mapping[str, float], delay: float) -> None:
+        self.positions, self.delay = dict(positions), delay
+
+    def _wait(self) -> None:
+        time.sleep(self.delay)
+
+    def fetch_portfolio(self) -> Any:
+        from stonks.core.types import Portfolio
+
+        self._wait()
+        return Portfolio(cash=100_000.0, positions=dict(self.positions))
+
+    def fetch_account(self) -> Any:
+        from stonks.execution.brokers.base import LiveAccountState
+
+        self._wait()
+        return LiveAccountState(
+            equity=200_000.0,
+            cash=100_000.0,
+            settled_cash=100_000.0,
+            available_funds=100_000.0,
+            buying_power=100_000.0,
+            currency="USD",
+            account_type="cash",
+        )
+
+    def quotes(self, names: Sequence[str]) -> Any:
+        from stonks.execution.brokers.base import Quote
+
+        self._wait()
+        now = datetime.now(UTC)
+        return {
+            t: Quote(ticker=t, last=50.0, bid=49.9, ask=50.1, as_of=now, delayed=True)
+            for t in names
+        }
+
+    def what_if(self, order: Any) -> Any:
+        from stonks.execution.brokers.base import MarginPreview
+
+        self._wait()
+        return MarginPreview(
+            client_id=order.client_id,
+            initial_margin_change=500.0,
+            maintenance_margin_change=500.0,
+            equity_with_loan_after=200_000.0,
+            commission=1.0,
+            commission_currency="USD",
+        )
+
+    def get_order_state(self, client_id: str) -> None:
+        return None
+
+    def place_order(self, order: Any) -> None:
+        raise AssertionError("a preview never sends an order")
+
+    def reconcile(self) -> list[Any]:
+        return []
+
+
+def bench_preview(
+    positions: int = 100, *, samples: int = 20, broker_delay: float = 0.2, keep: Path | None = None
+) -> dict[str, Any]:
+    """Seconds one manual order preview takes through the service
+    (REQ-EXEC-MAN-19): on a paper book, and on a book at a fake broker that
+    takes ``broker_delay`` seconds for each of its four answers and holds
+    ``positions`` names. Reports p50 and p95 of each. Closes are current, so
+    the stale price guard never answers early."""
+    from stonks.accounts import DEFAULT_OWNER_ID, Role, Scope
+    from stonks.accounts.portfolios import PortfolioRepository
+    from stonks.app.context import AppContext
+    from stonks.app.manual_orders import ManualOrderRequest, ManualOrdersService
+    from stonks.store.state import SqliteState
+
+    names = tickers(max(positions, 1) + 1)
+    day = datetime.now(UTC).date()
+    with workdir(keep) as root:
+        seed_lake(root / "lake.duckdb", names, TRADING_DAYS, end=day)
+        settings = settings_for(root, names)
+        scope = Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
+        with SqliteState(settings.state.path) as state:
+            state.migrate()
+            books = PortfolioRepository(state)
+            paper = books.create(scope, name="Paper", initial_cash=100_000.0)
+            live = books.create(scope, name="Live", kind="broker", initial_cash=100_000.0)
+        broker = _PreviewBroker(dict.fromkeys(names[:-1], 10.0), broker_delay)
+        service = ManualOrdersService(AppContext(settings), brokers=lambda _account: broker)  # type: ignore[arg-type,return-value]
+
+        def timed(portfolio_id: str) -> list[float]:
+            out = []
+            for _ in range(samples):
+                # a close of a held name: no opening rule answers before the what-if
+                body = ManualOrderRequest(
+                    portfolio_id=portfolio_id,
+                    ticker=names[0],
+                    side="sell" if portfolio_id == live.id else "buy",
+                    quantity=5,
+                    reason="benchmark",
+                )
+                started = time.perf_counter()
+                answer = service.preview(scope, body)
+                out.append(time.perf_counter() - started)
+                assert answer.status == "preview"
+                assert (answer.broker is not None) == (portfolio_id == live.id)
+            return out
+
+        runs = {"paper": timed(paper.id), "live": timed(live.id)}
+    return {
+        "positions": positions,
+        "samples": samples,
+        "broker_delay_seconds": broker_delay,
+        **{
+            f"{name}_{label}seconds": round(_quantile(values, q), 4)
+            for name, values in runs.items()
+            for label, q in (("", 0.5), ("p95_", 0.95))
+        },
     }
 
 
@@ -1039,7 +1262,19 @@ def _ints(text: str) -> list[int]:
     return [int(x) for x in text.split(",") if x.strip()]
 
 
-SECTIONS = ("storage", "tick", "lab", "api", "ingest", "risk", "tickets", "registry", "imports")
+SECTIONS = (
+    "storage",
+    "tick",
+    "lab",
+    "api",
+    "ingest",
+    "bars",
+    "risk",
+    "tickets",
+    "registry",
+    "imports",
+    "preview",
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1060,14 +1295,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
     parser.add_argument("--seconds", type=float, default=15.0, help="api: seconds per load")
     parser.add_argument("--clients", type=int, default=4, help="api: concurrent clients")
-    parser.add_argument("--positions", type=int, default=100, help="risk: positions in the book")
+    parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
     parser.add_argument(
         "--count",
         type=int,
         default=None,
-        help="ingest: tickers (5000); registry: strategies (10000); imports: rows (20000)",
+        help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
+        "imports: rows (20000)",
     )
     return parser
 
@@ -1093,6 +1329,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["api"] = bench_api(seconds=args.seconds, clients=args.clients)
     if "ingest" in wanted:
         report["ingest"] = bench_ingest(args.count or 5000)
+    if "bars" in wanted:
+        report["bars"] = bench_bars(args.count or 50)
     if "risk" in wanted:
         report["risk"] = bench_risk(args.positions)
     if "tickets" in wanted:
@@ -1103,6 +1341,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["imports"] = bench_imports(args.count or 20_000)
         for warning in report["imports"]["over_budget"]:
             print(f"warning: {warning}", file=sys.stderr)
+    if "preview" in wanted:
+        report["preview"] = bench_preview(args.positions)
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:

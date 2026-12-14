@@ -30,6 +30,22 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - A security checklist against OWASP ASVS 5.0 level 2: `docs/security-asvs.md`.
 - Every release is tested by upgrading a copy of the data of the releases before it, and its notes name the upgrades that cannot be undone.
 
+### Breaking API changes
+
+- The assistant chat routes (`/api/assistant/...`) now speak camelCase, like the AG-UI events on their stream: `created_at` is `createdAt`, `research_only` is `researchOnly` and so on. `AssistantStatusView` no longer returns `enabled`, `frozen_until`, `max_steps`, `max_tokens`, `order_tools`, `prompt_version`, `reason`, `research_only` or `timeout_seconds` in snake_case, and `MessageView` no longer returns `tool_calls`, `tool_call_id` or `tool_name`. Sending a chat message needs `clientMessageId`. Only the console uses these routes. `uv run python -m tools.openapi_diff` lists every change against the last release.
+- These writes need a `reason` in the body: starting, pausing, resuming and retrying the backfill, restoring a backup, changing risk limits, running a job now, changing a strategy's status, approving a ticket and swapping or rejecting a model version. Lifting the assistant freeze takes it as a query parameter, and `POST /api/tickets/submit` needs a body.
+- The daily P&L CSV (`GET /api/exports/pnl`) renames `daily_return` to `daily_change_pct` and `cumulative_return` to `change_since_start_pct`, and adds the TWR with its dates.
+- `GET /api/market/bars` answers split- and dividend-adjusted prices. Pass `adjusted=false` for prices as traded.
+- `InsightsTotalsView` and `PortfolioTotalsView` give `cash` and `total_value` apart for paper and real money, never added together.
+
+### Operations
+
+- The backfill pauses itself when the lake's disk falls below the floor of the `disk_space` check, and only an admin resumes it. A running backfill that stores nothing fails the new `backfill_stalled` check. See `docs/backfill.md`.
+- The Backfill page and `stonks ingest backfill failed` list failed units with their last error, and the page can try a phase again.
+- Upgrading: start, pause, resume and retry of the backfill now need a reason (`--reason`, or `reason` in the API body) and write an audit row.
+- `stonks serve` starts without a lake it cannot open, says which file and why (`lake_open`), and picks the file up once it is fixed.
+- Health and the Data page show how long ago each scheduled data job last succeeded.
+
 ### Fixed
 
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.

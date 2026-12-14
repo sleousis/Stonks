@@ -14,11 +14,11 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
+from stonks.api.deps import CursorPageDep, PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.audit_log import AuditLogService, AuditQuery, AuditRow, SecurityEvent
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage, Page
 from stonks.app.serialize import UtcText
 from stonks.auth import Permission
 
@@ -119,7 +119,7 @@ def _view(row: AuditRow) -> AuditEntryView:
 
 @router.get(
     "",
-    response_model=Page[AuditEntryView],
+    response_model=CursorPage[AuditEntryView],
     operation_id="listAuditLog",
     dependencies=needs(Permission.AUDIT_READ),
 )
@@ -127,16 +127,27 @@ def list_audit_log(
     request: Request,
     principal: PrincipalDep,
     services: ServicesDep,
-    page: PageDep,
+    page: CursorPageDep,
     query: AuditQueryDep,
-) -> Page[AuditEntryView]:
+) -> CursorPage[AuditEntryView]:
     """Recorded actions, newest first, filtered by person, action, object
-    and date. The first page of each search is itself audited."""
-    rows, total = _service(services).search(
-        principal, query, limit=page.limit, offset=page.offset, ip=client_ip(request)
+    and date. Page with ``limit`` and ``offset``, or with ``cursor``
+    (stable while new actions are recorded). The first page of each search
+    is itself audited."""
+    rows, total, next_cursor = _service(services).search(
+        principal,
+        query,
+        limit=page.limit,
+        offset=page.offset,
+        cursor=page.cursor,
+        ip=client_ip(request),
     )
-    return Page[AuditEntryView](
-        items=[_view(r) for r in rows], total=total, limit=page.limit, offset=page.offset
+    return CursorPage[AuditEntryView](
+        items=[_view(r) for r in rows],
+        total=total,
+        limit=page.limit,
+        offset=page.offset,
+        next_cursor=next_cursor,
     )
 
 

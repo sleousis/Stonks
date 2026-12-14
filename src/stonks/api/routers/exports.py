@@ -12,6 +12,7 @@ from fastapi import APIRouter, Query, Response
 
 from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, busy_slot, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.period_query import BenchmarkQuery, PeriodQuery
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.exports import CsvExport, ExportKind, ExportService, filename
 from stonks.auth import Permission
@@ -125,9 +126,30 @@ def export_snapshots(services: ServicesDep, portfolio_id: PortfolioIdDep) -> Res
 def export_pnl(
     services: ServicesDep, portfolio_id: PortfolioIdDep, since: date | None = None
 ) -> Response:
-    """Daily value, change, return and drawdown, oldest first, in the
-    portfolio's base currency."""
+    """Daily value, change in value and drawdown, oldest first, in the
+    portfolio's base currency, and the TWR from the first row to each row
+    with the dates it covers."""
     return _csv(_service(services).pnl(portfolio_id, since=since), "pnl", portfolio_id)
+
+
+@router.get(
+    "/period-report",
+    operation_id="exportPeriodReport",
+    response_class=Response,
+    responses=_CSV,
+    summary="Period report as CSV",
+)
+def export_period_report(
+    services: ServicesDep,
+    portfolio_id: PortfolioIdDep,
+    period: PeriodQuery,
+    benchmark: BenchmarkQuery = None,
+) -> Response:
+    """One month, quarter or year of one portfolio: a row per figure with its
+    unit and the dates it covers (TWR, MWR, the benchmark, net flows,
+    realised and unrealised P&L, fees, dividends, largest drawdown)."""
+    body = _service(services).period_report(portfolio_id, period, benchmark)
+    return _csv(body, "period-report", f"{portfolio_id}-{period}")
 
 
 @router.get(

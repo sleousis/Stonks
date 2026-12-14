@@ -57,6 +57,8 @@ GAINS_COLUMNS = (
     "gain_base",
     "open_fill_id",
     "close_fill_id",
+    "proceeds_fx_date",
+    "cost_fx_date",
     "matching",
     "gap",
 )
@@ -74,6 +76,7 @@ DIVIDEND_COLUMNS = (
     "gross_base",
     "withholding_base",
     "net_base",
+    "fx_date",
     "gap",
 )
 
@@ -98,6 +101,9 @@ OPEN_LOT_COLUMNS = (
     "market_value_base",
     "unrealized_gain_base",
     "open_fill_id",
+    "price_date",
+    "cost_fx_date",
+    "value_fx_date",
     "matching",
     "gap",
 )
@@ -126,6 +132,12 @@ def _money(value: float | None) -> str:
     return "" if value is None else f"{value:.2f}"
 
 
+def _rate_day(fx: FxRates, ccy: str, base: str, day: date) -> str:
+    """The day of the exchange rate used, empty when none was (REQ-BOOKS-X-12)."""
+    used = fx.rate_day(ccy, base, day)
+    return used.isoformat() if used else ""
+
+
 def _qty(value: float) -> str:
     return f"{value:.6f}".rstrip("0").rstrip(".")
 
@@ -133,7 +145,8 @@ def _qty(value: float) -> str:
 def gains_rows(
     disposals: Iterable[Disposal], year: int, base: str, fx: FxRates
 ) -> list[dict[str, Any]]:
-    """One row per disposal realized in ``year``, oldest first."""
+    """One row per disposal realized in ``year``, oldest first. A pooled cost
+    is converted at many days, so its ``cost_fx_date`` stays empty."""
 
     def to_base(amount: float, currency: str | None, day: date) -> float | None:
         return fx.convert(amount, currency or base, base, day)
@@ -176,6 +189,10 @@ def gains_rows(
                 "gain_base": _money(gain_base),
                 "open_fill_id": "" if pooled else d.open_fill_id,
                 "close_fill_id": d.close_fill_id,
+                "proceeds_fx_date": _rate_day(fx, ccy, base, d.sale_day),
+                "cost_fx_date": (
+                    "" if pooled or d.mixed_currencies else _rate_day(fx, ccy, base, d.purchase_day)
+                ),
                 "matching": d.matching,
                 "gap": gap,
             }
@@ -188,11 +205,12 @@ def open_lot_rows(
     as_of: date,
     base: str,
     fx: FxRates,
-    prices: Mapping[str, float] | None = None,
+    prices: Mapping[str, tuple[date, float]] | None = None,
 ) -> list[dict[str, Any]]:
     """One row per open lot. A short lot's basis is its sale proceeds and
     its unrealized gain is the proceeds less today's cost to cover. Price
-    columns stay empty for a ticker with no price in ``prices``."""
+    columns stay empty for a ticker with no close (its day and value) in
+    ``prices``."""
 
     def to_base(amount: float, currency: str | None, day: date) -> float | None:
         return fx.convert(amount, currency or base, base, day)
@@ -200,7 +218,7 @@ def open_lot_rows(
     rows: list[dict[str, Any]] = []
     for lot in lots:
         ccy = lot.currency or base
-        price = (prices or {}).get(lot.ticker)
+        price_day, price = (prices or {}).get(lot.ticker, (None, None))
         value = None if price is None else price * lot.quantity
         gain = None
         mixed = lot.mixed_currencies
@@ -243,6 +261,9 @@ def open_lot_rows(
                 "unrealized_gain_base": _money(gain_base),
                 "open_fill_id": "" if pooled else lot.open_fill_id,
                 "matching": lot.matching,
+                "price_date": price_day.isoformat() if price_day else "",
+                "cost_fx_date": ("" if pooled or mixed else _rate_day(fx, ccy, base, lot.acquired)),
+                "value_fx_date": "" if value is None else _rate_day(fx, ccy, base, as_of),
                 "gap": gap,
             }
         )
@@ -276,6 +297,7 @@ def dividend_rows(
                 "gross_base": _money(conv(e.gross)),
                 "withholding_base": _money(conv(e.withholding)),
                 "net_base": _money(conv(e.net)),
+                "fx_date": _rate_day(fx, ccy, base, e.ex_date),
                 "gap": fx_gap(fx, base, (ccy, e.ex_date)),
             }
         )
@@ -297,9 +319,13 @@ def supported_notice() -> str:
     return f"Supported jurisdictions: {names}. Any other jurisdiction is not supported."
 
 
+#: REQ-ADV-OPTLIVE-19.
+_PREMIUM_RULE = " The premium of an assigned or exercised option is in the price of its shares."
+
 _KIND_RULE: dict[TaxFileKind, str] = {
     "gains": (
         "Each lot sold. Costs at the FX rate of the purchase day and proceeds at the rate of the sale day."
+        + _PREMIUM_RULE
     ),
     "dividends": (
         "Each dividend by ex-date. Gross is per share times shares held, net is the cash "
@@ -307,7 +333,7 @@ _KIND_RULE: dict[TaxFileKind, str] = {
     ),
     "open_lots": (
         "Each lot still open, valued at the latest close on or before the day and the FX "
-        "rate of that day. Costs at the FX rate of the purchase day."
+        "rate of that day. Costs at the FX rate of the purchase day." + _PREMIUM_RULE
     ),
     "fees": (
         "Each fee paid, at the FX rate of its day. A trade's commission is already in the "

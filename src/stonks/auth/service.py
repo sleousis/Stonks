@@ -773,7 +773,7 @@ class AuthService:
             rows = state.sql(
                 "SELECT * FROM sessions WHERE user_id = ? AND revoked_at IS NULL"
                 " AND mfa_verified_at IS NOT NULL AND expires_at > ? AND last_seen_at > ?"
-                " ORDER BY last_seen_at DESC, created_at DESC",
+                " ORDER BY last_seen_at DESC, created_at DESC, id_hash",
                 [principal.user_id, _iso(now), idle],
             )
         return [

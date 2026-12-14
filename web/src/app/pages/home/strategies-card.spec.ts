@@ -356,10 +356,34 @@ describe('StrategiesCard', () => {
     expect(el.textContent).not.toContain('you do not follow one');
   });
 
+  it('shows a loading state until the follows arrive (REQ-ACCT-UX-11)', async () => {
+    fixture = TestBed.createComponent(StrategiesCard);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const req = await nextRequest(controller, '/api/subscriptions');
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    req.flush({ items: [], total: 0, limit: 500, offset: 0 });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('app-loading-state')).toBeNull();
+    expect(el.querySelector('app-empty-state')).not.toBeNull();
+  });
+
   it('offers a retry when the list cannot load', async () => {
     const el = await render(null, 500);
     expect(el.textContent).toContain('Could not load your strategies');
     expect(el.textContent).not.toContain('Coming soon');
+    el.querySelector<HTMLButtonElement>('app-error-state button')!.click();
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/subscriptions')).flush({
+      items: [],
+      total: 0,
+      limit: 500,
+      offset: 0,
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('You follow no strategies yet');
   });
 
   it('says how to start when the trader follows nothing', async () => {

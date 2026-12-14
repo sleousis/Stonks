@@ -1,7 +1,8 @@
 """Results of journal trades by group, and the P&L calendar (roadmap 23.3).
 
 Win and loss figures count closed legs only: an open leg's P&L is not
-realised yet (``open`` counts them). A trade in several groups (two tags)
+realised yet (``open`` counts them). An option that was assigned or
+exercised is neither: its premium is in the shares it became. A trade in several groups (two tags)
 counts once in each. The calendar books each closed leg's realised P&L on
 its exit day (UTC), then sums ISO weeks (Monday to Sunday) and months.
 """
@@ -52,7 +53,7 @@ def _mean(values: Sequence[float]) -> float | None:
 
 
 def _stats(key: str, legs: Sequence[JournalTrade]) -> GroupStats:
-    closed = [t for t in legs if not t.is_open]
+    closed = [t for t in legs if t.is_result]
     pnls = [t.pnl for t in closed]
     wins = [p for p in pnls if p > 0]
     losses = [p for p in pnls if p <= 0]
@@ -64,7 +65,7 @@ def _stats(key: str, legs: Sequence[JournalTrade]) -> GroupStats:
         trades=len(closed),
         wins=len(wins),
         losses=len(losses),
-        open=len(legs) - len(closed),
+        open=sum(t.is_open for t in legs),
         win_rate=len(wins) / len(closed) if closed else None,
         pnl=sum(pnls),
         avg_pnl=_mean(pnls),
@@ -126,7 +127,10 @@ def costly_mistakes(
     since = today - timedelta(days=MISTAKE_DAYS - 1)
     made: dict[int, float | None] = {}
     for leg in legs:
-        if leg.exit_at is None or leg.is_open or not since <= leg.exit_at.date() <= today:
+        # an option that became shares is no result, like in the statistics
+        if leg.exit_at is None or not leg.is_result:
+            continue
+        if not since <= leg.exit_at.date() <= today:
             continue
         amount, so_far = amount_of(leg), made.get(leg.trade_id, 0.0)
         made[leg.trade_id] = None if amount is None or so_far is None else so_far + amount
@@ -211,7 +215,7 @@ def pnl_calendar(trades: Iterable[JournalTrade], amount_of: AmountOf) -> PnlCale
     rows: list[tuple[date, float]] = []
     unconverted = 0
     for trade in trades:
-        if trade.is_open or trade.exit_at is None:
+        if not trade.is_result or trade.exit_at is None:
             continue
         amount = amount_of(trade)
         if amount is None:

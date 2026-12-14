@@ -1284,7 +1284,9 @@ drive paper portfolios too).
 |---|---|---|
 | Assistant | `/assistant`, `/assistant/<id>`, `/assistant/<id>?m=<message>` | Chat with the AI assistant: your chats with search, the chat, header chips for what it can do, skills, attachments and settings |
 | Assistant quality | `/assistant/admin` | Admins only: speed and use by model and prompt version, next to the thumbs-down rate and the unverified share |
-| Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, and a form to record one |
+| Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, a form to record one, and "Correct" on an entry recorded by mistake: a linked entry of today takes it back and the first one stays |
+| Period report | `/insights/report` | One month, quarter or year: TWR and MWR beside the benchmark, net deposits, realised and unrealised P&L, fees, dividends and the largest drawdown, each with the days it covers, as CSV or a page to print |
+| Books history | `/insights/history` | Every deposit, withdrawal, correction, tax setting change, lot pick, statement import and undo of the portfolio, with who, when and the values before and after |
 | Tax | `/insights/tax` | Base currency, where you file, the lot method, US wash sales, specific lot picks, the yearly gains and dividends CSVs, and the open lots on a day as CSV |
 
 ```mermaid
@@ -1400,6 +1402,8 @@ flowchart LR
   factor, a portfolio, a watchlist, a subscription, a push device).
   `PUT /api/onboarding/steps/{step}` stores a skip or a done mark
   (`todo` clears it), `PUT /api/onboarding` closes or reopens the guide.
+  A step the role cannot do is left out: a viewer gets no watchlist step
+  (`STEP_PERMISSIONS` in `app/onboarding.py`).
   The portfolio and watchlist steps are optional: `complete` and the
   progress ("2 of 3 done") count only the other three (FR-01).
   `<app-setup-card>` shows on Today while `show` is true. Admins read
@@ -1490,7 +1494,7 @@ flowchart LR
   T --> P[Place order] --> W[Your orders by hand: Change, Cancel]
 ```
 
-- **Order ticket.** `pages/orders/manual-ticket.page.ts`. A side sheet on the right of your orders by hand (a bottom sheet first on phones), with the PAPER or LIVE stamp on top and a brass edge for real money. Side, ticker, quantity, market or limit, the trade plan and a reason (kept with the order). Side is a two-segment control: Buy turns green and Sell red when picked, and a line under it says "You are buying" or "You are selling" with the side tag (M13). Preview rows in mono say the order so far, and the confirm is brass (`btn-live`) on a LIVE portfolio, the primary otherwise. **Review order** is the one step (PO-08): it calls `POST /api/orders/manual/preview`, where every halt and risk rule runs and nothing is placed, then opens the order ticket (`ConfirmService`, `ticket`) with any cut by the risk limits or a halt note. **Place order** on the ticket places it, **Cancel** sends nothing. A refusal reads in plain words (`order-refusal.ts`). A real-money book asks for a fresh code first (`StepUpService.ensure()`) and the ticker typed on the ticket. `?ticker=&side=` prefill it.
+- **Order ticket.** `pages/orders/manual-ticket.page.ts`. A side sheet on the right of your orders by hand (a bottom sheet first on phones), with the PAPER or LIVE stamp on top and a brass edge for real money. Side, ticker, quantity, market or limit, the trade plan and a reason (kept with the order). Side is a two-segment control: Buy turns green and Sell red when picked, and a line under it says "You are buying" or "You are selling" with the side tag (M13). Preview rows in mono say the order so far, and the confirm is brass (`btn-live`) on a LIVE portfolio, the primary otherwise. **Review order** is the one step (PO-08): it calls `POST /api/orders/manual/preview`, where every halt and risk rule runs and nothing is placed, then opens the order ticket (`ConfirmService`, `ticket`) with any cut by the risk limits or a halt note. At a broker the ticket also shows the latest quote next to the last close, the commission, the margin and the buying power (`broker-preview.ts`). A check past 2 s (5 s for real money) says it is still running. **Place order** on the ticket places it, **Cancel** sends nothing. A refusal reads in plain words (`order-refusal.ts`). A real-money book asks for a fresh code first (`StepUpService.ensure()`) and the ticker typed on the ticket. `?ticker=&side=` prefill it.
 - **Refusals.** A 409 `order_refused` carries `risk_adjustments`. `refusalOf()` (`pages/orders/order-refusal.ts`) reads them from `ApiError.problem`, the whole problem body. `<app-order-refusal>` lists each rule with what it did ("Cuts 100 to 40", "Drops the order") and, when the rules allow a smaller order, offers **Accept a smaller order**, which sends `allow_reduce` and checks again. Preview, place and change are silent: the ticket shows the failure, so no toast repeats it.
 - **Idempotency.** The ticket sends its own `client_id`. A new key is made when the order changes and after it is placed, so a retry of the same order never places it twice.
 - **Change and cancel.** "Your orders by hand" lists `GET /api/orders?origin=manual`. A working order (pending, submitted, partly filled) has **Change** (`<app-order-change-sheet>`: new quantity or limit and a reason, the same refusal panel) and **Cancel** (a reason, `<app-status-change-dialog>`).

@@ -261,6 +261,13 @@
   margin-top: var(--space-2);
 }
 
+// What a return is and its days, under its name.
+.covers {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
 .returns .twr {
   display: block;
   color: var(--muted);

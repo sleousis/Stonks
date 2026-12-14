@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, get_args
 
 import pandas as pd
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, Field, computed_field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
@@ -26,6 +26,7 @@ from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
+from stonks.store.listings import listed_on
 
 _log = get_logger(__name__)
 
@@ -46,6 +47,28 @@ class InstrumentView(BaseModel):
     security_type: str | None = None
 
 
+class ListingView(BaseModel):
+    """An instrument that was listed on the day asked about."""
+
+    id: str
+    name: str | None
+    asset_class: str | None
+    exchange: str | None
+    currency: str | None
+    security_type: str | None
+    #: The listing date, else the first stored daily bar. Null: neither is
+    #: known, and the name counts as listed.
+    listed_from: date | None
+    #: The first day it was no longer listed. Null: still listed.
+    listed_until: date | None
+
+
+class ListingsPage(Page[ListingView]):
+    """One page of the instruments listed on ``as_of``."""
+
+    as_of: date = Field(description="The day the list answers for.")
+
+
 class BarView(BaseModel):
     timestamp: UtcDatetime
     open: float | None
@@ -54,6 +77,22 @@ class BarView(BaseModel):
     close: float | None
     adj_close: float | None
     volume: float | None
+
+
+def adjust_prices(prices: dict[str, float | None]) -> None:
+    """Scale one bar's open, high, low and close by ``adj_close / close``, in
+    place. A bar without both closes keeps its prices. It runs on the values
+    before a :class:`BarView` is made: a model copy per bar slowed a 20-year
+    read by a third (REQ-DATA-STORE-15)."""
+    close, adj_close = prices["close"], prices["adj_close"]
+    if close is None or adj_close is None or close == 0:
+        return
+    factor = adj_close / close
+    for name in ("open", "high", "low"):
+        value = prices[name]
+        if value is not None:
+            prices[name] = value * factor
+    prices["close"] = adj_close
 
 
 class BarSeries(BaseModel):
@@ -65,6 +104,12 @@ class BarSeries(BaseModel):
     truncated: bool
     #: ISO 4217 code the prices are in, from the instrument; null when unknown.
     currency: str | None = None
+    adjusted: bool = Field(
+        default=False,
+        description="True: open, high, low and close are split- and dividend-adjusted "
+        "(scaled by adj_close / close, P13). False: prices as traded. adj_close is "
+        "always adjusted and volume always as traded.",
+    )
 
     @computed_field(description="The day of the last bar; null with no bars (REQ-API-CORE-18).")
     @property
@@ -181,6 +226,16 @@ class MarketDataService:
         items = [InstrumentView(**_clean(r)) for r in df.to_dict(orient="records")]
         return Page[InstrumentView](items=items, total=total, limit=limit, offset=offset)
 
+    def listings(
+        self, *, as_of: date, exchange: str | None = None, limit: int, offset: int
+    ) -> ListingsPage:
+        """The instruments listed on ``as_of``, names delisted since
+        included, by id (REQ-DATA-UNI-8, ``stonks.store.listings``)."""
+        with self._ctx.lake() as lake:
+            df, total = listed_on(lake, as_of, exchange=exchange, limit=limit, offset=offset)
+        items = [ListingView(**_clean(r)) for r in df.to_dict(orient="records")]
+        return ListingsPage(items=items, total=total, limit=limit, offset=offset, as_of=as_of)
+
     def bars(
         self,
         ticker: str,
@@ -189,7 +244,11 @@ class MarketDataService:
         start: date | datetime | None = None,
         end: date | datetime | None = None,
         limit: int = DEFAULT_BAR_LIMIT,
+        adjusted: bool = False,
     ) -> BarSeries:
+        """Bars of one series. ``adjusted`` scales open, high, low and
+        close by ``adj_close / close``, so splits and dividends do not show as
+        jumps (P13); the series says which it holds."""
         iv = _parse_interval(interval)
         if not 1 <= limit <= MAX_BAR_LIMIT:
             raise ValidationError(f"limit must be between 1 and {MAX_BAR_LIMIT}")
@@ -208,16 +267,14 @@ class MarketDataService:
             )
             currency = _instrument_currency(lake, ticker)
         truncated = len(df) > limit
-        records = df.head(limit).to_dict(orient="records")[::-1]
-        bars = [
-            BarView(
-                timestamp=_pydatetime(r["timestamp"]),
-                **{k: finite(_nan_to_none(r[k])) for k in _PRICE_COLS},
-            )
-            for r in records
-        ]
+        bars = _bar_views(df.head(limit).iloc[::-1], adjusted=adjusted)
         return BarSeries(
-            ticker=ticker, interval=iv.code, bars=bars, truncated=truncated, currency=currency
+            ticker=ticker,
+            interval=iv.code,
+            bars=bars,
+            truncated=truncated,
+            currency=currency,
+            adjusted=adjusted,
         )
 
     def coverage(
@@ -345,6 +402,19 @@ class MarketDataService:
 
 
 _PRICE_COLS = ("open", "high", "low", "close", "adj_close", "volume")
+
+
+def _bar_views(df: pd.DataFrame, *, adjusted: bool) -> list[BarView]:
+    """One view per row, read column by column: thousands of rows per call."""
+    stamps = pd.DatetimeIndex(df["timestamp"]).to_pydatetime().tolist()
+    columns = [[finite(v) for v in df[name].tolist()] for name in _PRICE_COLS]
+    out: list[BarView] = []
+    for stamp, *values in zip(stamps, *columns, strict=True):
+        prices: dict[str, float | None] = dict(zip(_PRICE_COLS, values, strict=True))
+        if adjusted:
+            adjust_prices(prices)
+        out.append(BarView(timestamp=stamp, **prices))
+    return out
 
 
 def _has_rows(lake: Any, table: str) -> bool:

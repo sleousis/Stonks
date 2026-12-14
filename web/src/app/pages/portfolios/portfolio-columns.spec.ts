@@ -8,6 +8,7 @@ describe('portfolio columns', () => {
       'value',
       'day_change_pct',
       'total_return',
+      'total_return_label',
       'cash',
       'holdings',
       'following',

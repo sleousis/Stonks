@@ -25,6 +25,7 @@ uv run python -m tools.text_gate               # words: no em dash in docs, neve
 uv run python -m tools.one_way_check           # migrations that cannot be undone are named in CHANGELOG.md (CONTRIBUTING.md, Migrations)
 uv run python -m tools.asvs_check              # docs/security-asvs.md has every ASVS item
 uv run python -m tools.pyright_gate            # pyright, fails on errors not in the baseline
+uv run python -m tools.docs_check              # docs rules: no em dash, one topic per page; --wiki FOLDER checks a wiki checkout
 uv run pytest -n auto --cov --cov-report=json && uv run python -m tools.coverage_gate coverage.json
 uv run --with cosmic-ray python -m tools.mutation --only pnl   # mutation testing (slow)
 
@@ -41,12 +42,13 @@ uv run stonks ingest aggregate --tickers AAPL.US --from 1h --to 4h
 uv run stonks ingest all-intervals --tickers AAPL.US
 uv run stonks audit statements [--tickers AAPL.US]   # statement audit (also runs after ingest fundamentals)
 uv run stonks ingest backfill run [--phases ... --exchanges US,LSE --max-calls N --budget N --until-budget]   # resumable full EODHD backfill plus free EDGAR, borrow and TVL phases (docs/backfill.md)
-uv run stonks ingest backfill status [--json] | retry [--phases ...]   # progress per phase, calls today, ETA
-uv run stonks ingest backfill start|pause|resume [--server URL]   # the backfill inside `stonks serve` ([ingest.backfill] run_in_app, STONKS_BACKFILL_IN_APP)
+uv run stonks ingest backfill status [--json] | failed [--phases ...] | retry [--phases ...] --reason "..."   # progress per phase, calls today, ETA, failed units
+uv run stonks ingest backfill start|pause|resume --reason "..." [--server URL]   # the backfill inside `stonks serve` ([ingest.backfill] run_in_app, STONKS_BACKFILL_IN_APP)
 
 # Universes and on-demand data (docs/universes.md)
 uv run stonks universe list | show ID | members ID --as-of YYYY-MM-DD
 uv run stonks universe create ID [--kind list|exchange|rule|index] [--tickers ...|--csv FILE|--spec JSON]
+uv run stonks universe listed [EXCHANGE] --as-of YYYY-MM-DD   # what was listed that day, delisted since included
 uv run stonks universe refresh ID | delete ID --yes | import-index INDEX FILE
 uv run stonks universe ensure ID --start ... --end ... [--interval 1d --source eodhd]
 # Index sources: prefer `eodhd`. `wikipedia_sp500` is only a fallback: Wikipedia dropped the S&P 500 changes table in Aug 2026, so it fails on today's page.
@@ -112,7 +114,7 @@ uv run stonks ingest fx --pairs EURUSD,GBPUSD [--since ...]   # FX rates into th
 uv run stonks ingest borrow [--markets usa,uk]   # IBKR short stock files into borrow_rates
 uv run stonks ingest funds --tickers SPY.US,QQQ.US   # ETF holdings into fund_holdings (look-through, docs/look-through.md)
 uv run stonks ingest edgar --tickers AAPL.US [--kinds filings,insiders,holdings --filers CIK]   # SEC filings, needs [sources.edgar] user_agent
-uv run stonks cash-flows record|list --user E --portfolio ID   # deposits and withdrawals (TWR, MWR)
+uv run stonks cash-flows record|list|reverse ID --user E --portfolio ID   # deposits and withdrawals (TWR, MWR); reverse corrects a mistake with a linked entry
 uv run stonks imports preview|commit FILE (--new NAME|--portfolio ID) [--mapping JSON|--preset ID --as-of D] | list | undo ID [--confirm] | save-mapping NAME | mappings | map SYMBOL TICKER | presets   # CSV statements (23.17), DEGIRO presets
 uv run stonks assistant eval [--base-url URL --model M] [--record]   # the assistant's eval set; --record adds to the default-model gate (assistant/eval_baseline.json)
 
@@ -188,7 +190,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - **Bars.** `bars (ticker, timestamp, interval, ...)` holds every interval. `prices` is a read-only view of `interval='1d'`. Bars sit behind the `BarStore` seam: the DuckDB table or hive-partitioned Parquet under `<lake dir>/bars`, recorded in `lake_settings.bars_backend`.
 - **Instruments.** `instruments` (renamed from `tickers`) carries `asset_class` and the domain identifiers. The EODHD ticker (`AAPL.US`) is one access key among many.
 - **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events`, `assistant_tool_audit`, `controls_reviews` and `engine_events`, `pnl_corrections` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete. `order_overrides` allows one update, the use, and refuses every delete. `lab_runs` and their `lab_trials` refuse every update and delete once the run has its verdict (migration 098, P2).
-- **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry` resets it.
+- **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry --reason "..."` resets it.
 - **Error columns.** `jobs.error` and `lab_runs.error` hold a plain sentence for everyone. `*.error_detail` holds the raw error and is returned to admins only.
 
 ## Conventions to match
@@ -198,7 +200,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - Logging via `stonks.logging.get_logger(name)` (structlog JSON). Cross-block actions carry a `run_id` / `tick_id` so logs correlate.
 - Free-tier EODHD only returns EOD prices; the fundamentals endpoint returns a text error. Live fundamentals tests skip on that signal, never fail.
 - **`Literal` vs `Enum`.** Default to `Literal[...]` for closed sets of string tags that cross serialization boundaries (DB columns, JSON, vendor APIs). Use `StrEnum` when the set grows behavior, needs iteration, or named symbols read better (e.g. `Role`, `Mode`).
-- Docs: plain, short English, one topic per page, no em dashes. `docs/api/*` and `docs/mcp.md` are generated.
+- Docs: plain, short English, one topic per page, no em dashes. `docs/api/*`, `docs/site/examples.html` and `docs/mcp.md` are generated.
 
 ## Known external limits
 

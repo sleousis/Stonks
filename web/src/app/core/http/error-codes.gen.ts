@@ -265,6 +265,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  lake_unavailable: {
+    status: 503,
+    meaning: 'The market data file cannot be opened. The rest of the app works.',
+    action: 'Read the detail for the reason. The app tries the file again by itself.',
+    refusal: false,
+    generic: false,
+  },
   large_order_unconfirmed: {
     status: 409,
     meaning: 'A large order needs its amount typed to confirm.',

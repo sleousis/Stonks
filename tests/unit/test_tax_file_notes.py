@@ -92,7 +92,9 @@ def test_an_open_lot_without_a_price_is_marked():
         TaxFill(2, "NOPX.US", "buy", 5, 10.0, 0.0, _at(2024, 2, 1), "USD"),
     ]
     lots = open_lots(fills, date(2024, 9, 30), TaxSettings("us"))
-    rows = open_lot_rows(lots, date(2024, 9, 30), "USD", FX, {"SAP.XETRA": 120.0})
+    rows = open_lot_rows(
+        lots, date(2024, 9, 30), "USD", FX, {"SAP.XETRA": (date(2024, 9, 30), 120.0)}
+    )
     by = {r["ticker"]: r for r in rows}
     assert by["SAP.XETRA"]["gap"] == ""
     assert by["NOPX.US"]["gap"] == "no price on or before 2024-09-30"

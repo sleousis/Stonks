@@ -3,8 +3,9 @@ daily bars, the open-leg mark, and base-currency conversion."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
+import pandas as pd
 import pytest
 
 from stonks.accounts import DEFAULT_PORTFOLIO_ID, Scope
@@ -68,6 +69,28 @@ def test_manual_round_trip_in_a_foreign_base_currency_needs_an_fx_rate(settings,
     assert (leg.currency, leg.pnl_base) == ("USD", None)
     cal = service.calendar(DEFAULT_PORTFOLIO_ID)
     assert cal.unconverted == 1 and cal.fx_missing == ["USD"]
+    # REQ-BOOKS-X-12: with a rate, the trade and the calendar say its day
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        lake.upsert_fx_rates(
+            pd.DataFrame(
+                [
+                    {
+                        "base_currency": "EUR",
+                        "quote_currency": "USD",
+                        "observation_date": date(2026, 3, 23),
+                        "rate": 1.25,
+                        "source": "fake",
+                    }
+                ]
+            )
+        )
+    finally:
+        lake.close()
+    [leg] = service.trades(DEFAULT_PORTFOLIO_ID, TradeFilter(sleeve="manual")).items
+    assert (leg.pnl_base, leg.fx_date) == (pytest.approx(6.4), date(2026, 3, 23))
+    cal = service.calendar(DEFAULT_PORTFOLIO_ID)
+    assert cal.fx_first_day == cal.fx_last_day == date(2026, 3, 23)
     # flat bars: high 50.5 and low 49.5 around a 50 entry
     assert leg.mae_pct == pytest.approx(-0.01)
     assert leg.exit_efficiency == pytest.approx(1.0)

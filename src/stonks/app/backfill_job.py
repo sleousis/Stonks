@@ -23,6 +23,12 @@ Pause stops it after the batch in flight is stored; resume carries on from
 it back as it was. ``[ingest.backfill] run_in_app`` turns it on, and
 ``auto_start`` starts it when the app starts.
 
+It pauses itself when the lake's disk falls below the floor of the
+``disk_space`` health check, says so in ``detail``, and stays paused, over
+a restart too, until an admin resumes it (REQ-DATA-BF-15). Start, pause,
+resume and retry each leave an audit row with who and why
+(REQ-DATA-BF-14), and so does a pause of its own.
+
 Progress: the backfill is not a runner job, so it keeps its own
 :class:`~stonks.core.progress.ProgressTracker` (docs/design/live-progress.md,
 4.2): one step per phase counted in units, the calls left today as the
@@ -40,14 +46,17 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, ValidationError
 from stonks.app.jobs import JobProgress, JobRunner
 from stonks.app.last_known import LastKnown, Reading
+from stonks.app.pagination import Page, PageWindow
+from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.config import Settings
@@ -57,6 +66,8 @@ from stonks.logging import get_logger
 
 if TYPE_CHECKING:
     from stonks.ingest.backfill.service import BackfillStatus
+    from stonks.ingest.backfill.state import BackfillState
+    from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.app.backfill_job")
 
@@ -81,6 +92,13 @@ _PROGRESS_SECONDS = 2.0
 #: stop checks.
 _LANE_POLL_SECONDS = 2.0
 
+#: Who a pause of the backfill's own is audited under.
+BACKFILL_ACTOR = "service:backfill"
+#: Who a call from inside the app is audited under when it names nobody.
+APP_ACTOR = "service:app"
+_AUDIT_TARGET = "backfill"
+BackfillAction = Literal["backfill.start", "backfill.pause", "backfill.resume", "backfill.retry"]
+
 RunState = Literal["off", "idle", "running", "pausing", "paused", "finished", "stopped", "failed"]
 _Desired = Literal["running", "paused", "finished"]
 
@@ -94,6 +112,51 @@ class BackfillStartRequest(BaseModel):
     exchanges: list[str] | None = None
     #: API calls a UTC day may reach (default ``[ingest.backfill] daily_budget``).
     budget: int | None = Field(default=None, ge=1)
+
+
+class BackfillStartBody(BackfillStartRequest):
+    """``POST /api/ingest/backfill/start``: what to run, and why."""
+
+    reason: Reason
+
+    def request(self) -> BackfillStartRequest:
+        return BackfillStartRequest(**self.model_dump(exclude={"reason"}))
+
+
+class BackfillReasonBody(BaseModel):
+    """Pause or resume, and why."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Reason
+
+
+class BackfillRetryBody(BackfillReasonBody):
+    #: Phases whose failed units to try again (default: every phase).
+    phases: list[str] | None = None
+
+
+class BackfillRetryView(BaseModel):
+    #: How many failed units will be tried again.
+    units: int
+    #: The phases asked for (``None``: every phase).
+    phases: list[str] | None
+
+
+class BackfillFailedUnitView(BaseModel):
+    """A part of a phase given up on after its last attempt."""
+
+    phase: str
+    title: str
+    #: What failed: a ticker, an exchange, a day, a calendar.
+    unit: str
+    exchange: str | None
+    #: The last error, without secrets (``None``: none was recorded).
+    error: str | None
+    attempts: int
+    #: Runs that died while this part was being written.
+    crashes: int
+    failed_at: UtcDatetime
 
 
 class BackfillPhaseView(BaseModel):
@@ -131,7 +194,8 @@ class BackfillStatusView(BaseModel):
     request: BackfillStartRequest | None = None
     started_at: UtcDatetime | None = None
     stopped_at: UtcDatetime | None = None
-    #: How the last run ended (the runner's reason) and why.
+    #: How the last run ended (the runner's reason) and why. ``disk``: it
+    #: paused itself because the lake's disk is too full.
     last_stop: str | None = None
     detail: str | None = None
     error: str | None = None
@@ -175,6 +239,15 @@ def check_start(settings: Settings, request: BackfillStartRequest) -> list[str]:
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
     return [p.phase_id for p in phases]
+
+
+class _Saved(NamedTuple):
+    """What the control file remembers over a restart."""
+
+    desired: _Desired
+    request: BackfillStartRequest | None
+    #: Why the backfill paused itself (``None``: a person paused it).
+    paused_by_disk: str | None = None
 
 
 def _utcnow() -> datetime:
@@ -234,7 +307,25 @@ class BackfillJobService:
 
     # ---- control -----------------------------------------------------------------------
 
-    def start(self, request: BackfillStartRequest) -> BackfillStatusView:
+    def start(
+        self,
+        request: BackfillStartRequest,
+        *,
+        actor: str = APP_ACTOR,
+        reason: str | None = None,
+        action: BackfillAction = "backfill.start",
+    ) -> BackfillStatusView:
+        """Start for a person: refused while the disk is too full, audited
+        with ``actor`` and ``reason`` before anything runs."""
+        check_start(self._ctx.settings, request)
+        with self._lock:
+            if self._alive():
+                raise ConflictError("the backfill is already running")
+        problem = self._low_disk()
+        if problem is not None:
+            raise ConflictError(f"the backfill cannot run: {problem}")
+        with self._ctx.state() as state:
+            self._audit(state, actor, action, reason, request.model_dump(exclude_none=True))
         self._start(request)
         return self.status()
 
@@ -249,19 +340,23 @@ class BackfillJobService:
             self._save("running", request)
             self._launch(request)
 
-    def pause(self) -> BackfillStatusView:
+    def pause(self, *, actor: str = APP_ACTOR, reason: str | None = None) -> BackfillStatusView:
         with self._lock:
-            if not self._alive():
-                if self._state == "paused":
-                    return self.status()
-                raise ConflictError("the backfill is not running")
-            self._stop.set()
-            self._state = "pausing"
-            self._save("paused", self._request)
-        _log.info("backfill_job.pausing")
+            paused = not self._alive() and self._state == "paused"
+            if not paused:
+                if not self._alive():
+                    raise ConflictError("the backfill is not running")
+                self._stop.set()
+                self._state = "pausing"
+                self._save("paused", self._request)
+        if not paused:
+            # after the stop: a state database that cannot take the row must
+            # not keep the backfill going
+            self._audit_after(actor, "backfill.pause", reason)
+            _log.info("backfill_job.pausing")
         return self.status()
 
-    def resume(self) -> BackfillStatusView:
+    def resume(self, *, actor: str = APP_ACTOR, reason: str | None = None) -> BackfillStatusView:
         with self._lock:
             if self._alive():
                 if self._stop.is_set():
@@ -270,22 +365,116 @@ class BackfillJobService:
                     )
                 raise ConflictError("the backfill is already running")
             saved = self._load()
-        request = self._request or (saved[1] if saved else None) or BackfillStartRequest()
-        return self.start(request)
+        request = self._request or (saved.request if saved else None) or BackfillStartRequest()
+        return self.start(request, actor=actor, reason=reason, action="backfill.resume")
+
+    def retry(
+        self, phases: list[str] | None, *, actor: str = APP_ACTOR, reason: str | None = None
+    ) -> BackfillRetryView:
+        """Give the failed units of ``phases`` (default: every phase) new
+        attempts. A running backfill gets to them by itself, any other one
+        on its next run."""
+        ids = _phase_ids(phases)
+        with self._ctx.state() as sqlite:
+            bstate = self._backfill_state(sqlite)
+            with sqlite.transaction():
+                count = bstate.retry_failed(ids)
+                self._audit(
+                    sqlite, actor, "backfill.retry", reason, {"phases": ids, "units": count}
+                )
+        _log.info("backfill_job.retry", phases=ids, units=count)
+        return BackfillRetryView(units=count, phases=ids)
+
+    def failed_units(
+        self, phases: list[str] | None, window: PageWindow
+    ) -> Page[BackfillFailedUnitView]:
+        """The units given up on with their last error, newest first in
+        each phase."""
+        from stonks.ingest.backfill.registry import select_phases
+
+        titles = {p.phase_id: p.title for p in select_phases(None)}
+        ids = _phase_ids(phases)
+        with self._ctx.state() as sqlite:
+            units, total = self._backfill_state(sqlite).failed_units(
+                ids, limit=window.limit, offset=window.offset
+            )
+        return Page[BackfillFailedUnitView](
+            items=[
+                BackfillFailedUnitView(
+                    phase=u.phase,
+                    title=titles.get(u.phase, u.phase),
+                    unit=u.key,
+                    exchange=u.exchange,
+                    error=u.error,
+                    attempts=u.attempts,
+                    crashes=u.crashes,
+                    failed_at=u.failed_at,
+                )
+                for u in units
+            ],
+            total=total,
+            limit=window.limit,
+            offset=window.offset,
+        )
+
+    def _backfill_state(self, sqlite: SqliteState) -> BackfillState:
+        from stonks.ingest.backfill.state import BackfillState
+
+        bstate = BackfillState(sqlite, clock=self._clock)
+        if not bstate.ready():
+            raise ConfigurationError(
+                "the state database has no backfill tables: run `stonks db init`"
+            )
+        return bstate
+
+    def _low_disk(self) -> str | None:
+        from stonks.ingest.backfill.service import low_disk_problem
+
+        return low_disk_problem(self._ctx.settings)
+
+    def _audit(
+        self,
+        state: SqliteState,
+        actor: str,
+        action: BackfillAction,
+        reason: str | None,
+        details: dict[str, Any],
+    ) -> None:
+        AuditLog(state).record(
+            actor,
+            action,
+            _AUDIT_TARGET,
+            details={**details, **({"reason": reason} if reason else {})},
+        )
+
+    def _audit_after(self, actor: str, action: BackfillAction, reason: str | None) -> None:
+        """The audit row of a pause, which is in force already: a write that
+        fails is logged, never raised."""
+        try:
+            with self._ctx.state() as state:
+                self._audit(state, actor, action, reason, {})
+        except Exception as exc:
+            _log.error("backfill_job.audit_failed", action=action, actor=actor, error=str(exc))
 
     def start_hosted(self) -> None:
         """At app start: bring the backfill back as it was, or start it when
         ``auto_start`` is on. Never raises: a backfill that cannot start
         must not keep the app down."""
+        from stonks.ingest.backfill.pulse import end_stale_pulse
+
+        end_stale_pulse(self._ctx.settings.state.path)
         cfg = self._ctx.settings.ingest.backfill
         if not cfg.run_in_app:
             return
         saved = self._load()
-        desired, request = saved if saved else (None, None)
+        desired = saved.desired if saved else None
+        request = saved.request if saved else None
         with self._lock:
             self._request = request
             if desired == "paused":
                 self._state = "paused"
+                if saved is not None and saved.paused_by_disk is not None:
+                    self._last_stop, self._detail = "disk", saved.paused_by_disk
                 return
             if desired == "finished":
                 self._state = "finished"
@@ -336,10 +525,10 @@ class BackfillJobService:
         def again() -> None:
             self.wait(STOP_TIMEOUT_SECONDS)
             saved = self._load()
-            if saved is None or saved[0] != "running":
+            if saved is None or saved.desired != "running":
                 return
             try:
-                self._start(self._request or saved[1] or BackfillStartRequest())
+                self._start(self._request or saved.request or BackfillStartRequest())
             except Exception as exc:  # logged; the next start tries again
                 _log.error("backfill_job.restart_failed", error=str(exc))
 
@@ -464,17 +653,12 @@ class BackfillJobService:
     def _status_read(self, budget: int) -> Callable[[], BackfillStatus]:
         """The per phase counts read (run on the ``LastKnown`` thread)."""
         from stonks.ingest.backfill.service import backfill_status
-        from stonks.ingest.backfill.state import BackfillState
 
         cfg = self._ctx.settings.ingest.backfill
 
         def read() -> BackfillStatus:
             with self._ctx.state() as sqlite:
-                bstate = BackfillState(sqlite, clock=self._clock)
-                if not bstate.ready():
-                    raise ConfigurationError(
-                        "the state database has no backfill tables: run `stonks db init`"
-                    )
+                bstate = self._backfill_state(sqlite)
                 return backfill_status(
                     bstate, cfg.model_copy(update={"daily_budget": budget}), today=self._clock()
                 )
@@ -521,14 +705,20 @@ class BackfillJobService:
             self._last_stop, self._detail = report.stopped, report.detail
             self._counts = (report.units_done, report.units_failed, report.calls)
             self._stopped_at = self._clock()
-            if report.stopped == "stopped":
+            if report.stopped == "disk":
+                self._state = "paused"
+                self._save("paused", request, paused_by_disk=report.detail)
+            elif report.stopped == "stopped":
                 saved = self._load()
-                self._state = "paused" if saved and saved[0] == "paused" else "stopped"
+                self._state = "paused" if saved and saved.desired == "paused" else "stopped"
             else:
                 self._state = "finished"
                 self._save("finished", request)
+        if report.stopped == "disk":
+            self._audit_after(BACKFILL_ACTOR, "backfill.pause", report.detail)
         self._refresh_progress(force=True)
-        self._progress.end("cancelled" if report.stopped == "stopped" else "succeeded")
+        early = report.stopped in ("stopped", "disk")
+        self._progress.end("cancelled" if early else "succeeded")
         _log.info("backfill_job.ended", stopped=report.stopped, detail=report.detail)
 
     def _beat(self, detail: str) -> None:
@@ -576,12 +766,12 @@ class BackfillJobService:
 
     def _run(self, request: BackfillStartRequest, stop: threading.Event) -> Any:
         from stonks.app.backfill_topup import default_source
+        from stonks.ingest.backfill.pulse import PulseWriter
         from stonks.ingest.backfill.service import (
             build_runner,
             free_source_factory,
             make_pipeline_factory,
         )
-        from stonks.ingest.backfill.state import BackfillState
 
         settings = self._ctx.settings
         cfg = settings.ingest.backfill
@@ -599,13 +789,11 @@ class BackfillJobService:
             else:
                 stop.wait(seconds)  # a stop request wakes a long wait
 
+        pulse = PulseWriter(settings.state.path, clock=self._clock)
+        pulse.start()
         try:
             with self._ctx.lake() as lake, self._ctx.state() as sqlite:
-                bstate = BackfillState(sqlite, clock=self._clock)
-                if not bstate.ready():
-                    raise ConfigurationError(
-                        "the state database has no backfill tables: run `stonks db init`"
-                    )
+                bstate = self._backfill_state(sqlite)
                 if not {"instruments", "treasury_rates"} <= set(lake.tables()):
                     raise ConfigurationError("the lake is not migrated: run `stonks db init`")
                 runner, _budget = build_runner(
@@ -629,9 +817,12 @@ class BackfillJobService:
                     write_gate=self._lane_gate,
                     heartbeat=self._beat,
                     give_way=self._lane_wanted,
+                    low_disk=self._low_disk,
+                    pulse=pulse,
                 )
                 return runner.run()
         finally:
+            pulse.end()
             _close(source)
 
     def _lane_wanted(self) -> bool:
@@ -717,10 +908,17 @@ class BackfillJobService:
     def _control_path(self) -> Path:
         return Path(self._ctx.settings.state.path).parent / CONTROL_FILE
 
-    def _save(self, desired: _Desired, request: BackfillStartRequest | None) -> None:
+    def _save(
+        self,
+        desired: _Desired,
+        request: BackfillStartRequest | None,
+        *,
+        paused_by_disk: str | None = None,
+    ) -> None:
         payload = {
             "desired": desired,
             "request": request.model_dump(mode="json") if request is not None else None,
+            "paused_by_disk": paused_by_disk,
             "updated_at": self._clock().isoformat(),
         }
         path = self._control_path()
@@ -731,7 +929,7 @@ class BackfillJobService:
         except OSError as exc:  # the run goes on; only a restart forgets it
             _log.warning("backfill_job.control_unwritable", path=str(path), error=str(exc))
 
-    def _load(self) -> tuple[_Desired, BackfillStartRequest | None] | None:
+    def _load(self) -> _Saved | None:
         path = self._control_path()
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
@@ -740,12 +938,25 @@ class BackfillJobService:
                 raise ValueError(f"unknown state {desired!r}")
             raw = payload.get("request")
             request = BackfillStartRequest.model_validate(raw) if raw is not None else None
+            why = payload.get("paused_by_disk")
         except FileNotFoundError:
             return None
         except (OSError, ValueError, KeyError, TypeError) as exc:
             _log.warning("backfill_job.control_unreadable", path=str(path), error=str(exc))
             return None
-        return desired, request
+        return _Saved(desired, request, str(why) if why else None)
+
+
+def _phase_ids(phases: list[str] | None) -> list[str] | None:
+    """The phase ids asked for, checked (``None``: every phase)."""
+    from stonks.ingest.backfill.registry import select_phases
+
+    if not phases:
+        return None
+    try:
+        return [p.phase_id for p in select_phases(phases)]
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
 
 
 def calls_detail(report: BackfillStatus) -> str:

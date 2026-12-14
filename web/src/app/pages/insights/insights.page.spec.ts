@@ -10,6 +10,7 @@ import { provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { SessionService } from '../../core/auth/session.service';
+import { formatDate } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { tick } from '../../../testing/http';
 import { AGREEMENT, INSIGHTS, LOOK_THROUGH, SNAPSHOTS, TOTALS } from './insights.fixtures';
@@ -157,6 +158,18 @@ describe('InsightsPage', () => {
     expect(returns).not.toContain('Return +');
     expect(returns).not.toMatch(/\(\+[\d.]+%\)/);
     expect(returns).toContain('Money-weighted, per year');
+    // Each figure names its method and its days, the benchmark stands beside
+    // it, and "annualized" is there only for the figure per year.
+    const start = formatDate('2026-09-24');
+    const end = formatDate('2026-09-25');
+    expect(returns).toContain(`TWR, ${start} to ${end}`);
+    expect(returns).toContain('SPY.US +0.3%');
+    expect(returns.match(/annualized/g)).toHaveLength(1);
+    expect(returns).toContain(`MWR, ${formatDate('2025-09-01')} to ${end}, annualized`);
+    // The inputs' own days (REQ-BOOKS-X-12).
+    const asOf = el.querySelector('.as-of')!.textContent!;
+    expect(asOf).toContain(`Prices up to ${end}.`);
+    expect(asOf).toContain(`Exchange rates of ${start}.`);
     expect(returns).toContain('+8.5%');
     expect(returns).toContain('+$5,000.00');
     expect(returns).toContain('Record a deposit or withdrawal');

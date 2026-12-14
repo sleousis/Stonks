@@ -12,6 +12,11 @@ top (:mod:`stonks.config_overrides`). It is re-read at most every
 :data:`OVERRIDES_TTL_SECONDS`, and at once after a change made through this
 context, so blocks that read settings per run pick a change up without a
 restart.
+
+A lake file that does not open never keeps the app down (REQ-DATA-STORE-14).
+The context starts without it, :attr:`AppContext.lake_problem` says which
+file and why, every use of the lake raises ``LakeUnavailableError``, and the
+file is tried again at most every :data:`LAKE_RETRY_SECONDS`.
 """
 
 from __future__ import annotations
@@ -21,7 +26,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
-from stonks.app.errors import ConfigurationError, ValidationError
+from stonks.app.errors import ConfigurationError, LakeUnavailableError, ValidationError
 from stonks.config import Settings
 from stonks.ingest.sources.base import DataSource
 from stonks.ingest.sources.registry import (
@@ -33,6 +38,7 @@ from stonks.ingest.sources.registry import (
 from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
+from stonks.store.lake_open import OPEN_ERRORS, is_file_problem, open_problem
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.app.context")
@@ -42,6 +48,8 @@ SourceFactory = Callable[[], DataSource]
 #: Longest time a process keeps using settings before it re-reads the
 #: console overrides another process may have written.
 OVERRIDES_TTL_SECONDS = 2.0
+#: Shortest time between two tries to open a lake that did not open.
+LAKE_RETRY_SECONDS = 15.0
 
 
 def _configure_duckdb(settings: Settings) -> None:
@@ -72,6 +80,9 @@ class AppContext:
         self._lock = threading.Lock()
         self._source_factory = source_factory
         self._anchor: DuckDBLake | None = None
+        self._lake_lock = threading.Lock()
+        self._lake_problem: str | None = None
+        self._lake_tried_at = 0.0
         _configure_duckdb(settings)
 
     # ---- settings ----------------------------------------------------------
@@ -127,27 +138,88 @@ class AppContext:
 
     # ---- lifecycle ---------------------------------------------------------
 
-    def start(self) -> None:
-        """Apply pending migrations to both stores and pin the lake open."""
+    def start(self, *, need_lake: bool = False) -> None:
+        """Apply pending migrations to both stores and pin the lake open. A
+        lake file that does not open is noted and tried again later, unless
+        ``need_lake`` (the deployer's rehearsal must fail on it). A
+        migration that fails on an open lake still raises."""
         if self._anchor is not None:
             return
         started = time.perf_counter()
-        anchor = DuckDBLake(self.settings.lake.path)
-        anchor.migrate()
+        with self._lake_lock:
+            opened = self._open_anchor(must=need_lake)
         with SqliteState(self.settings.state.path) as state:
             state.migrate()
-        self._anchor = anchor
-        _log.info("app.context.started", seconds=round(time.perf_counter() - started, 3))
+        _log.info(
+            "app.context.started",
+            seconds=round(time.perf_counter() - started, 3),
+            lake="open" if opened else "unavailable",
+        )
+
+    def _open_anchor(self, *, must: bool = False) -> bool:
+        """Open, migrate and pin the lake (the caller holds ``_lake_lock``).
+        False, with the reason kept, when the file does not open."""
+        path = self.settings.lake.path
+        self._lake_tried_at = time.monotonic()
+        try:
+            anchor = DuckDBLake(path)
+        except OPEN_ERRORS as exc:
+            if must:
+                raise
+            return self._note_lake_problem(open_problem(path, exc), exc)
+        try:
+            anchor.migrate()
+        except BaseException as exc:
+            anchor.close()
+            if must or not is_file_problem(exc):
+                raise
+            return self._note_lake_problem(open_problem(path, exc), exc)
+        if self._lake_problem is not None:
+            _log.info("app.context.lake_back")
+        self._anchor, self._lake_problem = anchor, None
+        return True
+
+    def _note_lake_problem(self, problem: str, exc: BaseException) -> bool:
+        if problem != self._lake_problem:
+            _log.error("app.context.lake_unavailable", problem=problem, error=str(exc))
+        self._lake_problem = problem
+        return False
+
+    @property
+    def lake_problem(self) -> str | None:
+        """Why the lake does not open, as last tried (``None``: it does).
+        Memory only."""
+        return self._lake_problem
+
+    def _need_lake(self) -> None:
+        """Try a lake that did not open again, at most every
+        :data:`LAKE_RETRY_SECONDS`, and refuse while it still does not."""
+        problem = self._lake_problem
+        if problem is None:
+            return
+        # one caller tries, the others are refused at once, never queued
+        if not self._lake_lock.acquire(blocking=False):
+            raise LakeUnavailableError(problem)
+        try:
+            if self._lake_problem is None:
+                return
+            due = time.monotonic() - self._lake_tried_at >= LAKE_RETRY_SECONDS
+            if not (due and self._open_anchor()):
+                raise LakeUnavailableError(self._lake_problem or problem)
+        finally:
+            self._lake_lock.release()
 
     def close(self) -> None:
-        if self._anchor is not None:
-            self._anchor.close()
-            self._anchor = None
+        with self._lake_lock:
+            if self._anchor is not None:
+                self._anchor.close()
+                self._anchor = None
 
     # ---- per-operation resources -------------------------------------------
 
     @contextmanager
     def lake(self) -> Iterator[DuckDBLake]:
+        self._need_lake()
         lake = DuckDBLake(self.settings.lake.path)
         try:
             yield lake

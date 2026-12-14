@@ -825,6 +825,9 @@ class ScheduleService:
 
     def readiness(self) -> ProbeView:
         probe = readiness(self._ctx.settings.state.path, self._ctx.settings.lake.path)
+        problem = self._ctx.lake_problem
+        if problem is not None:
+            return _probe(False, {**probe.checks, "lake": problem}, "readiness")
         return _probe(probe.ok, probe.checks, "readiness")
 
     def liveness(self) -> ProbeView:

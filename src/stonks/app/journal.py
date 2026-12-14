@@ -26,12 +26,15 @@ from stonks.accounts import DEFAULT_OWNER_ID, Role, Scope
 from stonks.accounts.audit import AuditLog, text_length
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.option_marks import option_marks
 from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.options import is_option_id, parse_contract_id
+from stonks.fx import day_range
 from stonks.journal.analytics import (
     MISTAKE_DAYS,
     CalendarBucket,
@@ -276,6 +279,17 @@ class JournalTradeView(_SleeveNamed):
         description="An open leg: the day of the close its P&L is marked at. Null when closed, "
         "or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26).",
     )
+    multiplier: float = Field(
+        default=1.0,
+        description="Units per contract: 1 for a stock, 100 for a standard option. Prices are "
+        "per unit, pnl counts it.",
+    )
+    premium_to_shares: float | None = Field(
+        default=None,
+        description="An option that was assigned or exercised: the premium that moved into the "
+        "price of the shares (positive received, negative paid). Its own pnl is then 0 and it "
+        "counts as neither a win nor a loss (REQ-ADV-OPTLIVE-19).",
+    )
     holding_days: float
     pnl: float
     return_pct: float
@@ -283,6 +297,11 @@ class JournalTradeView(_SleeveNamed):
     dividends: float
     currency: str
     pnl_base: float | None
+    fx_date: date | None = Field(
+        default=None,
+        description="The day of the exchange rate behind pnl_base; null in the base currency or "
+        "with no rate (REQ-BOOKS-X-12).",
+    )
     #: Worst and best move from the entry while held, as fractions (<= 0, >= 0).
     mae_pct: float | None
     mfe_pct: float | None
@@ -294,7 +313,8 @@ class JournalTradeView(_SleeveNamed):
         "bars), partial_bars (a hole in them while held) or other_currency (the trade's price "
         "is in another currency than the bars) (REQ-BOOKS-JRN-25).",
     )
-    #: stop, signal, exit_no_pick, risk_rule or manual.
+    #: stop, signal, exit_no_pick, risk_rule, halt, manual, or how an option
+    #: ended: assignment, exercise or expiry.
     exit_trigger: str | None
     stop_price: float | None
     #: order_plan or protective_stop.
@@ -428,6 +448,12 @@ class BreakdownView(BaseModel):
     #: Legs left out because their currency has no FX rate.
     unconverted: int
     fx_missing: list[str]
+    fx_first_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts in the base currency; "
+        "null when no rate was needed (REQ-BOOKS-X-12).",
+    )
+    fx_last_day: date | None = Field(default=None, description="The newest one.")
 
 
 class CalendarBucketView(BaseModel):
@@ -462,6 +488,12 @@ class PnlCalendarView(BaseModel):
     day_notes: list[DayNoteView] = Field(
         default_factory=list, description="Your notes on the days in range, oldest first."
     )
+    fx_first_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts in the base currency; "
+        "null when no rate was needed (REQ-BOOKS-X-12).",
+    )
+    fx_last_day: date | None = Field(default=None, description="The newest one.")
 
 
 class MistakeFlagView(BaseModel):
@@ -523,6 +555,8 @@ class _Book:
     annotations: dict[int, Annotation]
     playbooks: dict[str, str]
     fx_missing: list[str]
+    #: leg id -> the day of the rate behind its base P&L.
+    fx_days: dict[str, date | None] = field(default_factory=dict)
     #: Trade id -> paper or live, by the entry day.
     series: dict[int, Literal["paper", "live"]] = field(default_factory=dict)
 
@@ -674,6 +708,7 @@ class JournalService:
         chosen = self._filter(book, f)
         cal = pnl_calendar(chosen, lambda t: book.money[t.leg_id][1])
         notes = self.day_notes(portfolio_id, since=since, until=until)
+        first_rate, last_rate = day_range(book.fx_days.get(t.leg_id) for t in chosen)
         return PnlCalendarView(
             portfolio_id=portfolio_id,
             base_currency=book.base_currency,
@@ -689,6 +724,8 @@ class JournalService:
             unconverted=cal.unconverted,
             fx_missing=book.fx_missing,
             day_notes=notes,
+            fx_first_day=first_rate,
+            fx_last_day=last_rate,
         )
 
     def day_notes(
@@ -835,6 +872,7 @@ class JournalService:
                 continue
             converted.append(_in_base(t, base))
         groups = group_stats(converted, lambda t: self._keys(book, t, by))
+        first_rate, last_rate = day_range(book.fx_days.get(t.leg_id) for t in chosen)
         return BreakdownView(
             portfolio_id=portfolio_id,
             by=by,
@@ -844,6 +882,8 @@ class JournalService:
             groups=[GroupStatsView.of(g) for g in groups],
             unconverted=unconverted,
             fx_missing=book.fx_missing,
+            fx_first_day=first_rate,
+            fx_last_day=last_rate,
         )
 
     def mistake_flags(self, portfolio_id: str) -> MistakeFlagsView:
@@ -895,7 +935,7 @@ class JournalService:
             playbooks = {p.id: p.name for p in list_playbooks(state, owner, include_archived=True)}
         live = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
         gone = [a for a in annotations.values() if a.trade_id not in live]
-        gone.sort(key=lambda a: a.updated_at, reverse=True)
+        gone.sort(key=lambda a: (a.updated_at, a.trade_id), reverse=True)
         return [
             OrphanedReviewView(
                 trade_id=a.trade_id,
@@ -1093,18 +1133,25 @@ class JournalService:
             segments = return_segments(state, portfolio_id)
         tickers = sorted({f.ticker for f in ledger.fills})
         start = min((f.filled_at for f in ledger.fills), default=now)
-        bars, currencies, fx = self._market(tickers, start, now, base)
+        bars, currencies, fx, marks = self._market(tickers, start, now, base)
         foreign = _foreign_priced(ledger, currencies)
         if bars is not None and foreign:
             bars = pd.DataFrame(bars[~bars["ticker"].isin(sorted(foreign))])
         trades = [
             replace(t, excursions_missing="other_currency") if t.ticker in foreign else t
-            for t in build_trades(ledger, bars=bars, now=now)
+            for t in build_trades(
+                ledger,
+                bars=bars,
+                now=now,
+                marks={cid: price for cid, (price, _) in marks.items()},
+                mark_days={cid: day for cid, (_, day) in marks.items()},
+            )
         ]
         series: dict[int, Literal["paper", "live"]] = {
             t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades
         }
         money: dict[str, tuple[str, float | None]] = {}
+        fx_days: dict[str, date | None] = {}
         missing: set[str] = set()
         for t in trades:
             ccy = t.currency or currencies.get(t.ticker, base)
@@ -1112,6 +1159,7 @@ class JournalService:
             if rate is None:
                 missing.add(ccy)
             money[t.leg_id] = (ccy, t.pnl * rate if rate is not None else None)
+            fx_days[t.leg_id] = fx.rate_day(ccy, base, _day_of(t)) if fx and rate else None
         return _Book(
             portfolio_id=portfolio_id,
             owner_id=owner,
@@ -1121,38 +1169,45 @@ class JournalService:
             annotations=annotations,
             playbooks=playbooks,
             fx_missing=sorted(missing),
+            fx_days=fx_days,
             series=series,
         )
 
     def _market(
         self, tickers: Sequence[str], start: datetime, now: datetime, base: str
-    ) -> tuple[pd.DataFrame | None, dict[str, str], FxRates | None]:
-        """Daily bars from the first entry day, instrument currencies and FX."""
+    ) -> tuple[pd.DataFrame | None, dict[str, str], FxRates | None, dict[str, tuple[float, date]]]:
+        """Daily bars from the first entry day, instrument currencies, FX and
+        the latest quote mark (per share, with its day) of each option."""
         from stonks.core.interval import Interval
         from stonks.fx import load_fx_rates
 
         if not tickers:
-            return None, {}, None
+            return None, {}, None, {}
         lo = datetime.combine(start.date(), time.min)
         hi = datetime.combine(now.date(), time.max)
         frames: list[pd.DataFrame] = []
         fx: FxRates | None = None
+        options = {t: parse_contract_id(t) for t in tickers if is_option_id(t)}
+        wanted = {*tickers, *(c.underlying for c in options.values())} - set(options)
         with self._context.lake() as lake:
-            for ticker in tickers:
+            for ticker in (t for t in tickers if t not in options):
                 df = lake.get_bars(ticker, Interval.DAY_1, lo, hi)
                 if not df.empty:
                     frames.append(df.assign(ticker=ticker))
             cur = lake.sql(
                 "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [list(tickers)],
+                [sorted(wanted)],
             )
             currencies = {
                 str(i): str(c).upper() for i, c in zip(cur["id"], cur["currency"], strict=True)
             }
+            for cid, contract in options.items():
+                currencies[cid] = currencies.get(contract.underlying, contract.currency)
+            marks = option_marks(lake, sorted(options)) if options else {}
             if any(c != base for c in currencies.values()):
                 fx = load_fx_rates(lake, {*currencies.values(), base})
         bars = pd.concat(frames, ignore_index=True) if frames else None
-        return bars, currencies, fx
+        return bars, currencies, fx, marks
 
     def _filter(self, book: _Book, f: TradeFilter) -> list[JournalTrade]:
         out: list[JournalTrade] = []
@@ -1187,7 +1242,7 @@ class JournalService:
                 continue
             if f.side is not None and t.side != f.side:
                 continue
-            if f.outcome is not None and (t.is_open or (t.pnl > 0) != (f.outcome == "win")):
+            if f.outcome is not None and (not t.is_result or (t.pnl > 0) != (f.outcome == "win")):
                 continue
             out.append(t)
         return out
@@ -1239,6 +1294,8 @@ class JournalService:
             exit_price=t.exit_price,
             is_open=t.is_open,
             mark_date=t.mark_date,
+            multiplier=t.multiplier,
+            premium_to_shares=t.premium_to_shares,
             holding_days=t.holding_days,
             pnl=t.pnl,
             return_pct=t.return_pct,
@@ -1246,6 +1303,7 @@ class JournalService:
             dividends=t.dividends,
             currency=currency,
             pnl_base=base,
+            fx_date=book.fx_days.get(t.leg_id),
             mae_pct=t.mae_pct,
             mfe_pct=t.mfe_pct,
             exit_efficiency=t.exit_efficiency,

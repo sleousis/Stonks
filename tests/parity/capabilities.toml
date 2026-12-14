@@ -44,7 +44,7 @@ domain = "data"
 title = "List a source's exchanges, run the full backfill in the shell"
 routes = []
 console = { limited = "operator bulk jobs, run by the scheduler" }
-cli = ["stonks ingest exchanges", "stonks ingest backfill run", "stonks ingest backfill status", "stonks ingest backfill retry"]
+cli = ["stonks ingest exchanges", "stonks ingest backfill run", "stonks ingest backfill status"]
 mcp = { limited = "operator bulk jobs, run by the scheduler" }
 
 [[capability]]
@@ -64,6 +64,24 @@ routes = ["GET /api/ingest/backfill/status", "POST /api/ingest/backfill/start", 
 console = { limited = "operator job for admins, run from the CLI or started with the app (run_in_app, auto_start)" }
 cli = ["stonks ingest backfill start", "stonks ingest backfill pause", "stonks ingest backfill resume"]
 mcp = "backfill_status"
+
+[[capability]]
+id = "ingest.backfill_failed"
+domain = "data"
+title = "Read the backfill's failed units with their last error, and try them again"
+routes = ["GET /api/ingest/backfill/failed", "POST /api/ingest/backfill/retry"]
+console = "retryBackfill"
+cli = ["stonks ingest backfill failed", "stonks ingest backfill retry"]
+mcp = { limited = "operator job for admins; backfill_status shows how many units failed" }
+
+[[capability]]
+id = "data.jobs"
+domain = "data"
+title = "See how long ago each scheduled data job last succeeded"
+routes = ["GET /api/data/jobs"]
+console = "listDataJobs"
+cli = "stonks health"
+mcp = { limited = "the health report carries each job's age" }
 
 [[capability]]
 id = "data.quarantine"
@@ -127,6 +145,15 @@ routes = ["GET /api/market/instruments"]
 console = "listInstruments"
 cli = { limited = "research reads live in the console and MCP" }
 mcp = "search_instruments"
+
+[[capability]]
+id = "market.listings"
+domain = "data"
+title = "What was listed on an exchange on a past day"
+routes = ["GET /api/market/listings"]
+console = { limited = "a research read for the CLI, the API and MCP" }
+cli = "stonks universe listed"
+mcp = "list_listings"
 
 [[capability]]
 id = "market.indices"
@@ -797,6 +824,15 @@ cli = "stonks report"
 mcp = "list_fills"
 
 [[capability]]
+id = "orders.broker_sync"
+domain = "trading"
+title = "Last broker sync of a book and its orders in an unknown state"
+routes = ["GET /api/orders/broker-sync"]
+console = "getOrderSync"
+cli = "stonks reconcile list"
+mcp = { limited = "the assistant reads order states with list_orders" }
+
+[[capability]]
 id = "brokers.info"
 domain = "trading"
 title = "Broker in use (kind, paper, live allowed)"
@@ -925,6 +961,15 @@ routes = ["GET /api/insights/look-through"]
 console = "getLookThrough"
 cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
+
+[[capability]]
+id = "insights.period_report"
+domain = "insights"
+title = "Period report of a portfolio: a month, a quarter or a year"
+routes = ["GET /api/insights/period-report"]
+console = "getPeriodReport"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_period_report"
 
 [[capability]]
 id = "insights.behaviour"
@@ -1237,6 +1282,15 @@ routes = ["GET /api/risk/live"]
 console = "getLiveRisk"
 cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_live_risk"
+
+[[capability]]
+id = "risk.greeks"
+domain = "risk"
+title = "A portfolio's summed option Greeks: dollar delta, gamma, vega and theta"
+routes = ["GET /api/risk/greeks"]
+console = "getPortfolioGreeks"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_portfolio_greeks"
 
 [[capability]]
 id = "risk.snapshots"
@@ -2205,11 +2259,12 @@ routes = [
   "GET /api/exports/round-trips",
   "GET /api/exports/snapshots",
   "GET /api/exports/pnl",
+  "GET /api/exports/period-report",
   "GET /api/exports/positions",
   "GET /api/exports/cash-flows",
   "GET /api/exports/lab-trials",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -2632,6 +2687,24 @@ routes = ["POST /api/portfolios/{portfolio_id}/cash-flows"]
 console = "recordCashFlow"
 cli = "stonks cash-flows record"
 mcp = { limited = "moving money in a book stays in the console and the CLI" }
+
+[[capability]]
+id = "portfolio.cash_flows.reverse"
+domain = "portfolio"
+title = "Correct a deposit or withdrawal recorded by mistake with a linked reversing entry"
+routes = ["POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse"]
+console = "reverseCashFlow"
+cli = "stonks cash-flows reverse"
+mcp = { limited = "moving money in a book stays in the console and the CLI" }
+
+[[capability]]
+id = "portfolio.books_history"
+domain = "portfolio"
+title = "Books history of a portfolio: flows, corrections, tax settings, lot picks, imports and undos"
+routes = ["GET /api/portfolios/{portfolio_id}/books-history"]
+console = "listBooksHistory"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "list_books_history"
 
 [[capability]]
 id = "orders.drafts"

@@ -213,6 +213,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `get_pnl` | `GET /api/pnl` |
 | `get_risk_policy` | `GET /api/risk/policy` |
 | `get_live_risk`, `list_risk_snapshots` (VaR, ES, violations and decay) | `GET /api/risk/live`, `GET /api/risk/snapshots` |
+| `get_portfolio_greeks` (summed dollar delta, gamma, vega and theta) | `GET /api/risk/greeks` |
 | `get_golive_report` (every go-live check with value, limit and verdict) | `GET /api/strategies/{id}/golive` |
 | `list_ledger_runs`, `get_ledger_run` (the trial ledger: hypothesis, trials, verdict) | `GET /api/lab/ledger[/{run_id}]` |
 | `get_schedule` (jobs, next and last runs, market session) | `GET /api/schedule` |
@@ -229,7 +230,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_strategies`, `get_strategy` (with survival reports) | `GET /api/strategies[/{id}]` |
 | `list_shadow_decisions`, `list_shadow_pnl` | `GET /api/shadow/decisions`, `GET /api/shadow/pnl` |
 | `get_shadow_pnl` | `GET /api/shadow/strategies/{id}/pnl` |
-| `search_instruments`, `list_indices`, `get_index_members`, `get_bars`, `get_coverage` | `GET /api/market/...` |
+| `search_instruments`, `list_listings`, `list_indices`, `get_index_members`, `get_bars`, `get_coverage` | `GET /api/market/...` |
 | `list_orders`, `list_fills` | `GET /api/orders[/fills]` |
 | `list_ticks`, `get_tick` | `GET /api/ticks[/{id}]` |
 | `list_ingest_runs` | `GET /api/ingest/runs` |

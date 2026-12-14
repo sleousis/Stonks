@@ -14,7 +14,7 @@ from typing import Any
 from stonks.ingest.backfill.base import BackfillContext, BackfillPhase
 from stonks.ingest.backfill.budget import CallBudget
 from stonks.ingest.backfill.registry import select_phases
-from stonks.ingest.backfill.runner import BackfillRunner, RunReport
+from stonks.ingest.backfill.runner import BackfillRunner, RunPulse, RunReport
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import BackfillState, DayCalls
 from stonks.ingest.pipeline import IngestPipeline
@@ -61,6 +61,18 @@ def limit_duckdb(lake: DuckDBLake, settings: BackfillSettings) -> None:
         raise BackfillSetupError(f"duckdb_memory_limit {memory!r} is not a size like 1GB")
     configure_limits(memory_limit=memory, threads=int(settings.duckdb_threads))
     apply_limits(lake.con)
+
+
+def low_disk_problem(settings: Any) -> str | None:
+    """Why the lake's disk is too full for the backfill, ``None`` while it
+    is not (REQ-DATA-BF-15). The floor is the health report's own
+    (``[production.health] min_free_disk_pct`` and ``min_free_disk_gb``)."""
+    from stonks.ops.disk import check_floor
+
+    health = settings.production.health
+    return check_floor(
+        settings.lake.path, min_pct=health.min_free_disk_pct, min_gb=health.min_free_disk_gb
+    ).problem
 
 
 def make_pipeline_factory(
@@ -138,10 +150,13 @@ def build_runner(
     write_gate: Callable[[], AbstractContextManager[object]] | None = None,
     heartbeat: Callable[[str], None] | None = None,
     give_way: Callable[[], bool] | None = None,
+    low_disk: Callable[[], str | None] | None = None,
+    pulse: RunPulse | None = None,
 ) -> tuple[BackfillRunner, CallBudget]:
     """A runner and its budget, with the budget metering ``source``.
-    ``should_stop``, ``write_gate``, ``heartbeat`` and ``give_way`` are the
-    host's hooks (see :class:`BackfillRunner`)."""
+    ``should_stop``, ``write_gate``, ``heartbeat``, ``give_way``,
+    ``low_disk`` and ``pulse`` are the host's hooks (see
+    :class:`BackfillRunner`)."""
     clock = clock or (lambda: datetime.now(UTC))
     sleep = sleep or time.sleep
     budget = CallBudget(
@@ -177,6 +192,8 @@ def build_runner(
         write_gate=write_gate,
         heartbeat=heartbeat,
         give_way=give_way,
+        low_disk=low_disk,
+        pulse=pulse,
     )
     return runner, budget
 
@@ -285,5 +302,6 @@ __all__ = [
     "check_plan",
     "free_source_factory",
     "limit_duckdb",
+    "low_disk_problem",
     "make_pipeline_factory",
 ]

@@ -105,3 +105,13 @@ class BusyError(ConflictError):
         super().__init__(message)
         self.retry_after = retry_after
         self.headers = {"Retry-After": str(retry_after)}
+
+
+class LakeUnavailableError(AppError):
+    """The lake file does not open (damaged, written by a newer DuckDB, held
+    by another process): HTTP 503. The app serves what needs no lake and
+    tries the file again by itself (REQ-DATA-STORE-14)."""
+
+    title = "Lake unavailable"
+    code = "lake_unavailable"
+    http_status = 503

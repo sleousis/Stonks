@@ -164,3 +164,18 @@ def test_a_fund_list_over_one_hundred_percent_never_adds_up_past_the_book() -> N
     assert sum(s.value for s in lt.country) == pytest.approx(10_000.0)
     assert sum(n.value for n in lt.names) == pytest.approx(10_000.0)
     assert lt.listed_fund_value == pytest.approx(10_000.0)
+
+
+def test_a_list_older_than_120_days_is_stale():
+    # REQ-BOOKS-LT-7
+    from datetime import timedelta
+
+    from stonks.funds import STALE_LIST_DAYS
+
+    spy = {"SPY.US": FUNDS["SPY.US"]}
+    read = DAY + timedelta(days=STALE_LIST_DAYS)
+    [fresh] = look_through(_book(), spy, countries={}, names={}, as_of=read).funds
+    late = read + timedelta(days=1)
+    [old] = look_through(_book(), spy, countries={}, names={}, as_of=late).funds
+    assert (fresh.age_days, fresh.stale) == (120, False)
+    assert (old.age_days, old.stale) == (121, True)

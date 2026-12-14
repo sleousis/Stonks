@@ -55,6 +55,8 @@ ADMIN_PAGES = (
     # Phase 19 and 20, and 22.6
     "/assistant",
     "/insights/cash-flows",
+    "/insights/report",
+    "/insights/history",
     "/insights/tax",
     "/going-live?portfolio=pf_default",
     "/orders/new",

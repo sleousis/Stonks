@@ -1294,16 +1294,29 @@ def health(
     """Check data freshness, stuck/failed runs and open risk halts. Stale data
     or a stuck run opens the global operational halt (cleared by the next
     healthy check). Exit code 1 when unhealthy, so a scheduler can alert."""
+    from contextlib import nullcontext
+
     from stonks.production.halts import run_health
     from stonks.production.health import notify_health_change
+    from stonks.store.lake_open import open_or_problem
 
     settings = _settings()
     state = SqliteState(settings.state.path)
     try:
-        with _open_lake(settings.lake.path) as lake:
-            universe = _production_universe(lake, settings, None, tickers, required=False)
+        lake, problem = open_or_problem(settings.lake.path)
+        with lake or nullcontext():
+            universe = (
+                _production_universe(lake, settings, None, tickers, required=False)
+                if lake is not None
+                else []
+            )
             report = run_health(
-                state, lake, universe, settings.production.health, settings=settings
+                state,
+                lake,
+                universe,
+                settings.production.health,
+                settings=settings,
+                lake_problem=problem,
             )
         report = _with_deploy_check(report, settings)
         if notify:
@@ -1366,7 +1379,8 @@ def pnl(
     change since the previous row (blank when more than 4 days apart, see
     ``days``), cumulative return and drawdown from the running peak."""
     from stonks.insights.flows import flows_or_missing, lake_fx_loader
-    from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
+    from stonks.insights.labels import return_figures
+    from stonks.insights.returns import net_flows
     from stonks.production.pnl import load_pnl
 
     settings = _settings()
@@ -1412,11 +1426,9 @@ def pnl(
             " TWR and MWR are left out[/yellow]"
         )
         return
-    basis = "annual" if mwr_is_annualized(points) else "over the range"
-    console.print(
-        f"time-weighted {pct(twr(points, flows))}, money-weighted ({basis})"
-        f" {pct(mwr(points, flows))}, net deposits {net_flows(points, flows):+,.2f}"
-    )
+    for figure in return_figures(points, flows):
+        console.print(f"{figure.label}: {pct(figure.value)}", soft_wrap=True)
+    console.print(f"net deposits {net_flows(points, flows):+,.2f}")
 
 
 # Re-export bound logger so tests / users can discover it easily

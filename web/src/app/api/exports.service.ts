@@ -9,6 +9,7 @@ import {
   exportJournal,
   exportLabTrials,
   exportOrders,
+  exportPeriodReport,
   exportPnl,
   exportPositions,
   exportRoundTrips,
@@ -24,6 +25,7 @@ export type ExportKind =
   | 'round-trips'
   | 'snapshots'
   | 'pnl'
+  | 'period-report'
   | 'positions'
   | 'cash-flows'
   | 'lab-trials'
@@ -35,6 +37,8 @@ export type ExportFormat = 'csv' | 'json';
 export interface ExportOptions {
   runId?: string;
   since?: string;
+  /** The month, quarter or year of a `period-report` file. */
+  period?: string;
   /** The strategy of a `strategy-history` file, and its format. */
   strategyId?: string;
   format?: ExportFormat;
@@ -57,8 +61,8 @@ export interface CsvFile {
 
 /**
  * CSV downloads of the picked portfolio (orders, fills, journal, round
- * trips, snapshots, P&L, positions, cash flows), of the lab's trial results, and an admin's files
- * of the strategies (the inventory, one strategy's history). They ride on
+ * trips, snapshots, P&L, positions, cash flows, period reports), of the lab's trial results,
+ * and an admin's files of the strategies (the inventory, one strategy's history). They ride on
  * the session like any other call, then the page saves the blob.
  */
 @Injectable({ providedIn: 'root' })
@@ -89,6 +93,14 @@ export class ExportsService {
           exportPnl({ query: { ...portfolio, since: options.since ?? null }, ...AS_BLOB }),
         );
         break;
+      case 'period-report':
+        got = await unwrapBlob(
+          exportPeriodReport({
+            query: { ...portfolio, period: options.period ?? '' },
+            ...AS_BLOB,
+          }),
+        );
+        break;
       case 'positions':
         got = await unwrapBlob(exportPositions({ query: portfolio, ...AS_BLOB }));
         break;
@@ -113,7 +125,9 @@ export class ExportsService {
         );
         break;
     }
-    const scope = fileScope(kind, options) ?? portfolio.portfolio_id ?? 'mine';
+    const book = portfolio.portfolio_id ?? 'mine';
+    const own = options.period ? `${book}-${options.period}` : book;
+    const scope = fileScope(kind, options) ?? own;
     const name = csvName(kind, scope);
     const fallback = options.format === 'json' ? name.replace(/\.csv$/, '.json') : name;
     const file: CsvFile = {

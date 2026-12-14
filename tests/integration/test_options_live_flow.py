@@ -124,7 +124,9 @@ def test_a_short_put_expiring_tomorrow_gets_a_held_closing_ticket_at_the_mid(liv
     assert ticket.order.position_effect == "close" and ticket.order.order_type == "limit"
     assert ticket.preview["notional"] == pytest.approx(400.0)  # 2 x 2.00 x 100
     assert "what_if" in ticket.preview
-    assert any(e.title == "Option orders wait for you" for e in published)
+    [notice] = [e for e in published if e.title == "Option order waits for you"]
+    assert notice.deep_link == f"/orders/approvals?ticket={ticket.id}"
+    assert notice.urgency == "normal" and "AAPL" not in notice.body
     assert not gw.sent  # nothing reaches the broker before approval
 
 
@@ -313,7 +315,9 @@ def test_an_assignment_is_booked_once_into_the_ledger(live_book, gw):
         ("AAPL.US", 200.0, 190.0, "buy"),  # a short put assigned buys the shares
         (PUT_190, 2.0, 0.0, "buy"),
     ]
-    assert any(e.title == "Option assigned or exercised" for e in published)
+    [notice] = published
+    assert (notice.title, notice.urgency) == ("Option assigned", "high")
+    assert notice.deep_link.startswith("/orders/eae-") and "AAPL" not in notice.body
     rows = live_book.sql("SELECT kind, shares FROM option_events")
     assert [(r["kind"], r["shares"]) for r in rows] == [("assignment", 200.0)]
 

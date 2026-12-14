@@ -43,6 +43,10 @@ def test_changes_no_journey_reaches_run_none(path):
     assert sel.tests == ()
 
 
+def test_a_docs_site_change_runs_its_journey():
+    assert _select("docs/site/style.css").tests == ("tests/e2e/test_docs_site.py",)
+
+
 def test_a_docs_and_requirements_change_runs_none():
     assert _select("docs/roadmap.md", "docs/requirements/ux.md").mode == "none"
 

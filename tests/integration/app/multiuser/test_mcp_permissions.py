@@ -21,6 +21,7 @@ no state between calls (each call opens its own client session).
 
 from __future__ import annotations
 
+import re
 import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -52,6 +53,7 @@ from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.settings import ConnectionsConfig
 from stonks.mcp.client import ApiClient
 from stonks.mcp.server import build_server
+from stonks.mcp.tool_routes import tool_route_calls
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.integration.app.conftest import make_fake_source, make_settings, seed_workspace
@@ -394,6 +396,7 @@ CASES: dict[str, Case] = {
     "get_index_members": _c(
         "GET", "/api/market/indices/{index_id}/members", lambda i: {"index_id": "nope"}
     ),
+    "list_listings": _c("GET", "/api/market/listings", lambda i: {"as_of": "2026-01-05"}),
     "get_bars": _c("GET", "/api/market/bars", lambda i: {"ticker": "UP.US"}),
     "get_coverage": _c("GET", "/api/market/coverage"),
     "get_market_breadth": _c("GET", "/api/market/breadth"),
@@ -417,6 +420,9 @@ CASES: dict[str, Case] = {
     "live_risk": _c("GET", "/api/risk/live", lambda i: {"portfolio_id": i["portfolio"]}),
     "risk_snapshots": _c("GET", "/api/risk/snapshots", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_live_risk": _c("GET", "/api/risk/live", lambda i: {"portfolio_id": i["portfolio"]}),
+    "get_portfolio_greeks": _c(
+        "GET", "/api/risk/greeks", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
     "list_risk_snapshots": _c(
         "GET", "/api/risk/snapshots", lambda i: {"portfolio_id": i["portfolio"]}
     ),
@@ -525,6 +531,11 @@ CASES: dict[str, Case] = {
     "get_insights_totals": _c("GET", "/api/insights/totals"),
     "get_look_through": _c(
         "GET", "/api/insights/look-through", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
+    "get_period_report": _c(
+        "GET",
+        "/api/insights/period-report",
+        lambda i: {"portfolio_id": i["portfolio"], "period": "2026-03"},
     ),
     "get_behaviour_report": _c(
         "GET", "/api/insights/behaviour", lambda i: {"portfolio_id": i["portfolio"]}
@@ -868,6 +879,11 @@ CASES: dict[str, Case] = {
         "/api/portfolios/{portfolio_id}/cash-flows",
         lambda i: {"portfolio_id": i["portfolio"]},
     ),
+    "list_books_history": _c(
+        "GET",
+        "/api/portfolios/{portfolio_id}/books-history",
+        lambda i: {"portfolio_id": i["portfolio"]},
+    ),
     # order drafts (roadmap 20.4): a stale price answers 409 once permitted
     "list_order_drafts": _c("GET", "/api/orders/drafts"),
     # order tickets (roadmap 19.8): read-only over MCP
@@ -1002,6 +1018,18 @@ _PREVIEW_READ_404 = {"delete_universe", "promote_strategy", "retire_strategy", "
 
 def test_every_tool_has_a_case():
     assert set(CASES) == set(TOOLS)
+
+
+def test_the_inventory_lists_the_route_each_case_reaches():
+    """``stonks.inventory`` reads a tool's routes from its source; the cases
+    below prove by a real call which route it reaches."""
+    calls = tool_route_calls()
+    missing = [
+        name
+        for name, case in CASES.items()
+        if (case.route[0], re.sub(r"{[^}]*}", "{}", case.route[1])) not in calls[name]
+    ]
+    assert missing == []
 
 
 @pytest.mark.anyio

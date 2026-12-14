@@ -257,6 +257,7 @@ def test_open_lots_csv(client, people, book):
     )
     assert late[0]["holding_period"] == "long"
     assert late[0]["price"] == "200.000000"
+    assert late[0]["price_date"] <= "2026-04-01" and rows[0]["price_date"] == ""
     assert late[0]["unrealized_gain"] == "640.00"
     before = _rows(
         client.get("/api/tax/exports/lots", params=q | {"as_of": "2025-01-31"}, headers=alice).text
@@ -363,6 +364,14 @@ def test_trade_preview_and_year_estimate(client, people, book):
     assert got["proceeds"] == 8 * 130.0
     assert got["after_tax_proceeds"] == got["proceeds"] - got["estimated_tax"]
     assert got["rates"]["long_term"] > 0
+    # REQ-BOOKS-X-12: your own price has no date, a stored close has its day
+    assert got["price_as_of"] is None
+    closed = client.get(
+        "/api/tax/preview",
+        params={"portfolio_id": pid, "ticker": "UP.US", "side": "sell", "quantity": 1},
+        headers=alice["headers"],
+    )
+    assert closed.status_code == 200 and closed.json()["price_as_of"] is not None
     buy = client.get(
         "/api/tax/preview",
         params={"portfolio_id": pid, "ticker": "UP.US", "side": "buy", "quantity": 1,

@@ -23,6 +23,7 @@ from stonks.app.market import (
     DataCoverage,
     Freshness,
     InstrumentView,
+    ListingsPage,
 )
 from stonks.app.pagination import Page
 from stonks.auth import Permission
@@ -62,6 +63,28 @@ def list_instruments(
         include_delisted=include_delisted,
         limit=page.limit,
         offset=page.offset,
+    )
+
+
+@router.get("/listings", response_model=ListingsPage, operation_id="listListings")
+def list_listings(
+    services: ServicesDep,
+    page: PageDep,
+    as_of: Annotated[date, Query(description="The day to answer for.")],
+    exchange: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=32,
+            description="Only this venue (NYSE) or ticker exchange code (US).",
+        ),
+    ] = None,
+) -> ListingsPage:
+    """The instruments listed on a past day, by id. Names delisted since are
+    included, names listed later are not. A name listed from an unknown day
+    counts as listed, with ``listed_from`` null."""
+    return services.market.listings(
+        as_of=as_of, exchange=exchange, limit=page.limit, offset=page.offset
     )
 
 
@@ -131,9 +154,16 @@ def get_bars(
     start: date | None = None,
     end: date | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_BAR_LIMIT)] = DEFAULT_BAR_LIMIT,
+    adjusted: Annotated[
+        bool, Query(description="split- and dividend-adjusted prices (default) or as traded")
+    ] = True,
 ) -> BarSeries:
-    """Bars in ``[start, end]``; the most recent ``limit`` when truncated."""
-    return services.market.bars(ticker, interval=interval, start=start, end=end, limit=limit)
+    """Bars in ``[start, end]``; the most recent ``limit`` when truncated.
+    Prices are split- and dividend-adjusted unless ``adjusted=false``, and
+    ``adjusted`` in the answer says which (P13)."""
+    return services.market.bars(
+        ticker, interval=interval, start=start, end=end, limit=limit, adjusted=adjusted
+    )
 
 
 @router.get("/data-coverage", response_model=DataCoverage, operation_id="getDataCoverage")

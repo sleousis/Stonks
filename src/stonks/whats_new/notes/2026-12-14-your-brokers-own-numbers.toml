@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "See your broker's numbers before you place an order"
+el = "Δείτε τα νούμερα του χρηματιστή σας πριν δώσετε εντολή"
+
+[body]
+en = "When you preview an order on a broker portfolio, you now see the broker's own fee, the latest price and how much you can still spend. If the broker does not answer, Stonks says so and sends nothing."
+el = "Στην προεπισκόπηση μιας εντολής σε χαρτοφυλάκιο χρηματιστή βλέπετε πλέον την προμήθεια του ίδιου του χρηματιστή, την τελευταία τιμή και πόσα μπορείτε ακόμη να ξοδέψετε. Αν ο χρηματιστής δεν απαντήσει, το Stonks σας το λέει και δεν στέλνει τίποτα."

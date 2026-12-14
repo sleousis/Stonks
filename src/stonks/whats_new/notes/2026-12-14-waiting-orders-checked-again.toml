@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "Waiting orders get one more look"
+el = "Οι εντολές που περιμένουν ελέγχονται ξανά"
+
+[body]
+en = "An order that waits for the market to open is now checked again with a fresh price shortly before the opening. The Orders page also tells you when your broker's numbers are more than 15 minutes old."
+el = "Μια εντολή που περιμένει να ανοίξει η αγορά ελέγχεται πλέον ξανά με νέα τιμή λίγο πριν το άνοιγμα. Η σελίδα Εντολές σας λέει επίσης όταν τα στοιχεία του χρηματιστή σας είναι παλιότερα από 15 λεπτά."

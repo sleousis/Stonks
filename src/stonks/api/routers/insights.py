@@ -12,6 +12,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.period_query import BenchmarkQuery, PeriodQuery
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.insights import (
     AgreementView,
@@ -20,6 +21,7 @@ from stonks.app.insights import (
     InsightsView,
     LookThroughView,
 )
+from stonks.app.period_report import PeriodReportService, PeriodReportView
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -34,14 +36,7 @@ router = APIRouter(
 def get_insights(
     services: ServicesDep,
     portfolio_id: PortfolioIdDep,
-    benchmark: Annotated[
-        str | None,
-        Query(
-            max_length=32,
-            pattern=r"^[A-Za-z0-9_.\-]+$",
-            description="Ticker beta is measured against. Default SPY.US.",
-        ),
-    ] = None,
+    benchmark: BenchmarkQuery = None,
 ) -> InsightsView:
     """Allocation (asset class, sector, currency, ticker), exposure (gross,
     net, beta), P&L over periods and risk (volatility, drawdown, VaR,
@@ -67,6 +62,24 @@ def get_behaviour(
     effect, overtrading, revenge trades after a loss, and what trading
     against the active strategies cost."""
     return services.insights.behaviour(portfolio_id, since=since)
+
+
+@router.get(
+    "/period-report",
+    response_model=PeriodReportView,
+    operation_id="getPeriodReport",
+    dependencies=needs(Permission.READ),
+)
+def get_period_report(
+    services: ServicesDep,
+    portfolio_id: PortfolioIdDep,
+    period: PeriodQuery,
+    benchmark: BenchmarkQuery = None,
+) -> PeriodReportView:
+    """One of your portfolios over one month, quarter or year: TWR and MWR
+    with their dates, the benchmark over the same dates, net flows, realised
+    and unrealised P&L, fees, dividends and the largest drawdown."""
+    return PeriodReportService(services.context).report(portfolio_id, period, benchmark=benchmark)
 
 
 @router.get(

@@ -14,6 +14,22 @@ import { tick } from '../../../testing/http';
 import { INSIGHTS, LIVE, POLICY, RISK_HISTORY } from './insights.fixtures';
 import { RiskPage, violationText } from './risk.page';
 
+const NO_GREEKS = {
+  mode: 'paper',
+  live: false,
+  portfolio_id: 'pf_2',
+  base_currency: 'USD',
+  as_of: null,
+  option_positions: 0,
+  oldest_quote: null,
+  dollar_delta: 0,
+  dollar_gamma: 0,
+  vega: 0,
+  theta: 0,
+  by_underlying: [],
+  unknown: [],
+};
+
 describe('RiskPage', () => {
   let fixture: ComponentFixture<RiskPage>;
   let http: HttpTestingController;
@@ -78,6 +94,8 @@ describe('RiskPage', () => {
           effective: { ...policy, ...mine },
           ignored: [],
         });
+      case '/api/risk/greeks':
+        return req.flush(NO_GREEKS);
       case '/api/risk/snapshots':
         return req.flush(RISK_HISTORY);
       default:

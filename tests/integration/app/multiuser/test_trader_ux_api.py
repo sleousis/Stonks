@@ -140,8 +140,20 @@ def test_onboarding_completes_without_the_optional_steps(client, people):
     last = client.put("/api/onboarding/steps/alerts", json={"state": "skipped"}, headers=vic)
     view = last.json()
     states = {s["id"]: s["state"] for s in view["steps"]}
-    assert states["portfolio"] == "todo" and states["data"] == "todo"
+    assert states["portfolio"] == "todo"
     assert view["complete"] is True and view["show"] is False
+
+
+def test_id14_the_guide_leaves_out_steps_the_role_cannot_do(client, people):
+    """REQ-ACCT-ID-14: a viewer may follow and open a paper portfolio, but
+    cannot save a watchlist, so that step is left out, not shown as failed."""
+
+    def ids(name: str) -> list[str]:
+        view = client.get("/api/onboarding", headers=people[name]["headers"]).json()
+        return [s["id"] for s in view["steps"]]
+
+    assert ids("vic") == ["account", "portfolio", "follow", "alerts"]
+    assert ids("alice") == ids("ada") == ["account", "portfolio", "data", "follow", "alerts"]
 
 
 def test_the_system_checklist_is_for_admins(client, people):

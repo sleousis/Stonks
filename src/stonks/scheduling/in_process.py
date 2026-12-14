@@ -43,8 +43,10 @@ from stonks.scheduling.jobs import (
     briefing_outcome,
     build_job_specs,
     closed_day_outcome,
+    fund_lists_body,
     job_is_scoped,
     job_universe,
+    no_fund_lists,
     no_gateways,
     options_snapshot_body,
     price_source,
@@ -170,6 +172,19 @@ def in_process_ingest_borrow(ctx: RunContext) -> JobOutcome:
         return no_gateways()
     ex = _executor(ctx)
     job = ex.services.ingest.submit(IngestRequest(kind="borrow", markets=markets))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("ingest_funds")
+def in_process_ingest_funds(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    body = fund_lists_body(ctx)
+    if body is None:
+        return no_fund_lists()
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(body))
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 
 

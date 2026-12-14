@@ -234,11 +234,6 @@ def test_a_split_rescales_the_lot_and_its_excursions():
     assert t.mae_pct == pytest.approx(-0.02)
 
 
-def test_option_contracts_are_left_out():
-    fills = [_fill(1, "o1", "buy", 1, 3.0, 0, ticker="AAPL.US:2026-06-19:C:150")]
-    assert build_trades(_ledger(fills), bars=None, now=NOW) == []
-
-
 # ---- outside trades, coverage of bars and the open-leg mark -----------------------
 
 

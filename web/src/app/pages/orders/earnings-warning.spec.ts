@@ -50,6 +50,12 @@ describe('EarningsWarningLine', () => {
     );
   });
 
+  it('names the open in the exchange time too (REQ-EXEC-ORD-12)', () => {
+    expect(warningText({ ...WARNING, exchange_time_zone: 'America/New_York' })).toContain(
+      'Exchange time: 09:30 New York',
+    );
+  });
+
   it('shows nothing when there is no report', async () => {
     const fixture = await render('MSFT.US');
     (await nextRequest(http, '/api/calendars/earnings-warnings')).flush({

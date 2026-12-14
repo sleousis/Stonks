@@ -87,9 +87,17 @@ HALT_KINDS: tuple[str, ...] = get_args(HaltKind)
 
 TABLE = "risk_halts"
 #: Health checks whose failure opens the operational halt (by name prefix).
+#: ``lake_open`` is one: while the lake cannot be read nobody can say the data
+#: is fresh, so an open halt must not clear and a new one must open.
+OPERATIONAL_CHECKS = (
+    "freshness",
+    "stuck_ticks",
+    "stuck_ingest_runs",
+    "price_check",
+    "lake_open",
+)
 #: Failing checks an operational halt's reason names before "and N more".
 HALT_REASON_CHECKS = 10
-OPERATIONAL_CHECKS = ("freshness", "stuck_ticks", "stuck_ingest_runs", "price_check")
 HEALTH_ACTOR = "service:health"
 
 
@@ -412,13 +420,14 @@ def halt_health_check(state: SqliteState, on: date | None = None) -> HealthCheck
 
 def run_health(
     state: SqliteState,
-    lake: DuckDBLake,
+    lake: DuckDBLake | None,
     universe: Sequence[str],
     config: HealthConfig,
     now: datetime | None = None,
     *,
     actor: str = HEALTH_ACTOR,
     settings: Any | None = None,
+    lake_problem: str | None = None,
 ) -> HealthReport:
     """:func:`check_health`, then :func:`sync_operational_halt` on its
     report (as ``actor``), with :func:`halt_health_check` appended. Only
@@ -428,8 +437,11 @@ def run_health(
 
     It first closes data updates a dead process left ``running`` (a no-op
     on a read-only lake), so they never read as stuck."""
-    _sweep_interrupted_ingest(lake, now)
-    report = check_health(state, lake, universe, config, now=now, settings=settings)
+    if lake is not None:
+        _sweep_interrupted_ingest(lake, now)
+    report = check_health(
+        state, lake, universe, config, now=now, settings=settings, lake_problem=lake_problem
+    )
     if not halts_enabled(state):
         return report
     sync_operational_halt(state, report, actor=actor)
@@ -448,16 +460,19 @@ def _sweep_interrupted_ingest(lake: DuckDBLake, now: datetime | None) -> None:
 
 def read_health(
     state: SqliteState,
-    lake: DuckDBLake,
+    lake: DuckDBLake | None,
     universe: Sequence[str],
     config: HealthConfig,
     now: datetime | None = None,
     *,
     settings: Any | None = None,
+    lake_problem: str | None = None,
 ) -> HealthReport:
     """:func:`check_health` plus :func:`halt_health_check`, read-only: it
     never opens or clears a halt, whatever tickers it is asked about."""
-    report = check_health(state, lake, universe, config, now=now, settings=settings)
+    report = check_health(
+        state, lake, universe, config, now=now, settings=settings, lake_problem=lake_problem
+    )
     if not halts_enabled(state):
         return report
     halt_check = halt_health_check(state, report.checked_at.date())

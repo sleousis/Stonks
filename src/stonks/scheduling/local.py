@@ -63,8 +63,10 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     closed_day_outcome,
     ensure_window,
+    fund_lists_body,
     job_is_scoped,
     job_universe,
+    no_fund_lists,
     no_gateways,
     options_snapshot_body,
     price_source,
@@ -178,6 +180,38 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
         result = build_ingest_pipeline(
             ctx.settings, source, lake, source_factory=build_source
         ).run_metadata(universe)
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("ingest_funds")
+def ingest_funds_action(ctx: RunContext) -> JobOutcome:
+    """The holdings list of every fund held in any portfolio into
+    ``fund_holdings`` (REQ-BOOKS-LT-8). Skipped while no fund is held."""
+    from stonks.funds.held import held_funds
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    body = fund_lists_body(ctx)
+    if body is None:
+        return no_fund_lists()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        state = SqliteState(ctx.settings.state.path)
+        try:
+            funds = held_funds(state, lake)
+        finally:
+            state.close()
+        if not funds:
+            return JobOutcome("skipped", {"reason": "no_held_funds"})
+        source = build_source(body["source"], ctx.settings.sources)
+        result = build_ingest_pipeline(ctx.settings, source, lake).run_fund_holdings(funds)
     detail = {
         "ingest_run_id": result.run_id,
         "ingest_status": result.status,
@@ -322,21 +356,25 @@ def tick_action(ctx: RunContext) -> JobOutcome:
 
 @register_action("health")
 def health_action(ctx: RunContext) -> JobOutcome:
+    from contextlib import nullcontext
+
     from stonks.production.halts import run_health
-    from stonks.store.lake import DuckDBLake
+    from stonks.store.lake_open import open_or_problem
     from stonks.store.state import SqliteState
 
     settings = ctx.settings
     state = SqliteState(settings.state.path)
     try:
-        with DuckDBLake(settings.lake.path) as lake:
+        lake, problem = open_or_problem(settings.lake.path)
+        with lake or nullcontext():
             report = run_health(
                 state,
                 lake,
-                job_universe(ctx, _open_lake_members(lake)),
+                job_universe(ctx, _open_lake_members(lake)) if lake is not None else [],
                 settings.production.health,
                 now=ctx.now,
                 settings=settings,
+                lake_problem=problem,
             )
     finally:
         state.close()
@@ -1022,6 +1060,7 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
             actions_for=_lake_actions(ctx),
             settlement=ctx.settings.production.risk.rules.account_rules,
         )
+        _stamp_fee_rates(ctx, state)
     finally:
         state.close()
     statuses = {r.report.portfolio_id: r.status for r in results}
@@ -1029,6 +1068,20 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
     detail = {"kind": kind, "statuses": statuses, "reports": [r.report.id for r in results]}
     # each check alerted its owner on its own
     return JobOutcome("failed" if bad else "succeeded", detail, alerted=bool(bad))
+
+
+def _stamp_fee_rates(ctx: RunContext, state: Any) -> None:
+    """The FX rate of every commission in another currency (REQ-EXEC-ORD-7).
+    The lake is opened only when a fill needs a rate. While another process
+    holds it the fills wait for the next check or the daily run."""
+    from stonks.execution.fee_fx import stamp_fee_rates
+    from stonks.fx import load_fx_rates
+
+    def rates(currencies: Any) -> Any:
+        with _open_lake_for_reading(ctx) as lake:
+            return load_fx_rates(lake, currencies)
+
+    stamp_fee_rates(state, rates)
 
 
 def _lake_actions(ctx: RunContext) -> Any:

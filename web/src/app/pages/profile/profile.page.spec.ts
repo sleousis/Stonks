@@ -142,6 +142,49 @@ describe('ProfilePage', () => {
     expect(el.textContent).not.toContain('MCP');
   });
 
+  describe('the token list (REQ-ACCT-UX-11)', () => {
+    const section = (el: HTMLElement) => el.querySelector('#tokens')!;
+
+    it('shows a loading state, then an error with a retry that works', async () => {
+      const loading = TestBed.inject(SessionService).load();
+      (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+      await loading;
+      fixture = TestBed.createComponent(ProfilePage);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const first = await nextRequest(controller, '/api/auth/tokens');
+      expect(section(el).querySelector('app-loading-state')).not.toBeNull();
+
+      first.flush(problem(500, 'boom'), { status: 500, statusText: 'Server Error' });
+      await tick();
+      fixture.detectChanges();
+      const error = section(el).querySelector('app-error-state')!;
+      expect(error.textContent).toContain('Could not load your tokens');
+      button(error as HTMLElement, 'Try again').click();
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/auth/tokens')).flush(page([TOKEN]));
+      await tick();
+      fixture.detectChanges();
+      expect(section(el).textContent).toContain('laptop');
+    });
+
+    it('says what to do next when there is none', async () => {
+      const el = await render(TRADER, []);
+      const empty = section(el).querySelector('app-empty-state')!;
+      expect(empty.textContent).toContain('No API tokens');
+      expect(empty.textContent).toContain('Create one to use the MCP server');
+    });
+
+    it('is never blank when nobody is signed in', () => {
+      fixture = TestBed.createComponent(ProfilePage);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(section(el).querySelector('app-empty-state')?.textContent).toContain(
+        'Sign in to see your tokens.',
+      );
+    });
+  });
+
   it('offers only the token scopes your role may hold', async () => {
     const scopes = (el: HTMLElement) =>
       [...el.querySelectorAll('.scopes strong')].map((i) => i.textContent?.trim());
@@ -351,7 +394,7 @@ describe('ProfilePage', () => {
     (await nextRequest(controller, '/api/auth/tokens')).flush(page([]));
     await tick();
     fixture.detectChanges();
-    expect(el.textContent).toContain('No tokens');
+    expect(el.textContent).toContain('No API tokens');
   });
 
   it('in token mode, hides password and token creation', async () => {

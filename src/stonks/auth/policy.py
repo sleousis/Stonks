@@ -238,6 +238,12 @@ def require_consent(principal: Principal) -> None:
         raise ConsentRequired(list(principal.consent_due))
 
 
+def role_may(role: Role, permission: Permission) -> bool:
+    """Whether ``role`` can ever hold ``permission``, whatever credential it
+    signed in with. For guidance only: services still call :func:`require`."""
+    return role in POLICY[permission].roles
+
+
 def require(principal: Principal, permission: Permission) -> None:
     """Raise :class:`PermissionDenied` (or :class:`StepUpRequired`) unless
     ``principal`` holds ``permission``."""

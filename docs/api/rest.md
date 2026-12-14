@@ -21,6 +21,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## account endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#account)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | DELETE | `/api/account` | Delete My Account | `account.delete` | [DeleteAccountRequest](#deleteaccountrequest) |  |
@@ -32,11 +34,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## alerts endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#alerts)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/alerts` | List Alerts | sign-in |  | [Page_AlertView_](#page_alertview_) |
 
 ## assistant endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#assistant)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -125,15 +131,19 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## audit endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#audit)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/audit` | List Audit Log | `audit.read` |  | [Page_AuditEntryView_](#page_auditentryview_) |
+| GET | `/api/audit` | List Audit Log | `audit.read` |  | [CursorPage_AuditEntryView_](#cursorpage_auditentryview_) |
 | GET | `/api/audit/export` | Audit log as CSV | `audit.read` |  | `text/csv` |
 | GET | `/api/audit/facets` | Audit Facets | `audit.read` |  | [AuditFacetsView](#auditfacetsview) |
 | GET | `/api/audit/me` | My Security History | `account.self` |  | [Page_SecurityEventView_](#page_securityeventview_) |
 | GET | `/api/audit/portfolios/{portfolio_id}` | Portfolio Audit | `data.read` |  | [Page_AuditEntryView_](#page_auditentryview_) |
 
 ## auth endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#auth)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -192,6 +202,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## backups endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#backups)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/backups` | List Backups | `operations.run` |  | [Page_BackupView_](#page_backupview_) |
@@ -203,6 +215,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## brokers endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#brokers)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/brokers` | Get Broker Info | sign-in |  | [BrokerInfo](#brokerinfo) |
@@ -210,6 +224,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/brokers/gateways` | Get Broker Gateways | `data.read` |  | [GatewayHealthView](#gatewayhealthview) |
 
 ## calendars endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#calendars)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -232,6 +248,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## catalog endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#catalog)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/catalog/asset-classes` | List Asset Classes | sign-in |  | list[string] |
@@ -239,6 +257,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/catalog/strategies` | List Strategy Classes | sign-in |  | list[[StrategyClassInfo](#strategyclassinfo)] |
 
 ## charts endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#charts)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -248,6 +268,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | `lab.run` |  | [ForecastFanView](#forecastfanview) |
 
 ## connections endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#connections)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -264,11 +286,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## console endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#console)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/console/events` | Stream Console Events | `data.read` |  | SSE of [JobEvent](#jobevent) |
 
 ## controls review endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#controls-review)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -277,15 +303,20 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## data rules endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#data-rules)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/data/holds` | Get Holds | `data.read` |  | [DataHoldsView](#dataholdsview) |
+| GET | `/api/data/jobs` | List Data Jobs | `data.read` |  | list[[DataJobView](#datajobview)] |
 | GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | [Page_QuarantinedBarView_](#page_quarantinedbarview_) |
 | POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
 | GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
 | POST | `/api/ops/retention` | Run Retention | `operations.run` | [RetentionRequest](#retentionrequest) | [RetentionRunView](#retentionrunview) |
 
 ## demo endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#demo)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -294,6 +325,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/demo` | Remove Demo | `data.read` |  |  |
 
 ## deploys endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#deploys)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -313,6 +346,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## execution endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#execution)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/execution/algos` | List Execution Algos | sign-in |  | [AlgoList](#algolist) |
@@ -325,6 +360,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## exports endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#exports)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/exports/cash-flows` | Deposits and withdrawals as CSV | sign-in |  | `text/csv` |
@@ -332,12 +369,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/exports/journal` | Trade journal as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/lab-trials` | Lab trial results as CSV | `lab.run` |  | `text/csv` |
 | GET | `/api/exports/orders` | Orders as CSV | sign-in |  | `text/csv` |
+| GET | `/api/exports/period-report` | Period report as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/pnl` | Daily P&L as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/positions` | Positions as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/round-trips` | Journal round trips as CSV | sign-in |  | `text/csv` |
 | GET | `/api/exports/snapshots` | Portfolio snapshots as CSV | sign-in |  | `text/csv` |
 
 ## factors endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#factors)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -352,11 +392,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## fx endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#fx)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/fx/rate` | Get Fx Rate | sign-in |  | [FxRateView](#fxrateview) |
 
 ## halts endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#halts)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -372,6 +416,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## health endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#health)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/health` | Liveness probe | none |  | [Health](#health) |
@@ -384,11 +430,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## ingest endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#ingest)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| POST | `/api/ingest/backfill/pause` | Pause Backfill | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
-| POST | `/api/ingest/backfill/resume` | Resume Backfill | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
-| POST | `/api/ingest/backfill/start` | Start Backfill | `operations.run` | [BackfillStartRequest](#backfillstartrequest) | [BackfillStatusView](#backfillstatusview) |
+| GET | `/api/ingest/backfill/failed` | List Backfill Failed Units | `operations.run` |  | [Page_BackfillFailedUnitView_](#page_backfillfailedunitview_) |
+| POST | `/api/ingest/backfill/pause` | Pause Backfill | `operations.run` | [BackfillReasonBody](#backfillreasonbody) | [BackfillStatusView](#backfillstatusview) |
+| POST | `/api/ingest/backfill/resume` | Resume Backfill | `operations.run` | [BackfillReasonBody](#backfillreasonbody) | [BackfillStatusView](#backfillstatusview) |
+| POST | `/api/ingest/backfill/retry` | Retry Backfill | `operations.run` | [BackfillRetryBody](#backfillretrybody) | [BackfillRetryView](#backfillretryview) |
+| POST | `/api/ingest/backfill/start` | Start Backfill | `operations.run` | [BackfillStartBody](#backfillstartbody) | [BackfillStatusView](#backfillstatusview) |
 | GET | `/api/ingest/backfill/status` | Get Backfill Status | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
 | POST | `/api/ingest/backfill/topup` | Start Backfill Topup | `operations.run` | [BackfillTopupRequest](#backfilltopuprequest) | [Job](#job) |
 | GET | `/api/ingest/backfill/topup/{job_id}/result` | Get Backfill Topup Result | sign-in |  | [BackfillTopupView](#backfilltopupview) |
@@ -399,25 +449,32 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## insights endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#insights)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/insights` | Get Insights | sign-in |  | [InsightsView](#insightsview) |
 | GET | `/api/insights/agreement` | Get Agreement | sign-in |  | [AgreementView](#agreementview) |
 | GET | `/api/insights/behaviour` | Get Behaviour | sign-in |  | [BehaviourView](#behaviourview) |
 | GET | `/api/insights/look-through` | Get Look Through | `data.read` |  | [LookThroughView](#lookthroughview) |
+| GET | `/api/insights/period-report` | Get Period Report | `data.read` |  | [PeriodReportView](#periodreportview) |
 | GET | `/api/insights/totals` | Get Totals | `portfolio.totals` |  | [InsightsTotalsView](#insightstotalsview) |
 
 ## jobs endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#jobs)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/jobs` | List Jobs | sign-in |  | [Page_Job_](#page_job_) |
+| GET | `/api/jobs` | List Jobs | sign-in |  | [CursorPage_Job_](#cursorpage_job_) |
 | GET | `/api/jobs/{job_id}` | Get Job | sign-in |  | [Job](#job) |
 | POST | `/api/jobs/{job_id}/cancel` | Cancel Job | `lab.run` |  | [Job](#job) |
 | GET | `/api/jobs/{job_id}/events` | Stream Job Events | sign-in |  | SSE of [JobEvent](#jobevent) |
 | POST | `/api/jobs/{job_id}/stream-token` | Create Stream Token | `data.read` |  | [StreamToken](#streamtoken) |
 
 ## journal endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#journal)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -442,13 +499,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## lab endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#lab)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | POST | `/api/lab/backtests` | Start Backtest | `lab.run` | [BacktestRequest](#backtestrequest) | [Job](#job) |
 | GET | `/api/lab/backtests/{job_id}/result` | Get Backtest Result | sign-in |  | [BacktestResult](#backtestresult) |
 | GET | `/api/lab/cost-models` | List Cost Models | sign-in |  | list[[CostModelPreset](#costmodelpreset)] |
 | GET | `/api/lab/ensure/{job_id}/result` | Get Lab Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
-| GET | `/api/lab/ledger` | List Ledger Runs | `lab.run` |  | [Page_LedgerRunView_](#page_ledgerrunview_) |
+| GET | `/api/lab/ledger` | List Ledger Runs | `lab.run` |  | [CursorPage_LedgerRunView_](#cursorpage_ledgerrunview_) |
 | GET | `/api/lab/ledger/{run_id}` | Get Ledger Run | `lab.run` |  | [LedgerRunDetail](#ledgerrundetail) |
 | GET | `/api/lab/lockbox` | Get Lockbox | `data.read` |  | [LockboxView](#lockboxview) |
 | GET | `/api/lab/objectives` | List Lab Objectives | sign-in |  | list[[ObjectiveInfo](#objectiveinfo)] |
@@ -467,6 +526,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## lab-worker endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#lab-worker)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | POST | `/api/lab/worker/claim` | Claim Job | `lab.worker` | [WorkerRef](#workerref) | [ClaimResult](#claimresult) |
@@ -478,6 +539,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/lab/worker/stop` | Stop Worker | `lab.worker` | [WorkerRef](#workerref) | [WorkerStopped](#workerstopped) |
 
 ## live endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#live)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -499,6 +562,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## market endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#market)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/market/bars` | Get Bars | sign-in |  | [BarSeries](#barseries) |
@@ -510,8 +575,11 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
+| GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
 
 ## model-versions endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#model-versions)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -526,6 +594,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/strategies/{strategy_id}/versions/{version}/swap` | Swap Version | `strategy.go_live` | [VersionChangeRequest](#versionchangerequest) | [ModelVersionView](#modelversionview) |
 
 ## notifications endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#notifications)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -544,6 +614,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## onboarding endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#onboarding)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/onboarding` | Get Onboarding | sign-in |  | [OnboardingView](#onboardingview) |
@@ -552,6 +624,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/onboarding/system` | Get System Checklist | `operations.run` |  | [SystemChecklistView](#systemchecklistview) |
 
 ## operations endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#operations)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -564,6 +638,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/ops/drain/resume-report` | Get Resume Report | `app.restart` |  | [ResumeReport](#resumereport) |
 
 ## options endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#options)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -578,14 +654,17 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## orders endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#orders)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/orders` | List Orders | sign-in |  | [Page_OrderView_](#page_orderview_) |
+| GET | `/api/orders` | List Orders | sign-in |  | [CursorPage_OrderView_](#cursorpage_orderview_) |
+| GET | `/api/orders/broker-sync` | Get Order Sync | sign-in |  | [OrderSyncView](#ordersyncview) |
 | GET | `/api/orders/drafts` | List Order Drafts | sign-in |  | [Page_OrderDraftView_](#page_orderdraftview_) |
 | POST | `/api/orders/drafts` | Create Order Draft | `portfolio.trade` | [OrderDraftCreate](#orderdraftcreate) | [OrderDraftView](#orderdraftview) |
 | POST | `/api/orders/drafts/{draft_id}/approve` | Approve Order Draft | `orders.approve` |  | [OrderDraftApproval](#orderdraftapproval) |
 | POST | `/api/orders/drafts/{draft_id}/reject` | Reject Order Draft | `portfolio.trade` | [OrderDraftDecision](#orderdraftdecision) | [OrderDraftView](#orderdraftview) |
-| GET | `/api/orders/fills` | List Fills | sign-in |  | [Page_FillView_](#page_fillview_) |
+| GET | `/api/orders/fills` | List Fills | sign-in |  | [CursorPage_FillView_](#cursorpage_fillview_) |
 | POST | `/api/orders/manual` | Place Manual Order | `portfolio.trade` | [ManualOrderRequest](#manualorderrequest) | [ManualOrderResult](#manualorderresult) |
 | POST | `/api/orders/manual/overrides` | Grant Order Override | `risk.override` | [OrderOverrideRequest](#orderoverriderequest) | [OrderOverrideView](#orderoverrideview) |
 | POST | `/api/orders/manual/plan` | Plan Manual Order | `portfolio.trade` | [TradePlanRequest](#tradeplanrequest) | [TradePlanView](#tradeplanview) |
@@ -601,6 +680,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## people endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#people)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/people` | List People Needing Attention | `users.read` |  | [Page_AttentionView_](#page_attentionview_) |
@@ -612,6 +693,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## platform endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#platform)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/platform` | Host, GPU, containers and log counts from the platform monitor | `platform.read` |  | [PlatformView](#platformview) |
@@ -620,11 +703,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## pnl endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#pnl)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/pnl` | Get Pnl | sign-in |  | [PnlSeries](#pnlseries) |
 
 ## portfolio endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#portfolio)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -637,10 +724,14 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/portfolios` | Create Portfolio | `paper.manage` | [PortfolioCreate](#portfoliocreate) | [PortfolioSummaryView](#portfoliosummaryview) |
 | GET | `/api/portfolios/trading-modes` | List Trading Modes | `data.read` |  | [Page_TradingModeView_](#page_tradingmodeview_) |
 | PATCH | `/api/portfolios/{portfolio_id}` | Rename Portfolio | `paper.manage` | [PortfolioRename](#portfoliorename) | [PortfolioSummaryView](#portfoliosummaryview) |
+| GET | `/api/portfolios/{portfolio_id}/books-history` | List Books History | `data.read` |  | [Page_BooksEntryView_](#page_booksentryview_) |
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
+| POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
 
 ## price-alerts endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#price-alerts)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -654,6 +745,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## push endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#push)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/push/subscriptions` | List Push Subscriptions | sign-in |  | [Page_PushDeviceView_](#page_pushdeviceview_) |
@@ -664,6 +757,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## reconcile endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#reconcile)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/reconcile/reports` | List Reconcile Reports | `data.read` |  | [Page_ReconcileReportView_](#page_reconcilereportview_) |
@@ -671,11 +766,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## requests endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#requests)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/requests/{key}` | What became of a POST, by its Idempotency-Key | `data.read` |  | [RequestOutcome](#requestoutcome) |
 
 ## retirement-choices endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#retirement-choices)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -684,8 +783,11 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## risk endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#risk)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/risk/greeks` | Get Portfolio Greeks | `data.read` |  | [PortfolioGreeksView](#portfoliogreeksview) |
 | GET | `/api/risk/intraday` | List Intraday Snapshots | `data.read` |  | [IntradaySnapshotPage](#intradaysnapshotpage) |
 | GET | `/api/risk/limits` | Get My Risk Limits | sign-in |  | [RiskLimitsView](#risklimitsview) |
 | PUT | `/api/risk/limits` | Set My Risk Limits | `portfolio.manage` | [RiskLimitsUpdate](#risklimitsupdate) | [RiskLimitsView](#risklimitsview) |
@@ -695,6 +797,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## schedule endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#schedule)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/schedule` | Get Schedule | sign-in |  | [ScheduleView](#scheduleview) |
@@ -702,6 +806,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/schedule/{job}/run-now` | Run Now | `operations.run` | [RunNowRequest](#runnowrequest) | [RunNowView](#runnowview) |
 
 ## screener endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#screener)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -726,6 +832,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## shadow endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#shadow)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/shadow/decisions` | List Shadow Decisions | sign-in |  | [Page_ShadowDecisionView_](#page_shadowdecisionview_) |
@@ -734,11 +842,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## sources endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#sources)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/sources` | List Sources | sign-in |  | list[[DataSourceInfo](#datasourceinfo)] |
 
 ## starter endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#starter)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -746,6 +858,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/starter/install` | Install Starter Set | `strategy.trial` |  | [StarterInstallView](#starterinstallview) |
 
 ## statement-imports endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#statement-imports)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -762,11 +876,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## statements endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#statements)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/statements/flags` | List Statement Flags | sign-in |  | [Page_StatementFlagView_](#page_statementflagview_) |
 
 ## status endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#status)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -774,6 +892,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/status/page` | Where the public status page is | sign-in |  | [StatusPageView](#statuspageview) |
 
 ## strategies endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#strategies)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -793,6 +913,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## stream endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#stream)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/stream/engine` | Get Engine Control | `operations.run` |  | [EngineControlView](#enginecontrolview) |
@@ -804,6 +926,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/stream/status` | Get Stream Status | `data.read` |  | [StreamStatusView](#streamstatusview) |
 
 ## studio endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#studio)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -826,6 +950,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## subscriptions endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#subscriptions)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/subscriptions` | List Subscriptions | `data.read` |  | [Page_SubscriptionView_](#page_subscriptionview_) |
@@ -833,6 +959,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PATCH | `/api/subscriptions/{subscription_id}` | Update Subscription | `paper.manage` | [SubscriptionUpdate](#subscriptionupdate) | [SubscriptionView](#subscriptionview) |
 
 ## system-settings endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#system-settings)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -842,6 +970,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/settings/system/{key}/reset` | Reset System Setting | `settings.manage` | [SystemSettingReset](#systemsettingreset) | [SystemSettingView](#systemsettingview) |
 
 ## tax endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#tax)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -859,6 +989,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## tca endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#tca)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/tca/journal` | List Journal | sign-in |  | [Page_JournalEntryView_](#page_journalentryview_) |
@@ -869,6 +1001,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## telegram endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#telegram)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/telegram/link` | Get Link | sign-in |  | [TelegramLinkView](#telegramlinkview) |
@@ -876,6 +1010,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/telegram/link-code` | Create Link Code | `notifications.self` |  | [TelegramLinkCodeView](#telegramlinkcodeview) |
 
 ## ticks endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#ticks)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -885,6 +1021,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/ticks/{tick_id}` | Get Tick | sign-in |  | [TickRunWithOrders](#tickrunwithorders) |
 
 ## universes endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#universes)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -908,6 +1046,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 ## watchlists endpoints
 
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#watchlists)
+
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/watchlists` | List Watchlists | sign-in |  | [Page_WatchlistView_](#page_watchlistview_) |
@@ -917,6 +1057,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/watchlists/{watchlist_id}` | Delete Watchlist | `portfolio.manage` |  |  |
 
 ## whats-new endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#whats-new)
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
@@ -969,6 +1111,7 @@ it leaves a `request.refused` row in the audit log.
 | `lab_queue_full` | 429 | You have too many lab runs waiting. | Wait for one to finish, or cancel one. |
 | `lab_register_failed` | 500 | The lab run finished but its strategy could not be saved. | Nothing was registered. Try the run again. |
 | `lake_busy` | 503 | The market data store is busy with another write. | Wait for the time in Retry-After and try again. |
+| `lake_unavailable` | 503 | The market data file cannot be opened. The rest of the app works. | Read the detail for the reason. The app tries the file again by itself. |
 | `large_order_unconfirmed` | 409 | A large order needs its amount typed to confirm. | Type the amount shown and send it again. |
 | `last_admin` | 409 | You are the last admin, so this account cannot be deleted. | Make another person an admin first. |
 | `link_invalid` | 400 | This link has expired or was replaced. | Ask for a new link. |
@@ -1416,6 +1559,21 @@ A person with something to fix.
 | `vendor_limit` | integer \| null | yes |  |
 | `vendor_used` | integer \| null | yes |  |
 
+### BackfillFailedUnitView
+
+A part of a phase given up on after its last attempt.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `attempts` | integer | yes |  |
+| `crashes` | integer | yes |  |
+| `error` | string \| null | yes |  |
+| `exchange` | string \| null | yes |  |
+| `failed_at` | date-time | yes |  |
+| `phase` | string | yes |  |
+| `title` | string | yes |  |
+| `unit` | string | yes |  |
+
 ### BackfillPhaseView
 
 | Field | Type | Required | Description |
@@ -1430,6 +1588,39 @@ A person with something to fix.
 | `retry` | integer | yes |  |
 | `rows` | integer | yes |  |
 | `title` | string | yes |  |
+
+### BackfillReasonBody
+
+Pause or resume, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log. |
+
+### BackfillRetryBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `phases` | list[string] \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
+
+### BackfillRetryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `phases` | list[string] \| null | yes |  |
+| `units` | integer | yes |  |
+
+### BackfillStartBody
+
+``POST /api/ingest/backfill/start``: what to run, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `budget` | integer \| null | no |  |
+| `exchanges` | list[string] \| null | no |  |
+| `phases` | list[string] \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### BackfillStartRequest
 
@@ -1576,6 +1767,7 @@ A short notice for every signed-in user, until ``until``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `adjusted` | boolean | no | True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded. |
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar; null with no bars (REQ-API-CORE-18). |
@@ -1678,6 +1870,27 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `frames` | list[binary] | yes |  |
 | `meta` | string | yes |  |
 
+### BookChange
+
+One value of an entry.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `field` | string | yes |  |
+| `new` | string \| null | yes | The value after; null when it was removed. |
+| `old` | string \| null | yes | The value before; null when there was none, or the entry predates the recording of old values. |
+
+### BooksEntryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string | yes | For example cash_flow.reversal or tax_settings.update. |
+| `actor_name` | string | yes | Who did it, or the part of Stonks that did. |
+| `at` | string | yes | When it happened, UTC. |
+| `changes` | list[[BookChange](#bookchange)] | yes |  |
+| `id` | integer | yes |  |
+| `target_id` | string \| null | no |  |
+
 ### BorrowCheckSettings
 
 | Field | Type | Required | Description |
@@ -1754,6 +1967,8 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 |-------|------|----------|-------------|
 | `base_currency` | string | yes |  |
 | `by` | "all" \| "sleeve" \| "origin" \| "ticker" \| "side" \| "exit_trigger" \| "tag" \| "mistake" \| "playbook" \| "plan" | yes |  |
+| `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
 | `groups` | list[[GroupStatsView](#groupstatsview)] | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -1825,6 +2040,32 @@ One broker capability the portfolio needs (REQ-EXEC-BRK-18).
 | `kind` | "simulated" \| "alpaca" \| "ibkr" | yes |  |
 | `paper` | boolean | yes |  |
 | `real_money_books` | integer | no |  |
+
+### BrokerPreviewView
+
+What the broker says about the order. Nothing was sent.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `commission` | number \| null | no | The broker's own estimate. |
+| `commission_currency` | string \| null | no |  |
+| `margin` | [MarginUseView](#marginuseview) \| null | no |  |
+| `note` | string \| null | no | Why the cost or margin is missing. |
+| `quote` | [BrokerQuoteView](#brokerquoteview) \| null | no | null: the broker gave no quote. |
+| `warning` | string \| null | no | The broker's warning on the order. |
+
+### BrokerQuoteView
+
+The broker's latest quote for the ticker.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date-time | yes |  |
+| `ask` | number \| null | yes |  |
+| `bid` | number \| null | yes |  |
+| `currency` | string \| null | no | The instrument's own currency. |
+| `delayed` | boolean | yes | Not a real-time price: the data feed runs late. |
+| `last` | number \| null | yes |  |
 
 ### BtwRequest
 
@@ -1981,6 +2222,12 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `kind` | "deposit" \| "withdrawal" | yes |  |
 | `note` | string \| null | no |  |
 
+### CashFlowReverse
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `note` | string \| null | no | Why it was a mistake, kept with the new row. |
+
 ### CashFlowView
 
 | Field | Type | Required | Description |
@@ -1995,6 +2242,8 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `original_amount` | number \| null | no | What was paid, when it was in another currency. |
 | `original_currency` | string \| null | no |  |
 | `portfolio_id` | string | yes |  |
+| `reversed_by` | integer \| null | no | The entry that took this one back, when it was a mistake. |
+| `reverses_id` | integer \| null | no | The mistaken flow this entry takes back. |
 | `source` | "manual" \| "broker" | yes |  |
 
 ### ChannelDefaultView
@@ -2042,6 +2291,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `adjusted` | boolean | no | Always false: chart bars are prices as traded, so fills and signals line up with them. adj_close on each bar is adjusted. |
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `data_as_of` | date \| null | yes | The day of the last bar shown; null with no bars (REQ-API-CORE-18). |
 | `fills` | list[[ChartFillView](#chartfillview)] | yes |  |
@@ -2498,6 +2748,56 @@ Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8). Research only:
 | `portfolio_id` | string | yes |  |
 | `rows` | list[[CoveredCallRowView](#coveredcallrowview)] | yes |  |
 
+### CursorPage_AuditEntryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[AuditEntryView](#auditentryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### CursorPage_FillView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[FillView](#fillview)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### CursorPage_Job_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[Job](#job)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### CursorPage_LedgerRunView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[LedgerRunView](#ledgerrunview)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### CursorPage_OrderView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[OrderView](#orderview)] | yes |  |
+| `limit` | integer | yes |  |
+| `next_cursor` | string \| null | no | Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it. |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### DataCoverage
 
 Which kinds of data the lake holds at all. Calendars, news, fundamentals and option chains need a paid data plan, so an empty page can say "needs a data plan" instead of looking broken (audit F49).
@@ -2529,6 +2829,19 @@ The open operational halt, when stale or disputed prices opened it.
 | `halt` | [DataHaltView](#datahaltview) \| null | no |  |
 | `held_orders` | list[[HeldOrderView](#heldorderview)] | no |  |
 | `held_tickers` | list[[HeldTickerView](#heldtickerview)] | no |  |
+
+### DataJobView
+
+One scheduled job that fills the lake, and its last success.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `age_seconds` | integer \| null | yes |  |
+| `job` | string | yes |  |
+| `last_run_at` | date-time \| null | yes |  |
+| `last_status` | string \| null | yes |  |
+| `last_success_at` | date-time \| null | yes |  |
+| `title` | string | yes |  |
 
 ### DataSourceInfo
 
@@ -2583,7 +2896,7 @@ A trading day's note: the plan before, the review after. Replaces what was there
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `age_seconds` | number \| null | no |  |
-| `block` | "backfill" \| "backfill_status" \| "state_queries" \| "assistant_model" \| "lab" \| "lab_job" \| "notifications" \| "streaming" | yes | Which part of the app is degraded. |
+| `block` | "lake" \| "backfill" \| "backfill_status" \| "state_queries" \| "assistant_model" \| "lab" \| "lab_job" \| "notifications" \| "streaming" | yes | Which part of the app is degraded. |
 | `message` | string | yes | A plain sentence: what is wrong and what it means. |
 | `subject` | string \| null | no |  |
 
@@ -2816,6 +3129,8 @@ Dividends with an ex-date in ``year`` and what they owe beyond the withholding, 
 | `contribution_rate` | number | yes | The SDC rate of this year (0 when none). |
 | `dividends` | list[[DividendLineView](#dividendlineview)] | yes |  |
 | `domicile` | "domiciled" \| "non_domiciled" | yes |  |
+| `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_last_day` | date \| null | no | The newest one. |
 | `gross` | number | yes |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `net` | number | yes |  |
@@ -3085,6 +3400,7 @@ Where rows a preview calls duplicates were imported before.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `before_after_market` | "before" \| "during" \| "after" \| null | no |  |
+| `exchange_time_zone` | string \| null | no |  |
 | `name` | string \| null | no |  |
 | `next_open` | date-time | yes |  |
 | `report_date` | date | yes |  |
@@ -3641,6 +3957,8 @@ A current report (8-K) a company filed (roadmap 23.13).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `fee` | number | yes |  |
+| `fee_currency` | string \| null | no |  |
+| `fee_fx_rate` | number \| null | no |  |
 | `filled_at` | string | yes |  |
 | `id` | integer | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
@@ -3679,11 +3997,13 @@ A current report (8-K) a company filed (roadmap 23.13).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `age_days` | integer | no | Days from the list's date to the day read. |
 | `as_of` | date | yes | The day the fund's holdings list describes. |
 | `covered` | number | yes | Share of the fund the listed holdings explain (0 to 1). |
 | `fund` | string | yes |  |
 | `holdings` | integer | yes | Holdings listed for the fund. |
 | `source` | string | yes |  |
+| `stale` | boolean | no | True for a list older than 120 days: the fund may hold other names now (REQ-BOOKS-LT-7). |
 | `value` | number | yes | Market value of the fund in the book. |
 
 ### FxConversionSettings
@@ -3920,10 +4240,12 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `late_fire_lookback_hours` | integer | no |  |
 | `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
+| `max_data_job_age_days` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
 | `scheduler_heartbeat_minutes` | integer | no |  |
 | `slow_query_window_minutes` | integer | no |  |
+| `stalled_backfill_minutes` | integer | no |  |
 | `stalled_lab_job_minutes` | integer | no |  |
 | `stuck_ingest_minutes` | integer | no |  |
 | `stuck_lab_queue_minutes` | integer | no |  |
@@ -4259,12 +4581,15 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `allocation` | [AllocationView](#allocationview) | yes |  |
+| `benchmark` | string \| null | no | The ticker behind each period's benchmark_return, null when it has no prices. |
+| `benchmark_currency` | string \| null | no | The currency of the benchmark's return. It is not converted. |
 | `cash` | number | yes |  |
 | `currency` | string | yes | Reporting currency. Amounts are not FX-converted. |
 | `data_as_of` | date \| null | yes | The last price day behind the risk figures; null with no prices (REQ-API-CORE-18). |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no | The headline value and day change, the same one /api/pnl carries. |
 | `enough_history` | boolean | no | False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14). |
 | `exposure` | [Exposure](#exposure) | yes |  |
+| `fx_as_of` | date \| null | no | The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_missing` | list[string] | no | Held currencies with no FX rate to the base currency. |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no | Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate. |
 | `mwr` | number \| null | no | Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8). |
@@ -4274,6 +4599,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `past_series` | list[[PastSeriesView](#pastseriesview)] | no | Earlier series, oldest first: the paper history before real money. |
 | `pnl` | list[[PeriodPnl](#periodpnl)] | yes |  |
 | `portfolio_id` | string | yes |  |
+| `returns` | list[[ReturnFigure](#returnfigure)] | no | The returns since the start, each with its method (TWR or MWR), the first and last date it covers and whether it is per year (REQ-BOOKS-PNL-10). |
 | `risk` | [RiskView](#riskview) | yes |  |
 | `series` | "paper" \| "live" | no | The return series the P&L, TWR, MWR and monthly returns read: paper, or live from the day the portfolio moved to real money. |
 | `series_start` | date \| null | no | First day of the current series; null from the start. |
@@ -4599,6 +4925,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `exit_trigger` | string \| null | yes |  |
 | `fees` | number | yes |  |
 | `followed_plan` | boolean \| null | yes |  |
+| `fx_date` | date \| null | no | The day of the exchange rate behind pnl_base; null in the base currency or with no rate (REQ-BOOKS-X-12). |
 | `holding_days` | number | yes |  |
 | `is_open` | boolean | yes |  |
 | `leg_id` | string | yes |  |
@@ -4607,11 +4934,13 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `mark_date` | date \| null | no | An open leg: the day of the close its P&L is marked at. Null when closed, or when no close is stored and the leg is marked at its last fill (REQ-BOOKS-JRN-26). |
 | `mfe_pct` | number \| null | yes |  |
 | `mistakes` | list[string] | yes |  |
+| `multiplier` | number | no | Units per contract: 1 for a stock, 100 for a standard option. Prices are per unit, pnl counts it. |
 | `origin` | "strategy" \| "manual" | yes |  |
 | `playbook_id` | string \| null | yes |  |
 | `playbook_name` | string \| null | yes |  |
 | `pnl` | number | yes |  |
 | `pnl_base` | number \| null | yes |  |
+| `premium_to_shares` | number \| null | no | An option that was assigned or exercised: the premium that moved into the price of the shares (positive received, negative paid). Its own pnl is then 0 and it counts as neither a win nor a loss (REQ-ADV-OPTLIVE-19). |
 | `quantity` | number | yes |  |
 | `r_multiple` | number \| null | yes |  |
 | `return_pct` | number | yes |  |
@@ -4941,6 +5270,33 @@ One recorded lab run: what was tested, why, and how it came out.
 | `max_pct_adv` | number \| null | no |  |
 | `min_median_dollar_volume` | number \| null | no |  |
 
+### ListingView
+
+An instrument that was listed on the day asked about.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | string \| null | yes |  |
+| `currency` | string \| null | yes |  |
+| `exchange` | string \| null | yes |  |
+| `id` | string | yes |  |
+| `listed_from` | date \| null | yes |  |
+| `listed_until` | date \| null | yes |  |
+| `name` | string \| null | yes |  |
+| `security_type` | string \| null | yes |  |
+
+### ListingsPage
+
+One page of the instruments listed on ``as_of``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes | The day the list answers for. |
+| `items` | list[[ListingView](#listingview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### LiveAllocationUpdate
 
 | Field | Type | Required | Description |
@@ -5246,6 +5602,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `adjustments` | list[[RiskAdjustmentView](#riskadjustmentview)] | no |  |
+| `broker` | [BrokerPreviewView](#brokerpreviewview) \| null | no | A preview of a book at a broker: its commission, margin, buying power and latest quote (REQ-EXEC-MAN-11, REQ-EXEC-MAN-12). |
 | `client_id` | string | yes |  |
 | `duplicate` | boolean | no | The client id was placed before. |
 | `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
@@ -5337,6 +5694,19 @@ Which margin model a book uses, and its rates.
 | `model` | "cash" \| "reg_t" | no |  |
 | `overrides` | dict[str, [MarginRates](#marginrates)] | no |  |
 | `rates` | [MarginRates](#marginrates) | no |  |
+
+### MarginUseView
+
+The margin and buying power the order would use, from the broker's what-if.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `buying_power` | number \| null | no | Before the order. |
+| `buying_power_after` | number \| null | no |  |
+| `buying_power_used` | number \| null | no | What the order takes. 0 when it frees buying power. |
+| `currency` | string | yes | The portfolio's currency, or the account's when no FX rate is stored. |
+| `initial_margin_change` | number | yes |  |
+| `maintenance_margin_change` | number | yes |  |
 
 ### MarginView
 
@@ -5692,7 +6062,10 @@ The admin's model block (CHAT-MODEL-33).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `end_day` | date \| null | no | The last date it covers. |
+| `method` | "TWR" | no | Every month is time weighted. |
 | `month` | string | yes | YYYY-MM |
+| `start_day` | date \| null | no | The first date the return covers; null without a return. |
 | `value` | number \| null | yes |  |
 
 ### NetExposureSettings
@@ -6135,6 +6508,18 @@ Let one blocked manual order through once (REQ-PORT-PRE-11). The named rule is l
 | `used_at` | date-time \| null | no |  |
 | `used_by_order` | string \| null | no |  |
 
+### OrderSyncView
+
+Whether the orders shown are what the broker has now.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at_broker` | boolean | yes | The orders of this book go to a broker. |
+| `last_sync_at` | date-time \| null | no | When Stonks last read the broker. null: not yet. |
+| `portfolio_id` | string | yes |  |
+| `stale` | boolean | yes | At a broker, and not read for over 15 minutes. |
+| `unknown` | list[[UnknownOrderView](#unknownorderview)] | no | Orders the broker has not confirmed or refused. No new order goes out in this book until they are settled. |
+
 ### OrderView
 
 | Field | Type | Required | Description |
@@ -6225,11 +6610,29 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_BackfillFailedUnitView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[BackfillFailedUnitView](#backfillfailedunitview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_BackupView_
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[BackupView](#backupview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_BooksEntryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[BooksEntryView](#booksentryview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -6306,15 +6709,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
-### Page_FillView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[FillView](#fillview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
 ### Page_HaltView_
 
 | Field | Type | Required | Description |
@@ -6342,15 +6736,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
-### Page_Job_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[Job](#job)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
 ### Page_JournalEntryView_
 
 | Field | Type | Required | Description |
@@ -6365,15 +6750,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[JournalTradeView](#journaltradeview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
-### Page_LedgerRunView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[LedgerRunView](#ledgerrunview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -6419,15 +6795,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[OrderDraftView](#orderdraftview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
-### Page_OrderView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[OrderView](#orderview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -6931,6 +7298,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `start` | date \| null | yes | First day; null from the start of the history. |
 | `start_value` | number \| null | yes |  |
 | `twr` | number \| null | yes | Time-weighted return over the series. |
+| `twr_label` | string \| null | no | What twr is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02'. |
 
 ### PathItemView
 
@@ -6992,6 +7360,15 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `max_day_trades` | integer | yes |  |
 | `window_days` | integer | yes |  |
 
+### PeriodBenchmarkView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end_day` | date | yes | The close day behind the end. |
+| `start_day` | date | yes | The close day behind the start. |
+| `ticker` | string | yes |  |
+| `value` | number | yes | Its return, dividends in (adjusted closes). |
+
 ### PeriodICView
 
 | Field | Type | Required | Description |
@@ -7008,6 +7385,9 @@ An earlier return series of the portfolio, kept readable after a move between pa
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `benchmark_end_day` | date \| null | no | The benchmark's close day behind the end. |
+| `benchmark_return` | number \| null | no | The benchmark's return over the same dates, dividends in (adjusted closes), in its own currency. Null without a close near both dates (REQ-BOOKS-PNL-11). |
+| `benchmark_start_day` | date \| null | no | The benchmark's close day behind the start. |
 | `change` | number \| null | yes | Value change, deposits and withdrawals included. |
 | `change_pct` | number \| null | yes | change / start_value (0.05 = +5%). |
 | `end_day` | date | yes |  |
@@ -7017,6 +7397,40 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `start_day` | date \| null | yes | Day of the start value; null without history. |
 | `start_value` | number \| null | yes |  |
 | `twr` | number \| null | no | Time-weighted return over the period: deposits and withdrawals taken out, so a deposit is never profit. Null without a start value. |
+| `twr_label` | string \| null | no | What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10). |
+
+### PeriodReportView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `benchmark` | [PeriodBenchmarkView](#periodbenchmarkview) \| null | yes | The benchmark over the same dates, null without prices for them. |
+| `complete` | boolean | yes | False while the period is still running. |
+| `currency` | string | yes | The base currency every amount is in. |
+| `dividends` | number \| null | yes | Dividends received, net of withholding. |
+| `drawdown_low_day` | date \| null | no |  |
+| `drawdown_peak_day` | date \| null | no |  |
+| `end` | date | yes | The period's last calendar day. |
+| `end_value` | number \| null | yes |  |
+| `fees` | number \| null | yes | Commissions and other fees paid, a positive number. |
+| `first_day` | date \| null | yes | The day of the opening value: the last one before the period, or the first one inside it. Null without values. |
+| `fx_first_day` | date \| null | yes | The oldest exchange rate day used, null when none was needed. |
+| `fx_last_day` | date \| null | yes | The newest one. |
+| `fx_missing` | list[string] | no |  |
+| `kind` | "month" \| "quarter" \| "year" | yes |  |
+| `largest_drawdown` | number \| null | yes | The worst fall from a peak inside the period, <= 0, deposits and withdrawals taken out. |
+| `last_day` | date \| null | yes | The day of the closing value. |
+| `net_flows` | number \| null | yes | Deposits less withdrawals between those days. |
+| `notes` | list[string] | no |  |
+| `period` | string | yes | 2026-03, 2026-Q1 or 2026. |
+| `portfolio_id` | string | yes |  |
+| `portfolio_name` | string | yes |  |
+| `prices_as_of` | date \| null | yes | The oldest close behind the unrealised figure (REQ-BOOKS-X-12). |
+| `realised` | number \| null | yes | P&L of trades closed in the period, fees in and dividends left out. Null when a currency has no rate (see fx_missing). |
+| `returns` | list[[ReturnFigure](#returnfigure)] | yes | TWR and MWR with their dates. A figure that cannot be measured is left out. |
+| `series` | "paper" \| "live" | yes | paper, or live (real money). |
+| `start` | date | yes | The period's first calendar day. |
+| `start_value` | number \| null | yes |  |
+| `unrealised` | number \| null | yes | P&L of the positions open at the period's end, at the latest close. |
 
 ### PersonProblemView
 
@@ -7300,6 +7714,8 @@ Realised P&L of closed legs by exit day, ISO week and month.
 | `best_day` | string \| null | yes |  |
 | `day_notes` | list[[DayNoteView](#daynoteview)] | no | Your notes on the days in range, oldest first. |
 | `days` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
+| `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
 | `months` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -7361,10 +7777,12 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `corrections` | list[[PnlCorrectionView](#pnlcorrectionview)] | no |  |
 | `costs` | [PnlCostSplitView](#pnlcostsplitview) \| null | no |  |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
+| `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |
+| `returns` | list[[ReturnFigure](#returnfigure)] | no |  |
 | `rows` | list[[PnlRowView](#pnlrowview)] | yes |  |
 | `stale` | boolean | no |  |
 | `strategy_id` | string \| null | yes |  |
@@ -7395,6 +7813,24 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `base_currency` | string | no |  |
 | `initial_cash` | number \| null | no | Starting cash. Default: the configured amount. |
 | `name` | string | yes |  |
+
+### PortfolioGreeksView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | yes | The day the figures are priced on. Null: empty book. |
+| `base_currency` | string | yes |  |
+| `by_underlying` | list[[UnderlyingGreeksView](#underlyinggreeksview)] | yes | The same figures per underlying, largest dollar delta first. They sum to the portfolio's. |
+| `dollar_delta` | number | yes | The stock position the book moves like: shares at their value, options by delta times multiplier times spot. |
+| `dollar_gamma` | number | yes | How much dollar_delta changes when the underlying rises 1%. |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
+| `oldest_quote` | date \| null | yes | The oldest option quote the figures rest on. Null without options. |
+| `option_positions` | integer | yes | Option positions in the book, priced or not. |
+| `portfolio_id` | string | yes |  |
+| `theta` | number | yes | Gain from one more calendar day (usually negative). |
+| `unknown` | list[string] | yes | Positions left out: no price, no quote, no usable vol or no FX rate. |
+| `vega` | number | yes | Gain when implied vol rises by one point. |
 
 ### PortfolioRefView
 
@@ -7443,6 +7879,7 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `name` | string | yes |  |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
 | `total_return` | number \| null | no | Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate. |
+| `total_return_label` | string \| null | no | What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10). |
 | `trading` | "paper" \| "live" | yes |  |
 | `value` | number \| null | no | The book's value at its latest snapshot, in base_currency; null before the first snapshot. |
 
@@ -8520,6 +8957,19 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clientMessageId` | string | yes |  |
+
+### ReturnFigure
+
+One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `annualized` | boolean | yes | True only for a rate per year (an MWR over 365 days or more). |
+| `end_day` | date | yes | The last date it covers. |
+| `label` | string | yes | The same in words: 'MWR 2025-01-02 to 2026-07-02, annualized'. |
+| `method` | "TWR" \| "MWR" | yes | TWR (time weighted, deposits and withdrawals taken out) or MWR (money weighted, their timing included). |
+| `start_day` | date | yes | The first date it covers. |
+| `value` | number | yes | The return, 0.05 = +5%. |
 
 ### ReviewImageView
 
@@ -10274,6 +10724,7 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
 | `portfolio_id` | string | yes |  |
 | `price` | number | yes | The price used: yours, else the latest close. |
+| `price_as_of` | date \| null | no | The day of the close used as the price; null when the price is yours (REQ-BOOKS-X-12). |
 | `proceeds` | number | yes |  |
 | `quantity` | number | yes |  |
 | `rates` | [TaxRatesView](#taxratesview) | yes |  |
@@ -10333,6 +10784,8 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 | `estimated_tax` | number | yes |  |
 | `exempt` | boolean | no | The jurisdiction exempts these gains: the estimate is 0. |
 | `exemption` | string \| null | no | The rule behind the exemption. |
+| `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
+| `fx_last_day` | date \| null | no | The newest one. |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
 | `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |
@@ -10930,6 +11383,18 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | `thought_while_off` | boolean | no | The model thought although thinking was off. |
 | `trace` | list[object] | yes |  |
 
+### UnderlyingGreeksView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `dollar_delta` | number | yes | The stock position the book moves like: shares at their value, options by delta times multiplier times spot. |
+| `dollar_gamma` | number | yes | How much dollar_delta changes when the underlying rises 1%. |
+| `option_positions` | integer | yes | Option positions on it, priced or not. |
+| `shares` | number | yes | Shares held (negative: short). |
+| `theta` | number | yes | Gain from one more calendar day (usually negative). |
+| `underlying` | string | yes |  |
+| `vega` | number | yes | Gain when implied vol rises by one point. |
+
 ### UndoCheck
 
 What undoing an import would change besides its own rows. Empty effects: the undo goes through without a confirmation.
@@ -11042,6 +11507,16 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | `spec` | object | yes |  |
 | `trading` | boolean | no |  |
 | `updated_at` | date-time \| null | no |  |
+
+### UnknownOrderView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `client_id` | string | yes |  |
+| `created_at` | string | yes |  |
+| `quantity` | number | yes |  |
+| `side` | string | yes |  |
+| `ticker` | string | yes |  |
 
 ### UnlockedView
 

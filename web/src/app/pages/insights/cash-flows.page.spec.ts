@@ -169,6 +169,27 @@ describe('CashFlowsPage', () => {
     await flushAll();
   });
 
+  it('corrects a mistaken entry with a linked one, after a ticket (REQ-BOOKS-CF-7)', async () => {
+    await render();
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('app-data-table button')].filter(
+      (b) => b.textContent?.trim() === 'Correct',
+    );
+    expect(buttons).toHaveLength(1); // never on the broker's entry
+    buttons[0].click();
+    await tick();
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Record the correction' }),
+    );
+    const req = await nextRequest(http, '/api/portfolios/pf_1/cash-flows/1/reverse', 'POST');
+    expect(req.request.body).toEqual({ note: null });
+    const entry: CashFlowView = { ...FLOWS[0], id: 2, kind: 'withdrawal', reverses_id: 1 };
+    req.flush(entry);
+    await flushAll([{ ...FLOWS[0], reversed_by: 2 }, entry]);
+    const text = el.querySelector('app-data-table')!.textContent!;
+    expect(text).toContain('Corrected');
+    expect(text).toContain('Takes back the entry of');
+  });
+
   function pay(currency: string): void {
     const select = el.querySelector<HTMLSelectElement>('#flow-currency')!;
     select.value = currency;

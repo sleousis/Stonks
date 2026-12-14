@@ -67,6 +67,10 @@ export async function pageThrough<T>(
   for (const req of http.match((r) => r.url.startsWith('/api/subscriptions'))) {
     req.flush({ items: [], total: 0, limit: 500, offset: 0 });
   }
+  // The orders list also asks how fresh it is (REQ-EXEC-ORD-13).
+  for (const req of http.match((r) => r.url.startsWith('/api/orders/broker-sync'))) {
+    req.flush({ portfolio_id: 'pf_1', at_broker: false, stale: false, unknown: [] });
+  }
   http.verify();
   const range = el.querySelector('.pager .range')?.textContent?.trim() ?? '';
   return { fixture, offsets, range, keptRowsWhileLoading };

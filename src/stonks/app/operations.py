@@ -3,7 +3,8 @@ policy, the full health report and real / shadow P&L."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -12,7 +13,7 @@ from pydantic import BaseModel
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedBlockView
-from stonks.app.errors import NotFoundError
+from stonks.app.errors import LakeUnavailableError, NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
@@ -21,6 +22,8 @@ from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
+from stonks.insights.labels import return_figures
+from stonks.insights.models import ReturnFigure
 from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
@@ -28,6 +31,7 @@ from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_o
 from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.store.bars import prices_relation
+from stonks.store.lake import DuckDBLake
 
 
 class PnlRowView(BaseModel):
@@ -96,6 +100,12 @@ class PnlSeries(BaseModel):
     #: True when ``mwr`` is per year, false when it is the plain rate over a
     #: range under 365 days, ``None`` without a return.
     mwr_annualized: bool | None = None
+    #: The same two returns, each with its method (TWR or MWR), the first
+    #: and last date it covers and whether it is per year (REQ-BOOKS-PNL-10).
+    returns: list[ReturnFigure] = []
+    #: The oldest exchange rate day behind the latest of ``base_rows``;
+    #: ``None`` when no rate was needed (REQ-BOOKS-X-12).
+    fx_as_of: date | None = None
     #: The headline value and day change (real portfolios), the same one
     #: ``/api/insights`` carries.
     day_change: DayChangeView | None = None
@@ -145,6 +155,20 @@ class HealthCheckView(BaseModel):
     warning: bool = False
     #: The raw error of a check that crashed. ``null`` for anyone but admins.
     error_detail: str | None = None
+
+
+class DataJobView(BaseModel):
+    """One scheduled job that fills the lake, and its last success."""
+
+    job: str
+    #: What it brings, e.g. ``Prices``.
+    title: str
+    #: ``None``: it never succeeded on this install.
+    last_success_at: UtcDatetime | None
+    age_seconds: int | None
+    last_run_at: UtcDatetime | None
+    #: ``succeeded``, ``skipped`` (nothing to do) or ``failed``.
+    last_status: str | None
 
 
 class HealthReportView(BaseModel):
@@ -198,9 +222,16 @@ class OperationsService:
         halts but never opens or clears one (TO-03). Raw errors are kept
         for admins and in-process callers (REQ-DATA-SURF-14)."""
         p = self._ctx.settings.production
-        with self._ctx.state() as state, self._ctx.lake() as lake:
-            universe = _health_universe(lake, p.universe, tickers)
-            report = read_health(state, lake, universe, p.health, settings=self._ctx.settings)
+        with self._ctx.state() as state, self._health_lake() as (lake, problem):
+            universe = _health_universe(lake, p.universe, tickers) if lake is not None else []
+            report = read_health(
+                state,
+                lake,
+                universe,
+                p.health,
+                settings=self._ctx.settings,
+                lake_problem=problem,
+            )
         return self._with_warnings(
             _health_view(report, p.health, self._degraded(), admin=sees_all(principal))
         )
@@ -213,12 +244,56 @@ class OperationsService:
         Callers are trusted (the scheduler, an admin through
         ``operations.run``)."""
         p = self._ctx.settings.production
-        with self._ctx.state() as state, self._ctx.lake() as lake:
-            universe = _health_universe(lake, p.universe, tickers)
+        with self._ctx.state() as state, self._health_lake() as (lake, problem):
+            universe = _health_universe(lake, p.universe, tickers) if lake is not None else []
             report = run_health(
-                state, lake, universe, p.health, actor=actor, settings=self._ctx.settings
+                state,
+                lake,
+                universe,
+                p.health,
+                actor=actor,
+                settings=self._ctx.settings,
+                lake_problem=problem,
             )
         return self._with_warnings(_health_view(report, p.health, self._degraded()))
+
+    @contextmanager
+    def _health_lake(self) -> Iterator[tuple[DuckDBLake | None, str | None]]:
+        """The lake, or ``None`` and why it does not open: the report then
+        fails ``lake_open`` instead of failing itself (REQ-DATA-STORE-14)."""
+        with ExitStack() as stack:
+            try:
+                lake = stack.enter_context(self._ctx.lake())
+            except LakeUnavailableError as exc:
+                yield None, str(exc)
+                return
+            yield lake, None
+
+    def data_jobs(self) -> list[DataJobView]:
+        """How long ago each scheduled data job last succeeded
+        (REQ-DATA-FRESH-9). Reads the state only."""
+        from stonks.scheduling.data_jobs import data_job_ages
+
+        now = datetime.now(UTC)
+        scheduler = self._ctx.settings.scheduler
+        if not scheduler.enabled:
+            return []
+        with self._ctx.state() as state:
+            jobs = data_job_ages(state, scheduler)
+        out: list[DataJobView] = []
+        for job in jobs:
+            age = job.age(now)
+            out.append(
+                DataJobView(
+                    job=job.job,
+                    title=job.title,
+                    last_success_at=job.last_success_at,
+                    age_seconds=None if age is None else int(age.total_seconds()),
+                    last_run_at=job.last_run_at,
+                    last_status=job.last_status,
+                )
+            )
+        return out
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:
         return view.model_copy(
@@ -301,7 +376,7 @@ class OperationsService:
                 value_change=_value_change(points, flows) if not flow_missing else None,
             )
             corrections = load_corrections(state, portfolio_id, since=since)
-        base_rows, missing = self._base_rows(snapshots, base, since)
+        base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
@@ -317,6 +392,8 @@ class OperationsService:
             twr=None if flow_missing else twr(points, flows),
             mwr=money_weighted,
             mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
+            returns=[] if flow_missing else return_figures(points, flows),
+            fx_as_of=fx_as_of,
             day_change=DayChangeView.of(rows, today=today),
             as_of=as_of,
             stale=as_of is not None and stale_as_of(as_of, today),
@@ -343,8 +420,9 @@ class OperationsService:
 
     def _base_rows(
         self, snapshots: list[Any], base: str, since: date | None
-    ) -> tuple[list[PnlRowView] | None, list[str]]:
-        """The daily P&L in ``base`` (see :mod:`stonks.fx.valuation`)."""
+    ) -> tuple[list[PnlRowView] | None, list[str], date | None]:
+        """The daily P&L in ``base`` (see :mod:`stonks.fx.valuation`), the
+        currencies with no rate, and the oldest rate day behind the last value."""
         from stonks.fx import FxRates, load_fx_rates
         from stonks.fx.valuation import CloseSeries, values_in_base
         from stonks.production.pnl import daily_pnl
@@ -378,8 +456,15 @@ class OperationsService:
                     fx = load_fx_rates(lake, {*currencies.values(), base})
         points, missing = values_in_base(snapshots, CloseSeries(closes), currencies, base, fx)
         if points is None:
-            return None, missing
-        return [_pnl_view(r) for r in daily_pnl(points, since=since)], missing
+            return None, missing, None
+        held = (
+            {currencies[t] for t in snapshots[-1].positions if t in currencies}
+            if snapshots
+            else set[str]()
+        )
+        used = [fx.rate_day(c, base, points[-1][0]) for c in held]
+        oldest = min((d for d in used if d is not None), default=None)
+        return [_pnl_view(r) for r in daily_pnl(points, since=since)], missing, oldest
 
     def shadow_pnl(self, strategy_id: str, since: date | None = None) -> PnlSeries:
         with self._ctx.state() as state:

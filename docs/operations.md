@@ -14,7 +14,7 @@ Stonks 1.0.0 runs on the owner's Windows PC, not on a server. A hidden scheduled
 | Start it | `Start-ScheduledTask -TaskName 'Stonks app'` |
 | Restart it, losing nothing | Operations, Deploys, Restart. Or `uv run stonks ops restart --reason "..." --server http://127.0.0.1:8001` ([Restart and stop](deploy.md#restart-and-stop)). Never `Stop-ScheduledTask` while it works. |
 | Backfill progress | `uv run stonks ingest backfill status --server http://127.0.0.1:8001` |
-| Pause or resume the backfill | `uv run stonks ingest backfill pause --server http://127.0.0.1:8001`, then `resume` |
+| Pause or resume the backfill | `uv run stonks ingest backfill pause --reason "..." --server http://127.0.0.1:8001`, then `resume` |
 | Backup while it runs | `uv run stonks backup backup --server http://127.0.0.1:8001` |
 | Run a job now | The console's Schedule page, or `POST /api/schedule/{job}/run-now` with the `in_process` scheduler backend |
 | Is the scheduler running? | The Dashboard's Scheduler check, or `GET /api/schedule` (`hosted: true`) |
@@ -216,13 +216,15 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `model_retrain`: refit strategies that learn from data into candidate versions (see [Model lifecycle](model-lifecycle.md)) | Saturday 06:00 UTC | none |
 | `lab_verify`: rerun each active strategy's lab result on today's data and alert when a restatement moved it (see [Strategy lab](blocks/03_strategy_lab.md#lab-verify-roadmap-239)) | Sunday 07:00 UTC | none |
 | `live_submit`: send approved order tickets (see Live trading) | open - 20 min | none |
+| `live_submit_recheck`, `live_submit_last_check`: check the held tickets again | open - 12 min, open - 5 min | none |
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
 | `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)), and record the hash of artifacts stored before hashes were kept | 08:15 UTC | none |
-| `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
+| `ingest_funds`: the holdings list of every fund held in any portfolio into `fund_holdings` (see [look-through](look-through.md)). Skips on the free EODHD plan and when no fund is held | Saturday 04:30 UTC | none |
+| `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share and option fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
@@ -322,10 +324,12 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `access_rates` (Sign-ups and failed sign-ins) | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
 | `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
 | `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
-
 | `notification_backlog` (Notifications waiting) | A notification has been due for more than N minutes. Rows held by quiet hours or a retry are not due yet. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_worker` (Notification sender) | No delivery worker ran for N minutes. A warning while nothing waits, and fine on a machine where none ever ran and nothing waits. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_dead` (Notifications given up) | A delivery went dead in the last 24 hours, counted per channel. Always a warning. | none |
+| `lake_open` (Market data file) | DuckDB cannot open the lake file. The detail names the file and why: damaged, written by a newer DuckDB, or held by another process. It opens the operational halt, and while it fails no halt clears, since nobody can say the data is fresh. The checks that read the lake are left out until it opens. | none |
+| `backfill_stalled` (Backfill is moving) | A running backfill stored nothing for more than N minutes, waits on purpose (the budget reset) left out. It never opens the operational halt. See [backfill.md](backfill.md#when-it-stalls). | `stalled_backfill_minutes` (90) |
+| `data_job:<job>` (Scheduled update) | A scheduled data job (prices, metadata, universes, calendars, borrow) last succeeded more than N days ago, or its newest run failed. A warning: it never makes the report unhealthy. The watchdog sends the alert for a missed run. The Data page shows the same ages (`GET /api/data/jobs`). | `max_data_job_age_days` (4) |
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
 
@@ -335,6 +339,7 @@ Some parts of the app keep serving while they are slow or down. The report lists
 
 | Block | Listed when | Setting (default) |
 |-------|-------------|-------------------|
+| `lake` | The lake file does not open. See [A lake that does not open](#a-lake-that-does-not-open). | none |
 | `backfill_status` | The backfill status read runs past its wait or failed, so the counts shown are older. The sentence gives their age. | none |
 | `state_queries` | A state database query took longer than 1 s in the last N minutes. | `slow_query_window_minutes` (15) |
 | `assistant_model` | The assistant is on and its model endpoint does not answer `GET /models`. Pinged at most once a minute. | `[assistant]` |
@@ -347,6 +352,18 @@ Some parts of the app keep serving while they are slow or down. The report lists
 Each check waits at most 2 s and then serves its last result. `GET /api/health` adds only the `degraded` flag, from the last results, so the probe never waits on a check.
 
 **Slow reads.** The routes over a slow source (coverage, summaries, the health report, live risk and margin, the IB Gateways) answer within `[api] slow_read_wait_seconds` (3). A read that takes longer goes on in the background, once however many people ask. Meanwhile the route sends the last answer, up to an hour old, with its age in the `X-Stonks-Age-Seconds` header. With no answer yet it sends 503 `still_reading` with `Retry-After`. The console asks again by itself, and says when figures are old. The list is in `src/stonks/api/slow_reads.py`.
+
+### A lake that does not open
+
+`stonks serve` starts even when DuckDB cannot open `lake.duckdb`. Sign-in, settings, orders already stored and everything else in the state database keep working. Whatever reads market data answers HTTP 503 (`lake_unavailable`) with the file and the reason, the `lake_open` check fails, and `GET /api/health/ready` answers 503.
+
+The app tries the file again by itself, at most every 15 seconds, so fixing the file needs no restart. What to do depends on the reason:
+
+- **Another process has it open.** Close that process (often a `stonks` command or a notebook).
+- **A newer DuckDB wrote it.** Update Stonks, or restore a backup this version wrote.
+- **The file is damaged.** Follow [runbooks/restore.md](runbooks/restore.md). Never delete the file or its `.wal` first.
+
+Two cases still stop the start. A migration that fails on a lake that did open means the code and the data do not fit. The deployer's rehearsal of a new release (`docs/deploy.md`) must fail on a lake it cannot open, so a bad release never goes live.
 
 Freshness covers the tickers you pass, else `[production].universe`. A universe id there is resolved to its members on today's date, the same way the tick does. When nothing resolves (the universe was never refreshed), no freshness check runs, so it never opens the operational halt.
 
@@ -1141,6 +1158,16 @@ uv run stonks orders cancel <client-id> --reason "changed my mind" --user you@ex
 uv run stonks orders list --manual --user you@example.com
 ```
 
+At a broker, the preview also carries the broker's own answers (`broker` in the API answer):
+
+- **Commission, margin and buying power** from the broker's what-if, in the portfolio's currency at the day's FX rate. With no stored rate the amount keeps its own currency.
+- **Latest quote** (bid, ask, last), marked `delayed` when the feed is not real time, next to the lake's last close.
+- **No answer.** A preview waits at most `[api] upstream_timeout_seconds` (10). Then it answers 503 `upstream_unavailable`: the broker did not answer and nothing was sent. A preview never sends an order.
+
+`GET /api/orders/broker-sync` says when Stonks last read the broker of a portfolio, whether that is over 15 minutes ago, and which orders have an unknown state there. The Orders page shows it above the list.
+
+**Commissions in another currency.** A fill keeps the commission in the currency the broker charged (`fee_currency`) and the FX rate into the portfolio's currency on the day of the fill (`fee_fx_rate`). The rate is added where the lake is open: the trading run and the broker checks. A day with no stored rate stays empty and is tried again. The fills CSV has both columns.
+
 - Every order goes through the kill switch, every halt and every risk rule of the book, like a strategy's order. The account rules and live safeguards of Phase 19 are risk rules too, so they apply as soon as they are registered.
 - A rule that would drop the order refuses it. A rule that would make it smaller refuses it too and says what is allowed, unless the person accepts a smaller order (`allow_reduce`). The answer lists each rule's adjustment.
 - The same client id places the order once. The ledger id is `manual:<portfolio>:<key>`.
@@ -1201,7 +1228,7 @@ A live book can decide after the close and send before the next open (roadmap 19
 - `live_submit` sends the approved tickets from the open minus `[production.live.submit] window_minutes` (20) until the open minus `deadline_minutes` (2). Unsent tickets then expire and the next tick decides afresh. The job is never caught up late.
 - Before sending, and before each tick decides, every open order is reconciled. While one is `unknown` (a submit that got no answer), that portfolio sends and decides nothing. A kill switch or halt in force at submit time holds the tickets it covers.
 - Before sending, the window runs the `submit` reconcile check and stores its report. It sends only when the check is `clean` or `warn` and no order is `unknown`. Drift opens the `broker_drift` halt as usual.
-- The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and expires at the deadline. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
+- The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and is checked again, with a fresh quote, 12 and 5 minutes before the open (`live_submit_recheck`, `live_submit_last_check`). It goes out when it passes and expires at the deadline otherwise. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
 - By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Both need a reason. Either still sends only tickets inside their window.
 - From the shell: `stonks tickets list|show|approve|reject`. The operator sees every ticket, `--user` acts as one person within their role. Approving asks you to type `APPROVE TICKETS` at a terminal and refuses a pipe or a script. API tokens and MCP still cannot approve.
 
@@ -1687,12 +1714,21 @@ Columns: `date`, `value` (cash plus marked positions), `change`, `daily`, `cumul
 - **Money-weighted return (MWR):** the rate (XIRR) that turns the start value and the flows into the latest value. It is a yearly rate over a year or more, and the plain rate over a shorter range. It shows what your money earned, timing included.
 - **Net deposits:** deposits less withdrawals inside the range.
 
+Every return says what it is: the method (TWR or MWR), the first and last day it covers, and "annualized" only when it is a rate per year. The console, the API (`returns`, `twr_label`), the MCP tools and the CSV files all take the label from `insights/labels.py`. In the daily P&L CSV, `daily_change_pct` and `change_since_start_pct` are plain changes in value, deposits in them, and `twr_not_annualized` is the return, with `twr_from` and `twr_to` beside it. Insights shows a benchmark (SPY.US, or `?benchmark=`) over the same dates as each period's return, dividends in, in the benchmark's own currency.
+
+A **period report** covers one month, quarter or year: TWR, MWR and the benchmark, net deposits, realised and unrealised P&L, fees, dividends and the largest drawdown, each with the days it covers. Open Insights, Period report, and print it or take the CSV (`GET /api/insights/period-report`, `GET /api/exports/period-report`, `period=2026-03`, `2026-Q1` or `2026`). A figure whose currency has no exchange rate stays empty and says so.
+
 Only deposits and withdrawals are flows. Dividends, interest and fees stay inside the return. A broker book's flows come from its sync. A broker flow in another currency than its account is converted to the account currency at the stored FX rate of its day. When no rate exists, TWR and MWR are left out and the view names the currency. On a simulated book, record them yourself. Recording one also moves the book's cash:
 
 ```bash
 uv run stonks cash-flows record --kind deposit --amount 5000 [--currency EUR] [--date YYYY-MM-DD] [--note ...] --user you@example.com
 uv run stonks cash-flows list --user you@example.com
+uv run stonks cash-flows reverse ID [--note ...] --user you@example.com   # correct a mistake
 ```
+
+A flow is never edited or deleted. To correct one, reverse it: a second entry dated today takes the same money back, linked to the first (`reverses_id`), and the audit log gets a row. It is dated today because the daily values since the mistake already hold the money. An entry is reversed once, and a reversal is not reversed: record a new deposit or withdrawal instead.
+
+Books history (Insights, Books history, or `GET /api/portfolios/{id}/books-history`) lists every flow, correction, tax setting change, lot pick, statement import and undo of a portfolio, with who, when and the values before and after. It reads the append-only audit log.
 
 An amount in another currency than the portfolio's is converted at the stored FX rate of its day. The row keeps what was paid, its currency and the rate. With no stored rate it is refused. `GET /api/exports/cash-flows` downloads the flows, `GET /api/exports/pnl` the daily P&L and `GET /api/exports/positions` the holdings and cash, each with its currency and ISO dates.
 
@@ -1811,7 +1847,7 @@ close_longs = true
 watch_band = 0.01
 ```
 
-- `options_live` runs after the tick. It books IBKR's assignments, exercises and expiries into the ledger (from the Flex statement, so set up Flex), plans a close for every option with `close_sessions` sessions or fewer left, or a roll with `action = "roll"`, prices each at the mid from live quotes, runs the option risk rules on the live book and previews the margin with IBKR's what-if. Each leg becomes a ticket held for you (hold `options`). The owner hears when tickets wait.
+- `options_live` runs after the tick. It books IBKR's assignments, exercises and expiries into the ledger (from the Flex statement, so set up Flex), plans a close for every option with `close_sessions` sessions or fewer left, or a roll with `action = "roll"`, prices each at the mid from live quotes, runs the option risk rules on the live book and previews the margin with IBKR's what-if. Each leg becomes a ticket held for you (hold `options`). The owner hears about each order: waiting, filled, rejected, refused, not filled or expired.
 - Live books always run the defined-risk rules: `short_option_guard` capped at the approval level, `option_margin`, and `option_max_loss` at the tighter of its own limits and the ones above. Greek limits follow `[production.risk.rules.option_greek_limits]`.
 - Approve the tickets on the Approvals page. `live_submit` sends them before the next open: a single leg as a day limit, a roll or a spread as one combo order at its net limit. A combo waits whole while any leg is not approved.
 - `options_expiry_watch` runs an hour before the close. A short option that expires today, still held and in or near the money, sends a high urgency alert. It never sends an order. Close it by hand from the ticket, or in TWS.

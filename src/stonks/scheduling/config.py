@@ -84,7 +84,7 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``).
+    #: ``pnl_agreement``, ``ingest_funds``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -130,7 +130,8 @@ def default_jobs() -> list[JobConfig]:
     manifest on Sunday and alerts when a restatement moved one beyond
     ``[lab.verify] tolerance``; it skips while none is active.
     ``live_submit`` (open minus 20 minutes) sends approved order tickets and
-    skips while none is open. ``live_stops`` (open plus 30 minutes) places
+    skips while none is open. ``live_submit_recheck`` (open minus 12) and
+    ``live_submit_last_check`` (open minus 5) check the held ones again. ``live_stops`` (open plus 30 minutes) places
     the protective stops of the entries that just filled, and skips while no
     live book turns stops on. ``options_live`` (close plus 55 minutes) and
     ``options_expiry_watch`` (close minus 60 minutes) handle live options
@@ -159,6 +160,9 @@ def default_jobs() -> list[JobConfig]:
     strategies due for their periodic review, once per due date.
     ``pnl_agreement`` (05:15 UTC) compares each book's realised P&L of the
     year in the journal and in tax and alerts the admins on a difference.
+    ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
+    every fund held in any portfolio, so look-through never rests on an old
+    list. It skips on the free EODHD plan, which has no lists.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
     quarterly controls review once per quarter until it is signed off.
     ``platform_alerts`` (every 5 minutes) sends the platform monitor's
@@ -339,6 +343,21 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=-20),
             catch_up="none",
         ),
+        # A ticket the first run held (the price gapped, no quote, a halt, the
+        # broker did not answer) is checked again twice before it expires
+        # (REQ-EXEC-TKT-8). Both skip while no ticket is open.
+        JobConfig(
+            name="live_submit_recheck",
+            action="live_submit",
+            trigger=SessionTriggerConfig(anchor="open", offset_minutes=-12),
+            catch_up="none",
+        ),
+        JobConfig(
+            name="live_submit_last_check",
+            action="live_submit",
+            trigger=SessionTriggerConfig(anchor="open", offset_minutes=-5),
+            catch_up="none",
+        ),
         # Protective stops for the entries the opening auction filled
         # (roadmap 19.10). Skips while no live book turns stops on. A
         # missed run waits for the evening tick, which syncs stops too.
@@ -475,6 +494,15 @@ def default_jobs() -> list[JobConfig]:
             action="pnl_agreement",
             trigger=DailyTriggerConfig(at=time(5, 15)),
             catch_up="none",
+        ),
+        # REQ-BOOKS-LT-8: the holdings list of every held fund, once a week.
+        # Funds publish monthly or quarterly, and a list is stale at 120 days.
+        JobConfig(
+            name="ingest_funds",
+            action="ingest_funds",
+            trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
+            params={"source": "eodhd"},
+            retries=3,
         ),
         # The finished EODHD backfill's lake kept current: yesterday's bars
         # for every stored ticker by one bulk call per exchange, through the

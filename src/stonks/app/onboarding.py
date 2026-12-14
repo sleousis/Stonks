@@ -18,6 +18,9 @@ marked it done, **skipped** when they skipped it, else **todo**. Progress is
 stored per user (``onboarding_steps``, migration 026), so it follows the
 person across devices. Closing the guide stores ``dismissed_at``.
 
+A step the person's role cannot do is left out (``STEP_PERMISSIONS``): a
+viewer follows and opens a paper portfolio, but has no watchlist step.
+
 Admins also get a system checklist: a data source key, a first ingest,
 strategies to follow (the starter set, ``POST /api/starter/install``), a
 backup on disk and a running scheduler. It is read only: each item says
@@ -32,10 +35,11 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
 
+from stonks.accounts import Role
 from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, require, role_may
 from stonks.auth.principal import Principal
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
@@ -52,6 +56,20 @@ SystemCheckId = Literal["data_source", "first_ingest", "strategies", "backup", "
 STEPS: tuple[StepId, ...] = get_args(StepId)
 #: Steps the guide may leave open: following for signals needs neither (FR-01).
 OPTIONAL_STEPS: frozenset[StepId] = frozenset({"portfolio", "data"})
+#: What each step's form needs (REQ-ACCT-ID-14).
+STEP_PERMISSIONS: dict[StepId, Permission] = {
+    "account": Permission.ACCOUNT_SELF,
+    "portfolio": Permission.PAPER_MANAGE,
+    "data": Permission.PORTFOLIO_MANAGE,
+    "follow": Permission.PAPER_MANAGE,
+    "alerts": Permission.NOTIFICATIONS_SELF,
+}
+
+
+def steps_for(role: Role) -> tuple[StepId, ...]:
+    """The steps ``role`` can do, in order. It depends on the role and not on
+    the credential, so a person's guide is the same in every client."""
+    return tuple(s for s in STEPS if role_may(role, STEP_PERMISSIONS[s]))
 
 
 class OnboardingStepView(BaseModel):
@@ -113,9 +131,9 @@ class OnboardingService:
 
     def get(self, principal: Principal) -> OnboardingView:
         require(principal, Permission.READ)
-        user_id = _person(principal)
+        _person(principal)
         with self._ctx.state() as state:
-            return self._view(state, user_id)
+            return self._view(state, principal)
 
     def set_step(self, principal: Principal, step: str, body: StepUpdate) -> OnboardingView:
         require(principal, Permission.READ)
@@ -137,7 +155,7 @@ class OnboardingService:
                         [user_id, step, body.state, iso_now()],
                     )
             _log.info("onboarding.step", user_id=user_id, step=step, state=body.state)
-            return self._view(state, user_id)
+            return self._view(state, principal)
 
     def update(self, principal: Principal, body: OnboardingUpdate) -> OnboardingView:
         require(principal, Permission.READ)
@@ -149,9 +167,10 @@ class OnboardingService:
                     " ON CONFLICT (user_id) DO UPDATE SET dismissed_at = excluded.dismissed_at",
                     [user_id, iso_now() if body.dismissed else None],
                 )
-            return self._view(state, user_id)
+            return self._view(state, principal)
 
-    def _view(self, state: SqliteState, user_id: str) -> OnboardingView:
+    def _view(self, state: SqliteState, principal: Principal) -> OnboardingView:
+        user_id = principal.user_id
         derived = _derived(state, user_id)
         stored = {
             r["step"]: r["state"]
@@ -166,7 +185,7 @@ class OnboardingService:
                 derived=derived[s],
                 optional=s in OPTIONAL_STEPS,
             )
-            for s in STEPS
+            for s in steps_for(principal.role)
         ]
         dismissed_rows = state.sql(
             "SELECT dismissed_at FROM onboarding_status WHERE user_id = ?", [user_id]

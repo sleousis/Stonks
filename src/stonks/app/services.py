@@ -52,7 +52,7 @@ from stonks.app.options import OptionsService
 from stonks.app.order_drafts import OrderDraftService
 from stonks.app.orders import OrdersService
 from stonks.app.ownership import check_owner, owner_filter, owner_of, sees_all
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage
 from stonks.app.planner import ExecutionService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.price_alerts import PriceAlertService
@@ -181,7 +181,8 @@ class JobService:
         kind: str | None = None,
         limit: int,
         offset: int,
-    ) -> Page[Job]:
+        cursor: str | None = None,
+    ) -> CursorPage[Job]:
         """Jobs the caller may see: their own, or every job for admins."""
         page = self._store.list(
             status=status,
@@ -189,6 +190,7 @@ class JobService:
             owner_id=owner_filter(principal),
             limit=limit,
             offset=offset,
+            cursor=cursor,
         )
         if sees_all(principal):
             return page
@@ -538,11 +540,13 @@ class Services:
         services.stream_host = StreamHostService(context, runner)
         return services
 
-    def start(self) -> None:
+    def start(self, *, need_lake: bool = False) -> None:
         """Migrate both stores, fail jobs a previous process left behind and
         let registered code strategies be imported by class path while
-        ``api.allow_code_strategies`` is on (see ``app.user_strategies``)."""
-        self.context.start()
+        ``api.allow_code_strategies`` is on (see ``app.user_strategies``).
+        A lake that does not open leaves the app serving without it, unless
+        ``need_lake`` (``AppContext.start``)."""
+        self.context.start(need_lake=need_lake)
         self._crash_watch().started()
         # Held, parked and queued jobs are kept and resume after the app
         # serves (resume_after_start); only jobs left running by a crash

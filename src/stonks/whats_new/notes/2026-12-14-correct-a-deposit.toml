@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "Correct a deposit you recorded by mistake"
+el = "Διορθώστε μια κατάθεση που γράψατε κατά λάθος"
+
+[body]
+en = "On the Cash flows page you can now take back a deposit or withdrawal you typed in by mistake. The first entry stays, and the new Books history page shows every change with its date and who made it."
+el = "Στη σελίδα Ταμειακές ροές μπορείτε πλέον να πάρετε πίσω μια κατάθεση ή ανάληψη που γράψατε κατά λάθος. Η πρώτη εγγραφή μένει, και η νέα σελίδα Ιστορικό βιβλίων δείχνει κάθε αλλαγή με την ημερομηνία της και ποιος την έκανε."

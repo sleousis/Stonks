@@ -29,6 +29,11 @@ Checks:
   ``delivery_waiting_minutes``, whether a worker delivers, and what was
   given up in the last 24 hours per channel. None opens the operational
   halt.
+- ``lake_open``: DuckDB opens the lake file (REQ-DATA-STORE-14). While it
+  does not, every check that reads the lake is left out.
+- ``backfill_stalled`` and ``data_job:<job>`` (with settings): a running
+  backfill moves, and how old each scheduled data job's last success is
+  (:mod:`stonks.production.data_checks`). Neither opens the halt.
 
 A check that itself crashes (missing table, locked file) is reported as
 failed rather than raised: a health command that dies is not a healthy one.
@@ -48,6 +53,7 @@ import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from stonks.config import HealthConfig
@@ -100,26 +106,49 @@ class HealthReport:
 
 def check_health(
     state: SqliteState,
-    lake: DuckDBLake,
+    lake: DuckDBLake | None,
     universe: Sequence[str],
     config: HealthConfig,
     now: datetime | None = None,
     *,
     settings: Any | None = None,
+    lake_problem: str | None = None,
 ) -> HealthReport:
     """Every check. With ``settings`` it also checks the local backup, and
-    the off-machine backup when ``[backup.offsite]`` is on."""
+    the off-machine backup when ``[backup.offsite]`` is on. ``lake`` is
+    ``None`` when it cannot be opened, and ``lake_problem`` says why."""
+    from stonks.production import data_checks
+
     now = now or datetime.now(UTC)
-    checks: list[HealthCheck] = []
-    checks.extend(_guard("freshness", lambda: _freshness(lake, universe, config, now)))
+    if lake is None:
+        lake_problem = lake_problem or "the lake could not be opened"
+    checks: list[HealthCheck] = [data_checks.lake_open_check(lake_problem)]
+    if lake is not None:
+        checks.extend(_guard("freshness", lambda: _freshness(lake, universe, config, now)))
     checks.extend(_guard("stuck_ticks", lambda: [_stuck_ticks(state, config, now)]))
-    checks.extend(_guard("stuck_ingest_runs", lambda: [_stuck_ingest(lake, config, now)]))
-    checks.extend(_guard("ingest_failures", lambda: [_ingest_failures(lake, config, now)]))
+    if lake is not None:
+        checks.extend(_guard("stuck_ingest_runs", lambda: [_stuck_ingest(lake, config, now)]))
+        checks.extend(_guard("ingest_failures", lambda: [_ingest_failures(lake, config, now)]))
     checks.extend(_guard("var_violations", lambda: [_var_violations(state, now)]))
     checks.extend(_guard("lab_queue", lambda: [_lab_queue(state, config, now)]))
     checks.extend(_guard("broker", lambda: _broker_gateways(state)))
     checks.extend(_guard("price_check", lambda: _price_check(state)))
-    checks.extend(_guard("disk_space", lambda: _disk_space(lake, config)))
+    lake_path: Path | None = None
+    if lake is not None:
+        lake_path = lake.path
+    elif settings is not None:
+        lake_path = Path(settings.lake.path)
+    checks.extend(_guard("disk_space", lambda: _disk_space(lake_path, config)))
+    if settings is not None:
+        checks.extend(
+            _guard(
+                "backfill_stalled",
+                lambda: [data_checks.backfill_stalled_check(settings, config, now)],
+            )
+        )
+        checks.extend(
+            _guard("data_job", lambda: data_checks.data_job_checks(state, settings, config, now))
+        )
     checks.extend(_ops_checks(state, config, now, settings))
     checks.extend(_guard("notification_delivery", lambda: _deliveries(state, config, now)))
     if settings is not None:
@@ -316,26 +345,21 @@ def offsite_backup_check(settings: Any, now: datetime) -> HealthCheck:
     )
 
 
-def _disk_space(lake: DuckDBLake, config: HealthConfig) -> list[HealthCheck]:
+def _disk_space(lake_path: Path | None, config: HealthConfig) -> list[HealthCheck]:
     """``disk_space``: free space on the disk holding the lake, against both
-    limits. The detail names sizes only, never the path."""
-    from stonks.ops import disk
+    limits. The detail names sizes only, never the path. The backfill
+    pauses itself on the same answer (``ops.disk.check_floor``)."""
+    from stonks.ops.disk import check_floor
 
-    if str(lake.path) == ":memory:":
+    if lake_path is None or str(lake_path) == ":memory:":
         return []
-    space = disk.disk_space(lake.path.parent)
-    floor = config.min_free_disk_gb * disk.GB
-    ok = space.free_pct >= config.min_free_disk_pct and space.free >= floor
-    detail = (
-        f"{disk.format_bytes(space.free)} free of {disk.format_bytes(space.total)} "
-        f"({int(space.free_pct)}%) on the data disk"
+    found = check_floor(
+        lake_path.parent, min_pct=config.min_free_disk_pct, min_gb=config.min_free_disk_gb
     )
-    if not ok:
-        detail += (
-            f"; it needs at least {config.min_free_disk_pct:g}% and "
-            f"{disk.format_bytes(floor)} free. See docs/runbooks/disk-full.md"
-        )
-    return [HealthCheck(name="disk_space", ok=ok, detail=detail)]
+    if found.problem is None:
+        return [HealthCheck(name="disk_space", ok=True, detail=found.detail)]
+    detail = f"{found.problem}. See docs/runbooks/disk-full.md"
+    return [HealthCheck(name="disk_space", ok=False, detail=detail)]
 
 
 def _deliveries(state: SqliteState, config: HealthConfig, now: datetime) -> list[HealthCheck]:

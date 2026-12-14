@@ -17,7 +17,7 @@ from stonks.core.interval import Interval
 from stonks.lab.catalog import strategy_catalog
 from stonks.store.pit import PitSession
 from stonks.strategies._common import decision_interval
-from tests.unit.test_pit_catalog import LATER, TICKERS, D, _factory, _lake
+from tests.fixtures.planted_lake import LATER, TICKERS, D, build_lake, default_factory
 
 FUNDAMENTALS = ["quality_value", "quant_value"]
 SEEN = D + timedelta(days=2)
@@ -53,7 +53,7 @@ def _restate(lake) -> None:
 
 @pytest.fixture(scope="module")
 def lakes():
-    past, planted = _lake(False), _lake(False)
+    past, planted = build_lake(False), build_lake(False)
     for lake in (past, planted):
         _seen_when_filed(lake)
     _restate(planted)
@@ -75,7 +75,7 @@ def _answers(name, lake, decision, asked=None):
     """Each ticker's score and features on a view of ``lake`` at ``decision``
     (``asked``: the day the strategy is asked about, by mistake later)."""
     view = PitSession(lake).at(decision, decision_interval=Interval.DAY_1)
-    strategy = _factory(strategy_catalog()[name])()
+    strategy = default_factory(strategy_catalog()[name])()
     when = asked or decision
     with decision_interval(Interval.DAY_1):
         return {

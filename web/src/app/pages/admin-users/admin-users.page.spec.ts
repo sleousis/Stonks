@@ -115,6 +115,26 @@ describe('AdminUsersPage', () => {
     expect(button(actionsOf(el, 'Ann'), 'Reset password').disabled).toBe(false);
   });
 
+  it('REQ-ACCT-UX-11: people load, fail with a retry, and say what to do when empty', async () => {
+    fixture = TestBed.createComponent(AdminUsersPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const first = await nextRequest(controller, '/api/auth/users');
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+
+    first.flush({ title: 'x', status: 500 }, { status: 500, statusText: 'Server Error' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('app-error-state')!.textContent).toContain('Could not load people');
+    button(el.querySelector('app-error-state')!, 'Try again').click();
+    fixture.detectChanges();
+    await reload([]);
+    expect(el.querySelector('app-error-state')).toBeNull();
+    const empty = el.querySelector('app-empty-state')!;
+    expect(empty.textContent).toContain('No people yet');
+    expect(empty.textContent).toContain('Add a person to give them an account.');
+  });
+
   it('shows when each person was last seen, with the full time for readers', async () => {
     const el = await render([{ ...ANN, last_login_at: '2026-12-01T09:30:00Z' }, ME]);
     const time = rowOf(el, 'Ann').querySelector('time')!;

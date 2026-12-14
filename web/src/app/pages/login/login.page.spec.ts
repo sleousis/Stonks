@@ -104,6 +104,9 @@ describe('LoginPage', () => {
     await settle();
     expect(heading(el)).toBe('Enter your code');
 
+    // REQ-ACCT-UX-8: the number keyboard, and the code the phone offers.
+    expect(el.querySelector('#verify-code')!.getAttribute('inputmode')).toBe('numeric');
+    expect(el.querySelector('#verify-code')!.getAttribute('autocomplete')).toBe('one-time-code');
     type(el, '#verify-code', '123 456');
     submit(el);
     const verify = await nextRequest(controller, '/api/auth/mfa/verify', 'POST');
@@ -411,6 +414,15 @@ describe('LoginPage', () => {
     await settle();
     expect(writeText).toHaveBeenCalledWith('JBSWY3DPEHPK3PXP');
 
+    // REQ-UX-A11Y-14: a computer or a password manager will do, no phone needed.
+    const kinds = el.querySelector('.app-kinds')!.textContent!;
+    expect(kinds).toContain('On a phone: Google Authenticator');
+    expect(kinds).toContain('On a computer: KeePassXC');
+    expect(kinds).toContain('In a password manager: 1Password');
+
+    // REQ-ACCT-UX-8: the number keyboard, and the code the phone offers.
+    expect(el.querySelector('#enrol-code')!.getAttribute('inputmode')).toBe('numeric');
+    expect(el.querySelector('#enrol-code')!.getAttribute('autocomplete')).toBe('one-time-code');
     type(el, '#enrol-code', '123456');
     submit(el);
     (await nextRequest(controller, '/api/auth/mfa/enrol/confirm', 'POST')).flush({

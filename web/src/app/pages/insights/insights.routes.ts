@@ -18,6 +18,16 @@ export default [
     loadComponent: () => import('./cash-flows.page').then((m) => m.CashFlowsPage),
   },
   {
+    path: 'report',
+    title: msg('Period report'),
+    loadComponent: () => import('./period-report.page').then((m) => m.PeriodReportPage),
+  },
+  {
+    path: 'history',
+    title: msg('Books history'),
+    loadComponent: () => import('./books-history.page').then((m) => m.BooksHistoryPage),
+  },
+  {
     path: 'behaviour',
     title: msg('Behaviour'),
     loadComponent: () => import('./behaviour.page').then((m) => m.BehaviourPage),

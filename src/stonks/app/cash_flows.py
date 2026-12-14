@@ -19,6 +19,10 @@ Returns are time and money weighted from these flows
 - A repeat of the same request with the same ``Idempotency-Key`` gets the
   first answer and writes no second flow (REQ-BOOKS-CF-9, the API's
   idempotency middleware).
+- A mistake is corrected by :meth:`CashFlowService.reverse`: a second row
+  dated today with the opposite effect, linked to the first, which stays as
+  it was (REQ-BOOKS-CF-7). The mistaken money sits in the daily values until
+  then, so dating the correction today keeps every return right.
 - Another person's portfolio is a 404, admins included.
 """
 
@@ -61,6 +65,9 @@ _FROM_SYNC = (
 )
 
 
+_REVERSED = "that deposit or withdrawal is already corrected"
+
+
 class TickRunningError(ConflictError):
     """A tick is writing the book now (HTTP 409 with ``Retry-After``).
     Nothing was written, so the same request can simply be sent again."""
@@ -89,6 +96,14 @@ class CashFlowCreate(BaseModel):
     note: str | None = Field(default=None, max_length=200)
 
 
+class CashFlowReverse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str | None = Field(
+        default=None, max_length=200, description="Why it was a mistake, kept with the new row."
+    )
+
+
 class CashFlowView(BaseModel):
     id: int | None = Field(description="The recorded row; null for a flow from a broker sync.")
     portfolio_id: str
@@ -98,6 +113,12 @@ class CashFlowView(BaseModel):
     currency: str = Field(description="The currency of amount.")
     source: Literal["manual", "broker"]
     note: str | None = None
+    reverses_id: int | None = Field(
+        default=None, description="The mistaken flow this entry takes back."
+    )
+    reversed_by: int | None = Field(
+        default=None, description="The entry that took this one back, when it was a mistake."
+    )
     original_amount: float | None = Field(
         default=None, description="What was paid, when it was in another currency."
     )
@@ -117,6 +138,8 @@ def _view(portfolio_id: str, f: RecordedFlow) -> CashFlowView:
         currency=f.currency,
         source=f.source,  # type: ignore[arg-type]
         note=f.note,
+        reverses_id=f.reverses_id,
+        reversed_by=f.reversed_by,
         original_amount=f.original_amount,
         original_currency=f.original_currency,
         fx_rate=f.fx_rate,
@@ -141,6 +164,43 @@ class CashFlowService:
             return [_view(portfolio_id, f) for f in recorded_flows(state, portfolio_id)]
 
     def record(self, who: Who, portfolio_id: str, body: CashFlowCreate) -> CashFlowView:
+        return self._write(who, portfolio_id, body)
+
+    def reverse(
+        self, who: Who, portfolio_id: str, flow_id: int, body: CashFlowReverse | None = None
+    ) -> CashFlowView:
+        """Take back a flow recorded by mistake: a new row of today with the
+        opposite effect, linked to it. The first row stays. 404 when the
+        portfolio has no such recorded flow, 409 when it is itself a
+        reversal or already reversed."""
+        if isinstance(who, Principal):
+            require(who, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state:
+            self._owned(state, who, portfolio_id)
+            found = next((f for f in recorded_flows(state, portfolio_id) if f.id == flow_id), None)
+        if found is None:
+            raise NotFoundError(f"no recorded deposit or withdrawal {flow_id} in this portfolio")
+        if found.reverses_id is not None:
+            raise ConflictError(
+                "that entry is itself a correction; record a new deposit or withdrawal instead"
+            )
+        if found.reversed_by is not None:
+            raise ConflictError(_REVERSED)
+        opposite = CashFlowCreate(
+            kind="withdrawal" if found.kind == "deposit" else "deposit",
+            amount=found.amount,
+            note=body.note if body else None,
+        )
+        return self._write(who, portfolio_id, opposite, reverses=found)
+
+    def _write(
+        self,
+        who: Who,
+        portfolio_id: str,
+        body: CashFlowCreate,
+        *,
+        reverses: RecordedFlow | None = None,
+    ) -> CashFlowView:
         scope = _scope(who)
         if isinstance(who, Principal):
             require(who, Permission.PORTFOLIO_MANAGE)
@@ -185,6 +245,13 @@ class CashFlowService:
                 prices = load_prices(lake, [], held, day, max_staleness_days=_ANY_AGE_DAYS).prices
             book.cash += signed
             original = (None, None, None) if rate is None else (body.amount, body.currency, rate)
+            if reverses is not None:
+                # the same money back, at the rate it came in with
+                original = (
+                    reverses.original_amount,
+                    reverses.original_currency,
+                    reverses.fx_rate,
+                )
             details: dict[str, object] = {"amount": amount, "flow_date": day.isoformat()}
             if rate is not None:
                 details |= {
@@ -199,10 +266,14 @@ class CashFlowService:
                     raise TickRunningError()
                 if _snapshot_marker(state, portfolio_id) != marker:
                     raise ConflictError("the book changed while the flow was checked; try again")
+                if reverses is not None and state.sql(
+                    "SELECT 1 FROM portfolio_cash_flows WHERE reverses_id = ?", [reverses.id]
+                ):
+                    raise ConflictError(_REVERSED)
                 cur = state.execute(
                     "INSERT INTO portfolio_cash_flows (portfolio_id, flow_date, kind, amount,"
-                    " note, created_at, created_by, original_amount, original_currency, fx_rate)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " note, created_at, created_by, original_amount, original_currency, fx_rate,"
+                    " reverses_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         portfolio_id,
                         day.isoformat(),
@@ -212,12 +283,21 @@ class CashFlowService:
                         iso_now(),
                         scope.actor,
                         *original,
+                        reverses.id if reverses else None,
                     ],
                 )
+                details["id"] = cur.lastrowid
+                if reverses is not None:
+                    details["reverses"] = {
+                        "id": reverses.id,
+                        "kind": reverses.kind,
+                        "amount": reverses.amount,
+                        "flow_date": reverses.day.isoformat(),
+                    }
                 _snapshot_portfolio(state, None, book, prices, day, portfolio_id=portfolio_id)
                 AuditLog(state).record(
                     scope.actor,
-                    f"cash_flow.{body.kind}",
+                    f"cash_flow.{'reversal' if reverses else body.kind}",
                     "portfolio",
                     portfolio_id,
                     portfolio_id=portfolio_id,
@@ -233,6 +313,7 @@ class CashFlowService:
             currency=base,
             source="manual",
             note=body.note,
+            reverses_id=reverses.id if reverses else None,
             original_amount=original[0],
             original_currency=original[1],
             fx_rate=original[2],

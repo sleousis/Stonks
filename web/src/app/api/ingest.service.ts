@@ -5,13 +5,15 @@ import {
   cancelIngest,
   getBackfillStatus,
   getIngestResult,
+  listBackfillFailedUnits,
   listDataSources,
   listIngestRuns,
   pauseBackfill,
   resumeBackfill,
+  retryBackfill,
   startIngest,
 } from './generated/sdk.gen';
-import type { IngestRequest, ListIngestRunsData } from './models';
+import type { IngestRequest, ListBackfillFailedUnitsData, ListIngestRunsData } from './models';
 
 /**
  * Ingest runs, data sources, triggering an ingest (a background job), and
@@ -45,13 +47,23 @@ export class IngestService {
     return unwrap(getBackfillStatus());
   }
 
-  /** Pause once the batch in flight is stored. */
-  pauseBackfill() {
-    return unwrap(pauseBackfill());
+  /** Pause once the batch in flight is stored. The reason goes in the audit log. */
+  pauseBackfill(reason: string) {
+    return unwrap(pauseBackfill({ body: { reason } }));
   }
 
   /** Resume with the phases it was started with. */
-  resumeBackfill() {
-    return unwrap(resumeBackfill());
+  resumeBackfill(reason: string) {
+    return unwrap(resumeBackfill({ body: { reason } }));
+  }
+
+  /** The parts given up on, each with its last error. */
+  failedBackfillUnits(query?: ListBackfillFailedUnitsData['query']) {
+    return unwrap(listBackfillFailedUnits({ query }));
+  }
+
+  /** Give the failed parts of these phases new attempts. */
+  retryBackfill(reason: string, phases: string[]) {
+    return unwrap(retryBackfill({ body: { reason, phases } }));
   }
 }

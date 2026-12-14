@@ -1,0 +1,11 @@
+kind = "better"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Filling in history stops before the disk is full"
+el = "Η συμπλήρωση ιστορικού σταματά πριν γεμίσει ο δίσκος"
+
+[body]
+en = "It now pauses when the disk runs low, and waits until you continue it. You can also see what failed and why, and try it again. Starting, pausing and continuing now ask for a reason."
+el = "Σταματά πλέον προσωρινά όταν ο χώρος στον δίσκο λιγοστεύει και περιμένει μέχρι να τη συνεχίσετε. Βλέπετε επίσης τι απέτυχε και γιατί, και μπορείτε να το δοκιμάσετε ξανά. Η έναρξη, η παύση και η συνέχιση ζητούν πλέον έναν λόγο."

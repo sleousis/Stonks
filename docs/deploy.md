@@ -947,10 +947,10 @@ With the deployer installed (section 8), an upgrade needs no hands. Every update
 
 By hand, only where the deployer is not installed:
 
-1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001` (needs an admin's personal API token in `STONKS_CLI_TOKEN`). Then run `uv run stonks ops drain --reason "upgrade" --server http://127.0.0.1:8001`, and stop the task (`Stop-ScheduledTask`) once it says `drained`. The app remembers the pause, so resume it after the upgrade with `backfill resume`.
+1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --reason "upgrade" --server http://127.0.0.1:8001` (needs an admin's personal API token in `STONKS_CLI_TOKEN`). Then run `uv run stonks ops drain --reason "upgrade" --server http://127.0.0.1:8001`, and stop the task (`Stop-ScheduledTask`) once it says `drained`. The app remembers the pause, so resume it after the upgrade with `backfill resume --reason "upgraded"`.
 2. Take a backup: `uv run stonks backup backup --no-prune` with `STONKS_DATA_DIR` set and the app stopped. It is verified before it is kept.
 3. `git checkout <new tag>` and `uv sync`.
-4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
+4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --reason "updated" --server http://127.0.0.1:8001`.
 
 DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version has run through one full trading day with clean health runs. Nothing holds a backup taken by hand, so copy it out of the backup folder first: the next nightly backup may prune it.
 

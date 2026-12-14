@@ -189,6 +189,7 @@ uv run stonks universe create us_all --kind exchange --spec '{"exchange": "US"}'
 uv run stonks universe refresh mine [--as-of 2026-01-02]
 uv run stonks universe show mine
 uv run stonks universe members mine --as-of 2026-01-02
+uv run stonks universe listed NYSE --as-of 2015-06-01   # what was listed that day
 uv run stonks universe update mine --tickers AAPL.US,MSFT.US,NVDA.US [--name ... --spec JSON]
 uv run stonks universe history mine [--ticker AAPL]
 uv run stonks universe ensure mine --start 2025-01-01 --end 2025-12-31 [--interval 1d --source eodhd]
@@ -206,6 +207,7 @@ These commands open the lake. While `stonks serve` runs, use the API or the cons
 - **Sweeps**: `POST /api/lab/sweeps` takes `universe` or `universe_id`.
 - **Scheduler**: the default `universes_refresh` job runs 20 minutes after the NYSE close, before the ingest and the tick. It refreshes every stored universe, then fetches missing bars over the last `ensure_days` (default 10). It skips when no universe is stored. Params: `ensure_days`, `interval`, `source`, `ensure = false` to only refresh.
 - **API**: `/api/universes` lists, shows, creates, edits (`PUT /{id}`) and deletes. `/members?as_of=` gives members on a day. `/history` gives the membership spans, latest change first, and `?ticker=` narrows them. `/exchanges` lists the exchanges our instruments name, for an exchange universe. `POST /{id}/refresh` and `POST /{id}/ensure` run as background jobs, because DuckDB has one writer. `POST /index-history` imports a history. Creating, editing, refreshing and importing need `lab.run`, deleting needs `universe.admin` (admins). The universe the tick trades is an admin setting, so creating it while it is missing, editing it, or importing the index it follows needs `universe.admin` too.
+- **What was listed on a day**: `GET /api/market/listings?as_of=&exchange=` (MCP `list_listings`, CLI `stonks universe listed`) reads the instruments listed on a past day straight from the lake, with no stored universe. Names delisted since are included. It uses the dates of the `exchange` kind above. `listed_from` is null when no listing date and no daily bar is stored, and such a name counts as listed. `exchange` is a venue (`NYSE`) or the code at the end of the ticker (`US`).
 - **MCP**: `list_universes`, `get_universe`, `get_universe_members`, `get_universe_history`, `list_universe_exchanges`, and the guarded `create_universe`, `update_universe`, `refresh_universe`, `ensure_universe_data`, `import_index_history` and `delete_universe`, which need `confirm=true`.
 - **Console**: the Universes page (`/universes`, in the System menu for admins, and linked from Data, the screener and the lab forms) lists, creates and edits each kind, shows members on a date and the membership history, runs Refresh and Fetch missing data as jobs, and deletes with the id typed. A rule is built with the screener's filter builder. See `docs/ui.md`. `wait_for_job` returns the typed refresh and ensure results.
 

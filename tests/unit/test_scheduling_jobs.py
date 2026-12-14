@@ -58,6 +58,8 @@ def test_default_jobs_build():
         "model_retrain",
         "lab_verify",
         "live_submit",
+        "live_submit_recheck",
+        "live_submit_last_check",
         "live_stops",
         "options_live",
         "options_expiry_watch",
@@ -79,6 +81,7 @@ def test_default_jobs_build():
         "platform_alerts",
         "strategy_reviews",
         "pnl_agreement",
+        "ingest_funds",
         "api_housekeeping",
         "offsite_backup",
         "restore_drill",
@@ -93,6 +96,11 @@ def test_default_jobs_build():
     submit = by_name["live_submit"]
     assert submit.trigger == SessionTrigger("XNYS", "open", timedelta(minutes=-20))
     assert submit.catch_up == "none"
+    # REQ-EXEC-TKT-8: held tickets are checked again twice, inside the window
+    for name, minutes in (("live_submit_recheck", -12), ("live_submit_last_check", -5)):
+        again = by_name[name]
+        assert again.action == "live_submit" and again.catch_up == "none" and again.retries == 0
+        assert again.trigger == SessionTrigger("XNYS", "open", timedelta(minutes=minutes))
     # 19.10: protective stops follow the entries the opening auction filled
     stops = by_name["live_stops"]
     assert stops.trigger == SessionTrigger("XNYS", "open", timedelta(minutes=30))
@@ -302,6 +310,7 @@ def test_idempotent_data_jobs_retry_three_times_by_default():
     retrying = {name for name, spec in by_name.items() if spec.retries}
     assert retrying == {
         "ingest_prices",
+        "ingest_funds",
         "ingest_metadata",
         "calendars_refresh",
         "universes_refresh",

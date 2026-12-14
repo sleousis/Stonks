@@ -208,7 +208,7 @@ def test_health_shows_deploy_warnings(runner, workdir):
     )
     config = workdir / "config" / "default.toml"
     config.write_text(config.read_text() + f'\n\n[deploy]\nhome = "{home.as_posix()}"\n')
-    result = runner.invoke(app, ["health"])
+    result = runner.invoke(app, ["health"], env={"COLUMNS": "240"})  # no wrapped cells
     assert result.exit_code == 0, result.output
     flat = " ".join(result.output.split())
     assert "deploys" in flat and "warn" in flat

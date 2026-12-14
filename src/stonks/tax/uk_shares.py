@@ -20,6 +20,10 @@ in its own currency, so its cost converts to the base currency at the rate
 of each purchase day. A partial sale takes the same fraction of every entry,
 which is the average cost.
 
+An option that was assigned or exercised is no disposal of its own: its
+premium moves into the price of the shares it delivered, before those shares
+are matched (REQ-ADV-OPTLIVE-19).
+
 Only the fills given count. A report as of a day does not know the buys of
 the next 30 days, so a later report can move cost between a sale and the
 pool.
@@ -28,7 +32,7 @@ pool.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from stonks.tax.lots import CostPart, Disposal, Matching, OpenLot, TaxFill, TaxSplit
@@ -56,6 +60,8 @@ class _Side:
     money: float = 0.0
     #: Shares no match has used yet.
     left: float = 0.0
+    #: The stock fill these assigned or exercised contracts became.
+    settles_into: int | None = None
 
     @property
     def per_share(self) -> float:
@@ -103,13 +109,36 @@ def match_shares(
     split_list = [s for s in splits if s.ratio > 0]
     disposals: list[Disposal] = []
     held: list[OpenLot] = []
-    for ticker in sorted(by_ticker):
+    #: Net premium paid (received: negative) for the options that settled
+    #: into each stock fill.
+    premium: dict[int, float] = {}
+    # options that became shares first: their premium prices those shares
+    settling = {t for t, own in by_ticker.items() if any(f.settles_into is not None for f in own)}
+    for ticker in sorted(by_ticker, key=lambda t: (t not in settling, t)):
         own = [s for s in split_list if s.ticker == ticker]
-        got, open_now = _match_ticker(ticker, by_ticker[ticker], own)
-        disposals.extend(got)
+        mine = [_with_premium(f, premium.get(f.id, 0.0)) for f in by_ticker[ticker]]
+        got, open_now = _match_ticker(ticker, mine, own)
+        into = {f.id: f.settles_into for f in mine if f.settles_into is not None}
+        for d in got:
+            # a settled buy supplied the cost, or a settled sale took it out
+            stock = into.get(d.close_fill_id, into.get(d.open_fill_id))
+            if stock is None:
+                disposals.append(d)
+            else:
+                premium[stock] = premium.get(stock, 0.0) + d.cost_basis - d.proceeds
         held.extend(open_now)
+    held.sort(key=lambda lot: lot.ticker)
     disposals.sort(key=lambda d: (d.disposed, d.close_fill_id, _RULES.index(d.matching)))
     return disposals, held
+
+
+def _with_premium(f: TaxFill, paid: float) -> TaxFill:
+    """``f`` with the premium ``paid`` in its price: more cost for a buy,
+    less proceeds for a sale."""
+    if not paid:
+        return f
+    per_share = paid / f.quantity
+    return replace(f, price=f.price + (per_share if f.side == "buy" else -per_share))
 
 
 def _match_ticker(
@@ -167,7 +196,8 @@ def _match_ticker(
                 match(sale, buy, "same_day")
     for sale in sales:
         for buy in buys:
-            if sale.day < buy.day <= sale.day + MATCH_WINDOW:
+            # an exercise is no sale, so a later buy never supplies its cost
+            if sale.settles_into is None and sale.day < buy.day <= sale.day + MATCH_WINDOW:
                 match(sale, buy, "thirty_days")
 
     pool = _Pool()
@@ -179,14 +209,15 @@ def _match_ticker(
             for sale in short:
                 match(sale, event, "later_buy")
             short = [s for s in short if s.left > _EPS]
-            if event.left > _EPS:
+            # contracts the book never opened leave nothing behind
+            if event.left > _EPS and event.settles_into is None:
                 pool.add(event)
             continue
         quantity = min(event.left, pool.quantity)
         if quantity > _EPS:
             first = pool.first_fill_id
             dispose(event, quantity, "section_104", pool.take(quantity), first)
-        if event.left > _EPS:
+        if event.left > _EPS and event.settles_into is None:
             short.append(event)
 
     held: list[OpenLot] = []
@@ -224,13 +255,17 @@ def _match_ticker(
 
 def _by_day(fills: Sequence[TaxFill], side: str, factor: Callable[[date], float]) -> list[_Side]:
     """The buys or the sales as one transaction per day and currency. A
-    buy's fee adds to its cost, a sale's comes off its proceeds."""
+    buy's fee adds to its cost, a sale's comes off its proceeds. Contracts
+    that became shares stay apart, one group per stock fill."""
     fee_sign = 1.0 if side == "buy" else -1.0
-    days: dict[tuple[date, str | None], _Side] = {}
+    days: dict[tuple[date, str | None, int | None], _Side] = {}
     for f in fills:
         if f.side != side:
             continue
-        group = days.setdefault((f.day, f.currency), _Side(side, f.day, f.currency))
+        group = days.setdefault(
+            (f.day, f.currency, f.settles_into),
+            _Side(side, f.day, f.currency, settles_into=f.settles_into),
+        )
         shares = f.quantity * factor(f.day)
         group.fill_id = f.id
         group.quantity += shares

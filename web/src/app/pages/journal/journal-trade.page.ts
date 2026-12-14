@@ -154,7 +154,15 @@ const STOP_SOURCES: Record<string, string> = {
                   </div>
                   <div>
                     <dt>{{ 'P&L' | t }}</dt>
-                    <dd class="num" [class]="tone(l.pnl)">{{ money(l.pnl, l.currency) }}</dd>
+                    <dd class="num" [class]="tone(l.pnl)">
+                      {{ money(l.pnl, l.currency) }}
+                      @if (l.fx_date) {
+                        <span class="when">{{
+                          '{amount} in your base currency, at the rate of {day}'
+                            | t: { amount: baseAmount(l.pnl_base), day: (l.fx_date | day) }
+                        }}</span>
+                      }
+                    </dd>
                   </div>
                   <div>
                     <dt>{{ 'R multiple' | t }}</dt>
@@ -177,6 +185,14 @@ const STOP_SOURCES: Record<string, string> = {
                     <dd>{{ exit(l) }}</dd>
                   </div>
                 </dl>
+                @if (l.premium_to_shares !== null && l.premium_to_shares !== undefined) {
+                  <p class="muted">
+                    {{
+                      'This option became shares. Its premium of {amount} is in the price of those shares, so it has no P&L of its own.'
+                        | t: { amount: money(l.premium_to_shares, l.currency) }
+                    }}
+                  </p>
+                }
                 @if (noMoves(l.excursions_missing); as why) {
                   <p class="muted">{{ why }}</p>
                 }
@@ -456,6 +472,11 @@ export class JournalTradePage {
     return planLabel(followed);
   }
 
+  /** A leg's result in the portfolio's base currency. */
+  protected baseAmount(value: number | null | undefined): string {
+    const currency = this.ctx.current()?.base_currency;
+    return formatMoney(value, { currency, signed: true });
+  }
   protected money(value: number, currency: string): string {
     return formatMoney(value, { currency, signed: true });
   }

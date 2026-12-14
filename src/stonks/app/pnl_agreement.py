@@ -6,7 +6,7 @@ the cent per trade currency (:mod:`stonks.insights.realised`). A difference
 goes to the admins as one warning per portfolio and day. Nothing changes:
 the check only reports.
 
-Both sides count Stonks' own share fills. The journal also reads trades a
+Both sides count Stonks' own fills, shares and options. The journal also reads trades a
 broker sync or a CSV import brought (REQ-BOOKS-JRN-14) while tax reads the
 imported ones only, so counting them would report a difference every night.
 A UK book is left out: share matching finds another cost than lots by law.
