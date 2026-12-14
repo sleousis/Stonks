@@ -38,11 +38,11 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 166 | 18 | 7 | 0 |
 | [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 160 | 16 | 16 | 0 |
 | [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 164 | 18 | 13 | 0 |
-| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 191 | 15 | 33 | 0 |
+| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 193 | 13 | 33 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 117 | 28 | 11 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **2081** | **239** | **333** | **483** |
+| **Total** | | **3136** | **2147** | **869** | **120** | **2083** | **237** | **333** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

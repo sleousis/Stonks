@@ -3045,6 +3045,8 @@
   "Lasted": "Διάρκεια",
   "Late prices dropped": "Καθυστερημένες τιμές που απορρίφθηκαν",
   "Late scheduled runs": "Καθυστερημένες προγραμματισμένες εκτελέσεις",
+  "Outside check": "Εξωτερικός έλεγχος",
+  "Another service watches this computer from outside and tells you when it goes silent. Without it nobody notices when the computer is off.": "Μια άλλη υπηρεσία παρακολουθεί αυτόν τον υπολογιστή απ' έξω και σας ειδοποιεί όταν σωπάσει. Χωρίς αυτήν, κανείς δεν καταλαβαίνει ότι ο υπολογιστής είναι κλειστός.",
   "Latest change first. Each row is a stretch of membership: joined on the first day, gone from the day it left.": "Πρώτα η πιο πρόσφατη αλλαγή. Κάθε γραμμή είναι ένα διάστημα συμμετοχής: μπήκε την πρώτη ημέρα, έφυγε από την ημέρα που βγήκε.",
   "Latest price": "Τελευταία τιμή",
   "Latest price at most {n} day old": "Τελευταία τιμή το πολύ {n} ημέρας",

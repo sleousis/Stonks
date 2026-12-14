@@ -288,7 +288,7 @@ def start_in_process_scheduler(
     """
     from stonks.engine.deadman import engine_deadman_from_settings
     from stonks.notify import notifier_from_settings
-    from stonks.scheduling.deadman import DeadlineWatchdog, HttpPinger
+    from stonks.scheduling.deadman import DeadlineWatchdog, HttpPinger, alive_pings
     from stonks.scheduling.runs import RunStore
     from stonks.scheduling.scheduler import (
         Scheduler,
@@ -310,13 +310,14 @@ def start_in_process_scheduler(
     store = RunStore(settings.state.path)
     store.migrate()
     notifier = notifier or notifier_from_settings(settings)
+    pinger = HttpPinger(timeout_seconds=config.ping_timeout_seconds)
     scheduler = Scheduler(
         specs,
         store,
         settings=settings,
         notifier=notifier,
         config=config,
-        pinger=HttpPinger(timeout_seconds=config.ping_timeout_seconds),
+        pinger=pinger,
         executor=executor,
         settings_provider=_context_settings(services),
     )
@@ -330,6 +331,7 @@ def start_in_process_scheduler(
                 extra_checks=[
                     engine_deadman_from_settings(settings, store, notifier),
                     api_probe_from_settings(settings),
+                    *alive_pings(config, pinger),
                 ],
             )
         },
