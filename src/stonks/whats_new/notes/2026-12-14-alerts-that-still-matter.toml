@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "Only alerts that still matter"
+el = "Μόνο ειδοποιήσεις που έχουν ακόμη σημασία"
+
+[body]
+en = "An alert that could not reach you in time is no longer sent hours later. You still find it in your inbox. Messages on your phone, email or Telegram leave out the amounts, and a price alert says which day's closing price set it off."
+el = "Μια ειδοποίηση που δεν πρόλαβε να φτάσει σε εσάς δεν στέλνεται πια ώρες αργότερα. Τη βρίσκετε όμως στα εισερχόμενά σας. Τα μηνύματα στο κινητό, στο email ή στο Telegram δεν γράφουν ποσά, και μια ειδοποίηση τιμής λέει ποιας ημέρας το κλείσιμο την προκάλεσε."

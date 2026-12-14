@@ -7554,6 +7554,10 @@ export type HealthCheckView = {
  */
 export type HealthConfig = {
     /**
+     * Delivery Waiting Minutes
+     */
+    delivery_waiting_minutes?: number;
+    /**
      * Failed Signin Warn Per Day
      */
     failed_signin_warn_per_day?: number;
@@ -18057,6 +18061,10 @@ export type PriceAlertUpdate = {
  * PriceAlertView
  */
 export type PriceAlertView = {
+    /**
+     * Check Minutes After Close
+     */
+    check_minutes_after_close?: number | null;
     /**
      * Condition
      */

@@ -137,42 +137,42 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| POST | `/api/auth/alert-email/confirm` | Confirm Alert Email | none | [TokenRequest](#tokenrequest) |  |
+| POST | `/api/auth/alert-email/confirm` | Confirm Alert Email | `public` | [TokenRequest](#tokenrequest) |  |
 | GET | `/api/auth/check` | Check Auth | sign-in |  | [AuthCheck](#authcheck) |
 | GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
 | POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
 | GET | `/api/auth/legal/{kind}` | Legal Document | none |  | [LegalDocumentView](#legaldocumentview) |
-| POST | `/api/auth/login` | Login | none | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
-| POST | `/api/auth/logout` | Logout | none |  |  |
+| POST | `/api/auth/login` | Login | `auth.sign_in` | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
+| POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
 | PATCH | `/api/auth/me` | Update Me | `account.self` | [MeUpdateRequest](#meupdaterequest) | [MeView](#meview) |
 | PUT | `/api/auth/me/language` | Set My Language | `account.self` | [LanguageRequest](#languagerequest) | [LanguageView](#languageview) |
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
-| POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
-| POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
+| POST | `/api/auth/mfa/enrol` | Start Enrolment | `auth.sign_in` |  | [EnrolStartView](#enrolstartview) |
+| POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | `auth.sign_in` | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | GET | `/api/auth/mfa/recovery` | Get Mfa Recovery | `account.self` |  | [MfaRecoveryView](#mfarecoveryview) |
-| POST | `/api/auth/mfa/recovery` | Request Mfa Recovery | none |  | [AcceptedView](#acceptedview) |
+| POST | `/api/auth/mfa/recovery` | Request Mfa Recovery | `auth.sign_in` |  | [AcceptedView](#acceptedview) |
 | DELETE | `/api/auth/mfa/recovery` | Cancel Mfa Recovery | `account.self` |  |  |
-| POST | `/api/auth/mfa/recovery/confirm` | Confirm Mfa Recovery | none | [TokenRequest](#tokenrequest) | [MfaRecoveryView](#mfarecoveryview) |
-| POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
+| POST | `/api/auth/mfa/recovery/confirm` | Confirm Mfa Recovery | `public` | [TokenRequest](#tokenrequest) | [MfaRecoveryView](#mfarecoveryview) |
+| POST | `/api/auth/mfa/verify` | Verify Mfa | `auth.sign_in` | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | GET | `/api/auth/passkeys` | List Passkeys | `account.self` |  | [Page_PasskeyView_](#page_passkeyview_) |
 | POST | `/api/auth/passkeys` | Add Passkey | `account.self` | [PasskeyAddRequest](#passkeyaddrequest) | [PasskeyView](#passkeyview) |
 | POST | `/api/auth/passkeys/options` | Start Passkey Registration | `account.self` |  | [PasskeyOptionsView](#passkeyoptionsview) |
-| POST | `/api/auth/passkeys/verify` | Verify Passkey | none | [PasskeyAnswerRequest](#passkeyanswerrequest) | [MfaView](#mfaview) |
-| POST | `/api/auth/passkeys/verify/options` | Start Passkey Verification | none |  | [PasskeyOptionsView](#passkeyoptionsview) |
+| POST | `/api/auth/passkeys/verify` | Verify Passkey | `auth.sign_in` | [PasskeyAnswerRequest](#passkeyanswerrequest) | [MfaView](#mfaview) |
+| POST | `/api/auth/passkeys/verify/options` | Start Passkey Verification | `auth.sign_in` |  | [PasskeyOptionsView](#passkeyoptionsview) |
 | DELETE | `/api/auth/passkeys/{passkey_id}` | Remove Passkey | `account.self` |  |  |
 | POST | `/api/auth/password` | Change Password | `password.change` | [PasswordChangeRequest](#passwordchangerequest) |  |
-| POST | `/api/auth/password/forgot` | Forgot Password | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
-| POST | `/api/auth/password/reset` | Reset Password By Link | none | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
-| POST | `/api/auth/password/reset/lost-factor` | Request Mfa Recovery By Link | none | [TokenRequest](#tokenrequest) | [AcceptedView](#acceptedview) |
+| POST | `/api/auth/password/forgot` | Forgot Password | `public` | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
+| POST | `/api/auth/password/reset` | Reset Password By Link | `public` | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
+| POST | `/api/auth/password/reset/lost-factor` | Request Mfa Recovery By Link | `public` | [TokenRequest](#tokenrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/recovery-codes` | Regenerate Recovery Codes | `mfa.recovery_codes` |  | [RecoveryCodesView](#recoverycodesview) |
 | GET | `/api/auth/sessions` | List Sessions | `account.self` |  | [Page_SessionView_](#page_sessionview_) |
 | POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `account.self` |  | [SessionsRevokedView](#sessionsrevokedview) |
 | DELETE | `/api/auth/sessions/{session_id}` | Sign Out Session | `account.self` |  |  |
 | GET | `/api/auth/signup` | Signup Config | none |  | [SignupConfigView](#signupconfigview) |
-| POST | `/api/auth/signup` | Sign Up | none | [SignupRequest](#signuprequest) | [SignupAcceptedView](#signupacceptedview) |
-| POST | `/api/auth/signup/resend` | Resend Link | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
-| POST | `/api/auth/signup/verify` | Confirm Email | none | [TokenRequest](#tokenrequest) | [stonks__api__routers__auth__VerifyView](#stonks__api__routers__auth__verifyview) |
+| POST | `/api/auth/signup` | Sign Up | `public` | [SignupRequest](#signuprequest) | [SignupAcceptedView](#signupacceptedview) |
+| POST | `/api/auth/signup/resend` | Resend Link | `public` | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
+| POST | `/api/auth/signup/verify` | Confirm Email | `public` | [TokenRequest](#tokenrequest) | [stonks__api__routers__auth__VerifyView](#stonks__api__routers__auth__verifyview) |
 | GET | `/api/auth/signups/pending` | Count Pending Signups | `users.read` |  | [SignupsPendingView](#signupspendingview) |
 | GET | `/api/auth/tokens` | List Tokens | sign-in |  | [Page_TokenView_](#page_tokenview_) |
 | POST | `/api/auth/tokens` | Create Token | `tokens.manage` | [TokenCreateRequest](#tokencreaterequest) | [TokenCreatedView](#tokencreatedview) |
@@ -243,9 +243,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/charts/compare` | Compare Charts | sign-in |  | [CompareView](#compareview) |
-| GET | `/api/charts/forecast-models` | List Fan Models | sign-in |  | list[[ForecastModelView](#forecastmodelview)] |
+| GET | `/api/charts/forecast-models` | List Fan Models | `lab.run` |  | list[[ForecastModelView](#forecastmodelview)] |
 | GET | `/api/charts/{ticker}` | Get Chart | sign-in |  | [ChartView](#chartview) |
-| GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | sign-in |  | [ForecastFanView](#forecastfanview) |
+| GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | `lab.run` |  | [ForecastFanView](#forecastfanview) |
 
 ## connections endpoints
 
@@ -517,8 +517,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies/{strategy_id}/versions/history` | Version History | sign-in |  | [Page_VersionEventView_](#page_versioneventview_) |
 | GET | `/api/strategies/{strategy_id}/versions/{version}/calibration` | Model Calibration | sign-in |  | [CalibrationView](#calibrationview) |
 | GET | `/api/strategies/{strategy_id}/versions/{version}/check` | Check Swap | sign-in |  | [SwapReportView](#swapreportview) |
-| POST | `/api/strategies/{strategy_id}/versions/{version}/reject` | Reject Version | `strategy.promote` | [VersionChangeRequest](#versionchangerequest) \| null | [ModelVersionView](#modelversionview) |
-| POST | `/api/strategies/{strategy_id}/versions/{version}/swap` | Swap Version | `strategy.go_live` | [VersionChangeRequest](#versionchangerequest) \| null | [ModelVersionView](#modelversionview) |
+| POST | `/api/strategies/{strategy_id}/versions/{version}/reject` | Reject Version | `strategy.promote` | [VersionChangeRequest](#versionchangerequest) | [ModelVersionView](#modelversionview) |
+| POST | `/api/strategies/{strategy_id}/versions/{version}/swap` | Swap Version | `strategy.go_live` | [VersionChangeRequest](#versionchangerequest) | [ModelVersionView](#modelversionview) |
 
 ## notifications endpoints
 
@@ -588,7 +588,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/orders/{client_id}/change` | Change Manual Order | `portfolio.trade` | [ManualOrderChange](#manualorderchange) | [ManualOrderResult](#manualorderresult) |
 | GET | `/api/tickets` | List Tickets | sign-in |  | [Page_TicketView_](#page_ticketview_) |
 | POST | `/api/tickets/approve` | Approve Tickets | `orders.approve` | [TicketApproval](#ticketapproval) | [TicketList](#ticketlist) |
-| POST | `/api/tickets/submit` | Submit Tickets | `operations.run` |  | [TicketSubmitResult](#ticketsubmitresult) |
+| POST | `/api/tickets/submit` | Submit Tickets | `operations.run` | [TicketSubmitRequest](#ticketsubmitrequest) | [TicketSubmitResult](#ticketsubmitresult) |
 | GET | `/api/tickets/summary` | Ticket Summary | sign-in |  | [TicketSummary](#ticketsummary) |
 | GET | `/api/tickets/{ticket_id}` | Get Ticket | sign-in |  | [TicketView](#ticketview) |
 | POST | `/api/tickets/{ticket_id}/reject` | Reject Ticket | `portfolio.trade` | [TicketRejection](#ticketrejection) | [TicketView](#ticketview) |
@@ -773,10 +773,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies/{strategy_id}/golive` | Get Golive | sign-in |  | [GoLiveReport](#golivereport) |
 | GET | `/api/strategies/{strategy_id}/history` | Get Strategy History | sign-in |  | [Page_StatusChangeView_](#page_statuschangeview_) |
 | GET | `/api/strategies/{strategy_id}/history/export` | A strategy's full history as a file | `audit.read` |  | binary |
-| POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
-| POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/review` | Mark Reviewed | `strategy.promote` | [ReviewRequest](#reviewrequest) \| null | [StrategyDetail](#strategydetail) |
-| POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/tearsheet` | Get Tear Sheet | sign-in |  | [TearSheetView](#tearsheetview) |
 
 ## stream endpoints
@@ -798,8 +798,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | PATCH | `/api/studio/drafts/{draft_id}` | Update Draft | `lab.run` | [DraftUpdate](#draftupdate) | [Draft](#draft) |
 | DELETE | `/api/studio/drafts/{draft_id}` | Delete Draft | `lab.run` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
-| POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
-| POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
+| POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
+| POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
@@ -1355,6 +1355,8 @@ A person with something to fix.
 | `actor` | string | yes |  |
 | `actor_name` | string \| null | yes |  |
 | `created_at` | string | yes |  |
+| `credential_id` | string \| null | yes | The token id, or the start of the session's stored hash. |
+| `credential_kind` | string \| null | yes | How the actor came in: session, token, legacy (the shared token), assistant, telegram or cli. Null for old rows, the scheduler and background work. |
 | `details` | string | yes |  |
 | `id` | integer | yes |  |
 | `ip` | string \| null | yes |  |
@@ -3067,6 +3069,7 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `halts` | list[[EngineHaltView](#enginehaltview)] | no |  |
 | `id` | string | yes |  |
 | `open_orders` | list[[EngineOrderView](#engineorderview)] | no |  |
+| `open_orders_count` | integer | no |  |
 | `pnl` | number \| null | no |  |
 | `pnl_at` | date-time \| null | no |  |
 | `portfolio_id` | string | yes |  |
@@ -3764,6 +3767,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `delivery_waiting_minutes` | integer | no |  |
 | `failed_signin_warn_per_day` | integer | no |  |
 | `ingest_failure_lookback_hours` | integer | no |  |
 | `late_fire_lookback_hours` | integer | no |  |
@@ -7474,6 +7478,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `check_minutes_after_close` | integer \| null | no |  |
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
 | `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |
@@ -8110,6 +8115,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirmation` | string | yes |  |
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### RestoreResultView
 
@@ -8322,7 +8328,7 @@ One order the risk policy clipped or dropped.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `limits` | object | yes |  |
-| `reason` | string \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### RiskLimitsView
 
@@ -8509,7 +8515,7 @@ Type: "viewer" \| "trader" \| "admin"
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no |  |
 | `confirmation` | string \| null | no |  |
-| `reason` | string \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### RunNowView
 
@@ -9330,13 +9336,13 @@ A broker export Stonks reads without a mapping.
 
 ### StatusChangeRequest
 
-Body of a status-change route (promote / retire / shadow, Studio enable / disable). Demotions need ``reason``; a promotion without a passing go-live check needs ``override`` plus a ``reason`` of at least 20 characters.
+Body of a status-change route (promote / retire / shadow, Studio enable / disable). Every change needs a ``reason``; a promotion without a passing go-live check needs ``override`` plus a ``reason`` of at least 20 characters.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `actor` | string \| null | no |  |
 | `override` | boolean | no |  |
-| `reason` | string \| null | no |  |
+| `reason` | string | yes | Why, kept in the status history and the audit log. |
 
 ### StatusChangeView
 
@@ -10114,6 +10120,7 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" \| null | no |  |
 | `bars_due_at` | date-time \| null | no | Buy only tickers whose latest session that closed by this time has its daily bar in the lake (scheduled ticks send their fire time). Tickers whose bar is missing are marked and sellable, not buyable. |
 | `dry_run` | boolean | no |  |
+| `reason` | string \| null | no | Why the run starts by hand, kept in the audit log. Needed unless dry_run. |
 | `scoped` | boolean \| null | no | Trade only the tick's tickers and leave other holdings alone, not even selling them. Default: true when tickers or asset_class narrow the universe. |
 | `tickers` | list[string] \| null | no |  |
 
@@ -10182,6 +10189,7 @@ What a test notification queued: its feed id and one delivery per enabled channe
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log. |
 | `ticket_ids` | list[string] | yes |  |
 
 ### TicketList
@@ -10195,6 +10203,14 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `reason` | string | yes |  |
+
+### TicketSubmitRequest
+
+Send the approved tickets now instead of at the next scheduled run.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log. |
 
 ### TicketSubmitResult
 
@@ -10805,12 +10821,12 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 
 ### VersionChangeRequest
 
-Body of a swap or a reject. A reject needs ``reason``. A swap without a passing check needs ``override`` plus a ``reason`` of at least 20 characters.
+Body of a swap or a reject. Both need a ``reason``. A swap without a passing check needs ``override`` plus a ``reason`` of at least 20 characters.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `override` | boolean | no |  |
-| `reason` | string \| null | no |  |
+| `reason` | string | yes | Why, kept in the status history and the audit log. |
 
 ### VersionEventView
 

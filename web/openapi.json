@@ -9826,8 +9826,7 @@
         "title": "DrainReleaseBody",
         "type": "object"
       },
-      "DrainRequest": {
-        "description": "``POST /api/ops/drain``.",
+      "DrainStartBody": {
         "properties": {
           "deadline_s": {
             "default": 600,
@@ -9845,6 +9844,11 @@
               }
             ],
             "title": "Deploy Id"
+          },
+          "exit_when_drained": {
+            "default": false,
+            "title": "Exit When Drained",
+            "type": "boolean"
           },
           "expiry_s": {
             "default": 900,
@@ -9902,7 +9906,7 @@
           "origin",
           "reason"
         ],
-        "title": "DrainRequest",
+        "title": "DrainStartBody",
         "type": "object"
       },
       "DrainStatus": {
@@ -13956,6 +13960,12 @@
         "additionalProperties": false,
         "description": "Thresholds for ``stonks health`` (``[production.health]``).",
         "properties": {
+          "delivery_waiting_minutes": {
+            "default": 5,
+            "minimum": 1.0,
+            "title": "Delivery Waiting Minutes",
+            "type": "integer"
+          },
           "failed_signin_warn_per_day": {
             "default": 50,
             "minimum": 1.0,
@@ -32921,6 +32931,17 @@
       },
       "PriceAlertView": {
         "properties": {
+          "check_minutes_after_close": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Minutes After Close"
+          },
           "condition": {
             "enum": [
               "crosses_above",
@@ -60520,7 +60541,8 @@
         "summary": "Confirm Alert Email",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/check": {
@@ -62007,7 +62029,8 @@
         "summary": "Request Mfa Recovery",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/mfa/recovery/confirm": {
@@ -62109,7 +62132,8 @@
         "summary": "Confirm Mfa Recovery",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/mfa/verify": {
@@ -63246,7 +63270,8 @@
         "summary": "Request Mfa Recovery By Link",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/recovery-codes": {
@@ -84910,13 +84935,13 @@
         "x-permission": "app.restart"
       },
       "post": {
-        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now. An\nadmin may drain past them with ``override_reason`` (audited), but a deploy\nagent token may not.",
+        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now. With\n``exit_when_drained`` it is a restart: the app exits by itself once\ndrained, and its launcher starts it again. An admin may drain past the\nblockers with ``override_reason`` (audited), but a deploy agent token\nmay not.",
         "operationId": "startDrain",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DrainRequest"
+                "$ref": "#/components/schemas/DrainStartBody"
               }
             }
           },
@@ -85164,7 +85189,7 @@
     },
     "/api/ops/drain/force": {
       "post": {
-        "description": "Force a drain that waits on long jobs: they park at their next\ncheckpoint or are asked to stop; after a minute the drain counts as\ndone. Refused while a trading run, a submit window or the engine runs.",
+        "description": "Force a drain that waits on long jobs: they park at their next\ncheckpoint or are asked to stop; after a minute the app exits and its\nlauncher starts it again. Refused while a trading run, a submit window or the engine runs.",
         "operationId": "forceDrain",
         "requestBody": {
           "content": {
