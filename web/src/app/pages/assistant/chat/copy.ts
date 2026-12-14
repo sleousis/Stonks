@@ -138,6 +138,7 @@ const EN = {
       count: plural(n, msg('{n} change stands'), msg('{n} changes stand')),
       summary,
     }),
+  'C-END-7': msg('Paused for an update, continues by itself'),
   'C-ERR-1': msg('Cannot reach the model.'),
   'C-ERR-1-admin': msg('Check that Ollama is running.'),
   'C-ERR-2': msg('The model did not answer in 3 s.'),

@@ -98,7 +98,10 @@ class Participant(Protocol):
         ...
 
     def lift(self) -> None:
-        """The drain was cancelled or expired: start what was held."""
+        """The drain was cancelled or expired: start what was held.
+
+        A part may also have ``resume()``: called once after a start, when
+        the app may go on with what the restart paused."""
         ...
 
 
@@ -662,6 +665,13 @@ class DrainController:
                 waited = self._released.wait(self.await_release_seconds)
                 _log.info("drain.resume_released", by_deployer=waited, deploy_id=awaiting)
             started = self._services.runner.release_held()
+            for part in self.participants:
+                resume = getattr(part, "resume", None)
+                if resume is not None:
+                    try:
+                        resume()
+                    except Exception as exc:  # one part never holds the others
+                        _log.error("drain.part_resume_failed", part=part.name, error=str(exc))
             self._resume_report = self._build_report(started)
         except Exception as exc:  # never keeps the app down
             _log.error("drain.resume_failed", error=str(exc))

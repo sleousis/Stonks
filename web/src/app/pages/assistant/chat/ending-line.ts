@@ -118,6 +118,8 @@ export function endingView(
       return { ...muted(COPY['C-ERR-5'], 'retry', t('Retry')), failure: true };
     case 'interrupted':
       return { ...muted(COPY['C-ERR-8'], 'retry', t('Retry')), failure: true };
+    case 'paused_update':
+      return muted(COPY['C-END-7'], null, null);
     case 'awaiting_confirm':
       return muted(COPY['C-CONF-5'], null, null);
     case 'awaiting_input':

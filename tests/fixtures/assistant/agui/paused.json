@@ -1,0 +1,49 @@
+{
+  "name": "paused",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "paused",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "runId": "trn_00112233aabbccdd",
+        "resumeAfter": "update",
+        "text": "Paused for an update, continues by itself"
+      }
+    },
+    {
+      "kind": "done",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "ending": "paused_update",
+        "assistantMessageId": 12
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.paused",
+      "value": {
+        "runId": "trn_00112233aabbccdd",
+        "resumeAfter": "update",
+        "text": "Paused for an update, continues by itself"
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    },
+    {
+      "type": "RUN_FINISHED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "outcome": "success",
+      "result": {
+        "ending": "paused_update",
+        "assistantMessageId": 12
+      },
+      "seq": 2,
+      "timestamp": 1765000000020
+    }
+  ]
+}

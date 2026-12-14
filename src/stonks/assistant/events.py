@@ -43,6 +43,7 @@ ChatEventKind = Literal[
     "tool_progress",
     "plan",
     "stop_ack",
+    "paused",
     "interrupt",
     "done",
     "error",
@@ -68,6 +69,7 @@ CUSTOM_KINDS: frozenset[str] = frozenset(
         "tool_progress",
         "plan",
         "stop_ack",
+        "paused",
     }
 )
 
@@ -86,6 +88,7 @@ Ending = Literal[
     "interrupted",
     "awaiting_confirm",
     "awaiting_input",
+    "paused_update",
     "refused",
 ]
 

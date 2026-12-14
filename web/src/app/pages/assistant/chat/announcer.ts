@@ -24,6 +24,7 @@ export function announcementFor(
         const reason = e.interrupts?.[0]?.reason;
         return reason === 'question' ? COPY['C-A11Y-11'] : COPY['C-A11Y-10'];
       }
+      if (e.result.ending === 'paused_update') return COPY['C-END-7'];
       return e.result.ending === 'stopped' ? COPY['C-A11Y-7'] : COPY['C-A11Y-3'];
     }
     case 'RUN_ERROR':

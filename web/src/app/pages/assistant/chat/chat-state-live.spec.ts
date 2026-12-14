@@ -266,4 +266,53 @@ describe('chat-state live layer', () => {
     expect(parts.map((p) => p.kind)).toEqual(['thinking', 'text']);
     expect((parts[0] as ThinkingPart).durationMs).toBe(2000);
   });
+
+  describe('REQ-OPS-CD-53: a turn paused for an update', () => {
+    const start = (runId: string, parentRunId?: string) =>
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId,
+        input: { userMessageId: 1, kind: parentRunId ? 'resume' : 'message', parentRunId },
+      });
+    const pause = (runId: string) => [
+      ev({
+        type: 'CUSTOM',
+        name: 'stonks.paused',
+        runId,
+        value: { runId, resumeAfter: 'update', text: 'Paused' },
+      }),
+      ev({
+        type: 'RUN_FINISHED',
+        threadId: 'cnv_1',
+        runId,
+        outcome: 'success',
+        result: { ending: 'paused_update', assistantMessageId: 2 },
+      }),
+    ];
+
+    it('says so, then the second half takes the place of an empty answer', () => {
+      const paused = run([start('trn_1'), ...pause('trn_1')]);
+      expect(paused.run).toBeNull();
+      expect(paused.messages.at(-1)?.ending).toBe('paused_update');
+      const on = reduce(paused, start('trn_2', 'trn_1'));
+      expect(on.messages.map((m) => m.runId ?? m.role)).toEqual(['user', 'trn_2']);
+    });
+
+    it('keeps what the first half did and drops only the line', () => {
+      const tool = () =>
+        ev({
+          type: 'TOOL_CALL_START',
+          toolCallId: 'c1',
+          toolCallName: 'get_portfolio',
+          parentMessageId: 2,
+          runId: 'trn_1',
+        });
+      const on = run([start('trn_1'), tool(), ...pause('trn_1'), start('trn_2', 'trn_1')]);
+      const first = on.messages.find((m) => m.runId === 'trn_1');
+      expect(first?.parts.map((p) => p.kind)).toEqual(['tools']);
+      expect(first?.ending).toBeNull();
+      expect(on.run?.runId).toBe('trn_2');
+    });
+  });
 });

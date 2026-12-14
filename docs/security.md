@@ -333,9 +333,10 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 - Every turn is recorded (`assistant_turns`): the model, the prompt version, each tool call and result, and the drafts it made.
 - The research loop (`start_research`) only runs lab trials. Its model sees two tools, propose and finish. Every proposal is recorded before it runs, budgets are checked in code, validation windows must start after the model's training cutoff, and no proposal can register or promote a strategy. Lab results reach it as untrusted data too.
 - Only code in the API process can make a request act for the assistant. No header, cookie or token turns it on.
+- Prompts go to the configured endpoint only. The model clients follow no redirect, and an address outside your network waits for an admin's yes first.
 - The model endpoint sees the system prompt, the conversation and the tool results, which can include your holdings and orders. Run it on your own server or a host you trust, over a private network or https.
 - The key, if any, is read from `STONKS_ASSISTANT_API_KEY` only, never from TOML, and is scrubbed from errors and logs.
-- Conversations are yours. Another person's conversation reads as not found, admins included.
+- Conversations are yours. Another person's conversation reads as not found, admins included. They are deleted on the days in [retention.md](retention.md).
 
 ## Secrets in logs
 

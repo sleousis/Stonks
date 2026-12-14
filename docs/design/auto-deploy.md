@@ -365,7 +365,7 @@ When all are Quiet the state becomes `drained` and the app writes the **restart 
 
 ### 12.6 Chat streams (CD-53)
 
-- A turn in progress gets 2 minutes to finish. After that the agent loop stops at its next step boundary (after a model reply or a tool result is stored, never inside a tool call), saves the turn, and the stream sends `event: paused` with `{conversation_id, turn_id, resume_after: "update"}` and closes.
+- A turn in progress gets 2 minutes to finish. After that the agent loop stops before its next model step (every tool result is stored by then, never inside a tool call), saves the turn as paused, and the run's stream sends `stonks.paused` with `{runId, resumeAfter: "update"}` and ends with `paused_update`.
 - The console shows "Paused for an update, continues by itself" under the message and reconnects after the restart. The turn continues from the saved step on the server, so a tool that already ran (and a drafted order) is never run again.
 - A message sent while draining is stored with the turn marked waiting; the console shows it as sent with "Answered after the update".
 - This touches the agent loop that `feat/agentic-chat` is changing. Lane B builds the participant against whatever is on `main` when it starts, and the chat rows in `assistant-chat.md` get a cross-reference.
@@ -410,7 +410,7 @@ Lane B shipped the drain with these choices. Each is narrower than the plan abov
 | Sweeps and data jobs | A sweep keeps its finished rows and goes on with the combinations left. Ingest, ensure, top-up and calendar jobs park after the ticker or calendar in hand, with one `ingest_runs` row per part (`app/part_cursor.py`). A universe refresh is one batch with one write, so it either has not started or runs to its end. | |
 | The deployer asks a drained app to exit | Also `exit_when_drained`: the console Restart and `stonks ops restart` start a drain that the app leaves by itself | Nobody has to keep a page or a shell open |
 | Orders during a drain become held drafts | A new manual order is not sent. It is kept as an order draft (409 `order_held` with `held_draft_id`), and its owner approves it in Approvals after the update. Approval is refused while draining, and the price is checked fresh against the band then. A change to an order already at the broker is refused with 409, and so is approving an order ticket (it keeps waiting). | A draft is only placed by its owner, so nothing is sent late by itself (P49) |
-| A paused chat turn continues on the server | The stream stops between two events with `event: paused`; the message is sent again after the update | No server-side continuation exists yet. A tool never stops in the middle. |
+| A paused chat turn continues on the server | It does, for the chat (`app/assistant_chat_update.py`). The old `/api/assistant` message stream still stops between two events with `event: paused` and asks for the message again | That stream is deprecated and the console does not use it. |
 | A Telegram participant | None: the bot poller stops with the normal shutdown and keeps its offset | It holds nothing a restart can lose |
 | CD-61, sign-out of Windows | Not handled. A sign-out or a forced shutdown still ends the app at once; the next start records it as a crash. | Unproven that a hidden process gets the console events. Sign out only after Prepare for restart shows Drained. |
 
