@@ -8,7 +8,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import type { OrderView } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
@@ -23,6 +23,7 @@ import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { ManualOrderActions } from './manual-order-actions';
+import { OrderSync } from './order-sync';
 import { ORDER_STATUS_OPTIONS, statusQuery } from './order-status';
 import { OrdersTable } from './orders-table';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -60,6 +61,8 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     OrdersTable,
+    OrderSync,
+    RouterLink,
     ManualOrderActions,
     LoadingState,
     EmptyState,
@@ -195,6 +198,7 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
       </header>
 
       <div class="section-body">
+        <app-order-sync [sync]="sync()" />
         @let p = page();
         @if (orders.error(); as err) {
           <app-error-state
@@ -221,7 +225,13 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
                 'Orders appear here after a trading run, or when you place one by hand with New order.'
                   | t
               "
-            />
+            >
+              @if (canTrade()) {
+                <a class="btn btn-primary" routerLink="/orders/new">
+                  {{ liveBook() ? ('New order' | t) : ('Place a paper order' | t) }}
+                </a>
+              }
+            </app-empty-state>
           }
         } @else {
           <!-- Re-created per filter set so paging restarts on page one. -->
@@ -243,7 +253,7 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
         }
       </div>
     </section>
-    <app-manual-order-actions #actions (changed)="orders.reload()" />
+    <app-manual-order-actions #actions (changed)="reload()" />
   `,
   styleUrl: './orders-views.scss',
 })
@@ -319,7 +329,17 @@ export class OrdersListPage {
   });
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepLatest(this.orders);
-  protected readonly auto = autoRefresh(() => [this.orders]);
+
+  /** How fresh the list is. Quiet: without it the orders still show. */
+  private readonly syncRead = resource({
+    params: () => this.portfolioCtx.query(),
+    loader: () => this.ordersApi.sync(),
+  });
+  protected readonly sync = computed(() =>
+    this.syncRead.hasValue() ? this.syncRead.value() : null,
+  );
+  protected readonly liveBook = computed(() => this.portfolioCtx.live());
+  protected readonly auto = autoRefresh(() => [this.orders, this.syncRead]);
 
   /**
    * What the page's orders cost (F16), from the trade journal since the
@@ -345,6 +365,11 @@ export class OrdersListPage {
     const items = this.costRead.hasValue() ? (this.costRead.value() ?? []) : [];
     return new Map(items.map((e) => [e.client_id, e.shortfall?.is_cost ?? null]));
   });
+
+  protected reload(): void {
+    this.orders.reload();
+    this.syncRead.reload();
+  }
 
   protected setFilter(
     name: 'ticker' | 'strategy' | 'tick' | 'status' | 'origin',

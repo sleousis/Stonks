@@ -18,6 +18,9 @@ For each portfolio with tickets due:
 4. The pre-open gap check (roadmap 19.14, ``production/live/gap.py``): an
    opening ticket whose latest pre-open quote moved beyond the portfolio's
    ``price_band`` since the decision is held, and the owner is alerted.
+   The job runs again later in the window (``live_submit_recheck`` and
+   ``live_submit_last_check``), so a held ticket goes out when the price
+   came back or the quote arrived, and expires otherwise (REQ-EXEC-TKT-8).
 5. Each ticket becomes its order, with the ticket's client id: the row is
    committed ``pending`` first, then sent, then ``submitted``. A rejection
    fails the ticket. A submit with no answer is ``unknown`` until
@@ -348,8 +351,8 @@ def _alert_gaps(
         urgency="high",
         title="Orders held before the open",
         body=f"{len(tickets)} opening order(s) held at submit: "
-        f"{reasons[tickets[0].client_id]}. They are not sent today. "
-        "The next tick decides afresh.",
+        f"{reasons[tickets[0].client_id]}. They are checked again before the open and go out "
+        "only if they pass. Otherwise they expire and the next tick decides afresh.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"preopen_gap:{portfolio_id}:{today(clock).isoformat()}",
         deep_link="/orders/approvals",

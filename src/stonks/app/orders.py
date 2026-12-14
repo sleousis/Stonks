@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
+from stonks.app.order_sync import OrderSyncView, order_sync_view
 from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed, name_views
@@ -73,6 +76,11 @@ class FillView(BookStamped):
     quantity: float
     price: float
     fee: float
+    #: The currency the fee was charged in; null is the book's own.
+    fee_currency: str | None = None
+    #: Units of the portfolio currency per one unit of ``fee_currency`` on
+    #: the day of the fill. Null while no rate is stored (REQ-EXEC-ORD-7).
+    fee_fx_rate: float | None = None
     filled_at: UtcText
 
 
@@ -82,8 +90,15 @@ _FILL_KEYS = Keyset("f.filled_at", "f.id")
 
 
 class OrdersService:
-    def __init__(self, context: AppContext) -> None:
+    def __init__(self, context: AppContext, *, clock: Callable[[], datetime] | None = None) -> None:
         self._ctx = context
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    def broker_sync(self, portfolio_id: str) -> OrderSyncView:
+        """When Stonks last read the book's broker, and the orders whose
+        state there is not known (REQ-EXEC-ORD-13)."""
+        with self._ctx.state() as state:
+            return order_sync_view(state, self._ctx.settings, portfolio_id, self._clock())
 
     def orders(
         self,

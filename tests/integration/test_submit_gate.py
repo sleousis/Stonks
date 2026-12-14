@@ -4,7 +4,7 @@ before it sends a ticket (roadmap 19.14)."""
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -69,7 +69,7 @@ class _Quoting:
         }
 
 
-def _submit(world, *, quotes=None, risk=None, live=None):
+def _submit(world, *, quotes=None, risk=None, live=None, at=IN_WINDOW):
     from stonks.accounts import PortfolioRepository, Scope
 
     def open_broker(portfolio_id: str):
@@ -77,9 +77,7 @@ def _submit(world, *, quotes=None, risk=None, live=None):
         trader = world.traders(account)
         return _Quoting(trader, quotes) if quotes is not None else trader
 
-    return submit_tickets(
-        world.state, open_broker, clock=FakeClock(IN_WINDOW), risk=risk, live=live
-    )
+    return submit_tickets(world.state, open_broker, clock=FakeClock(at), risk=risk, live=live)
 
 
 def _decision(world) -> float:
@@ -128,6 +126,34 @@ def test_an_opening_ticket_that_gapped_is_held_and_the_owner_alerted(world):
     )
     assert alert["user_id"] == world.bob.user_id
     assert "moved" in alert["body"]
+
+
+def test_a_held_ticket_is_checked_again_later_in_the_window(world):
+    """REQ-EXEC-TKT-8: the later runs read a fresh quote, so a price that
+    came back sends the ticket, and the owner is told once."""
+    _tick(world, DAY1, WINDOWED)
+    decided = _decision(world)
+    assert _submit(world, quotes={"UP.US": decided * 1.10}, risk=BAND).sent == 0
+    later = IN_WINDOW + timedelta(minutes=8)
+    still = _submit(world, quotes={"UP.US": decided * 1.09}, risk=BAND, at=later)
+    assert still.sent == 0 and still.portfolios[0].held == 1
+    last = IN_WINDOW + timedelta(minutes=12)
+    assert _submit(world, quotes={"UP.US": decided * 1.01}, risk=BAND, at=last).sent == 1
+    assert list_tickets(world.state, portfolio_ids=[world.live])[0].status == "filled"
+    [alert] = world.state.sql(
+        "SELECT body FROM notification_outbox WHERE dedupe_key LIKE 'preopen_gap:%'"
+    )
+    assert "checked again before the open" in alert["body"]
+
+
+def test_a_ticket_still_held_at_the_deadline_expires(world):
+    _tick(world, DAY1, WINDOWED)
+    decided = _decision(world)
+    _submit(world, quotes={"UP.US": decided * 1.10}, risk=BAND)
+    [ticket] = list_tickets(world.state, portfolio_ids=[world.live])
+    past = datetime.fromisoformat(str(ticket.expires_at)) + timedelta(seconds=1)
+    assert _submit(world, quotes={"UP.US": decided}, risk=BAND, at=past).sent == 0
+    assert list_tickets(world.state, portfolio_ids=[world.live])[0].status == "expired"
 
 
 def test_a_small_move_is_sent(world):

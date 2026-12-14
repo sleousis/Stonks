@@ -1,11 +1,40 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { FillView } from '../../api/models';
 import { formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { DetailGroups, type DetailGroup } from '../../shared/ui/data-table/row-detail';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import {
+  type DetailGroup,
+  DetailGroups,
+  type DetailItem,
+} from '../../shared/ui/data-table/row-detail';
+
+/**
+ * A commission charged in another currency, in the portfolio's own at the
+ * rate stored with the fill (REQ-EXEC-ORD-7). Nothing to add when the fee is
+ * already in it, and "Not known yet" while no rate is stored.
+ */
+export function feeInBookCurrency(f: FillView, book: string | undefined): DetailItem[] {
+  const own = f.fee_currency;
+  if (!own || !book || own.toUpperCase() === book.toUpperCase()) return [];
+  const rate = f.fee_fx_rate;
+  return [
+    {
+      label: t('Fee in {currency}', { currency: book }),
+      text:
+        rate === null || rate === undefined
+          ? t('Not known yet')
+          : t('{amount} at {rate}', {
+              amount: formatMoney(f.fee * rate, { currency: book }),
+              rate: formatNumber(rate, { digits: 4 }),
+            }),
+      figure: true,
+    },
+  ];
+}
 
 /**
  * A fill's row detail: the figures in full, then where it came from, with
@@ -44,6 +73,7 @@ import { DetailGroups, type DetailGroup } from '../../shared/ui/data-table/row-d
 })
 export class FillSource {
   readonly fill = input.required<FillView>();
+  private readonly book = inject(PortfolioContextService);
 
   protected readonly groups = computed<DetailGroup[]>(() => {
     const f = this.fill();
@@ -53,7 +83,12 @@ export class FillSource {
         items: [
           { label: t('Quantity'), text: formatNumber(f.quantity, { digits: 6 }), figure: true },
           { label: t('Price'), text: formatMoney(f.price), figure: true },
-          { label: t('Fee'), text: formatMoney(f.fee), figure: true },
+          {
+            label: t('Fee'),
+            text: formatMoney(f.fee, { currency: f.fee_currency ?? undefined }),
+            figure: true,
+          },
+          ...feeInBookCurrency(f, this.book.current()?.base_currency),
           { label: t('Filled'), text: formatDateTime(f.filled_at), figure: true },
         ],
       },

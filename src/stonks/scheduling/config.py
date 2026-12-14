@@ -130,7 +130,8 @@ def default_jobs() -> list[JobConfig]:
     manifest on Sunday and alerts when a restatement moved one beyond
     ``[lab.verify] tolerance``; it skips while none is active.
     ``live_submit`` (open minus 20 minutes) sends approved order tickets and
-    skips while none is open. ``live_stops`` (open plus 30 minutes) places
+    skips while none is open. ``live_submit_recheck`` (open minus 12) and
+    ``live_submit_last_check`` (open minus 5) check the held ones again. ``live_stops`` (open plus 30 minutes) places
     the protective stops of the entries that just filled, and skips while no
     live book turns stops on. ``options_live`` (close plus 55 minutes) and
     ``options_expiry_watch`` (close minus 60 minutes) handle live options
@@ -337,6 +338,21 @@ def default_jobs() -> list[JobConfig]:
             name="live_submit",
             action="live_submit",
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=-20),
+            catch_up="none",
+        ),
+        # A ticket the first run held (the price gapped, no quote, a halt, the
+        # broker did not answer) is checked again twice before it expires
+        # (REQ-EXEC-TKT-8). Both skip while no ticket is open.
+        JobConfig(
+            name="live_submit_recheck",
+            action="live_submit",
+            trigger=SessionTriggerConfig(anchor="open", offset_minutes=-12),
+            catch_up="none",
+        ),
+        JobConfig(
+            name="live_submit_last_check",
+            action="live_submit",
+            trigger=SessionTriggerConfig(anchor="open", offset_minutes=-5),
             catch_up="none",
         ),
         # Protective stops for the entries the opening auction filled

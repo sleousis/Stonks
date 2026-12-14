@@ -11,7 +11,9 @@ when the price moved beyond the band since the decision:
 - an opening order with no quote is held (its move is unknown);
 - an order with no decision price is not measured (the band at the tick
   already collared it);
-- a closing order is never held (P28).
+- a closing order is never held (P28);
+- a held order is measured again, with a fresh quote, each time the submit
+  job runs before the deadline (REQ-EXEC-TKT-8).
 
 A delayed quote counts: before the open it is the best view there is.
 """

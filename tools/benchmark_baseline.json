@@ -8,6 +8,8 @@
       "python": "3.13.18",
       "seconds": {
         "ingest": 7.544,
+        "preview_live": 0.4491,
+        "preview_paper": 0.0313,
         "registry": 0.0127,
         "risk": 0.2165,
         "tick": 0.566,
@@ -15,6 +17,8 @@
       },
       "units": {
         "ingest": 205.488874,
+        "preview_live": 10.50134,
+        "preview_paper": 0.73189,
         "registry": 0.345932,
         "risk": 5.897182,
         "tick": 15.417113,

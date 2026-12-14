@@ -10,7 +10,7 @@ import { RouterLink } from '@angular/router';
 
 import { CalendarsService } from '../../api/calendars.service';
 import type { EarningsWarning } from '../../api/models';
-import { formatDate, formatDateTime } from '../../core/format/format';
+import { formatDate, marketDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { timingLabel } from '../calendar/calendar-view';
@@ -25,7 +25,7 @@ export function warningText(w: EarningsWarning): string {
     ticker: w.ticker,
     date: formatDate(w.report_date),
     when,
-    open: formatDateTime(w.next_open),
+    open: marketDateTime(w.next_open, w.exchange_time_zone),
   };
   const first = w.before_after_market
     ? t('{ticker} reports earnings on {date}, {when}, before the next open ({open}).', values)

@@ -17,7 +17,7 @@ import type { OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import { formatDate, formatMoney, formatNumber, marketDateTime } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
@@ -151,9 +151,9 @@ type Group = TicketRun;
                         <span>{{ 'Decided {day}' | t: { day: date(group.asOf) } }}</span>
                         <span
                           >{{ 'Send by' | t }}
-                          <span class="num">{{ dateTime(group.expiresAt) }}</span>{{
-                            '. Tickets not approved by then expire.' | t
-                          }}</span
+                          <span class="num">{{
+                            sendBy(group.expiresAt, group.tickets[0].exchange_time_zone)
+                          }}</span>{{ '. Tickets not approved by then expire.' | t }}</span
                         >
                       </p>
                     </div>
@@ -756,7 +756,7 @@ export class TicketsPage {
   }
   protected readonly qty = (v: number) => formatNumber(v);
   protected readonly date = formatDate;
-  protected readonly dateTime = formatDateTime;
+  protected readonly sendBy = marketDateTime;
 
   /** The broker's commission estimate from its what-if preview, when it gave one. */
   protected commission(t: TicketView): number | null {

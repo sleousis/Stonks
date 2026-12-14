@@ -39,6 +39,7 @@ import {
 import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
 import { costsLine } from '../../shared/ui/order-costs';
+import { brokerCostLines, brokerQuoteLine } from './broker-preview';
 
 type Side = 'buy' | 'sell';
 type OrderType = 'market' | 'limit' | 'stop' | 'stop_limit';
@@ -174,6 +175,9 @@ export function planText(p: TradePlanView, currency: string): string {
   return parts.join(', ') + '.';
 }
 
+/** A check slower than this says it is still running (REQ-EXEC-MAN-19). */
+export const SLOW_CHECK_MS = { paper: 2_000, live: 5_000 };
+
 /** A fresh idempotency key: the same key places an order once. */
 function newKey(): string {
   const rand =
@@ -205,6 +209,7 @@ export function orderLines(
     });
   }
   lines.push({ label: t('Last close'), value: formatMoney(r.reference_price, { currency }) });
+  lines.push(...brokerQuoteLine(r, currency));
   if (r.stop_price !== null && r.stop_price !== undefined) {
     lines.push({ label: t('Stop'), value: formatMoney(r.stop_price, { currency }) });
   }
@@ -225,7 +230,7 @@ export function orderLines(
   });
   // Every ticket, paper included, says what the order should cost (REQ-UX-MONEY-8).
   lines.push(costsLine(r.estimated_costs?.total ?? null, currency));
-  return lines;
+  return [...lines, ...brokerCostLines(r)];
 }
 
 /**
@@ -573,6 +578,15 @@ export function orderLines(
             >
               {{ 'Review order' | t }}
             </button>
+            <p class="checking" role="status">
+              @if (slow()) {
+                {{
+                  live()
+                    ? ('Still waiting for the broker. Nothing has been sent.' | t)
+                    : ('Still checking the order. Nothing has been placed.' | t)
+                }}
+              }
+            </p>
             <app-permission-note permission="portfolio.trade" />
           </div>
         </form>
@@ -817,6 +831,14 @@ export function orderLines(
       font-size: var(--text-sm);
     }
     /* What the ticket says so far: mono rows on a sunk well. */
+    .checking {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-md);
+    }
+    .checking:empty {
+      display: none;
+    }
     .preview {
       display: grid;
       margin: 0;
@@ -925,6 +947,8 @@ export class ManualTicketPage implements OnInit {
   protected readonly placing = signal(false);
   protected readonly tried = signal(false);
   protected readonly preview = signal<ManualOrderResult | null>(null);
+  /** The check is past its normal time: say it is still running. */
+  protected readonly slow = signal(false);
   protected readonly refusal = signal<OrderRefusal | null>(null);
   protected readonly failure = signal<string | null>(null);
   protected readonly placed = signal<ManualOrderResult | null>(null);
@@ -1135,6 +1159,10 @@ export class ManualTicketPage implements OnInit {
     this.busy.set(true);
     this.failure.set(null);
     this.placed.set(null);
+    const slow = setTimeout(
+      () => this.slow.set(true),
+      this.live() ? SLOW_CHECK_MS.live : SLOW_CHECK_MS.paper,
+    );
     try {
       const result = await this.api.preview(body);
       this.lastClose.set({ ticker: result.ticker, price: result.reference_price });
@@ -1145,6 +1173,8 @@ export class ManualTicketPage implements OnInit {
       this.showFailure(err);
       return null;
     } finally {
+      clearTimeout(slow);
+      this.slow.set(false);
       this.busy.set(false);
     }
   }
