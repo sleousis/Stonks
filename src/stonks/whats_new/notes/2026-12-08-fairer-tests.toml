@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Fairer tests of your ideas"
+el = "Πιο δίκαιες δοκιμές για τις ιδέες σας"
+
+[body]
+en = "Tests in the Lab no longer use the last 12 months of prices. You can keep those months for a final check, to see if a good result was only luck. Only an admin can open them."
+el = "Οι δοκιμές στο Εργαστήριο δεν χρησιμοποιούν πια τις τιμές των τελευταίων 12 μηνών. Οι μήνες αυτοί μένουν για έναν τελικό έλεγχο, για να φανεί αν ένα καλό αποτέλεσμα ήταν απλώς τύχη. Μόνο ένας διαχειριστής μπορεί να τους ανοίξει."

@@ -415,6 +415,12 @@ function runTime(iso: string, now: number): string {
       margin: 0;
       border-color: var(--chrome-warn);
       color: var(--chrome-warn);
+      /* Wraps on a phone: the Greek words are wider than 375px. */
+      @include bp.phone {
+        max-width: 100%;
+        height: auto;
+        white-space: normal;
+      }
       font-weight: var(--weight-semibold);
     }
     .stopped-mark {

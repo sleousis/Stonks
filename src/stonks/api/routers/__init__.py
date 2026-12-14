@@ -80,6 +80,7 @@ from stonks.api.routers import (
     ticks,
     universes,
     watchlists,
+    whats_new,
 )
 
 #: Routers mounted behind the auth dependency.
@@ -138,6 +139,7 @@ API_ROUTERS: list[APIRouter] = [
     insights.router,
     onboarding.router,
     watchlists.router,
+    whats_new.router,
     price_alerts.router,
     charts.router,
     exports.router,

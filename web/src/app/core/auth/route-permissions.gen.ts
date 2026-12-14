@@ -338,6 +338,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/universes/{universe_id}/refresh': 'lab.run',
   'POST /api/universes/index-history': 'lab.run',
   'POST /api/watchlists': 'portfolio.manage',
+  'POST /api/whats-new/seen': 'data.read',
   'PUT /api/assistant/briefings/prefs': 'notifications.manage',
   'PUT /api/assistant/conversations/{conversation_id}/active-version': 'data.read',
   'PUT /api/assistant/conversations/{conversation_id}/choice': 'data.read',

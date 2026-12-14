@@ -7,6 +7,7 @@ import { type Permission, allowed } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
 import { FeatureFlagsService } from '../core/features/feature-flags.service';
 import { TicketCountService } from '../core/tickets/ticket-count.service';
+import { WhatsNewDot } from '../core/whats-new/whats-new-dot';
 import { TRADER } from '../../testing/auth-fixtures';
 import { BottomNav } from './bottom-nav';
 import { StopTradingVisibility } from './stop-visibility';
@@ -19,6 +20,7 @@ class Blank {}
 describe('BottomNav', () => {
   const me = signal<MeView | null>(TRADER);
   const waiting = signal(0);
+  const news = signal(false);
   const session = {
     me,
     canRead: () => true,
@@ -30,11 +32,13 @@ describe('BottomNav', () => {
   beforeEach(() => {
     me.set(TRADER);
     waiting.set(0);
+    news.set(false);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Blank }]),
         { provide: SessionService, useValue: session },
         { provide: TicketCountService, useValue: { waiting, watch: vi.fn() } },
+        { provide: WhatsNewDot, useValue: { show: news, watch: vi.fn() } },
         { provide: FeatureFlagsService, useValue: { on: () => true } },
         { provide: StopTradingVisibility, useValue: { show: () => true } },
       ],
@@ -55,6 +59,23 @@ describe('BottomNav', () => {
     const tab = orders();
     expect(tab.getAttribute('href')).toBe('/orders/approvals');
     expect(tab.querySelector('.tab-badge')?.textContent?.trim()).toBe('3');
+  });
+
+  it("marks More and What's new while there is something to read (REQ-UX-NEWS-4)", () => {
+    news.set(true);
+    const fixture = TestBed.createComponent(BottomNav);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const more = el.querySelector('button[data-open-nav]')!;
+    expect(more.querySelector('.unseen-dot')).not.toBeNull();
+    expect(more.textContent).toContain('(new updates to read)');
+    const marked = [...el.querySelectorAll('.account li a')].filter((a) =>
+      a.querySelector('.unseen-dot'),
+    );
+    expect(marked.map((a) => a.getAttribute('href'))).toEqual(['/whats-new']);
+    news.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('.unseen-dot')).toBeNull();
   });
 
   it('opens the Orders list when nothing waits', () => {

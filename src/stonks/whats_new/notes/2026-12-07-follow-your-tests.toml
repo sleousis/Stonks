@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Follow your tests as they run"
+el = "Δείτε πώς προχωρούν οι δοκιμές σας"
+
+[body]
+en = "When you test a strategy, you see each step and about how long is left. You can leave the page while it runs, or cancel it. The results now show the settings that were tried, with the best one on top."
+el = "Όταν δοκιμάζετε μια στρατηγική, βλέπετε κάθε βήμα και περίπου πόση ώρα μένει. Μπορείτε να φύγετε από τη σελίδα όσο τρέχει ή να την ακυρώσετε. Τα αποτελέσματα δείχνουν τις ρυθμίσεις που δοκιμάστηκαν, με την καλύτερη πρώτη."

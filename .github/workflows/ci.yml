@@ -172,6 +172,12 @@ jobs:
             fi
           done <<< "$files"
           { echo "code=$code"; echo "image=$image"; echo "deploy=$deploy"; echo "bench=$bench"; echo "guides=$guides"; } >> "$GITHUB_OUTPUT"
+      # REQ-UX-NEWS-7: a warning only. Many changes have nothing to tell, and
+      # pull requests older than this rule have no note.
+      - name: Remind about a What's new note
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: python3 -m tools.whats_new remind --files "$RUNNER_TEMP/changed-files.txt"
 
   # A docs-only pull request that edits a guide runs only the guide
   # command check here, not the code checks.

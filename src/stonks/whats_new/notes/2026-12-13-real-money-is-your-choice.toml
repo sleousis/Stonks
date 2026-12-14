@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "Harder to switch on trading by mistake"
+el = "Πιο δύσκολο να ανοίξετε συναλλαγές κατά λάθος"
+
+[body]
+en = "When you follow a strategy, you can approve each trade yourself or let it trade automatically. Before you switch to either, Stonks now asks for a short reason and the name of the portfolio. An approved strategy starts with paper money."
+el = "Όταν ακολουθείτε μια στρατηγική, μπορείτε να εγκρίνετε εσείς κάθε συναλλαγή ή να την αφήσετε να κάνει συναλλαγές αυτόματα. Πριν αλλάξετε σε ένα από τα δύο, το Stonks ζητά πλέον έναν σύντομο λόγο και το όνομα του χαρτοφυλακίου. Μια εγκεκριμένη στρατηγική ξεκινά με εικονικά χρήματα."

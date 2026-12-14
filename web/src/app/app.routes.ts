@@ -162,6 +162,7 @@ export const routes: Routes = withConsent([
   // ops: halts, schedule and backups, data quality, model versions, system settings
   { path: 'ops', loadChildren: () => import('./pages/ops/ops.routes') },
   { path: 'universes', loadChildren: () => import('./pages/universes/universes.routes') },
+  { path: 'whats-new', loadChildren: () => import('./pages/whats-new/whats-new.routes') },
   { path: 'help', loadChildren: () => import('./pages/help/help.routes') },
   // 18.2: broker connections, the notification feed and the journal
   { path: 'connections', loadChildren: () => import('./pages/connections/connections.routes') },
