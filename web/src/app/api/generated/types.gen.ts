@@ -39893,6 +39893,93 @@ export type GetFactorValuesResponses = {
 
 export type GetFactorValuesResponse = GetFactorValuesResponses[keyof GetFactorValuesResponses];
 
+export type StartFactorValuesData = {
+    body: FactorValuesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/factors/values/jobs';
+};
+
+export type StartFactorValuesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartFactorValuesError = StartFactorValuesErrors[keyof StartFactorValuesErrors];
+
+export type StartFactorValuesResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartFactorValuesResponse = StartFactorValuesResponses[keyof StartFactorValuesResponses];
+
+export type GetFactorValuesResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/factors/values/jobs/{job_id}/result';
+};
+
+export type GetFactorValuesResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFactorValuesResultError = GetFactorValuesResultErrors[keyof GetFactorValuesResultErrors];
+
+export type GetFactorValuesResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: FactorValuesView;
+};
+
+export type GetFactorValuesResultResponse = GetFactorValuesResultResponses[keyof GetFactorValuesResultResponses];
+
 export type GetFactorData = {
     body?: never;
     path: {
@@ -44262,6 +44349,52 @@ export type ListIndicesResponses = {
 
 export type ListIndicesResponse = ListIndicesResponses[keyof ListIndicesResponses];
 
+export type StartIndexFetchData = {
+    body?: never;
+    path: {
+        /**
+         * Index Id
+         */
+        index_id: string;
+    };
+    query?: never;
+    url: '/api/market/indices/{index_id}/fetch';
+};
+
+export type StartIndexFetchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartIndexFetchError = StartIndexFetchErrors[keyof StartIndexFetchErrors];
+
+export type StartIndexFetchResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartIndexFetchResponse = StartIndexFetchResponses[keyof StartIndexFetchResponses];
+
 export type GetIndexMembersData = {
     body?: never;
     path: {
@@ -44287,10 +44420,6 @@ export type GetIndexMembersErrors = {
      */
     401: ProblemDetails;
     /**
-     * Fetching the index needs lab.run
-     */
-    403: ProblemDetails;
-    /**
      * Not Found
      */
     404: ProblemDetails;
@@ -44302,10 +44431,6 @@ export type GetIndexMembersErrors = {
      * Unprocessable Content
      */
     422: ProblemDetails;
-    /**
-     * The index source failed
-     */
-    502: ProblemDetails;
     /**
      * Service Unavailable
      */
@@ -49906,7 +50031,7 @@ export type EvaluateScreenAlertsResponses = {
     /**
      * Successful Response
      */
-    200: ScreenAlertRunView;
+    202: Job;
 };
 
 export type EvaluateScreenAlertsResponse = EvaluateScreenAlertsResponses[keyof EvaluateScreenAlertsResponses];
@@ -49966,6 +50091,52 @@ export type ListScreenAlertEventsResponses = {
 };
 
 export type ListScreenAlertEventsResponse = ListScreenAlertEventsResponses[keyof ListScreenAlertEventsResponses];
+
+export type GetScreenAlertRunResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/screener/alerts/runs/{job_id}/result';
+};
+
+export type GetScreenAlertRunResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetScreenAlertRunResultError = GetScreenAlertRunResultErrors[keyof GetScreenAlertRunResultErrors];
+
+export type GetScreenAlertRunResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScreenAlertRunView;
+};
+
+export type GetScreenAlertRunResultResponse = GetScreenAlertRunResultResponses[keyof GetScreenAlertRunResultResponses];
 
 export type SubmitScreenJobData = {
     body: ScreenRunRequest;

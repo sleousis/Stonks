@@ -789,6 +789,9 @@ A saved screen can alert its owner when names start to match it (roadmap 23.17).
 - The first run stores the matches and sends nothing. Later runs send the names that were not in the last run's matches. Names that stop matching drop out, so they alert again if they come back.
 - Alerts go to the owner through the notification router in the `screen_alert` category, with its own switch per channel in Settings.
 - A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run.
+- One screen is cut off after `[screener] alert_seconds` (30) and its alert records why. The whole run stops after `alert_run_seconds` (120), before the tick starts. Alerts it did not reach say so and go first in the next run.
+- A person holds at most `max_alerts` (20) alerts, switched off ones included. Turning on one more is a 409.
+- The message says it is a research match, not a signal to trade.
 
 ```bash
 uv run stonks screener alert SCREEN_ID [--weekly fri] [--off] [--user you@example.com]

@@ -798,6 +798,12 @@ CASES: dict[str, Case] = {
         "/api/universes",
         lambda i: {"universe_id": "bad id!", "kind": "list", "confirm": True},
     ),
+    # an index no source offers: a 404 after the permission, never a vendor call
+    "fetch_index": _c(
+        "POST",
+        "/api/market/indices/{index_id}/fetch",
+        lambda i: {"index_id": "bad-id", "confirm": True},
+    ),
     "refresh_universe": _c(
         "POST",
         "/api/universes/{universe_id}/refresh",

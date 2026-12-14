@@ -12,11 +12,13 @@ import {
   listIndices,
   getInstrumentOverview,
   listInstruments,
+  startIndexFetch,
 } from './generated/sdk.gen';
 import type {
   GetBarsData,
   IndexMembersView,
   IndexView,
+  Job,
   ListCoverageData,
   ListInstrumentsData,
 } from './models';
@@ -70,9 +72,16 @@ export class MarketService {
   }
 
   /**
-   * An index's members on `asOf` (today when omitted). When the index is
-   * not stored the server fetches it first (needs `lab.run`: 403
-   * otherwise, 502 when the vendor fails). Silent: callers show the error.
+   * Queue the fetch of an index that is not stored yet (needs `lab.run`).
+   * Silent: callers show the error.
+   */
+  fetchIndex(indexId: string): Promise<Job> {
+    return unwrap(startIndexFetch({ path: { index_id: indexId }, headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * A stored index's members on `asOf` (today when omitted). One that is
+   * not stored needs `fetchIndex` first. Silent: callers show the error.
    */
   indexMembers(indexId: string, asOf?: string | null): Promise<MarketIndexMembers> {
     return unwrap(

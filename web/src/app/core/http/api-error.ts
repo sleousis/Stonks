@@ -34,6 +34,8 @@ export type AuthCode = keyof typeof AUTH_CODE_MESSAGES;
 export const UNREACHABLE_MESSAGE = msg(
   "Can't reach Stonks. Check your connection or Tailscale, then try again.",
 );
+/** `ApiError.code` of work that is too long for a request: start it as a job instead. */
+export const NEEDS_JOB_CODE = 'needs_job';
 /** `ApiError.code` of a request that never reached Stonks. */
 export const UNREACHABLE_CODE = 'unreachable';
 /** A read with no answer after the load deadline (REQ-UX-PAGE-6). */

@@ -1477,6 +1477,37 @@
     },
     {
       "annotations": {
+        "destructive": true,
+        "idempotent": true,
+        "open_world": true,
+        "read_only": false
+      },
+      "description": "Queue the fetch of an index that is not stored yet, then read its\nmembers with get_index_members. Follow up with wait_for_job. Without\nconfirm=true returns a preview.",
+      "input_schema": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "index_id": {
+            "description": "index id from list_indices, e.g. sp500",
+            "title": "Index Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index_id"
+        ],
+        "title": "fetch_indexArguments",
+        "type": "object"
+      },
+      "name": "fetch_index",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
         "destructive": false,
         "idempotent": true,
         "open_world": false,
@@ -2100,7 +2131,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Each universe name's factor value known at the close of as_of,\nranked best first in the factor's direction.",
+      "description": "Each universe name's factor value known at the close of as_of,\nranked best first in the factor's direction. A big universe or a slow\nformula runs as a job instead: the answer then holds ``job``, and\nwait_for_job returns the values.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -2282,7 +2313,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "The members of one index on a day (default today) as instrument\nids. An index not stored yet is fetched and stored first, which\nneeds lab.run.",
+      "description": "The members of one index on a day (default today) as instrument\nids. An index not stored yet is refused: run fetch_index first.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -4820,7 +4851,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Market indices to take tickers from: every index stored in the\nlake with its member count today (stored true), then the indices a\nsource can fetch (stored false: reading their members uses vendor\ncalls once).",
+      "description": "Market indices to take tickers from: every index stored in the\nlake with its member count today (stored true), then the indices a\nsource can fetch (stored false: fetch_index stores them once).",
       "input_schema": {
         "properties": {},
         "title": "list_indicesArguments",
@@ -9003,7 +9034,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Run a screen (or one of your saved ones) on the lake as it was on\n``as_of`` (default today): the matching tickers with the value of\neach metric it uses. Only data known on that day counts.",
+      "description": "Run a screen (or one of your saved ones) on the lake as it was on\n``as_of`` (default today): the matching tickers with the value of\neach metric it uses. Only data known on that day counts. A slow\nscreen runs as a job instead: the answer then holds ``job``, and\nwait_for_job returns the matches. Research only, not a signal.",
       "input_schema": {
         "properties": {
           "as_of": {

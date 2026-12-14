@@ -35,6 +35,16 @@ export class JobFollower<T> {
     if (last?.status === 'succeeded') await this.loadResult(jobId);
   }
 
+  /** Stop following and forget the last job and its result. */
+  clear(): void {
+    this.handle()?.stop();
+    this.handle.set(null);
+    this.jobId.set(null);
+    this.result.set(null);
+    this.error.set(null);
+    this.loading.set(false);
+  }
+
   /** Load the result again after a failed load. */
   retry(): void {
     const id = this.jobId();

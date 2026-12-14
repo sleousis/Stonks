@@ -175,8 +175,7 @@ def register(t: ToolContext) -> None:
     async def list_indices() -> dict[str, Any]:
         """Market indices to take tickers from: every index stored in the
         lake with its member count today (stored true), then the indices a
-        source can fetch (stored false: reading their members uses vendor
-        calls once)."""
+        source can fetch (stored false: fetch_index stores them once)."""
         return items(await t.get("/api/market/indices"))
 
     @server.tool(annotations=READ)
@@ -185,8 +184,7 @@ def register(t: ToolContext) -> None:
         as_of: IsoDate | None = None,
     ) -> dict[str, Any]:
         """The members of one index on a day (default today) as instrument
-        ids. An index not stored yet is fetched and stored first, which
-        needs lab.run."""
+        ids. An index not stored yet is refused: run fetch_index first."""
         return await t.get(f"/api/market/indices/{seg(index_id)}/members", {"as_of": iso(as_of)})
 
     @server.tool(annotations=READ)

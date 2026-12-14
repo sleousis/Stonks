@@ -222,6 +222,28 @@ describe('ScreenerPage', () => {
     expect(root.querySelector('progress')).toBeNull();
   });
 
+  it('runs a small but slow screen as a job when the server asks for it', async () => {
+    const fixture = await render();
+    const root = el(fixture);
+    button(root, 'Run screen').click();
+    (await nextRequest(http, '/api/screener/size', 'POST')).flush(screenSize(120));
+    (await nextRequest(http, '/api/screener/run', 'POST')).flush(
+      { status: 409, code: 'needs_job', detail: 'Run it as a background job.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    (await nextRequest(http, '/api/screener/jobs', 'POST')).flush({
+      id: 'job_1',
+      kind: 'screen_run',
+      status: 'queued',
+      progress: 0,
+    });
+    await settle(fixture);
+    job.end('succeeded');
+    (await nextRequest(http, '/api/screener/jobs/job_1/result')).flush(RESULT);
+    await settle(fixture);
+    expect(root.textContent).toContain('2 matches out of 120, on 2026-09-25.');
+  });
+
   it('cancels a running screen job', async () => {
     const fixture = await render();
     const root = el(fixture);

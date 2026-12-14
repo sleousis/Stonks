@@ -34,6 +34,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`enable_draft`](#enable_draft) | guarded | yes |
 | [`engage_kill_switch`](#engage_kill_switch) | guarded | yes |
 | [`ensure_universe_data`](#ensure_universe_data) | guarded | yes |
+| [`fetch_index`](#fetch_index) | guarded | yes |
 | [`get_api_health`](#get_api_health) | read | no |
 | [`get_bars`](#get_bars) | read | no |
 | [`get_behaviour_report`](#get_behaviour_report) | read | no |
@@ -457,7 +458,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `get_factor_values`
 
 Each universe name's factor value known at the close of as_of,
-ranked best first in the factor's direction.
+ranked best first in the factor's direction. A big universe or a slow
+formula runs as a job instead: the answer then holds ``job``, and
+wait_for_job returns the values.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -510,8 +513,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `get_index_members`
 
 The members of one index on a day (default today) as instrument
-ids. An index not stored yet is fetched and stored first, which
-needs lab.run.
+ids. An index not stored yet is refused: run fetch_index first.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1306,8 +1308,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 Market indices to take tickers from: every index stored in the
 lake with its member count today (stored true), then the indices a
-source can fetch (stored false: reading their members uses vendor
-calls once).
+source can fetch (stored false: fetch_index stores them once).
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1944,7 +1945,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 Run a screen (or one of your saved ones) on the lake as it was on
 ``as_of`` (default today): the matching tickers with the value of
-each metric it uses. Only data known on that day counts.
+each metric it uses. Only data known on that day counts. A slow
+screen runs as a job instead: the answer then holds ``job``, and
+wait_for_job returns the matches. Research only, not a signal.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2706,6 +2709,19 @@ Safety: writes, destructive, idempotent, open world. Needs confirm: **yes**.
 | `end` | date | yes |  | YYYY-MM-DD |
 | `interval` | string | no | `"1d"` |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` |  |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
+### `fetch_index`
+
+Queue the fetch of an index that is not stored yet, then read its
+members with get_index_members. Follow up with wait_for_job. Without
+confirm=true returns a preview.
+
+Safety: writes, destructive, idempotent, open world. Needs confirm: **yes**.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `index_id` | string | yes |  | index id from list_indices, e.g. sp500 |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `import_index_history`

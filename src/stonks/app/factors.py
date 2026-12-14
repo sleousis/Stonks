@@ -7,6 +7,7 @@ panel cache (``[factors]``).
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import date, datetime, time
 from typing import Any, Self
 
@@ -14,11 +15,12 @@ import pandas as pd
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from stonks.app.context import AppContext
-from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.errors import NeedsJobError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.universe_access import UniverseAccess
 from stonks.core.interval import Interval
 from stonks.core.progress import step
+from stonks.core.timebox import TimeLimitExceeded, time_limit
 from stonks.factors.base import Factor
 from stonks.factors.bench import BenchResult, factor_bench, record_bench
 from stonks.factors.dataset import factor_dataset
@@ -39,11 +41,15 @@ from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 
 FACTOR_TEARSHEET_JOB = "factor_tearsheet"
+#: Values on a date for many names, or for a slow formula (REQ-UNIV-FAC-15).
+FACTOR_VALUES_JOB = "factor_values"
 
 _log = get_logger("stonks.app.factors")
 
 MAX_HORIZON_BARS = 504
 MAX_UNIVERSE = 5000
+
+_VALUES_AS_JOB = "Run it as a background job (POST /api/factors/values/jobs)."
 
 # ---- views ---------------------------------------------------------------------------
 
@@ -325,6 +331,14 @@ class FactorService:
             runner.register(
                 FACTOR_TEARSHEET_JOB, self._handle_tearsheet, restart="wait", fair_share=True
             )
+            # a read-only research job, stoppable by its owner
+            runner.register(
+                FACTOR_VALUES_JOB,
+                self._handle_values,
+                cancellable=True,
+                operation=False,
+                restart="rerun",
+            )
         self._runner = runner
 
     # ---- catalog -------------------------------------------------------------------
@@ -369,15 +383,52 @@ class FactorService:
     # ---- values --------------------------------------------------------------------
 
     def values(
-        self, request: FactorValuesRequest, *, owner_id: str | None = None
+        self,
+        request: FactorValuesRequest,
+        *,
+        owner_id: str | None = None,
+        bounded: bool = False,
+        job: JobContext | None = None,
     ) -> FactorValuesView:
-        """Each universe name's value known at the close of ``as_of``.
-        ``owner_id``: who asks, who must be able to read the universe."""
+        """Each universe name's value known at the close of ``as_of``, for at
+        most :data:`MAX_UNIVERSE` names. ``owner_id``: who asks, who must be
+        able to read the universe. ``bounded`` (a request) raises
+        :class:`NeedsJobError` over ``[factors] values_job_tickers`` names or
+        after ``request_seconds``. A cancel of ``job`` stops the query that
+        is running."""
         factor = _resolve(request.factor)
-        self._check_universe(owner_id, request)
+        limits = self._ctx.settings.factors
+        if job is None:  # a job was checked when it was queued
+            self._check_universe(owner_id, request)
         with self._ctx.lake() as lake:
-            tickers = self._tickers_at(lake, request, request.as_of)
-            got = factor.values_at(lake, tickers, datetime.combine(request.as_of, time()))
+            stop = job.interrupting(lake.interrupt) if job is not None else nullcontext()
+            limit = time_limit(limits.request_seconds, lake.interrupt) if bounded else nullcontext()
+            try:
+                with stop, limit:
+                    with step("names", "Finding the names", weight=1):
+                        tickers = self._tickers_at(lake, request, request.as_of)
+                    if len(tickers) > MAX_UNIVERSE:
+                        raise ValidationError(
+                            f"{len(tickers):,} names on this date, more than the cap of "
+                            f"{MAX_UNIVERSE:,}. Pick a smaller universe"
+                        )
+                    if bounded and len(tickers) > limits.values_job_tickers:
+                        raise NeedsJobError(
+                            f"{len(tickers):,} names are too many for one request. "
+                            + _VALUES_AS_JOB
+                        )
+                    if job is not None:
+                        job.check_cancelled()
+                    with step("values", "Computing the values", weight=9, detail=factor.id):
+                        got = factor.values_at(
+                            lake, tickers, datetime.combine(request.as_of, time())
+                        )
+            except TimeLimitExceeded:
+                raise NeedsJobError(
+                    "These values take longer than a request may. " + _VALUES_AS_JOB
+                ) from None
+        if job is not None:
+            job.check_cancelled()
         ordered = sorted(got, key=lambda t: (-factor.direction * got[t], t))
         return FactorValuesView(
             factor_id=factor.id,
@@ -386,6 +437,19 @@ class FactorService:
             values=[FactorValue(ticker=t, value=got[t], rank=i + 1) for i, t in enumerate(ordered)],
             missing=[t for t in tickers if t not in got],
         )
+
+    def submit_values(self, request: FactorValuesRequest, *, owner_id: str | None = None) -> Job:
+        """Queue :meth:`values` as a background job."""
+        if self._runner is None:  # pragma: no cover - wiring error
+            raise RuntimeError("FactorService has no job runner")
+        _resolve(request.factor)  # validate before queueing
+        self._check_universe(owner_id, request)
+        return self._runner.submit(
+            FACTOR_VALUES_JOB, request.model_dump(mode="json"), owner_id=owner_id
+        )
+
+    def _handle_values(self, params: dict[str, Any], ctx: JobContext) -> FactorValuesView:
+        return self.values(FactorValuesRequest.model_validate(params), job=ctx)
 
     # ---- tear sheets ---------------------------------------------------------------
 

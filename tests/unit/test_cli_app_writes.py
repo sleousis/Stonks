@@ -182,7 +182,10 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         "screener universe cheap --screen scr_1 --mode snapshot",
         [("POST", "/api/screener/universes", {"screen_id": "scr_1", "refresh": True})],
     ),
-    ("screener alerts-run", [("POST", "/api/screener/alerts/evaluate", {})]),
+    (
+        "screener alerts-run --as-of 2026-01-02",
+        [("POST", "/api/screener/alerts/evaluate", {"as_of": "2026-01-02"})],
+    ),
     (
         "price-alerts run --as-of 2026-01-02",
         [("POST", "/api/price-alerts/evaluate", {"as_of": "2026-01-02"})],
@@ -239,7 +242,6 @@ def answers(app, tmp_path) -> FakeApp:
         "date,ticker,action\n2024-01-02,AAPL.US,add\n", encoding="utf-8"
     )
     alerts = {"rules": 1, "checked": 1, "fired": 0, "published": 0}
-    screens = {"ran": 1, "alerts": 1, "baselines": 0, "fired": 0, "published": 0, "failed": 0}
     app.answers = {
         "/api/ingest/backfill/start": {"state": "running"},
         "/api/universes": _UNIVERSE,
@@ -247,7 +249,6 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/universes/index-history": {"constituents": 1, "changes": 0},
         "/api/screener/screens": {"id": "scr_1", "name": "cheap"},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
-        "/api/screener/alerts/evaluate": screens,
         "/api/price-alerts/evaluate": alerts,
         "/api/orders/manual": _ORDER,
         "/api/orders/c1/change": _ORDER,
@@ -390,7 +391,6 @@ def test_the_rest_end_with_one_sentence(app, monkeypatch, capsys, line):
     "line",
     [
         "universe refresh mine --as-of 2026-01-02",
-        "screener alerts-run --as-of 2026-01-02",
         "options ingest --underlyings AAPL.US --strike-band 0.5",
         "ingest backfill run --max-calls 5",
         "lab verify run_1 --json",

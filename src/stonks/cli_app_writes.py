@@ -379,13 +379,7 @@ def screener_universe(
 
 
 def screener_alerts_run(app: RunningApp, *, as_of: str | None) -> None:
-    if as_of is not None:
-        app.refuse("it runs the alerts as of today: leave --as-of out")
-    out = app.post("/api/screener/alerts/evaluate", what="screen alerts")
-    app.done(
-        f"{out['ran']} of {out['alerts']} alerts ran: {out['baselines']} baselines, "
-        f"{out['fired']} found new names, {out['published']} sent, {out['failed']} failed"
-    )
+    app.job("/api/screener/alerts/evaluate", _given(as_of=as_of or None), what="screen alerts")
 
 
 def price_alerts_run(app: RunningApp, *, as_of: str | None) -> None:
