@@ -12,8 +12,10 @@ import type { RiskLimitsView, RiskPolicy } from '../../api/models';
 import { RiskService } from '../../api/risk.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
@@ -51,7 +53,7 @@ export const LIMIT_FIELDS: readonly LimitField[] = [
   {
     key: 'min_order_notional',
     label: msg('Smallest order'),
-    hint: msg('Buys worth less than this are skipped.'),
+    hint: msg("Buys worth less than this, in each portfolio's own currency, are skipped."),
     unit: 'money',
   },
 ];
@@ -72,7 +74,7 @@ export function draftOf(mine: Record<string, unknown>): LimitDraft {
 /** The body to send, or the first problem to fix. Blank fields are left out. */
 export function limitsOf(
   draft: LimitDraft,
-): { limits: Record<string, number>; error: null } | { limits: null; error: string } {
+): { limits: Record<string, number>; error: null } | { limits: null; error: string; key: string } {
   const limits: Record<string, number> = {};
   for (const f of LIMIT_FIELDS) {
     const raw = draft[f.key].trim();
@@ -82,6 +84,7 @@ export function limitsOf(
       return {
         limits: null,
         error: t('{name} must be a number of 0 or more.', { name: t(f.label) }),
+        key: f.key,
       };
     }
     if (f.unit === 'percent') {
@@ -89,11 +92,16 @@ export function limitsOf(
         return {
           limits: null,
           error: t('{name} is a percent, at most 100.', { name: t(f.label) }),
+          key: f.key,
         };
       limits[f.key] = n / 100;
     } else if (f.unit === 'count') {
       if (!Number.isInteger(n))
-        return { limits: null, error: t('{name} must be a whole number.', { name: t(f.label) }) };
+        return {
+          limits: null,
+          error: t('{name} must be a whole number.', { name: t(f.label) }),
+          key: f.key,
+        };
       limits[f.key] = n;
     } else {
       limits[f.key] = n;
@@ -102,12 +110,15 @@ export function limitsOf(
   return { limits, error: null };
 }
 
-/** A policy value for display ("No limit" for none). */
-export function shown(policy: RiskPolicy, f: LimitField): string {
+/**
+ * A policy value for display ("No limit" for none). An amount holds in each
+ * portfolio's own currency, so it names one only when all share it.
+ */
+export function shown(policy: RiskPolicy, f: LimitField, currency: string | null): string {
   const v = policy[f.key];
   if (v === null || v === undefined) return t('No limit');
   if (f.unit === 'percent') return formatPercent(v as number, { digits: 1 });
-  if (f.unit === 'money') return formatMoney(v as number);
+  if (f.unit === 'money') return formatMoney(v as number, { currency });
   return formatNumber(v as number);
 }
 
@@ -237,7 +248,15 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
 export class RiskLimitsPanel {
   private readonly api = inject(RiskService);
   private readonly toasts = inject(ToastService);
+  private readonly formFocus = inject(FormFocusService);
   private readonly session = inject(SessionService);
+
+  private readonly books = inject(PortfolioContextService);
+  /** The currency all your portfolios share, or null when they differ. */
+  private readonly currency = computed(() => {
+    const found = new Set(this.books.options().map((p) => p.base_currency));
+    return found.size === 1 ? [...found][0] : null;
+  });
 
   protected readonly fields = LIMIT_FIELDS;
   protected readonly canEdit = computed(() => this.session.can('portfolio.manage'));
@@ -260,11 +279,11 @@ export class RiskLimitsPanel {
   }
 
   protected systemText(v: RiskLimitsView, f: LimitField): string {
-    return shown(v.system, f);
+    return shown(v.system, f, this.currency());
   }
 
   protected effectiveText(v: RiskLimitsView, f: LimitField): string {
-    return shown(v.effective, f);
+    return shown(v.effective, f, this.currency());
   }
 
   protected ignoredText(v: RiskLimitsView): string | null {
@@ -281,11 +300,13 @@ export class RiskLimitsPanel {
     const parsed = limitsOf(this.draft());
     if (parsed.error !== null) {
       this.error.set(parsed.error);
+      this.formFocus.fail(`limit-${parsed.key}`);
       return;
     }
     const reason = this.reason().trim();
     if (!reason) {
       this.error.set(t('Say why. It goes in the audit log.'));
+      this.formFocus.fail('limits-reason');
       return;
     }
     // Keep limits this form does not show (set elsewhere) as they are.

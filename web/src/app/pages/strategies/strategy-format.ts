@@ -1,6 +1,8 @@
-import type { StrategyStatus } from '../../api/models';
-import { msg } from '../../core/i18n/translate';
+import type { StatusChangeView, StrategyProvenance, StrategyStatus } from '../../api/models';
+import { formatInstantUtc } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 import { STATUS_WORDS } from '../../shared/governance-labels';
+import { periodWords } from '../../shared/strategy-figures';
 import type { VerdictLevel } from '../../shared/strategy-verdict';
 
 export { shortClassName, strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
@@ -34,4 +36,29 @@ export function verdictTone(level: VerdictLevel): 'gain' | 'warn' | 'loss' | 'in
   if (level === 'worth') return 'gain';
   if (level === 'not_yet') return 'loss';
   return 'info';
+}
+
+/** Who changed a status, as people read it: the system is "Stonks" (F31). */
+export function actorName(actor: string): string {
+  if (actor === 'service:cli') return t('An admin on the server');
+  if (!actor || /^(service|system)(:|$)/i.test(actor)) return 'Stonks';
+  // An account that is gone has no name left, only its id.
+  if (/^user:usr_/i.test(actor)) return t('A closed account');
+  return actor.replace(/^user:/i, '');
+}
+
+/** The name behind one status change (REQ-STRAT-AUD-3). */
+export function changeActor(h: Pick<StatusChangeView, 'actor' | 'actor_name'>): string {
+  return h.actor_name || actorName(h.actor);
+}
+
+/** The instant in UTC, for the hover text of a local time. */
+export function utcTime(value: string): string {
+  return t('{time} UTC', { time: formatInstantUtc(value) });
+}
+
+/** What the robustness tests ran on: "Backtest, Jan 2, 2020 to Dec 31, 2024" (REQ-UX-DATA-5). */
+export function testedOver(p: StrategyProvenance | null | undefined): string {
+  const period = periodWords(p?.tested_from, p?.tested_to);
+  return period ? `${t('Backtest')}, ${period}` : t('Backtest, on past prices');
 }

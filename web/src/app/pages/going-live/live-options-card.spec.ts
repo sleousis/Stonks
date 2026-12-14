@@ -12,8 +12,8 @@ import { LiveOptionsCard, levelLabel, optionsHeadline } from './live-options-car
 
 describe('live options words', () => {
   it('says whether options are live', () => {
-    expect(optionsHeadline({ allowed: false })).toBe('Options live: off');
-    expect(optionsHeadline({ allowed: true })).toBe('Options live: on');
+    expect(optionsHeadline({ allowed: false })).toBe('Real-money options: off');
+    expect(optionsHeadline({ allowed: true })).toBe('Real-money options: on');
     expect(levelLabel('spreads')).toBe('Spreads');
   });
 });
@@ -81,7 +81,7 @@ describe('LiveOptionsCard', () => {
   it('shows options live off with every reason', async () => {
     const el = await render();
     expect(el.querySelector('[data-testid="options-headline"]')?.textContent).toContain(
-      'Options live: off',
+      'Real-money options: off',
     );
     expect(el.querySelectorAll('.reasons li').length).toBe(3);
     // Off on the server: one line, the rest folded (F58), stage ids in trader words.
@@ -135,7 +135,7 @@ describe('LiveOptionsCard', () => {
   it('shows options live on when every condition holds', async () => {
     const el = await render({ ...OPTIONS_OFF, enabled: true, allowed: true, reasons: [] });
     expect(el.querySelector('[data-testid="options-headline"]')?.textContent).toContain(
-      'Options live: on',
+      'Real-money options: on',
     );
     expect(el.querySelector('.reasons')).toBeNull();
     expect(el.querySelector('[data-testid="options-off-line"]')).toBeNull();

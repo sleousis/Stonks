@@ -213,6 +213,65 @@ def test_look_through_splits_a_held_fund(client, settings, people):
     assert other.status_code == 404
 
 
+def test_a_holding_with_no_price_is_named_in_both_views(client, settings, people):
+    """REQ-BOOKS-ST-2: the count and the names come as data, so the console
+    can mark the figures as partial instead of hiding it in a note."""
+    pid = _portfolio(settings.state.path, people["alice"]["id"], "Alice partial")
+    _snapshot(settings.state.path, pid, "2026-03-31", 10.0, '{"UP.US": 1, "GONE.US": 2}', 1.0)
+    alice = people["alice"]["headers"]
+    for path in ("/api/insights", "/api/insights/look-through"):
+        body = client.get(path, params={"portfolio_id": pid}, headers=alice).json()
+        assert body["unpriced"] == ["GONE.US"], path
+        assert not any("no price" in n for n in body["notes"]), path
+
+
+def test_stale_inputs_say_the_day_the_figures_are_as_of(client, settings, people):
+    """REQ-BOOKS-ST-3: an old trading run or price, and an old exchange rate,
+    each come with the day to show. A fresh rate says nothing."""
+    from datetime import UTC, date, datetime, timedelta
+
+    import pandas as pd
+
+    from stonks.store.lake import DuckDBLake
+
+    pid = _portfolio(settings.state.path, people["alice"]["id"], "Alice stale")
+    _snapshot(settings.state.path, pid, "2026-03-31", 10.0, '{"UP.US": 1}', 1.0)
+    alice = people["alice"]["headers"]
+
+    def read() -> dict:
+        res = client.get("/api/insights", params={"portfolio_id": pid}, headers=alice)
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    body = read()
+    assert body["stale_day"] is not None and body["stale_day"] <= "2026-03-31"
+    assert body["fx_stale_day"] is None  # one currency, no rate needed
+
+    def rate(day: date) -> None:
+        with DuckDBLake(settings.lake.path) as lake:
+            lake.con.execute("UPDATE instruments SET currency = 'GBP' WHERE id = 'UP.US'")
+            lake.upsert_fx_rates(
+                pd.DataFrame(
+                    [
+                        {
+                            "base_currency": "GBP",
+                            "quote_currency": body["currency"],
+                            "observation_date": day,
+                            "rate": 1.2,
+                            "source": "fake",
+                        }
+                    ]
+                )
+            )
+
+    today = datetime.now(UTC).date()
+    old = today - timedelta(days=30)
+    rate(old)
+    assert read()["fx_stale_day"] == old.isoformat()
+    rate(today - timedelta(days=1))
+    assert read()["fx_stale_day"] is None
+
+
 def test_look_through_names_a_fund_without_a_list(client, settings, people):
     """A held ETF with no holdings list is named, so the console can tag it."""
     from stonks.store.lake import DuckDBLake
@@ -364,6 +423,30 @@ def test_behaviour_judges_an_entry_by_the_strategies_active_that_day(
     trades = {b["label"]: b["trades"] for b in body["versus_strategies"]}
     assert trades.get("with") == 1
     assert not trades.get("against")
+
+
+def test_behaviour_names_the_broker_trades_it_leaves_out(client, people, settings, alice_book):
+    """REQ-BOOKS-ST-2: a broker trade with no known ticker is counted, not dropped."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, status, created_at,"
+            " updated_at) VALUES ('con_b1', ?, 'ibkr', 'active', '2026-01-01', '2026-01-01')",
+            [people["alice"]["id"]],
+        )
+        state.execute(
+            "INSERT INTO broker_activities (connection_id, portfolio_id, external_account_id,"
+            " provider_activity_id, kind, raw_symbol, quantity, price, amount, fee, currency,"
+            " trade_date, synced_at) VALUES ('con_b1', ?, 'x', 'a1', 'trade', 'IE00WORLD', 5,"
+            " 50.0, -250, 0, 'USD', '2026-03-03', '2026-03-04')",
+            [alice_book],
+        )
+    body = client.get(
+        "/api/insights/behaviour",
+        params={"portfolio_id": alice_book},
+        headers=people["alice"]["headers"],
+    ).json()
+    assert (body["unmatched_trades"], body["unmatched_symbols"]) == (1, ["IE00WORLD"])
+    assert body["trades"] == 0
 
 
 def test_behaviour_since_pairs_exits_with_entries_made_before_it(

@@ -6,18 +6,18 @@ sees no change.
 
 ```mermaid
 flowchart LR
-  stream[Live prices] --> bars[1 minute bars]
+  stream[Real-time prices] --> bars[1 minute bars]
   bars --> engine[Intraday engine]
   engine --> rules[Risk rules and halts]
-  rules --> broker[Paper or live broker]
+  rules --> broker[Paper or real-money broker]
   engine --> page[Intraday page]
 ```
 
 ## What it does
 
-- Live prices arrive from a stream and become 1 minute bars in the lake.
+- Real-time prices arrive from a stream and become 1 minute bars in the lake.
 - The intraday engine runs each intraday book on every bar close. It uses
-  the same order building and risk rules as the daily tick.
+  the same order building and risk rules as the daily trading run.
 - Orders go to the paper broker, or to Interactive Brokers for a live book.
 - The Intraday page shows each running engine, its price stream, how fast
   it reacts and the P&L of each portfolio during the day.
@@ -37,7 +37,7 @@ flowchart LR
 - A US margin account worth less than 25,000 USD cannot day trade, so the
   engine refuses such a book.
 - A refused order shows why in plain words, and its owner gets a notice.
-- The kill switch and every halt apply on each bar, as they do daily.
+- Stop trading and every halt apply on each bar, as they do daily.
 
 ## Turn it on
 

@@ -2,7 +2,7 @@
 
 What could go wrong if someone attacks Stonks, what stops them today, and what does not. [security.md](security.md) describes the controls one by one. This page starts from the attacker instead, so a missing control shows.
 
-It covers the install we run: one home PC that serves the family over Tailscale, with open sign-up for anyone who reaches it. It is our own review, not an outside audit. If something happened already, go to [the security incident runbook](runbooks/security-incident.md).
+It covers a home install: one PC that serves a family over Tailscale, with open sign-up for anyone who reaches it. It is our own review, not an outside audit. If something happened already, go to [the security incident runbook](runbooks/security-incident.md).
 
 Last review: 2026-12-14.
 

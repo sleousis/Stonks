@@ -77,6 +77,27 @@ describe('JobFollower', () => {
     expect(follower.result()).toBeNull();
   });
 
+  it('loads what a cancelled job kept, and stays silent when it kept nothing (REQ-LAB-SWEEP-7)', async () => {
+    let kept = true;
+    const jobs = { track: (id: string) => (handles[id] = handle(id)).h } as unknown as JobsService;
+    const partial = new JobFollower<string>(
+      jobs,
+      destroyRef,
+      () => (kept ? Promise.resolve('rows') : Promise.reject(new Error('409'))),
+      true,
+    );
+    const first = partial.follow('a');
+    handles['a'].fail();
+    await first;
+    expect(partial.result()).toBe('rows');
+    kept = false;
+    const second = partial.follow('b');
+    handles['b'].fail();
+    await second;
+    expect(partial.result()).toBeNull();
+    expect(partial.error()).toBeNull();
+  });
+
   it('keeps a failed load in error, and Retry loads it again', async () => {
     const done = follower.follow('a');
     handles['a'].succeed();

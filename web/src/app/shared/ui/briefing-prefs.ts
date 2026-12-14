@@ -139,7 +139,7 @@ export class BriefingPrefs {
       this.prefs.set(await this.api.save(next));
       this.toasts.success(checked ? t('Briefing on.') : t('Briefing off.'));
     } catch {
-      this.toasts.error(t('Could not save the briefing setting.'));
+      this.toasts.error(t('Could not save the briefing setting. Try again.'));
       this.prefs.reload();
     } finally {
       this.busy.set(false);

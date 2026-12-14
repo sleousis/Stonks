@@ -85,6 +85,14 @@
 
 .segmented.small .seg {
   min-height: 26px;
+
+  @include bp.phone {
+    min-height: var(--touch-min);
+  }
+
+  @include bp.coarse {
+    min-height: var(--touch-min);
+  }
 }
 
 // Phones: the ranges share a row with Layers, each button an equal share.
@@ -98,13 +106,14 @@
   }
 
   .toolbar > .segmented {
-    flex: 1 1 0;
-    min-width: 0;
+    // Five 44px ranges: on the narrowest phones Layers drops to its own row.
+    flex: 1 0 auto;
+    width: auto;
 
     .seg {
       flex: 1;
-      min-width: 0;
-      min-height: 30px;
+      min-width: var(--touch-min);
+      min-height: var(--touch-min);
       padding: 0;
     }
   }
@@ -129,7 +138,7 @@
   @include bp.phone {
     display: inline-flex;
     flex: none;
-    min-height: 36px;
+    min-height: var(--touch-min);
     padding-inline: var(--space-3);
   }
 }
@@ -137,6 +146,15 @@
 .layers-count {
   color: var(--muted);
   font-weight: var(--weight-regular);
+
+  // Phones keep the row for the ranges. A screen reader still hears the count.
+  @include bp.phone {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 // What to draw: compact toggles, a checkbox and the line's swatch.

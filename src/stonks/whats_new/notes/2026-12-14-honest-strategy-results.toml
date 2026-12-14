@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "See what a strategy's result is worth"
+el = "Δείτε τι αξίζει το αποτέλεσμα μιας στρατηγικής"
+
+[body]
+en = "Every strategy result now says if it was earned with paper money or real money, and on which days. A strategy with only a few days on trial shows how many days it has done instead of a result that could mislead you. When a result is old, you see that too, and why."
+el = "Κάθε αποτέλεσμα στρατηγικής λέει πλέον αν προήλθε από εικονικά ή πραγματικά χρήματα και για ποιες ημέρες. Μια στρατηγική με λίγες μόνο ημέρες σε δοκιμή δείχνει πόσες ημέρες έχει συμπληρώσει, αντί για ένα αποτέλεσμα που θα μπορούσε να σας παραπλανήσει. Όταν ένα αποτέλεσμα είναι παλιό, το βλέπετε κι αυτό, μαζί με τον λόγο."

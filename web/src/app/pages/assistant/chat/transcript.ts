@@ -27,6 +27,7 @@ import { StatusLine } from './status-line';
 import { UserMessage } from './user-message';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { personZone } from '../../../core/format/format';
 
 /**
  * Alt+Up and Alt+Down move between messages (CHAT-KEY-10). Returns the index
@@ -199,7 +200,7 @@ export class Transcript {
   /** Text an edit reopens with after it could not be sent (CHAT-CONV-19). */
   protected readonly reopenText = signal<string | null>(null);
 
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   /** The user message open for editing. */
   readonly editingId = model<number | null>(null);
   readonly discardOrder = output<string>();

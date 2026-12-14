@@ -213,7 +213,7 @@ thead th {
 .c-trial {
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   padding-left: 0;
   background: var(--bg);
 }
@@ -258,6 +258,7 @@ thead .c-set {
   display: inline-flex;
   align-items: flex-end;
   gap: var(--space-1);
+  min-width: 24px;
   min-height: 28px;
   padding: 0;
   border: 0;
@@ -277,6 +278,7 @@ thead .c-set {
   }
 
   @include bp.coarse {
+    min-width: var(--touch-min);
     min-height: var(--touch-min);
   }
 }

@@ -6,7 +6,7 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { book } from '../../../testing/portfolio-fixtures';
-import { APPROVED_AS_SUGGESTED, TicketActions, ticketRuns } from './ticket-actions';
+import { APPROVED_AS_SUGGESTED, TicketActions, runAmount, ticketRuns } from './ticket-actions';
 
 function ticket(over: Partial<TicketView> = {}): TicketView {
   return {
@@ -19,6 +19,7 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
     ticker: 'AAA.US',
     quantity: 5,
     notional: 100,
+    currency: 'USD',
     status: 'awaiting_approval',
     ...over,
   } as TicketView;
@@ -43,8 +44,18 @@ describe('ticketRuns', () => {
       ['Practice', ['tk1', 'tk3']],
       ['Real', ['tk2']],
     ]);
-    expect(runs[0]).toMatchObject({ live: false, notional: 125 });
-    expect(runs[1]).toMatchObject({ live: true, stage: 'live_small', notional: 50 });
+    expect(runs[0]).toMatchObject({ live: false });
+    expect(runs[1]).toMatchObject({ live: true, stage: 'live_small' });
+  });
+
+  it('shows orders in different currencies apart, never added up (REQ-UX-MONEY-10)', () => {
+    const tickets = [
+      ticket(),
+      ticket({ id: 'tk2', notional: 50, currency: 'EUR' }),
+      ticket({ id: 'tk3', notional: 25 }),
+    ];
+    expect(runAmount({ tickets })).toBe('$125.00 + €50.00');
+    expect(runAmount({ tickets: [ticket({ currency: null })] })).toBe('100.00');
   });
 
   it('treats a run of an unknown portfolio as real money, the safe way round', () => {

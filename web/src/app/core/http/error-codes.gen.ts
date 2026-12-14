@@ -100,7 +100,7 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
   consent_missing: {
     status: 422,
     meaning: 'A required agreement box is not ticked.',
-    action: 'Tick the box and send the form again.',
+    action: 'Check the box and send the form again.',
     refusal: false,
     generic: false,
   },
@@ -254,7 +254,7 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
   lab_register_failed: {
     status: 500,
     meaning: 'The lab run finished but its strategy could not be saved.',
-    action: 'Nothing was registered. Try the run again.',
+    action: 'Nothing was put on trial. Try the run again.',
     refusal: false,
     generic: false,
   },
@@ -612,6 +612,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 503,
     meaning: 'The server did not finish in its time budget. It may still finish.',
     action: 'Reload in a moment to see whether it went through before you try again.',
+    refusal: false,
+    generic: false,
+  },
+  timezone_unknown: {
+    status: 422,
+    meaning: 'The time zone is not one Stonks knows.',
+    action: 'Pick a time zone from the list.',
     refusal: false,
     generic: false,
   },

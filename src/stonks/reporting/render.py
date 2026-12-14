@@ -19,6 +19,7 @@ from stonks.reporting.charts import line_chart
 from stonks.reporting.data import ReportData, StrategyPanel
 from stonks.reporting.html import CSS as _CSS
 from stonks.reporting.html import badge as _badge
+from stonks.reporting.html import disclaimer_footer
 from stonks.reporting.html import e as _e
 from stonks.reporting.html import money as _money
 from stonks.reporting.html import num as _num
@@ -167,6 +168,13 @@ def _strategy_section(panel: StrategyPanel) -> str:
             _tile("Trades", str(paper.trades)),
         ]
     )
+    # Every return says where it comes from and for which days (REQ-UX-DATA-5).
+    origin = "Paper" if paper.source == "shadow" else "Combined portfolio"
+    period = (
+        f'<p class="muted">{origin}, {paper.rows[0].day} to {paper.rows[-1].day}</p>'
+        if paper.rows
+        else ""
+    )
     gate_ok = bool(panel.gate) and all(c.passed for c in panel.gate)
     return (
         f'<section class="strategy" id="strategy-{_e(h.id)}">'
@@ -177,7 +185,7 @@ def _strategy_section(panel: StrategyPanel) -> str:
         f"<h3>Params</h3>{params}"
         f"<h3>Survival verdicts</h3>{reports}"
         f"<h3>{_e(paper_title)}</h3>"
-        f'<div class="tiles">{tiles}</div>{chart}'
+        f'{period}<div class="tiles">{tiles}</div>{chart}'
         f"<h3>Go-live gate {_badge(gate_ok)}</h3>{_gate_table(panel.gate)}"
         "</section>"
     )
@@ -187,7 +195,7 @@ def _strategies_section(data: ReportData) -> str:
     parts = ["<h2 class='group'>Strategies</h2>"]
     if data.unknown_strategy_ids:
         parts.append(
-            '<p class="warn">unknown strategy id(s): '
+            '<p class="warn">unknown strategies: '
             + _e(", ".join(data.unknown_strategy_ids))
             + "</p>"
         )
@@ -224,6 +232,7 @@ $orders
 $strategies
 $tear_sheets
 </main>
+$disclaimer
 </body>
 </html>
 """
@@ -236,6 +245,7 @@ def render_html(data: ReportData) -> str:
         subtitle += f" · showing from {data.since.isoformat()} (returns from inception)"
     return _PAGE.substitute(
         css=_CSS,
+        disclaimer=disclaimer_footer(),
         subtitle=_e(subtitle),
         portfolio=_portfolio_section(data),
         positions=_positions_section(data),

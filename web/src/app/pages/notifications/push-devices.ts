@@ -265,7 +265,9 @@ export class PushDevices implements OnInit {
       this.toasts.success(t('Removed {name}.', { name }));
       this.devices.reload();
     } catch (err) {
-      this.toasts.error(err instanceof Error ? err.message : t('Could not remove the device.'));
+      this.toasts.error(
+        err instanceof Error ? err.message : t('Could not remove the device. Try again.'),
+      );
     } finally {
       this.removing.set(null);
     }

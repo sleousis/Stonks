@@ -59,7 +59,7 @@ def test_moved_results_raise_one_operator_alert(monkeypatch) -> None:
     moved = VerifyReport(**{**_report(1.0, 0.5).__dict__, "changed_tickers": ["UP.US"]})
     assert service._alert([moved, _report(1.0, 1.0)]) is True
     (note,) = sent
-    assert note.level == "warning" and "1 result(s) moved" in note.title
+    assert note.level == "warning" and "1 result moved" in note.title
     assert "UP.US" in note.message and note.fields["moved"] == ["t"]
 
 

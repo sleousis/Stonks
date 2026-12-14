@@ -91,7 +91,7 @@ export function shiftLabel(shift: number): string {
     th,
     td {
       padding: 0.4rem 0.6rem;
-      border-bottom: 1px solid var(--border, #ddd);
+      border-bottom: 1px solid var(--rule);
       white-space: nowrap;
     }
     .num {
@@ -109,7 +109,7 @@ export function shiftLabel(shift: number): string {
     }
     .note {
       margin: 0.5rem 0 0;
-      font-size: 0.875rem;
+      font-size: var(--text-body);
     }
   `,
 })

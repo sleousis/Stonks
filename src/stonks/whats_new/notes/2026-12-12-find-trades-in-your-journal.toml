@@ -1,0 +1,10 @@
+kind = "better"
+link = "/journal"
+
+[title]
+en = "Find the trades you are looking for"
+el = "Βρείτε τις συναλλαγές που ψάχνετε"
+
+[body]
+en = "In your journal you can now show only wins or losses, one company, some dates or one kind of mistake. The results also show your largest win and loss and what a trade brought on average. You can download your trades to open in a spreadsheet."
+el = "Στο ημερολόγιό σας μπορείτε πλέον να δείτε μόνο τα κέρδη ή τις ζημιές, μία εταιρεία, κάποιες ημερομηνίες ή ένα είδος λάθους. Τα αποτελέσματα δείχνουν επίσης το μεγαλύτερο κέρδος, τη μεγαλύτερη ζημιά και τι έφερε κατά μέσο όρο μια συναλλαγή. Μπορείτε και να κατεβάσετε τις συναλλαγές σας για να τις ανοίξετε σε λογιστικό φύλλο."
