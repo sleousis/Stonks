@@ -118,7 +118,9 @@ describe('ExecutionQuality', () => {
     expect(text).toContain('Orders with no decision price, left out: 2.');
     expect(text).toContain('Orders left out until an exchange rate for JPY is loaded: 1.');
   });
+});
 
+describe('execution quality words', () => {
   it('names the months back over a new year', () => {
     expect(recentMonths(new Date(2026, 1, 15)).slice(0, 3)).toEqual([
       '2026-02',
