@@ -15,6 +15,7 @@ from mcp import Client
 from stonks.api import create_app
 from stonks.api.routers import charts, live, options, risk, stream
 from stonks.app.engine_books import EngineBooksService
+from stonks.app.engine_control import EngineControlService
 from stonks.app.forecast_fan import ForecastFanService
 from stonks.app.intraday_pnl import IntradayPnlService
 from stonks.app.jobs import JOB_CRASH_MESSAGE
@@ -61,6 +62,10 @@ CALLS: dict[tuple[str, str], dict] = {
     ("GET", "/api/stream/status"): {},
     ("GET", "/api/stream/engine-books"): {},
     ("POST", "/api/stream/engine-books/{book_id}/stop"): {"json": {"reason": "a test"}},
+    ("GET", "/api/stream/engine"): {},
+    ("POST", "/api/stream/engine/start"): {"json": {"reason": "a test"}},
+    ("POST", "/api/stream/engine/stop"): {"json": {"reason": "a test"}},
+    ("GET", "/api/stream/engine/history"): {},
     ("GET", "/api/risk/intraday"): {},
     ("GET", "/api/portfolios/{portfolio_id}/live/options"): {},
     ("PUT", "/api/portfolios/{portfolio_id}/live/options/approval"): {
@@ -122,6 +127,7 @@ def broken(monkeypatch):
         OptionsService,
         StreamService,
         EngineBooksService,
+        EngineControlService,
         IntradayPnlService,
         OptionsLiveService,
         ForecastFanService,

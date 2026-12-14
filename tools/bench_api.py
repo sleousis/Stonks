@@ -259,7 +259,9 @@ def bench_actions(
 
         def approve() -> float:
             ids = _tickets(stack, live_book, batch, str(next(batches)))
-            answer, seconds = call("/api/tickets/approve", live, {"ticket_ids": ids})
+            answer, seconds = call(
+                "/api/tickets/approve", live, {"ticket_ids": ids, "reason": "bench"}
+            )
             if [t["status"] for t in answer["items"]] != ["approved"] * batch:
                 raise RuntimeError("the batch was not approved")
             return seconds
