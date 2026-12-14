@@ -489,6 +489,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     /* The target editor: ticker, weight and remove on one line per row. */
     .targets {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-3);
       min-width: 0;
       margin: 0;
@@ -503,6 +504,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     }
     .target-rows {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-3);
       margin: 0;
       padding: 0;
@@ -544,6 +546,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       height: 12px;
     }
     .total {
+      white-space: normal;
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
