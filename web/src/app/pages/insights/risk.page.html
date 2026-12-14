@@ -131,7 +131,7 @@
         <header class="section-head">
           <h2 id="today-title">{{ 'On a bad day' | t }}</h2>
           @if (live.hasValue() && live.value().as_of) {
-            <span class="muted num head-note">{{ live.value().as_of }}</span>
+            <app-as-of [day]="live.value().as_of" />
           }
         </header>
         <div class="section-body">

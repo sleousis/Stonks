@@ -1,8 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { OrderView } from '../../api/models';
 import { formatMoney } from '../../core/format/format';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import { haltBlockedText } from '../../core/halts/halt-view';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
@@ -107,12 +110,14 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
             <button
               type="button"
               class="btn btn-ghost btn-compact"
-              [disabled]="busyId() === o.client_id"
+              [disabled]="busyId() === o.client_id || !!held(o)"
+              [title]="held(o) ?? ''"
               (click)="changeOrder.emit(o)"
             >
               {{ 'Change' | t
               }}<span class="visually-hidden">
-                {{ 'the order for {ticker}' | t: { ticker: o.ticker } }}</span
+                {{ 'the order for {ticker}' | t: { ticker: o.ticker } }}
+                {{ held(o) }}</span
               >
             </button>
             <button
@@ -223,6 +228,19 @@ export class OrdersTable {
   protected readonly reason = orderReason;
   protected readonly money = (value: number) => formatMoney(value);
   protected readonly stop = (o: OrderView) => stopWords(o, this.money);
+  private readonly halts = inject(HaltStateService);
+  private readonly portfolios = inject(PortfolioContextService);
+  /**
+   * Why Change is off: a change cancels the order and sends a new one, and a
+   * halt would refuse the new one (REQ-UX-STATE-4). Cancel always works.
+   */
+  protected held(o: OrderView): string | null {
+    const book =
+      this.portfolios.options().find((p) => p.id === o.portfolio_id) ?? this.portfolios.current();
+    if (!book) return null;
+    const halt = this.halts.holding()(book.id, o.side);
+    return halt ? haltBlockedText(halt, book.name) : null;
+  }
   protected readonly changeable = (o: OrderView) => this.canTrade() && canChange(o);
 }
 

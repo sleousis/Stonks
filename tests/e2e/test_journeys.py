@@ -251,11 +251,13 @@ def test_new_trader_home_loads_without_errors(browse, stack, viewport):
     person.totp_secret = pyotp.random_base32()
     enrol(stack, person)
     v = browse(person)
-    card = v.page.locator("app-portfolio-card")
-    expect(card.locator("app-loading-state")).to_have_count(0)
+    # One next step with one action, never a page of empty cards (REQ-UX-TODAY-10).
+    step = v.page.locator("app-first-use")
+    expect(step).to_contain_text("Follow a strategy and its signals show up here.")
+    expect(step.get_by_role("link")).to_have_count(1)
+    expect(v.page.locator("app-portfolio-card, app-signals-card")).to_have_count(0)
     v.page.wait_for_load_state("networkidle")
-    expect(card).to_contain_text("No portfolio yet")
-    expect(card).not_to_contain_text("Could not load", timeout=1_000)
+    expect(v.page.locator("main")).not_to_contain_text("Could not load", timeout=1_000)
     v.guard.assert_clean()
 
 

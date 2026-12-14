@@ -20,6 +20,7 @@
       {{ 'Every order an approved strategy sends passes the risk limits first.' | t }}
     </p>
   }
+  <app-as-of [day]="board.hasValue() ? board.value().as_of : null" />
   <app-updated-ago class="updated" [at]="auto.updatedAt()" />
 </div>
 

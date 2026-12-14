@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 
 import type { SubscriptionView } from '../../api/subscriptions.service';
+import { oldestDay } from '../../core/format/data-day';
 import { formatPercent, toneClass } from '../../core/format/format';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -12,7 +13,7 @@ import { rowStrategyName, strategyDisplayName } from '../../shared/strategy-name
 import { HelpTip } from '../../shared/ui/help-tip';
 import { Sheet } from '../../shared/ui/sheet';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { whenNear } from '../../shared/when-near';
 import { HomeStore } from './home-store';
@@ -57,6 +58,7 @@ interface Row {
     PermissionNote,
     Sparkline,
     Sheet,
+    AsOf,
   ],
   template: `
     <section class="page-section" aria-labelledby="home-strategies">
@@ -146,6 +148,7 @@ interface Row {
           }
         </ul>
         <div class="foot">
+          <app-as-of [day]="paperDay()" />
           @if (rule(); as r) {
             <p class="rule">{{ r }} <app-help-tip term="Paper" /></p>
           } @else {
@@ -339,6 +342,18 @@ export class StrategiesCard {
           : t('{mode}, paused', { mode: modeLabel(sub.mode) }),
       };
     });
+  });
+
+  /** The oldest last day among the paper returns shown (REQ-UX-RESIL-6). */
+  protected readonly paperDay = computed(() => {
+    const paper = this.store.paper.hasValue() ? this.store.paper.value() : null;
+    // A retired strategy's record ended on purpose: its last day is not old data.
+    return oldestDay(
+      this.store
+        .follows()
+        .filter((s) => s.strategy_status !== 'retired')
+        .map((s) => paper?.get(s.strategy_id)?.asOf),
+    );
   });
 
   /** The unlock line once, for the follows whose gated modes are still closed (M8, FR-03). */

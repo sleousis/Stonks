@@ -15,6 +15,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { HaltNote } from '../../shared/ui/halt-note';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
 import { RejectSheet } from '../tickets/reject-sheet';
@@ -77,7 +78,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
 @Component({
   selector: 'app-waiting-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, SideTag, ModeStamp, RejectSheet],
+  imports: [TranslatePipe, RouterLink, SideTag, ModeStamp, RejectSheet, HaltNote],
   template: `
     @if (count() > 0) {
       <section class="waiting band" aria-labelledby="home-waiting">
@@ -113,6 +114,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                 </button>
               }
             </div>
+            <app-halt-note [portfolioId]="r.run.portfolioId" approvals />
             @if (r.rows.length) {
               <ul class="tickets">
                 @for (t of r.rows; track t.id) {
@@ -368,6 +370,8 @@ export class WaitingBlock {
   /** Take decided tickets off the block at once, before the next read. */
   private drop(ids: readonly string[]): void {
     const gone = new Set(ids);
+    // A read that failed meanwhile has no list to change.
+    if (!this.store.tickets.hasValue()) return;
     this.store.tickets.update((list) => (list ?? []).filter((t) => !gone.has(t.id)));
   }
 

@@ -21,6 +21,7 @@ import type {
 import { ShadowService } from '../../api/shadow.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { SubscriptionsService, type SubscriptionView } from '../../api/subscriptions.service';
+import { oldestDay } from '../../core/format/data-day';
 import { formatPercent, isoDay } from '../../core/format/format';
 import { mapSettledLimit } from '../../core/http/map-limit';
 import { SessionService } from '../../core/auth/session.service';
@@ -33,7 +34,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { ExportButton } from '../../shared/ui/export-button';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { DaysRing } from '../../shared/ui/days-ring';
 import { Sparkline } from '../../shared/chart/sparkline';
 import { DECISION_ORDER, type Decision, decisionOf } from './decision';
@@ -252,6 +253,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
     OnTrialView,
     ReviewView,
     LoadingState,
+    AsOf,
     EmptyState,
     ErrorState,
   ],
@@ -360,6 +362,18 @@ export class StrategiesPage {
     params: () => (this.isAll() ? {} : undefined),
     loader: () => this.shadowApi.pnlSummaries({ limit: FETCH_LIMIT }),
   });
+
+  /** The oldest last day among the trial results of strategies still running (REQ-UX-RESIL-6). */
+  protected readonly paperDay = computed(() =>
+    this.paper.hasValue()
+      ? oldestDay(
+          this.paper
+            .value()
+            .items.filter((r) => r.status !== 'retired')
+            .map((r) => r.latest_day),
+        )
+      : null,
+  );
 
   /**
    * The ranking's check results (approval check, robustness tests), for the

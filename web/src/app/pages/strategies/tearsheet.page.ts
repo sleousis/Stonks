@@ -30,7 +30,7 @@ import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatTile } from '../../shared/ui/stat-tile';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { StrategyVerdict } from '../../shared/ui/strategy-verdict';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
@@ -66,6 +66,7 @@ const NA = MISSING;
     StatusPill,
     StrategyVerdict,
     LoadingState,
+    AsOf,
     EmptyState,
     ErrorState,
   ],

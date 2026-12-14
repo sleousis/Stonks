@@ -32,7 +32,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SideTag } from '../../shared/ui/side-tag';
 import type { PillTone } from '../../shared/ui/status-pill';
 import { NoBook } from '../../shared/ui/no-book';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import { ForecastFan } from './forecast-fan';
@@ -89,6 +89,7 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
     SideTag,
     WatchlistFilter,
     LoadingState,
+    PartialNote,
     EmptyState,
     ErrorState,
     NoBook,

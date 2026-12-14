@@ -2,8 +2,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { PnlSeries, PortfolioView, ReturnFigure } from '../../api/models';
+import type { PnlSeries, PortfolioView, ReturnFigure, ScheduledJobView } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
+import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDate } from '../../core/format/format';
@@ -211,16 +212,59 @@ describe('PortfolioCard', () => {
     expect(change).toContain('+$25.00');
     expect(change).toContain('+2.50%');
     expect(change).not.toContain('today');
-    expect(el.querySelector('.change .stale')).toBeNull(); // not marked unless the API says so
+    expect(el.querySelector('app-as-of .stale')).toBeNull(); // not marked unless the API says so
     expect(change).toMatch(/on \w+day/);
   });
 
   it('marks the figure stale when its prices are over a trading day old (REQ-PORT-PNL-13)', async () => {
     const books = [book({ id: 'pf_1', name: 'Paper', is_default: true })];
     const old = await render(books, '2026-12-01', { pnl: { stale: true, as_of: '2026-12-01' } });
-    const marker = old.querySelector('.change .stale');
-    expect(marker?.textContent?.trim()).toBe('Stale');
-    expect(marker?.getAttribute('title')).toContain('Prices from');
+    const marker = old.querySelector('app-as-of .stale');
+    expect(marker?.textContent).toContain('As of');
+    // Why, in a sentence, for every role (REQ-UX-STATE-2).
+    expect(marker?.textContent).toContain('No newer prices have come in since.');
+  });
+
+  it('dates the value by its prices and an old change by its own day (REQ-UX-RESIL-6)', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const el = await render([book({ id: 'pf_1', name: 'Paper', is_default: true })], undefined, {
+      portfolio: { data_as_of: today },
+      pnl: { stale: true, as_of: '2026-12-01' },
+    });
+    const lines = [...el.querySelectorAll('app-as-of')].map((l) => l.textContent ?? '');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain(formatDate(today));
+    expect(el.querySelectorAll('app-as-of .stale')).toHaveLength(1);
+    expect(lines[1]).toContain(formatDate('2026-12-01'));
+    expect(lines[1]).toContain('wait for the next trading run');
+  });
+
+  it('says No P&L yet with the first trading run, never a zero (REQ-PORT-PNL-17)', async () => {
+    const day = TestBed.inject(TradingDayService);
+    day['jobsSignal'].set([
+      { name: 'tick', action: 'tick', next_run_at: new Date(Date.now() + 3_600_000).toISOString() },
+    ] as ScheduledJobView[]);
+    const el = await render(
+      [book({ id: 'pf_1', name: 'Paper', is_default: true, initial_cash: 2500 })],
+      undefined,
+      {
+        portfolio: {
+          taken_at: null,
+          positions: [],
+          positions_value: 0,
+          cash: 2500,
+          total_value: 2500,
+        },
+        pnl: { rows: [], day_change: null },
+      },
+    );
+    expect(el.querySelector('.no-pnl')?.textContent).toContain('No P&L yet');
+    expect(el.querySelector('.no-pnl')?.textContent).toMatch(/first trading run, on .+ at \d/);
+    const facts = [...el.querySelectorAll('.fact-list dt')].map((d) => d.textContent);
+    expect(facts).toEqual(['Cash']);
+    expect(el.textContent).not.toMatch(/(^|[^\d,.])0(\.00)?%/);
+    expect(el.textContent).not.toContain('$0.00');
+    expect(el.textContent).not.toContain('Could not load');
   });
 
   it('with no portfolio offers to open one and hides Details (UX-13)', async () => {

@@ -11,7 +11,7 @@ import {
 import { Router } from '@angular/router';
 
 import { ConnectionsService } from '../../api/connections.service';
-import type { SyncResultView } from '../../api/models';
+import type { ConnectionView, SyncResultView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
@@ -22,7 +22,7 @@ import { AgoPipe, DateTimePipe } from '../../shared/format.pipes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { AccountList, type LinkChoice } from './account-list';
 import {
@@ -31,6 +31,7 @@ import {
   providerName,
   withTestLabels,
 } from './connection-labels';
+import { syncLate } from './sync-age';
 
 const READS = msg(
   "Stonks reads this broker's positions, cash and activity into the portfolios you link.",
@@ -47,6 +48,7 @@ const READS = msg(
     GuardedSection,
     PageHeader,
     PermissionNote,
+    AsOf,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -145,6 +147,9 @@ export class ConnectionDetailPage implements OnInit {
       this.linkingId.set(null);
     }
   }
+
+  /** Why this broker's figures are old, or null (REQ-UX-STATE-2). */
+  protected readonly late = (c: ConnectionView) => syncLate(c);
 
   async sync(): Promise<void> {
     if (this.syncing()) return;

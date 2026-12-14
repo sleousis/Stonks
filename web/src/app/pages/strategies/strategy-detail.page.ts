@@ -70,7 +70,7 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { bookState } from '../../shared/ui/no-book';
-import { ErrorState, EmptyState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
 import { ExportButton } from '../../shared/ui/export-button';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -335,6 +335,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     SideTag,
     OrderStatus,
     LoadingState,
+    AsOf,
     EmptyState,
     ErrorState,
   ],

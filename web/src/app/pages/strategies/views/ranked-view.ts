@@ -14,12 +14,11 @@ import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { GetLeaderboardData, LeaderboardRow, StrategyStatus } from '../../../api/models';
 import { StrategiesService } from '../../../api/strategies.service';
-import { formatDate } from '../../../core/format/format';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { STATUS_WORDS } from '../../../shared/governance-labels';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
-import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { DECISION_ORDER, type Decision, decisionOf } from '../decision';
 import { DecisionPill } from '../decision-pill';
 
@@ -93,6 +92,7 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
     DecisionPill,
     UpdatedAgo,
     LoadingState,
+    AsOf,
     EmptyState,
     ErrorState,
   ],
@@ -139,11 +139,10 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
         </app-empty-state>
       } @else {
         @if (asOf(); as d) {
-          <p class="as-of">
-            {{ 'Trial results up to' | t }} <span class="num">{{ d }}</span>{{
-              ", paper money on each strategy's own test book." | t
-            }}
-          </p>
+          <div class="as-of">
+            <app-as-of [day]="d" />
+            <p>{{ "Trial results are paper money on each strategy's own test book." | t }}</p>
+          </div>
         }
         <app-data-table
           class="ranked-table"
@@ -291,10 +290,9 @@ export class RankedView {
     const rows = this.board.hasValue() ? this.board.value().rows : [];
     return [...rows.filter(hasTrialResult), ...rows.filter((r) => !hasTrialResult(r))];
   });
-  protected readonly asOf = computed(() => {
-    const d = this.board.hasValue() ? this.board.value().as_of : null;
-    return d ? formatDate(d) : null;
-  });
+  protected readonly asOf = computed(() =>
+    this.board.hasValue() ? (this.board.value().as_of ?? null) : null,
+  );
   private readonly decisions = computed(
     () => new Map(this.rows().map((r) => [r.strategy_id, rowDecision(r)])),
   );

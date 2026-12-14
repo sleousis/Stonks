@@ -17,7 +17,7 @@ import { SystemService } from '../../../api/system.service';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { brokerName, isRealMoneyBroker } from '../../../shared/governance';
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
-import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { DECISION_ORDER } from '../decision';
 import { rowDecision } from './ranked-view';
 import { type ReviewRow, ReviewTable } from './review-table';
@@ -56,6 +56,7 @@ export function reviewStandfirst(rows: readonly ReviewRow[]): string {
   selector: 'app-review-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AsOf,
     TranslatePipe,
     RouterLink,
     ReviewTable,

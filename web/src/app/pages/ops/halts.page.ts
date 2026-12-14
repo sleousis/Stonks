@@ -16,6 +16,7 @@ import type { Permission } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDateTime, parseInstant } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { actorText, startedText } from '../../core/halts/halt-view';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { msg, t } from '../../core/i18n/translate';
@@ -39,28 +40,6 @@ import { ControlsReviewCard } from './controls-review-card';
 import { StrategyStopsPanel } from './strategy-stops-panel';
 
 type KillScope = KillSwitchRequest['scope'];
-
-/**
- * Who started or ended a halt, in words: "You", the person's name, or
- * "Automatic" for a rule, a check or the server. Never an id (AO-17).
- */
-export function actorText(
-  actor: string | null | undefined,
-  meId: string | null,
-  names: ReadonlyMap<string, string> = new Map(),
-): string {
-  const raw = (actor ?? '').trim();
-  const person = raw.startsWith('user:') || raw.startsWith('usr_');
-  if (!person) return t('Automatic');
-  const id = raw.replace(/^user:/, '');
-  if (id === meId) return t('You');
-  return names.get(id) ?? t('Another person');
-}
-
-/** "You, 10 Oct 15:39": who started a halt and when. */
-export function startedText(h: HaltView, meId: string | null, names?: ReadonlyMap<string, string>) {
-  return `${actorText(h.tripped_by, meId, names)}, ${formatDateTime(h.tripped_at)}`;
-}
 
 /** "Automatic, 20 Sep 10:00" or "Expired, ...": who ended a halt and when. */
 export function endedText(h: HaltView, meId: string | null, names?: ReadonlyMap<string, string>) {

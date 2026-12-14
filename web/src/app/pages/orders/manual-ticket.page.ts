@@ -9,6 +9,7 @@ import {
   effect,
   inject,
   input,
+  resource,
   signal,
   untracked,
 } from '@angular/core';
@@ -18,12 +19,15 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderRequest, ManualOrderResult, TradePlanView } from '../../api/models';
+import { PortfolioService } from '../../api/portfolio.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
 import { formatMoney, formatNumber } from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import { haltBlockedText } from '../../core/halts/halt-view';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -575,11 +579,15 @@ export function orderLines(
               class="btn confirm"
               [class.btn-live]="live()"
               [class.btn-primary]="!live()"
-              [disabled]="busy() || placing() || !canTrade()"
+              [disabled]="busy() || placing() || !canTrade() || !!stopped()"
               [attr.aria-busy]="placing() || null"
+              [attr.aria-describedby]="stopped() ? 'ticket-stopped' : null"
             >
               {{ 'Review order' | t }}
             </button>
+            @if (stopped(); as why) {
+              <p id="ticket-stopped" class="stopped">{{ why }}</p>
+            }
             <p class="checking" role="status">
               @if (slow()) {
                 {{
@@ -833,6 +841,11 @@ export function orderLines(
       font-size: var(--text-sm);
     }
     /* What the ticket says so far: mono rows on a sunk well. */
+    .stopped {
+      flex-basis: 100%;
+      color: var(--warn);
+      font-size: var(--text-sm);
+    }
     .checking {
       margin: 0;
       color: var(--ink-2);
@@ -962,6 +975,35 @@ export class ManualTicketPage implements OnInit {
   );
   private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
+  private readonly halts = inject(HaltStateService);
+  private readonly portfolioApi = inject(PortfolioService);
+  /** The halt that holds this order's side in the picked portfolio. */
+  private readonly halt = computed(() => {
+    const id = this.ctx.current()?.id;
+    return id ? this.halts.holding()(id, this.sideField()) : null;
+  });
+  /** A halt on buys still lets a buy close a short, so look whether there is one. */
+  private readonly holdings = resource({
+    params: () =>
+      this.halt()?.halt === 'buys' ? { portfolio: this.ctx.current()?.id } : undefined,
+    loader: () => this.portfolioApi.get(),
+  });
+  /** Why Review order is off: "Trading is stopped for Main book." (REQ-UX-STATE-4). */
+  protected readonly stopped = computed(() => {
+    const halt = this.halt();
+    if (!halt) return null;
+    if (halt.halt === 'buys') {
+      // Not known yet, or not readable: the server's own check decides.
+      if (!this.holdings.hasValue()) return null;
+      const typed = this.tickerField().trim().toUpperCase();
+      const shorts = this.holdings
+        .value()
+        .positions.filter((p) => p.quantity < 0)
+        .flatMap((p) => [p.ticker, p.ticker.split('.')[0]]);
+      if (shorts.includes(typed)) return null;
+    }
+    return haltBlockedText(halt, this.portfolioName());
+  });
   protected readonly canOverride = computed(() => this.session.can('risk.override'));
   /** Stop orders rest at a broker, so only a broker book offers them. */
   protected readonly types = computed(() =>

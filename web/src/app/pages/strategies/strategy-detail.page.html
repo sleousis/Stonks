@@ -91,6 +91,12 @@
       [help]="false"
     />
   </section>
+  <!-- A retired strategy's record ended on purpose: its last day is never old data. -->
+  <app-as-of
+    class="as-of"
+    [day]="sheet.hasValue() ? sheet.value().paper.latest_day : null"
+    [stale]="s.status === 'retired' ? false : undefined"
+  />
 
   <app-stage-bar
     [strategyId]="s.id"

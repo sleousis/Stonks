@@ -18,6 +18,8 @@ import { PortfolioContextService } from '../portfolio/portfolio-context.service'
 import {
   type HaltScope,
   haltCovers,
+  haltHolding,
+  haltOnPortfolio,
   haltScopeText,
   haltSummary,
   otherHaltsText,
@@ -111,6 +113,20 @@ export class HaltStateService {
     const names = new Map(this.portfolios.options().map((p) => [p.id, p.name] as const));
     const meId = this.session.me()?.user_id ?? null;
     return (h: HaltScope) => haltScopeText(h, names, meId);
+  });
+
+  /** The halt that stops most in a portfolio, or null (the note on its pages). */
+  readonly onPortfolio = computed(() => {
+    const halts = this.halts();
+    const meId = this.session.me()?.user_id ?? null;
+    return (portfolioId: string) => haltOnPortfolio(halts, portfolioId, meId);
+  });
+  /** The halt that holds a buy or a sell in a portfolio, or null (REQ-UX-STATE-4). */
+  readonly holding = computed(() => {
+    const halts = this.halts();
+    const meId = this.session.me()?.user_id ?? null;
+    return (portfolioId: string, side: string) =>
+      haltHolding(halts, { portfolio_id: portfolioId, side }, meId);
   });
 
   /** The banner's words for the halts that cover the picked portfolio, or null. */

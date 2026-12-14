@@ -47,6 +47,10 @@
       <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
     }
   </section>
+  <app-as-of
+    [day]="s.paper.latest_day"
+    [stale]="s.strategy.status === 'retired' ? false : undefined"
+  />
 
   <div class="sheet-grid">
     <section *appSection class="page-section span-wide" aria-labelledby="curve-title">

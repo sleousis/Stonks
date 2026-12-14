@@ -459,10 +459,32 @@ describe('InsightsPage', () => {
     expect(text).toContain('$100,000.00 became $99,500.00 (a broker sync)');
   });
 
+  it('says No P&L yet with the first run and no figures before a snapshot (REQ-PORT-PNL-17)', async () => {
+    insightsBody = { ...INSIGHTS, taken_at: null };
+    setup();
+    await flushAll();
+    expect(el.querySelector('app-empty-state')?.textContent).toContain('No P&L yet');
+    expect(el.querySelector('app-empty-state')?.textContent).toContain(
+      'Figures start with the first trading run',
+    );
+    expect(el.querySelector('app-stat-tile')).toBeNull();
+    expect(el.textContent).not.toContain('Could not load');
+  });
+
+  it('counts and names what is missing (REQ-UX-PAGE-10)', async () => {
+    insightsBody = { ...INSIGHTS, unpriced: ['NEW.US'] };
+    setup();
+    await flushAll();
+    expect(el.querySelector('app-partial-note')?.textContent).toMatch(
+      /1 of \d+ did not load: NEW\.US\. They have no price yet/,
+    );
+  });
+
   it('marks the figures stale with the day of their prices (REQ-PORT-PNL-13)', async () => {
     pnlBody = { ...PNL, stale: true };
     setup();
     await flushAll();
-    expect(el.querySelector('.stale-note')?.textContent).toContain('more than one trading day ago');
+    expect(el.querySelector('app-as-of .stale')?.textContent).toContain('As of');
+    expect(el.querySelector('app-as-of .stale')?.textContent).toContain('No newer prices');
   });
 });
