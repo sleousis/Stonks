@@ -263,12 +263,16 @@ def test_profile_lists_signed_in_devices_and_signs_out_everywhere_else(browse, s
     other.guard.expect_refusal(401, r"/api/", "the other browser was signed out")
     page = v.go("/profile#sessions")
     devices = page.locator("#sessions")
-    expect(devices.locator("li")).to_have_count(2)
+    listed = devices.get_by_role("list", name="Signed-in devices").locator("li")
+    expect(listed).to_have_count(2)
     expect(devices).to_contain_text("This device")
     v.check_page("profile-devices")
     devices.get_by_role("button", name="Sign out everywhere else").click()
     page.get_by_role("dialog").get_by_role("button", name="Sign out everywhere else").click()
-    expect(devices.locator("li")).to_have_count(1)
+    expect(listed).to_have_count(1)
+    # REQ-ACCT-AUD-4: the security history under the list shows this sign-in.
+    history = devices.get_by_role("list", name="Security history")
+    expect(history).to_contain_text("Signed in with a code")
     assert other.api("GET", "/api/auth/me").status == 401
     feed = v.api("GET", "/api/alerts").json()
     items = feed if isinstance(feed, list) else feed["items"]

@@ -1635,6 +1635,42 @@ cli = { limited = "admins read it in the console or export the CSV" }
 mcp = { limited = "the full audit trail stays out of the assistant" }
 
 [[capability]]
+id = "audit.mine"
+domain = "accounts"
+title = "Your own security history (REQ-ACCT-AUD-4)"
+routes = ["GET /api/audit/me"]
+console = ["listMySecurityHistory"]
+cli = { limited = "a browser-session read of your own account" }
+mcp = { limited = "a token never reads its owner's security history" }
+
+[[capability]]
+id = "audit.portfolio"
+domain = "accounts"
+title = "A portfolio's audit trail for its owner (REQ-ACCT-AUD-5)"
+routes = ["GET /api/audit/portfolios/{portfolio_id}"]
+console = { limited = "the per-portfolio history panel is REQ-UX-AUDIT-1" }
+cli = { limited = "read over the API" }
+mcp = { limited = "the audit trail stays out of the assistant" }
+
+[[capability]]
+id = "account.profile_name"
+domain = "accounts"
+title = "Change your own display name (REQ-ACCT-ID-10)"
+routes = ["PATCH /api/auth/me"]
+console = ["updateMe"]
+cli = { limited = "a browser-session change of your own account" }
+mcp = { limited = "a token never edits its owner's account" }
+
+[[capability]]
+id = "users.email"
+domain = "accounts"
+title = "An admin changes a person's sign-in email (REQ-ACCT-ID-10)"
+routes = ["PUT /api/auth/users/{user_id}/email"]
+console = ["changeUserEmail"]
+cli = { limited = "needs a fresh second factor in the browser" }
+mcp = { limited = "people admin stays out of the assistant" }
+
+[[capability]]
 id = "auth.toolsets"
 domain = "accounts"
 title = "The MCP tool groups a token can be limited to"

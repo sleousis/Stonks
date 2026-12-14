@@ -55,6 +55,7 @@ from stonks.auth import (
     RelyingParty,
     UserAuthInfo,
 )
+from stonks.auth.principal import Principal
 from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
@@ -190,6 +191,16 @@ class MeView(BaseModel):
     language: UiLanguage | None = None
 
 
+class MeUpdateRequest(BaseModel):
+    #: Your name as others see it, 1 to 100 characters.
+    display_name: str = Field(min_length=1, max_length=100)
+
+
+class EmailChangeRequest(BaseModel):
+    #: The person's new sign-in email.
+    email: str = Field(min_length=3, max_length=320)
+
+
 class LanguageRequest(BaseModel):
     #: ``en`` or ``el``; null goes back to the browser's language.
     language: UiLanguage | None
@@ -277,6 +288,13 @@ class UserView(BaseModel):
     approval: Literal["pending", "approved"] | None = None
     #: Set when the account was deleted (the row stays without personal data).
     deleted_at: UtcText | None = None
+    #: The newest use of any of the person's API tokens.
+    last_token_used_at: UtcText | None = None
+    #: No sign-in and no token use for 90 days (``[auth] dormant_days``).
+    dormant: bool = False
+    #: Where a self-service account signed up from, in words (``Tailscale``,
+    #: ``Home network``, ``Internet``). There is no geo-IP database.
+    signup_place: str | None = None
 
 
 class UserCreateRequest(_Secret):
@@ -324,6 +342,9 @@ def _user_view(info: UserAuthInfo | SignupRow) -> UserView:
         email_verified_at=u.email_verified_at,
         approval=u.approval,
         deleted_at=u.deleted_at,
+        last_token_used_at=getattr(info, "last_token_used_at", None),
+        dormant=getattr(info, "dormant", False),
+        signup_place=getattr(info, "signup_place", None),
     )
 
 
@@ -741,6 +762,24 @@ def check_auth() -> AuthCheck:
 @router.get("/me", response_model=MeView, operation_id="getMe")
 def me(principal: PrincipalDep, auth: AuthDep) -> MeView:
     """Who the credential belongs to, its scopes and second-factor state."""
+    return _me_view(principal, auth)
+
+
+@router.patch(
+    "/me",
+    response_model=MeView,
+    operation_id="updateMe",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def update_me(
+    body: MeUpdateRequest, request: Request, principal: PrincipalDep, auth: AuthDep
+) -> MeView:
+    """Change your own display name (REQ-ACCT-ID-10). Audited."""
+    auth.set_display_name(principal, body.display_name, ip=client_ip(request))
+    return _me_view(principal, auth)
+
+
+def _me_view(principal: Principal, auth: AuthService) -> MeView:
     info = auth.me(principal)
     return MeView(
         user_id=info.user.id,
@@ -1211,6 +1250,24 @@ def update_user(
         principal, user_id, role=body.role, status=body.status, ip=client_ip(request)
     )
     return _user_view(info)
+
+
+@router.put(
+    "/users/{user_id}/email",
+    response_model=UserView,
+    operation_id="changeUserEmail",
+    dependencies=needs(Permission.USERS_MANAGE),
+)
+def change_user_email(
+    user_id: str,
+    body: EmailChangeRequest,
+    request: Request,
+    principal: PrincipalDep,
+    auth: AuthDep,
+) -> UserView:
+    """Change a person's sign-in email (fresh second factor needed). The
+    change is audited and the person is told in their feed."""
+    return _user_view(auth.change_email(principal, user_id, body.email, ip=client_ip(request)))
 
 
 @router.post(

@@ -1,5 +1,11 @@
 import { inject } from '@angular/core';
-import { type CanActivateFn, RedirectCommand, Router, type Routes } from '@angular/router';
+import {
+  type ActivatedRouteSnapshot,
+  type CanActivateFn,
+  RedirectCommand,
+  Router,
+  type Routes,
+} from '@angular/router';
 
 import { LanguageService } from '../i18n/language.service';
 import { SessionService } from './session.service';
@@ -63,6 +69,22 @@ export const adminGuard: CanActivateFn = async () => {
   if (session.isAdmin()) return true;
   return new RedirectCommand(router.parseUrl(NO_ACCESS_PATH), { skipLocationChange: true });
 };
+
+/**
+ * The page on screen is an admin page and the person is no longer an admin
+ * (REQ-UX-ROLE-9): show the one "No access" page at the same address.
+ */
+export function leaveLostAdminPage(router: Router, session: SessionService): void {
+  if (session.isAdmin()) return;
+  let route: ActivatedRouteSnapshot | null = router.routerState.snapshot.root;
+  while (route) {
+    if (route.routeConfig?.canActivate?.includes(adminGuard)) {
+      void router.navigateByUrl(NO_ACCESS_PATH, { skipLocationChange: true });
+      return;
+    }
+    route = route.firstChild;
+  }
+}
 
 /** The sign-in page: someone already signed in goes where they were heading. */
 export const guestGuard: CanActivateFn = async (route) => {

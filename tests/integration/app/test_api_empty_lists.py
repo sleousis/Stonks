@@ -18,6 +18,7 @@ from tests.integration.app.test_api import AUTH, LOOPBACK
 #: what. Each still answers 200 with a page whose total counts its items.
 NOT_EMPTY_WHEN_FRESH: dict[str, str] = {
     "/api/auth/users": "the owner account",
+    "/api/people": "the owner account",
     "/api/auth/toolsets": "the built-in tool sets",
     "/api/portfolios": "the default portfolio",
     "/api/portfolios/trading-modes": "the default portfolio",

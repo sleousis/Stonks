@@ -28,6 +28,7 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { PendingSignups } from '../../shell/pending-signups';
+import { ChangeEmailSheet } from './change-email-sheet';
 import { PersonActions } from './person-actions';
 import { ResetPasswordSheet } from './reset-password-sheet';
 import { ROLES, roleLabel } from './roles';
@@ -67,6 +68,7 @@ export function roleLine(help: string): string {
     PageTabs,
     SignupsView,
     ResetPasswordSheet,
+    ChangeEmailSheet,
     DataTable,
     TableCell,
     RowDetail,
@@ -120,7 +122,7 @@ export class AdminUsersPage {
     () =>
       new Map(this.attention.hasValue() ? this.attention.value().map((a) => [a.user_id, a]) : []),
   );
-  private readonly reload = () => {
+  protected readonly reload = () => {
     this.users.reload();
     this.attention.reload();
   };
@@ -236,9 +238,17 @@ export class AdminUsersPage {
             figure: !!u.last_login_at,
           },
           {
+            label: msg('Newest token use'),
+            text: u.last_token_used_at ? formatAgoFull(u.last_token_used_at).full : t('Never'),
+            figure: !!u.last_token_used_at,
+          },
+          {
             label: msg('Authenticator app'),
             text: u.mfa_enrolled ? t('Set up') : t('Not set up'),
           },
+          ...(u.dormant
+            ? [{ label: msg('Dormant'), text: t('No sign-in and no token use for 90 days') }]
+            : []),
         ],
       },
     ];
@@ -326,13 +336,18 @@ export class AdminUsersPage {
   /** The person whose password is being reset (the sheet is open). */
   protected readonly resetting = signal<UserView | null>(null);
 
+  /** The person whose sign-in email is being changed (the sheet is open, REQ-ACCT-ID-10). */
+  protected readonly emailing = signal<UserView | null>(null);
+
   protected readonly roleLabel = roleLabel;
 }
 
 /** The Status column's word: what needs a look, else Active. */
-export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled'>): string {
+export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled' | 'dormant'>): string {
   if (u.status !== 'active') return t('Disabled');
-  return u.mfa_enrolled ? t('Active') : t('No authenticator');
+  if (!u.mfa_enrolled) return t('No authenticator');
+  // No sign-in and no token use for 90 days (REQ-ACCT-ID-13): worth a look.
+  return u.dormant ? t('Dormant') : t('Active');
 }
 
 /** "Cannot sign in", "1 thing to fix", "3 things to fix". */

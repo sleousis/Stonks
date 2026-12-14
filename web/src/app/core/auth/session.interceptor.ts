@@ -5,6 +5,8 @@ import { catchError, from, switchMap, throwError } from 'rxjs';
 
 import { toApiError } from '../http/api-error';
 import { isApiRequest, quietError } from '../http/interceptors';
+import { ToastService } from '../notify/toast.service';
+import { leaveLostAdminPage } from './auth.guards';
 import { AuthTokenService } from './auth-token.service';
 import { SessionService } from './session.service';
 import { StepUpService } from './step-up.service';
@@ -36,6 +38,10 @@ function pathOf(url: string): string {
  *   cancelled prompt fails quietly, without an error toast);
  * - 403 `consent_required`: the Terms, Privacy or Risk notice changed;
  *   go to the consent step and come back to this page (open sign-up, 5.8).
+ * - 403 `forbidden`: an admin may have changed the role. Ask who we are
+ *   again, so the nav drops the lost pages and actions, leave an admin
+ *   page for "No access", and say "You do not have access to this" once
+ *   per burst, not once per failed call (REQ-UX-ROLE-9).
  *
  * Registered after the error interceptor, so it sees failures first and a
  * step-up that succeeds is never toasted.
@@ -94,6 +100,21 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
         const router = injector.get(Router);
         void router.navigate(['/login'], { queryParams: { step: 'consent', next: router.url } });
         return throwError(() => quietError(err));
+      }
+
+      if (err.status === 403 && code === 'forbidden') {
+        // A refused write is toasted by the error interceptor: once per burst.
+        const write = !SAFE_METHODS.has(req.method);
+        const shown = write && session.noteForbidden();
+        void session.recheckAccess().then((changed) => {
+          if (!changed) return;
+          // Reads are not toasted on their own, so a lost role says it here, once.
+          if (session.noteForbidden()) {
+            injector.get(ToastService).error(apiError.message, apiError.title);
+          }
+          leaveLostAdminPage(injector.get(Router), session);
+        });
+        return throwError(() => (write && !shown ? quietError(err) : err));
       }
 
       if (err.status === 401) {

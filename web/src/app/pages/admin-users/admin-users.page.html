@@ -200,6 +200,8 @@
             <app-status-pill status="disabled" [label]="'Disabled' | t" />
           } @else if (!u.mfa_enrolled) {
             <app-status-pill status="warn" tone="warn" [label]="'No authenticator' | t" />
+          } @else if (u.dormant) {
+            <app-status-pill status="warn" tone="warn" [label]="'Dormant' | t" />
           } @else {
             <span class="muted">{{ 'Active' | t }}</span>
           }
@@ -270,6 +272,15 @@
                 <button
                   type="button"
                   class="btn"
+                  [disabled]="busy() === u.id || u.id === myId() || !!u.deleted_at"
+                  [attr.aria-label]="'Change email for {name}' | t: { name: u.display_name }"
+                  (click)="emailing.set(u)"
+                >
+                  {{ 'Change email' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn"
                   [disabled]="busy() === u.id || !u.mfa_enrolled || u.id === myId()"
                   [attr.aria-label]="
                     'Reset authenticator app for {name}' | t: { name: u.display_name }
@@ -308,3 +319,8 @@
 }
 
 <app-reset-password-sheet [person]="resetting()" (closed)="resetting.set(null)" />
+<app-change-email-sheet
+  [person]="emailing()"
+  (closed)="emailing.set(null)"
+  (changed)="reload()"
+/>

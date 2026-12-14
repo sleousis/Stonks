@@ -1,0 +1,50 @@
+<app-sheet
+  [open]="!!person()"
+  labelledBy="email-title"
+  describedBy="email-message"
+  (dismiss)="close()"
+>
+  @if (person(); as u) {
+    <form
+      id="change-email-form"
+      class="sheet-form"
+      (submit)="$event.preventDefault(); submit()"
+      novalidate
+    >
+      <h2 id="email-title">
+        {{ 'Change the sign-in email for {name}?' | t: { name: u.display_name } }}
+      </h2>
+      <p id="email-message" class="sheet-message">
+        {{
+          'They sign in with the new address from now on and are told in their alerts. Your authenticator code is asked for first.'
+            | t
+        }}
+      </p>
+      <div class="field">
+        <label for="new-email">{{ 'New email' | t }}</label>
+        <input
+          id="new-email"
+          class="input"
+          type="email"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          maxlength="320"
+          [value]="email()"
+          (input)="email.set($any($event.target).value)"
+        />
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn" (click)="close()">{{ 'Cancel' | t }}</button>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="!ready()"
+          [attr.aria-busy]="busy()"
+        >
+          {{ 'Change email' | t }}
+        </button>
+      </div>
+    </form>
+  }
+</app-sheet>

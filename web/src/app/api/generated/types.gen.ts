@@ -5482,6 +5482,16 @@ export type EconomicEvent = {
 };
 
 /**
+ * EmailChangeRequest
+ */
+export type EmailChangeRequest = {
+    /**
+     * Email
+     */
+    email: string;
+};
+
+/**
  * EmailRequest
  */
 export type EmailRequest = {
@@ -11692,6 +11702,16 @@ export type McptOptions = {
 };
 
 /**
+ * MeUpdateRequest
+ */
+export type MeUpdateRequest = {
+    /**
+     * Display Name
+     */
+    display_name: string;
+};
+
+/**
  * MeView
  */
 export type MeView = {
@@ -14811,6 +14831,28 @@ export type PageScreenAlertView = {
      * Items
      */
     items: Array<ScreenAlertView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[SecurityEventView]
+ */
+export type PageSecurityEventView = {
+    /**
+     * Items
+     */
+    items: Array<SecurityEventView>;
     /**
      * Limit
      */
@@ -21300,6 +21342,42 @@ export type SectorCapSettings = {
 };
 
 /**
+ * SecurityEventView
+ *
+ * One row of your own security history.
+ */
+export type SecurityEventView = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * By
+     */
+    by: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Details
+     */
+    details: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Ip
+     */
+    ip: string | null;
+    /**
+     * Place
+     */
+    place: string;
+};
+
+/**
  * SeenSet
  */
 export type SeenSet = {
@@ -26690,6 +26768,10 @@ export type UserView = {
      */
     display_name: string;
     /**
+     * Dormant
+     */
+    dormant?: boolean;
+    /**
      * Email
      */
     email: string | null;
@@ -26706,6 +26788,10 @@ export type UserView = {
      */
     last_login_at: string | null;
     /**
+     * Last Token Used At
+     */
+    last_token_used_at?: string | null;
+    /**
      * Mfa Enrolled
      */
     mfa_enrolled: boolean;
@@ -26718,6 +26804,10 @@ export type UserView = {
      */
     real_money_granted?: boolean;
     role: Role;
+    /**
+     * Signup Place
+     */
+    signup_place?: string | null;
     /**
      * Status
      */
@@ -32373,6 +32463,115 @@ export type GetAuditFacetsResponses = {
 
 export type GetAuditFacetsResponse = GetAuditFacetsResponses[keyof GetAuditFacetsResponses];
 
+export type ListMySecurityHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/audit/me';
+};
+
+export type ListMySecurityHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListMySecurityHistoryError = ListMySecurityHistoryErrors[keyof ListMySecurityHistoryErrors];
+
+export type ListMySecurityHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSecurityEventView;
+};
+
+export type ListMySecurityHistoryResponse = ListMySecurityHistoryResponses[keyof ListMySecurityHistoryResponses];
+
+export type ListPortfolioAuditData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/audit/portfolios/{portfolio_id}';
+};
+
+export type ListPortfolioAuditErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListPortfolioAuditError = ListPortfolioAuditErrors[keyof ListPortfolioAuditErrors];
+
+export type ListPortfolioAuditResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageAuditEntryView;
+};
+
+export type ListPortfolioAuditResponse = ListPortfolioAuditResponses[keyof ListPortfolioAuditResponses];
+
 export type CheckAuthData = {
     body?: never;
     path?: never;
@@ -32724,6 +32923,55 @@ export type GetMeResponses = {
 };
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type UpdateMeData = {
+    body: MeUpdateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me';
+};
+
+export type UpdateMeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UpdateMeError = UpdateMeErrors[keyof UpdateMeErrors];
+
+export type UpdateMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: MeView;
+};
+
+export type UpdateMeResponse = UpdateMeResponses[keyof UpdateMeResponses];
 
 export type SetMyLanguageData = {
     body: LanguageRequest;
@@ -34389,6 +34637,60 @@ export type ApproveUserResponses = {
 };
 
 export type ApproveUserResponse = ApproveUserResponses[keyof ApproveUserResponses];
+
+export type ChangeUserEmailData = {
+    body: EmailChangeRequest;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/email';
+};
+
+export type ChangeUserEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChangeUserEmailError = ChangeUserEmailErrors[keyof ChangeUserEmailErrors];
+
+export type ChangeUserEmailResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserView;
+};
+
+export type ChangeUserEmailResponse = ChangeUserEmailResponses[keyof ChangeUserEmailResponses];
 
 export type ResetUserMfaData = {
     body?: never;

@@ -45,6 +45,7 @@ NoticeKind = Literal[
     "account_enabled",
     "signed_out_by_admin",
     "sign_in_unlocked",
+    "email_changed",
 ]
 NOTICE_KINDS: tuple[str, ...] = get_args(NoticeKind)
 
@@ -157,6 +158,7 @@ _TITLES: dict[str, str] = {
     "account_enabled": "Your account was enabled",
     "signed_out_by_admin": "You were signed out everywhere",
     "sign_in_unlocked": "Your sign-in was unlocked",
+    "email_changed": "Your sign-in email was changed",
 }
 
 #: What an admin did, as the whole text: it was not the person, so the
@@ -168,6 +170,7 @@ _BY_ADMIN: dict[str, str] = {
     "signed_out_by_admin": "An admin signed you out of every browser. Sign in again to go on.",
     "sign_in_unlocked": "An admin unlocked your sign-in after failed tries. "
     "If those tries were not yours, change your password.",
+    "email_changed": "An admin changed your sign-in email. Use the new one to sign in from now on.",
 }
 
 

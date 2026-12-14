@@ -5,9 +5,10 @@ import { Router, provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { provideApi } from '../../api/provide-api';
-import { FORBIDDEN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
+import { ADMIN, FORBIDDEN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { ToastService } from '../notify/toast.service';
+import { NO_ACCESS_PATH, adminGuard } from './auth.guards';
 import { AuthTokenService } from './auth-token.service';
 import { SessionService } from './session.service';
 import { StepUpService } from './step-up.service';
@@ -213,6 +214,61 @@ describe('sessionInterceptor', () => {
         UNAUTHORIZED,
       );
       await done;
+      expect(nav).not.toHaveBeenCalled();
+    });
+  });
+  describe('a role taken away while signed in (REQ-UX-ROLE-9)', () => {
+    const DENIED = {
+      ...problem(403, 'audit.read is not allowed for this principal'),
+      code: 'forbidden',
+    };
+
+    async function signInAsAdmin(): Promise<void> {
+      const loading = session.load();
+      (await nextRequest(controller, '/api/auth/me')).flush(ADMIN);
+      await loading;
+    }
+
+    it('asks who we are again and says so once, however many calls fail', async () => {
+      await signInAsAdmin();
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+      const first = firstValueFrom(http.get('/api/audit')).catch((e: unknown) => e);
+      const second = firstValueFrom(http.get('/api/audit/facets')).catch((e: unknown) => e);
+      (await nextRequest(controller, '/api/audit')).flush(DENIED, FORBIDDEN);
+      (await nextRequest(controller, '/api/audit/facets')).flush(DENIED, FORBIDDEN);
+      await first;
+      await second;
+      (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+      await tick();
+      expect(session.isAdmin()).toBe(false);
+      expect(toast).toHaveBeenCalledTimes(1);
+      expect(toast.mock.calls[0][1]).toBe('You do not have access to this');
+    });
+
+    it('leaves an admin page for the No access page once the role is gone', async () => {
+      router.resetConfig([
+        { path: 'admin/audit', canActivate: [adminGuard], children: [] },
+        { path: 'no-access', children: [] },
+      ]);
+      await signInAsAdmin();
+      await router.navigateByUrl('/admin/audit');
+      const nav = vi.spyOn(router, 'navigateByUrl');
+      const done = firstValueFrom(http.get('/api/audit')).catch((e: unknown) => e);
+      (await nextRequest(controller, '/api/audit')).flush(DENIED, FORBIDDEN);
+      await done;
+      (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+      await tick();
+      expect(nav).toHaveBeenCalledWith(NO_ACCESS_PATH, { skipLocationChange: true });
+    });
+
+    it('stays put when the role did not change', async () => {
+      await signIn();
+      const nav = vi.spyOn(router, 'navigateByUrl');
+      const done = firstValueFrom(http.get('/api/audit')).catch((e: unknown) => e);
+      (await nextRequest(controller, '/api/audit')).flush(DENIED, FORBIDDEN);
+      await done;
+      (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+      await tick();
       expect(nav).not.toHaveBeenCalled();
     });
   });

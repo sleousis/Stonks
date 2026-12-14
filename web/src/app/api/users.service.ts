@@ -4,6 +4,7 @@ import { allItems, unwrap } from './api-call';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import {
   approveUser,
+  changeUserEmail,
   countPendingSignups,
   createUser,
   deleteUser,
@@ -34,6 +35,11 @@ export class UsersService {
 
   update(userId: string, body: UserUpdateRequest) {
     return unwrap(updateUser({ path: { user_id: userId }, body }));
+  }
+
+  /** A person's new sign-in email (REQ-ACCT-ID-10); they are told in their feed. */
+  changeEmail(userId: string, email: string) {
+    return unwrap(changeUserEmail({ path: { user_id: userId }, body: { email } }));
   }
 
   resetMfa(userId: string) {

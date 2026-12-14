@@ -40,6 +40,7 @@ import {
   startMfaEnrolment,
   startPasskeyRegistration,
   startPasskeyVerification,
+  updateMe,
   verifyMfa,
   verifyPasskey,
 } from './generated/sdk.gen';
@@ -91,6 +92,11 @@ export class AuthService {
    */
   setLanguage(language: 'en' | 'el' | null) {
     return unwrap(setMyLanguage({ body: { language }, headers: SILENT_HEADERS }));
+  }
+
+  /** Your own display name (REQ-ACCT-ID-10). */
+  updateMe(displayName: string) {
+    return unwrap(updateMe({ body: { display_name: displayName } }));
   }
 
   logout() {
