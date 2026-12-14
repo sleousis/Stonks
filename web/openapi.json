@@ -3391,6 +3391,96 @@
         "title": "Body_uploadAssistantVideoFrames",
         "type": "object"
       },
+      "BookChange": {
+        "description": "One value of an entry.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value after; null when it was removed.",
+            "title": "New"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value before; null when there was none, or the entry predates the recording of old values.",
+            "title": "Old"
+          }
+        },
+        "required": [
+          "field",
+          "old",
+          "new"
+        ],
+        "title": "BookChange",
+        "type": "object"
+      },
+      "BooksEntryView": {
+        "properties": {
+          "action": {
+            "description": "For example cash_flow.reversal or tax_settings.update.",
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "description": "Who did it, or the part of Stonks that did.",
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "at": {
+            "description": "When it happened, UTC.",
+            "title": "At",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BookChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor_name",
+          "action",
+          "changes"
+        ],
+        "title": "BooksEntryView",
+        "type": "object"
+      },
       "BorrowCheckSettings": {
         "additionalProperties": false,
         "properties": {
@@ -3798,6 +3888,32 @@
             ],
             "title": "By",
             "type": "string"
+          },
+          "fx_first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12).",
+            "title": "Fx First Day"
+          },
+          "fx_last_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest one.",
+            "title": "Fx Last Day"
           },
           "fx_missing": {
             "items": {
@@ -5000,6 +5116,26 @@
         "title": "CashFlowCreate",
         "type": "object"
       },
+      "CashFlowReverse": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was a mistake, kept with the new row.",
+            "title": "Note"
+          }
+        },
+        "title": "CashFlowReverse",
+        "type": "object"
+      },
       "CashFlowView": {
         "properties": {
           "amount": {
@@ -5085,6 +5221,30 @@
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
+          },
+          "reversed_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The entry that took this one back, when it was a mistake.",
+            "title": "Reversed By"
+          },
+          "reverses_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mistaken flow this entry takes back.",
+            "title": "Reverses Id"
           },
           "source": {
             "enum": [
@@ -9665,6 +9825,32 @@
             "title": "Domicile",
             "type": "string"
           },
+          "fx_first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12).",
+            "title": "Fx First Day"
+          },
+          "fx_last_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest one.",
+            "title": "Fx Last Day"
+          },
           "gross": {
             "title": "Gross",
             "type": "number"
@@ -13907,6 +14093,12 @@
       },
       "FundCoverage": {
         "properties": {
+          "age_days": {
+            "default": 0,
+            "description": "Days from the list's date to the day read.",
+            "title": "Age Days",
+            "type": "integer"
+          },
           "as_of": {
             "description": "The day the fund's holdings list describes.",
             "format": "date",
@@ -13930,6 +14122,12 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "description": "True for a list older than 120 days: the fund may hold other names now (REQ-BOOKS-LT-7).",
+            "title": "Stale",
+            "type": "boolean"
           },
           "value": {
             "description": "Market value of the fund in the book.",
@@ -16890,6 +17088,30 @@
           "allocation": {
             "$ref": "#/components/schemas/AllocationView"
           },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ticker behind each period's benchmark_return, null when it has no prices.",
+            "title": "Benchmark"
+          },
+          "benchmark_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the benchmark's return. It is not converted.",
+            "title": "Benchmark Currency"
+          },
           "cash": {
             "title": "Cash",
             "type": "number"
@@ -16932,6 +17154,19 @@
           },
           "exposure": {
             "$ref": "#/components/schemas/Exposure"
+          },
+          "fx_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12).",
+            "title": "Fx As Of"
           },
           "fx_missing": {
             "description": "Held currencies with no FX rate to the base currency.",
@@ -17004,6 +17239,14 @@
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
+          },
+          "returns": {
+            "description": "The returns since the start, each with its method (TWR or MWR), the first and last date it covers and whether it is per year (REQ-BOOKS-PNL-10).",
+            "items": {
+              "$ref": "#/components/schemas/ReturnFigure"
+            },
+            "title": "Returns",
+            "type": "array"
           },
           "risk": {
             "$ref": "#/components/schemas/RiskView"
@@ -18947,6 +19190,19 @@
               }
             ],
             "title": "Followed Plan"
+          },
+          "fx_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the exchange rate behind pnl_base; null in the base currency or with no rate (REQ-BOOKS-X-12).",
+            "title": "Fx Date"
           },
           "holding_days": {
             "title": "Holding Days",
@@ -25247,10 +25503,43 @@
       },
       "MonthlyReturn": {
         "properties": {
+          "end_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last date it covers.",
+            "title": "End Day"
+          },
+          "method": {
+            "const": "TWR",
+            "default": "TWR",
+            "description": "Every month is time weighted.",
+            "title": "Method",
+            "type": "string"
+          },
           "month": {
             "description": "YYYY-MM",
             "title": "Month",
             "type": "string"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first date the return covers; null without a return.",
+            "title": "Start Day"
           },
           "value": {
             "anyOf": [
@@ -28061,6 +28350,37 @@
         "title": "Page[BackupView]",
         "type": "object"
       },
+      "Page_BooksEntryView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BooksEntryView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[BooksEntryView]",
+        "type": "object"
+      },
       "Page_BrokerAccountView_": {
         "properties": {
           "items": {
@@ -30459,6 +30779,18 @@
             ],
             "description": "Time-weighted return over the series.",
             "title": "Twr"
+          },
+          "twr_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What twr is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02'.",
+            "title": "Twr Label"
           }
         },
         "required": [
@@ -30730,6 +31062,39 @@
         "title": "PdtView",
         "type": "object"
       },
+      "PeriodBenchmarkView": {
+        "properties": {
+          "end_day": {
+            "description": "The close day behind the end.",
+            "format": "date",
+            "title": "End Day",
+            "type": "string"
+          },
+          "start_day": {
+            "description": "The close day behind the start.",
+            "format": "date",
+            "title": "Start Day",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "value": {
+            "description": "Its return, dividends in (adjusted closes).",
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ticker",
+          "value",
+          "start_day",
+          "end_day"
+        ],
+        "title": "PeriodBenchmarkView",
+        "type": "object"
+      },
       "PeriodICView": {
         "properties": {
           "end": {
@@ -30793,6 +31158,44 @@
       },
       "PeriodPnl": {
         "properties": {
+          "benchmark_end_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The benchmark's close day behind the end.",
+            "title": "Benchmark End Day"
+          },
+          "benchmark_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The benchmark's return over the same dates, dividends in (adjusted closes), in its own currency. Null without a close near both dates (REQ-BOOKS-PNL-11).",
+            "title": "Benchmark Return"
+          },
+          "benchmark_start_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The benchmark's close day behind the start.",
+            "title": "Benchmark Start Day"
+          },
           "change": {
             "anyOf": [
               {
@@ -30880,6 +31283,18 @@
             ],
             "description": "Time-weighted return over the period: deposits and withdrawals taken out, so a deposit is never profit. Null without a start value.",
             "title": "Twr"
+          },
+          "twr_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' (REQ-BOOKS-PNL-10).",
+            "title": "Twr Label"
           }
         },
         "required": [
@@ -30892,6 +31307,307 @@
           "change_pct"
         ],
         "title": "PeriodPnl",
+        "type": "object"
+      },
+      "PeriodReportView": {
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodBenchmarkView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The benchmark over the same dates, null without prices for them."
+          },
+          "complete": {
+            "description": "False while the period is still running.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "currency": {
+            "description": "The base currency every amount is in.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "dividends": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dividends received, net of withholding.",
+            "title": "Dividends"
+          },
+          "drawdown_low_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Low Day"
+          },
+          "drawdown_peak_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Peak Day"
+          },
+          "end": {
+            "description": "The period's last calendar day.",
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "end_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Value"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commissions and other fees paid, a positive number.",
+            "title": "Fees"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the opening value: the last one before the period, or the first one inside it. Null without values.",
+            "title": "First Day"
+          },
+          "fx_first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day used, null when none was needed.",
+            "title": "Fx First Day"
+          },
+          "fx_last_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest one.",
+            "title": "Fx Last Day"
+          },
+          "fx_missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fx Missing",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "month",
+              "quarter",
+              "year"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "largest_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst fall from a peak inside the period, <= 0, deposits and withdrawals taken out.",
+            "title": "Largest Drawdown"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the closing value.",
+            "title": "Last Day"
+          },
+          "net_flows": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deposits less withdrawals between those days.",
+            "title": "Net Flows"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "period": {
+            "description": "2026-03, 2026-Q1 or 2026.",
+            "title": "Period",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "title": "Portfolio Name",
+            "type": "string"
+          },
+          "prices_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest close behind the unrealised figure (REQ-BOOKS-X-12).",
+            "title": "Prices As Of"
+          },
+          "realised": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "P&L of trades closed in the period, fees in and dividends left out. Null when a currency has no rate (see fx_missing).",
+            "title": "Realised"
+          },
+          "returns": {
+            "description": "TWR and MWR with their dates. A figure that cannot be measured is left out.",
+            "items": {
+              "$ref": "#/components/schemas/ReturnFigure"
+            },
+            "title": "Returns",
+            "type": "array"
+          },
+          "series": {
+            "description": "paper, or live (real money).",
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Series",
+            "type": "string"
+          },
+          "start": {
+            "description": "The period's first calendar day.",
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "start_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Value"
+          },
+          "unrealised": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "P&L of the positions open at the period's end, at the latest close.",
+            "title": "Unrealised"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "portfolio_name",
+          "period",
+          "kind",
+          "start",
+          "end",
+          "complete",
+          "series",
+          "currency",
+          "first_day",
+          "last_day",
+          "start_value",
+          "end_value",
+          "returns",
+          "benchmark",
+          "net_flows",
+          "realised",
+          "unrealised",
+          "fees",
+          "dividends",
+          "largest_drawdown",
+          "prices_as_of",
+          "fx_first_day",
+          "fx_last_day"
+        ],
+        "title": "PeriodReportView",
         "type": "object"
       },
       "PersonProblemView": {
@@ -32463,6 +33179,32 @@
             "title": "Days",
             "type": "array"
           },
+          "fx_first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12).",
+            "title": "Fx First Day"
+          },
+          "fx_last_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest one.",
+            "title": "Fx Last Day"
+          },
           "fx_missing": {
             "items": {
               "type": "string"
@@ -32793,6 +33535,18 @@
               }
             ]
           },
+          "fx_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx As Of"
+          },
           "fx_missing": {
             "default": [],
             "items": {
@@ -32827,6 +33581,14 @@
             "default": 0.0,
             "title": "Net Flows",
             "type": "number"
+          },
+          "returns": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReturnFigure"
+            },
+            "title": "Returns",
+            "type": "array"
           },
           "rows": {
             "items": {
@@ -33311,6 +34073,18 @@
             ],
             "description": "Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate.",
             "title": "Total Return"
+          },
+          "total_return_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10).",
+            "title": "Total Return Label"
           },
           "trading": {
             "enum": [
@@ -38902,6 +39676,57 @@
           "clientMessageId"
         ],
         "title": "RetryRequest",
+        "type": "object"
+      },
+      "ReturnFigure": {
+        "description": "One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).",
+        "properties": {
+          "annualized": {
+            "description": "True only for a rate per year (an MWR over 365 days or more).",
+            "title": "Annualized",
+            "type": "boolean"
+          },
+          "end_day": {
+            "description": "The last date it covers.",
+            "format": "date",
+            "title": "End Day",
+            "type": "string"
+          },
+          "label": {
+            "description": "The same in words: 'MWR 2025-01-02 to 2026-07-02, annualized'.",
+            "title": "Label",
+            "type": "string"
+          },
+          "method": {
+            "description": "TWR (time weighted, deposits and withdrawals taken out) or MWR (money weighted, their timing included).",
+            "enum": [
+              "TWR",
+              "MWR"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "start_day": {
+            "description": "The first date it covers.",
+            "format": "date",
+            "title": "Start Day",
+            "type": "string"
+          },
+          "value": {
+            "description": "The return, 0.05 = +5%.",
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "method",
+          "value",
+          "start_day",
+          "end_day",
+          "annualized",
+          "label"
+        ],
+        "title": "ReturnFigure",
         "type": "object"
       },
       "ReviewImageView": {
@@ -47852,6 +48677,19 @@
             "title": "Price",
             "type": "number"
           },
+          "price_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the close used as the price; null when the price is yours (REQ-BOOKS-X-12).",
+            "title": "Price As Of"
+          },
           "proceeds": {
             "title": "Proceeds",
             "type": "number"
@@ -48195,6 +49033,32 @@
             ],
             "description": "The rule behind the exemption.",
             "title": "Exemption"
+          },
+          "fx_first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12).",
+            "title": "Fx First Day"
+          },
+          "fx_last_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest one.",
+            "title": "Fx Last Day"
           },
           "jurisdiction": {
             "enum": [
@@ -75396,9 +76260,140 @@
         ]
       }
     },
+    "/api/exports/period-report": {
+      "get": {
+        "description": "One month, quarter or year of one portfolio: a row per figure with its\nunit and the dates it covers (TWR, MWR, the benchmark, net flows,\nrealised and unrealised P&L, fees, dividends, largest drawdown).",
+        "operationId": "exportPeriodReport",
+        "parameters": [
+          {
+            "description": "A month (2026-03), a quarter (2026-Q1) or a year (2026).",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "description": "A month (2026-03), a quarter (2026-Q1) or a year (2026).",
+              "pattern": "^(19|20|21)\\d{2}(-(0[1-9]|1[0-2]|Q[1-4]))?$",
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ticker returns and beta are measured against. Default SPY.US.",
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "pattern": "^[A-Za-z0-9_.\\-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ticker returns and beta are measured against. Default SPY.US.",
+              "title": "Benchmark"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Period report as CSV",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/exports/pnl": {
       "get": {
-        "description": "Daily value, change, return and drawdown, oldest first, in the\nportfolio's base currency.",
+        "description": "Daily value, change in value and drawdown, oldest first, in the\nportfolio's base currency, and the TWR from the first row to each row\nwith the dates it covers.",
         "operationId": "exportPnl",
         "parameters": [
           {
@@ -79156,7 +80151,7 @@
         "operationId": "getInsights",
         "parameters": [
           {
-            "description": "Ticker beta is measured against. Default SPY.US.",
+            "description": "Ticker returns and beta are measured against. Default SPY.US.",
             "in": "query",
             "name": "benchmark",
             "required": false,
@@ -79171,7 +80166,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Ticker beta is measured against. Default SPY.US.",
+              "description": "Ticker returns and beta are measured against. Default SPY.US.",
               "title": "Benchmark"
             }
           },
@@ -79609,6 +80604,137 @@
           }
         ],
         "summary": "Get Look Through",
+        "tags": [
+          "insights"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/insights/period-report": {
+      "get": {
+        "description": "One of your portfolios over one month, quarter or year: TWR and MWR\nwith their dates, the benchmark over the same dates, net flows, realised\nand unrealised P&L, fees, dividends and the largest drawdown.",
+        "operationId": "getPeriodReport",
+        "parameters": [
+          {
+            "description": "A month (2026-03), a quarter (2026-Q1) or a year (2026).",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "description": "A month (2026-03), a quarter (2026-Q1) or a year (2026).",
+              "pattern": "^(19|20|21)\\d{2}(-(0[1-9]|1[0-2]|Q[1-4]))?$",
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ticker returns and beta are measured against. Default SPY.US.",
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "pattern": "^[A-Za-z0-9_.\\-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ticker returns and beta are measured against. Default SPY.US.",
+              "title": "Benchmark"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodReportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Period Report",
         "tags": [
           "insights"
         ],
@@ -93544,6 +94670,126 @@
         ]
       }
     },
+    "/api/portfolios/{portfolio_id}/books-history": {
+      "get": {
+        "description": "Every deposit, withdrawal, correction, tax setting change, lot pick,\nstatement import and undo of one of your portfolios, newest first, with\nwho, when and the values before and after.",
+        "operationId": "listBooksHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_BooksEntryView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Books History",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/portfolios/{portfolio_id}/cash-flows": {
       "get": {
         "description": "Every deposit and withdrawal of one of your portfolios, oldest first:\nrecorded ones and those a broker sync brought in.",
@@ -93755,6 +95001,115 @@
           }
         ],
         "summary": "Record Cash Flow",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse": {
+      "post": {
+        "description": "Correct a deposit or withdrawal recorded by mistake. The first entry\nstays, and a linked entry of today takes its money back out (or in).",
+        "operationId": "reverseCashFlow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow_id",
+            "required": true,
+            "schema": {
+              "title": "Flow Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowReverse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reverse Cash Flow",
         "tags": [
           "portfolio"
         ],

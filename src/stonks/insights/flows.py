@@ -33,6 +33,10 @@ class RecordedFlow:
     currency: str = "USD"
     #: The currency of the account the flow landed in.
     account_currency: str = "USD"
+    #: The recorded flow this one takes back, and the one that took this
+    #: one back (REQ-BOOKS-CF-7).
+    reverses_id: int | None = None
+    reversed_by: int | None = None
     #: What was paid when it was in another currency, and the stored rate
     #: that turned it into ``amount`` (a recorded flow only).
     original_amount: float | None = None
@@ -60,9 +64,11 @@ def recorded_flows(state: SqliteState, portfolio_id: str) -> list[RecordedFlow]:
     base = _code(found[0]["base_currency"] if found else None, "USD")
     if _has_table(state, "portfolio_cash_flows"):
         for r in state.sql(
-            "SELECT id, flow_date, kind, amount, note, original_amount, original_currency,"
-            " fx_rate FROM portfolio_cash_flows"
-            " WHERE portfolio_id = ? ORDER BY flow_date, id",
+            "SELECT c.id, c.flow_date, c.kind, c.amount, c.note, c.original_amount,"
+            " c.original_currency, c.fx_rate, c.reverses_id, r.id AS reversed_by"
+            " FROM portfolio_cash_flows c"
+            " LEFT JOIN portfolio_cash_flows r ON r.reverses_id = c.id"
+            " WHERE c.portfolio_id = ? ORDER BY c.flow_date, c.id",
             [portfolio_id],
         ):
             out.append(
@@ -75,6 +81,8 @@ def recorded_flows(state: SqliteState, portfolio_id: str) -> list[RecordedFlow]:
                     id=int(r["id"]),
                     currency=base,
                     account_currency=base,
+                    reverses_id=r["reverses_id"],
+                    reversed_by=r["reversed_by"],
                     original_amount=r["original_amount"],
                     original_currency=r["original_currency"],
                     fx_rate=r["fx_rate"],

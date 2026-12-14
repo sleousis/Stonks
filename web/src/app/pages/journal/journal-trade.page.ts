@@ -154,7 +154,15 @@ const STOP_SOURCES: Record<string, string> = {
                   </div>
                   <div>
                     <dt>{{ 'P&L' | t }}</dt>
-                    <dd class="num" [class]="tone(l.pnl)">{{ money(l.pnl, l.currency) }}</dd>
+                    <dd class="num" [class]="tone(l.pnl)">
+                      {{ money(l.pnl, l.currency) }}
+                      @if (l.fx_date) {
+                        <span class="when">{{
+                          '{amount} in your base currency, at the rate of {day}'
+                            | t: { amount: baseAmount(l.pnl_base), day: (l.fx_date | day) }
+                        }}</span>
+                      }
+                    </dd>
                   </div>
                   <div>
                     <dt>{{ 'R multiple' | t }}</dt>
@@ -464,6 +472,11 @@ export class JournalTradePage {
     return planLabel(followed);
   }
 
+  /** A leg's result in the portfolio's base currency. */
+  protected baseAmount(value: number | null | undefined): string {
+    const currency = this.ctx.current()?.base_currency;
+    return formatMoney(value, { currency, signed: true });
+  }
   protected money(value: number, currency: string): string {
     return formatMoney(value, { currency, signed: true });
   }

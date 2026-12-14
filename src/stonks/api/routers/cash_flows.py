@@ -11,7 +11,12 @@ from fastapi import APIRouter, Path
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.cash_flows import CashFlowCreate, CashFlowService, CashFlowView
+from stonks.app.cash_flows import (
+    CashFlowCreate,
+    CashFlowReverse,
+    CashFlowService,
+    CashFlowView,
+)
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
 
@@ -55,3 +60,22 @@ def record_cash_flow(
     """Record a deposit or a withdrawal on one of your simulated portfolios.
     It moves the book's cash. Broker books get theirs from the sync."""
     return _service(services).record(principal, portfolio_id, body)
+
+
+@router.post(
+    "/{portfolio_id}/cash-flows/{flow_id}/reverse",
+    status_code=201,
+    response_model=CashFlowView,
+    operation_id="reverseCashFlow",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def reverse_cash_flow(
+    portfolio_id: PortfolioId,
+    flow_id: int,
+    body: CashFlowReverse,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> CashFlowView:
+    """Correct a deposit or withdrawal recorded by mistake. The first entry
+    stays, and a linked entry of today takes its money back out (or in)."""
+    return _service(services).reverse(principal, portfolio_id, flow_id, body)

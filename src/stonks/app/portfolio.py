@@ -32,6 +32,7 @@ from stonks.auth.principal import Principal
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
+from stonks.insights.labels import return_label
 from stonks.insights.returns import twr
 from stonks.options.live.events import settled_fills
 from stonks.production.ledger import ledger_filter
@@ -371,6 +372,11 @@ class PortfolioSummaryView(BookStamped):
         description="Time-weighted return since the first snapshot (0.05 = +5%), deposits and "
         "withdrawals taken out; null with one day of history or a flow with no FX rate.",
     )
+    total_return_label: str | None = Field(
+        default=None,
+        description="What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' "
+        "(REQ-BOOKS-PNL-10).",
+    )
     following: list[str] = Field(
         default_factory=list,
         description="Names of the strategies the book follows (enabled follows that trade it).",
@@ -507,12 +513,16 @@ class PortfolioService:
             state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
         )
         points = [(r.day, r.total_value) for r in daily]
+        total = None if missing else finite(twr(points, flows or []))
         return {
             "value": float(latest["total_value"]),
             "cash": float(latest["cash"]),
             "holdings": sum(1 for q in held.values() if abs(float(q)) > 1e-12),
             "day_change_pct": headline.change_pct if headline else None,
-            "total_return": None if missing else finite(twr(points, flows or [])),
+            "total_return": total,
+            "total_return_label": None
+            if total is None
+            else return_label("TWR", points[0][0], points[-1][0]),
         }
 
     def create(self, principal: Principal, body: PortfolioCreate) -> PortfolioSummaryView:

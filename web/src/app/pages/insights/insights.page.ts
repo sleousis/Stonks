@@ -33,6 +33,7 @@ import { dayChangeFrom, dayChangeLine } from '../../core/format/day-change';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { baseCurrencyLine } from '../../shared/base-currency';
+import { ratesLine, returnCovers } from '../../shared/returns';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
@@ -265,9 +266,15 @@ export class InsightsPage {
     if (!i.taken_at)
       return t('No snapshot yet. The first trading run or broker sync fills this page.');
     const when = formatDateTime(i.taken_at);
-    return i.source === 'sync'
-      ? t('From the last broker sync on {when}, valued at the latest prices.', { when })
-      : t('From the last trading run on {when}, valued at the latest prices.', { when });
+    const from =
+      i.source === 'sync'
+        ? t('From the last broker sync on {when}, valued at the latest prices.', { when })
+        : t('From the last trading run on {when}, valued at the latest prices.', { when });
+    // Each input's own day (REQ-BOOKS-X-12).
+    const prices = i.risk.returns_as_of
+      ? t('Prices up to {day}.', { day: formatDate(i.risk.returns_as_of) })
+      : null;
+    return [from, prices, ratesLine(i.fx_as_of)].filter(Boolean).join(' ');
   });
 
   /** The as-of day when the newest price behind the figures is stale (REQ-PORT-PNL-13). */
@@ -340,6 +347,41 @@ export class InsightsPage {
   protected readonly periodLabel = (p: PeriodPnl) => t(PERIOD_LABELS[p.period]);
   /** The time-weighted return of a period: deposits and withdrawals left out. */
   protected readonly twrText = (p: PeriodPnl) => (p.twr == null ? '–' : this.pct(p.twr, true));
+  /** "TWR, 24 Sep to 25 Sep 2026": the method and days of the percent beside it. */
+  protected readonly periodCovers = (p: PeriodPnl) =>
+    p.twr == null || !p.start_day
+      ? null
+      : returnCovers({ method: 'TWR', start_day: p.start_day, end_day: p.end_day });
+  /** "SPY.US +0.8%": the benchmark over the same dates (REQ-BOOKS-PNL-11). */
+  protected readonly benchmarkText = (iv: InsightsView, p: PeriodPnl) =>
+    p.benchmark_return == null || p.twr == null || !iv.benchmark
+      ? null
+      : `${iv.benchmark} ${this.pct(p.benchmark_return, true)}`;
+  protected readonly benchmarkNote = (iv: InsightsView) =>
+    iv.benchmark_currency && iv.benchmark_currency !== iv.currency
+      ? t(
+          '{benchmark} is the benchmark over the same dates, dividends in, measured in {currency}.',
+          {
+            benchmark: iv.benchmark ?? '',
+            currency: iv.benchmark_currency,
+          },
+        )
+      : t('{benchmark} is the benchmark over the same dates, dividends in.', {
+          benchmark: iv.benchmark ?? '',
+        });
+  protected readonly mwrCovers = computed(() => {
+    if (!this.insights.hasValue()) return null;
+    const figure = (this.insights.value().returns ?? []).find((f) => f.method === 'MWR');
+    return figure ? returnCovers(figure) : null;
+  });
+  /** The method and days behind the monthly returns. */
+  protected readonly monthsCover = computed(() => {
+    if (!this.insights.hasValue()) return null;
+    const months = (this.insights.value().monthly_returns ?? []).filter((m) => m.value !== null);
+    const start = months[0]?.start_day;
+    const end = months.at(-1)?.end_day;
+    return start && end ? returnCovers({ method: 'TWR', start_day: start, end_day: end }) : null;
+  });
   /** The money-weighted return since the start: per year over a year or
    * more, the plain rate over a shorter range (REQ-BOOKS-PNL-8). */
   protected readonly mwrText = (mwr: number | null | undefined) =>

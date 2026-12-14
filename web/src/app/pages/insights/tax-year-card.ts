@@ -4,6 +4,7 @@ import { TaxService } from '../../api/tax.service';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { msg } from '../../core/i18n/translate';
+import { ratesLine } from '../../shared/returns';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
@@ -66,6 +67,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                   | t: { n: num(y.unconverted) }
               }}
             </p>
+          }
+          @if (rates(y.fx_first_day, y.fx_last_day); as line) {
+            <p class="muted">{{ line }}</p>
           }
           <p class="muted">
             {{ 'An estimate at the rates in your settings, not tax advice.' | t }}
@@ -130,6 +134,7 @@ export class TaxYearCard {
   });
 
   protected readonly tone = toneClass;
+  protected readonly rates = ratesLine;
   protected num(v: number): string {
     return formatNumber(v);
   }

@@ -1284,7 +1284,9 @@ drive paper portfolios too).
 |---|---|---|
 | Assistant | `/assistant`, `/assistant/<id>`, `/assistant/<id>?m=<message>` | Chat with the AI assistant: your chats with search, the chat, header chips for what it can do, skills, attachments and settings |
 | Assistant quality | `/assistant/admin` | Admins only: speed and use by model and prompt version, next to the thumbs-down rate and the unverified share |
-| Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, and a form to record one |
+| Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, a form to record one, and "Correct" on an entry recorded by mistake: a linked entry of today takes it back and the first one stays |
+| Period report | `/insights/report` | One month, quarter or year: TWR and MWR beside the benchmark, net deposits, realised and unrealised P&L, fees, dividends and the largest drawdown, each with the days it covers, as CSV or a page to print |
+| Books history | `/insights/history` | Every deposit, withdrawal, correction, tax setting change, lot pick, statement import and undo of the portfolio, with who, when and the values before and after |
 | Tax | `/insights/tax` | Base currency, where you file, the lot method, US wash sales, specific lot picks, the yearly gains and dividends CSVs, and the open lots on a day as CSV |
 
 ```mermaid

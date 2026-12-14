@@ -84,7 +84,7 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``).
+    #: ``pnl_agreement``, ``ingest_funds``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -160,6 +160,9 @@ def default_jobs() -> list[JobConfig]:
     strategies due for their periodic review, once per due date.
     ``pnl_agreement`` (05:15 UTC) compares each book's realised P&L of the
     year in the journal and in tax and alerts the admins on a difference.
+    ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
+    every fund held in any portfolio, so look-through never rests on an old
+    list. It skips on the free EODHD plan, which has no lists.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
     quarterly controls review once per quarter until it is signed off.
     ``platform_alerts`` (every 5 minutes) sends the platform monitor's
@@ -491,6 +494,15 @@ def default_jobs() -> list[JobConfig]:
             action="pnl_agreement",
             trigger=DailyTriggerConfig(at=time(5, 15)),
             catch_up="none",
+        ),
+        # REQ-BOOKS-LT-8: the holdings list of every held fund, once a week.
+        # Funds publish monthly or quarterly, and a list is stale at 120 days.
+        JobConfig(
+            name="ingest_funds",
+            action="ingest_funds",
+            trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
+            params={"source": "eodhd"},
+            retries=3,
         ),
         # The finished EODHD backfill's lake kept current: yesterday's bars
         # for every stored ticker by one bulk call per exchange, through the

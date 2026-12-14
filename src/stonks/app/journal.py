@@ -34,6 +34,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.options import is_option_id, parse_contract_id
+from stonks.fx import day_range
 from stonks.journal.analytics import (
     MISTAKE_DAYS,
     CalendarBucket,
@@ -296,6 +297,11 @@ class JournalTradeView(_SleeveNamed):
     dividends: float
     currency: str
     pnl_base: float | None
+    fx_date: date | None = Field(
+        default=None,
+        description="The day of the exchange rate behind pnl_base; null in the base currency or "
+        "with no rate (REQ-BOOKS-X-12).",
+    )
     #: Worst and best move from the entry while held, as fractions (<= 0, >= 0).
     mae_pct: float | None
     mfe_pct: float | None
@@ -442,6 +448,12 @@ class BreakdownView(BaseModel):
     #: Legs left out because their currency has no FX rate.
     unconverted: int
     fx_missing: list[str]
+    fx_first_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts in the base currency; "
+        "null when no rate was needed (REQ-BOOKS-X-12).",
+    )
+    fx_last_day: date | None = Field(default=None, description="The newest one.")
 
 
 class CalendarBucketView(BaseModel):
@@ -476,6 +488,12 @@ class PnlCalendarView(BaseModel):
     day_notes: list[DayNoteView] = Field(
         default_factory=list, description="Your notes on the days in range, oldest first."
     )
+    fx_first_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts in the base currency; "
+        "null when no rate was needed (REQ-BOOKS-X-12).",
+    )
+    fx_last_day: date | None = Field(default=None, description="The newest one.")
 
 
 class MistakeFlagView(BaseModel):
@@ -537,6 +555,8 @@ class _Book:
     annotations: dict[int, Annotation]
     playbooks: dict[str, str]
     fx_missing: list[str]
+    #: leg id -> the day of the rate behind its base P&L.
+    fx_days: dict[str, date | None] = field(default_factory=dict)
     #: Trade id -> paper or live, by the entry day.
     series: dict[int, Literal["paper", "live"]] = field(default_factory=dict)
 
@@ -688,6 +708,7 @@ class JournalService:
         chosen = self._filter(book, f)
         cal = pnl_calendar(chosen, lambda t: book.money[t.leg_id][1])
         notes = self.day_notes(portfolio_id, since=since, until=until)
+        first_rate, last_rate = day_range(book.fx_days.get(t.leg_id) for t in chosen)
         return PnlCalendarView(
             portfolio_id=portfolio_id,
             base_currency=book.base_currency,
@@ -703,6 +724,8 @@ class JournalService:
             unconverted=cal.unconverted,
             fx_missing=book.fx_missing,
             day_notes=notes,
+            fx_first_day=first_rate,
+            fx_last_day=last_rate,
         )
 
     def day_notes(
@@ -849,6 +872,7 @@ class JournalService:
                 continue
             converted.append(_in_base(t, base))
         groups = group_stats(converted, lambda t: self._keys(book, t, by))
+        first_rate, last_rate = day_range(book.fx_days.get(t.leg_id) for t in chosen)
         return BreakdownView(
             portfolio_id=portfolio_id,
             by=by,
@@ -858,6 +882,8 @@ class JournalService:
             groups=[GroupStatsView.of(g) for g in groups],
             unconverted=unconverted,
             fx_missing=book.fx_missing,
+            fx_first_day=first_rate,
+            fx_last_day=last_rate,
         )
 
     def mistake_flags(self, portfolio_id: str) -> MistakeFlagsView:
@@ -1125,6 +1151,7 @@ class JournalService:
             t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades
         }
         money: dict[str, tuple[str, float | None]] = {}
+        fx_days: dict[str, date | None] = {}
         missing: set[str] = set()
         for t in trades:
             ccy = t.currency or currencies.get(t.ticker, base)
@@ -1132,6 +1159,7 @@ class JournalService:
             if rate is None:
                 missing.add(ccy)
             money[t.leg_id] = (ccy, t.pnl * rate if rate is not None else None)
+            fx_days[t.leg_id] = fx.rate_day(ccy, base, _day_of(t)) if fx and rate else None
         return _Book(
             portfolio_id=portfolio_id,
             owner_id=owner,
@@ -1141,6 +1169,7 @@ class JournalService:
             annotations=annotations,
             playbooks=playbooks,
             fx_missing=sorted(missing),
+            fx_days=fx_days,
             series=series,
         )
 
@@ -1274,6 +1303,7 @@ class JournalService:
             dividends=t.dividends,
             currency=currency,
             pnl_base=base,
+            fx_date=book.fx_days.get(t.leg_id),
             mae_pct=t.mae_pct,
             mfe_pct=t.mfe_pct,
             exit_efficiency=t.exit_efficiency,

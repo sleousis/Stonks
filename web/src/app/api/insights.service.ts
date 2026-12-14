@@ -8,6 +8,7 @@ import {
   getInsights,
   getInsightsTotals,
   getLookThrough,
+  getPeriodReport,
   getStrategyAgreement,
 } from './generated/sdk.gen';
 import type { GetInsightsData } from './models';
@@ -36,6 +37,11 @@ export class InsightsService {
    */
   lookThrough(top?: number) {
     return unwrap(getLookThrough({ query: { ...this.ctx.query(), top } }));
+  }
+
+  /** One month (2026-03), quarter (2026-Q1) or year (2026) of the portfolio. */
+  periodReport(period: string) {
+    return unwrap(getPeriodReport({ query: { ...this.ctx.query(), period } }));
   }
 
   /** How you trade by hand: manual and synced trades as round trips. */

@@ -31,7 +31,8 @@ import {
 } from './journal-format';
 import { JournalFilterBar, filterQuery, journalFilterState } from './journal-filters';
 import { JournalOrphans } from './journal-orphans';
-import { msg } from '../../core/i18n/translate';
+import { formatDate } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export const TRADES_PAGE_SIZE = 25;
@@ -225,7 +226,11 @@ const COLUMNS: TableColumn<JournalTradeView>[] = [
   {
     key: 'exit',
     label: msg('Exit'),
-    value: (t) => exitLabel(t.exit_trigger, t.is_open),
+    // An open trade's result rests on a close: say which day's (REQ-BOOKS-X-12).
+    value: (row) =>
+      row.is_open && row.mark_date
+        ? t('Open, at the close of {day}', { day: formatDate(row.mark_date) })
+        : exitLabel(row.exit_trigger, row.is_open),
   },
   {
     key: 'plan',

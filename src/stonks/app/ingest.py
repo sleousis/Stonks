@@ -53,7 +53,9 @@ _log = get_logger("stonks.app.ingest")
 #: ``source`` or ``tickers``. ``options``: end-of-day option chains of
 #: ``tickers`` (the underlyings) into the lake; with no tickers, of every
 #: held and watched underlying (the ``options_chain_snapshot`` job, ADV3).
-#: ``funds`` takes funds as ``tickers``. The kinds from ``macro`` on are in
+#: ``funds``: the holdings lists of ``tickers``; with no tickers, of every
+#: fund held in any portfolio (the ``ingest_funds`` job, REQ-BOOKS-LT-8).
+#: The kinds from ``macro`` on are in
 #: :mod:`stonks.app.ingest_kinds`.
 IngestKind = Literal[
     "prices",
@@ -130,7 +132,7 @@ class IngestRequest(BaseModel):
         if self.kind in ingest_kinds.RUNS:
             ingest_kinds.check(self)
             return self
-        if not self.tickers and not self.exchange and self.kind != "options":
+        if not self.tickers and not self.exchange and self.kind not in ("options", "funds"):
             raise ValueError("provide tickers or exchange")
         if self.kind == "intraday" and not self.interval:
             raise ValueError("kind='intraday' requires interval")
@@ -346,6 +348,13 @@ class IngestService:
                 with step("list", "Listing tickers", weight=1) as listing:
                     tickers = source.list_tickers(request.exchange)
                     listing.detail(f"{len(tickers)} tickers on {request.exchange}")
+            elif not tickers and request.kind == "funds":
+                # Found here, inside the job, so its parameters never name
+                # what people hold (REQ-BOOKS-LT-8).
+                from stonks.funds.held import held_funds
+
+                with self._ctx.state() as state:
+                    tickers = held_funds(state, lake)
             # the pipeline reports "Fetching", one ticker at a time
             result = self._dispatch(pipeline, request, tickers)
             if request.kind == "fundamentals" and tickers:

@@ -262,7 +262,9 @@
       <section class="page-section" aria-labelledby="months-title">
         <header class="section-head">
           <h2 id="months-title">{{ 'Monthly returns' | t }}</h2>
-          <span class="muted head-note">{{ 'Time-weighted' | t }} <app-help-tip term="twr" /></span>
+          <span class="muted head-note"
+            >{{ monthsCover() ?? ('Time-weighted' | t) }} <app-help-tip term="twr"
+          /></span>
         </header>
         @if (insights.hasValue() && insights.value().series === 'live') {
           <p class="section-body hint series-note">
@@ -317,7 +319,9 @@
                           }
                   }}
                 </span>
-                <span class="row-figure num">{{ pct(s.twr, true) }}</span>
+                <span class="row-figure num">{{
+                  '{method} {pct}' | t: { method: 'TWR', pct: pct(s.twr, true) }
+                }}</span>
               </li>
             }
           </ul>
@@ -405,7 +409,12 @@
             <dl class="figures fact-rows returns">
               @for (p of iv.pnl; track p.period) {
                 <div>
-                  <dt>{{ periodLabel(p) }}</dt>
+                  <dt>
+                    {{ periodLabel(p) }}
+                    @if (periodCovers(p); as covers) {
+                      <span class="covers">{{ covers }}</span>
+                    }
+                  </dt>
                   <dd
                     class="num"
                     [class.gain]="(p.change ?? 0) > 0"
@@ -422,13 +431,21 @@
                     @if (p.twr !== null && p.twr !== undefined) {
                       <span class="twr">{{ twrText(p) }}</span>
                     }
+                    @if (benchmarkText(iv, p); as bench) {
+                      <span class="twr bench">{{ bench }}</span>
+                    }
                   </dd>
                 </div>
               }
             </dl>
             <dl class="figures fact-rows">
               <div>
-                <dt>{{ mwrLabel(iv) | t }} <app-help-tip term="mwr" /></dt>
+                <dt>
+                  {{ mwrLabel(iv) | t }} <app-help-tip term="mwr" />
+                  @if (mwrCovers(); as covers) {
+                    <span class="covers">{{ covers }}</span>
+                  }
+                </dt>
                 <dd class="num">
                   @if (iv.enough_history === false) {
                     <span class="muted no-history">{{ 'Not enough history' | t }}</span>
@@ -447,6 +464,12 @@
                 'Each change counts deposits and withdrawals. The percent beside it leaves them out.'
                   | t
               }}
+              @if (iv.benchmark && benchmarkNote(iv); as note) {
+                {{ note }}
+              }
+              <a class="text-link touch-link" routerLink="/insights/report">{{
+                'See one month, quarter or year' | t
+              }}</a>
               <a class="text-link touch-link" routerLink="/insights/cash-flows">{{
                 'Record a deposit or withdrawal' | t
               }}</a>

@@ -17,7 +17,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatMoney, isoDay } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ExportButton } from '../../shared/ui/export-button';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -76,6 +76,7 @@ function rateText(rate: number): string {
     InsightsNav,
     NoBook,
     DataTable,
+    TableCell,
     Segmented,
     PermissionNote,
     LoadingState,
@@ -128,7 +129,23 @@ function rateText(rate: number): string {
                 [rows]="newestFirst()"
                 [columns]="columns"
                 [rowKey]="flowKey"
-              />
+              >
+                <ng-template appCell="correct" [appCellOf]="newestFirst()" let-flow>
+                  @if (canReverse(flow)) {
+                    <button
+                      type="button"
+                      class="btn btn-tertiary"
+                      [disabled]="busy()"
+                      [attr.aria-label]="reverseLabel(flow)"
+                      (click)="reverse(flow)"
+                    >
+                      {{ 'Correct' | t }}
+                    </button>
+                  } @else {
+                    <span class="muted">{{ correctionText(flow) }}</span>
+                  }
+                </ng-template>
+              </app-data-table>
             }
           </div>
         </section>
@@ -376,6 +393,13 @@ export class CashFlowsPage {
       label: msg('From'),
       value: (f) => (f.source === 'broker' ? t('Broker sync') : t('Recorded here')),
     },
+    {
+      key: 'correct',
+      label: msg('Correction'),
+      sortable: false,
+      hoist: 'never',
+      value: (f) => this.correctionText(f) || (this.canReverse(f) ? t('Correct') : ''),
+    },
     // A note can run long: it sits in the row detail.
     {
       key: 'note',
@@ -387,6 +411,68 @@ export class CashFlowsPage {
   ];
   protected readonly flowKey = (f: CashFlowView) =>
     f.id != null ? `r${f.id}` : `b${f.flow_date}${f.kind}${f.amount}`;
+
+  /** A recorded flow not corrected yet; a broker's come from the sync. */
+  protected readonly canReverse = (f: CashFlowView) =>
+    f.id != null &&
+    f.source === 'manual' &&
+    f.reverses_id == null &&
+    f.reversed_by == null &&
+    !this.isBroker() &&
+    this.canManage();
+  protected readonly correctionText = (f: CashFlowView) =>
+    f.reversed_by != null
+      ? t('Corrected')
+      : f.reverses_id != null
+        ? t('Takes back the entry of {day}', { day: this.reversedDay(f.reverses_id) })
+        : '';
+  private reversedDay(id: number): string {
+    const first = this.newestFirst().find((x) => x.id === id);
+    return first ? formatDate(first.flow_date) : '–';
+  }
+  protected readonly reverseLabel = (f: CashFlowView) =>
+    t('Correct the entry of {amount} on {day}', {
+      amount: formatMoney(f.amount, { currency: this.currency() }),
+      day: formatDate(f.flow_date),
+    });
+
+  /** Take back a flow recorded by mistake with a linked entry (REQ-BOOKS-CF-7). */
+  protected async reverse(f: CashFlowView): Promise<void> {
+    const p = this.portfolio();
+    if (!p || f.id == null || this.busy()) return;
+    const money = formatMoney(f.amount, { currency: this.currency() });
+    const ok = await this.confirm.confirm({
+      title:
+        f.kind === 'deposit'
+          ? t('Take back the deposit of {amount}?', { amount: money })
+          : t('Take back the withdrawal of {amount}?', { amount: money }),
+      message: t(
+        'A linked entry dated today undoes it. The first entry stays in the list, and this cannot be undone.',
+      ),
+      confirmLabel: t('Record the correction'),
+      ticket: {
+        kind: t('Correction'),
+        live: this.ctx.live(),
+        lines: [
+          { label: t('Portfolio'), value: p.name },
+          { label: t('Amount'), value: money },
+          { label: t('Recorded for'), value: formatDate(f.flow_date) },
+        ],
+      },
+    });
+    if (!ok) return;
+    this.busy.set(true);
+    try {
+      await this.api.reverse(p.id, f.id, null);
+      this.toasts.success(t('Corrected the entry of {amount}.', { amount: money }));
+      this.flows.reload();
+      this.insights.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   protected async record(): Promise<void> {
     const p = this.portfolio();

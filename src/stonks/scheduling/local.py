@@ -63,8 +63,10 @@ from stonks.scheduling.jobs import (
     borrow_markets,
     closed_day_outcome,
     ensure_window,
+    fund_lists_body,
     job_is_scoped,
     job_universe,
+    no_fund_lists,
     no_gateways,
     options_snapshot_body,
     price_source,
@@ -178,6 +180,38 @@ def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
         result = build_ingest_pipeline(
             ctx.settings, source, lake, source_factory=build_source
         ).run_metadata(universe)
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": result.tickers_ok,
+        "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("ingest_funds")
+def ingest_funds_action(ctx: RunContext) -> JobOutcome:
+    """The holdings list of every fund held in any portfolio into
+    ``fund_holdings`` (REQ-BOOKS-LT-8). Skipped while no fund is held."""
+    from stonks.funds.held import held_funds
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    body = fund_lists_body(ctx)
+    if body is None:
+        return no_fund_lists()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        state = SqliteState(ctx.settings.state.path)
+        try:
+            funds = held_funds(state, lake)
+        finally:
+            state.close()
+        if not funds:
+            return JobOutcome("skipped", {"reason": "no_held_funds"})
+        source = build_source(body["source"], ctx.settings.sources)
+        result = build_ingest_pipeline(ctx.settings, source, lake).run_fund_holdings(funds)
     detail = {
         "ingest_run_id": result.run_id,
         "ingest_status": result.status,

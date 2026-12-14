@@ -963,6 +963,15 @@ cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
 
 [[capability]]
+id = "insights.period_report"
+domain = "insights"
+title = "Period report of a portfolio: a month, a quarter or a year"
+routes = ["GET /api/insights/period-report"]
+console = "getPeriodReport"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "get_period_report"
+
+[[capability]]
 id = "insights.behaviour"
 domain = "insights"
 title = "Behaviour report on manual and synced trades"
@@ -2250,11 +2259,12 @@ routes = [
   "GET /api/exports/round-trips",
   "GET /api/exports/snapshots",
   "GET /api/exports/pnl",
+  "GET /api/exports/period-report",
   "GET /api/exports/positions",
   "GET /api/exports/cash-flows",
   "GET /api/exports/lab-trials",
 ]
-console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportLabTrials"]
+console = ["exportOrders", "exportFills", "exportJournal", "exportRoundTrips", "exportSnapshots", "exportPnl", "exportPositions", "exportCashFlows", "exportPeriodReport", "exportLabTrials"]
 cli = { limited = "files download in the console, the CLI prints the same rows" }
 mcp = { limited = "CSV files are downloads, the list tools return the same rows" }
 
@@ -2677,6 +2687,24 @@ routes = ["POST /api/portfolios/{portfolio_id}/cash-flows"]
 console = "recordCashFlow"
 cli = "stonks cash-flows record"
 mcp = { limited = "moving money in a book stays in the console and the CLI" }
+
+[[capability]]
+id = "portfolio.cash_flows.reverse"
+domain = "portfolio"
+title = "Correct a deposit or withdrawal recorded by mistake with a linked reversing entry"
+routes = ["POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse"]
+console = "reverseCashFlow"
+cli = "stonks cash-flows reverse"
+mcp = { limited = "moving money in a book stays in the console and the CLI" }
+
+[[capability]]
+id = "portfolio.books_history"
+domain = "portfolio"
+title = "Books history of a portfolio: flows, corrections, tax settings, lot picks, imports and undos"
+routes = ["GET /api/portfolios/{portfolio_id}/books-history"]
+console = "listBooksHistory"
+cli = { limited = "trader reads live in the console and MCP" }
+mcp = "list_books_history"
 
 [[capability]]
 id = "orders.drafts"

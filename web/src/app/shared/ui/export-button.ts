@@ -74,6 +74,8 @@ export class ExportButton {
   readonly kind = input.required<ExportKind>();
   readonly label = input(msg('Download CSV'));
   readonly runId = input<string | null>(null);
+  /** The month, quarter or year of a period report. */
+  readonly period = input<string | null>(null);
   /** For `strategy-history`: which strategy, and CSV or JSON. */
   readonly strategyId = input<string | null>(null);
   readonly format = input<ExportFormat>('csv');
@@ -89,6 +91,7 @@ export class ExportButton {
     try {
       const file = await this.exports.download(this.kind(), {
         runId: this.runId() ?? undefined,
+        period: this.period() ?? undefined,
         strategyId: this.strategyId() ?? undefined,
         format: this.format(),
       });

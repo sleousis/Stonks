@@ -397,7 +397,10 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def get_pnl(since: Since = None, portfolio_id: PortfolioId = None) -> dict[str, Any]:
         """Daily P&L of one of your portfolios (last snapshot per UTC day). Returns
-        and drawdown are measured from inception even when since trims the rows."""
+        and drawdown are measured from inception even when since trims the rows.
+        ``returns`` holds the TWR and MWR, each with the dates it covers and
+        "annualized" when it is per year. The rows' changes are plain changes
+        in value, deposits and withdrawals in them."""
         return await t.get("/api/pnl", {"since": iso(since), "portfolio_id": portfolio_id})
 
     @server.tool(annotations=READ)

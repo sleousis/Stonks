@@ -2,10 +2,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { PnlSeries, PortfolioView } from '../../api/models';
+import type { PnlSeries, PortfolioView, ReturnFigure } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { formatDate } from '../../core/format/format';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -25,6 +26,17 @@ const PORTFOLIO: PortfolioView = {
   total_value: 1_000,
   snapshot_total_value: 1_000,
 };
+
+function figure(method: 'TWR' | 'MWR', value: number): ReturnFigure {
+  return {
+    method,
+    value,
+    start_day: '2026-06-01',
+    end_day: '2026-09-25',
+    annualized: false,
+    label: `${method} 2026-06-01 to 2026-09-25`,
+  };
+}
 
 function pnl(day: string): PnlSeries {
   return {
@@ -112,24 +124,22 @@ describe('PortfolioCard', () => {
       undefined,
       {
         portfolio: { currency: 'USD', base_currency: 'EUR', total_value_base: 920 },
-        pnl: { twr: 0.051, mwr: 0.12 },
+        pnl: { returns: [figure('TWR', 0.051), figure('MWR', 0.04)] },
       },
     );
     expect(el.textContent).toContain('Value in EUR: €920.00');
-    // One day of history: the plain return only, no yearly rate (NB-14).
+    // Under a year: both returns over their own days, never per year (NB-14).
     expect(el.querySelector('.returns')?.textContent).toContain(
-      'Since the start: return +5.1%. Deposits',
+      `${formatDate('2026-06-01')} to ${formatDate('2026-09-25')}: TWR +5.1%, MWR +4.0%. Deposits`,
     );
   });
 
-  it('adds the yearly rate on your money after about three months (NB-14)', async () => {
-    const long = pnl('2026-09-25');
-    const rows = [{ ...long.rows[0], day: '2026-06-01' }, ...long.rows];
+  it('says annualized only when the API made the figure per year', async () => {
     const el = await render([book({ id: 'pf_1', name: 'Main', is_default: true })], undefined, {
-      pnl: { rows, twr: 0.051, mwr: 0.12 },
+      pnl: { returns: [figure('TWR', 0.051), { ...figure('MWR', 0.12), annualized: true }] },
     });
     expect(el.querySelector('.returns')?.textContent).toContain(
-      'Since the start: return +5.1%, +12.0% a year on your money.',
+      'TWR +5.1%, MWR +12.0% annualized.',
     );
   });
 

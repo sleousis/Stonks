@@ -21,3 +21,13 @@ def register(t: ToolContext) -> None:
         them out, so a deposit is never profit."""
         query = {"limit": limit, "offset": offset}
         return items(await t.get(f"/api/portfolios/{seg(portfolio_id)}/cash-flows", query))
+
+    @server.tool(annotations=READ)
+    async def list_books_history(
+        portfolio_id: str, limit: Limit = 50, offset: Offset = 0
+    ) -> dict[str, Any]:
+        """What changed in one of your portfolios' books, newest first:
+        deposits, withdrawals, corrections, tax settings, lot picks,
+        statement imports and undos, with who, when, old and new values."""
+        query = {"limit": limit, "offset": offset}
+        return items(await t.get(f"/api/portfolios/{seg(portfolio_id)}/books-history", query))

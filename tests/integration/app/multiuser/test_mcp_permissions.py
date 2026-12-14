@@ -532,6 +532,11 @@ CASES: dict[str, Case] = {
     "get_look_through": _c(
         "GET", "/api/insights/look-through", lambda i: {"portfolio_id": i["portfolio"]}
     ),
+    "get_period_report": _c(
+        "GET",
+        "/api/insights/period-report",
+        lambda i: {"portfolio_id": i["portfolio"], "period": "2026-03"},
+    ),
     "get_behaviour_report": _c(
         "GET", "/api/insights/behaviour", lambda i: {"portfolio_id": i["portfolio"]}
     ),
@@ -872,6 +877,11 @@ CASES: dict[str, Case] = {
     "list_cash_flows": _c(
         "GET",
         "/api/portfolios/{portfolio_id}/cash-flows",
+        lambda i: {"portfolio_id": i["portfolio"]},
+    ),
+    "list_books_history": _c(
+        "GET",
+        "/api/portfolios/{portfolio_id}/books-history",
         lambda i: {"portfolio_id": i["portfolio"]},
     ),
     # order drafts (roadmap 20.4): a stale price answers 409 once permitted

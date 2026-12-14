@@ -22,6 +22,8 @@ from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
+from stonks.insights.labels import return_figures
+from stonks.insights.models import ReturnFigure
 from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
@@ -98,6 +100,12 @@ class PnlSeries(BaseModel):
     #: True when ``mwr`` is per year, false when it is the plain rate over a
     #: range under 365 days, ``None`` without a return.
     mwr_annualized: bool | None = None
+    #: The same two returns, each with its method (TWR or MWR), the first
+    #: and last date it covers and whether it is per year (REQ-BOOKS-PNL-10).
+    returns: list[ReturnFigure] = []
+    #: The oldest exchange rate day behind the latest of ``base_rows``;
+    #: ``None`` when no rate was needed (REQ-BOOKS-X-12).
+    fx_as_of: date | None = None
     #: The headline value and day change (real portfolios), the same one
     #: ``/api/insights`` carries.
     day_change: DayChangeView | None = None
@@ -368,7 +376,7 @@ class OperationsService:
                 value_change=_value_change(points, flows) if not flow_missing else None,
             )
             corrections = load_corrections(state, portfolio_id, since=since)
-        base_rows, missing = self._base_rows(snapshots, base, since)
+        base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
@@ -384,6 +392,8 @@ class OperationsService:
             twr=None if flow_missing else twr(points, flows),
             mwr=money_weighted,
             mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
+            returns=[] if flow_missing else return_figures(points, flows),
+            fx_as_of=fx_as_of,
             day_change=DayChangeView.of(rows, today=today),
             as_of=as_of,
             stale=as_of is not None and stale_as_of(as_of, today),
@@ -410,8 +420,9 @@ class OperationsService:
 
     def _base_rows(
         self, snapshots: list[Any], base: str, since: date | None
-    ) -> tuple[list[PnlRowView] | None, list[str]]:
-        """The daily P&L in ``base`` (see :mod:`stonks.fx.valuation`)."""
+    ) -> tuple[list[PnlRowView] | None, list[str], date | None]:
+        """The daily P&L in ``base`` (see :mod:`stonks.fx.valuation`), the
+        currencies with no rate, and the oldest rate day behind the last value."""
         from stonks.fx import FxRates, load_fx_rates
         from stonks.fx.valuation import CloseSeries, values_in_base
         from stonks.production.pnl import daily_pnl
@@ -445,8 +456,15 @@ class OperationsService:
                     fx = load_fx_rates(lake, {*currencies.values(), base})
         points, missing = values_in_base(snapshots, CloseSeries(closes), currencies, base, fx)
         if points is None:
-            return None, missing
-        return [_pnl_view(r) for r in daily_pnl(points, since=since)], missing
+            return None, missing, None
+        held = (
+            {currencies[t] for t in snapshots[-1].positions if t in currencies}
+            if snapshots
+            else set[str]()
+        )
+        used = [fx.rate_day(c, base, points[-1][0]) for c in held]
+        oldest = min((d for d in used if d is not None), default=None)
+        return [_pnl_view(r) for r in daily_pnl(points, since=since)], missing, oldest
 
     def shadow_pnl(self, strategy_id: str, since: date | None = None) -> PnlSeries:
         with self._ctx.state() as state:

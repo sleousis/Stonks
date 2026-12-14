@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from typer.testing import CliRunner
 
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
@@ -65,6 +67,9 @@ def test_record_list_and_pnl_returns(tmp_path, monkeypatch):
     assert bad.exit_code != 0
     pnl = runner.invoke(app, ["pnl", "--portfolio", pid])
     assert pnl.exit_code == 0, pnl.output
-    assert "time-weighted +0.00%" in pnl.output and "net deposits +500.00" in pnl.output
+    text = " ".join(pnl.output.split())
+    # each return names its method and dates (REQ-BOOKS-PNL-10)
+    assert re.search(r"TWR \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d: \+0\.00%", text), text
+    assert "net deposits +500.00" in text
     # a range under a year is never called annual (REQ-BOOKS-PNL-8)
-    assert "money-weighted (over the range)" in " ".join(pnl.output.split())
+    assert "MWR " in text and "annualized" not in text

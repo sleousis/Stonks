@@ -15,6 +15,7 @@ import type { SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { formatProfitFactor, formatR, formatRate, groupLabel } from './journal-format';
 import { msg, t } from '../../core/i18n/translate';
+import { ratesLine } from '../../shared/returns';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 export type ResultsBy = 'plan' | 'tag' | 'mistake' | 'playbook' | 'sleeve' | 'exit_trigger';
@@ -76,6 +77,9 @@ const GROUPINGS: readonly SegmentOption<ResultsBy>[] = [
           [rowKey]="rowKey"
           [initialSort]="{ key: 'trades', dir: 'desc' }"
         />
+        @if (rates(results.value().fx_first_day, results.value().fx_last_day); as line) {
+          <p class="lead">{{ line }}</p>
+        }
       }
     </section>
   `,
@@ -85,6 +89,7 @@ export class JournalResults {
   private readonly ctx = inject(PortfolioContextService);
 
   protected readonly groupings = GROUPINGS;
+  protected readonly rates = ratesLine;
   protected readonly lead = msg(
     "How your closed trades did, split by what you wrote about them. A trade with two tags counts once under each. Money is in the portfolio's base currency.",
   );

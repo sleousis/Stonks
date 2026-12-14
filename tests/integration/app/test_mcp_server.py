@@ -143,6 +143,8 @@ READ_TOOLS = {
     "get_insights",
     "get_strategy_agreement",
     "get_look_through",
+    "get_period_report",
+    "list_books_history",
     "get_behaviour_report",
     "preview_trade_tax",
     "get_tax_year",

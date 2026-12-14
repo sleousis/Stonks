@@ -13,6 +13,27 @@ Period = Literal["1d", "1w", "1m", "3m", "ytd", "1y", "inception"]
 Stance = Literal["agree", "disagree", "no_view", "not_applicable", "error"]
 
 
+#: How a return is measured: time weighted (the investment decisions), or
+#: money weighted (what the person's money earned, timing included).
+ReturnMethod = Literal["TWR", "MWR"]
+
+
+class ReturnFigure(BaseModel):
+    """One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10)."""
+
+    method: ReturnMethod = Field(
+        description="TWR (time weighted, deposits and withdrawals taken out) or MWR (money "
+        "weighted, their timing included)."
+    )
+    value: float = Field(description="The return, 0.05 = +5%.")
+    start_day: date = Field(description="The first date it covers.")
+    end_day: date = Field(description="The last date it covers.")
+    annualized: bool = Field(
+        description="True only for a rate per year (an MWR over 365 days or more)."
+    )
+    label: str = Field(description="The same in words: 'MWR 2025-01-02 to 2026-07-02, annualized'.")
+
+
 class AllocationSlice(BaseModel):
     key: str = Field(description="The group: an asset class, sector, currency or ticker.")
     value: float = Field(description="Market value of the group (shorts count negative).")
@@ -53,12 +74,33 @@ class PeriodPnl(BaseModel):
         description="Time-weighted return over the period: deposits and withdrawals taken out, "
         "so a deposit is never profit. Null without a start value.",
     )
+    twr_label: str | None = Field(
+        default=None,
+        description="What twr is and the dates it covers: 'TWR 2026-03-30 to 2026-03-31' "
+        "(REQ-BOOKS-PNL-10).",
+    )
+    benchmark_return: float | None = Field(
+        default=None,
+        description="The benchmark's return over the same dates, dividends in (adjusted closes), "
+        "in its own currency. Null without a close near both dates (REQ-BOOKS-PNL-11).",
+    )
+    benchmark_start_day: date | None = Field(
+        default=None, description="The benchmark's close day behind the start."
+    )
+    benchmark_end_day: date | None = Field(
+        default=None, description="The benchmark's close day behind the end."
+    )
 
 
 class MonthlyReturn(BaseModel):
     month: str = Field(description="YYYY-MM")
     #: The month's return; null when it cannot be measured.
     value: float | None
+    method: Literal["TWR"] = Field(default="TWR", description="Every month is time weighted.")
+    start_day: date | None = Field(
+        default=None, description="The first date the return covers; null without a return."
+    )
+    end_day: date | None = Field(default=None, description="The last date it covers.")
 
 
 class RiskStats(BaseModel):
@@ -124,6 +166,12 @@ class FundCoverage(BaseModel):
     value: float = Field(description="Market value of the fund in the book.")
     holdings: int = Field(description="Holdings listed for the fund.")
     covered: float = Field(description="Share of the fund the listed holdings explain (0 to 1).")
+    age_days: int = Field(default=0, description="Days from the list's date to the day read.")
+    stale: bool = Field(
+        default=False,
+        description="True for a list older than 120 days: the fund may hold other names now "
+        "(REQ-BOOKS-LT-7).",
+    )
 
 
 class LookThrough(BaseModel):

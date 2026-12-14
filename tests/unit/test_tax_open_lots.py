@@ -108,7 +108,9 @@ def test_rows_value_lots_at_the_price_and_convert_to_the_base_currency():
         date(2024, 7, 1),
         NO_WASH,
     )
-    rows = open_lot_rows(lots, date(2024, 7, 1), "USD", fx, {"SAP.XETRA": 120.0})
+    rows = open_lot_rows(
+        lots, date(2024, 7, 1), "USD", fx, {"SAP.XETRA": (date(2024, 6, 28), 120.0)}
+    )
     by = {r["ticker"]: r for r in rows}
     sap = by["SAP.XETRA"]
     assert sap["cost_basis"] == "1000.00"
@@ -118,6 +120,8 @@ def test_rows_value_lots_at_the_price_and_convert_to_the_base_currency():
     assert sap["market_value_base"] == "1440.00"  # at the report day's rate
     assert sap["unrealized_gain_base"] == "340.00"
     assert sap["holding_period"] == "short"
+    # REQ-BOOKS-X-12: the day of the close used
+    assert sap["price_date"] == "2024-06-28"
     assert sap["long_term_on"] == "2025-02-02"
     short = by["B"]
     assert short["lot_kind"] == "short"
@@ -133,5 +137,7 @@ def test_rows_value_lots_at_the_price_and_convert_to_the_base_currency():
 
 def test_a_short_gains_when_the_price_falls():
     lots = open_lots([fill(1, "sell", 2, 50, "2024-02-01")], date(2024, 3, 1), NO_WASH)
-    row = open_lot_rows(lots, date(2024, 3, 1), "USD", FxRates([]), {"A": 40.0})[0]
+    row = open_lot_rows(
+        lots, date(2024, 3, 1), "USD", FxRates([]), {"A": (date(2024, 3, 1), 40.0)}
+    )[0]
     assert row["unrealized_gain"] == "20.00"

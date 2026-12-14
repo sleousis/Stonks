@@ -16,6 +16,7 @@ import { JournalDayNote } from './journal-day-note';
 import { JournalFilterBar, filterQuery, journalFilterState } from './journal-filters';
 import { monthGrid, monthName, shiftMonth } from './journal-format';
 import { msg, t } from '../../core/i18n/translate';
+import { ratesLine } from '../../shared/returns';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const WEEKDAYS = [
@@ -142,6 +143,9 @@ const WEEKDAYS = [
               }}
             </p>
           }
+          @if (rates(cal.fx_first_day, cal.fx_last_day); as line) {
+            <p class="lead">{{ line }}</p>
+          }
           <div class="cal-layout">
             <table class="cal">
               <caption class="visually-hidden">
@@ -249,6 +253,7 @@ const WEEKDAYS = [
 })
 export class JournalCalendar {
   protected readonly missing = MISSING;
+  protected readonly rates = ratesLine;
   private readonly journal = inject(JournalService);
   private readonly ctx = inject(PortfolioContextService);
 

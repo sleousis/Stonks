@@ -22,12 +22,33 @@ export const INSIGHTS: InsightsView = {
   fx_missing: [],
   mwr: 0.085,
   mwr_annualized: true,
+  returns: [
+    {
+      method: 'TWR',
+      value: 0.06,
+      start_day: '2025-09-01',
+      end_day: '2026-09-25',
+      annualized: false,
+      label: 'TWR 2025-09-01 to 2026-09-25',
+    },
+    {
+      method: 'MWR',
+      value: 0.085,
+      start_day: '2025-09-01',
+      end_day: '2026-09-25',
+      annualized: true,
+      label: 'MWR 2025-09-01 to 2026-09-25, annualized',
+    },
+  ],
+  benchmark: 'SPY.US',
+  benchmark_currency: 'USD',
+  fx_as_of: '2026-09-24',
   enough_history: true,
   net_flows: 5_000,
   monthly_returns: [
-    { month: '2026-07', value: 0.012 },
-    { month: '2026-08', value: -0.031 },
-    { month: '2026-09', value: 0.004 },
+    { month: '2026-07', value: 0.012, start_day: '2026-07-01', end_day: '2026-07-31' },
+    { month: '2026-08', value: -0.031, start_day: '2026-07-31', end_day: '2026-08-31' },
+    { month: '2026-09', value: 0.004, start_day: '2026-08-31', end_day: '2026-09-25' },
   ],
   allocation: {
     asset_class: [
@@ -65,6 +86,10 @@ export const INSIGHTS: InsightsView = {
       change: 1_000,
       change_pct: 0.0101,
       twr: 0.0042,
+      twr_label: 'TWR 2026-09-24 to 2026-09-25',
+      benchmark_return: 0.0031,
+      benchmark_start_day: '2026-09-24',
+      benchmark_end_day: '2026-09-25',
     },
     {
       period: 'inception',

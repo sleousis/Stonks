@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 
 from stonks.funds import FundSnapshot
 from stonks.insights.allocation import CASH, UNKNOWN
@@ -41,10 +42,12 @@ def look_through(
     countries: Mapping[str, str | None],
     names: Mapping[str, str | None],
     top: int = TOP_NAMES,
+    as_of: date | None = None,
 ) -> LookThrough:
     """Sector, country and single-name exposure of ``book`` with each held
     fund in ``funds`` split into its holdings. ``countries`` and ``names``
-    label direct holdings by ticker."""
+    label direct holdings by ticker. ``as_of`` is the day read: each list's
+    age is counted to it (left at 0 without one)."""
     sector: dict[str, _Acc] = {}
     country: dict[str, _Acc] = {}
     people: dict[str, _Acc] = {}
@@ -94,6 +97,8 @@ def look_through(
                 value=value,
                 holdings=len(snap.constituents),
                 covered=snap.covered,
+                age_days=snap.age_days(as_of) if as_of else 0,
+                stale=as_of is not None and snap.is_stale(as_of),
             )
         )
     total = book.total_value
