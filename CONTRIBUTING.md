@@ -21,6 +21,7 @@ cd web && npm ci                  # Node 22+
 - **Guide commands.** `uv run python -m tools.cli_snippets` checks every `stonks` command in the guides against the real CLI. CI runs it when a guide or the code changes, so a renamed option fails the build until the guide follows.
 - **Words.** `uv run python -m tools.text_gate` checks three things: no em dash in the docs, nothing says Stonks is closed to strangers (anyone who reaches it can sign up), and every P-number cited exists in [docs/principles.md](docs/principles.md).
 - **Migrations that cannot be undone.** See [Migrations](#migrations).
+- **Writing.** Docs are plain, short English, one topic per page, with no em dashes. `uv run python -m tools.docs_check` finds an em dash, or a page with no top heading or more than one, in every Markdown page and on the docs site. The unit tests run it on code changes and on every push to main. A pull request that only touches docs skips the unit tests, so run it yourself before you push.
 
 CI runs tests, lint, `pip-audit`, `npm audit`, CodeQL, an image build, and checks of the deploy files. Accepted audit findings go in `.github/audit/allowlist.json` with a reason and an end date ([docs/security.md](docs/security.md#security-checks-in-ci)).
 
@@ -155,6 +156,19 @@ One-way means that going back needs the backup taken before the upgrade. Each on
 One line in the imperative, starting with a verb: `Add ...`, `Fix ...`, `Remove ...`, `Document ...`. The changelog sorts commits into sections by that first word (`cliff.toml`).
 
 ## Releases (owner)
+
+Before the tag, work through this checklist:
+
+- [ ] CI, E2E and Docs are green on the commit you tag.
+- [ ] The version is the same in `pyproject.toml` and `src/stonks/__init__.py`, and `CHANGELOG.md` has its section.
+- [ ] The wiki guides and glossary match the release. Clone the wiki next to the repo, run the check, fix what it lists on the wiki, then read the guides for the areas that changed. The check finds old commands, routes and links and missing glossary words. It cannot tell whether a sentence is still true.
+
+  ```bash
+  git clone https://github.com/sleousis/Stonks.wiki.git ../Stonks.wiki
+  uv run python -m tools.docs_check --wiki ../Stonks.wiki
+  ```
+
+- [ ] The [accessibility statement](docs/site/accessibility.html) still lists the right gaps, with a new review date.
 
 Versions follow [Semantic Versioning](https://semver.org): breaking change = major, feature = minor, fix = patch.
 

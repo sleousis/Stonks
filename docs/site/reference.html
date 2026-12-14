@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stonks REST reference</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav class="top" aria-label="Docs"><a href="./">Docs home</a><a href="examples.html">Examples</a><a href="mcp.html">MCP tools</a></nav>
+<main id="main">
+  <h1>REST reference</h1>
+  <p class="muted">Every route of <code>stonks serve</code>, grouped by tag. Open a route to see its inputs and answer.
+    The same contract is in <a href="rest.html">Swagger UI</a> and <a href="redoc.html">ReDoc</a>.</p>
+  <label for="filter">Filter routes</label>
+  <input type="search" id="filter" placeholder="orders, /api/pnl, lab.run">
+  <p id="count" class="muted" role="status">Loading...</p>
+  <div id="tags"></div>
+</main>
+<script>
+  const METHODS = ["get", "post", "put", "patch", "delete"];
+  let spec = {};
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    for (const c of children) node.append(c);
+    return node;
+  }
+
+  const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const nameOf = (s) => s.$ref.split("/").pop();
+  const resolve = (s) => (s && s.$ref ? spec.components.schemas[nameOf(s)] : s) || {};
+
+  function typeOf(s) {
+    if (s.$ref) return nameOf(s);
+    if (s.anyOf || s.oneOf) return (s.anyOf || s.oneOf).map(typeOf).join(" | ");
+    if (s.allOf && s.allOf.length === 1) return typeOf(s.allOf[0]);
+    if ("const" in s) return JSON.stringify(s.const);
+    if (s.enum) return s.enum.map((v) => JSON.stringify(v)).join(" | ");
+    if (s.type === "array") return "list[" + typeOf(s.items || {}) + "]";
+    return s.format || s.type || "any";
+  }
+
+  function table(label, head, rows) {
+    const body = rows.map((cells) => el("tr", {}, ...cells.map((c) => el("td", {}, c))));
+    return el("div", { class: "table-wrap", role: "group", tabindex: "0", "aria-label": label },
+      el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, ...body)));
+  }
+
+  // The fields of one model. A nested model is named, with its own fields one step down.
+  function fields(label, schema) {
+    const model = resolve(schema);
+    if (!model.properties) return [el("p", {}, label + ": ", el("code", {}, typeOf(schema)))];
+    const required = new Set(model.required || []);
+    const rows = Object.entries(model.properties).map(([name, p]) =>
+      [el("code", {}, name), typeOf(p), required.has(name) ? "yes" : "no", p.description || ""]);
+    return [el("p", {}, label + ": ", el("code", {}, typeOf(schema))),
+      table(label + " fields", ["Field", "Type", "Required", "Description"], rows)];
+  }
+
+  function content(label, box) {
+    if (!box || !box.content) return [];
+    const [media, body] = Object.entries(box.content)[0];
+    if (media !== "application/json") return [el("p", {}, label + ": ", el("code", {}, media))];
+    return fields(label, body.schema || {});
+  }
+
+  function detail(op) {
+    const out = [];
+    if (op.description) out.push(el("p", { class: "text" }, op.description));
+    const params = (op.parameters || []).map((p) =>
+      [el("code", {}, p.name), p.in, typeOf(p.schema || {}), p.required ? "yes" : "no", p.description || (p.schema || {}).description || ""]);
+    if (params.length) out.push(table("Parameters", ["Parameter", "In", "Type", "Required", "Description"], params));
+    out.push(...content("Request", op.requestBody));
+    const ok = Object.keys(op.responses).sort().find((c) => c.startsWith("2"));
+    if (ok) out.push(...content("Answer " + ok, op.responses[ok]));
+    return out;
+  }
+
+  function auth(op) {
+    if (!(op.security || spec.security || []).length) return "no sign-in";
+    return op["x-permission"] || "sign-in";
+  }
+
+  function route(method, path, op) {
+    const node = el("details", { class: "route" },
+      el("summary", {}, el("span", { class: "verb" }, method.toUpperCase()), " ", el("code", {}, path), " ",
+        el("span", { class: "muted" }, (op.summary || "") + " (" + auth(op) + ")")));
+    node.dataset.search = [method, path, op.summary, auth(op), (op.tags || [])[0]].join(" ").toLowerCase();
+    // Built when opened: the whole contract at once would be slow on a phone.
+    node.addEventListener("toggle", () => {
+      if (node.open && node.children.length === 1) node.append(el("div", { class: "body" }, ...detail(op)));
+    });
+    return node;
+  }
+
+  function filter() {
+    const q = document.getElementById("filter").value.trim().toLowerCase();
+    let shown = 0;
+    for (const group of document.querySelectorAll(".group")) {
+      let any = false;
+      for (const node of group.querySelectorAll(".route")) {
+        node.hidden = Boolean(q) && !node.dataset.search.includes(q);
+        if (!node.hidden) { any = true; shown += 1; }
+      }
+      group.hidden = !any;
+    }
+    document.getElementById("count").textContent = shown + (shown === 1 ? " route" : " routes");
+  }
+
+  function render(loaded) {
+    spec = loaded;
+    const groups = new Map();
+    for (const path of Object.keys(spec.paths).sort()) {
+      for (const method of METHODS) {
+        const op = spec.paths[path][method];
+        if (!op) continue;
+        const tag = (op.tags || ["other"])[0];
+        if (!groups.has(tag)) groups.set(tag, []);
+        groups.get(tag).push(route(method, path, op));
+      }
+    }
+    const box = document.getElementById("tags");
+    for (const tag of [...groups.keys()].sort()) {
+      box.append(el("section", { class: "group", "aria-labelledby": slug(tag) }, el("h2", { id: slug(tag) }, tag),
+        el("p", {}, el("a", { href: "examples.html#" + slug(tag) }, "Example for " + tag)), ...groups.get(tag)));
+    }
+    filter();
+    // Sections are rendered after load, so jump to a #tag link by hand.
+    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target) target.scrollIntoView();
+  }
+
+  document.getElementById("filter").addEventListener("input", filter);
+  fetch("./openapi.json")
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(render)
+    .catch((err) => { document.getElementById("count").textContent = "Could not load openapi.json (" + err.message + ")."; });
+</script>
+</body>
+</html>

@@ -13,7 +13,18 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "docs.yml"
 CDN = re.compile(r'(?:src|href)="(https://[^"]+)"')
 
 
-@pytest.mark.parametrize("page", ["index.html", "rest.html", "redoc.html", "mcp.html"])
+PAGES = [
+    "index.html",
+    "reference.html",
+    "examples.html",
+    "rest.html",
+    "redoc.html",
+    "mcp.html",
+    "accessibility.html",
+]
+
+
+@pytest.mark.parametrize("page", PAGES)
 def test_pages_exist_and_are_mobile_ready(page):
     html = (SITE / page).read_text(encoding="utf-8")
     assert '<meta name="viewport"' in html
@@ -37,6 +48,42 @@ def test_pages_load_the_published_json_files():
 
 def test_mcp_page_follows_color_scheme():
     assert "prefers-color-scheme: dark" in (SITE / "style.css").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_pages_hold_the_wcag_basics(page):
+    """REQ-API-DOCS-10. ``tests/e2e/test_docs_site.py`` runs axe in a browser."""
+    html = (SITE / page).read_text(encoding="utf-8")
+    assert '<html lang="en">' in html
+    # The viewers draw their own heading from the contract's title.
+    viewer = page in ("rest.html", "redoc.html")
+    levels = [int(n) for n in re.findall(r"<h([1-6])[ >]", html)]
+    assert levels.count(1) == (0 if viewer else 1)
+    assert all(b - a <= 1 for a, b in zip(levels, levels[1:], strict=False))
+    assert all("alt=" in tag for tag in re.findall(r"<img\b[^>]*>", html))
+    assert all(
+        'role="img"' in tag and "aria-label" in tag for tag in re.findall(r"<svg\b[^>]*>", html)
+    )
+    if page != "index.html":
+        assert 'class="skip" href="#main"' in html and 'id="main"' in html
+        assert '<nav class="top" aria-label="Docs">' in html
+
+
+def test_every_page_link_exists():
+    published = {p.name for p in SITE.iterdir()} | {"openapi.json", "mcp-tools.json", "./"}
+    for page in PAGES:
+        for href in re.findall(r'href="([^"]+)"', (SITE / page).read_text(encoding="utf-8")):
+            if not href.startswith(("https://", "#")):
+                assert href.split("#")[0] in published, f"{page}: {href}"
+
+
+def test_the_accessibility_statement_lists_conformance_gaps_and_a_contact():
+    """REQ-QUAL-A11Y-9."""
+    html = (SITE / "accessibility.html").read_text(encoding="utf-8")
+    for part in ("WCAG) 2.2, level AA", "partially conforms", "Known gaps", "contact the admin"):
+        assert part in html
+    assert 'href="accessibility.html"' in (SITE / "index.html").read_text(encoding="utf-8")
+    assert "/accessibility.html" in (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_workflow_regenerates_checks_and_deploys():
