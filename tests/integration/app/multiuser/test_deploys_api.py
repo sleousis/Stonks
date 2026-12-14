@@ -234,6 +234,30 @@ def test_the_deploy_token_is_confined_to_its_routes(client, people, agent, home)
     )
 
 
+def test_the_deployer_prepares_takes_and_confirms_a_backup(client, app, people, agent, settings):
+    """REQ-OPS-CD-18: each answer says when the job last moved, and the
+    verify answers from the check the backup job made."""
+    for method, path in (("post", "/api/deploy/backup/prepare"), ("post", "/api/deploy/backup")):
+        refused = getattr(client, method)(path, headers=people["alice"]["headers"])
+        assert refused.status_code == 403
+    for path, kind in (("/api/deploy/backup/prepare", "prepare"), ("/api/deploy/backup", "backup")):
+        sent = client.post(path, headers=agent)
+        assert sent.status_code == 202, sent.text
+        job = sent.json()["id"]
+        app.state.services.runner.wait(job, timeout=60)
+        seen = client.get(f"/api/deploy/backup/{job}", headers=agent).json()
+        assert seen["status"] == "succeeded", seen
+        assert seen["progress_at"]
+        assert bool(seen["backup_id"]) is (kind == "backup")
+        checked = client.post(f"/api/deploy/backup/{job}/verify", headers=agent)
+        if kind == "prepare":
+            assert checked.status_code == 422  # no backup yet
+    assert checked.json() == {"backup_id": seen["backup_id"], "ok": True, "problems": []}
+    with SqliteState(settings.state.path) as state:
+        [row] = state.sql("SELECT details_json FROM audit_log WHERE action = 'backup.verify'")
+    assert json.loads(row["details_json"])["outcome"] == "succeeded"
+
+
 def test_only_the_deploy_machine_token_reads_the_readiness(client, people, agent):
     """REQ-OPS-CD-9: blockers, sha and applied migrations from one endpoint,
     for the deployer's token alone. An admin may drain the app (app.restart)

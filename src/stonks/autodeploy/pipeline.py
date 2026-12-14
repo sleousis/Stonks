@@ -45,7 +45,7 @@ from stonks.autodeploy.journal import Journal, Step
 from stonks.autodeploy.notices import Notifier, notice_text
 from stonks.autodeploy.rehearsal import Rehearsal, RehearsalResult
 from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
-from stonks.autodeploy.retry import RetryStore, RollbackRetry, retry_wait
+from stonks.autodeploy.retry import BackupRetryStore, RetryStore, RollbackRetry, retry_wait
 from stonks.autodeploy.rollback import Rollback
 from stonks.autodeploy.runner import RunnerError
 from stonks.autodeploy.selfupdate import SelfUpdate, installer_changed
@@ -71,6 +71,9 @@ RunKind = Literal["deploy", "restart", "rollback"]
 STARTING_LABEL = "The app is still starting"
 #: How often the drain step looks again while the app starts.
 STARTING_POLL_SECONDS = 5.0
+#: A backup prepared this recently is not prepared again before the next
+#: drain: what was written since is a small part of it.
+PREPARED_FOR = timedelta(minutes=30)
 
 
 @dataclass
@@ -195,6 +198,9 @@ class Pipeline:
         self._rehearsed: set[str] = set()
         #: A rollback whose previous release failed its gate too (CD-21).
         self.retries = RetryStore(home)
+        #: The last backup failed: no drain for another one yet (CD-18).
+        self.backup_retries = BackupRetryStore(home)
+        self._prepared_at: datetime | None = None
 
     # ---- helpers -------------------------------------------------------------------
 
@@ -257,6 +263,8 @@ class Pipeline:
         self.journal.finish(run.deploy_id, now, result, reason)
         if result in ("deployed", "rolled_back"):
             self.retries.clear()
+        if result == "deployed":
+            self.backup_retries.clear()  # another version takes the next backup
         self._phase("failed_down" if result == "failed_down" else "idle", None)
         return record
 
@@ -542,6 +550,16 @@ class Pipeline:
         )
         if memory:
             return self._defer(run, memory)
+        if app_up and backup == "full":
+            # The slow part first, while the app still works (CD-18). That
+            # can take a while, so look again before the drain.
+            failed = self._prepare_backup(run)
+            if failed is not None:
+                return failed
+            self._phase("draining", run)
+            app_up, blockers = self._readiness_blockers(manual=manual)
+            if blockers:
+                return self._defer(run, blockers)
         self._step(run, "readiness", "end", app_up=app_up)
 
         # Warn, drain (CD-10, CD-30, section 12). ``hold`` goes on only just
@@ -590,13 +608,15 @@ class Pipeline:
                         self.clock,
                         drain_id=drained.status.id if drained.status else None,
                         timeout_s=s.backup_timeout_seconds,
+                        stall_s=s.backup_stall_seconds,
+                        on_wait=lambda: self._phase("backing_up", run),
                     )
                 except BackupFailed as exc:
                     self.swapper.undrain("the backup before the update failed")
                     self.swapper.hold_off()
-                    self._step(run, "backup", "fail", error=str(exc))
-                    self._notice(run, "failed", str(exc))
-                    return Done(self._record(run, "aborted", str(exc)))
+                    return self._backup_failed(run, str(exc))
+                self.backup_retries.clear()
+                self._prepared_at = None  # the backup took the prepared links
                 run.backup_id = backup_id
                 self._step(run, "backup", "end", backup_id=backup_id)
 
@@ -678,6 +698,48 @@ class Pipeline:
         self.swapper.start_if_needed()
         run.exit_at = exit_at
         return _Switch(backup_id, exit_at, baseline)
+
+    def _prepare_backup(self, run: _Run) -> Done | None:
+        """The slow part of the backup, made by the app while it still works.
+        ``None`` to go on with the drain. If it fails the drained backup would
+        fail too, so the app is never drained for it."""
+        now = self.clock.now()
+        if self._prepared_at is not None and now - self._prepared_at < PREPARED_FOR:
+            return None
+        self._phase("backing_up", run)
+        self._step(run, "backup", stage="prepare")
+        try:
+            prepared = self.app.prepare_backup(
+                self.clock,
+                timeout_s=self.s.backup_prepare_timeout_seconds,
+                stall_s=self.s.backup_stall_seconds,
+                on_wait=lambda: self._phase("backing_up", run),
+            )
+        except BackupFailed as exc:
+            return self._backup_failed(run, str(exc))
+        if prepared:
+            self._prepared_at = self.clock.now()
+        self._step(run, "backup", "end", stage="prepare", supported=prepared)
+        return None
+
+    def _backup_failed(self, run: _Run, reason: str) -> Done:
+        """Abort, and leave the app alone for a while: the next merge would
+        meet the same backup (CD-18)."""
+        self._step(run, "backup", "fail", error=reason)
+        retry = self.backup_retries.failed(
+            run.deploy_id,
+            reason,
+            self.clock.now(),
+            first_minutes=self.s.backup_retry_minutes,
+            max_minutes=self.s.backup_retry_max_minutes,
+        )
+        self._notice(
+            run,
+            "failed",
+            f"{reason}. Updates wait until {retry.next_at:%Y-%m-%d %H:%M} UTC before they try"
+            " another backup (Deploy now does not wait)",
+        )
+        return Done(self._record(run, "aborted", reason))
 
     def _downgrade(self, run: _Run, release: ReleasePointer) -> str | None:
         """A deploy only moves forward (review finding 6): never to a commit
@@ -1115,7 +1177,9 @@ class Pipeline:
         stonks = str(venv_exe(release, "stonks"))
         shell = self.builder.shell
         made = shell.run(
-            [stonks, "backup", "backup"],
+            # No pruning here: deleting an old backup takes long, and the
+            # app is down. The nightly backup does it.
+            [stonks, "backup", "backup", "--no-prune"],
             cwd=release,
             env=env,
             timeout=self.s.backup_timeout_seconds,

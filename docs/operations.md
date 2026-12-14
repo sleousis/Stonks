@@ -569,9 +569,23 @@ uv run stonks backup prune
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. It also keeps the backup a deploy took until the new version has passed one full trading day ([deploy.md](deploy.md#5-upgrade)). A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
-Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. Verify compares the bar files' sizes against the index in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
+Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. The index is written from the live store, and verify compares the files in the backup with it in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
 
-A backup job shows its steps in the console (state, lake, bar files, manifest, verify, prune) with counts. Cancel stops it within seconds, except during the single DuckDB copy of `lake.duckdb`. A cancelled or failed backup is renamed `<id>.deleting` and removed in the background. The next backup removes any `.deleting` folder left behind. Pruned backups are removed the same way. A `<id>.partial` folder left by a crash or a forced restart is never listed. It holds no data of its own (hard links), and you can delete it by hand.
+A backup job shows its steps in the console (state, lake, bar files, manifest, verify, prune) with counts. Cancel stops it within seconds, except during the single DuckDB copy of `lake.duckdb`. A cancelled or failed backup is renamed `<id>.deleting` and removed in the background. Pruned backups are removed the same way, so a backup is done as soon as it is checked and stored. The next backup goes on with any `.deleting` folder left behind, also in the background, and clears away the `<id>.partial` folder of a run that a crash or a forced restart cut off. Neither is ever listed. The `stonks backup backup` command waits for the removal, because it ends after it.
+
+**Links are used again.** Most bar files do not change from one day to the next. So the bar links of a pruned backup stay as `bars.spare` in the backups folder. The next backup moves that folder into itself, compares every file with the live store by size and time, and links only what is new or changed. The result is the same complete folder as before: a backup never needs another one, and a restore works as it always did. Without a spare (a new install, or a day when nothing was pruned) every file is linked.
+
+Measured on a synthetic store of 70,000 bar files in 5,000 series on the owner's PC (2026-12-14):
+
+| Step | Before | Now |
+|---|---|---|
+| List, link and index the bar files | 31 s | 15 s without a spare, 4 s with one |
+| Delete a pruned backup, inside the job | 31 s | 0 s (in the background, or kept as the spare) |
+| A whole nightly backup | 70 s | 8 s with a spare, 20 s without |
+
+The time grows with the number of files. At 4.3 million files these figures come to about 70 minutes before and 8 minutes now with a spare. The full lake itself was not measured.
+
+Only one backup works in the folder at a time (`.backup.lock`). A second one waits for it. You can delete `bars.spare` by hand while no backup runs: the next backup then links everything again. It takes no room for data, only the folder entries of one backup.
 
 Before a backup writes anything it checks the free space on its disk. It needs room for the state DB, the lake, their WAL files and the artifacts, plus the Parquet bars when they sit on another disk (on the same disk they are hard links), plus `[backup] space_margin_pct` (10). When the disk is too small the backup fails with a sentence that names the space it needs and the space that is free. Older backups are kept.
 

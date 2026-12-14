@@ -5,6 +5,7 @@ running app counts as busy (REQ-OPS-CD-9)."""
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import ValidationError
@@ -140,7 +141,40 @@ class AppClient:
     def roster(self) -> Roster:
         return _parse(Roster, self._get("/api/deploy/roster"), "roster")
 
-    def backup(self, clock: Clock, *, drain_id: str | None, timeout_s: float) -> str:
+    def prepare_backup(
+        self,
+        clock: Clock,
+        *,
+        timeout_s: float,
+        stall_s: float,
+        on_wait: Callable[[], None] | None = None,
+    ) -> bool:
+        """Have the running app make the slow part of the next backup before
+        it is drained, and wait for it (REQ-OPS-CD-18). ``False`` when the app
+        is a release from before this existed. Raises :class:`BackupFailed`."""
+        path = "/api/deploy/backup/prepare"
+        try:
+            resp = self._call("POST", path, {})
+            if resp.status in (404, 405):
+                return False
+            job = self._ok(resp, path)
+            job_id = str(job["id"])
+        except (AppUnavailable, AppRefused, KeyError, TypeError) as exc:
+            raise BackupFailed(f"the backup could not be prepared: {exc}") from None
+        self._wait_for(
+            clock, job_id, job, "preparing the backup", timeout_s, stall_s, on_wait=on_wait
+        )
+        return True
+
+    def backup(
+        self,
+        clock: Clock,
+        *,
+        drain_id: str | None,
+        timeout_s: float,
+        stall_s: float | None = None,
+        on_wait: Callable[[], None] | None = None,
+    ) -> str:
         """Take a backup through the app's deploy routes (the one job a
         drained app still starts), wait for it, verify it; returns the backup
         id (REQ-OPS-CD-18). Raises :class:`BackupFailed`. Every status call
@@ -150,27 +184,9 @@ class AppClient:
             job_id = str(job["id"])
         except (AppUnavailable, AppRefused, KeyError, TypeError) as exc:
             raise BackupFailed(f"the backup could not start: {exc}") from None
-        waited = 0.0
-        status = str(job.get("status", "queued"))
-        backup_id: str | None = None
-        while status not in ("succeeded", "failed", "cancelled", "interrupted"):
-            if waited >= timeout_s:
-                raise BackupFailed(f"the backup did not finish within {int(timeout_s)} s")
-            clock.sleep(5)
-            waited += 5
-            try:
-                seen = self._get(f"/api/deploy/backup/{job_id}")
-            except AppUnavailable:
-                continue
-            except AppRefused as exc:
-                raise BackupFailed(f"the backup status was refused: {exc}") from None
-            status = str(seen.get("status"))
-            backup_id = seen.get("backup_id")
-            if status == "failed":
-                raise BackupFailed(f"the backup failed: {seen.get('error') or 'no reason given'}")
-        if status != "succeeded":
-            raise BackupFailed(f"the backup job ended {status}")
+        job = self._wait_for(clock, job_id, job, "the backup", timeout_s, stall_s, on_wait=on_wait)
         try:
+            backup_id = job.get("backup_id")
             if backup_id is None:
                 backup_id = self._get(f"/api/deploy/backup/{job_id}").get("backup_id")
             if not backup_id:
@@ -182,6 +198,56 @@ class AppClient:
             problems = "; ".join(verdict.get("problems") or [])[:300]
             raise BackupFailed(f"backup {backup_id} failed verification: {problems}")
         return str(backup_id)
+
+    def _wait_for(
+        self,
+        clock: Clock,
+        job_id: str,
+        job: dict[str, Any],
+        what: str,
+        timeout_s: float,
+        stall_s: float | None,
+        *,
+        on_wait: Callable[[], None] | None = None,
+    ) -> dict[str, Any]:
+        """Wait for a backup job and return its last state. It is judged by
+        its progress: one that moved within ``stall_s`` may go on, up to
+        ``timeout_s``. An app that does not say how far the job is (an older
+        release) is held to ``timeout_s`` alone. ``on_wait`` is called about
+        once a minute."""
+        waited = moved_at = told_at = 0.0
+        marker = _progress_of(job)
+        says_progress = "progress_at" in job
+        while True:
+            status = str(job.get("status", "queued"))
+            if status == "succeeded":
+                return job
+            if status == "failed":
+                raise BackupFailed(f"{what} failed: {job.get('error') or 'no reason given'}")
+            if status in ("cancelled", "interrupted"):
+                raise BackupFailed(f"{what} ended {status}")
+            if stall_s is not None and says_progress and waited - moved_at >= stall_s:
+                raise BackupFailed(f"{what} made no progress for {round(stall_s / 60)} min")
+            if waited >= timeout_s:
+                raise BackupFailed(f"{what} did not finish within {int(timeout_s)} s")
+            clock.sleep(5)
+            waited += 5
+            if on_wait is not None and waited - told_at >= 60:
+                told_at = waited
+                on_wait()
+            try:
+                job = self._get(f"/api/deploy/backup/{job_id}")
+            except AppUnavailable:
+                continue
+            except AppRefused as exc:
+                raise BackupFailed(f"the backup status was refused: {exc}") from None
+            says_progress = "progress_at" in job
+            if _progress_of(job) != marker:
+                marker, moved_at = _progress_of(job), waited
+
+
+def _progress_of(job: dict[str, Any]) -> tuple[Any, Any]:
+    return job.get("status"), job.get("progress_at")
 
 
 def _parse(model, data: Any, what: str):
