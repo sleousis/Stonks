@@ -50,6 +50,7 @@ from stonks.backtest.options_broker import (
 )
 from stonks.backtest.options_ledger import LedgerEvent, OptionLedger
 from stonks.backtest.report import BacktestReport, compute_report
+from stonks.core.cancel import checkpoint
 from stonks.core.corporate_actions import CorporateActions, Dividend, Split
 from stonks.logging import get_logger
 from stonks.options.analytics import analyze, model_mark, risk_view
@@ -266,6 +267,7 @@ class OptionsBacktester:
         days = self._days()
 
         for i, day in enumerate(days):
+            checkpoint()
             for underlying in cfg.underlyings:
                 close = self._data.closes.get(underlying, {}).get(day)
                 if close is not None:

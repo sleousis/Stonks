@@ -232,6 +232,34 @@ def test_look_through_names_a_fund_without_a_list(client, settings, people):
     assert body["funds_without_list"] == ["FLAT.US"]
 
 
+def test_look_through_lists_a_synced_holding_with_no_ticker(client, settings, people):
+    """REQ-BOOKS-LT-9: a synced account's fund with no matching ticker is
+    listed as not looked through, with its value, and is never dropped."""
+    path = settings.state.path
+    pid = _portfolio(path, people["alice"]["id"], "Broker funds", kind="broker")
+    snap = _snapshot(path, pid, "2026-03-31", 500.0, '{"UP.US": 2}', 1_100.0, source="sync")
+    with SqliteState(path) as state:
+        for raw, ticker, qty, price, value in [
+            ("UP", "UP.US", 2, 150.0, 300.0),
+            ("IE00WORLD", None, 3, 100.0, 300.0),
+        ]:
+            state.execute(
+                "INSERT INTO broker_positions (snapshot_id, portfolio_id, raw_symbol, ticker,"
+                " quantity, price, market_value, currency) VALUES (?, ?, ?, ?, ?, ?, ?, 'usd')",
+                [snap, pid, raw, ticker, qty, price, value],
+            )
+    body = client.get(
+        "/api/insights/look-through",
+        params={"portfolio_id": pid},
+        headers=people["alice"]["headers"],
+    ).json()
+    assert body["not_looked_through"] == [{"symbol": "IE00WORLD", "value": 300.0}]
+    names = {n["key"]: n["value"] for n in body["look_through"]["names"]}
+    assert names["IE00WORLD"] == pytest.approx(300.0)
+    assert body["total_value"] == pytest.approx(1_100.0)
+    assert any("not looked through" in n for n in body["notes"])
+
+
 def _manual_fill(path, pid: str, cid: str, side: str, qty: float, price: float, at: str) -> None:
     with SqliteState(path) as state:
         state.execute(
@@ -276,6 +304,66 @@ def test_behaviour_report_of_manual_trades(client, people, settings, alice_book)
         headers=people["bob"]["headers"],
     )
     assert bob.status_code == 404
+
+
+def _strategy_history(path, sid: str, status: str, changes, signals) -> None:
+    """A strategy with its logged status changes and stored UP.US signals."""
+    with SqliteState(path) as state:
+        state.execute(
+            "INSERT INTO strategies (id, class_path, params_json, status, created_at,"
+            " updated_at) VALUES (?, 'x:Y', '{}', ?, '2025-12-01T00:00:00+00:00',"
+            " '2026-03-20T00:00:00+00:00')",
+            [sid, status],
+        )
+        for at, before, after in changes:
+            state.execute(
+                "INSERT INTO status_changes (strategy_id, kind, from_status, to_status, actor,"
+                " reason, created_at) VALUES (?, 'status', ?, ?, 'test', 'test', ?)",
+                [sid, before, after, at],
+            )
+        for day, score in signals:
+            state.execute(
+                "INSERT INTO signals (as_of, strategy_id, ticker, tick_id, score)"
+                " VALUES (?, ?, 'UP.US', 't', ?)",
+                [day, sid, score],
+            )
+
+
+@pytest.mark.parametrize("retired_at", ["2026-03-10T00:00:00+00:00", "2026-03-02T21:00:00+00:00"])
+def test_behaviour_judges_an_entry_by_the_strategies_active_that_day(
+    client, people, settings, alice_book, retired_at
+):
+    """REQ-BOOKS-INS-7: a strategy retired since (even later on the entry
+    day) still counts for an entry made while it was active, and one
+    switched on after the entry does not."""
+    path = settings.state.path
+    _strategy_history(
+        path,
+        "was_on",
+        "retired",
+        [
+            ("2026-01-01T00:00:00+00:00", "shadow", "active"),
+            (retired_at, "active", "retired"),
+        ],
+        [("2026-03-01", 0.5)],
+    )
+    _strategy_history(
+        path,
+        "new_on",
+        "active",
+        [("2026-03-20T00:00:00+00:00", "shadow", "active")],
+        [("2026-03-01", -0.5)],
+    )
+    _manual_fill(path, alice_book, "manual:h:1", "buy", 10, 100.0, "2026-03-02T15:00:00+00:00")
+    _manual_fill(path, alice_book, "manual:h:2", "sell", 10, 110.0, "2026-03-04T15:00:00+00:00")
+    body = client.get(
+        "/api/insights/behaviour",
+        params={"portfolio_id": alice_book},
+        headers=people["alice"]["headers"],
+    ).json()
+    trades = {b["label"]: b["trades"] for b in body["versus_strategies"]}
+    assert trades.get("with") == 1
+    assert not trades.get("against")
 
 
 def test_behaviour_since_pairs_exits_with_entries_made_before_it(

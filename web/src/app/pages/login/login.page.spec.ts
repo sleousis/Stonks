@@ -473,6 +473,29 @@ describe('LoginPage', () => {
     expect(navigate).toHaveBeenCalledWith('/');
   });
 
+  it('mails a recovery link when the recovery codes are lost too (REQ-ACCT-REG-15)', async () => {
+    const el = render({ step: 'code' });
+    (await nextRequest(controller, '/api/auth/mfa/enrol', 'POST')).flush(problem(409, 'x'), {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await settle();
+    expect(el.querySelector('[data-testid="lost-both"]')).toBeNull();
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('recovery code'))!
+      .click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="lost-both"]')!.click();
+    (await nextRequest(controller, '/api/auth/mfa/recovery', 'POST')).flush(
+      { accepted: true },
+      { status: 202, statusText: 'Accepted' },
+    );
+    await settle();
+    expect(el.querySelector('[data-testid="recovery-sent"]')?.textContent).toContain(
+      'Check your email and open the link.',
+    );
+  });
+
   /** The server answers that reads need no credential: local work and scripts. */
   function openMode() {
     TestBed.inject(SessionService)['statusSignal'].set('open');

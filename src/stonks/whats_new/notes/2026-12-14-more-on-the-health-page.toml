@@ -1,0 +1,11 @@
+kind = "better"
+audience = "admins"
+link = "/health"
+
+[title]
+en = "The Dashboard tells you more"
+el = "Ο Πίνακας ελέγχου δείχνει περισσότερα"
+
+[body]
+en = "It now warns you when planned work started late, when many sign-ins fail, and when the data for today runs out. On Windows, Stonks also keeps the computer awake while markets are open."
+el = "Σας προειδοποιεί πλέον όταν προγραμματισμένες εργασίες ξεκίνησαν αργά, όταν αποτυγχάνουν πολλές συνδέσεις και όταν εξαντλούνται τα δεδομένα της ημέρας. Στα Windows, το Stonks κρατά επίσης τον υπολογιστή ξύπνιο όσο οι αγορές είναι ανοιχτές."

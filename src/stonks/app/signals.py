@@ -110,7 +110,7 @@ class SignalService:
         self._ctx = context
         self._strategies = strategies
         self._runner = runner
-        runner.register(SIGNAL_IC_JOB, self._handle_signal_ic, restart="wait")
+        runner.register(SIGNAL_IC_JOB, self._handle_signal_ic, restart="wait", fair_share=True)
 
     def submit_signal_ic(self, request: SignalICRequest, *, owner_id: str | None = None) -> Job:
         _interval(request.interval)

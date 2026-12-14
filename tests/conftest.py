@@ -98,6 +98,29 @@ def _fast_state_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.M
 _TEST_SWITCHES = frozenset({"STONKS_UPDATE_GOLDEN", "STONKS_RUN_LIVE_TESTS", "STONKS_UX_SHOTS"})
 
 
+@pytest.fixture(autouse=True)
+def _wait_for_app_startup(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app serves before its startup work ends (REQ-QUAL-RES-1). HTTP
+    requests wait for it by themselves, but many tests use the services
+    straight after entering a ``TestClient``, so entering waits here too.
+    Mark a test ``startup_unwaited`` to see the app as it starts."""
+    if request.node.get_closest_marker("startup_unwaited"):
+        return
+    from starlette.testclient import TestClient
+
+    enter = TestClient.__enter__
+
+    def enter_and_wait(self: TestClient) -> TestClient:
+        client = enter(self)
+        state = getattr(getattr(self, "app", None), "state", None)
+        gate = getattr(state, "startup", None)
+        if gate is not None:
+            gate.wait(60)
+        return client
+
+    monkeypatch.setattr(TestClient, "__enter__", enter_and_wait)
+
+
 def _is_isolated_var(name: str) -> bool:
     if name in _TEST_SWITCHES:
         return False
@@ -117,6 +140,11 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # (Patched on the module, not through STONKS_LAB_MAX_WORKERS, which the
     # isolation above must strip like every STONKS_ variable.)
     monkeypatch.setattr("stonks.lab.parallel.default_max_workers", lambda: 1)
+    # Each test gets its own lab process budget (REQ-LAB-PAR-6): a cap one
+    # test's app set never limits the pools of the next test.
+    from stonks.lab.parallel import ProcessBudget
+
+    monkeypatch.setattr("stonks.lab.parallel.PROCESS_BUDGET", ProcessBudget())
     # ``stonks serve`` delivers alerts on its own thread by default. API
     # tests keep the deliveries they queued unless they ask for it.
     monkeypatch.setattr("stonks.scheduling.delivery.SERVE_DELIVERY_ENABLED", False)

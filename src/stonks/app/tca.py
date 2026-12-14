@@ -32,8 +32,10 @@ from stonks.production.tca import (
     JournalError,
     JournalNote,
     Shortfall,
+    ShortfallMissing,
     TcaGroup,
     add_note,
+    count_without_decision,
     journal,
     load_order_tca,
     summarize,
@@ -130,6 +132,10 @@ class JournalEntryView(StrategyNamed):
     #: The decision context: score, rank, candidates, constructor, target weight.
     context: dict[str, Any] | None
     shortfall: ShortfallView | None
+    #: Why ``shortfall`` is null: ``no_decision_price`` when the order
+    #: recorded no decision price (a manual order placed while prices were
+    #: stale, or an imported trade). Such an order is left out of summaries.
+    shortfall_missing: ShortfallMissing | None = None
     #: Move in the trade's favour from the decision to the next close, bps.
     next_session_move_bps: float | None
     notes: list[JournalNoteView]
@@ -151,6 +157,7 @@ class JournalEntryView(StrategyNamed):
             trigger=e.trigger,
             context=dict(e.context) if e.context is not None else None,
             shortfall=ShortfallView.of(e.shortfall) if e.shortfall is not None else None,
+            shortfall_missing=e.shortfall_missing,
             next_session_move_bps=e.next_session_move_bps,
             notes=[JournalNoteView.of(n) for n in e.notes],
         )
@@ -198,6 +205,9 @@ class TcaSummaryView(BaseModel):
     since: date | None
     until: date | None
     groups: list[TcaGroupView]
+    #: Orders under the same filters left out of every group because they
+    #: recorded no decision price, so there is no shortfall to weigh.
+    orders_without_decision: int = 0
     base_currency: str | None = None
     groups_base: list[TcaMoneyView] = []
     fx_missing: list[str] = []
@@ -242,6 +252,14 @@ class TcaService:
                 strategy_id=strategy_id,
                 ticker=ticker,
             )
+            left_out = count_without_decision(
+                state,
+                portfolio_id,
+                since=since,
+                until=until,
+                strategy_id=strategy_id,
+                ticker=ticker,
+            )
             found = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
         base = str(found[0]["base_currency"]).upper() if found else "USD"
         money, missing = self._in_base(rows, by, base)
@@ -251,6 +269,7 @@ class TcaService:
             since=since,
             until=until,
             groups=[TcaGroupView.of(g) for g in summarize(rows, by)],
+            orders_without_decision=left_out,
             base_currency=base,
             groups_base=money,
             fx_missing=missing,

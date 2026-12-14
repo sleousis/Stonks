@@ -131,6 +131,8 @@ export class LoginPage implements OnInit {
   protected readonly recoveryCodes = signal<string[]>([]);
   protected readonly savedCodes = signal(false);
   protected readonly useRecovery = signal(false);
+  /** The lost second factor link was mailed. */
+  protected readonly recoverySent = signal(false);
   /**
    * The API-token form is for scripts and local work: folded away under
    * "For scripts", open only when this server runs with open reads (dev).
@@ -273,6 +275,18 @@ export class LoginPage implements OnInit {
       }
       this.codeForm.reset();
       await this.finish();
+    });
+  }
+
+  /**
+   * Lost the app and the recovery codes (REQ-ACCT-REG-15): mail a link
+   * that confirms a reset. The reset waits (72 hours by default), and any
+   * signed-in session can cancel it.
+   */
+  protected async requestRecovery(): Promise<void> {
+    await this.run(async () => {
+      await this.authApi.requestMfaRecovery();
+      this.recoverySent.set(true);
     });
   }
 

@@ -266,6 +266,10 @@ Each fire is one `scheduled_runs` row keyed by job and run key (session date, lo
 
 **Retries.** The idempotent data jobs (`ingest_prices`, `ingest_metadata`, `calendars_refresh`, `universes_refresh`) have `retries = 3`: a failed try runs again after 30 s, then 2 min, then 5 min (`[scheduler] retry_backoff_seconds`, the last value repeats). A retry is skipped when it could not finish before the job's `deadline_minutes`. The run stays one `scheduled_runs` row with `attempts` in its detail, and only the last failed try alerts. An action that already sent its own alert is not retried. Other jobs, the tick and every order job among them, are never retried on their own; a failed run alerts and you rerun it with `run-now`. A run interrupted by a crash is marked `failed` ("interrupted") at the next start. If the scheduler stops while an API job runs, the job keeps going in the API; check `GET /api/jobs/{id}` before rerunning.
 
+**Time limits.** Every run has one. A job's own `timeout_minutes` applies when it is shorter than `[scheduler] job_timeout_minutes` (180). Past the limit the run is recorded `failed` with `timed_out` in its detail, one alert goes out, and the scheduler moves on to the next job. Python cannot stop the action itself, so it keeps going in the background. The job's next fire is skipped ("previous_run_still_running") until it ends. A timed out run is not retried.
+
+**Trading lane.** The scheduler runs jobs one at a time on two lanes. `ingest_prices`, `tick` and `live_submit` (`[scheduler] trading_actions`) run on the `trading` lane, its own thread. Everything else (backups, the backfill top-up, lab checks, reports) runs on the `general` lane. A long backup therefore never delays the tick. A job may name its lane with `lane = "trading"` or `lane = "general"`. The `local` backend writes the lake from the scheduler process with nothing else to keep two writers apart, so there the lanes take turns on one thread. Inside `stonks serve` the scheduled price ingest also goes first on the `lake_write` job lane: it starts as soon as the lake write running now ends, ahead of older waiting writes such as a lab ensure.
+
 A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_runs` row at `running`, and the `stuck_ticks` check then holds the operational buy halt. The next start of the process that runs ticks (`stonks serve`, or the `local` scheduler) closes such rows as `error` ("interrupted"). Each running row names the host and process that run it, so a tick that is still running (a CLI tick, say) is left alone. A row from another host is closed once it is 12 hours old. The next health run then clears the halt. Run `stonks health` to clear it at once. A same-day rerun of the tick is safe.
 
 ### Dead-man checks
@@ -276,7 +280,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 
 ## Health and metrics
 
-`stonks health` exits 0 when healthy and 1 otherwise. Thresholds are under `[production.health]`:
+`stonks health` exits 0 when healthy and 1 otherwise. A warning shows as `warn` and keeps exit code 0. Thresholds are under `[production.health]`:
 
 | Check (console name) | Fails when | Setting (default) |
 |-------|------------|---------|
@@ -289,6 +293,11 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `signup_email` (Sign-up email) | Sign-up is not closed but this server can't send email, or an account waited more than 48 hours for approval. A warning (`warning: true`): it never makes the report unhealthy, fails the health job, sends an alert or opens a halt. | [signup.md](signup.md) |
 | `broker:<gateway>` (Broker gateway) | The IB Gateway did not answer the latest `broker_health` check. It never opens the operational halt. | `[brokers.ibkr.health]` |
 | `disk_space` (Disk space) | The disk that holds the lake has less than N percent or less than N GB free, on every install, Windows included. It never opens the operational halt. Free space with [runbooks/disk-full.md](runbooks/disk-full.md). | `min_free_disk_pct` (15), `min_free_disk_gb` (20) |
+| `scheduler_heartbeat` (Scheduler heartbeat) | A scheduler has run here and its heartbeat is older than N minutes, or it stopped. The heartbeat has its own thread, so a long job keeps it fresh. No check with `[scheduler] enabled = false`. It never opens the operational halt (REQ-OPS-HLT-14). | `scheduler_heartbeat_minutes` (5) |
+| `missed_fires` (Late scheduled runs) | A warning: a scheduled run in the last N hours started more than M minutes after its time. The usual cause is a PC that slept or an app that was down (REQ-OPS-DEP-20). | `late_fire_lookback_hours` (24), `late_fire_minutes` (30) |
+| `access_rates` (Sign-ups and failed sign-ins) | Always shows sign-ups and failed sign-ins in the last 24 hours. A warning at N failed sign-ins (REQ-QUAL-OBS-6). | `failed_signin_warn_per_day` (50) |
+| `vendor_budget` (Data calls left today) | Always shows the vendor calls left today under `[ingest.backfill] daily_budget` and the vendor's own limit. A warning at zero (REQ-QUAL-OBS-6). | `[ingest.backfill]` |
+| `deploys` (Automatic updates) | A warning while automatic deploys are on and an update failed and left the app stopped, updates waited more than a day, or the deployer is silent. `stonks health` shows it too (REQ-OPS-CD-39). | `[deploy]` |
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
 
@@ -348,6 +357,10 @@ Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_secon
 
 Over HTTP, `GET /api/health/live` (the process, plus the scheduler when `stonks serve` hosts it) and `GET /api/health/ready` (state migrated, lake present) are open to everyone, like `GET /api/health`. They answer 200 with each check's name and `ok`, or 503 naming the failing checks; details go to the log, not the response.
 
+The app listens before its startup work ends. Migrations, job recovery, the scheduler, the bot and the backfill start on a thread, so `/api/health/live` answers within 2 seconds of the process start. While that work runs, `/api/health/ready` answers 503 `not ready: starting`, and every other request waits for it, up to `[api].startup_wait_seconds` (60). After that the request gets 503 `starting` with `Retry-After`. A failed start answers 503 `start_failed`, and the liveness probe fails too, so Docker or the service manager restarts the app. The log line `api.ready` gives the startup time.
+
+Before anyone can sign in (no person with a password, no API token, no `STONKS_API_TOKEN`), every `/api` route other than health and the probes answers 503 `not_configured`. Run `stonks users bootstrap` on the server first.
+
 With `[scheduler] backend = "in_process"`, `stonks serve` starts the scheduler with the app and stops it (after the running job) on shutdown. `GET /api/schedule` lists the jobs, their next fire and recent runs; `POST /api/schedule/{job}/run-now` (token, audited as `schedule.run_now`) starts a `manual:` run in the background. While the job has a `running` row (the scheduler's run, another process's or an earlier run now) it is refused with 409 and the time the running one started, and `stonks schedule run-now` exits 2 with the same sentence. A `running` row more than a day old was left by a crash and does not block.
 
 A job that sends real-money orders (`tick`, `live_submit`, `live_stops`, `algo_slices`, `options_live`) while a portfolio trades real money needs a `reason` and the typed words `RUN LIVE JOB` in the body. `GET /api/schedule` names those portfolios in `live_portfolios`, and the audit row keeps the reason and the portfolio ids. Other jobs need neither.
@@ -391,12 +404,16 @@ A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_wo
 
 ## Memory
 
-On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. Four things now stop that.
+On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. Six things now stop that.
 
 - **Backtests read only their own names.** An API, MCP or Studio backtest lists only its universe, the strategy's reference tickers and the benchmark to the strategy, like a lab backtest. A strategy with an empty `universe` param never ranks the whole lake.
 - **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
 - **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. Past it DuckDB spills to disk (`<lake>.tmp` next to the lake file, `.tmp` for scratch databases), so a big query slows down instead of failing.
 - **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
+- **Background jobs have a time limit.** A job that runs past `[jobs] timeout_minutes` (24 hours) stops at its next safe point, for example between two bars or two tickers, and ends `failed`. A trading run and a restore are never stopped half way. The log line is `jobs.time_limit`.
+- **Each person has a cap on heavy jobs.** One person has at most 5 data fetches, universe refreshes, exports, factor tear sheets and signal checks waiting or running. One more is refused (429 `heavy_queue_full`). Admins are exempt. Lab jobs have their own cap.
+- **A job cut off by a server stop ends `interrupted`.** It did not fail by itself. Start it again.
+- **Lab pools share one cap.** Every lab pool in the app takes its worker processes from one budget, the `[lab.parallel] max_workers` cap. Two lab jobs running side by side never start more processes than the cap. A pool that would get fewer than two runs in-process instead. The log line is `parallel.budget_limited`.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
@@ -405,6 +422,8 @@ On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of 
 | `[jobs] memory_limit_gb` | `0` | The guard's limit in GB. 0 uses `memory_fraction`. |
 | `[jobs] memory_fraction` | `0.5` | Share of RAM the app may hold outside DuckDB before the guard stops jobs. With `memory_limit_gb = 0`, 0 turns the guard off. |
 | `[jobs] memory_check_seconds` | `5` | How often the guard reads the app's memory. |
+| `[jobs] timeout_minutes` | `1440` | The longest a background job may run. Past it the job ends `failed` with a sentence that names the limit. 0 turns the limit off. Trading runs and restores always run to their end. |
+| `[jobs] max_heavy_per_person` | `5` | Data fetches, exports and tear sheets one person may have waiting or running. 0 turns the cap off. |
 
 The guard reads the whole app, because jobs run as threads and their memory cannot be told apart. It leaves DuckDB out. DuckDB keeps the blocks it reads cached after a query ends, up to its own `memory_limit`, and that cache counts in the app's private memory. DuckDB is capped by that limit, a job's Python heap is not. So the guard subtracts the memory DuckDB reports (`duckdb_memory()`) for each open lake file. It reads through its own cursor, so it never waits on or blocks an app query. Short scratch databases count as the job's memory. If DuckDB cannot be read, the guard counts all private memory.
 
@@ -1653,6 +1672,8 @@ The summary shows implementation shortfall in basis points of the traded value a
 - `opportunity`: what the unfilled part cost, measured at the next session's close.
 - `convention`: how much more the live fill paid than a backtest would have, which fills at the next session's open. A paper book fills at that open, so its `convention` is zero.
 - `model` and `gap`: the cost model's estimate and the realised shortfall minus that estimate. A gap that stays above zero means the cost model is too cheap.
+
+An order with no decision price (a manual order placed while prices were stale, or an imported trade) has no shortfall. The journal keeps its row with the reason, and the summary leaves it out and says how many it left out.
 
 The next session's open and close arrive a day later. The tick fills them in after every run, and `stonks tca refresh` does it by hand. For an external broker the arrival price is that next open. For a paper book it is the open it filled at, before costs.
 

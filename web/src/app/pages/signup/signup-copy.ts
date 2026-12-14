@@ -79,13 +79,13 @@ export const COPY = {
   },
   P1: {
     action: msg('Download my data'),
-    help: msg("We'll ask for a code from your authenticator app. The file is ready for 7 days."),
+    help: msg("We'll ask for a code from your authenticator app. The file is ready for 24 hours."),
   },
   P2: { title: msg('Delete your account?'), action: msg('Delete account') },
   P3: msg(
-    "This deletes your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first. Type DELETE to confirm.",
+    "This signs you out everywhere, turns off your follows and cancels your working paper orders now. Sign in within 7 days to keep your account. After that we delete your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first.",
   ),
-  P4: msg('Your account is deleted.'),
+  P4: msg('Your account will be deleted in 7 days. Sign in before then to keep it.'),
   A1: {
     view: msg('New sign-ups'),
     pending: msg('Waiting for approval'),

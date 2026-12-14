@@ -57,8 +57,18 @@ class SignupSettings(BaseModel):
     emails_per_address_per_day: int | None = Field(default=None, ge=1, le=10_000)
     #: Lifetime of a confirmation link.
     verify_link_hours: float = Field(default=24.0, gt=0, le=24 * 14)
+    #: New confirmation links one account may ask for in an hour with
+    #: Resend (REQ-ACCT-REG-2). Past it the answer stays the same and no
+    #: link is sent.
+    resend_per_hour: int = Field(default=5, ge=1, le=100)
     #: Lifetime of a password reset link.
     reset_link_minutes: float = Field(default=30.0, gt=0, le=24 * 60)
+    #: Lifetime of the link that confirms a request to reset a lost second
+    #: factor (REQ-ACCT-REG-15).
+    recovery_link_hours: float = Field(default=24.0, gt=0, le=24 * 7)
+    #: After that link, the reset waits this long. Any signed-in session
+    #: may cancel it in that time.
+    recovery_wait_hours: float = Field(default=72.0, ge=24, le=24 * 30)
     #: Accounts whose email was never confirmed are deleted after this.
     unverified_days: int = Field(default=7, ge=1, le=365)
     #: ``none``, ``turnstile`` (Cloudflare) or ``hcaptcha``. The secret is

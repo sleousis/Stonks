@@ -1,0 +1,10 @@
+kind = "new"
+link = "/notifications"
+
+[title]
+en = "Send your alerts to another email"
+el = "Στείλτε τις ειδοποιήσεις σας σε άλλο email"
+
+[body]
+en = "You can pick a different email address for your alerts. Stonks sends a link there first, and nothing else goes to it until someone opens the link."
+el = "Μπορείτε να επιλέξετε άλλη διεύθυνση email για τις ειδοποιήσεις σας. Το Stonks στέλνει πρώτα έναν σύνδεσμο εκεί και τίποτα άλλο δεν πηγαίνει σε αυτή μέχρι κάποιος να τον ανοίξει."

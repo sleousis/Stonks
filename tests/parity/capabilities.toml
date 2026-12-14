@@ -1452,9 +1452,9 @@ mcp = ["get_notification_preferences", "set_event_alerts"]
 [[capability]]
 id = "notifications.settings"
 domain = "notifications"
-title = "Quiet hours, personal webhook and its signing secret"
-routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/webhook", "POST /api/notifications/webhook/secret"]
-console = ["setQuietHours", "setNotificationWebhook", "rotateWebhookSecret"]
+title = "Quiet hours, personal webhook and its signing secret, a confirmed alert address"
+routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/webhook", "POST /api/notifications/webhook/secret", "PUT /api/notifications/alert-email", "DELETE /api/notifications/alert-email", "POST /api/auth/alert-email/confirm"]
+console = ["setQuietHours", "setNotificationWebhook", "rotateWebhookSecret", "setAlertEmail", "clearAlertEmail", "confirmAlertEmail"]
 cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
@@ -1788,6 +1788,15 @@ cli = { limited = "the shell resets passwords directly with stonks users reset-p
 mcp = { limited = "public pages for people who cannot sign in" }
 
 [[capability]]
+id = "signup.mfa_recovery"
+domain = "accounts"
+title = "Lost second factor: ask from the code screen, confirm by email, see or cancel a waiting reset"
+routes = ["POST /api/auth/mfa/recovery", "POST /api/auth/password/reset/lost-factor", "POST /api/auth/mfa/recovery/confirm", "GET /api/auth/mfa/recovery", "DELETE /api/auth/mfa/recovery"]
+console = ["requestMfaRecovery", "requestMfaRecoveryByResetLink", "confirmMfaRecovery", "getMfaRecovery", "cancelMfaRecovery"]
+cli = { limited = "the shell resets a second factor directly with stonks users reset-2fa" }
+mcp = { limited = "public pages for people who cannot sign in; cancelling needs a browser session" }
+
+[[capability]]
 id = "signup.consents"
 domain = "accounts"
 title = "Read and accept the current terms, privacy and risk notices"
@@ -1804,6 +1813,15 @@ routes = ["GET /api/auth/signups/pending", "POST /api/auth/users/{user_id}/appro
 console = ["countPendingSignups", "approveUser", "deleteUser"]
 cli = ["stonks users signups", "stonks users approve", "stonks users delete"]
 mcp = "list_signups"
+
+[[capability]]
+id = "users.export"
+domain = "accounts"
+title = "Export one person's data as an admin: the same zip the person gets from their profile"
+routes = []
+console = { limited = "an admin exports from the shell, the person from their profile" }
+cli = "stonks users export"
+mcp = { limited = "an account export holds personal data and stays on the shell" }
 
 [[capability]]
 id = "users.real_money"

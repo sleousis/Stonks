@@ -276,6 +276,20 @@ export type AgreementView = {
 };
 
 /**
+ * AlertEmailUpdate
+ *
+ * Another address for alert emails. It gets a confirmation link and no
+ * alert until someone opens it (REQ-NOTIF-MAIL-8). Your account address
+ * takes effect at once.
+ */
+export type AlertEmailUpdate = {
+    /**
+     * Address
+     */
+    address: string;
+};
+
+/**
  * AlertView
  */
 export type AlertView = {
@@ -1591,7 +1605,7 @@ export type BehaviourView = {
     /**
      * Versus Strategies
      *
-     * Trades with, against or without a view of the active strategies' signals at the entry.
+     * Trades with, against or without a view of the signals of the strategies that were active on the entry day.
      */
     versus_strategies: Array<BehaviourBucketView>;
     /**
@@ -4090,14 +4104,23 @@ export type DeleteAccountRequest = {
      * Confirm
      */
     confirm: string;
+    /**
+     * Password
+     */
+    password: string;
 };
 
 /**
  * DeletionCheckView
  *
- * What stops the account being deleted now. Empty and false: nothing.
+ * What stops the account being deleted now (empty and false: nothing)
+ * and what a deletion leaves alone.
  */
 export type DeletionCheckView = {
+    /**
+     * Grace Days
+     */
+    grace_days: number;
     /**
      * Last Admin
      */
@@ -4106,6 +4129,10 @@ export type DeletionCheckView = {
      * Portfolios
      */
     portfolios: Array<PortfolioBlockerView>;
+    /**
+     * Stays At Broker
+     */
+    stays_at_broker: Array<StayingPositionView>;
 };
 
 /**
@@ -7442,9 +7469,21 @@ export type HealthCheckView = {
  */
 export type HealthConfig = {
     /**
+     * Failed Signin Warn Per Day
+     */
+    failed_signin_warn_per_day?: number;
+    /**
      * Ingest Failure Lookback Hours
      */
     ingest_failure_lookback_hours?: number;
+    /**
+     * Late Fire Lookback Hours
+     */
+    late_fire_lookback_hours?: number;
+    /**
+     * Late Fire Minutes
+     */
+    late_fire_minutes?: number;
     /**
      * Max Bar Age Days
      */
@@ -7457,6 +7496,10 @@ export type HealthConfig = {
      * Min Free Disk Pct
      */
     min_free_disk_pct?: number;
+    /**
+     * Scheduler Heartbeat Minutes
+     */
+    scheduler_heartbeat_minutes?: number;
     /**
      * Slow Query Window Minutes
      */
@@ -8809,6 +8852,10 @@ export type Job = {
     progress: number;
     progress_tree?: JobProgressOutput | null;
     /**
+     * Queue Position
+     */
+    queue_position?: number | null;
+    /**
      * Result
      */
     result?: unknown;
@@ -8831,7 +8878,7 @@ export type Job = {
     /**
      * Status
      */
-    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
     /**
      * Steps
      */
@@ -8900,7 +8947,7 @@ export type JobEvent = {
     /**
      * Status
      */
-    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
     /**
      * Steps
      */
@@ -9031,6 +9078,10 @@ export type JournalEntryView = {
      */
     quantity: number;
     shortfall: ShortfallView | null;
+    /**
+     * Shortfall Missing
+     */
+    shortfall_missing?: 'no_decision_price' | null;
     /**
      * Side
      */
@@ -9619,7 +9670,7 @@ export type LabRunTrials = {
     /**
      * Status
      */
-    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
     /**
      * Total Planned
      */
@@ -10913,6 +10964,12 @@ export type LookThroughView = {
     funds_without_list?: Array<string>;
     look_through: LookThrough;
     /**
+     * Not Looked Through
+     *
+     * Holdings with no matching ticker, so no list can split them. Each counts whole at its value.
+     */
+    not_looked_through?: Array<NotLookedThroughView>;
+    /**
      * Notes
      */
     notes: Array<string>;
@@ -12059,6 +12116,18 @@ export type MfaCodeRequest = {
 };
 
 /**
+ * MfaRecoveryView
+ *
+ * A request to reset a lost second factor (REQ-ACCT-REG-15).
+ */
+export type MfaRecoveryView = {
+    /**
+     * Due At
+     */
+    due_at?: string | null;
+};
+
+/**
  * MfaView
  */
 export type MfaView = {
@@ -12558,6 +12627,27 @@ export type NoTradesView = {
     params?: {
         [key: string]: string | number;
     };
+};
+
+/**
+ * NotLookedThroughView
+ *
+ * A holding no ticker maps to (a synced account's fund Stonks does not
+ * know), counted whole at its value (REQ-BOOKS-LT-9).
+ */
+export type NotLookedThroughView = {
+    /**
+     * Symbol
+     *
+     * The broker's symbol.
+     */
+    symbol: string;
+    /**
+     * Value
+     *
+     * Market value in the book.
+     */
+    value: number;
 };
 
 /**
@@ -15603,9 +15693,17 @@ export type PasswordChangeRequest = {
  */
 export type PasswordResetByLinkRequest = {
     /**
+     * Code
+     */
+    code?: string | null;
+    /**
      * Password
      */
     password: string;
+    /**
+     * Recovery Code
+     */
+    recovery_code?: string | null;
     /**
      * Token
      */
@@ -17368,6 +17466,14 @@ export type PreferencesUpdate = {
  * PreferencesView
  */
 export type PreferencesView = {
+    /**
+     * Alert Email
+     */
+    alert_email?: string | null;
+    /**
+     * Alert Email Pending
+     */
+    alert_email_pending?: string | null;
     /**
      * Channel Defaults
      */
@@ -22926,6 +23032,26 @@ export type StatusWarningView = {
 };
 
 /**
+ * StayingPositionView
+ *
+ * A position at a broker, as of the last sync.
+ */
+export type StayingPositionView = {
+    /**
+     * Portfolio
+     */
+    portfolio: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Symbol
+     */
+    symbol: string;
+};
+
+/**
  * StepUpdate
  */
 export type StepUpdate = {
@@ -24876,6 +25002,10 @@ export type TcaSummaryView = {
      * Groups Base
      */
     groups_base?: Array<TcaMoneyView>;
+    /**
+     * Orders Without Decision
+     */
+    orders_without_decision?: number;
     /**
      * Portfolio Id
      */
@@ -32558,6 +32688,55 @@ export type ListPortfolioAuditResponses = {
 
 export type ListPortfolioAuditResponse = ListPortfolioAuditResponses[keyof ListPortfolioAuditResponses];
 
+export type ConfirmAlertEmailData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/alert-email/confirm';
+};
+
+export type ConfirmAlertEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmAlertEmailError = ConfirmAlertEmailErrors[keyof ConfirmAlertEmailErrors];
+
+export type ConfirmAlertEmailResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ConfirmAlertEmailResponse = ConfirmAlertEmailResponses[keyof ConfirmAlertEmailResponses];
+
 export type CheckAuthData = {
     body?: never;
     path?: never;
@@ -33155,6 +33334,202 @@ export type ConfirmMfaEnrolmentResponses = {
 
 export type ConfirmMfaEnrolmentResponse = ConfirmMfaEnrolmentResponses[keyof ConfirmMfaEnrolmentResponses];
 
+export type CancelMfaRecoveryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/mfa/recovery';
+};
+
+export type CancelMfaRecoveryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CancelMfaRecoveryError = CancelMfaRecoveryErrors[keyof CancelMfaRecoveryErrors];
+
+export type CancelMfaRecoveryResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type CancelMfaRecoveryResponse = CancelMfaRecoveryResponses[keyof CancelMfaRecoveryResponses];
+
+export type GetMfaRecoveryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/mfa/recovery';
+};
+
+export type GetMfaRecoveryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetMfaRecoveryError = GetMfaRecoveryErrors[keyof GetMfaRecoveryErrors];
+
+export type GetMfaRecoveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: MfaRecoveryView;
+};
+
+export type GetMfaRecoveryResponse = GetMfaRecoveryResponses[keyof GetMfaRecoveryResponses];
+
+export type RequestMfaRecoveryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/mfa/recovery';
+};
+
+export type RequestMfaRecoveryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestMfaRecoveryError = RequestMfaRecoveryErrors[keyof RequestMfaRecoveryErrors];
+
+export type RequestMfaRecoveryResponses = {
+    /**
+     * Successful Response
+     */
+    202: AcceptedView;
+};
+
+export type RequestMfaRecoveryResponse = RequestMfaRecoveryResponses[keyof RequestMfaRecoveryResponses];
+
+export type ConfirmMfaRecoveryData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/mfa/recovery/confirm';
+};
+
+export type ConfirmMfaRecoveryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmMfaRecoveryError = ConfirmMfaRecoveryErrors[keyof ConfirmMfaRecoveryErrors];
+
+export type ConfirmMfaRecoveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: MfaRecoveryView;
+};
+
+export type ConfirmMfaRecoveryResponse = ConfirmMfaRecoveryResponses[keyof ConfirmMfaRecoveryResponses];
+
 export type VerifyMfaData = {
     body: MfaCodeRequest;
     path?: never;
@@ -33660,6 +34035,55 @@ export type ResetPasswordByLinkResponses = {
 };
 
 export type ResetPasswordByLinkResponse = ResetPasswordByLinkResponses[keyof ResetPasswordByLinkResponses];
+
+export type RequestMfaRecoveryByResetLinkData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password/reset/lost-factor';
+};
+
+export type RequestMfaRecoveryByResetLinkErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestMfaRecoveryByResetLinkError = RequestMfaRecoveryByResetLinkErrors[keyof RequestMfaRecoveryByResetLinkErrors];
+
+export type RequestMfaRecoveryByResetLinkResponses = {
+    /**
+     * Successful Response
+     */
+    202: AcceptedView;
+};
+
+export type RequestMfaRecoveryByResetLinkResponse = RequestMfaRecoveryByResetLinkResponses[keyof RequestMfaRecoveryByResetLinkResponses];
 
 export type RegenerateRecoveryCodesData = {
     body?: never;
@@ -34470,7 +34894,14 @@ export type DeleteUserData = {
          */
         user_id: string;
     };
-    query?: never;
+    query: {
+        /**
+         * Reason
+         *
+         * Why the account is deleted, kept in the audit log.
+         */
+        reason: string;
+    };
     url: '/api/auth/users/{user_id}';
 };
 
@@ -40020,7 +40451,7 @@ export type ListJobsData = {
         /**
          * Status
          */
-        status?: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | null;
+        status?: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted' | null;
         /**
          * Kind
          */
@@ -43299,6 +43730,88 @@ export type ListNotificationsResponses = {
 };
 
 export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
+
+export type ClearAlertEmailData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/alert-email';
+};
+
+export type ClearAlertEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClearAlertEmailError = ClearAlertEmailErrors[keyof ClearAlertEmailErrors];
+
+export type ClearAlertEmailResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type ClearAlertEmailResponse = ClearAlertEmailResponses[keyof ClearAlertEmailResponses];
+
+export type SetAlertEmailData = {
+    body: AlertEmailUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/alert-email';
+};
+
+export type SetAlertEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAlertEmailError = SetAlertEmailErrors[keyof SetAlertEmailErrors];
+
+export type SetAlertEmailResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type SetAlertEmailResponse = SetAlertEmailResponses[keyof SetAlertEmailResponses];
 
 export type ClearNotificationsData = {
     body?: never;

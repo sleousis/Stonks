@@ -99,6 +99,22 @@ describe('YourData (open sign-up 5.11, REQ-ACCT-SIGNUP-24/25/27)', () => {
     fixture.destroy();
   });
 
+  it('waits 24 hours after the last export, over midnight too', async () => {
+    const at = new Date(Date.now() - 23 * 3600 * 1000).toISOString();
+    const el = await render([
+      {
+        id: 'ex2',
+        job_id: 'j2',
+        status: 'ready',
+        created_at: at,
+        expires_at: new Date(Date.now() + 3600 * 1000).toISOString(),
+        downloaded_at: null,
+      },
+    ]);
+    expect(el.textContent).toContain('One export per day. Next at');
+    expect(button(el, 'Make a new file').disabled).toBe(true);
+  });
+
   it('says an old file expired', async () => {
     const el = await render([
       {
@@ -119,10 +135,14 @@ describe('YourData (open sign-up 5.11, REQ-ACCT-SIGNUP-24/25/27)', () => {
     (await nextRequest(controller, '/api/account/deletion')).flush({
       last_admin: false,
       portfolios: [],
+      stays_at_broker: [{ portfolio: 'IBKR', symbol: 'AAPL.US', quantity: 4 }],
+      grace_days: 7,
     });
     await settle();
     expect(document.body.textContent).toContain('Delete your account?');
-    expect(document.body.textContent).toContain("It can't be undone.");
+    expect(document.body.textContent).toContain('Sign in within 7 days to keep your account.');
+    expect(document.body.textContent).toContain('These stay at your broker account');
+    expect(document.querySelector('.staying li')!.textContent).toContain('AAPL.US');
     const del = button(document, 'Delete account');
     expect(del.disabled).toBe(true);
     const phrase = document.querySelector<HTMLInputElement>('#delete-phrase')!;
@@ -133,10 +153,15 @@ describe('YourData (open sign-up 5.11, REQ-ACCT-SIGNUP-24/25/27)', () => {
     phrase.value = 'DELETE';
     phrase.dispatchEvent(new Event('input'));
     fixture.detectChanges();
+    expect(del.disabled).toBe(true);
+    const password = document.querySelector<HTMLInputElement>('#delete-password')!;
+    password.value = 'my password';
+    password.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
     expect(del.disabled).toBe(false);
     del.click();
     const req = await nextRequest(controller, '/api/account', 'DELETE');
-    expect(req.request.body).toEqual({ confirm: 'DELETE' });
+    expect(req.request.body).toEqual({ confirm: 'DELETE', password: 'my password' });
     req.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
     expect(hardNavigate).toHaveBeenCalledWith('/landing?deleted=1');
@@ -148,6 +173,8 @@ describe('YourData (open sign-up 5.11, REQ-ACCT-SIGNUP-24/25/27)', () => {
     (await nextRequest(controller, '/api/account/deletion')).flush({
       last_admin: false,
       portfolios: [{ id: 'pf1', name: 'Main', stage: 'live_small' }],
+      stays_at_broker: [],
+      grace_days: 7,
     });
     await settle();
     const phrase = document.querySelector<HTMLInputElement>('#delete-phrase')!;

@@ -26,6 +26,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { ProfileDisplay } from './profile-display';
+import { ProfileMfaRecovery } from './profile-mfa-recovery';
 import { ProfilePasskeys } from './profile-passkeys';
 import { ProfileSecurityHistory } from './profile-security-history';
 import { ProfileSessions } from './profile-sessions';
@@ -113,6 +114,7 @@ const ROLE_LABELS: Record<string, string> = {
   selector: 'app-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ProfileMfaRecovery,
     ProfilePasskeys,
     RouterLink,
     ReactiveFormsModule,

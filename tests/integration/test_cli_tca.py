@@ -93,6 +93,24 @@ def test_summary_prints_the_shortfall(runner, workdir):
     assert bad.exit_code != 0
 
 
+def test_summary_counts_orders_with_no_decision_price(runner, workdir):
+    """REQ-BOOKS-TCA-11: the left-out orders are counted, never silent."""
+    state = SqliteState(workdir / "data" / "state.sqlite")
+    state.execute(
+        "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+        " created_at, updated_at, portfolio_id, origin) VALUES ('manual:1', 'UP.US', 'buy',"
+        " 5, 'market', 'filled', ?, ?, 'pf_default', 'manual')",
+        ["2026-03-21T00:00:00+00:00"] * 2,
+    )
+    state.close()
+    result = runner.invoke(app, ["tca", "summary"])
+    assert result.exit_code == 0, result.output
+    assert "1 order with no decision price left out" in result.output
+    one = runner.invoke(app, ["tca", "order", "manual:1"])
+    assert one.exit_code == 0, one.output
+    assert "no decision price was recorded" in one.output
+
+
 def test_journal_and_order(runner, workdir):
     result = runner.invoke(app, ["tca", "journal"])
     assert result.exit_code == 0, result.output

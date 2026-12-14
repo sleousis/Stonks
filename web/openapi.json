@@ -426,6 +426,22 @@
         "title": "AgreementView",
         "type": "object"
       },
+      "AlertEmailUpdate": {
+        "description": "Another address for alert emails. It gets a confirmation link and no\nalert until someone opens it (REQ-NOTIF-MAIL-8). Your account address\ntakes effect at once.",
+        "properties": {
+          "address": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "title": "AlertEmailUpdate",
+        "type": "object"
+      },
       "AlertView": {
         "properties": {
           "context": {
@@ -2759,7 +2775,7 @@
             "type": "integer"
           },
           "versus_strategies": {
-            "description": "Trades with, against or without a view of the active strategies' signals at the entry.",
+            "description": "Trades with, against or without a view of the signals of the strategies that were active on the entry day.",
             "items": {
               "$ref": "#/components/schemas/BehaviourBucketView"
             },
@@ -7568,17 +7584,28 @@
             "minLength": 1,
             "title": "Confirm",
             "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
           }
         },
         "required": [
-          "confirm"
+          "confirm",
+          "password"
         ],
         "title": "DeleteAccountRequest",
         "type": "object"
       },
       "DeletionCheckView": {
-        "description": "What stops the account being deleted now. Empty and false: nothing.",
+        "description": "What stops the account being deleted now (empty and false: nothing)\nand what a deletion leaves alone.",
         "properties": {
+          "grace_days": {
+            "title": "Grace Days",
+            "type": "integer"
+          },
           "last_admin": {
             "title": "Last Admin",
             "type": "boolean"
@@ -7589,11 +7616,20 @@
             },
             "title": "Portfolios",
             "type": "array"
+          },
+          "stays_at_broker": {
+            "items": {
+              "$ref": "#/components/schemas/StayingPositionView"
+            },
+            "title": "Stays At Broker",
+            "type": "array"
           }
         },
         "required": [
           "portfolios",
-          "last_admin"
+          "last_admin",
+          "stays_at_broker",
+          "grace_days"
         ],
         "title": "DeletionCheckView",
         "type": "object"
@@ -13763,10 +13799,28 @@
         "additionalProperties": false,
         "description": "Thresholds for ``stonks health`` (``[production.health]``).",
         "properties": {
+          "failed_signin_warn_per_day": {
+            "default": 50,
+            "minimum": 1.0,
+            "title": "Failed Signin Warn Per Day",
+            "type": "integer"
+          },
           "ingest_failure_lookback_hours": {
             "default": 24,
             "minimum": 1.0,
             "title": "Ingest Failure Lookback Hours",
+            "type": "integer"
+          },
+          "late_fire_lookback_hours": {
+            "default": 24,
+            "minimum": 1.0,
+            "title": "Late Fire Lookback Hours",
+            "type": "integer"
+          },
+          "late_fire_minutes": {
+            "default": 30,
+            "minimum": 1.0,
+            "title": "Late Fire Minutes",
             "type": "integer"
           },
           "max_bar_age_days": {
@@ -13787,6 +13841,12 @@
             "minimum": 0.0,
             "title": "Min Free Disk Pct",
             "type": "number"
+          },
+          "scheduler_heartbeat_minutes": {
+            "default": 5,
+            "minimum": 1.0,
+            "title": "Scheduler Heartbeat Minutes",
+            "type": "integer"
           },
           "slow_query_window_minutes": {
             "default": 15,
@@ -16292,6 +16352,17 @@
               }
             ]
           },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
           "result": {
             "title": "Result"
           },
@@ -16348,7 +16419,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -16526,7 +16598,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -16810,6 +16883,18 @@
                 "type": "null"
               }
             ]
+          },
+          "shortfall_missing": {
+            "anyOf": [
+              {
+                "const": "no_decision_price",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortfall Missing"
           },
           "side": {
             "title": "Side",
@@ -18086,7 +18171,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -20414,6 +20500,14 @@
           "look_through": {
             "$ref": "#/components/schemas/LookThrough"
           },
+          "not_looked_through": {
+            "description": "Holdings with no matching ticker, so no list can split them. Each counts whole at its value.",
+            "items": {
+              "$ref": "#/components/schemas/NotLookedThroughView"
+            },
+            "title": "Not Looked Through",
+            "type": "array"
+          },
           "notes": {
             "items": {
               "type": "string"
@@ -22583,6 +22677,24 @@
         "title": "MfaCodeRequest",
         "type": "object"
       },
+      "MfaRecoveryView": {
+        "description": "A request to reset a lost second factor (REQ-ACCT-REG-15).",
+        "properties": {
+          "due_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          }
+        },
+        "title": "MfaRecoveryView",
+        "type": "object"
+      },
       "MfaView": {
         "properties": {
           "csrf_token": {
@@ -23454,6 +23566,27 @@
           "message"
         ],
         "title": "NoTradesView",
+        "type": "object"
+      },
+      "NotLookedThroughView": {
+        "description": "A holding no ticker maps to (a synced account's fund Stonks does not\nknow), counted whole at its value (REQ-BOOKS-LT-9).",
+        "properties": {
+          "symbol": {
+            "description": "The broker's symbol.",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "value": {
+            "description": "Market value in the book.",
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "value"
+        ],
+        "title": "NotLookedThroughView",
         "type": "object"
       },
       "NoteRequest": {
@@ -28350,11 +28483,35 @@
       },
       "PasswordResetByLinkRequest": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "password": {
             "maxLength": 1024,
             "minLength": 1,
             "title": "Password",
             "type": "string"
+          },
+          "recovery_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Code"
           },
           "token": {
             "maxLength": 128,
@@ -31678,6 +31835,28 @@
       },
       "PreferencesView": {
         "properties": {
+          "alert_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Email"
+          },
+          "alert_email_pending": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Email Pending"
+          },
           "channel_defaults": {
             "items": {
               "$ref": "#/components/schemas/ChannelDefaultView"
@@ -42260,6 +42439,30 @@
         "title": "StatusWarningView",
         "type": "object"
       },
+      "StayingPositionView": {
+        "description": "A position at a broker, as of the last sync.",
+        "properties": {
+          "portfolio": {
+            "title": "Portfolio",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio",
+          "symbol",
+          "quantity"
+        ],
+        "title": "StayingPositionView",
+        "type": "object"
+      },
       "StepUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -45757,6 +45960,11 @@
             },
             "title": "Groups Base",
             "type": "array"
+          },
+          "orders_without_decision": {
+            "default": 0,
+            "title": "Orders Without Decision",
+            "type": "integer"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
@@ -50675,7 +50883,7 @@
   "paths": {
     "/api/account": {
       "delete": {
-        "description": "Delete your account (type ``DELETE``; fresh second factor needed).\nYour personal data is erased and you are signed out. 409\n``last_admin`` or ``live_portfolio`` when something blocks it.",
+        "description": "Delete your account (type ``DELETE`` and your password, fresh second\nfactor needed). Your follows go off, working paper orders are cancelled\nand you are signed out everywhere at once. Your personal data is erased\n7 days later unless you sign in before then. 409 ``last_admin`` or\n``live_portfolio`` when something blocks it.",
         "operationId": "deleteMyAccount",
         "requestBody": {
           "content": {
@@ -50776,7 +50984,7 @@
     },
     "/api/account/deletion": {
       "get": {
-        "description": "What must change before you can delete your account: live\nportfolios to close, or being the only admin.",
+        "description": "What must change before you can delete your account (live\nportfolios to close, or being the only admin) and the positions that\nstay at your broker.",
         "operationId": "checkAccountDeletion",
         "responses": {
           "200": {
@@ -51002,7 +51210,7 @@
         "x-permission": "account.export"
       },
       "post": {
-        "description": "Start an export of your data (fresh second factor needed, 403\n``step_up_required`` otherwise). At most ``data_exports_per_day`` a\nday (429 ``quota_exceeded``). The file is ready when its job ends.",
+        "description": "Start an export of your data (fresh second factor needed, 403\n``step_up_required`` otherwise). At most one in 24 hours (429 with\n``Retry-After``). The file is ready when its job ends.",
         "operationId": "requestDataExport",
         "responses": {
           "202": {
@@ -59915,6 +60123,101 @@
         "x-permission": "data.read"
       }
     },
+    "/api/auth/alert-email/confirm": {
+      "post": {
+        "description": "Spend the link mailed to a new alert address: alert emails go there\nfrom now on (REQ-NOTIF-MAIL-8). Never signs in. 400 ``link_used`` or\n``link_invalid``.",
+        "operationId": "confirmAlertEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Confirm Alert Email",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/check": {
       "get": {
         "description": "200 when the credential is valid, 401 otherwise (503 when a legacy\ntoken is sent but the server has none configured).",
@@ -61121,6 +61424,385 @@
         ]
       }
     },
+    "/api/auth/mfa/recovery": {
+      "delete": {
+        "description": "Cancel a waiting reset of your two-step sign-in. Only from a\nsigned-in browser session.",
+        "operationId": "cancelMfaRecovery",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Mfa Recovery",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
+      },
+      "get": {
+        "description": "A waiting reset of your two-step sign-in, if someone asked for one.",
+        "operationId": "getMfaRecovery",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaRecoveryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Mfa Recovery",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
+      },
+      "post": {
+        "description": "Lost the authenticator and the recovery codes: from the code screen\n(after the password), mail a link that confirms a reset of two-step\nsign-in. Self-registered accounts only (409 otherwise: ask an admin);\n409 ``email_unavailable`` when this server can't send email.",
+        "operationId": "requestMfaRecovery",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Request Mfa Recovery",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/mfa/recovery/confirm": {
+      "post": {
+        "description": "Spend the link. The reset waits (72 hours by default) and takes\neffect at the first sign-in after ``due_at``; every channel of the\naccount is told, and any signed-in session may cancel it. 400\n``link_used`` or ``link_invalid``.",
+        "operationId": "confirmMfaRecovery",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaRecoveryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Confirm Mfa Recovery",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/mfa/verify": {
       "post": {
         "description": "Send a TOTP ``code`` or a ``recovery_code``. On a pending session\nthis completes the sign-in; on a signed-in session it refreshes the\nstep-up window for sensitive actions.",
@@ -62058,7 +62740,7 @@
     },
     "/api/auth/password/reset": {
       "post": {
-        "description": "Set a new password with a reset link's token. Signs out every\nsession and revokes every API token. The second factor stays. 400\n``link_used`` or ``link_invalid``; 422 password errors.",
+        "description": "Set a new password with a reset link's token. Signs out every\nsession and revokes every API token. The second factor stays: an\naccount that has one also sends ``code`` or ``recovery_code``, else\n401 ``second_factor_required`` (401 ``invalid_credentials`` for a\nwrong one). 400 ``link_used`` or ``link_invalid``; 422 password\nerrors.",
         "operationId": "resetPasswordByLink",
         "requestBody": {
           "content": {
@@ -62146,6 +62828,108 @@
           }
         },
         "summary": "Reset Password By Link",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/password/reset/lost-factor": {
+      "post": {
+        "description": "Lost the password, the authenticator and the recovery codes: from\nthe reset page, mail a link that confirms a reset of two-step sign-in.\nThe reset link is checked, not spent. After the wait, a new reset link\nsets the password without a code. 400 ``link_used`` or\n``link_invalid``; 409 for an account an admin made.",
+        "operationId": "requestMfaRecoveryByResetLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Request Mfa Recovery By Link",
         "tags": [
           "auth"
         ]
@@ -63821,7 +64605,7 @@
     },
     "/api/auth/users/{user_id}": {
       "delete": {
-        "description": "Delete an account (fresh second factor needed). One that never\nsigned in and still waits is removed; any other has its personal data\nerased (409 for the last admin or a live portfolio).",
+        "description": "Delete an account with a reason (fresh second factor needed). One\nthat never signed in and still waits is removed; any other has its\npersonal data erased (409 for the last admin or a live portfolio).",
         "operationId": "deleteUser",
         "parameters": [
           {
@@ -63830,6 +64614,19 @@
             "required": true,
             "schema": {
               "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Why the account is deleted, kept in the audit log.",
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "description": "Why the account is deleted, kept in the audit log.",
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Reason",
               "type": "string"
             }
           }
@@ -75206,7 +76003,8 @@
                     "running",
                     "succeeded",
                     "failed",
-                    "cancelled"
+                    "cancelled",
+                    "interrupted"
                   ],
                   "type": "string"
                 },
@@ -82439,6 +83237,170 @@
         "tags": [
           "notifications"
         ]
+      }
+    },
+    "/api/notifications/alert-email": {
+      "delete": {
+        "description": "Send alert emails to your account address again.",
+        "operationId": "clearAlertEmail",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Clear Alert Email",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
+      },
+      "put": {
+        "description": "Send alert emails to another address. That address gets a\nconfirmation link first, and no alert goes there until it is opened\n(``alert_email_pending`` until then). Your account address takes\neffect at once. 409 ``email_unavailable`` when this server can't send\nemail.",
+        "operationId": "setAlertEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertEmailUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Alert Email",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.self"
       }
     },
     "/api/notifications/clear": {
@@ -105804,6 +106766,14 @@
       "status": 403
     },
     {
+      "action": "Wait for one to finish, or cancel one.",
+      "code": "heavy_queue_full",
+      "generic": false,
+      "meaning": "You have too many data or export jobs waiting.",
+      "refusal": false,
+      "status": 429
+    },
+    {
       "action": "Wait a moment, then send it again with the same key.",
       "code": "idempotency_key_in_flight",
       "generic": false,
@@ -106196,6 +107166,14 @@
       "status": 422
     },
     {
+      "action": "Enter a code from your authenticator app or a recovery code.",
+      "code": "second_factor_required",
+      "generic": false,
+      "meaning": "This account also needs a code to reset the password.",
+      "refusal": false,
+      "status": 401
+    },
+    {
       "action": "Ask the admin for an account.",
       "code": "signup_closed",
       "generic": false,
@@ -106218,6 +107196,22 @@
       "meaning": "A skill with this name already exists.",
       "refusal": false,
       "status": 409
+    },
+    {
+      "action": "Ask your admin to read the server log.",
+      "code": "start_failed",
+      "generic": false,
+      "meaning": "Stonks could not start.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Wait a few seconds and try again.",
+      "code": "starting",
+      "generic": false,
+      "meaning": "Stonks is starting.",
+      "refusal": false,
+      "status": 503
     },
     {
       "action": "Wait for the time in Retry-After and try again.",
@@ -106312,6 +107306,14 @@
       "code": "validation_failed",
       "generic": true,
       "meaning": "The request does not match its schema.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Type your current password again.",
+      "code": "wrong_password",
+      "generic": false,
+      "meaning": "Your password is wrong.",
       "refusal": false,
       "status": 422
     }

@@ -4,6 +4,7 @@
  * console only draws them. A payload that does not match falls back to the
  * event's markdown, so a widget is never blank (CHAT-GENUI-3).
  */
+import type { JobStatus } from '../../../../api/models';
 
 export type Cell = string | number | null;
 
@@ -37,7 +38,7 @@ export interface RunCardData {
   jobId?: string | null;
   runId?: string | null;
   strategy: string;
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  status: JobStatus;
   trialsDone?: number | null;
   trialsBudget?: number | null;
   bestObjective?: number | null;

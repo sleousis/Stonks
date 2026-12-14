@@ -126,6 +126,7 @@
         </div>
 
         @if (viaSession()) {
+          <app-profile-mfa-recovery />
           @if (m.mfa_enrolled) {
             <app-profile-passkeys />
           }

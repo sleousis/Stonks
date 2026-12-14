@@ -137,6 +137,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| POST | `/api/auth/alert-email/confirm` | Confirm Alert Email | none | [TokenRequest](#tokenrequest) |  |
 | GET | `/api/auth/check` | Check Auth | sign-in |  | [AuthCheck](#authcheck) |
 | GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
 | POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
@@ -149,6 +150,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
+| GET | `/api/auth/mfa/recovery` | Get Mfa Recovery | `account.self` |  | [MfaRecoveryView](#mfarecoveryview) |
+| POST | `/api/auth/mfa/recovery` | Request Mfa Recovery | none |  | [AcceptedView](#acceptedview) |
+| DELETE | `/api/auth/mfa/recovery` | Cancel Mfa Recovery | `account.self` |  |  |
+| POST | `/api/auth/mfa/recovery/confirm` | Confirm Mfa Recovery | none | [TokenRequest](#tokenrequest) | [MfaRecoveryView](#mfarecoveryview) |
 | POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | GET | `/api/auth/passkeys` | List Passkeys | `account.self` |  | [Page_PasskeyView_](#page_passkeyview_) |
 | POST | `/api/auth/passkeys` | Add Passkey | `account.self` | [PasskeyAddRequest](#passkeyaddrequest) | [PasskeyView](#passkeyview) |
@@ -159,6 +164,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/password` | Change Password | `password.change` | [PasswordChangeRequest](#passwordchangerequest) |  |
 | POST | `/api/auth/password/forgot` | Forgot Password | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/password/reset` | Reset Password By Link | none | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
+| POST | `/api/auth/password/reset/lost-factor` | Request Mfa Recovery By Link | none | [TokenRequest](#tokenrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/recovery-codes` | Regenerate Recovery Codes | `mfa.recovery_codes` |  | [RecoveryCodesView](#recoverycodesview) |
 | GET | `/api/auth/sessions` | List Sessions | `account.self` |  | [Page_SessionView_](#page_sessionview_) |
 | POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `account.self` |  | [SessionsRevokedView](#sessionsrevokedview) |
@@ -518,6 +524,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/notifications` | List Notifications | sign-in |  | [FeedView](#feedview) |
+| PUT | `/api/notifications/alert-email` | Set Alert Email | `notifications.self` | [AlertEmailUpdate](#alertemailupdate) | [PreferencesView](#preferencesview) |
+| DELETE | `/api/notifications/alert-email` | Clear Alert Email | `notifications.self` |  | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
@@ -927,6 +935,7 @@ it leaves a `request.refused` row in the audit log.
 | `error` | 400 | The request failed for a reason with no code of its own. | Read the detail, fix the request and try again. |
 | `eval_gate` | 409 | The model did not pass the assistant's evaluation. | Pick a model that passed, or run the evaluation again. |
 | `forbidden` | 403 | Your role cannot do this. | Ask an admin if you need it. Audited. |
+| `heavy_queue_full` | 429 | You have too many data or export jobs waiting. | Wait for one to finish, or cancel one. |
 | `idempotency_key_in_flight` | 409 | The first request with this key is still running. | Wait a moment, then send it again with the same key. |
 | `idempotency_key_required` | 400 | This write needs an Idempotency-Key header. | Send a fresh key with the request. |
 | `idempotency_key_reused` | 422 | The Idempotency-Key was used for a different request. | Send a fresh key. |
@@ -976,9 +985,12 @@ it leaves a `request.refused` row in the audit log.
 | `reason_required` | 422 | Approve and auto need a reason, kept in the audit log. | Say why you switch, then try again. |
 | `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
 | `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
+| `second_factor_required` | 401 | This account also needs a code to reset the password. | Enter a code from your authenticator app or a recovery code. |
 | `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |
 | `skill_conflict` | 409 | The skill changed since you opened it. | Reload and make your change again. |
 | `skill_exists` | 409 | A skill with this name already exists. | Pick another name. |
+| `start_failed` | 503 | Stonks could not start. | Ask your admin to read the server log. |
+| `starting` | 503 | Stonks is starting. | Wait a few seconds and try again. |
 | `state_busy` | 503 | The database is busy with another write. | Wait for the time in Retry-After and try again. |
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
@@ -991,6 +1003,7 @@ it leaves a `request.refused` row in the audit log.
 | `upstream_failed` | 502 | A broker or data vendor answered with an error. | Try again later. If it keeps happening, check the provider's status. |
 | `upstream_unavailable` | 503 | A broker or data vendor did not answer in time. | Try again in a minute. The provider field names who did not answer. |
 | `validation_failed` | 422 | The request does not match its schema. | Fix the fields listed in errors and send it again. |
+| `wrong_password` | 422 | Your password is wrong. | Type your current password again. |
 
 ## Schemas
 
@@ -1091,6 +1104,14 @@ it leaves a `request.refused` row in the audit log.
 | `portfolio_id` | string | yes |  |
 | `skipped` | list[string] | yes | Active strategies that could not be loaded. |
 | `strategies` | list[string] | yes | Active strategies asked, in registry order. |
+
+### AlertEmailUpdate
+
+Another address for alert emails. It gets a confirmation link and no alert until someone opens it (REQ-NOTIF-MAIL-8). Your account address takes effect at once.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `address` | string | yes |  |
 
 ### AlertView
 
@@ -1570,7 +1591,7 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `sources` | dict[str, integer] | yes | Fills by source: manual or broker. |
 | `total_pnl` | number | yes |  |
 | `trades` | integer | yes | Closed round trips: what the report is based on. |
-| `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the active strategies' signals at the entry. |
+| `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the signals of the strategies that were active on the entry day. |
 | `win_rate` | number \| null | yes | Null for fewer than min_rate_trades closed trades, as in every group. |
 
 ### BenchmarkStatsView
@@ -2489,15 +2510,18 @@ A trading day's note: the plan before, the review after. Replaces what was there
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirm` | string | yes |  |
+| `password` | string | yes |  |
 
 ### DeletionCheckView
 
-What stops the account being deleted now. Empty and false: nothing.
+What stops the account being deleted now (empty and false: nothing) and what a deletion leaves alone.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `grace_days` | integer | yes |  |
 | `last_admin` | boolean | yes |  |
 | `portfolios` | list[[PortfolioBlockerView](#portfolioblockerview)] | yes |  |
+| `stays_at_broker` | list[[StayingPositionView](#stayingpositionview)] | yes |  |
 
 ### DemoPointView
 
@@ -3714,10 +3738,14 @@ Thresholds for ``stonks health`` (``[production.health]``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `failed_signin_warn_per_day` | integer | no |  |
 | `ingest_failure_lookback_hours` | integer | no |  |
+| `late_fire_lookback_hours` | integer | no |  |
+| `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
+| `scheduler_heartbeat_minutes` | integer | no |  |
 | `slow_query_window_minutes` | integer | no |  |
 | `stalled_lab_job_minutes` | integer | no |  |
 | `stuck_ingest_minutes` | integer | no |  |
@@ -4191,12 +4219,13 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `parked` | boolean | no |  |
 | `progress` | number | yes |  |
 | `progress_tree` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
+| `queue_position` | integer \| null | no |  |
 | `result` | any | no |  |
 | `server_time` | date-time \| null | no |  |
 | `stalled_since` | date-time \| null | no |  |
 | `stalled_step` | string \| null | no |  |
 | `started_at` | date-time \| null | no |  |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |
 
@@ -4219,7 +4248,7 @@ One ``data:`` payload of the job event stream.
 | `server_time` | date-time \| null | no |  |
 | `stalled_since` | date-time \| null | no |  |
 | `stalled_step` | string \| null | no |  |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |
 
@@ -4269,6 +4298,7 @@ One order: why it was placed, the signal context, the outcome and the notes peop
 | `portfolio_id` | string \| null | yes |  |
 | `quantity` | number | yes |  |
 | `shortfall` | [ShortfallView](#shortfallview) \| null | yes |  |
+| `shortfall_missing` | "no_decision_price" \| null | no |  |
 | `side` | string | yes |  |
 | `status` | string | yes |  |
 | `status_reason` | string \| null | yes |  |
@@ -4434,7 +4464,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `run_id` | string \| null | no |  |
 | `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `total_planned` | integer \| null | no |  |
 | `trials` | list[[LabTrialView](#labtrialview)] | no |  |
 | `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |
@@ -4873,6 +4903,7 @@ A portfolio's exposure with each held fund split into what it holds (roadmap 23.
 | `currency` | string | yes | Reporting currency. Amounts are not FX-converted. |
 | `funds_without_list` | list[string] | no | Held funds (ETFs) with no holdings list, counted as one name each. |
 | `look_through` | [LookThrough](#lookthrough) | yes |  |
+| `not_looked_through` | list[[NotLookedThroughView](#notlookedthroughview)] | no | Holdings with no matching ticker, so no list can split them. Each counts whole at its value. |
 | `notes` | list[string] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `total_value` | number | yes |  |
@@ -5287,6 +5318,14 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 | `code` | string \| null | no |  |
 | `recovery_code` | string \| null | no |  |
 
+### MfaRecoveryView
+
+A request to reset a lost second factor (REQ-ACCT-REG-15).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `due_at` | string \| null | no |  |
+
 ### MfaView
 
 | Field | Type | Required | Description |
@@ -5455,6 +5494,15 @@ Why a backtest traded nothing (``stonks.backtest.no_trades``).
 | `code` | "not_fitted" \| "outside_universe" \| "no_bars" \| "short_history" \| "missing_data" \| "no_earnings" \| "earnings_unranked" \| "no_signals" \| "no_orders" \| "no_fills" | yes |  |
 | `message` | string | yes |  |
 | `params` | dict[str, string \| integer] | no |  |
+
+### NotLookedThroughView
+
+A holding no ticker maps to (a synced account's fund Stonks does not know), counted whole at its value (REQ-BOOKS-LT-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `symbol` | string | yes | The broker's symbol. |
+| `value` | number | yes | Market value in the book. |
 
 ### NoteRequest
 
@@ -6615,7 +6663,9 @@ WebAuthn options for ``navigator.credentials.create`` or ``get`` (the JSON form,
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `code` | string \| null | no |  |
 | `password` | string | yes |  |
+| `recovery_code` | string \| null | no |  |
 | `token` | string | yes |  |
 
 ### PasswordResetRequest
@@ -7228,6 +7278,8 @@ Only what is given changes.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `alert_email` | string \| null | no |  |
+| `alert_email_pending` | string \| null | no |  |
 | `channel_defaults` | list[[ChannelDefaultView](#channeldefaultview)] | no |  |
 | `channels` | list[string] | yes |  |
 | `economic_alerts` | [EconomicAlertsView](#economicalertsview) \| null | no |  |
@@ -9311,6 +9363,16 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 | `adminFix` | string \| null | no | Admins only: how to fix it. |
 | `code` | string | yes | context_floor, gpu_share, ollama_version, unverified_model, ... |
 
+### StayingPositionView
+
+A position at a broker, as of the last sync.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `portfolio` | string | yes |  |
+| `quantity` | number | yes |  |
+| `symbol` | string | yes |  |
+
 ### StepUpdate
 
 | Field | Type | Required | Description |
@@ -9963,6 +10025,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `fx_missing` | list[string] | no |  |
 | `groups` | list[[TcaGroupView](#tcagroupview)] | yes |  |
 | `groups_base` | list[[TcaMoneyView](#tcamoneyview)] | no |  |
+| `orders_without_decision` | integer | no |  |
 | `portfolio_id` | string | yes |  |
 | `since` | date \| null | yes |  |
 | `until` | date \| null | yes |  |

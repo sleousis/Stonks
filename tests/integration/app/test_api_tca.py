@@ -172,3 +172,48 @@ def test_the_shell_acting_as_a_viewer_cannot_write_notes(app, people, settings):
     service = TcaService(app.state.services.context)
     with pytest.raises(PermissionDenied):
         service.add_note(viewer, "a1", NoteRequest(note="x"))
+
+
+def _order_without_decision(state, pf: str, client_id: str, ticker: str) -> None:
+    """A manual order placed while prices were stale: no decision price."""
+    at = "2026-03-21T00:00:00+00:00"
+    state.execute(
+        "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+        " created_at, updated_at, portfolio_id, origin)"
+        " VALUES (?, ?, 'buy', 5, 'market', 'filled', ?, ?, ?, 'manual')",
+        [client_id, ticker, at, at, pf],
+    )
+    state.execute(
+        "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+        " portfolio_id) VALUES (?, ?, 5, 101.0, 0, ?, ?)",
+        [client_id, ticker, at, pf],
+    )
+
+
+def test_an_order_without_a_decision_price_is_named_and_counted(app, people, settings):
+    """REQ-BOOKS-TCA-11: the order keeps its journal row with an empty
+    shortfall and the reason, and the summary leaves it out with a count."""
+    with SqliteState(settings.state.path) as state:
+        _order_without_decision(state, people["pf_a"], "a2", "UP.US")
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        page = c.get("/api/tca/journal", headers=people["alice"]).json()
+        rows = {e["client_id"]: e for e in page["items"]}
+        assert page["total"] == 2
+        assert rows["a2"]["shortfall"] is None
+        assert rows["a2"]["shortfall_missing"] == "no_decision_price"
+        assert rows["a1"]["shortfall_missing"] is None
+        detail = c.get("/api/tca/orders/a2", headers=people["alice"]).json()
+        assert detail["shortfall_missing"] == "no_decision_price"
+        summary = c.get("/api/tca/summary", headers=people["alice"]).json()
+        [group] = summary["groups"]
+        assert group["orders"] == 1
+        assert group["is_bps"] == pytest.approx(50.0)
+        assert summary["orders_without_decision"] == 1
+        other = c.get(
+            "/api/tca/summary", params={"ticker": "DOWN.US"}, headers=people["alice"]
+        ).json()
+        assert other["orders_without_decision"] == 0
+        later = c.get(
+            "/api/tca/summary", params={"since": "2026-03-22"}, headers=people["alice"]
+        ).json()
+        assert later["orders_without_decision"] == 0

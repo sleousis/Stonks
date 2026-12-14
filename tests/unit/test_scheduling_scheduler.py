@@ -444,10 +444,10 @@ def test_loop_survives_a_failing_iteration(store, monkeypatch):
 
     real = s.run_pending
 
-    def flaky():
+    def flaky(*lane):
         if next(boom, False):
             raise RuntimeError("database is locked")
-        return real()
+        return real(*lane)
 
     monkeypatch.setattr(s, "run_pending", flaky)
     waits = []

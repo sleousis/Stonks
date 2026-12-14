@@ -234,7 +234,25 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         f"{_SIGNUP}.verify_link_hours", "accounts", "Confirm link lifetime", "In hours."
     ),
     EditableSetting(
+        f"{_SIGNUP}.resend_per_hour",
+        "accounts",
+        "Confirm links an hour",
+        "New confirm links one account may ask for in an hour.",
+    ),
+    EditableSetting(
         f"{_SIGNUP}.reset_link_minutes", "accounts", "Reset link lifetime", "In minutes."
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.recovery_link_hours",
+        "accounts",
+        "Lost second factor link lifetime",
+        "In hours.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.recovery_wait_hours",
+        "accounts",
+        "Lost second factor wait",
+        "Hours between a confirmed request and the reset. A signed-in session can cancel it.",
     ),
     EditableSetting(
         f"{_SIGNUP}.unverified_days",

@@ -21,6 +21,7 @@ from stonks.config import HealthConfig, RiskPolicy
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
+from stonks.production.health import HealthCheck
 from stonks.production.pnl import PnlRow, load_pnl
 from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.store.bars import prices_relation
@@ -133,11 +134,11 @@ class OperationsService:
         context: AppContext,
         *,
         degraded: Callable[[], list[DegradedBlockView]] | None = None,
-        deploy_warnings: Callable[[], list[str] | None] | None = None,
+        deploy_check: Callable[[], HealthCheck | None] | None = None,
     ) -> None:
         self._ctx = context
         #: Automatic deploy problems (REQ-OPS-CD-39); None while deploys are off.
-        self._deploy_warnings = deploy_warnings
+        self._deploy_check = deploy_check
         self._degraded = degraded or list
 
     # ---- risk --------------------------------------------------------------
@@ -180,18 +181,18 @@ class OperationsService:
     def deploy_checks(self) -> list[HealthCheckView]:
         """``deploys`` (REQ-OPS-CD-39): a warning when an update failed and
         left the app stopped, updates have waited a day, or the deployer is
-        silent. No check while automatic deploys are off."""
-        if self._deploy_warnings is None:
+        silent. No check while automatic deploys are off. ``stonks health``
+        runs the same check (:meth:`DeployService.health_check`)."""
+        if self._deploy_check is None:
             return []
-        try:
-            problems = self._deploy_warnings()
-        except Exception as exc:  # a broken deploy home never breaks health
-            problems = [f"the deploy folder could not be read ({type(exc).__name__})"]
-        if problems is None:
+        check = self._deploy_check()
+        if check is None:
             return []
-        if not problems:
-            return [HealthCheckView(name="deploys", ok=True, detail="ok")]
-        return [HealthCheckView(name="deploys", ok=False, detail="; ".join(problems), warning=True)]
+        return [
+            HealthCheckView(
+                name=check.name, ok=check.ok, detail=check.detail, warning=check.warning
+            )
+        ]
 
     def signup_checks(self, *, email_available: bool | None = None) -> list[HealthCheckView]:
         """``signup_email`` (open sign-up, REQ-ACCT-SIGNUP-13): warns when

@@ -43,6 +43,7 @@ from stonks.accounts import (
     sign_in_gate,
 )
 from stonks.accounts.consents import ConsentService, ConsentStatus
+from stonks.accounts.deletion import AccountDeletion
 from stonks.accounts.models import UiLanguage
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
@@ -62,9 +63,11 @@ from stonks.auth.errors import (
     MfaRequired,
     NotAuthenticated,
     PermissionDenied,
+    SecondFactorNeeded,
     StepUpRequired,
     TooManyAttempts,
 )
+from stonks.auth.mfa_recovery import RecoveryRequests
 from stonks.auth.notices import (
     NEW_DEVICE_DAYS,
     SecurityNotice,
@@ -606,6 +609,7 @@ class AuthService:
                         ip=ip,
                     )
                 raise AccountNotReady(code)
+            self._apply_due_recovery(state, user.id, ip=ip)
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
             passkey = enrolled and bool(self._known_passkeys(state, user.id))
             with state.transaction():
@@ -815,32 +819,9 @@ class AuthService:
             if row["mfa_enrolled_at"] is None:
                 self._release(state, attempt)
                 raise ConflictError("no second factor is set up yet; enrol first")
-            method: MfaMethod
-            if code:
-                box = self._secret_box()
-                secret = self._open_secret(box, row["totp_secret_enc"], info.user.id)
-                step = self._totp.verify(
-                    secret, code, last_step=row["totp_last_step"], at=self._now()
-                )
-                # Claim the step atomically: of two parallel checks of one
-                # code, only the one whose update lands is accepted.
-                if step is not None:
-                    claimed = state.execute(
-                        "UPDATE users SET totp_last_step = ? WHERE id = ?"
-                        " AND (totp_last_step IS NULL OR totp_last_step < ?)",
-                        [step, info.user.id, step],
-                    )
-                    if claimed.rowcount != 1:
-                        step = None
-                ok, method = step is not None, "totp"
-            else:
-                code_hash = hash_code(recovery_code or "")
-                used = state.execute(
-                    "UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ?"
-                    " AND used_at IS NULL",
-                    [_iso(self._now()), info.user.id, code_hash],
-                )
-                ok, method, step = used.rowcount == 1, "recovery_code", None
+            ok, method = self._spend_factor(
+                state, info.user.id, row, code=code, recovery_code=recovery_code
+            )
             if not ok:
                 AuditLog(state).record(
                     f"user:{info.user.id}",
@@ -873,6 +854,83 @@ class AuthService:
         return MfaResult(
             session=session, recovery_codes=None, method=method, recovery_codes_left=left
         )
+
+    def _spend_factor(
+        self,
+        state: SqliteState,
+        user_id: str,
+        row: Any,
+        *,
+        code: str | None,
+        recovery_code: str | None,
+    ) -> tuple[bool, MfaMethod]:
+        """Check a TOTP code (claiming its step) or spend a recovery code."""
+        if code:
+            box = self._secret_box()
+            secret = self._open_secret(box, row["totp_secret_enc"], user_id)
+            step = self._totp.verify(secret, code, last_step=row["totp_last_step"], at=self._now())
+            # Claim the step atomically: of two parallel checks of one
+            # code, only the one whose update lands is accepted.
+            if step is not None:
+                claimed = state.execute(
+                    "UPDATE users SET totp_last_step = ? WHERE id = ?"
+                    " AND (totp_last_step IS NULL OR totp_last_step < ?)",
+                    [step, user_id, step],
+                )
+                if claimed.rowcount != 1:
+                    step = None
+            return step is not None, "totp"
+        used = state.execute(
+            "UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ?"
+            " AND used_at IS NULL",
+            [_iso(self._now()), user_id, hash_code(recovery_code or "")],
+        )
+        return used.rowcount == 1, "recovery_code"
+
+    def check_reset_factor(
+        self,
+        user_id: str,
+        *,
+        code: str | None,
+        recovery_code: str | None,
+        ip: str | None = None,
+    ) -> MfaMethod | None:
+        """The second factor of a password reset (REQ-ACCT-REG-8): None when
+        the account has none, else the method that passed. Counts toward
+        the same second-factor limit as a sign-in. Raises
+        :class:`SecondFactorNeeded` when neither code was sent and
+        :class:`InvalidCredentials` for a wrong one."""
+        with self._state() as state:
+            # A lost second factor whose wait is over no longer stands in
+            # the way of a person who lost the password too (REQ-ACCT-REG-15).
+            self._apply_due_recovery(state, user_id, ip=ip)
+            row = self._auth_row(state, user_id)
+            if row["mfa_enrolled_at"] is None:
+                return None
+            if not code and not recovery_code:
+                raise SecondFactorNeeded()
+            if code and recovery_code:
+                raise ValidationError("send exactly one of code or recovery_code")
+            user = UserRepository(state).get(user_id)
+            key = (user.email or user.id).lower()
+            attempt = self._reserve(state, key, ip, "mfa")
+            ok, method = self._spend_factor(
+                state, user_id, row, code=code, recovery_code=recovery_code
+            )
+            with state.transaction():
+                if ok:
+                    self._succeeded(state, attempt)
+                AuditLog(state).record(
+                    f"user:{user_id}",
+                    "auth.mfa.reset_check" if ok else "auth.mfa.failed",
+                    "user",
+                    user_id,
+                    details={"method": method, "reason": "password_reset"},
+                    ip=ip,
+                )
+            if not ok:
+                raise InvalidCredentials("wrong code")
+            return method
 
     def _sign_in_notice(
         self,
@@ -922,6 +980,12 @@ class AuthService:
             return None
         state.execute("UPDATE sessions SET revoked_at = ? WHERE id_hash = ?", [now, info.id_hash])
         state.execute("UPDATE users SET last_login_at = ? WHERE id = ?", [now, info.user.id])
+        # REQ-ACCT-REG-9: signing in keeps an account that was to be deleted.
+        if AccountDeletion(state).cancel(info.user.id, actor=f"user:{info.user.id}", ip=ip):
+            self._notify(
+                state,
+                SecurityNotice(info.user.id, "deletion_cancelled", ip=ip, user_agent=user_agent),
+            )
         return self._open_session(
             state, info.user.id, mfa_verified=True, ip=ip, user_agent=user_agent
         )
@@ -1267,6 +1331,15 @@ class AuthService:
                 )
                 self._notify(state, SecurityNotice(principal.user_id, "password_changed", ip=ip))
 
+    def check_own_password(self, principal: Principal, password: str) -> None:
+        """The person types their password again before a step that cannot
+        be taken back. Wrong: a 422 field error on ``password``, since the
+        session itself is fine."""
+        with self._state() as state:
+            stored = self._auth_row(state, principal.user_id)["password_hash"]
+        if not self._hasher.verify(stored, password or ""):
+            raise FieldError("password", "wrong_password", "your password is wrong")
+
     @property
     def policy(self) -> PasswordPolicy:
         if self._policy is None:
@@ -1551,6 +1624,8 @@ class AuthService:
                 raise ConflictError("a user with that email already exists")
             state.execute("UPDATE users SET email = ? WHERE id = ?", [address, user_id])
             AccountTokens(state).revoke_all(user_id)
+            # A reset of two-step sign-in confirmed from the old mailbox is void.
+            RecoveryRequests(state).cancel(user_id, actor=principal.actor, now=self._now())
             AuditLog(state).record(
                 principal.actor,
                 "user.email",
@@ -1763,18 +1838,40 @@ class AuthService:
     def _reset_mfa(self, actor: str, user_id: str, *, ip: str | None = None) -> None:
         with self._state() as state, state.transaction():
             self._human(UserRepository(state), user_id)
-            self._notify(state, SecurityNotice(user_id, "mfa_reset"))
-            state.execute(
-                "UPDATE users SET totp_secret_enc = NULL, mfa_enrolled_at = NULL,"
-                " totp_last_step = NULL WHERE id = ?",
-                [user_id],
-            )
-            state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user_id])
-            state.execute("DELETE FROM passkeys WHERE user_id = ?", [user_id])
-            self._revoke_all(state, user_id)
-            self._revoke_tokens(state, user_id)
-            self._drop_telegram(state, user_id, actor=actor, reason="mfa_reset")
+            self._clear_mfa(state, user_id, actor=actor)
+            # Any waiting self-service request is moot now.
+            RecoveryRequests(state).cancel(user_id, actor=actor, now=self._now())
             AuditLog(state).record(actor, "auth.mfa.reset", "user", user_id, ip=ip)
+
+    def _clear_mfa(self, state: SqliteState, user_id: str, *, actor: str) -> None:
+        """Clear the second factor in the caller's transaction: the person
+        sets up a new one at the next sign-in. Sessions, API tokens and the
+        Telegram link go too."""
+        self._notify(state, SecurityNotice(user_id, "mfa_reset"))
+        state.execute(
+            "UPDATE users SET totp_secret_enc = NULL, mfa_enrolled_at = NULL,"
+            " totp_last_step = NULL WHERE id = ?",
+            [user_id],
+        )
+        state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user_id])
+        state.execute("DELETE FROM passkeys WHERE user_id = ?", [user_id])
+        self._revoke_all(state, user_id)
+        self._revoke_tokens(state, user_id)
+        self._drop_telegram(state, user_id, actor=actor, reason="mfa_reset")
+
+    def _apply_due_recovery(self, state: SqliteState, user_id: str, *, ip: str | None) -> None:
+        """A confirmed request to reset a lost second factor whose wait is
+        over (REQ-ACCT-REG-15) takes effect now: the password or a reset
+        link was just checked, and the person sets up a new authenticator next."""
+        with state.transaction():
+            due = RecoveryRequests(state).take_due(user_id, now=self._now())
+            if due is None:
+                return
+            actor = f"user:{user_id}"
+            self._clear_mfa(state, user_id, actor=actor)
+            AuditLog(state).record(
+                actor, "auth.mfa.recovered", "user", user_id, details={"request": due.id}, ip=ip
+            )
 
     @staticmethod
     def _human(repo: UserRepository, user_id: str) -> User:
@@ -1832,6 +1929,19 @@ class AuthService:
         _revoke_links(state, user_id)
 
     # ---- bootstrap (CLI, shell access implies admin) ---------------------------
+
+    def is_configured(self) -> bool:
+        """True once someone can sign in: a person with a password, a live
+        API token, or the shared ``STONKS_API_TOKEN``. Before that the API
+        answers ``not_configured`` (REQ-API-CORE-19)."""
+        if self._legacy_token():
+            return True
+        with self._state() as state:
+            rows = state.sql(
+                "SELECT 1 FROM users WHERE password_hash IS NOT NULL"
+                " UNION ALL SELECT 1 FROM api_tokens WHERE revoked_at IS NULL LIMIT 1"
+            )
+        return bool(rows)
 
     def bootstrap_admin(self, email: str, password: str, *, actor: str = "service:cli") -> User:
         """Give the bootstrap admin (``usr_owner``) an email and a password so

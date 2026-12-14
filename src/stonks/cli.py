@@ -1249,6 +1249,7 @@ def health(
             report = run_health(
                 state, lake, universe, settings.production.health, settings=settings
             )
+        report = _with_deploy_check(report, settings)
         if notify:
             # Alerts only on a change, a daily reminder or the recovery.
             notify_health_change(report, notifier_from_settings(settings), state)
@@ -1259,7 +1260,14 @@ def health(
     for col in ("check", "status", "detail"):
         table.add_column(col)
     for c in report.checks:
-        table.add_row(c.name, "[green]ok[/green]" if c.ok else "[red]FAIL[/red]", c.detail)
+        status = (
+            "[green]ok[/green]"
+            if c.ok
+            else "[yellow]warn[/yellow]"
+            if c.warning
+            else "[red]FAIL[/red]"
+        )
+        table.add_row(c.name, status, c.detail)
     console.print(table)
 
     if report.healthy:
@@ -1267,6 +1275,19 @@ def health(
         return
     console.print(f"[red]UNHEALTHY[/red]: {len(report.failures)} check(s) failed")
     raise typer.Exit(code=1)
+
+
+def _with_deploy_check(report: Any, settings: Settings) -> Any:
+    """The report plus the ``deploys`` warning the Health page shows
+    (REQ-OPS-CD-39). Unchanged while automatic deploys are off."""
+    from stonks.app.deploys import DeployService
+    from stonks.cli_common import shell_context
+    from stonks.production.health import HealthReport
+
+    check = DeployService(shell_context(migrate_state=False, settings=settings)).health_check()
+    if check is None:
+        return report
+    return HealthReport(checks=[*report.checks, check], checked_at=report.checked_at)
 
 
 @app.command("pnl")
@@ -1348,6 +1369,18 @@ log = get_logger("stonks.cli")
 # ---- REST API server --------------------------------------------------------
 
 
+def _is_loopback_bind(host: str) -> bool:
+    """True when ``host`` binds a loopback address only."""
+    import ipaddress
+
+    if host.strip().lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
 @app.command("serve")
 def serve(
     host: str | None = typer.Option(None, "--host", help="bind address; default \\[api].host"),
@@ -1366,9 +1399,19 @@ def serve(
     settings = _settings()
     bind_host = host or settings.api.host
     bind_port = port or settings.api.port
+    loopback = _is_loopback_bind(bind_host)
     if settings.api.open_reads_on_loopback:
+        if not loopback:
+            # A proxy or tunnel on this host would hand every stranger the
+            # open reads (REQ-ACCT-SEC-6).
+            console.print(
+                f"[red]refusing to serve on {bind_host}: \\[api].open_reads_on_loopback is on. "
+                "Turn it off (unset STONKS_PROFILE=dev or set "
+                "open_reads_on_loopback = false) or bind 127.0.0.1.[/red]"
+            )
+            raise typer.Exit(code=2)
         console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
-    if bind_host not in ("127.0.0.1", "localhost", "::1"):
+    if not loopback:
         log.warning("serve.non_loopback_bind", host=bind_host)
     options: dict[str, Any] = {
         "factory": True,
@@ -1701,6 +1744,7 @@ def users_approve(
 @users_app.command("delete")
 def users_delete(
     email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    reason: str = typer.Option(..., "--reason", help="why, kept in the audit log"),
     yes: bool = typer.Option(False, "--yes", help="confirm: this can't be undone"),
 ) -> None:
     """Delete an account. One that never signed in and still waits is
@@ -1712,8 +1756,59 @@ def users_delete(
         console.print("[red]error:[/red] deleting an account can't be undone; add --yes")
         raise typer.Exit(1)
     svc = _signup_service(_settings())
-    result = _users_call(lambda: svc.delete_from_shell(email))
+    result = _users_call(lambda: svc.delete_from_shell(email, reason=reason))
     console.print(f"account {result}")
+
+
+_EXPORT_OUT = typer.Option(..., "--out", help="the zip file to write")
+
+
+@users_app.command("export")
+def users_export(
+    email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    out: Path = _EXPORT_OUT,
+) -> None:
+    """Export one person's data (REQ-ACCT-ID-11): the same zip they get from
+    Download my data in their profile, with an audit row naming the shell.
+    Their universe definitions come from the lake when it can be read."""
+    from contextlib import contextmanager
+
+    from stonks.accounts.data_export import DataExportService
+    from stonks.accounts.users import UserRepository, normalize_email
+    from stonks.store.lake import DuckDBLake
+
+    settings = _settings()
+
+    @contextmanager
+    def state_factory():
+        with SqliteState(settings.state.path) as state:
+            yield state
+
+    @contextmanager
+    def lake_factory():
+        lake = DuckDBLake(settings.lake.path, read_only=True)
+        try:
+            yield lake
+        finally:
+            lake.close()
+
+    def find() -> str:
+        from stonks.accounts.models import NotFound
+        from stonks.app.errors import NotFoundError
+
+        with state_factory() as state:
+            try:
+                return UserRepository(state).get_by_email(normalize_email(email)).id
+            except NotFound:
+                raise NotFoundError("no user with that email") from None
+
+    svc = DataExportService(
+        state_factory, data_dir=lambda: Path(settings.state.path).parent, lake=lake_factory
+    )
+    user_id = _users_call(find)
+    data = _users_call(lambda: svc.export_for_admin(user_id, actor="service:cli"))
+    out.write_bytes(data)
+    console.print(f"wrote {out} ({len(data)} bytes)")
 
 
 # ---- lab --------------------------------------------------------------------

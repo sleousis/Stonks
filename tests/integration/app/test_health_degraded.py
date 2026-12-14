@@ -5,9 +5,18 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 import stonks.store.state as state_mod
 from stonks.store.state import SqliteState
 from tests.integration.app.conftest import AUTH
+
+
+@pytest.fixture(autouse=True)
+def _runner_speed_never_counts(monkeypatch):
+    """A busy test machine can stall any query for a second. Only the slow
+    queries a test records itself count here."""
+    monkeypatch.setattr(state_mod, "SLOW_QUERY_SECONDS", 1e9)
 
 
 def _stall_a_lab_job(app) -> str:

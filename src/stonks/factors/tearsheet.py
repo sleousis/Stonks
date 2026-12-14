@@ -42,6 +42,7 @@ from typing import Any, Literal, cast, get_args
 import numpy as np
 import pandas as pd
 
+from stonks.core.cancel import checkpoint
 from stonks.core.timeutil import day_end, day_start
 from stonks.core.types import AssetClass
 from stonks.factors.base import Factor
@@ -579,6 +580,7 @@ def factor_tearsheet(
     summaries: list[HorizonSummary] = []
     series: dict[int, pd.Series] = {}
     for h in opts.horizons:
+        checkpoint()  # a job past its time limit stops here
         summary, ic = _horizon_summary(h, scores, labels[h].reindex(sampled), opts)
         summaries.append(summary)
         series[h] = ic
@@ -588,6 +590,7 @@ def factor_tearsheet(
 
     by_group: dict[str, list[GroupIC]] = {}
     for column in ("sector", "asset_class"):
+        checkpoint()
         classes = _classification(lake, request.universe, column)
         row = [classes.get(t, "unknown") for t in request.universe]
         by_group[column] = _group_ics(

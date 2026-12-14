@@ -14,7 +14,7 @@ import {
   untracked,
 } from '@angular/core';
 
-import type { JobStatus } from '../../api/models';
+import { type JobStatus, TERMINAL_JOB_STATUSES } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { JobHandle } from '../../core/jobs/jobs.service';
@@ -67,6 +67,8 @@ export function jobText(
       return t('Failed.');
     case 'cancelled':
       return t('Cancelled.');
+    case 'interrupted':
+      return t('Interrupted when Stonks restarted.');
     default:
       return queuedText(lane);
   }
@@ -879,7 +881,7 @@ export class LiveProgress {
 }
 
 function isEnded(status: JobStatus | null): boolean {
-  return status === 'succeeded' || status === 'failed' || status === 'cancelled';
+  return !!status && TERMINAL_JOB_STATUSES.includes(status);
 }
 
 function clamp(f: number): number {

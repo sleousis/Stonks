@@ -53,6 +53,12 @@ def _syntax(email: str) -> tuple[str, str]:
     return normalized, result.domain.lower()
 
 
+def check_syntax(email: str) -> str:
+    """The normalized address when its syntax is valid (no domain rules),
+    else :class:`EmailRejected` ``email_invalid``."""
+    return _syntax(email or "")[0]
+
+
 def _in(domain: str, domains: Collection[str]) -> bool:
     """``domain`` or a parent of it is in ``domains``."""
     parts = domain.split(".")

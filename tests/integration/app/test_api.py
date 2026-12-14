@@ -84,6 +84,9 @@ def test_every_mutating_route_requires_token(app, client):
         "/api/auth/signup/resend",
         "/api/auth/password/forgot",
         "/api/auth/password/reset",
+        "/api/auth/mfa/recovery/confirm",
+        "/api/auth/password/reset/lost-factor",
+        "/api/auth/alert-email/confirm",
     }
     mutating = [
         (m, p)
@@ -135,9 +138,11 @@ def test_validation_error_is_problem_details(client):
     assert body["errors"][0]["loc"][-1] == "limit"
 
 
-def test_limit_above_max_is_rejected(client, settings):
+def test_limit_above_max_is_clamped(client, settings):
+    """REQ-BOOKS-LIM-3: a bigger page is clamped to the cap, not refused."""
     resp = client.get("/api/jobs", params={"limit": settings.api.max_page_size + 1})
-    assert resp.status_code == 422
+    assert resp.status_code == 200
+    assert resp.json()["limit"] == settings.api.max_page_size
 
 
 def test_unknown_api_route_is_problem_404(client):

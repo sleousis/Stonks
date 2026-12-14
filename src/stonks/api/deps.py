@@ -460,13 +460,12 @@ def page_params(
     limit: Annotated[int | None, Query(ge=1, description="page size")] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> PageParams:
+    """The page a list route reads. A ``limit`` above ``max_page_size`` is
+    clamped to it, not refused (REQ-BOOKS-LIM-3): the answer's ``limit``
+    says the size served."""
     cfg = get_api_config(request)
     size = cfg.default_page_size if limit is None else limit
-    if size > cfg.max_page_size:
-        from stonks.app.errors import ValidationError
-
-        raise ValidationError(f"limit must be <= {cfg.max_page_size}")
-    return PageParams(limit=size, offset=offset)
+    return PageParams(limit=min(size, cfg.max_page_size), offset=offset)
 
 
 PageDep = Annotated[PageParams, Depends(page_params)]

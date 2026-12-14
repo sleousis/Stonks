@@ -104,6 +104,11 @@ def _probe_response(request: Request, view: ProbeView, what: str) -> ProbeView |
     summary="Liveness probe (process and hosted scheduler)",
 )
 def live(request: Request, services: ServicesDep) -> ProbeView | JSONResponse:
+    # Answers before startup work ends (REQ-QUAL-RES-1); a failed start fails
+    # it, so a supervisor restarts the process.
+    gate = getattr(request.app.state, "startup", None)
+    if gate is not None and gate.failed:
+        return problem(request, 503, detail="not live: startup failed", code="start_failed")
     return _probe_response(request, services.schedule.liveness(), "not live")
 
 
@@ -115,6 +120,10 @@ def live(request: Request, services: ServicesDep) -> ProbeView | JSONResponse:
     summary="Readiness probe (state migrated, lake present)",
 )
 def ready(request: Request, services: ServicesDep) -> ProbeView | JSONResponse:
+    gate = getattr(request.app.state, "startup", None)
+    if gate is not None and gate.state in ("starting", "failed"):
+        code = "starting" if gate.starting else "start_failed"
+        return problem(request, 503, detail=f"not ready: {gate.state}", code=code)
     return _probe_response(request, services.schedule.readiness(), "not ready")
 
 

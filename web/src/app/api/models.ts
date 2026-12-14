@@ -11,8 +11,18 @@ export interface Page<T> {
 }
 
 export type StrategyStatus = 'active' | 'shadow' | 'retired';
-export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
-export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = ['succeeded', 'failed', 'cancelled'];
+export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
+export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = [
+  'succeeded',
+  'failed',
+  'cancelled',
+  'interrupted',
+];
+
+/** Ended without a result and nobody asked: it broke, or a server stop cut it off. */
+export function jobBroke(status: JobStatus | null | undefined): boolean {
+  return status === 'failed' || status === 'interrupted';
+}
 
 /** An account a broker connection found (the connections flavour of BrokerAccountView). */
 export type { StonksAppConnectionsBrokerAccountView as ConnectedAccountView } from './generated/types.gen';

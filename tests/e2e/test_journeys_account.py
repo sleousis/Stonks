@@ -402,6 +402,8 @@ def test_whats_new_clears_its_dot_on_every_device(browse, stack, viewport):
         v.page.locator(avatar).click()
         v.page.locator("#account-menu").get_by_role("link", name="What's new").click()
     expect(v.page.get_by_role("heading", level=1)).to_have_text("What's new")
+    # The page opens on the newest notes, and the 1.0 note is among the older ones.
+    v.page.get_by_role("button", name="Show older updates").click()
     expect(v.page.get_by_role("heading", name="Welcome to Stonks 1.0")).to_be_visible()
     expect(v.page.get_by_text("Version 1.0", exact=True)).to_have_count(1)
     expect(v.page.get_by_text("For admins", exact=True)).to_have_count(0)

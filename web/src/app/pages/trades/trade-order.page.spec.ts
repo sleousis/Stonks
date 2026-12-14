@@ -95,6 +95,29 @@ describe('TradeOrderPage', () => {
     expect(details.textContent).toContain(CLIENT_ID);
   });
 
+  it('says why an order with no decision price has no shortfall', async () => {
+    setup(TRADER);
+    const req = await nextRequest(controller, `/api/tca/orders/${encodeURIComponent(CLIENT_ID)}`);
+    req.flush(
+      entry({ shortfall: null, decision_price: null, shortfall_missing: 'no_decision_price' }),
+    );
+    await settle();
+    expect(el.textContent).toContain('No decision price');
+    expect(el.textContent).toContain('cost summaries leave it out');
+    expect(el.textContent).not.toContain('No cost yet');
+  });
+
+  it('shows a note holding markup as text, never as HTML', async () => {
+    // REQ-BOOKS-SEC-1: a script payload in a note never runs.
+    setup(VIEWER);
+    const payload = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
+    await load([note({ note: payload })]);
+    const list = el.querySelector('.note-list')!;
+    expect(list.textContent).toContain(payload);
+    expect(list.querySelector('img, script')).toBeNull();
+    expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
+  });
+
   it('adds a note with the typed text', async () => {
     setup(TRADER);
     await load();

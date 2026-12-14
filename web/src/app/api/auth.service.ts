@@ -12,14 +12,18 @@ import { allItems, unwrap } from './api-call';
 import {
   acceptConsents,
   addPasskey,
+  cancelMfaRecovery,
   changePassword,
   checkAuth,
+  confirmAlertEmail,
   confirmEmail,
   confirmMfaEnrolment,
+  confirmMfaRecovery,
   createApiToken,
   forgotPassword,
   getLegalDocument,
   getMe,
+  getMfaRecovery,
   getSignupConfig,
   listApiTokens,
   listConsents,
@@ -30,6 +34,8 @@ import {
   logout,
   regenerateRecoveryCodes,
   removePasskey,
+  requestMfaRecovery,
+  requestMfaRecoveryByResetLink,
   resendSignupLink,
   resetPasswordByLink,
   revokeApiToken,
@@ -201,10 +207,45 @@ export class AuthService {
     return unwrapWithRetry(forgotPassword({ body: { email }, headers: SILENT_HEADERS }));
   }
 
-  resetPassword(token: string, password: string) {
+  /**
+   * An account with a second factor also sends a code or a recovery code
+   * (REQ-ACCT-REG-8); without one the answer is `second_factor_required`.
+   */
+  resetPassword(token: string, password: string, factor: MfaCodeRequest = {}) {
     return unwrapWithRetry(
-      resetPasswordByLink({ body: { token, password }, headers: SILENT_HEADERS }),
+      resetPasswordByLink({ body: { token, password, ...factor }, headers: SILENT_HEADERS }),
     );
+  }
+
+  /** From the code screen: mail a link that confirms a lost second factor reset. */
+  requestMfaRecovery() {
+    return unwrap(requestMfaRecovery({ headers: SILENT_HEADERS }));
+  }
+
+  /** The same from the reset page, for a person who lost the password too. */
+  requestMfaRecoveryByResetLink(token: string) {
+    return unwrapWithRetry(
+      requestMfaRecoveryByResetLink({ body: { token }, headers: SILENT_HEADERS }),
+    );
+  }
+
+  /** Spends the link; answers when the reset takes effect. */
+  confirmMfaRecovery(token: string) {
+    return unwrapWithRetry(confirmMfaRecovery({ body: { token }, headers: SILENT_HEADERS }));
+  }
+
+  /** A waiting reset of the caller's second factor (`due_at` null when none). */
+  mfaRecovery() {
+    return unwrap(getMfaRecovery({ headers: SILENT_HEADERS }));
+  }
+
+  cancelMfaRecovery() {
+    return unwrap(cancelMfaRecovery({ headers: SILENT_HEADERS }));
+  }
+
+  /** Spends the link mailed to a new alert address (REQ-NOTIF-MAIL-8). */
+  confirmAlertEmail(token: string) {
+    return unwrapWithRetry(confirmAlertEmail({ body: { token }, headers: SILENT_HEADERS }));
   }
 
   legal(kind: LegalKind): Promise<LegalText> {

@@ -1352,7 +1352,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| null | no | `null` |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" \| null | no | `null` |  |
 | `kind` | string \| null | no | `null` | backtest, lab_run, ingest, tick, studio_backtest, studio_lab_run |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |

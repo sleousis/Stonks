@@ -12,6 +12,7 @@ from stonks.api.deps import PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.notifications import (
+    AlertEmailUpdate,
     FeedView,
     MarkReadRequest,
     MarkReadView,
@@ -155,6 +156,34 @@ def set_webhook(body: WebhookUpdate, services: ServicesDep, scope: ScopeDep) -> 
     each request carries ``X-Stonks-Signature-256: sha256=<hex>``, the
     HMAC-SHA256 of the raw body keyed by it."""
     return services.notifications.set_webhook(scope, body)
+
+
+@router.put(
+    "/alert-email",
+    response_model=PreferencesView,
+    operation_id="setAlertEmail",
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+)
+def set_alert_email(
+    body: AlertEmailUpdate, services: ServicesDep, scope: ScopeDep
+) -> PreferencesView:
+    """Send alert emails to another address. That address gets a
+    confirmation link first, and no alert goes there until it is opened
+    (``alert_email_pending`` until then). Your account address takes
+    effect at once. 409 ``email_unavailable`` when this server can't send
+    email."""
+    return services.notifications.set_alert_email(scope, body)
+
+
+@router.delete(
+    "/alert-email",
+    response_model=PreferencesView,
+    operation_id="clearAlertEmail",
+    dependencies=needs(Permission.NOTIFICATIONS_SELF),
+)
+def clear_alert_email(services: ServicesDep, scope: ScopeDep) -> PreferencesView:
+    """Send alert emails to your account address again."""
+    return services.notifications.clear_alert_email(scope)
 
 
 @router.post(

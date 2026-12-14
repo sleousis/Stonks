@@ -68,6 +68,7 @@ export function lookThroughRows(
   by: Dimension,
   total: number,
   unlisted: readonly string[] = [],
+  unmatched: readonly string[] = [],
 ): Row[] {
   if (by === 'names') {
     const rows: Row[] = lt.names.map((n) => ({
@@ -75,9 +76,11 @@ export function lookThroughRows(
       label: n.name ? `${n.name} (${n.key})` : n.key,
       value: n.value,
       weight: n.weight,
-      detail: unlisted.includes(n.key)
-        ? t('fund, no list')
-        : split(n.direct_value, n.fund_value, total, n.funds) || null,
+      detail: unmatched.includes(n.key)
+        ? t('not looked through, no matching ticker')
+        : unlisted.includes(n.key)
+          ? t('fund, no list')
+          : split(n.direct_value, n.fund_value, total, n.funds) || null,
     }));
     // The part of the funds their lists leave out, so the weights add up.
     const rest = lt.fund_value - lt.listed_fund_value;
@@ -236,11 +239,18 @@ export class LookThroughPanel {
       this.dimension(),
       v.total_value,
       v.funds_without_list ?? [],
+      (v.not_looked_through ?? []).map((u) => u.symbol),
     );
   });
-  /** Only worth a panel when a held fund has a published list (or the load failed). */
+  /**
+   * Only worth a panel when a held fund has a published list, a holding has
+   * no matching ticker (REQ-BOOKS-LT-9), or the load failed.
+   */
   protected readonly hidden = computed(
-    () => !this.data.error() && (!this.data.hasValue() || this.funds().length === 0),
+    () =>
+      !this.data.error() &&
+      (!this.data.hasValue() ||
+        (this.funds().length === 0 && !this.data.value().not_looked_through?.length)),
   );
   protected readonly funds = computed(() =>
     this.data.hasValue() ? this.data.value().look_through.funds : [],

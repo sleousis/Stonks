@@ -40,7 +40,7 @@ from stonks.lab.survival.walk_forward import WalkForwardConfig
 from stonks.lab.verify_settings import LabVerifySettings
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
-from stonks.ops.config import BackupConfig, CrashWatchConfig
+from stonks.ops.config import BackupConfig, CrashWatchConfig, WakeConfig
 from stonks.options.live.settings import OptionsLiveSettings
 from stonks.people.settings import PeopleSettings
 from stonks.platform_alerts.settings import PlatformAlertsSettings
@@ -293,8 +293,8 @@ def check_memory_size(value: str) -> str:
 
 
 class JobsConfig(BaseModel):
-    """``[jobs]``: the memory guard of the in-app job runner
-    (app/memory_guard.py, the 2026-12-08 incident). When the app's private
+    """``[jobs]``: the limits of the in-app job runner. The memory guard
+    (app/memory_guard.py, the 2026-12-08 incident): When the app's private
     memory outside DuckDB's cache passes the limit, the guard stops every running research job
     (backtests, lab runs, sweeps) with a plain error, so a runaway job
     cannot take the app and the machine down."""
@@ -306,6 +306,15 @@ class JobsConfig(BaseModel):
     memory_fraction: float = Field(default=0.5, ge=0.0, le=1.0)
     # How often the guard samples the app's memory.
     memory_check_seconds: float = Field(default=5.0, gt=0.0)
+    # The longest a background job may run, in minutes. Past it the job
+    # stops at its next safe point and ends ``failed`` with a plain sentence
+    # (REQ-QUAL-RES-7). Ticks and restores always run to their end. 0 turns
+    # the limit off.
+    timeout_minutes: float = Field(default=1440.0, ge=0.0)
+    # Heavy jobs outside the lab (data fetches, exports, tear sheets) one
+    # person may have waiting or running (REQ-QUAL-RES-14). Admins are
+    # exempt. 0 turns the cap off.
+    max_heavy_per_person: int = Field(default=5, ge=0)
 
     def memory_limit_bytes(self) -> int | None:
         """The limit in bytes, or ``None`` when the guard is off or the
@@ -349,6 +358,14 @@ class RegistryConfig(BaseModel):
 
 class LoggingConfig(BaseModel):
     level: str = "INFO"
+    #: ``stonks serve`` writes its log here, rotated by size
+    #: (REQ-OPS-OBS-7). None: stdout and stderr, as Docker wants.
+    #: ``STONKS_LOG_FILE`` sets it, as the local PC launchers do.
+    file: Path | None = None
+    #: A file rotates past this many MB.
+    max_mb: int = Field(default=50, ge=1, le=1024)
+    #: Files kept, the live one included.
+    files: int = Field(default=10, ge=1, le=100)
 
 
 class RiskPolicy(BaseModel):
@@ -415,6 +432,16 @@ class HealthConfig(BaseModel):
     # less free than either limit. Never trips the operational halt.
     min_free_disk_pct: float = Field(default=15.0, ge=0, le=100)
     min_free_disk_gb: float = Field(default=20.0, ge=0)
+    # REQ-OPS-HLT-14: the report fails when the scheduler's heartbeat is
+    # older than this. Never trips the operational halt.
+    scheduler_heartbeat_minutes: int = Field(default=5, ge=1)
+    # REQ-OPS-DEP-20: a scheduled run that started this much after its time
+    # (in the last ``late_fire_lookback_hours``) is a warning: the machine
+    # probably slept.
+    late_fire_minutes: int = Field(default=30, ge=1)
+    late_fire_lookback_hours: int = Field(default=24, ge=1)
+    # REQ-QUAL-OBS-6: this many failed sign-ins in 24 hours is a warning.
+    failed_signin_warn_per_day: int = Field(default=50, ge=1)
 
 
 class ProductionConfig(BaseModel):
@@ -636,6 +663,10 @@ class ApiConfig(BaseModel):
     # shutdown. 0 keeps the old behaviour (shut down at once). Keep it under
     # Compose's stop_grace_period (12m). Env: STONKS_SIGNAL_DRAIN_SECONDS.
     signal_drain_seconds: float = Field(default=540.0, ge=0)
+    # The app listens before its startup work (migrations, the scheduler)
+    # ends, so the liveness probe answers at once. Other requests wait for
+    # that work this long, then get 503 ``starting`` (REQ-QUAL-RES-1).
+    startup_wait_seconds: float = Field(default=60.0, ge=0, le=600)
     # The one safety ceiling against runaway scripts: requests a minute per
     # credential (a session or a token), reads and writes. Over it: 429
     # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
@@ -904,6 +935,8 @@ class Settings(BaseSettings):
     backup: BackupConfig = BackupConfig()
     # ``[crash_watch]``: alert the admins when the app keeps crashing (REQ-OPS-DEP-26).
     crash_watch: CrashWatchConfig = Field(default_factory=CrashWatchConfig)
+    # ``[wake]``: keep the machine awake in market hours (REQ-OPS-DEP-20).
+    wake: WakeConfig = Field(default_factory=WakeConfig)
     scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
     # ``[assistant]``: the in-app AI assistant (roadmap 20.4). The key is env only.
     assistant: AssistantConfig = Field(default_factory=AssistantConfig)
@@ -1140,6 +1173,10 @@ def _overlay_env(data: dict) -> None:
     log_level = os.environ.get("STONKS_LOG_LEVEL")
     if log_level:
         data.setdefault("logging", {})["level"] = log_level
+    log_file = os.environ.get("STONKS_LOG_FILE")
+    if log_file is not None and log_file.strip():
+        # REQ-OPS-OBS-7: the local PC launchers point serve at app.log.
+        data.setdefault("logging", {})["file"] = log_file.strip()
 
     data_dir = os.environ.get("STONKS_DATA_DIR")
     if data_dir:

@@ -39,7 +39,7 @@ from stonks.mcp.tools.common import (
     seg,
 )
 
-TERMINAL_JOB_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
+TERMINAL_JOB_STATUSES = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
 
 #: Stops work (a destructive act), and stopping twice changes nothing.
 CANCEL = ToolAnnotations(

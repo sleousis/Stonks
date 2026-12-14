@@ -31,6 +31,12 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 CatchUpPolicy = Literal["none", "latest", "all"]
 SchedulerBackend = Literal["auto", "api", "in_process", "local"]
+#: Scheduler lanes: each runs its jobs one at a time on its own thread.
+SchedulerLane = Literal["trading", "general"]
+TRADING_LANE: SchedulerLane = "trading"
+GENERAL_LANE: SchedulerLane = "general"
+#: The jobs a trading day depends on: prices in, the tick, orders out.
+DEFAULT_TRADING_ACTIONS: tuple[str, ...] = ("ingest_prices", "tick", "live_submit")
 ResolvedBackend = Literal["api", "in_process", "local"]
 
 
@@ -97,6 +103,12 @@ class JobConfig(BaseModel):
     #: prefer ``ping_url_env`` and keep the URL in ``.env``.
     ping_url: SecretStr | None = None
     ping_url_env: str | None = None
+    #: The job's own time limit in minutes. The scheduler uses the shorter
+    #: of this and ``[scheduler].job_timeout_minutes`` (REQ-OPS-SCHED-19).
+    timeout_minutes: float | None = Field(default=None, gt=0)
+    #: The scheduler lane: ``trading`` or ``general``. Unset means
+    #: ``trading`` for the actions in ``[scheduler].trading_actions``.
+    lane: SchedulerLane | None = None
 
 
 def default_jobs() -> list[JobConfig]:
@@ -505,8 +517,13 @@ class SchedulerConfig(BaseModel):
     api_timeout_seconds: float = Field(default=30.0, gt=0)
     #: How often a job started through the API or the JobRunner is polled.
     job_poll_seconds: float = Field(default=2.0, gt=0)
-    #: Give up waiting (and fail the run) after this long.
+    #: The longest any scheduled job may run. Past it the run is recorded
+    #: failed and timed out, an alert goes out and the lane moves on to the
+    #: next job. A job may set a shorter ``timeout_minutes`` of its own.
     job_timeout_minutes: float = Field(default=180.0, gt=0)
+    #: Actions that run on the ``trading`` lane, a scheduler thread that
+    #: research and maintenance jobs never share (REQ-OPS-SCHED-20).
+    trading_actions: list[str] = Field(default_factory=lambda: list(DEFAULT_TRADING_ACTIONS))
     #: What to do with fires missed while the scheduler was down:
     #: ``none`` skips them, ``latest`` runs only the most recent one per
     #: job, ``all`` runs up to ``max_catch_up_runs`` of the most recent.

@@ -22,7 +22,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from stonks.accounts import AccountsError, AuditLog, NotFound, Scope
@@ -41,6 +41,9 @@ from stonks.notify.prefs import (
 from stonks.notify.settings import OutboxSettings
 from stonks.security.netguard import UnsafeAddress, check_public_host
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.signup.mailer import TransactionalMailer
 
 #: Hosts (and their subdomains) of the browser vendors' push services.
 PUSH_SERVICE_HOSTS: tuple[str, ...] = (
@@ -87,6 +90,11 @@ class NotificationPreferences:
     webhook_signed: bool = False
     #: The signing secret, only in the answer that made it (shown once).
     new_webhook_secret: str | None = None
+    #: A confirmed alert address other than the account's, or None
+    #: (REQ-NOTIF-MAIL-8).
+    alert_email: str | None = None
+    #: An alert address that waits for its confirmation link.
+    alert_email_pending: str | None = None
 
 
 def new_webhook_secret() -> str:
@@ -391,6 +399,8 @@ def get_preferences(state: SqliteState, scope: Scope) -> NotificationPreferences
         ),
         economic_alerts=EconomicAlertPrefStore(state).get(user_id),
         webhook_signed=bool(s.webhook_url) and store.webhook_signed(user_id),
+        alert_email=s.alert_email,
+        alert_email_pending=s.alert_email_pending,
     )
 
 
@@ -498,6 +508,35 @@ def set_webhook(state: SqliteState, scope: Scope, url: str | None) -> Notificati
             details={"webhook": redact_url(url) if url else None},
         )
     return replace(get_preferences(state, scope), new_webhook_secret=secret)
+
+
+def set_alert_email(
+    state: SqliteState, scope: Scope, address: str, mailer: TransactionalMailer
+) -> NotificationPreferences:
+    """Send alert emails to ``address`` once someone confirms it from the
+    link mailed there (REQ-NOTIF-MAIL-8). The account's own address takes
+    effect at once."""
+    from stonks.notify.alert_email import AlertEmailAddresses
+
+    user_id = _person(state, scope)
+    AlertEmailAddresses(state, mailer).request(user_id, address, actor=scope.actor)
+    return get_preferences(state, scope)
+
+
+def clear_alert_email(state: SqliteState, scope: Scope) -> NotificationPreferences:
+    """Alert emails go to the account address again."""
+    from stonks.notify.alert_email import AlertEmailAddresses
+
+    user_id = _person(state, scope)
+    AlertEmailAddresses(state).clear(user_id, actor=scope.actor)
+    return get_preferences(state, scope)
+
+
+def confirm_alert_email(state: SqliteState, token: str, *, ip: str | None = None) -> None:
+    """Spend an alert address link (no session needed)."""
+    from stonks.notify.alert_email import AlertEmailAddresses
+
+    AlertEmailAddresses(state).confirm(token, ip=ip)
 
 
 def rotate_webhook_secret(state: SqliteState, scope: Scope) -> str:

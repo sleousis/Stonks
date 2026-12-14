@@ -35,6 +35,8 @@ from typing import TYPE_CHECKING, Any, Literal
 from stonks.logging import get_logger
 from stonks.scheduling.calendar import universe_trades_on
 from stonks.scheduling.config import (
+    GENERAL_LANE,
+    TRADING_LANE,
     CatchUpPolicy,
     DailyTriggerConfig,
     IntervalTriggerConfig,
@@ -72,6 +74,12 @@ class JobSpec:
     ping_url: str | None = None
     #: Tries after a failed one (idempotent jobs only, REQ-OPS-SCHED-18).
     retries: int = 0
+    #: The job's own time limit; the scheduler uses the shorter of this and
+    #: ``[scheduler].job_timeout_minutes`` (REQ-OPS-SCHED-19).
+    timeout: timedelta | None = None
+    #: The scheduler lane the job runs on. Trading jobs run on ``trading``,
+    #: a lane research and maintenance jobs never share (REQ-OPS-SCHED-20).
+    lane: str = "general"
 
 
 @dataclass(frozen=True)
@@ -147,6 +155,11 @@ class JobExecutor(ABC):
     scheduler records the run as failed and alerts."""
 
     backend: str
+    #: Whether the scheduler may run its lanes side by side. True when the
+    #: lake writes of the actions are serialized elsewhere (the app's
+    #: ``lake_write`` job lane). The ``local`` backend writes the lake from
+    #: the scheduler process itself, so it keeps one lane.
+    concurrent_lanes: bool = True
 
     @abstractmethod
     def actions(self) -> set[str]: ...
@@ -429,9 +442,17 @@ def build_job_specs(
                 catch_up=job.catch_up or config.catch_up,
                 ping_url=ping,
                 retries=job.retries,
+                timeout=timedelta(minutes=job.timeout_minutes) if job.timeout_minutes else None,
+                lane=job.lane or job_lane(config, job.action),
             )
         )
     return specs
+
+
+def job_lane(config: SchedulerConfig, action: str) -> str:
+    """The lane of a job that names none: ``trading`` for the actions in
+    ``[scheduler].trading_actions``, else ``general``."""
+    return TRADING_LANE if action in config.trading_actions else GENERAL_LANE
 
 
 def _validate_calendar(trigger: Trigger) -> None:

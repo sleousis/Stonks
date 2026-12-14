@@ -110,6 +110,16 @@ describe('JournalTradePage', () => {
     expect(el.querySelectorAll('.shots img').length).toBe(1);
   });
 
+  it('keeps a review holding markup as plain text in the form', async () => {
+    // REQ-BOOKS-SEC-1: a script payload in a review never runs.
+    const payload = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
+    create(true);
+    await load(detail({ review: payload }));
+    expect(el.querySelector<HTMLTextAreaElement>('#review-text')!.value).toBe(payload);
+    expect(el.querySelector('.review-panel img, .review-panel script')).toBeNull();
+    expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
+  });
+
   it('shows the legs with R, excursions and the stop it came from', async () => {
     create(true);
     await load();
@@ -232,6 +242,39 @@ describe('JournalTradePage', () => {
     expect(text).toContain('first look');
     expect(text).toContain('user:u1');
     expect(text).toContain('Broke the plan');
+  });
+
+  it('shows an earlier version holding markup as text, never as HTML', async () => {
+    // REQ-BOOKS-SEC-1: a script payload in a saved version never runs.
+    const payload = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
+    create(true);
+    await load();
+    const history = el.querySelector<HTMLDetailsElement>('details.review-history')!;
+    history.open = true;
+    history.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/journal/trades/7/review-history')).flush({
+      items: [
+        {
+          version: 1,
+          tags: [payload],
+          mistakes: [],
+          playbook_id: null,
+          playbook_name: null,
+          followed_plan: null,
+          review: payload,
+          saved_by: 'user:u1',
+          saved_at: '2026-03-05T10:00:00Z',
+        },
+      ],
+      total: 1,
+      limit: 500,
+      offset: 0,
+    });
+    await settle();
+    expect(history.querySelector('.history-text')?.textContent).toBe(payload);
+    expect(history.querySelector('img, script')).toBeNull();
+    expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
   });
 
   it('reads only without portfolio.manage', async () => {

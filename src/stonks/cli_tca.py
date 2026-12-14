@@ -116,8 +116,16 @@ def summary(
             ticker=ticker,
         )
     )
+    left_out = view.orders_without_decision
+    note = (
+        f"{left_out} order{'' if left_out == 1 else 's'} with no decision price left out"
+        if left_out
+        else None
+    )
     if not view.groups:
         console.print("no orders with a recorded decision")
+        if note:
+            console.print(note)
         return
     table = Table(title=f"implementation shortfall, bps ({pf}, by {by})")
     for col in (
@@ -151,6 +159,8 @@ def summary(
             _bps(g.model_gap_bps),
         )
     console.print(table)
+    if note:
+        console.print(note)
 
 
 @app.command("journal")
@@ -212,6 +222,8 @@ def order(
         for key, value in entry.shortfall.model_dump().items():
             shown = "-" if value is None else f"{value:.4g}" if isinstance(value, float) else value
             console.print(f"  {key}: {shown}", markup=False)
+    elif entry.shortfall_missing == "no_decision_price":
+        console.print("  shortfall: none, no decision price was recorded")
     for n in entry.notes:
         console.print(f"  note #{n.id} by {n.author} ({n.updated_at}): {n.note}", markup=False)
 

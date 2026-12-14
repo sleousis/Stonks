@@ -55,7 +55,7 @@ from stonks.scheduling.jobs import (
 
 API_ACTIONS = ActionRegistry("api")
 
-TERMINAL_JOB_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
+TERMINAL_JOB_STATUSES = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
 
 #: Substring of the tick's refusal to trade a date older than its latest
 #: snapshot (``BackdatedTickError``): a late catch-up, not a failure.

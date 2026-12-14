@@ -23,6 +23,7 @@ import pandas as pd
 import pydantic
 import requests
 
+from stonks.core.cancel import checkpoint
 from stonks.core.interval import Interval
 from stonks.core.progress import step
 from stonks.ingest.adjustment import adj_ratio, adjustment_drift
@@ -967,6 +968,7 @@ class IngestPipeline:
                 step("fetch", "Fetching", total=len(units), unit=unit) as fetching,
             ):
                 for context, work in units:
+                    checkpoint()  # a job past its time limit stops between two units
                     if time.monotonic() - beat >= HEARTBEAT_SECONDS:
                         self._lake.touch_ingest_run(run_id)
                         beat = time.monotonic()

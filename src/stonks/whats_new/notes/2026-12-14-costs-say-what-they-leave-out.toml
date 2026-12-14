@@ -1,0 +1,10 @@
+kind = "better"
+link = "/insights"
+
+[title]
+en = "Know what the figures leave out"
+el = "Μάθετε τι δεν περιλαμβάνουν τα στοιχεία"
+
+[body]
+en = "Trading costs now say how many orders they leave out, and why. Insights also lists funds that Stonks cannot look inside, with their value."
+el = "Το κόστος συναλλαγών δείχνει πλέον πόσες εντολές δεν περιλαμβάνει και γιατί. Η σελίδα Αναλύσεις δείχνει επίσης τα κεφάλαια που το Stonks δεν μπορεί να αναλύσει, με την αξία τους."

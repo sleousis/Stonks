@@ -25,6 +25,12 @@ backend = "duckdb"
 memory_limit_gb = 0.0
 memory_fraction = 0.5
 memory_check_seconds = 5.0
+# The longest a background job may run. Past it the job stops at its next
+# safe point and ends failed. Ticks and restores always run to their end.
+timeout_minutes = 1440.0
+# Data fetches, exports and tear sheets one person may have waiting or
+# running. Admins are exempt. 0 turns the cap off.
+max_heavy_per_person = 5
 
 [state]
 path = "data/state.sqlite"
@@ -697,6 +703,16 @@ deliver_in_serve = "auto"
 # Set the URL via STONKS_NOTIFY_WEBHOOK_URL in .env; it usually embeds a token.
 timeout_seconds = 5.0
 
+[wake]
+# While stonks serve runs the scheduler, it keeps the machine awake from an
+# hour before the open to two hours after the close of every exchange the
+# scheduled jobs use, plus `calendars` (REQ-OPS-DEP-20). Windows only. It
+# does nothing elsewhere. The health report warns when a run started late.
+enabled = true
+calendars = []
+minutes_before_open = 60
+minutes_after_close = 120
+
 [crash_watch]
 # Alert every admin when stonks serve crashed this many times within the
 # window (REQ-OPS-DEP-26). The Windows service restarts it after every crash
@@ -834,6 +850,10 @@ ui_dist = "web/dist"
 # many seconds with the normal shutdown. 0: shut down at once.
 # Env: STONKS_SIGNAL_DRAIN_SECONDS. Compose gives the api 12 minutes.
 signal_drain_seconds = 540
+# The app listens before its startup work (migrations, the scheduler) ends,
+# so /api/health/live answers at once. Other requests wait for that work
+# this long, then get 503 starting with Retry-After.
+startup_wait_seconds = 60
 # The one safety ceiling against runaway scripts: requests a minute per
 # session or token (429 with Retry-After over it). No per-person quotas.
 # 0 turns it off.
@@ -893,7 +913,10 @@ allowed_domains = []               # when set, only these domains may sign up
 # emails_per_address_per_day = 10
 alert_per_day = 50                 # past this many sign-ups in 24 h, admins get one high alert
 verify_link_hours = 24.0
+resend_per_hour = 5                # new confirm links one account may ask for an hour
 reset_link_minutes = 30.0
+recovery_link_hours = 24.0         # link that confirms a lost second factor reset
+recovery_wait_hours = 72.0         # the reset waits this long, cancellable when signed in
 unverified_days = 7                # unconfirmed accounts are deleted after this
 captcha = "none"                   # none | turnstile | hcaptcha; secret in STONKS_CAPTCHA_SECRET
 captcha_site_key = ""

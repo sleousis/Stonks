@@ -192,9 +192,11 @@ export class RunCardWidget {
         ? t('Failed')
         : s === 'cancelled'
           ? t('Cancelled')
-          : s === 'queued'
-            ? t('Queued')
-            : t('Running');
+          : s === 'interrupted'
+            ? t('Interrupted')
+            : s === 'queued'
+              ? t('Queued')
+              : t('Running');
   });
   protected readonly pct = computed(() => {
     const d = this.data();
