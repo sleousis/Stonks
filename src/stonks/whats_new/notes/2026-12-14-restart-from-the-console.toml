@@ -1,11 +1,10 @@
 kind = "new"
 audience = "admins"
-link = "/ops/deploys"
 
 [title]
 en = "Restart Stonks from the console"
 el = "Επανεκκινήστε το Stonks από την κονσόλα"
 
 [body]
-en = "There is now a Restart button. Stonks lets running work finish or pause first, shows you what it waits for, and continues that work afterwards. You can cancel until it leaves."
-el = "Υπάρχει πλέον κουμπί Επανεκκίνηση. Το Stonks αφήνει πρώτα τις εργασίες να ολοκληρωθούν ή να μπουν σε παύση, σας δείχνει τι περιμένει και μετά τις συνεχίζει. Μπορείτε να ακυρώσετε μέχρι να κλείσει."
+en = "The Deploys page now has a Restart button. Stonks lets running work finish or pause first, shows you what it waits for, and continues that work afterwards. You can cancel until it leaves."
+el = "Η σελίδα «Εγκαταστάσεις εκδόσεων» έχει πλέον κουμπί Επανεκκίνηση. Το Stonks αφήνει πρώτα τις εργασίες να ολοκληρωθούν ή να μπουν σε παύση, σας δείχνει τι περιμένει και μετά τις συνεχίζει. Μπορείτε να ακυρώσετε μέχρι να κλείσει."

@@ -1,6 +1,5 @@
 kind = "better"
 audience = "admins"
-link = "/admin/audit"
 
 [title]
 en = "A clearer audit log"
