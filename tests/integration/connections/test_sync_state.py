@@ -10,7 +10,7 @@ import pytest
 from stonks.connections.models import ConnectionRecord
 from stonks.connections.service import next_sync_after
 from stonks.connections.settings import ConnectionsConfig
-from stonks.connections.sync_state import sync_freshness
+from stonks.connections.sync_state import STALE_INTERVALS, sync_freshness
 
 CONFIG = ConnectionsConfig()
 #: A Tuesday, 11:00 in New York.
@@ -75,3 +75,13 @@ def test_a_running_sync_is_marked_and_unmarked(service, alice, state, monkeypatc
     service.sync(alice, rec.id)
     assert seen == ["syncing"]
     assert service.freshness(service.get(alice, rec.id)).state == "synced"
+
+
+def test_the_sync_job_comes_round_before_a_healthy_connection_turns_stale():
+    """A sync ends a little after the run that began it, so it is not due yet
+    one interval later. The run after that must still come in time."""
+    from stonks.scheduling.config import SchedulerConfig
+
+    [job] = [j for j in SchedulerConfig().jobs if j.name == "connections_sync"]
+    shortest = ConnectionsConfig().market_hours_sync_minutes
+    assert shortest + 2 * job.trigger.every_minutes <= STALE_INTERVALS * shortest

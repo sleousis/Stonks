@@ -58,7 +58,11 @@ describe('ConnectionDetailPage', () => {
     fixture.detectChanges();
     (await nextRequest(http, '/api/connections/providers')).flush([ALPACA]);
     (await nextRequest(http, '/api/connections/con_1')).flush(
-      connection({ last_sync_at: new Date().toISOString(), last_sync_status: 'ok' }),
+      connection({
+        last_sync_at: new Date().toISOString(),
+        last_sync_status: 'ok',
+        sync_state: 'synced',
+      }),
     );
     const accounts = await nextRequest(http, '/api/connections/con_1/accounts');
     if (accountsFail) {

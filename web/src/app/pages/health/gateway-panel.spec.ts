@@ -155,7 +155,7 @@ describe('GatewayPanel', () => {
       [...el.querySelectorAll(`[data-testid="${id}"]`)].map((n) => n.textContent?.trim());
     expect(facts('logged-in')).toEqual(['Yes', 'No']);
     expect(facts('account-matches')).toEqual(['Yes', 'Not known']);
-    expect(facts('next-login')[0]).toContain('Oct');
+    expect(facts('next-login')[0]).toMatch(/^2026-10-0[45] /);
   });
 
   it('shows the order messages of the day and warns near the limit', async () => {

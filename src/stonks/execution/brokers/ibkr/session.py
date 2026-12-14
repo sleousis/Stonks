@@ -24,7 +24,7 @@ import concurrent.futures
 import random
 import threading
 import time
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -124,7 +124,7 @@ _lane = threading.local()
 
 
 @contextmanager
-def priority_lane() -> Iterator[None]:
+def priority_lane() -> Generator[None]:
     """Requests this thread makes inside the block never wait for a token."""
     before = getattr(_lane, "priority", False)
     _lane.priority = True

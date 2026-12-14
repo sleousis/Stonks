@@ -27,7 +27,12 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { AccountList, type LinkChoice } from './account-list';
-import { CONNECTION_STATUS_LABEL, providerName, withTestLabels } from './connection-labels';
+import {
+  CONNECTION_STATUS_LABEL,
+  SYNC_STATUS_LABEL,
+  providerName,
+  withTestLabels,
+} from './connection-labels';
 import { SYNC_STATE_LABEL, SYNC_STATE_STATUS, syncOf } from './sync-age';
 
 const READS = msg(
@@ -98,6 +103,7 @@ export class ConnectionDetailPage implements OnInit {
   });
 
   protected readonly statusLabel = CONNECTION_STATUS_LABEL;
+  protected readonly syncLabel = SYNC_STATUS_LABEL;
   protected readonly stateLabel = SYNC_STATE_LABEL;
   protected readonly stateStatus = SYNC_STATE_STATUS;
   protected readonly syncOf = syncOf;

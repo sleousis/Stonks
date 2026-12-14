@@ -70,8 +70,7 @@ describe('OwnGatewayPanel (REQ-EXEC-CONN-10)', () => {
     input.value = ' DU1234567 ';
     input.dispatchEvent(new Event('input'));
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
-    const sent = await nextRequest(http, URL);
-    expect(sent.request.method).toBe('POST');
+    const sent = await nextRequest(http, URL, 'POST');
     expect(sent.request.body).toEqual({ gateway: 'spare-1', account_id: 'DU1234567' });
     sent.flush({ ...FREE, yours: true, account_mask: '…4567' });
     await settle();
@@ -85,8 +84,7 @@ describe('OwnGatewayPanel (REQ-EXEC-CONN-10)', () => {
     await render([MINE]);
     expect(el.textContent).toContain('…4567');
     el.querySelector<HTMLButtonElement>('.mine button')!.click();
-    const sent = await nextRequest(http, `${URL}/spare-2`);
-    expect(sent.request.method).toBe('DELETE');
+    const sent = await nextRequest(http, `${URL}/spare-2`, 'DELETE');
     sent.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
     (await nextRequest(http, URL)).flush([]);

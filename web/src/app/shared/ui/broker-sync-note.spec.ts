@@ -64,7 +64,7 @@ describe('BrokerSyncNote (REQ-EXEC-CONN-12)', () => {
     expect(el.querySelector('app-as-of')?.textContent).toContain('As of');
     expect(el.querySelector('a')?.getAttribute('href')).toBe('/connections/con_1');
     el.querySelector('button')!.click();
-    (await nextRequest(http, '/api/connections/con_1/sync')).flush({ status: 'ok' });
+    (await nextRequest(http, '/api/connections/con_1/sync', 'POST')).flush({ status: 'ok' });
     await tick();
     expect(done).toHaveBeenCalledTimes(1);
     http.verify();
