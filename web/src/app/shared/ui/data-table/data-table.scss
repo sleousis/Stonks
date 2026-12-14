@@ -137,6 +137,7 @@ tbody tr:hover td {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: 24px;
   min-height: 28px;
   padding: 0;
   border: 0;
@@ -152,10 +153,12 @@ tbody tr:hover td {
   // Touch targets: phones (incl. landscape, where the table layout shows)
   // and any coarse pointer get a full 44px header button.
   @include bp.phone {
+    min-width: var(--touch-min);
     min-height: var(--touch-min);
   }
 
   @include bp.coarse {
+    min-width: var(--touch-min);
     min-height: var(--touch-min);
   }
 }

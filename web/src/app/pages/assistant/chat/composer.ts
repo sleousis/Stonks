@@ -451,6 +451,8 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
     }
     @media (pointer: coarse) {
       .field {
+        min-height: var(--touch-min);
+        padding-block: 10px;
         font-size: 16px;
       }
     }
