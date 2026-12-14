@@ -44,6 +44,7 @@ const RESULT: BacktestResult = {
   sharpe: 0.35,
   max_drawdown: -0.1,
   profit_factor: 1.2,
+  data_as_of: '2026-01-06',
 };
 
 const LAB: LabRunView = {

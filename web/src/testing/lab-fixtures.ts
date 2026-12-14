@@ -86,6 +86,7 @@ export const BACKTEST_RESULT: BacktestResult = {
   interval: '1d',
   start: '2026-01-02',
   end: '2026-01-07',
+  data_as_of: '2026-01-07',
   final_return: 0.042,
   cagr: 0.18,
   sharpe: 1.35,
