@@ -43630,6 +43630,11 @@
             "title": "Backfills Ok",
             "type": "integer"
           },
+          "bars_quarantined": {
+            "default": 0,
+            "title": "Bars Quarantined",
+            "type": "integer"
+          },
           "bars_written": {
             "title": "Bars Written",
             "type": "integer"
@@ -43666,6 +43671,11 @@
           },
           "disconnects": {
             "title": "Disconnects",
+            "type": "integer"
+          },
+          "future_ticks": {
+            "default": 0,
+            "title": "Future Ticks",
             "type": "integer"
           },
           "gaps": {
@@ -43710,6 +43720,11 @@
             "title": "Late Ticks",
             "type": "integer"
           },
+          "recording": {
+            "default": "off",
+            "title": "Recording",
+            "type": "string"
+          },
           "source": {
             "title": "Source",
             "type": "string"
@@ -43717,6 +43732,41 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "symbol_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol Limit"
+          },
+          "symbols": {
+            "default": 0,
+            "title": "Symbols",
+            "type": "integer"
+          },
+          "symbols_refused": {
+            "default": 0,
+            "title": "Symbols Refused",
+            "type": "integer"
+          },
+          "tickers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tickers"
           },
           "write_errors": {
             "title": "Write Errors",
@@ -43745,6 +43795,16 @@
       },
       "StreamStatusView": {
         "properties": {
+          "app_stream": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StreamHealthView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "as_of": {
             "format": "date-time",
             "title": "As Of",
@@ -100381,7 +100441,7 @@
     },
     "/api/stream/status": {
       "get": {
-        "description": "Each live engine: live or not, its market, the dead-man, the stream\n(connected, last event age, bars built, late ticks), dispatch lag and\nevent to order latency. ``engines`` is empty until an engine runs.\n``intraday_pnl`` says whether per-book intraday P&L is available.",
+        "description": "Each live engine: live or not, its market, the dead-man, the stream\n(connected, last event age, bars built, late ticks), dispatch lag and\nevent to order latency. ``engines`` is empty until an engine runs.\n``intraday_pnl`` says whether per-book intraday P&L is available.\n``app_stream`` is the stream running inside the app, if any. Everyone\nsees states and counts. Only an admin sees the subscribed ``tickers``,\nwhich can reveal other people's holdings.",
         "operationId": "getStreamStatus",
         "responses": {
           "200": {
