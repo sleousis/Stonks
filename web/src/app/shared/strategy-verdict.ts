@@ -43,6 +43,8 @@ export interface TrialResult {
   total_return: number | null;
   max_drawdown: number | null;
   days: number;
+  /** Too few days to quote the result (REQ-STRAT-STATE-4): its reasons leave it out. */
+  too_early?: boolean;
 }
 
 export interface VerdictInput {
@@ -173,21 +175,21 @@ function trialLine(trial: TrialResult): string {
   if (trial.max_drawdown != null) {
     if (ret >= 0) {
       return one
-        ? t('On trial it made {pct} over 1 day, with a worst drop of {drop}.', values)
-        : t('On trial it made {pct} over {days} days, with a worst drop of {drop}.', values);
+        ? t('On paper it made {pct} over 1 day, with a worst drop of {drop}.', values)
+        : t('On paper it made {pct} over {days} days, with a worst drop of {drop}.', values);
     }
     return one
-      ? t('On trial it lost {pct} over 1 day, with a worst drop of {drop}.', values)
-      : t('On trial it lost {pct} over {days} days, with a worst drop of {drop}.', values);
+      ? t('On paper it lost {pct} over 1 day, with a worst drop of {drop}.', values)
+      : t('On paper it lost {pct} over {days} days, with a worst drop of {drop}.', values);
   }
   if (ret >= 0) {
     return one
-      ? t('On trial it made {pct} over 1 day.', values)
-      : t('On trial it made {pct} over {days} days.', values);
+      ? t('On paper it made {pct} over 1 day.', values)
+      : t('On paper it made {pct} over {days} days.', values);
   }
   return one
-    ? t('On trial it lost {pct} over 1 day.', values)
-    : t('On trial it lost {pct} over {days} days.', values);
+    ? t('On paper it lost {pct} over 1 day.', values)
+    : t('On paper it lost {pct} over {days} days.', values);
 }
 
 function verdict(level: VerdictLevel, reasons: string[]): Verdict {
@@ -202,7 +204,7 @@ function verdict(level: VerdictLevel, reasons: string[]): Verdict {
  * to run).
  */
 export function strategyVerdict(input: VerdictInput): Verdict {
-  const trial = input.trial && input.trial.days > 0 ? input.trial : null;
+  const trial = input.trial && input.trial.days > 0 && !input.trial.too_early ? input.trial : null;
   const lost = trial != null && (trial.total_return ?? 0) < 0;
   const g = input.golive;
 
@@ -267,6 +269,8 @@ export function strategyVerdict(input: VerdictInput): Verdict {
   const reasons: string[] = onTrial ? [`${t('On trial.')} ${t(APPROVAL)}`] : [];
   if (trial) {
     reasons.push(lost ? `${trialLine(trial)} ${t('Give it more time.')}` : trialLine(trial));
+  } else if (input.trial?.too_early && input.trial.days > 0) {
+    reasons.push(t('It is too early to judge its trial result.'));
   } else reasons.push(t('It has no trial record yet.'));
   if (tests && tests.total > 0) {
     reasons.push(t('It passed all {n} robustness tests.', { n: tests.total }));

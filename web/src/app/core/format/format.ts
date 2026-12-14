@@ -249,6 +249,12 @@ export function formatDateTime(value: string | null | undefined): string {
   return `${isoDate(d, timeZone)} ${time}`;
 }
 
+/** An instant in UTC, whatever the preferred zone: "2026-09-26 11:05". */
+export function formatInstantUtc(value: string | null | undefined): string {
+  const d = value ? parseInstant(value) : null;
+  return d ? d.toISOString().slice(0, 16).replace('T', ' ') : MISSING;
+}
+
 /** Clock time in the preferred zone, 24-hour: "14:05". For the tape and the session strip. */
 export function formatTime(value: string | null | undefined): string {
   if (!value) return MISSING;

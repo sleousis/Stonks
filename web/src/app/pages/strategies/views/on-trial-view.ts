@@ -24,8 +24,11 @@ import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
 import type { PillTone } from '../../../shared/ui/status-pill';
-import { keepLatest } from '../../../shared/ui/data-table/keep-latest';
+import { keepLoaded } from '../../../shared/ui/data-table/keep-latest';
 import { rowStrategyName, strategyDisplayName } from '../../../shared/strategy-names';
+import { explainsNoReturn, quotable } from '../../../shared/strategy-figures';
+import { StrategyReturn } from '../../../shared/ui/figures-note';
+import { RefreshNote } from '../../../shared/ui/refresh-note';
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
@@ -36,17 +39,21 @@ import { PortfolioContextService } from '../../../core/portfolio/portfolio-conte
 
 const DECISIONS_PAGE = 50;
 /**
- * The chart draws at most this many paper strategies, the ones with the best
- * return, each in its own categorical line style (brass stays your portfolio
+ * The chart draws at most this many paper strategies, the ones longest on
+ * trial, each in its own categorical line style (brass stays your portfolio
  * when it trades real money). The table still lists every one.
  */
 export const SHADOW_CHART_MAX = CATEGORICAL_LINES.length;
 const ALL = '';
 
-/** The strategies worth a line on the chart: best return first, missing returns last. */
+/**
+ * The strategies worth a line on the chart: the longest record first. Never
+ * picked by return, which would show only the lucky ones (REQ-STRAT-INV-8).
+ */
 export function chartedIds(items: readonly ShadowPnlSummary[], max = SHADOW_CHART_MAX): string[] {
   return [...items]
-    .sort((a, b) => (b.cumulative_return ?? -Infinity) - (a.cumulative_return ?? -Infinity))
+    .filter((s) => !s.figures?.unavailable)
+    .sort((a, b) => b.days - a.days || a.strategy_id.localeCompare(b.strategy_id))
     .slice(0, max)
     .map((s) => s.strategy_id);
 }
@@ -67,6 +74,12 @@ export function aheadOrBehind(excess: number | null): string | null {
   return excess > 0
     ? t('{gap} ahead of your portfolio', { gap })
     : t('{gap} behind your portfolio', { gap });
+}
+
+/** Its return over the days it shares with your portfolio; null while it is too early. */
+function trialReturn(r: ShadowRow): number | null {
+  if (!quotable(r.figures)) return null;
+  return r.comparison?.shadowReturn ?? r.cumulative_return;
 }
 
 /** A summary row joined with its comparison against your portfolio. */
@@ -111,6 +124,8 @@ const DECISION_STATUS: Record<string, { word: string; tone: PillTone; status: st
     TimeSeriesChart,
     UpdatedAgo,
     TrialMeter,
+    StrategyReturn,
+    RefreshNote,
     TickerInput,
     LoadingState,
     EmptyState,
@@ -135,17 +150,15 @@ export class OnTrialView {
   protected readonly summaries = resource({
     loader: () => this.shadowApi.pnlSummaries({ limit: 100 }),
   });
+  /** The last answer stays when a refresh fails (REQ-STRAT-STATE-6). */
+  protected readonly shown = keepLoaded(this.summaries);
   private readonly portfolioCtx = inject(PortfolioContextService);
   /** Your portfolio trades real money: its line is brass and its stamp says LIVE. */
   protected readonly live = this.portfolioCtx.live;
   /** Titles the API sends as `strategy_name`, by strategy id. */
   private readonly titles = computed(
     () =>
-      new Map(
-        this.summaries.hasValue()
-          ? this.summaries.value().items.map((s) => [s.strategy_id, s.strategy_name] as const)
-          : [],
-      ),
+      new Map((this.shown()?.items ?? []).map((s) => [s.strategy_id, s.strategy_name] as const)),
   );
   /** A strategy's display name, its title first (UX-27). */
   protected readonly name = (id: string) =>
@@ -156,9 +169,12 @@ export class OnTrialView {
     loader: () => this.portfolioApi.pnl(),
   });
 
-  /** The charted strategies (top by return). Equal lists keep the series from refetching. */
+  /** The charted strategies (longest on trial). Equal lists keep the series from refetching. */
   protected readonly strategyIds = computed(
-    () => (this.summaries.hasValue() ? chartedIds(this.summaries.value().items) : undefined),
+    () => {
+      const shown = this.shown();
+      return shown ? chartedIds(shown.items) : undefined;
+    },
     { equal: sameIds },
   );
   /**
@@ -181,7 +197,7 @@ export class OnTrialView {
     },
   });
   /** The last loaded series stay on the chart while a refresh loads. */
-  private readonly seriesShown = keepLatest(this.series);
+  protected readonly seriesShown = keepLoaded(this.series);
   protected readonly failedSeries = computed(() => this.seriesShown()?.failed ?? []);
   protected readonly failedNames = computed(() =>
     this.failedSeries()
@@ -189,20 +205,19 @@ export class OnTrialView {
       .join(', '),
   );
   protected readonly hiddenCount = computed(() =>
-    this.summaries.hasValue()
-      ? Math.max(0, this.summaries.value().items.length - (this.strategyIds()?.length ?? 0))
-      : 0,
+    Math.max(0, (this.shown()?.items.length ?? 0) - (this.strategyIds()?.length ?? 0)),
   );
 
-  private readonly realRows = computed(() => (this.real.hasValue() ? this.real.value().rows : []));
+  /** Never another portfolio's line: it goes as soon as a different one is picked. */
+  protected readonly realShown = keepLoaded(this.real, this.portfolioCtx.selectedId);
+  private readonly realRows = computed(() => this.realShown()?.rows ?? []);
   private readonly shadowSeries = computed(() => this.seriesShown()?.loaded ?? []);
   protected readonly seriesReady = computed(() => this.seriesShown() !== undefined);
 
   protected readonly rows = computed<ShadowRow[]>(() => {
-    if (!this.summaries.hasValue()) return [];
     const byId = new Map(this.shadowSeries().map((s) => [s.id, s.rows]));
     const real = this.realRows();
-    return this.summaries.value().items.map((s) => {
+    return (this.shown()?.items ?? []).map((s) => {
       const rows = byId.get(s.strategy_id);
       return {
         ...s,
@@ -212,35 +227,19 @@ export class OnTrialView {
     });
   });
 
-  // Tiles -------------------------------------------------------------------
-  protected readonly leader = computed<ShadowRow | null>(() => {
-    const ranked = this.rows()
-      .filter((r) => r.comparison?.excess != null)
-      .sort((a, b) => b.comparison!.excess! - a.comparison!.excess!);
-    return ranked[0] ?? null;
-  });
-  /** The standfirst, from the data: "3 strategies on trial. Momentum is 2.10% ahead of your portfolio." */
+  // Standfirst --------------------------------------------------------------
+  /** The standfirst, from the data: "3 strategies on trial." It names no leader (REQ-STRAT-INV-8). */
   protected readonly standfirst = computed(() => {
-    if (!this.summaries.hasValue()) {
+    const shown = this.shown();
+    if (!shown) {
       return t(
         'Each strategy on its own paper test book, next to your portfolio over the same days.',
       );
     }
-    const n = this.summaries.value().total;
+    const n = shown.total;
     if (!n)
       return t('Each strategy on trial against your portfolio, once its test book has a day.');
-    const head = n === 1 ? t('1 strategy on trial.') : t('{n} strategies on trial.', { n });
-    const lead = this.leader();
-    const excess = lead?.comparison?.excess ?? null;
-    if (!lead || excess == null) return head;
-    const gap = formatPercent(Math.abs(excess));
-    const tail =
-      excess === 0
-        ? t('{name} is level with your portfolio.', { name: lead.name })
-        : excess > 0
-          ? t('{name} is {gap} ahead of your portfolio.', { name: lead.name, gap })
-          : t('{name} is {gap} behind your portfolio.', { name: lead.name, gap });
-    return `${head} ${tail}`;
+    return n === 1 ? t('1 strategy on trial.') : t('{n} strategies on trial.', { n });
   });
 
   // Chart -------------------------------------------------------------------
@@ -333,8 +332,10 @@ export class OnTrialView {
       key: 'return',
       label: msg('Return'),
       format: 'signedPercent',
-      tone: true,
-      value: (r) => r.comparison?.shadowReturn ?? r.cumulative_return,
+      hoist: 'never',
+      mobile: 'figure',
+      keepEmpty: (r) => explainsNoReturn(r.figures),
+      value: (r) => trialReturn(r),
     },
     {
       key: 'real',
@@ -349,7 +350,7 @@ export class OnTrialView {
       label: msg('Vs yours'),
       format: 'signedPercent',
       tone: true,
-      value: (r) => r.comparison?.excess ?? null,
+      value: (r) => (quotable(r.figures) ? (r.comparison?.excess ?? null) : null),
     },
     {
       key: 'drawdown',
@@ -382,6 +383,7 @@ export class OnTrialView {
       help: false,
     },
   ];
+  protected readonly trialReturn = trialReturn;
   protected readonly summaryKey = (r: ShadowRow) => r.strategy_id;
 
   // Decisions ---------------------------------------------------------------
@@ -405,7 +407,7 @@ export class OnTrialView {
     loader: ({ params }) => this.shadowApi.decisions(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
-  protected readonly decisionsPageShown = keepLatest(this.decisions);
+  protected readonly decisionsPageShown = keepLoaded(this.decisions, this.decisionKey);
   protected readonly decisionsPage = DECISIONS_PAGE;
 
   protected readonly decisionColumns: TableColumn<ShadowDecisionView>[] = [
@@ -444,9 +446,7 @@ export class OnTrialView {
   ]);
 
   /** No test book has a result yet: the whole view is one empty state (F56). */
-  protected readonly empty = computed(
-    () => this.summaries.hasValue() && this.summaries.value().total === 0,
-  );
+  protected readonly empty = computed(() => this.shown()?.total === 0);
 
   constructor() {
     effect(() => this.lead.emit(this.standfirst()));

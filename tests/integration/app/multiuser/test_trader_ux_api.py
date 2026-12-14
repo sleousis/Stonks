@@ -373,6 +373,11 @@ def test_one_broken_strategy_never_blanks_the_lists(client, settings, people):
             assert row["figures"]["unavailable"] is True
             assert (row["figures"]["unavailable_detail"] is not None) is sees
             assert row["paper"]["total_return"] is None
+    sheet = client.get("/api/strategies/bah_shadow/tearsheet", headers=alice)
+    assert sheet.status_code == 200, sheet.text
+    assert sheet.json()["figures"]["unavailable"] is True
+    assert sheet.json()["figures"]["unavailable_detail"] is None
+    assert sheet.json()["paper"]["total_return"] is None and sheet.json()["curve"] == []
     books = client.get("/api/shadow/pnl", headers=ada)
     assert books.status_code == 200, books.text
     assert books.json()["total"] == len(books.json()["items"]) == 2

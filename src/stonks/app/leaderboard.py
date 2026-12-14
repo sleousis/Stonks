@@ -277,6 +277,8 @@ class LeaderboardService:
             reports = registry.get_reports(strategy_id)
             pnl = load_pnl(state, strategy_id=strategy_id)
             figures = FigureReader(state, self._ctx.settings).read(handle, reports, pnl)
+            if figures.unavailable:
+                pnl = []
             if not may_read_details(principal):
                 figures.unavailable_detail = None
             trades = int(
