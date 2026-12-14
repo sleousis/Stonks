@@ -215,8 +215,8 @@ def test_hide_money_amounts_covers_every_books_page_and_a_reload(browse, stack, 
     page = _open(v, "/journal?tab=calendar")
     cells = page.locator("table.cal td.traded .amt-short").all_text_contents()
     assert cells and all(not re.search(r"\d", c) for c in cells), cells
-    # Percentages stay.
-    page = _open(v, "/insights/behaviour")
+    # Percentages stay: the weight of each group on the overview.
+    page = _open(v, "/insights")
     assert re.search(r"\d\s?%", page.evaluate(SAID))
 
 
