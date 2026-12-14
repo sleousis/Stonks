@@ -627,6 +627,15 @@ def in_process_options_live(ctx: RunContext) -> JobOutcome:
     return options_live_action(ctx)
 
 
+@IN_PROCESS_ACTIONS.register("stop_watch")
+def in_process_stop_watch(ctx: RunContext) -> JobOutcome:
+    """The check for entries with no stop reads the state DB only, so every
+    backend runs it the same way (REQ-EXEC-DOWN-4)."""
+    from stonks.scheduling.local import stop_watch_action
+
+    return stop_watch_action(ctx)
+
+
 @IN_PROCESS_ACTIONS.register("halt_cancels")
 def in_process_halt_cancels(ctx: RunContext) -> JobOutcome:
     """The kill switch's queued cancels live in the state DB and go to the

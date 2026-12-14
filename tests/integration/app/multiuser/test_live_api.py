@@ -464,3 +464,78 @@ def test_a_kept_preview_of_another_shape_reads_as_none():
     assert _kept_preview(None) is None
     assert _kept_preview({"passed": True}) is None
     assert _kept_preview({"preview": {"orders": 3}}) is None
+
+
+def test_the_owner_chooses_stops_or_accepts_the_risk(app, client, settings, people):
+    """REQ-EXEC-DOWN-2 (owner decision EXEC12)."""
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    _move(settings, pid, "broker_paper")
+    url = f"/api/portfolios/{pid}/live/stops"
+
+    def gate():
+        report = client.get(f"/api/portfolios/{pid}/live/gate-report", headers=alice).json()
+        return next(c for c in report["checks"] if c["name"] == "protective_stops")
+
+    view = client.get(url, headers=alice).json()
+    assert (view["stops_on"], view["accepted_at"], view["unprotected"]) == (False, None, [])
+    assert gate()["passed"] is False
+    accept = {"choice": "accept_risk", "confirm": view["accept_phrase"]}
+    refused = client.put(url, json=accept, headers=alice)
+    assert refused.status_code == 403 and refused.json()["code"] == "step_up_required"
+    assert client.get(url, headers=people["bob"]["headers"]).status_code == 404
+
+    allow_step_up(app)
+    assert client.put(url, json={**accept, "confirm": "ok"}, headers=alice).status_code == 422
+    assert client.put(url, json=accept, headers=people["bob"]["headers"]).status_code == 404
+    ok = client.put(url, json=accept, headers=alice)
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["accepted_at"] and gate()["value"] == "risk_accepted"
+    on = client.put(url, json={"choice": "stops_on"}, headers=alice).json()
+    assert on["stops_on"] is True and on["accepted_at"] is None
+    assert gate()["value"] == "on"
+
+
+def test_no_risk_to_accept_where_stops_are_on_for_everyone(app, client, settings, people):
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    _rules_on(settings)
+    allow_step_up(app)
+    url = f"/api/portfolios/{pid}/live/stops"
+    view = client.get(url, headers=alice).json()
+    assert view["stops_on"] is True and view["stops_required"] is True
+    body = {"choice": "accept_risk", "confirm": view["accept_phrase"]}
+    assert client.put(url, json=body, headers=alice).status_code == 409
+
+
+def test_real_money_positions_without_a_stop_show_their_share(client, settings, people):
+    """REQ-EXEC-DOWN-3: each position, its share of equity and the reason."""
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    at = "2026-03-17T14:30:00+00:00"
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status, state,"
+            " portfolio_id, created_at, updated_at) VALUES ('e1', 'UP.US', 'buy', 10, 'market',"
+            " 'filled', 'filled', ?, ?, ?)",
+            [pid, at, at],
+        )
+        state.execute(
+            "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+            " portfolio_id) VALUES ('e1', 'UP.US', 10, 100, 0, ?, ?)",
+            [at, pid],
+        )
+        state.execute(
+            "INSERT INTO portfolio_snapshots (taken_at, cash, positions_json, total_value, as_of,"
+            " portfolio_id) VALUES ('2026-03-17T21:00:00+00:00', 1000, ?, 5000, '2026-03-17', ?)",
+            [json.dumps({"UP.US": 10, "DOWN.US": 5}), pid],
+        )
+    url = f"/api/portfolios/{pid}/live/stops"
+    assert client.get(url, headers=alice).json()["unprotected"] == []  # paper: nothing to list
+    _move(settings, pid, "broker_paper", "live_small")
+    view = client.get(url, headers=alice).json()
+    assert view["real_money"] is True
+    rows = {r["ticker"]: r for r in view["unprotected"]}
+    assert (rows["UP.US"]["holder"], rows["UP.US"]["reason"]) == ("strategy", "stops_off")
+    assert (rows["DOWN.US"]["holder"], rows["DOWN.US"]["reason"]) == ("outside", "outside")
+    assert all(0 < r["equity_share"] < 1 for r in rows.values())

@@ -23134,6 +23134,83 @@
         "title": "LiveStageView",
         "type": "object"
       },
+      "LiveStopsView": {
+        "properties": {
+          "accept_phrase": {
+            "default": "I ACCEPT NO STOPS",
+            "title": "Accept Phrase",
+            "type": "string"
+          },
+          "accept_statement": {
+            "default": "My positions in this portfolio have no stop at the broker. While Stonks is off, nothing sells them if the price falls, and I accept that risk.",
+            "title": "Accept Statement",
+            "type": "string"
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "real_money": {
+            "title": "Real Money",
+            "type": "boolean"
+          },
+          "stops_on": {
+            "title": "Stops On",
+            "type": "boolean"
+          },
+          "stops_required": {
+            "title": "Stops Required",
+            "type": "boolean"
+          },
+          "unprotected": {
+            "items": {
+              "$ref": "#/components/schemas/UnprotectedPositionView"
+            },
+            "title": "Unprotected",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "live",
+          "portfolio_id",
+          "real_money",
+          "stops_on",
+          "stops_required",
+          "accepted_at",
+          "unprotected"
+        ],
+        "title": "LiveStopsView",
+        "type": "object"
+      },
       "LocalizedText": {
         "additionalProperties": false,
         "description": "The same text in every language of the console.",
@@ -47101,6 +47178,30 @@
         "title": "StepUpdate",
         "type": "object"
       },
+      "StopChoiceBody": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "enum": [
+              "stops_on",
+              "accept_risk"
+            ],
+            "title": "Choice",
+            "type": "string"
+          },
+          "confirm": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice"
+        ],
+        "title": "StopChoiceBody",
+        "type": "object"
+      },
       "StopCooldownSettings": {
         "additionalProperties": false,
         "properties": {
@@ -54757,6 +54858,99 @@
           "cleared"
         ],
         "title": "UnlockedView",
+        "type": "object"
+      },
+      "UnprotectedPositionView": {
+        "description": "One position, or a part of one, with no confirmed stop.",
+        "properties": {
+          "covered": {
+            "description": "How much of it a confirmed stop covers.",
+            "title": "Covered",
+            "type": "number"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The broker's words when it refused the stop.",
+            "title": "Detail"
+          },
+          "equity_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate.",
+            "title": "Equity Share"
+          },
+          "holder": {
+            "enum": [
+              "strategy",
+              "by_hand",
+              "outside"
+            ],
+            "title": "Holder",
+            "type": "string"
+          },
+          "quantity": {
+            "description": "The holder's whole position. A short is negative.",
+            "title": "Quantity",
+            "type": "number"
+          },
+          "reason": {
+            "enum": [
+              "stops_off",
+              "no_stop_asked",
+              "not_placed",
+              "unconfirmed",
+              "refused",
+              "ended",
+              "partial",
+              "paused",
+              "option",
+              "outside"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when it has no stop; null when unknown.",
+            "title": "Since"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "holder",
+          "quantity",
+          "covered",
+          "equity_share",
+          "reason",
+          "detail",
+          "since"
+        ],
+        "title": "UnprotectedPositionView",
         "type": "object"
       },
       "UsRegulatoryFees": {
@@ -100022,6 +100216,194 @@
           }
         ],
         "summary": "Promote Live Stage",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "live.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/live/stops": {
+      "get": {
+        "description": "Whether protective stops are on, what the owner accepted, and each\nreal-money position with no confirmed working stop at the broker: its\nshare of the portfolio's value and why. Read from the ledger and the\nlatest snapshot. Empty for a paper portfolio.",
+        "operationId": "getLiveStops",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveStopsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Live Stops",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "data.read"
+      },
+      "put": {
+        "description": "Turn protective stops on for this portfolio, or accept in writing\nthat its positions have none while Stonks is off. Moving up to real\nmoney needs one of the two. Needs a fresh second factor.",
+        "operationId": "chooseLiveStops",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopChoiceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveStopsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Choose Live Stops",
         "tags": [
           "live"
         ],

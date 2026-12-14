@@ -1257,6 +1257,15 @@ cli = "stonks reconcile run"
 mcp = { limited = "operator check through the gateway, run by the scheduler" }
 
 [[capability]]
+id = "reconcile.settle_stop"
+domain = "risk"
+title = "Say what happened to a protective stop the broker no longer reports after days off"
+routes = []
+console = { limited = "rare repair step from the drift runbook, done in the shell" }
+cli = "stonks reconcile settle-stop"
+mcp = { limited = "writes a fill a person read at the broker, never from the assistant" }
+
+[[capability]]
 id = "halts.drill"
 domain = "risk"
 title = "Kill switch drill, dry run on a scratch state"
@@ -2987,6 +2996,15 @@ routes = ["GET /api/portfolios/{portfolio_id}/live/path"]
 console = ["getLivePath"]
 cli = ["stonks live stage path"]
 mcp = "get_live_path"
+
+[[capability]]
+id = "live.stops"
+domain = "trading"
+title = "Real-money positions with no stop at the broker, and the owner's choice of stops on or the risk accepted"
+routes = ["GET /api/portfolios/{portfolio_id}/live/stops", "PUT /api/portfolios/{portfolio_id}/live/stops"]
+console = ["getLiveStops", "chooseLiveStops"]
+cli = { limited = "the owner accepts the risk in writing in the console; stonks live stage report shows the choice" }
+mcp = { limited = "the choice needs a fresh second factor, done in the web app" }
 
 [[capability]]
 id = "live.stage.promote"

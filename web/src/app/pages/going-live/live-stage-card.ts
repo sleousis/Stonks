@@ -149,6 +149,11 @@ export class LiveStageCard {
     loader: ({ params }) => this.live.gateReport(params.id),
   });
 
+  /** A setting the gate checks read changed next to this card. */
+  reloadChecks(): void {
+    this.report.reload();
+  }
+
   protected readonly current = computed(() =>
     this.stage.hasValue() ? (this.stage.value().stage as LiveStage) : null,
   );

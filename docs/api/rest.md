@@ -566,6 +566,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/live/stage` | Get Live Stage | `data.read` |  | [LiveStageView](#livestageview) |
 | POST | `/api/portfolios/{portfolio_id}/live/stage/demote` | Demote Live Stage | `portfolio.trade` | [StageDemoteBody](#stagedemotebody) | [LiveStageView](#livestageview) |
 | POST | `/api/portfolios/{portfolio_id}/live/stage/promote` | Promote Live Stage | `live.manage` | [StagePromoteBody](#stagepromotebody) | [LiveStageView](#livestageview) |
+| GET | `/api/portfolios/{portfolio_id}/live/stops` | Get Live Stops | `data.read` |  | [LiveStopsView](#livestopsview) |
+| PUT | `/api/portfolios/{portfolio_id}/live/stops` | Choose Live Stops | `live.manage` | [StopChoiceBody](#stopchoicebody) | [LiveStopsView](#livestopsview) |
 
 ## market endpoints
 
@@ -5584,6 +5586,21 @@ One page of the instruments listed on ``as_of``.
 | `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `warnings` | list[string] | no |  |
 
+### LiveStopsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accept_phrase` | string | no |  |
+| `accept_statement` | string | no |  |
+| `accepted_at` | date-time \| null | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
+| `portfolio_id` | string | yes |  |
+| `real_money` | boolean | yes |  |
+| `stops_on` | boolean | yes |  |
+| `stops_required` | boolean | yes |  |
+| `unprotected` | list[[UnprotectedPositionView](#unprotectedpositionview)] | yes |  |
+
 ### LocalizedText
 
 The same text in every language of the console.
@@ -10433,6 +10450,13 @@ A position at a broker, as of the last sync.
 |-------|------|----------|-------------|
 | `state` | "done" \| "skipped" \| "todo" | yes |  |
 
+### StopChoiceBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `choice` | "stops_on" \| "accept_risk" | yes |  |
+| `confirm` | string | no |  |
+
 ### StopCooldownSettings
 
 | Field | Type | Required | Description |
@@ -11885,6 +11909,21 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cleared` | integer | yes |  |
+
+### UnprotectedPositionView
+
+One position, or a part of one, with no confirmed stop.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `covered` | number | yes | How much of it a confirmed stop covers. |
+| `detail` | string \| null | yes | The broker's words when it refused the stop. |
+| `equity_share` | number \| null | yes | The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate. |
+| `holder` | "strategy" \| "by_hand" \| "outside" | yes |  |
+| `quantity` | number | yes | The holder's whole position. A short is negative. |
+| `reason` | "stops_off" \| "no_stop_asked" \| "not_placed" \| "unconfirmed" \| "refused" \| "ended" \| "partial" \| "paused" \| "option" \| "outside" | yes |  |
+| `since` | date-time \| null | yes | Since when it has no stop; null when unknown. |
+| `ticker` | string | yes |  |
 
 ### UsRegulatoryFees
 

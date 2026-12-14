@@ -74,9 +74,11 @@ def _as_partial(override: PolicyOverride) -> tuple[RiskPolicy, frozenset[str]] |
 
 def partial_risk_policy(overrides: Mapping[str, Any] | None) -> dict[str, Any]:
     """A partial ``RiskPolicy`` for storage: validated (bad values and
-    unknown keys raise), keeping only the keys given."""
+    unknown keys raise), keeping only the keys given. That holds inside
+    ``rules`` too: a stored default would count as a limit of its own and
+    tighten every rule the system set looser than its default."""
     policy = RiskPolicy.model_validate(dict(overrides or {}))
-    return policy.model_dump(mode="json", include=set(policy.model_fields_set))
+    return policy.model_dump(mode="json", exclude_unset=True)
 
 
 def tighter_of(base: RiskPolicy, *overrides: PolicyOverride) -> RiskPolicy:

@@ -5772,6 +5772,37 @@ export const promoteLiveStage = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * Get Live Stops
+ *
+ * Whether protective stops are on, what the owner accepted, and each
+ * real-money position with no confirmed working stop at the broker: its
+ * share of the portfolio's value and why. Read from the ledger and the
+ * latest snapshot. Empty for a paper portfolio.
+ */
+export const getLiveStops = <ThrowOnError extends boolean = false>(options: Options<GetLiveStopsData, ThrowOnError>): RequestResult<GetLiveStopsResponses, GetLiveStopsErrors, ThrowOnError> => (options.client ?? client).get<GetLiveStopsResponses, GetLiveStopsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/portfolios/{portfolio_id}/live/stops',
+    ...options
+});
+
+/**
+ * Choose Live Stops
+ *
+ * Turn protective stops on for this portfolio, or accept in writing
+ * that its positions have none while Stonks is off. Moving up to real
+ * money needs one of the two. Needs a fresh second factor.
+ */
+export const chooseLiveStops = <ThrowOnError extends boolean = false>(options: Options<ChooseLiveStopsData, ThrowOnError>): RequestResult<ChooseLiveStopsResponses, ChooseLiveStopsErrors, ThrowOnError> => (options.client ?? client).put<ChooseLiveStopsResponses, ChooseLiveStopsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/portfolios/{portfolio_id}/live/stops',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * List Price Alerts
  *
  * Your price alert rules, oldest first, with the price each last saw.

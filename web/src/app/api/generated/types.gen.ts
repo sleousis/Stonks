@@ -12384,6 +12384,56 @@ export type LiveStageView = {
 };
 
 /**
+ * LiveStopsView
+ */
+export type LiveStopsView = {
+    /**
+     * Accept Phrase
+     */
+    accept_phrase?: string;
+    /**
+     * Accept Statement
+     */
+    accept_statement?: string;
+    /**
+     * Accepted At
+     */
+    accepted_at: string | null;
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Real Money
+     */
+    real_money: boolean;
+    /**
+     * Stops On
+     */
+    stops_on: boolean;
+    /**
+     * Stops Required
+     */
+    stops_required: boolean;
+    /**
+     * Unprotected
+     */
+    unprotected: Array<UnprotectedPositionView>;
+};
+
+/**
  * LocalizedText
  *
  * The same text in every language of the console.
@@ -25680,6 +25730,20 @@ export type StepUpdate = {
 };
 
 /**
+ * StopChoiceBody
+ */
+export type StopChoiceBody = {
+    /**
+     * Choice
+     */
+    choice: 'stops_on' | 'accept_risk';
+    /**
+     * Confirm
+     */
+    confirm?: string;
+};
+
+/**
  * StopCooldownSettings
  */
 export type StopCooldownSettings = {
@@ -29984,6 +30048,56 @@ export type UnlockedView = {
      * Cleared
      */
     cleared: number;
+};
+
+/**
+ * UnprotectedPositionView
+ *
+ * One position, or a part of one, with no confirmed stop.
+ */
+export type UnprotectedPositionView = {
+    /**
+     * Covered
+     *
+     * How much of it a confirmed stop covers.
+     */
+    covered: number;
+    /**
+     * Detail
+     *
+     * The broker's words when it refused the stop.
+     */
+    detail: string | null;
+    /**
+     * Equity Share
+     *
+     * The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate.
+     */
+    equity_share: number | null;
+    /**
+     * Holder
+     */
+    holder: 'strategy' | 'by_hand' | 'outside';
+    /**
+     * Quantity
+     *
+     * The holder's whole position. A short is negative.
+     */
+    quantity: number;
+    /**
+     * Reason
+     */
+    reason: 'stops_off' | 'no_stop_asked' | 'not_placed' | 'unconfirmed' | 'refused' | 'ended' | 'partial' | 'paused' | 'option' | 'outside';
+    /**
+     * Since
+     *
+     * Since when it has no stop; null when unknown.
+     */
+    since: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
 };
 
 /**
@@ -52330,6 +52444,98 @@ export type PromoteLiveStageResponses = {
 };
 
 export type PromoteLiveStageResponse = PromoteLiveStageResponses[keyof PromoteLiveStageResponses];
+
+export type GetLiveStopsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/stops';
+};
+
+export type GetLiveStopsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLiveStopsError = GetLiveStopsErrors[keyof GetLiveStopsErrors];
+
+export type GetLiveStopsResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveStopsView;
+};
+
+export type GetLiveStopsResponse = GetLiveStopsResponses[keyof GetLiveStopsResponses];
+
+export type ChooseLiveStopsData = {
+    body: StopChoiceBody;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/stops';
+};
+
+export type ChooseLiveStopsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChooseLiveStopsError = ChooseLiveStopsErrors[keyof ChooseLiveStopsErrors];
+
+export type ChooseLiveStopsResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveStopsView;
+};
+
+export type ChooseLiveStopsResponse = ChooseLiveStopsResponses[keyof ChooseLiveStopsResponses];
 
 export type ListPriceAlertsData = {
     body?: never;

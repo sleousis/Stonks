@@ -16,6 +16,9 @@
   ``live_scale``. A promotion goes one stage up with a passing gate report
   computed now, a typed confirmation and ``live.manage`` (a fresh second
   factor). A demotion goes down with a reason and ``portfolio.trade``.
+- **Stops** (REQ-EXEC-DOWN-2, DOWN-3): which real-money positions have no
+  confirmed stop at the broker and why, and the owner's choice before real
+  money: protective stops on, or the risk accepted in writing.
 - **Preview** (19.9): a dry run of the live book through the broker's
   what-if. It never transmits, so it needs ``portfolio.trade`` only.
 - **Path to real money** (REQ-UX-MONEY-13, REQ-EXEC-STAGE-12): every gate
@@ -34,6 +37,7 @@ from __future__ import annotations
 import contextlib
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -46,10 +50,12 @@ from stonks.accounts.rules.profiles import ProfileError, get_profile, set_profil
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.portfolio import PortfolioView
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.jurisdictions import Jurisdiction
+from stonks.core.types import Portfolio as Book
 from stonks.execution.brokers.base import AccountReader, LiveAccountState
 from stonks.logging import get_logger
 from stonks.production.live.alerts import notify_stage_change
@@ -69,6 +75,22 @@ from stonks.production.live.stages import (
     trades_real_money,
 )
 from stonks.production.live.stamp import BookStamp, BookStamps
+from stonks.production.live.stop_choice import (
+    ACCEPT_PHRASE,
+    ACCEPT_STATEMENT,
+    accept_stop_risk,
+    stop_risk_acceptance,
+    stop_settings_for,
+    turn_stops_on,
+)
+from stonks.production.live.stops import SettingsFor
+from stonks.production.live.unprotected import (
+    Holder,
+    StopGapReason,
+    UnprotectedPosition,
+    unprotected_positions,
+)
+from stonks.production.ownership import ledger_positions_at, managed_view
 from stonks.production.rules import RiskAdjustment
 from stonks.store.state import SqliteState
 
@@ -372,6 +394,52 @@ class RealMoneyPathView(BaseModel):
     #: Every item is done: the portfolio trades real money.
     ready: bool
     items: list[PathItemView]
+
+
+class UnprotectedPositionView(BaseModel):
+    """One position, or a part of one, with no confirmed stop."""
+
+    ticker: str
+    #: ``strategy`` (Stonks bought it), ``by_hand`` (you did, here) or
+    #: ``outside`` (the account holds it, Stonks never traded it).
+    holder: Holder
+    quantity: float = Field(description="The holder's whole position. A short is negative.")
+    covered: float = Field(description="How much of it a confirmed stop covers.")
+    equity_share: float | None = Field(
+        description="The value with no stop over the portfolio's value (0.05 = 5%); null when "
+        "there is no price or no exchange rate."
+    )
+    reason: StopGapReason
+    detail: str | None = Field(description="The broker's words when it refused the stop.")
+    since: UtcDatetime | None = Field(description="Since when it has no stop; null when unknown.")
+
+
+class LiveStopsView(BookStamped):
+    portfolio_id: str
+    #: The portfolio trades real money now.
+    real_money: bool
+    #: Protective stops are on for the whole portfolio.
+    stops_on: bool
+    #: Your system or your own limits turn them on for every portfolio, so
+    #: this one cannot be without.
+    stops_required: bool
+    #: When the owner accepted in writing that positions have no stop.
+    accepted_at: UtcDatetime | None
+    #: What the owner accepts, and the words to type under it.
+    accept_statement: str = ACCEPT_STATEMENT
+    accept_phrase: str = ACCEPT_PHRASE
+    #: The real-money positions with no confirmed stop (empty on paper).
+    unprotected: list[UnprotectedPositionView]
+
+
+class StopChoiceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: ``stops_on`` turns protective stops on for this portfolio.
+    #: ``accept_risk`` keeps them off and records that you accept it.
+    choice: Literal["stops_on", "accept_risk"]
+    #: For ``accept_risk``: type ``accept_phrase`` word for word.
+    confirm: str = Field(default="", max_length=60)
 
 
 class StagePromoteBody(BaseModel):
@@ -786,6 +854,129 @@ class LiveService:
             ],
         )
 
+    # ---- protective stops before and at real money (EXEC12) ------------------------
+
+    def stops(self, principal: Principal, portfolio_id: str) -> LiveStopsView:
+        """The stop choice and every real-money position with no confirmed
+        stop, from the ledger and the latest snapshot. Read only: the broker
+        is not asked."""
+        from stonks.production.live.real_money import portfolio_trades_real_money
+
+        require(principal, Permission.READ)
+        settings = self._ctx.settings
+        with self._ctx.state() as state:
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            settings_for = stop_settings_for(state, settings.production.risk, portfolio.id)
+            accepted = stop_risk_acceptance(state, portfolio.id)
+            real_money = portfolio_trades_real_money(state, settings, portfolio.id)
+            required = self._stops_required(state, portfolio)
+            stamp = BookStamps(state, settings).get(portfolio.id)
+        on = settings_for(None).enabled
+        return LiveStopsView(
+            **stamp.fields(),
+            portfolio_id=portfolio.id,
+            real_money=real_money,
+            stops_on=on,
+            stops_required=required,
+            accepted_at=None
+            if on or accepted is None
+            else datetime.fromisoformat(accepted.accepted_at),
+            unprotected=self._unprotected(portfolio.id, settings_for) if real_money else [],
+        )
+
+    def _unprotected(
+        self, portfolio_id: str, settings_for: SettingsFor
+    ) -> list[UnprotectedPositionView]:
+        from stonks.app.portfolio import PortfolioService
+        from stonks.production.corporate_actions import load_corporate_actions
+        from stonks.production.live.checks import without_siblings
+
+        book = PortfolioService(self._ctx).current(portfolio_id)
+        snapshot = {p.ticker: p.quantity for p in book.positions}
+        with self._ctx.state() as state, self._ctx.lake() as lake:
+            traded = state.sql(
+                "SELECT DISTINCT ticker FROM fills WHERE portfolio_id = ?", [portfolio_id]
+            )
+            actions = load_corporate_actions(lake, sorted({r["ticker"] for r in traded}))
+            outside: dict[str, float] = {}
+            if book.taken_at is not None:
+                ours = ledger_positions_at(state, portfolio_id, book.taken_at, actions)
+                # another portfolio on the same account is Stonks' too
+                siblings = {
+                    pid
+                    for gw in self._ctx.settings.brokers.ibkr.gateways.values()
+                    if portfolio_id in gw.portfolios
+                    for pid in gw.portfolios
+                } - {portfolio_id}
+                held = without_siblings(state, snapshot, sorted(siblings), actions)
+                _, outside = managed_view(Book(cash=0.0, positions=dict(held)), ours)
+            found = unprotected_positions(
+                state,
+                portfolio_id,
+                settings_for=settings_for,
+                on=datetime.now(UTC).date(),
+                outside=outside,
+                actions=actions,
+            )
+        return _unprotected_views(found, self._share_per_unit(book, found))
+
+    def _share_per_unit(
+        self, book: PortfolioView, found: list[UnprotectedPosition]
+    ) -> dict[str, float]:
+        """The share of the portfolio's value one unit of each ticker is, in
+        its base currency. A position opened since the latest snapshot is
+        priced at its latest close only when the book holds one currency."""
+        from stonks.app.portfolio import PortfolioService
+
+        total = book.total_value_base
+        if not total or total <= 0:
+            return {}
+        out = {
+            p.ticker: abs(p.market_value_base / p.quantity) / total
+            for p in book.positions
+            if p.market_value_base is not None and p.quantity
+        }
+        missing = sorted({u.ticker for u in found} - set(out))
+        if missing:
+            service = PortfolioService(self._ctx)
+            currencies = service.ticker_currencies(missing)
+            closes = service.latest_closes(missing)
+            out |= {
+                t: abs(closes[t][0]) / total
+                for t in missing
+                if t in closes and currencies.get(t, book.base_currency) == book.base_currency
+            }
+        return out
+
+    def _stops_required(self, state: SqliteState, portfolio: Portfolio) -> bool:
+        """The system or the owner's own limits turn stops on everywhere."""
+        policy = self._policy(state, replace(portfolio, risk_policy={}))
+        return bool(policy.rules.protective_stops.enabled)
+
+    def choose_stops(
+        self, principal: Principal, portfolio_id: str, body: StopChoiceBody
+    ) -> LiveStopsView:
+        """Protective stops on, or the risk accepted in writing (owner
+        decision EXEC12). The owner's own step, with a fresh second factor.
+        Both are audited."""
+        require(principal, Permission.LIVE_MANAGE)
+        with self._ctx.state() as state:
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            if portfolio.owner_id != principal.user_id:
+                raise ConflictError("only the portfolio's owner chooses this")
+            if body.choice == "stops_on":
+                turn_stops_on(state, principal.scope, portfolio.id)
+            else:
+                if self._stops_required(state, portfolio):
+                    raise ConflictError(
+                        "protective stops are on for every portfolio here, so there is no risk"
+                        " to accept"
+                    )
+                if body.confirm.strip() != ACCEPT_PHRASE:
+                    raise ValidationError(f"type {ACCEPT_PHRASE} to accept")
+                accept_stop_risk(state, principal.scope, portfolio.id)
+        return self.stops(principal, portfolio_id)
+
     # ---- stages, gates and the preview (19.9) -------------------------------------
 
     def stage(self, principal: Principal, portfolio_id: str, days: int = 30) -> LiveStageView:
@@ -997,6 +1188,7 @@ class LiveService:
             or (portfolio.id == DEFAULT_PORTFOLIO_ID and settings.brokers.kind != "simulated"),
             allocation_set=get_allocation(state, portfolio.id) is not None,
             profile_set=get_profile(state, portfolio.id) is not None,
+            stops_on=stop_settings_for(state, settings.production.risk, portfolio.id)(None).enabled,
             extra_checks=(self._replay(state, portfolio.id),),
         )
 
@@ -1034,7 +1226,6 @@ def _open_broker(context: AppContext, portfolio: Portfolio) -> Any:
         return connection_trader(context, portfolio)
     if not external_default:
         return None
-    from stonks.core.types import Portfolio as Book
     from stonks.execution.brokers import make_broker
 
     return make_broker(settings, Book(cash=0.0), ibkr_role="api")
@@ -1051,6 +1242,28 @@ def _profile_view(p: AccountProfile) -> AccountProfileView:
         wash_sale_mode=p.wash_sale_mode,
         allow_short=p.allow_short,
     )
+
+
+def _unprotected_views(
+    found: list[UnprotectedPosition], share_per_unit: dict[str, float]
+) -> list[UnprotectedPositionView]:
+    """Largest share first, the ones with no price last."""
+    views = [
+        UnprotectedPositionView(
+            ticker=p.ticker,
+            holder=p.holder,
+            quantity=p.quantity,
+            covered=p.covered,
+            equity_share=share_per_unit[p.ticker] * p.uncovered
+            if p.ticker in share_per_unit
+            else None,
+            reason=p.reason,
+            detail=p.detail,
+            since=p.since,
+        )
+        for p in found
+    ]
+    return sorted(views, key=lambda v: (-(v.equity_share or 0.0), v.ticker, v.holder))
 
 
 def _kept_preview(report: dict[str, Any] | None) -> PromotionPreviewView | None:
