@@ -18,7 +18,7 @@ method there.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
@@ -217,10 +217,13 @@ class BookSpec:
         global_construction: Mapping[str, Any] | None = None,
         default_initial_cash: float,
         owner_risk: PolicyOverride = None,
+        stopped: Collection[str] = (),
     ) -> BookSpec:
         """The book of one portfolio. Only enabled paper and auto
         subscriptions of this portfolio take part; an auto-paused one places
-        nothing, so it is left out. ``owner_risk``: the owner's own risk
+        nothing, so it is left out, unless ``stopped`` names it: the owner
+        was asked about the positions of its strategy (REQ-STRAT-XA-2), so
+        the book holds or sells those. ``owner_risk``: the owner's own risk
         limits (``users.risk_policy_json``), which tighten every portfolio
         they own."""
         live = [
@@ -229,7 +232,7 @@ class BookSpec:
             if s.portfolio_id == portfolio.id
             and s.enabled
             and s.mode.places_orders
-            and not s.auto_paused
+            and (not s.auto_paused or s.id in stopped)
         ]
         risk = tighter_of(global_risk, owner_risk, portfolio.risk_policy)
         return cls(

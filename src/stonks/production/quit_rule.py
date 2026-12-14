@@ -284,7 +284,7 @@ def apply_quit_rule(
             _log.error("quit_rule.breached", **check.as_dict())
             _alert(state, check, publish)
             if auto_demotes(state, check.strategy_id, settings):
-                check = _demote(check, registry)
+                check = _demote(state, check, registry, publish)
         out.append(check)
     return out
 
@@ -317,7 +317,12 @@ def _alert(state: SqliteState, check: QuitCheck, publish: Callable[[Any], Any] |
         _log.error("quit_rule.notify_failed", strategy_id=check.strategy_id, error=str(exc))
 
 
-def _demote(check: QuitCheck, registry: Any) -> QuitCheck:
+def _demote(
+    state: SqliteState,
+    check: QuitCheck,
+    registry: Any,
+    publish: Callable[[Any], Any] | None,
+) -> QuitCheck:
     if registry is None:
         _log.warning("quit_rule.demote_skipped", strategy_id=check.strategy_id, why="no registry")
         return check
@@ -327,4 +332,10 @@ def _demote(check: QuitCheck, registry: Any) -> QuitCheck:
         _log.error("quit_rule.demote_failed", strategy_id=check.strategy_id, error=str(exc))
         return check
     _log.warning("quit_rule.demoted", strategy_id=check.strategy_id)
+    from stonks.accounts.retirement import ask_retirement_choices  # the config imports this module
+
+    try:  # REQ-STRAT-XA-2: each owner holding its positions decides
+        ask_retirement_choices(state, check.strategy_id, publish=publish)
+    except Exception as exc:
+        _log.error("quit_rule.ask_failed", strategy_id=check.strategy_id, error=str(exc))
     return QuitCheck(**{**check.__dict__, "demoted": True})
