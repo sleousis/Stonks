@@ -14,6 +14,7 @@ import pytest
 from stonks.accounts import Role
 from stonks.api.deps import CONSENT_EXEMPT
 from stonks.app.manual_orders import ManualOrdersService
+from stonks.app.order_drafts import OrderDraftService
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.conftest import bearer
 from tests.integration.app.multiuser.test_manual_orders_api import _body, _book
@@ -217,11 +218,40 @@ def test_a_follow_stops_or_steps_back_while_the_notices_wait(
         assert patch(mode=starts).json()["code"] == "consent_required", starts
 
 
-def test_other_stops_go_through_while_the_notices_wait(asked, client, dan):
+def test_a_suggested_sale_goes_out_while_the_notices_wait(
+    app, client, auth, settings, dan, brokers
+):
+    """A suggested buy stays waiting until the notices are accepted."""
+    services = app.state.services
+    services.order_drafts = OrderDraftService(
+        services.context, services.manual_orders, clock=lambda: NOW
+    )
+    pid = _book(settings, dan["id"], name="Mine")
+    _holding(settings, pid, {"UP.US": 5.0})
+    url, headers = "/api/orders/drafts", dan["headers"]
+    ids = {}
+    for side in ("buy", "sell"):
+        body = {"portfolio_id": pid, "ticker": "UP.US", "side": side, "quantity": 1}
+        made = client.post(
+            url, json=body | {"reason": "worth a look", "retry_key": side}, headers=headers
+        )
+        assert made.status_code == 201, made.text
+        ids[side] = made.json()["id"]
+    auth._consent_versions = lambda: settings.accounts.signup.versions
+    r = client.post(f"{url}/{ids['buy']}/approve", headers=headers)
+    assert r.status_code == 403 and r.json()["code"] == "consent_required"
+    waiting = client.get(url, params={"status": "pending"}, headers=headers).json()["items"]
+    assert {d["id"] for d in waiting} == set(ids.values())
+    r = client.post(f"{url}/{ids['sell']}/approve", headers=headers)
+    assert r.status_code != 403, r.text
+
+
+def test_other_stops_go_through_while_the_notices_wait(app, asked, client, dan):
     """Nothing of that name exists, so each answers 404 and never 403."""
+    allow_step_up(app)  # disconnecting a broker asks a fresh second factor
     calls = [
         ("DELETE", "/api/connections/conn_nothere", None),
-        ("POST", "/api/orders/drafts/odr_nothere/reject", {"reason": "not this one"}),
+        ("POST", "/api/orders/drafts/odr_nothere/reject", {"note": "not this one"}),
         ("POST", "/api/stream/engine-books/nothere/stop", {"reason": "stop it now"}),
     ]
     for method, path, body in calls:

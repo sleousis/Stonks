@@ -611,6 +611,20 @@ class ManualOrdersService:
             or bool(state.sql("SELECT 1 FROM orders WHERE portfolio_id = ? LIMIT 1", [account.id])),
         )
 
+    def only_closes(
+        self,
+        state: SqliteState,
+        who: Who,
+        portfolio_id: str,
+        *,
+        ticker: str,
+        side: str,
+        quantity: float,
+    ) -> bool:
+        """The order would only close a position of your portfolio."""
+        account = self._portfolio(state, who, portfolio_id)
+        return self._closes(state, account, ticker, side, quantity)
+
     def _closes(
         self, state: SqliteState, account: AccountPortfolio, ticker: str, side: str, quantity: float
     ) -> bool:

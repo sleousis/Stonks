@@ -119,6 +119,7 @@ CONSENT_IN_SERVICE: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/orders/manual"),
         ("POST", "/api/orders/manual/preview"),
         ("POST", "/api/orders/{client_id}/change"),
+        ("POST", "/api/orders/drafts/{draft_id}/approve"),
         ("POST", "/api/tickets/approve"),
         ("PATCH", "/api/subscriptions/{subscription_id}"),
     }
