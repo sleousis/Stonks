@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "Your strategy draft saves itself"
+el = "Το πρόχειρό σας αποθηκεύεται μόνο του"
+
+[body]
+en = "When you build a strategy, your changes save about a second after you stop. Before its first lab test you write in a sentence or two why it should work. Your last tests are still there after a reload or on your phone."
+el = "Όταν φτιάχνετε μια στρατηγική, οι αλλαγές σας αποθηκεύονται περίπου ένα δευτερόλεπτο αφού σταματήσετε. Πριν από την πρώτη δοκιμή της στο εργαστήριο γράφετε σε μία ή δύο προτάσεις γιατί θα έπρεπε να δουλεύει. Οι τελευταίες δοκιμές σας μένουν εκεί μετά από ανανέωση ή στο κινητό σας."

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/data"
+
+[title]
+en = "See when our prices hold a buy back"
+el = "Δείτε πότε οι τιμές μας κρατούν πίσω μια αγορά"
+
+[body]
+en = "If a price is missing, old or looks wrong, Stonks leaves new buys of that company out. The Data page now names the company, the reason and which of your portfolios it affects. You can also look through the prices that were set aside."
+el = "Αν μια τιμή λείπει, είναι παλιά ή μοιάζει λάθος, το Stonks αφήνει έξω τις νέες αγορές αυτής της εταιρείας. Η σελίδα Δεδομένα δείχνει πλέον την εταιρεία, τον λόγο και ποια χαρτοφυλάκιά σας επηρεάζει. Μπορείτε επίσης να δείτε τις τιμές που μπήκαν στην άκρη."

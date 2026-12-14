@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant picks up after an update"
+el = "Ο βοηθός συνεχίζει μετά από μια ενημέρωση"
+
+[body]
+en = "If Stonks restarts for an update while the assistant is answering you, it pauses and carries on by itself afterwards. If you use briefings, each one now says whether a portfolio is on paper or real money."
+el = "Αν το Stonks επανεκκινήσει για αναβάθμιση ενώ ο βοηθός σάς απαντά, σταματά για λίγο και συνεχίζει μόνος του μετά. Αν χρησιμοποιείτε τις ενημερώσεις του βοηθού, καθεμία λέει πλέον αν ένα χαρτοφυλάκιο είναι σε χαρτί ή με πραγματικά χρήματα."

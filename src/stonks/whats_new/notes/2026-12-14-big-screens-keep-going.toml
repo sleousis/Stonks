@@ -1,0 +1,10 @@
+kind = "better"
+link = "/screener"
+
+[title]
+en = "Big searches no longer get stuck"
+el = "Οι μεγάλες αναζητήσεις δεν κολλάνε πια"
+
+[body]
+en = "A slow search in the Screener now carries on in the background and shows how far it is. Alerts from your saved screens say clearly that a match is for your research, not a signal to trade. You can have up to 20 of these alerts."
+el = "Μια αργή αναζήτηση στον Σαρωτή συνεχίζει πλέον στο παρασκήνιο και δείχνει πόσο έχει προχωρήσει. Οι ειδοποιήσεις από τις αποθηκευμένες αναζητήσεις σας λένε καθαρά ότι ένα αποτέλεσμα είναι για την έρευνά σας και όχι σήμα για συναλλαγή. Μπορείτε να έχετε έως 20 τέτοιες ειδοποιήσεις."
