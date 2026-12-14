@@ -2483,6 +2483,26 @@ export const streamConsoleEvents = <ThrowOnError extends boolean = false>(option
 });
 
 /**
+ * Stream First Screen
+ *
+ * Server-sent events with everything Today's first screen reads, over
+ * one connection.
+ *
+ * Events: ``start`` first (the paths that follow and the console event
+ * versions), then for each path either ``read`` (``path`` and the route's
+ * own JSON ``body``) or ``skip`` (ask for that path yourself), as each one
+ * finishes, then ``end``. ``portfolio_id`` picks the portfolio, the
+ * default one without it. Each path is the ordinary route, read with your
+ * own credential. All bodies together stay under 200 KB, and a read that
+ * takes longer than 4 s is skipped.
+ */
+export const streamFirstScreen = <ThrowOnError extends boolean = false>(options?: Options<StreamFirstScreenData, ThrowOnError, unknown>): Promise<ServerSentEventsResult<StreamFirstScreenResponses>> => (options?.client ?? client).sse.get<StreamFirstScreenResponses, StreamFirstScreenErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/console/first-screen',
+    ...options
+});
+
+/**
  * Get Controls Review
  *
  * The quarter's checklist: every risk limit in force with its value and

@@ -152,3 +152,25 @@ export function removeStored(key: string, area: StorageArea = 'local'): void {
     // Storage blocked: nothing was kept to remove.
   }
 }
+
+/**
+ * Every stored string under a key prefix (a choice kept per person, say).
+ * Empty when storage is blocked. Never throws.
+ */
+export function storedKeys(
+  prefix: string,
+  area: StorageArea = 'local',
+): { key: string; value: string }[] {
+  try {
+    const store = storage(area);
+    const found: { key: string; value: string }[] = [];
+    for (let i = 0; store && i < store.length; i++) {
+      const key = store.key(i);
+      const value = key?.startsWith(prefix) ? store.getItem(key) : null;
+      if (key && value !== null) found.push({ key, value });
+    }
+    return found;
+  } catch {
+    return [];
+  }
+}

@@ -21,6 +21,7 @@ import { provideApi } from './api/provide-api';
 import { routes } from './app.routes';
 import { protectRoutes } from './core/auth/auth.guards';
 import { ConsoleErrorHandler } from './core/errors/console-error-handler';
+import { FirstScreenService } from './core/http/first-screen';
 import { FormatService } from './core/format/format.service';
 import { LanguageService } from './core/i18n/language.service';
 import { t } from './core/i18n/translate';
@@ -55,6 +56,8 @@ export const appConfig: ApplicationConfig = {
     // Every tab title hides amounts while Hide money amounts is on.
     { provide: Title, useExisting: PrivateTitle },
     ...provideApi(),
+    // Opening Today: ask for everything its first screen reads in one call.
+    provideAppInitializer(() => inject(FirstScreenService).start()),
     // Apply the stored locale / time zone before the first page renders.
     provideAppInitializer(() => void inject(FormatService)),
     // Apply the console language (Profile) before the first page renders.

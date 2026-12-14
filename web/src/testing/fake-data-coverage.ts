@@ -20,6 +20,6 @@ export function provideFakeDataCoverage(coverage: Partial<DataCoverage> = {}): P
   const known = { ...ALL_DATA, ...coverage };
   return {
     provide: DataCoverageService,
-    useValue: { has: (kind: PaidDataKind) => known[kind] },
+    useValue: { has: (kind: PaidDataKind) => known[kind], settled: () => true },
   };
 }

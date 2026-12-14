@@ -107,6 +107,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/charts/{ticker}/forecast': 'lab.run',
   'GET /api/charts/forecast-models': 'lab.run',
   'GET /api/console/events': 'data.read',
+  'GET /api/console/first-screen': 'data.read',
   'GET /api/controls-review': 'settings.read',
   'GET /api/data/holds': 'data.read',
   'GET /api/data/jobs': 'data.read',

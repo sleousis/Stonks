@@ -40100,6 +40100,50 @@ export type StreamConsoleEventsResponses = {
     200: unknown;
 };
 
+export type StreamFirstScreenData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/console/first-screen';
+};
+
+export type StreamFirstScreenErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StreamFirstScreenError = StreamFirstScreenErrors[keyof StreamFirstScreenErrors];
+
+export type StreamFirstScreenResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type GetControlsReviewData = {
     body?: never;
     path?: never;

@@ -292,6 +292,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/console/events` | Stream Console Events | `data.read` |  | SSE of [JobEvent](#jobevent) |
+| GET | `/api/console/first-screen` | Stream First Screen | `data.read` |  | SSE of [JobEvent](#jobevent) |
 
 ## controls review endpoints
 

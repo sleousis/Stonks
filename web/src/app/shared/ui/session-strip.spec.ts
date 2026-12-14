@@ -146,6 +146,8 @@ describe('sessionPhase', () => {
 describe('SessionStrip', () => {
   const active = signal<HaltView[]>([]);
   const options = signal<PortfolioRef[]>([]);
+  /** The portfolio list was read (empty or not). */
+  const listRead = signal(true);
   const me = signal<MeView | null>(TRADER);
   const current = computed(
     () => options().find((p) => p.is_default) ?? (options().length === 1 ? options()[0] : null),
@@ -156,6 +158,7 @@ describe('SessionStrip', () => {
     selectedId: () => null,
     current,
     live: computed(() => current()?.trading === 'live'),
+    noBook: computed(() => listRead() && options().length === 0),
     load: vi.fn().mockResolvedValue(undefined),
     select: vi.fn(),
   };
@@ -188,8 +191,10 @@ describe('SessionStrip', () => {
   /** The rule itself is tested in stop-visibility.spec.ts. */
   const stopShows = computed(() => allowed(me(), 'killswitch.user') && !hideStop());
   const hideStop = signal(false);
+  const asked = signal(true);
   const session = {
     canRead,
+    status: () => (!asked() ? 'unknown' : canRead() ? 'signed-in' : 'signed-out'),
     me,
     can: (p: Permission) => allowed(me(), p),
     isAdmin: () => me()?.role === 'admin',
@@ -239,6 +244,8 @@ describe('SessionStrip', () => {
     options.set([]);
     me.set(TRADER);
     canRead.set(true);
+    asked.set(true);
+    listRead.set(true);
     halts.add.mockClear();
     halts.refresh.mockClear();
   });
@@ -252,6 +259,45 @@ describe('SessionStrip', () => {
     canRead.set(false);
     await render();
     expect(overview).not.toHaveBeenCalled();
+  });
+
+  it('holds both phone lines from the first paint, so pages do not jump (REQ-UX-PAGE-8)', async () => {
+    // Before the console knows who is signed in, nothing is read yet.
+    asked.set(false);
+    canRead.set(false);
+    listRead.set(false);
+    const fixture = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    const rail = () => el.querySelector('.rail')!;
+    expect(rail().classList).toContain('two-lines');
+    expect(rail().querySelector('.pick.hold')!.getAttribute('aria-hidden')).toBe('true');
+    expect(overview).not.toHaveBeenCalled();
+
+    // Signed in, the list still loading: the same two lines.
+    asked.set(true);
+    canRead.set(true);
+    fixture.detectChanges();
+    expect(rail().classList).toContain('two-lines');
+
+    // The list arrives: the picker takes the place kept for it.
+    listRead.set(true);
+    options.set([book({ id: 'pf_1', name: 'Main' })]);
+    fixture.detectChanges();
+    expect(rail().querySelector('.pick.hold')).toBeNull();
+    expect(rail().querySelector('app-portfolio-picker')).not.toBeNull();
+    expect(rail().classList).toContain('two-lines');
+  });
+
+  it('keeps one phone line for a person with no portfolio', async () => {
+    const el = await renderEl();
+    expect(el.querySelector('.rail')!.classList).not.toContain('two-lines');
+    expect(el.querySelector('.pick')).toBeNull();
+  });
+
+  it('shows no rail to someone signed out', async () => {
+    canRead.set(false);
+    me.set(null);
+    expect((await renderEl()).querySelector('.strip')).toBeNull();
   });
 
   it('counts down to the next trading run, read quietly (UX-08)', async () => {

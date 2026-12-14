@@ -27,6 +27,7 @@ uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in pe
 uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
+uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
 ```
 
 - **Storage**: random-walk daily bars for N tickers over Y years, stored in the DuckDB bar table, then moved to Parquet. Bytes divided by ticker-years.

@@ -583,6 +583,15 @@ console = "streamConsoleEvents"
 cli = { limited = "n/a: the CLI reads state when it runs" }
 mcp = { limited = "server-sent events do not fit MCP, the halt and ticket tools read state" }
 
+[[capability]]
+id = "console.first-screen"
+domain = "jobs"
+title = "Today's first reads arrive over one connection"
+routes = ["GET /api/console/first-screen"]
+console = "streamFirstScreen"
+cli = { limited = "n/a: a page load, the CLI reads each thing on its own" }
+mcp = { limited = "n/a: a page load, each read has its own tool" }
+
 # ---- strategies and governance ------------------------------------------------------
 
 [[capability]]

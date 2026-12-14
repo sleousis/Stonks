@@ -229,7 +229,7 @@ Interfaces in scope: 64 router modules under `src/stonks/api/routers/` (351 oper
 
 | ID | Requirement | Priority | Status | Evidence or gap | Source |
 |---|---|---|---|---|---|
-| REQ-API-MOB-1 | The console's first screen on a phone (Today) loads in at most 3 API calls with a summed payload under 200 KB. | should | new | Not measured; `tools/api_load.py` exists for load tests | PRODUCT.md (phone use), web.dev https://web.dev/articles/vitals |
+| REQ-API-MOB-1 | The console's first screen on a phone (Today) loads in at most 3 API calls with a summed payload under 200 KB. | should | existing | `GET /api/console/first-screen` streams the first reads over one connection (`src/stonks/app/first_screen.py`, `core/http/first-screen.ts`). `tests/e2e/test_web_vitals.py` counts the calls and bytes, `tests/integration/app/multiuser/test_first_screen_api.py` checks each person sees only their own data | PRODUCT.md (phone use), web.dev https://web.dev/articles/vitals |
 | REQ-API-MOB-2 | Token management (create, copy once, revoke) works on a phone with 44 px targets. | should | partial | `profile.page.html:206-207`; no phone e2e for it found | ui-mobile-responsive memory |
 | REQ-API-MOB-3 | Read routes used by the console support `ETag` and `If-None-Match`, so a phone on a weak link gets 304 for unchanged data. | could | new | No ETag in `src/stonks/api` | ZAL (caching), AIP-154 |
 | REQ-API-MOB-4 | The console retries a failed read with backoff up to 3 times, and never retries a write unless that write carried an idempotency key. | should | partial | Write keys only on manual orders (see WRITE-2, which owns the server side); no shared retry rule in the console client found | STRIPE-IDEM, never stall; Owner API4: the console always sends a key (2026-12-06) |

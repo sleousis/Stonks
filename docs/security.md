@@ -157,6 +157,8 @@ A browser `EventSource` cannot send a header. So it asks `POST /api/jobs/{id}/st
 
 The console event stream (`GET /api/console/events`) needs no URL token: the console reads it with `fetch`, which sends the session cookie or the API token as a header. An event names a topic only (`halts`, `tickets`, `drafts`), never a row. The console then reads that topic through the normal API, with the person's own permissions.
 
+`GET /api/console/first-screen` answers Today's first reads over one connection. The list of routes is closed and lives on the server. Each one is the ordinary route, called in process with the caller's own credential, so its permission and portfolio checks run as always.
+
 ## The old shared token
 
 `STONKS_API_TOKEN` is deprecated. It works up to version 1.0.0 and the next release refuses it (owner decision ACCT3). The cut-off is `[auth] legacy_token_last_version`: a newer Stonks answers the token with 401 and a sentence that names a personal token. While it still works, the app logs a warning at start and at first use, and every answer to it carries `Deprecation: true` and an `X-Stonks-Warning` header. It acts as the bootstrap admin (`usr_owner`) and cannot do step-up actions.

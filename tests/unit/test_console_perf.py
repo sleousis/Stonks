@@ -1,22 +1,32 @@
-"""REQ-UX-PERF-1: the CI performance check reads Lighthouse reports and the
-320 px reflow measure, and only warns."""
+"""REQ-UX-PERF-1, REQ-QUAL-PERF-3: the CI performance check reads Lighthouse
+reports, the 320 px reflow measure and a throttled phone's web vitals, and
+only warns."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from tests.e2e.perf_check import (
+    LOADS,
+    MAIN_PAGES,
     PAGES,
+    VITALS,
     Finding,
     budget_findings,
+    interaction_findings,
+    load_summary,
     median_metrics,
     metrics_of,
     reflow_finding,
     summary_table,
+    vitals_findings,
+    vitals_tables,
     warn,
 )
+from tests.e2e.web_vitals import layout_shift, moved, percentile_75, slowest_interaction
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -86,3 +96,90 @@ def test_the_ci_step_warns_and_never_fails_the_build():
     assert any("tests.e2e.perf_check" in str(step.get("run", "")) for step in job["steps"])
     # The required check does not wait on it.
     assert "perf" not in flow["jobs"]["e2e"]["needs"]
+
+
+# ---- web vitals of a throttled phone ------------------------------------------
+
+
+def _shift(at: float, value: float) -> dict:
+    return {"at": at, "value": value, "moved": [f"box {at}"]}
+
+
+def test_layout_shift_is_the_worst_session_window():
+    assert layout_shift([]) == 0.0
+    # One window while shifts come less than a second apart.
+    assert layout_shift([_shift(0, 0.02), _shift(900, 0.03)]) == pytest.approx(0.05)
+    # A quiet second closes the window, and the worst one counts.
+    assert layout_shift([_shift(0, 0.02), _shift(1000, 0.03)]) == pytest.approx(0.03)
+    # A window is at most 5 s long, however steady the shifts are.
+    steady = [_shift(i * 900, 0.01) for i in range(8)]
+    assert layout_shift(steady) == pytest.approx(0.06)
+
+
+def test_a_failure_names_what_moved_the_most_first():
+    text = moved([_shift(5, 0.01), _shift(9, 0.2)])
+    assert text.splitlines()[0] == "0.200 at 9 ms: box 9"
+
+
+def test_p75_is_the_nearest_rank():
+    assert percentile_75([100]) == 100
+    assert percentile_75([5, 1, 4, 2, 3]) == 4
+    with pytest.raises(ValueError):
+        percentile_75([])
+
+
+def test_an_interaction_is_as_slow_as_its_slowest_event():
+    assert slowest_interaction([]) == 0.0
+    assert slowest_interaction([{"id": 1, "ms": 24}, {"id": 1, "ms": 136}]) == 136.0
+
+
+def _loads(*lcp: float, cls: float = 0.01, content: float = 900) -> list[dict[str, float]]:
+    return [{"lcp": v, "cls": cls, "content": content} for v in lcp]
+
+
+def test_the_pages_and_budgets_the_requirements_name():
+    assert LOADS == 5  # REQ-UX-TODAY-9: the median of 5 loads
+    assert set(PAGES) <= set(MAIN_PAGES)
+    for name in PAGES:
+        assert VITALS[name].budgets == {"lcp": 2500.0, "cls": 0.1}
+    # REQ-OPS-PERF-9: over Tailscale, REQ-ADV-XC-9: the options and engine pages
+    for name in ("Health", "Schedule", "Halts"):
+        assert VITALS[name].budgets == {"content": 2000.0}
+        assert "Tailscale" in VITALS[name].link.name
+    for name in ("Options", "Intraday engine"):
+        assert VITALS[name].budgets == {"content": 2500.0}
+
+
+def test_one_slow_load_in_five_passes_and_two_warn():
+    assert vitals_findings("Orders", _loads(1000, 1000, 1000, 1000, 9000)) == []
+    found = vitals_findings("Orders", _loads(1000, 1000, 1000, 2600, 9000))
+    assert [f.text for f in found] == ["LCP 2600 ms at p75 is over the budget of 2500 ms"]
+
+
+def test_today_also_warns_on_its_median():
+    found = vitals_findings("Today", _loads(2000, 2000, 2700, 2800, 2900))
+    assert [f.text for f in found] == [
+        "LCP 2800 ms at p75 is over the budget of 2500 ms",
+        "LCP 2700 ms at the median is over the budget of 2500 ms",
+    ]
+
+
+def test_a_page_that_never_loaded_warns_instead_of_passing():
+    assert [f.text for f in vitals_findings("Health", [])] == ["First content was not measured"]
+    assert load_summary([{"cls": 0.0}]) == {"cls": 0.0}
+
+
+def test_a_slow_interaction_warns():
+    assert interaction_findings({"Open a sheet": [200] * 5}) == []
+    found = interaction_findings({"Type in a filter": [40, 40, 40, 240, 320]})
+    assert [(f.page, f.text) for f in found] == [
+        ("Type in a filter", "the next paint took 240 ms, over the budget of 200 ms")
+    ]
+
+
+def test_the_vitals_tables_mark_what_is_over():
+    text = vitals_tables({"Health": _loads(1, content=2400)}, {"Open a sheet": [300], "X": []})
+    health = next(line for line in text.splitlines() if line.startswith("| Health"))
+    assert "2400 ms (over)" in health and "4G over Tailscale" in health
+    assert "| Open a sheet | 300 ms (over) |" in text and "| X | not measured |" in text
+    assert "| Today | not measured | not measured | not measured | Fast 4G |" in text

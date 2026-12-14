@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { tick } from '../../../testing/http';
 import { AuthTokenService } from '../auth/auth-token.service';
 import { SessionService } from '../auth/session.service';
+import { FirstScreenService } from '../http/first-screen';
 import type { FetchLike } from '../jobs/jobs.service';
 import {
   CONSOLE_CHANNEL,
@@ -178,6 +179,32 @@ describe('ConsoleEventsService', () => {
     expect(events.connected()).toBe(true);
     life.destroy();
     second.close();
+  });
+
+  it('reads only what moved since the first reads of Today (REQ-API-MOB-1)', async () => {
+    const stream = pushBody();
+    const { events, injector } = tab(
+      fakeBrowser(),
+      vi.fn<FetchLike>(async () => ({ ok: true, status: 200, body: stream.body })),
+    );
+    const firstScreen = injector.get(FirstScreenService);
+    vi.spyOn(firstScreen, 'versions').mockReturnValue({ halts: 'a', tickets: 't', drafts: 'd' });
+    const forget = vi.spyOn(firstScreen, 'forget');
+    const halts = vi.fn();
+    const drafts = vi.fn();
+    events.on('halts', halts);
+    events.on('drafts', drafts);
+    const life = destroyRef();
+    events.start(life.ref);
+    await tick();
+    stream.push('ready', { versions: { halts: 'b', tickets: 't', drafts: 'd' } });
+    await tick();
+    expect(halts).toHaveBeenCalledTimes(1);
+    expect(drafts).not.toHaveBeenCalled();
+    // A read after a change never gets an answer from before it.
+    expect(forget).toHaveBeenCalled();
+    life.destroy();
+    stream.close();
   });
 
   it('is not connected while the stream fails, and tries again', async () => {
