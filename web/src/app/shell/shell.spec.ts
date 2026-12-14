@@ -190,6 +190,14 @@ describe('Shell', () => {
     expect(el.querySelector('app-session-strip')).toBeNull();
   });
 
+  it('gives a deputy no frame on any page (REQ-OPS-ABS-2)', async () => {
+    me.set({ ...TRADER, role: 'deputy', scopes: ['read', 'stop'] });
+    await settle();
+    expect(el.querySelector('main.bare')).not.toBeNull();
+    expect(el.querySelector('header.chrome')).toBeNull();
+    expect(el.querySelector('app-bottom-nav')).toBeNull();
+  });
+
   it('leaving a framed page for sign-in does not build the framed page again', async () => {
     TodayPage.made = 0;
     // As in the app: change detection runs on its own between router steps.

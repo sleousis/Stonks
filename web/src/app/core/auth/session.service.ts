@@ -83,8 +83,6 @@ export class SessionService {
 
   readonly role = computed(() => this.meSignal()?.role ?? null);
   readonly isAdmin = computed(() => this.role() === 'admin');
-  /** Can only stop trading, on one page of their own (REQ-OPS-ABS-2). */
-  readonly isDeputy = computed(() => this.role() === 'deputy');
   readonly canTrade = computed(() => this.role() === 'trader' || this.role() === 'admin');
   /** Signed in through the browser session (step-up works only here). */
   readonly viaSession = computed(() => this.meSignal()?.via === 'session');

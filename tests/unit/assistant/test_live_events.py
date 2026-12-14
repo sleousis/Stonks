@@ -341,6 +341,7 @@ def test_modes_allowed_keep_viewers_and_halted_desks_at_research():
     halted = guard.Gate(True, False, None, "the kill switch is on")
     assert guard.modes_allowed(role="trader", gate=open_gate) == ("ask", "auto", "research")
     assert guard.modes_allowed(role="viewer", gate=open_gate) == ("research",)
+    assert guard.modes_allowed(role="deputy", gate=open_gate) == ("research",)
     assert guard.modes_allowed(role="admin", gate=halted) == ("research",)
 
 
