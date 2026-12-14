@@ -219,6 +219,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `live_submit`: send approved order tickets (see Live trading) | open - 20 min | none |
 | `live_submit_recheck`, `live_submit_last_check`: check the held tickets again | open - 12 min, open - 5 min | none |
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
+| `stop_watch`: alerts the owner of a real-money entry with no confirmed stop an hour after its fill (see Protective stops) | every 5 minutes | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
@@ -1422,6 +1423,14 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 - Simulated books (paper) keep their stops in the ledger. The next tick fills a stop when a later day's low (or high, for a short) reaches it, at the stop or at a gapped open.
 - A stop fills at the market after a gap. It limits how long a loss runs while nobody watches, not the size of an overnight gap.
 - The kill switch in stop-all mode cancels the stops too. They come back once trading resumes.
+
+**Before real money** (owner decision EXEC12). The gate to `live_small`, and again to `live_scale`, passes `protective_stops` only when stops are on for the whole portfolio, or when its owner accepted in writing that its positions have none while Stonks is off. The owner chooses on Going live, with a fresh second factor. Accepting means typing `I ACCEPT NO STOPS`. Both choices are audit rows, and turning stops on takes an acceptance back. A portfolio that already trades real money keeps its stage.
+
+**Positions with no stop.** The Portfolios page lists every real-money position without a stop the broker confirmed, with its share of the portfolio and the reason. A stop that was sent and not answered does not count. `GET /api/portfolios/{id}/live/stops` answers the same list from the ledger and the latest snapshot.
+
+**The alert.** `stop_watch` runs every 5 minutes. With stops on, a filled real-money entry that still has no confirmed stop 60 minutes after its fill sends its owner one high alert that names the ticker. It alerts once more if a later stop of the same entry ends at the broker and nothing replaces it within the hour. Set it under `[production.live.stop_alert]` (`enabled`, `after_minutes`).
+
+**A stop that fills while Stonks is off.** The next start books the fill to the strategy that held the position before it decides anything. IBKR's session keeps fills for about one day. After that Stonks reads them from the Flex statement (`[brokers.ibkr.flex]`), which is a day behind. Without Flex, or before the statement arrives, the portfolio sends nothing until a person settles the stop: see [the drift runbook](runbooks/reconcile-drift.md#a-stop-with-no-known-outcome).
 
 ### Intraday risk
 

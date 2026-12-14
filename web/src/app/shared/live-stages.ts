@@ -115,6 +115,7 @@ const CHECK_LABELS: Record<string, string> = {
   reconciliation: msg('Stonks and the broker agree on what you hold'),
   allocation_set: msg('Allocation set'),
   account_profile_set: msg('Account profile saved'),
+  protective_stops: msg('Protective stops, or the risk accepted'),
   kill_switch_drill: msg('Stop trading tested'),
   recent_replay: msg('Recent sessions replay cleanly'),
   tracking_error: msg("Trades like the strategy's test book"),

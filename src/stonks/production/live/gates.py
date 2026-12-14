@@ -404,6 +404,8 @@ class GateFacts:
     broker_linked: bool = False
     allocation_set: bool = False
     profile_set: bool = False
+    #: Protective stops are on for the whole book (REQ-EXEC-DOWN-2).
+    stops_on: bool = False
     #: Checks the service layer ran itself and every promotion needs, such
     #: as the replay of recent sessions (roadmap 23.15).
     extra_checks: tuple[GateCheck, ...] = ()
@@ -709,10 +711,41 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
             facts.profile_set,
             "the account profile is set" if facts.profile_set else "set the account profile first",
         ),
+        _protective_stops(g),
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
         _uptime(metrics, settings),
         _tracking(metrics, settings),
     ]
+
+
+def _protective_stops(g: GateInput) -> GateCheck:
+    """Real money needs protective stops on, or the owner's written word
+    that its positions have none while Stonks is off (owner decision EXEC12,
+    REQ-EXEC-DOWN-2). The detail says which."""
+    from stonks.production.live.stop_choice import stop_risk_acceptance
+
+    if g.facts.stops_on:
+        return GateCheck(
+            "protective_stops", True, "protective stops are on", value="on", required="on"
+        )
+    accepted = stop_risk_acceptance(g.state, g.portfolio_id)
+    if accepted is not None:
+        return GateCheck(
+            "protective_stops",
+            True,
+            "protective stops are off: the owner accepted in writing on"
+            f" {accepted.accepted_at[:10]} that positions have no stop while Stonks is off",
+            value="risk_accepted",
+            required="on",
+        )
+    return GateCheck(
+        "protective_stops",
+        False,
+        "turn protective stops on, or accept in writing that positions have no stop while"
+        " Stonks is off",
+        value="off",
+        required="on",
+    )
 
 
 def _gate_live_scale(g: GateInput) -> list[GateCheck]:
@@ -742,6 +775,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
             value=metrics["tca_gap_bps"],
             required="interval low <= 0",
         ),
+        _protective_stops(g),
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
         _uptime(metrics, settings),
         _tracking(metrics, settings),

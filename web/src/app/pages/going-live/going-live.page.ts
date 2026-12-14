@@ -644,7 +644,8 @@ export class GoingLivePage {
       this.report.reload();
       this.rules.reload();
     } else {
-      (change.kind === 'allocation' ? this.allocation : this.profile).reload();
+      if (change.kind === 'allocation') this.allocation.reload();
+      if (change.kind === 'profile') this.profile.reload();
       this.report.reload();
       this.rules.reload();
     }
