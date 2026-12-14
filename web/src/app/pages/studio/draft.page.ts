@@ -397,7 +397,7 @@ export class DraftPage {
       : { spec: JSON.parse(JSON.stringify(this.spec())) as Record<string, unknown> };
   }
 
-  /** Keep these edits as a new draft. It shares the count of checks with this one. */
+  /** Keep these edits as a new draft. Rules share the count of checks with this one. */
   protected async keepAsCopy(): Promise<void> {
     const d = this.draft();
     if (!d || this.choosing() || (this.isCode() && this.paramsError())) return;
@@ -407,7 +407,8 @@ export class DraftPage {
       const copy = await this.studio.create({
         name: t('{name} (my copy)', { name: d.name }).slice(0, 100),
         kind: d.kind,
-        copy_of: d.id,
+        // Only rules have a count of checks to keep.
+        ...(d.kind === 'rule' ? { copy_of: d.id } : {}),
         ...this.content(),
       });
       // What was typed while the copy was made is in neither draft: stay.

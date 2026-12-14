@@ -719,7 +719,7 @@ class StudioService:
         """Which names of the draft the daily trading run would not trade."""
         draft = self.get_draft(draft_id, principal)
         universe = draft.spec.get("universe") if draft.kind == "rule" else None
-        names = (universe or {}).get("tickers") or []
+        names = (universe.get("tickers") if isinstance(universe, dict) else None) or []
         if not names:
             jobs = self.latest_jobs(draft_id, principal)
             ran = [j for j in (jobs.backtest, jobs.lab_run) if j is not None]

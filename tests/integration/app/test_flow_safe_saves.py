@@ -151,6 +151,11 @@ def test_without_names_of_its_own_the_newest_test_counts(services, studio, draft
     assert (check.n_names, check.untraded) == (2, ["DOWN.US"])
 
 
+def test_unfinished_rules_have_no_names_yet(studio):
+    draft = studio.create_draft(DraftCreate(name="wip", spec={"universe": "soon"}))
+    assert studio.trial_check(draft.id).n_names == 0
+
+
 def test_an_empty_daily_list_trades_none_of_them(services, studio):
     _trades_daily(services)
     spec = TREND | {"universe": {"asset_classes": ["equity"], "tickers": ["UP.US"]}}
