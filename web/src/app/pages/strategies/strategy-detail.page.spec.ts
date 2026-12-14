@@ -626,7 +626,7 @@ describe('StrategyDetailPage', () => {
     expect(button(LIFECYCLE.stop.label, scope)).toBeDefined();
   });
 
-  it('shows the API message when the strategy is missing', async () => {
+  it('says No access when the strategy is missing (REQ-UX-NAV-13)', async () => {
     (await nextRequest(controller, '/api/strategies/momentum-v3')).flush(
       { title: 'Not Found', status: 404, detail: 'no strategy with id momentum-v3' },
       { status: 404, statusText: 'Not Found' },
@@ -638,9 +638,7 @@ describe('StrategyDetailPage', () => {
     );
     (await nextRequest(controller, '/api/orders')).flush(page([]));
     await settle();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
-      'no strategy with id momentum-v3',
-    );
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('No access');
   });
 
   describe('permissions (UI-06)', () => {

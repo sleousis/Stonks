@@ -152,6 +152,7 @@ describe('shared states', () => {
 
 describe('ErrorState for one linked item (REQ-UX-NAV-13)', () => {
   function text(status: number, item: boolean): string {
+    TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(ErrorState);
     fixture.componentRef.setInput('error', toApiError({ detail: 'why' }, { status }));

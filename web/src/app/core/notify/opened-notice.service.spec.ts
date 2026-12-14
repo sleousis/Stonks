@@ -68,7 +68,7 @@ describe('OpenedNoticeService', () => {
   it('says nothing when the mark fails', async () => {
     await router.navigateByUrl('/orders?notice=42');
     const req = await nextRequest(http, '/api/notifications/read', 'POST');
-    req.flush({ detail: 'no' }, { status: 500, statusText: 'Server Error' });
+    req.flush({ detail: 'no' }, { status: 401, statusText: 'Unauthorized' });
     (await nextRequest(http, '/api/notifications/42')).flush(
       { detail: 'notification not found' },
       { status: 404, statusText: 'Not Found' },

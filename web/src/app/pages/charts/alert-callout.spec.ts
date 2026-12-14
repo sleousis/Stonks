@@ -48,7 +48,7 @@ describe('AlertCallout (REQ-UX-XAREA-5)', () => {
     const then = el.querySelector('[data-fact="alert"]')!.textContent!;
     const now = el.querySelector('[data-fact="last"]')!.textContent!;
     expect(then).toContain('251.5');
-    expect(then).toMatch(/close of .*Apr/);
+    expect(then).toContain('close of 2026-04-01');
     expect(then).toContain('alert sent');
     expect(now).toContain('260.25');
   });

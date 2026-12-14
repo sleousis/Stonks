@@ -328,7 +328,7 @@ export function orderLines(
               [label]="'Side' | t"
               emphasis="strong"
               [options]="sides"
-              [value]="sideField()"
+              [value]="$any(sideField())"
               (valueChange)="edit(sideField, $any($event))"
             />
             <span class="side-now" aria-live="polite">

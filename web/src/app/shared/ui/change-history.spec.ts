@@ -76,7 +76,10 @@ describe('ChangeHistory (REQ-UX-AUDIT-1)', () => {
       entry(),
     ]);
     const rows = [...fixture.nativeElement.querySelectorAll('li')].map((li: HTMLElement) =>
-      li.textContent!.replace(/\s+/g, ' ').trim(),
+      // Each part is its own element: read them with a space between.
+      [...li.querySelectorAll('time, strong, span, .why, .who')]
+        .map((part) => part.textContent!.trim())
+        .join(' '),
     );
     expect(rows[0]).toContain('Moved up a live stage');
     expect(rows[0]).toContain('broker paper to live small');

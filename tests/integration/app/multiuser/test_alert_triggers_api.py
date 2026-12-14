@@ -155,7 +155,7 @@ def test_a_signal_opens_the_ticker_with_the_signal_that_fired(client, people, se
             "INSERT INTO signal_events (as_of, strategy_id, ticker, kind, tick_id, created_at)"
             " VALUES ('2026-03-31', 'mom', 'UP.US', 'entry', 't1', '2026-03-31T22:00:00+00:00')"
         )
-        [event] = state.sql("SELECT id FROM signal_events")
+        [event] = state.sql("SELECT id FROM signal_events WHERE strategy_id = 'mom'")
         seen = []
         router = NotificationRouter(state, {})
         router.publish = seen.append  # type: ignore[method-assign, assignment]

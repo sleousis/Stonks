@@ -131,7 +131,7 @@ def test_a_portfolio_change_names_the_strategy_it_was_about(app, settings):  # n
         _sign_in(a, "alice@example.com")
         [row, *_] = a.get(f"/api/audit/portfolios/{pf.id}").json()["items"]
     assert row["action"] == "subscription.create"
-    assert row["target_name"] == "Momentum"
+    assert row["target_name"] == "Momentum 1a2b"
 
 
 def test_a_person_changes_their_display_name(app, settings):  # noqa: F811

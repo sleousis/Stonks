@@ -525,6 +525,7 @@ export class GoingLivePage {
     return !!id && !this.ctx.options().some((p) => p.id === id);
   });
   protected readonly picked = computed(() => {
+    if (this.notYours()) return null;
     const id = this.chosen();
     const list = this.ctx.options();
     return (id ? list.find((p) => p.id === id) : undefined) ?? this.ctx.current();
