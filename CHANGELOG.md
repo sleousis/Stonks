@@ -16,6 +16,7 @@ Each release section is written by hand from the merge commits and pull request 
 - Upgrading: sign-up is open by default and has no captcha until you set `accounts.signup.captcha`; health warns about it. Set `mode = "closed"` to keep the old admin-only behaviour. New quotas limit paper portfolios (5) and strategy follows (20) per person.
 - Real money needs no admin. Each trader clears the checks alone: a confirmed email, an authenticator app and the accepted terms and risk notice. `stonks users real-money` and the grant route are gone. Any trader may approve a strategy, which changes nobody else's trading. Only its author and admins demote, retire or swap it. Closing a position and stopping trading never wait for a notice.
 - People portal: admins see who needs attention, open one person, read in plain sentences what is wrong and fix it there (unlock, sign out everywhere, send the confirmation email or a test notification). Each opening is audited, the person is told when their account changed, and holdings, orders and chats never show. See `docs/people.md`.
+- Upgrading: everyone signs in once more, because the session cookies now carry the `__Host-` prefix. After 100 wrong second-factor codes in a row an account needs a reset under People, or `stonks users reset-2fa` for a sole admin.
 
 ### One-way upgrade
 
@@ -44,6 +45,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - The Backfill page and `stonks ingest backfill failed` list failed units with their last error, and the page can try a phase again.
 - Upgrading: start, pause, resume and retry of the backfill now need a reason (`--reason`, or `reason` in the API body) and write an audit row.
 - `stonks serve` starts without a lake it cannot open, says which file and why (`lake_open`), and picks the file up once it is fixed.
+- Service levels at System, Service levels, with a weekly report to the admins (`docs/slo.md`). Every answer carries an `X-Request-Id`, `/metrics` has request times per route, and admins are alerted of a spike in sign-ups, failed sign-ins or refused requests (`[access_alerts]`).
 - Health and the Data page show how long ago each scheduled data job last succeeded.
 
 ### Fixed

@@ -3,8 +3,8 @@ link = "/health"
 audience = "admins"
 
 [title]
-en = "See how well this server does its job"
-el = "Δείτε πόσο καλά κάνει τη δουλειά του ο διακομιστής"
+en = "See how well Stonks keeps its promises"
+el = "Δείτε πόσο καλά κρατά τις υποσχέσεις του το Stonks"
 
 [body]
 en = "The new Service levels page shows how often the trading run, the prices and the alerts were on time in the last 28 days, and how often the app was there in market hours. You get a short report each week."

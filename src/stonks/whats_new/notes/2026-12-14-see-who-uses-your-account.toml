@@ -1,0 +1,10 @@
+kind = "new"
+link = "/profile"
+
+[title]
+en = "See when other programs used your account"
+el = "Δείτε πότε χρησιμοποίησαν άλλα προγράμματα τον λογαριασμό σας"
+
+[body]
+en = "If you let another program use Stonks for you, your profile now shows the last 20 times it did and from where. It also points out access nobody used for 90 days, so you can take it back."
+el = "Αν αφήνετε ένα άλλο πρόγραμμα να χρησιμοποιεί το Stonks για εσάς, το προφίλ σας δείχνει πλέον τις τελευταίες 20 φορές που το έκανε και από πού. Δείχνει επίσης τις προσβάσεις που δεν χρησιμοποίησε κανείς για 90 ημέρες, για να τις ανακαλέσετε."
