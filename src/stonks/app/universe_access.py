@@ -32,6 +32,7 @@ from stonks.app.errors import NotFoundError, ValidationError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import Principal
 from stonks.universes import UniverseDefinition
+from stonks.universes.store import UniverseStore
 from stonks.universes.usage import open_universes
 
 #: Shortest reason a trading-universe change takes.
@@ -121,6 +122,16 @@ class UniverseAccess:
         if person and (person[0]["kind"] != "human" or person[0]["role"] == Role.ADMIN):
             return
         if not self._readable_by(user_id, universe_id):
+            raise NotFoundError(f"no universe {universe_id!r}")
+
+    def check_usable(self, user_id: str | None, universe_id: str) -> None:
+        """:meth:`check_user`, and 404 as well when the universe does not
+        exist: one answer for both, so it never tells a stranger that a
+        private universe exists (REQ-QUAL-OPEN-18)."""
+        self.check_user(user_id, universe_id)
+        with self._ctx.lake() as lake:
+            known = UniverseStore(lake).exists(universe_id) or universe_id in lake.universe_ids()
+        if not known:
             raise NotFoundError(f"no universe {universe_id!r}")
 
     def check_base(self, definition: UniverseDefinition) -> None:

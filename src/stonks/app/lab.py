@@ -83,7 +83,6 @@ from stonks.strategies._wrapping import runs_user_code
 from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
 from stonks.universes.base import UNIVERSE_ID_PATTERN
-from stonks.universes.store import UniverseStore
 
 BACKTEST_JOB = "backtest"
 LAB_RUN_JOB = "lab_run"
@@ -1468,7 +1467,7 @@ class LabService:
         n = len(getattr(request, "universe", None) or [])
         universe_id = getattr(request, "universe_id", None)
         if universe_id is not None:
-            self._require_universe(universe_id, owner_id)
+            self._universe_access.check_usable(owner_id, universe_id)
             with self._ctx.lake() as lake:
                 n = max(n, len(lake.members_between(universe_id, request.start, request.end)))
         try:
@@ -1649,13 +1648,6 @@ class LabService:
 
             with vendor_budget_errors():
                 return ensure_in_parts(job, ensurer, fetch)
-
-    def _require_universe(self, universe_id: str, owner_id: str | None) -> None:
-        self._universe_access.check_user(owner_id, universe_id)
-        with self._ctx.lake() as lake:
-            known = UniverseStore(lake).exists(universe_id) or universe_id in lake.universe_ids()
-        if not known:
-            raise NotFoundError(f"no universe {universe_id!r}")
 
     def _ensure_first(
         self, request: LabRunRequest, ctx: JobContext
