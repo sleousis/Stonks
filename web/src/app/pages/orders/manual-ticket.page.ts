@@ -907,7 +907,7 @@ export class ManualTicketPage implements OnInit {
   protected readonly limit = signal('');
   protected readonly trigger = signal('');
   protected readonly tif = signal<Tif>('day');
-  /** An admin's one-time override for the order as it stands (REQ-PORT-PRE-11). */
+  /** Your one-time override for the order as it stands (REQ-PORT-PRE-11). */
   private readonly overrideId = signal<string | null>(null);
   protected readonly reason = signal('');
   protected readonly allowReduce = signal(false);
@@ -1270,7 +1270,7 @@ export class ManualTicketPage implements OnInit {
   }
 
   /**
-   * An admin lets the refused order through once (REQ-PORT-PRE-11): a fresh
+   * Let the refused order of your own portfolio through once (REQ-PORT-PRE-11): a fresh
    * code, a reason, then the order is checked again with the override. Only
    * the rule that cut the order most sits out, for this order alone.
    */

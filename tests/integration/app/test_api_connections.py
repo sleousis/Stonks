@@ -21,6 +21,7 @@ from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
+from tests.fixtures.paper import accept_documents
 from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH, LOOPBACK, REMOTE
 
@@ -48,6 +49,9 @@ def services(settings, seeded, fake_source, box):
     ctx = AppContext(settings, source_factory=lambda: fake_source)
     svc = Services.create(ctx)
     svc.connections = ConnectionsAppService(ctx, config=CONFIG, box=box)
+    # A new connection needs the risk notice, for the owner too (Owner S10).
+    with ctx.state() as state:
+        accept_documents(state, DEFAULT_OWNER_ID)
     return svc
 
 

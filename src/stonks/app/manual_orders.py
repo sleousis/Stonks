@@ -39,7 +39,7 @@ from stonks.app.drain_gates import OrderGate, OrderHeld
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.tick_summary import RiskAdjustmentView
 from stonks.auth.errors import PermissionDenied
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import close_broker
@@ -142,7 +142,7 @@ class ManualOrderRequest(BaseModel):
     override_id: str | None = Field(
         default=None,
         pattern=_KEY,
-        description="A one-time admin override that leaves one blocked rule out for this "
+        description="A one-time override (yours) that leaves one blocked rule out for this "
         "order (REQ-PORT-PRE-11). Used once, when the order is placed.",
     )
 
@@ -421,7 +421,8 @@ class ManualOrdersService:
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
             live = self._live(state, account)
-            self._authorize(state, who, live, confirm_live)
+            closes = self._change_closes(state, account, client_id, body.quantity)
+            self._authorize(state, who, live, confirm_live, account=account, closes=closes)
             book = self._book(state, account)
             tick = build_tick_settings(self._ctx.settings, [])
             with self._ctx.lake() as lake, closing_broker(book.broker):
@@ -457,7 +458,7 @@ class ManualOrdersService:
         strategy's). Cancelling only lowers risk, so no second factor."""
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
-            self._authorize(state, who, False, confirm_live)
+            self._authorize(state, who, False, confirm_live, account=account, closes=True)
             broker = self._broker(account)
             try:
                 result: CancelResult = cancel_order(
@@ -485,12 +486,12 @@ class ManualOrdersService:
         )
 
     def grant_override(self, who: Principal, body: OrderOverrideRequest) -> OrderOverrideView:
-        """Let one blocked order through once (REQ-PORT-PRE-11): an admin
-        with a fresh second factor, a reason and an audit row."""
+        """Let one blocked order through once in your own portfolio
+        (REQ-PORT-PRE-11): a fresh second factor, a reason and an audit row.
+        Anyone else's portfolio is a 404, for admins too."""
         require(who, Permission.RISK_OVERRIDE)
         with self._ctx.state() as state:
-            if not state.sql("SELECT 1 FROM portfolios WHERE id = ?", [body.portfolio_id]):
-                raise NotFoundError(f"no portfolio {body.portfolio_id}")
+            self._portfolio(state, who, body.portfolio_id)
             try:
                 granted = grant_override(
                     state,
@@ -527,7 +528,10 @@ class ManualOrdersService:
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
             live = self._live(state, account)
-            self._authorize(state, who, live and not preview, confirm_live)
+            closes = self._closes(state, account, body.ticker, body.side, body.quantity)
+            self._authorize(
+                state, who, live and not preview, confirm_live, account=account, closes=closes
+            )
             book = self._book(state, account)
             tick = build_tick_settings(self._ctx.settings, [])
             order = ManualOrder(
@@ -588,17 +592,86 @@ class ManualOrdersService:
             raise NotFoundError("you have no portfolio yet")
         return str(rows[0]["id"])
 
-    def _authorize(self, state: SqliteState, who: Who, live: bool, confirm_live: bool) -> None:
+    def _authorize(
+        self,
+        state: SqliteState,
+        who: Who,
+        live: bool,
+        confirm_live: bool,
+        *,
+        account: AccountPortfolio,
+        closes: bool = False,
+    ) -> None:
+        """Real money asks a fresh second factor for every order. Opening a
+        position also asks the current notices accepted, paper included, and
+        the account checks (REQ-ACCT-REG-5, REQ-ACCT-REG-20); ``closes``
+        (the order only closes one) does not."""
+        if not closes and isinstance(who, Principal):
+            require_consent(who)
         if not live:
             return
         if isinstance(who, Principal):
             require(who, Permission.ORDER_LIVE)
         elif not confirm_live:
             raise PermissionDenied(f"this book trades real money: confirm by typing {LIVE_PHRASE}")
-        # REQ-ACCT-REG-5, REQ-ACCT-REG-20: the account checks and the grant.
+        if closes:
+            return
         from stonks.accounts.real_money import require_real_money
+        from stonks.production.live.real_money import portfolio_trades_real_money
 
-        require_real_money(state, who.user_id, self._ctx.settings.accounts.signup.versions)
+        require_real_money(
+            state,
+            who.user_id,
+            self._ctx.settings.accounts.signup.versions,
+            # A book that has traded before goes on (a broker book may trade
+            # real money before it has a live stage).
+            continuing=portfolio_trades_real_money(state, self._ctx.settings, account.id)
+            or bool(state.sql("SELECT 1 FROM orders WHERE portfolio_id = ? LIMIT 1", [account.id])),
+        )
+
+    def only_closes(
+        self,
+        state: SqliteState,
+        who: Who,
+        portfolio_id: str,
+        *,
+        ticker: str,
+        side: str,
+        quantity: float,
+    ) -> bool:
+        """The order would only close a position of your portfolio."""
+        account = self._portfolio(state, who, portfolio_id)
+        return self._closes(state, account, ticker, side, quantity)
+
+    def _closes(
+        self, state: SqliteState, account: AccountPortfolio, ticker: str, side: str, quantity: float
+    ) -> bool:
+        """The order only closes a position. A book without shorts never
+        sells more than it holds, so any sell there closes."""
+        if side == "sell" and not account.allow_short:
+            return True
+        from stonks.production.tick import _load_or_seed_portfolio
+
+        positions = _load_or_seed_portfolio(state, 0.0, account.id).positions
+        held = float(positions.get(ticker.upper(), 0.0))
+        return (held if side == "sell" else -held) >= quantity
+
+    def _change_closes(
+        self,
+        state: SqliteState,
+        account: AccountPortfolio,
+        client_id: str,
+        quantity: float | None,
+    ) -> bool:
+        rows = state.sql(
+            "SELECT ticker, side, quantity FROM orders WHERE client_id = ? AND portfolio_id = ?",
+            [client_id, account.id],
+        )
+        if not rows:
+            return False
+        row = rows[0]
+        wanted = float(row["quantity"] if quantity is None else quantity)
+        return self._closes(state, account, row["ticker"], row["side"], wanted)
 
     def _live(self, state: SqliteState, account: AccountPortfolio) -> bool:
         """Whether orders in ``account`` are real money: the book's LIVE

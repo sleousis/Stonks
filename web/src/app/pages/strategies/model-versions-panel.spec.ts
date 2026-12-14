@@ -54,6 +54,7 @@ describe('ModelVersionsPanel', () => {
     await loading;
     fixture = TestBed.createComponent(ModelVersionsPanel);
     fixture.componentRef.setInput('strategyId', MODEL_ID);
+    fixture.componentRef.setInput('canManage', me === ADMIN);
     el = fixture.nativeElement;
     fixture.detectChanges();
     (await nextRequest(http, BASE)).flush(page(versions));
@@ -221,11 +222,11 @@ describe('ModelVersionsPanel', () => {
     await settle();
   });
 
-  it('shows the check to a trader but leaves the swap to admins', async () => {
+  it('shows the check to everyone but leaves the swap to its author and admins', async () => {
     await render([LIVE_V1, CANDIDATE_V2], swapReport(true), TRADER);
     expect(button('Swap in').disabled).toBe(true);
     expect(button('Reject').disabled).toBe(true);
-    expect(el.querySelector('.candidate app-permission-note')).toBeTruthy();
+    expect(el.querySelector('.candidate')?.textContent).toContain('Only the person who made');
   });
 });
 

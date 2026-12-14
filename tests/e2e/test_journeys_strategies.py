@@ -2,10 +2,10 @@
 F53, F62, F139):
 
 - one Strategies page with the views All, Ranked, On trial and To review
-  (admins only), the old addresses landing on the right view,
+  (traders and admins), the old addresses landing on the right view,
 - a strategy page with its tabs and its printable tear sheet,
-- approving: the approval check refuses, a trader is refused, an admin
-  overrides with a reason long enough to keep,
+- approving: the approval check refuses, then a trader overrides with a
+  reason long enough to keep,
 - Universes and Model versions in their new home under Strategies.
 
 Each test runs on desktop and on a 375px phone (the ``viewport`` fixture).
@@ -116,7 +116,7 @@ def test_strategies_views_all_ranked_on_trial_and_to_review(browse, stack, viewp
     trial.get_by_role("button", name="See all strategies").click()
     expect(_view_tab(page, "All")).to_have_attribute("aria-selected", "true")
 
-    # To review (admins): strategies on trial first, the approved ones folded.
+    # To review: strategies on trial first, the approved ones folded.
     _view_tab(page, "To review").click()
     expect(page).to_have_url(re.compile(r"[?&]view=review"))
     review = page.locator("app-review-view")
@@ -148,14 +148,13 @@ def test_old_strategy_addresses_land_on_the_right_view(browse, stack, viewport):
     page = admin.go(f"/go-live?strategy={shadow}")
     expect(page).to_have_url(re.compile(rf"/strategies/{shadow}\?tab=review"))
 
-    # A trader has no To review view: the old address and ?view=review show All.
+    # A trader approves alone (Owner S10), so the same addresses open To review.
     trader: Visit = browse(stack.trader)
     page = trader.go("/strategies?view=review")
-    expect(_view_tab(page, "To review")).to_have_count(0)
-    expect(_view_tab(page, "All")).to_have_attribute("aria-selected", "true")
+    expect(_view_tab(page, "To review")).to_have_attribute("aria-selected", "true")
     page = trader.go("/go-live")
     expect(page.get_by_role("heading", level=1)).to_have_text("Strategies")
-    expect(_view_tab(page, "All")).to_have_attribute("aria-selected", "true")
+    expect(_view_tab(page, "To review")).to_have_attribute("aria-selected", "true")
     trader.check_page("strategies-trader")
     page = trader.go("/leaderboard")
     expect(_view_tab(page, "Ranked")).to_have_attribute("aria-selected", "true")
@@ -194,7 +193,10 @@ def test_a_strategy_page_and_its_tear_sheet(browse, stack, viewport):
     # A trader sees why the status controls are locked.
     _view_tab(page, "Review").click()
     expect(page.get_by_role("button", name="Retire", exact=True)).to_be_disabled()
-    expect(page.locator("app-permission-note").first).to_be_visible()
+    # Said once for the periodic review and once for stepping back.
+    expect(
+        page.get_by_text("Only the person who made this strategy or an admin").last
+    ).to_be_visible()
     v.check_page("strategy-review-tab")
 
     # The printable tear sheet, from the Results tab.
@@ -219,31 +221,23 @@ def test_a_strategy_page_and_its_tear_sheet(browse, stack, viewport):
 # ---- approving ---------------------------------------------------------------------
 
 
-def test_the_approval_check_refuses_then_an_admin_overrides(browse, stack, viewport):
+def test_the_approval_check_refuses_then_a_trader_overrides(browse, stack, viewport):
     sid = f"bah_review_{viewport}"
     _register_shadow(stack, sid)
     promote_url = rf"/api/strategies/{sid}/promote$"
 
-    # A trader: no Approve, no Override, and the server refuses anyway.
+    # Any trader approves alone (Owner S10), with the same check and audit.
     trader: Visit = browse(stack.trader)
-    trader.guard.expect_refusal(403, promote_url, "traders cannot promote")
-    page = trader.go(f"/strategies/{sid}")
+    trader.guard.expect_refusal(409, promote_url, "the approval check has not passed")
     name = trader.api("GET", f"/api/strategies/{sid}").json()["name"]
-    expect(page.get_by_role("heading", level=1)).to_have_text(name)
-    expect(page.get_by_role("button", name="Approve", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button", name="Override…")).to_have_count(0)
-    refused = trader.api("POST", f"/api/strategies/{sid}/promote", data={"reason": "trader tries"})
-    assert refused.status == 403
-    trader.guard.assert_clean()
-
-    admin: Visit = browse(stack.admin)
-    admin.guard.expect_refusal(409, promote_url, "the approval check has not passed")
+    # A plain approval needs a fresh code first, so the server may say that.
+    trader.guard.expect_refusal(403, promote_url, "a stale second factor")
     # The approval check refuses a plain approval, naming the failed checks.
-    refused = admin.api("POST", f"/api/strategies/{sid}/promote", data={"reason": "no override"})
-    assert refused.status == 409, refused.status
-    assert admin.api("GET", f"/api/strategies/{sid}").json()["status"] == "shadow"
+    refused = trader.api("POST", f"/api/strategies/{sid}/promote", data={"reason": "no override"})
+    assert refused.status in (403, 409), refused.status
+    assert trader.api("GET", f"/api/strategies/{sid}").json()["status"] == "shadow"
 
-    page = admin.go(f"/strategies/{sid}")
+    page = trader.go(f"/strategies/{sid}")
     # The verdict is one line, with the number of checks that pass (F12).
     expect(page.get_by_role("region", name="Trial result", exact=True)).to_contain_text(
         "Approval check"
@@ -258,27 +252,27 @@ def test_the_approval_check_refuses_then_an_admin_overrides(browse, stack, viewp
     _status_dialog_reason(dialog).fill("too short")
     expect(override).to_be_disabled()
     expect(dialog).to_contain_text("more to go")
-    admin.check_page("strategy-override-short-reason")
+    trader.check_page("strategy-override-short-reason")
     _status_dialog_reason(dialog).fill("Seeded e2e strategy, override kept on purpose.")
     typed = dialog.locator("input[id$='-typed']")
     if typed.count():
         typed.fill("override")
     expect(override).to_be_enabled()
     # STRAT3: approving needs a fresh second factor; a stale one asks for it.
-    post_with_fresh_code(admin, stack.admin, override.click, promote_url)
-    assert admin.api("GET", f"/api/strategies/{sid}").json()["status"] == "active"
+    post_with_fresh_code(trader, stack.trader, override.click, promote_url)
+    assert trader.api("GET", f"/api/strategies/{sid}").json()["status"] == "active"
     # The stage bar says it was approved by an override (F10).
     expect(page.locator("app-stage-bar")).to_contain_text("override")
 
     # To review now folds it under Approved, with a quiet "by override" tag.
-    page = admin.go("/strategies?view=review")
+    page = trader.go("/strategies?view=review")
     group = page.locator("app-review-view details.approved-group")
     group.locator("summary").click()
     row_link = group.locator(f"a[href='/strategies/{sid}?tab=review']")
     expect(row_link).to_be_visible()
     expect(page.locator("app-review-view section.queue")).not_to_contain_text(name)
-    admin.check_page("strategies-review-approved")
-    history = admin.api("GET", f"/api/strategies/{sid}/history").json()
+    trader.check_page("strategies-review-approved")
+    history = trader.api("GET", f"/api/strategies/{sid}/history").json()
     rows = history if isinstance(history, list) else history["items"]
     assert any(r.get("override") and r.get("to_status") == "active" for r in rows), rows
 

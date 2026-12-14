@@ -1772,11 +1772,11 @@ mcp = "list_signups"
 [[capability]]
 id = "users.real_money"
 domain = "accounts"
-title = "Allow or take back real money for one person (admin), and see what a person still misses before real money"
-routes = ["GET /api/auth/me/real-money", "GET /api/auth/users/{user_id}/real-money", "PUT /api/auth/users/{user_id}/real-money"]
-console = "setUserRealMoney"
-cli = "stonks users real-money"
-mcp = { limited = "granting real money needs an admin with a fresh second factor" }
+title = "See what you still miss before real money, and (admin) what one person still misses"
+routes = ["GET /api/auth/me/real-money", "GET /api/auth/users/{user_id}/real-money"]
+console = { limited = "the approve, automatic and broker steps name each missing item where it matters" }
+cli = { limited = "the checks are cleared in the browser, where the person signs in" }
+mcp = { limited = "the checks are cleared in the browser, where the person signs in" }
 
 [[capability]]
 id = "account.quotas"

@@ -34,7 +34,7 @@ from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
-from stonks.auth.policy import POLICY, Permission, require
+from stonks.auth.policy import POLICY, Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.production.live.stamp import BookStamps
@@ -309,14 +309,29 @@ class TicketService:
         self.order_gate.check_open(APPROVAL_HELD_MESSAGE)
         if isinstance(principal, Scope) and (confirmation or "").strip() != APPROVE_PHRASE:
             raise ValidationError(f"type {APPROVE_PHRASE!r} to approve tickets")
-        # REQ-ACCT-REG-5, REQ-ACCT-REG-20: approving sends real orders.
+        # REQ-ACCT-REG-5, REQ-ACCT-REG-20: approving sends real orders. They
+        # come from a follow that runs already, and tickets that only close
+        # positions never wait on the account checks.
         from stonks.accounts.real_money import require_real_money
 
-        with self._ctx.state() as state:
-            require_real_money(
-                state, principal.user_id, self._ctx.settings.accounts.signup.versions
-            )
+        with self._ctx.state() as state, _errors():
+            if not self._only_close(state, principal, body.ticket_ids):
+                if isinstance(principal, Principal):
+                    require_consent(principal)
+                require_real_money(
+                    state,
+                    principal.user_id,
+                    self._ctx.settings.accounts.signup.versions,
+                    continuing=True,
+                )
         return self._decide(principal, body.ticket_ids, approve=True, reason=None)
+
+    def _only_close(self, state: SqliteState, principal: Who, ids: list[str]) -> bool:
+        from stonks.production.submit import _reduces
+
+        mine = self._portfolios(state, principal)
+        tickets = [get_ticket(state, i) for i in ids]
+        return bool(tickets) and all(t.portfolio_id in mine and _reduces(t) for t in tickets)
 
     def reject(self, principal: Who, ticket_id: str, body: TicketRejection) -> TicketView:
         """Reject a ticket that waits for you, with a reason. Nothing is sent."""

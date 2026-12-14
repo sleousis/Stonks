@@ -70,10 +70,7 @@ describe('registerShellCommands', () => {
       shortcuts.allSequences.find((s) => s.prefix === 'g' && s.key === key);
     expect(seq('b')?.path).toBe('/strategies?view=ranked');
     expect(seq('w')?.path).toBe('/strategies?view=on-trial');
-    // To review is the admin's approval check: a trader never finds it.
-    expect(labels()).not.toContain('To review');
-    expect(seq('g')).toBeUndefined();
-    me.set(ADMIN);
+    // Any trader may approve, so a trader finds the approval check (S10).
     expect(labels()).toContain('To review');
     expect(best('approval check')).toBe('To review');
     expect(seq('g')?.path).toBe('/strategies?view=review');

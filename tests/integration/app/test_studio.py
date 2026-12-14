@@ -304,7 +304,10 @@ def test_register_enable_disable(svc, studio):
     with pytest.raises(ValidationError, match="reason"):
         studio.disable(draft.id)
     assert studio.disable(draft.id, reason="back to paper").strategy_status == "shadow"
-    assert [c.actor for c in svc.strategies.history(sid)] == ["studio", "studio"]
+    history = svc.strategies.history(sid)
+    assert [c.actor for c in history if c.kind == "status"] == ["studio", "studio"]
+    # Putting it on trial named its author (Owner S10).
+    assert [c.reason for c in history if c.kind == "config"] == ["Put on trial"]
 
     # editing the draft later never changes the registered snapshot
     studio.update_draft(draft.id, DraftUpdate(spec=SMA))

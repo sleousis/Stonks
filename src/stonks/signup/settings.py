@@ -28,7 +28,7 @@ class SignupSettings(BaseModel):
     mode: SignupMode | None = None
     #: Role of a new self-service account. ``admin`` is never allowed.
     #: Trader (Owner S1): paper, the lab and screens at once; real money
-    #: stays locked behind the account checks and an admin grant
+    #: stays locked behind the account checks
     #: (``accounts/real_money.py``).
     default_role: Literal["viewer", "trader"] = "trader"
     #: ``block`` refuses addresses at known disposable email providers.

@@ -30,7 +30,7 @@ export type {
  * Model versions under one strategy id (roadmap 22.6, docs/model-lifecycle.md).
  * A retrain saves each new fit as a candidate that runs as a model book. A
  * swap makes it live through the swap check, or an override with a reason
- * of at least 20 characters. Swap and reject need `strategy.promote`.
+ * of at least 20 characters. Swap and reject are for its author and admins.
  */
 @Injectable({ providedIn: 'root' })
 export class ModelVersionsService {

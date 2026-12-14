@@ -66,7 +66,7 @@ Every route that changes something names one permission. A test walks the route 
 | `portfolio.manage` | trader, admin | trade | link and sync a broker account |
 | `portfolio.trade` | trader, admin | trade | subscribe to a strategy, turn a subscription on or off, notify or paper, place, change or cancel your own orders |
 | `orders.approve` | trader, admin | trade, step-up | approve an order draft, so it is placed as a manual order |
-| `risk.override` | admin | admin, fresh second factor, browser only | let one blocked manual order through once: one named pre-trade limit is left out for that order, with a reason, audited, and the limit never changes (REQ-PORT-PRE-11) |
+| `risk.override` | trader, admin | trade, fresh second factor, browser only | let one blocked manual order of your own portfolio through once: one named pre-trade limit is left out for that order, with a reason, audited, and the limit never changes (REQ-PORT-PRE-11) |
 | `orders.live` | trader, admin | trade, step-up | a manual order on a book that trades real money (checked by the service on top of `portfolio.trade`) |
 | `subscription.auto_enable` | trader, admin | trade, step-up | switch a subscription to auto |
 | `connection.manage` | trader, admin | trade, step-up | connect or delete a broker |
@@ -79,8 +79,10 @@ Every route that changes something names one permission. A test walks the route 
 | `settings.manage` | admin | admin, fresh second factor | change or reset one of them (audited; never a secret) |
 | `notifications.manage` | trader, admin | trade | push devices, preferences, quiet hours, webhook, price alerts, the Telegram link |
 | `lab.run` | trader, admin | lab | backtests, lab runs, signal IC, Studio rule drafts, cancel lab jobs |
-| `strategy.trial` | trader, admin | lab or admin | put your own Studio draft On trial (paper only) |
-| `strategy.promote` | admin | admin | promote, retire, shadow, Studio enable, disable, lab runs that register |
+| `strategy.trial` | trader, admin | lab or admin | put your own Studio draft, a lab result or the starter set On trial (paper only) |
+| `strategy.go_live` | trader, admin | trade or admin, step-up | approve a strategy (also Studio enable), or swap in a model version of one you made. Approving changes nobody else's trading |
+| `strategy.promote` | trader, admin | trade or admin | put back on trial, retire, review, reject a model version. The service also asks that you made the strategy or are an admin |
+| `universe.admin` | admin | admin | delete a universe, change the one the tick trades |
 | `strategy.code` | trader, admin | lab or admin | Studio code drafts, once `[api] allow_code_strategies` is on. The code runs in the sandbox (see [Code strategies](#code-strategies)) |
 | `operations.run` | admin | admin | ticks, ingests, backups (take, list, verify), scheduled run-now, cancel those jobs |
 | `backups.restore` | admin | admin, step-up | staged restore of a backup (typed `RESTORE <id>`) |
@@ -245,7 +247,7 @@ Admins manage people under `/api/auth/users`: add a person with a first password
 
 ## Sign-up
 
-Anyone can create an account unless `[accounts.signup] mode = "closed"`. A new account is a viewer (or `default_role`), never an admin. Sign-in waits until the email is confirmed (403 `email_unverified`) or an admin approves it (403 `awaiting_approval`). The public routes (`/api/auth/signup`, `/signup/verify`, `/signup/resend`, `/password/forgot`, `/password/reset`) answer the same for known and unknown addresses, are limited per IP and per address, and can need a captcha. Link tokens are stored only as SHA-256 hashes and work once. A changed password, by link or by an admin, signs the person out everywhere. While the current terms are not accepted, unsafe requests answer 403 `consent_required`. Every role has the `paper` scope (`paper.manage`), so viewers can paper trade. Details: [signup.md](signup.md).
+Anyone can create an account unless `[accounts.signup] mode = "closed"`. A new account is a trader with paper money (`default_role`), never an admin. Sign-in waits until the email is confirmed (403 `email_unverified`) or an admin approves it (403 `awaiting_approval`). The public routes (`/api/auth/signup`, `/signup/verify`, `/signup/resend`, `/password/forgot`, `/password/reset`) answer the same for known and unknown addresses, are limited per IP and per address, and can need a captcha. Link tokens are stored only as SHA-256 hashes and work once. A changed password, by link or by an admin, signs the person out everywhere. While the current terms are not accepted, unsafe requests answer 403 `consent_required`, except what only closes a position or stops trading. Every role has the `paper` scope (`paper.manage`), so viewers can paper trade. Details: [signup.md](signup.md).
 
 ## First admin
 

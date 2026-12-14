@@ -77,6 +77,7 @@ from stonks.app.ownership import check_owner, owner_filter
 from stonks.app.pagination import Page
 from stonks.app.serialize import to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
+from stonks.app.strategy_access import record_author, require_manager
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
@@ -488,7 +489,19 @@ class StudioService:
         ``StrategyService.promote``. ``actor`` is audited (the caller)."""
         return self._set_status(draft_id, "active", reason=reason, override=override, actor=actor)
 
-    def disable(self, draft_id: str, *, reason: str | None = None, actor: str = "studio") -> Draft:
+    def disable(
+        self,
+        draft_id: str,
+        *,
+        reason: str | None = None,
+        actor: str = "studio",
+        principal: Principal | None = None,
+    ) -> Draft:
+        """Back to ``shadow``: the strategy's author or an admin."""
+        strategy_id = self.get_draft(draft_id).registered_strategy_id
+        if principal is not None and strategy_id is not None:
+            with self._ctx.state() as state:
+                require_manager(state, principal, strategy_id)
         return self._set_status(draft_id, "shadow", reason=reason, actor=actor)
 
     def user_strategy_class(self, class_path: str) -> type:
@@ -604,15 +617,19 @@ class StudioService:
             )
             if claimed.rowcount != 1:
                 raise ConflictError(f"draft {draft_id} is already registered (or was deleted)")
+            owner = state.sql("SELECT owner_id FROM strategy_drafts WHERE id = ?", [draft_id])
+            registry = self._ctx.registry_on(state)
             try:
-                self._ctx.registry_on(state).register(
-                    strategy,
-                    reports,
-                    strategy_id=sid,
-                    meta=meta,
-                    actor=LAB_ACTOR if reason is not None else None,
-                    reason=reason,
-                )
+                with state.transaction():
+                    registry.register(
+                        strategy,
+                        reports,
+                        strategy_id=sid,
+                        meta=meta,
+                        actor=LAB_ACTOR if reason is not None else None,
+                        reason=reason,
+                    )
+                    record_author(registry, sid, owner[0]["owner_id"] if owner else None)
             except BaseException:
                 state.execute(
                     "UPDATE strategy_drafts SET status = 'draft', registered_strategy_id = NULL "

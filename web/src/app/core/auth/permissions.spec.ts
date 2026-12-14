@@ -20,9 +20,17 @@ describe('permissions', () => {
     expect(ROUTE_PERMISSIONS['POST /api/ticks']).toBe('operations.run');
   });
 
-  it('lets admins promote and run operations, not traders or viewers', () => {
-    expect(allowed(ADMIN, 'strategy.promote')).toBe(true);
-    expect(allowed(TRADER, 'strategy.promote')).toBe(false);
+  it('lets traders approve strategies and override their own order alone (S10)', () => {
+    for (const p of ['strategy.go_live', 'strategy.promote', 'risk.override'] as const) {
+      expect(allowed(TRADER, p), p).toBe(true);
+      expect(allowed(ADMIN, p), p).toBe(true);
+      expect(denial(VIEWER, p), p).toBe('Traders and admins only.');
+    }
+  });
+
+  it('keeps universes and operations with admins', () => {
+    expect(allowed(ADMIN, 'universe.admin')).toBe(true);
+    expect(allowed(TRADER, 'universe.admin')).toBe(false);
     expect(allowed(VIEWER, 'operations.run')).toBe(false);
     expect(denial(TRADER, 'operations.run')).toBe('Admins only.');
   });

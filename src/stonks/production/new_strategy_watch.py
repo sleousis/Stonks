@@ -12,8 +12,8 @@ about:
   and the intraday engine.
 
 The approval is the newest change to ``active`` in ``status_changes``. An
-approval made from the shell, or by an admin who is one no longer, is
-watched by every admin instead.
+approval made by a trader, from the shell, or by an admin who is one no
+longer, is watched by every admin instead.
 
 Admins never see other people's holdings, so a notice names the strategy,
 the rule and how many orders, and never a portfolio, a person, a ticker, a

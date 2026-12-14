@@ -36,7 +36,7 @@ It covers stocks, crypto, commodities and bonds. You use it from the web console
   <img alt="How Stonks works, in two rows. Data goes into a local lake, the Lab tunes and tests a strategy, and the registry holds it on trial, approved or retired. Then the daily trading run turns signals into orders, the safety checks (halts, a kill switch, risk rules and broker reconcile checks) look at every order, and the portfolios follow in alerts only, paper, approve each trade or automatic. Where it goes: alerts on Telegram, Web Push or email, paper trades at the simulated broker, and live trades at your broker after the stage gates." src="docs/assets/readme/flow-light.svg" width="100%">
 </picture>
 
-Before a strategy trades real money, it goes through the Lab, runs on trial with paper money, and is approved (after a passing go-live check or an admin's recorded override). Then the live stage gates start it small. Halts, a kill switch, risk rules and broker reconcile checks sit in front of every order.
+Before a strategy trades real money, it goes through the Lab, runs on trial with paper money, and is approved (after a passing go-live check or a recorded override). Then the live stage gates start it small. Halts, a kill switch, risk rules and broker reconcile checks sit in front of every order.
 
 ## What you get
 
@@ -121,7 +121,7 @@ Server sizes and limits are in [Capacity and cost](docs/capacity.md). For the fu
 ## Accounts and safety
 
 - **Open sign-up.** Anyone who reaches your Stonks can create an account. An admin can require approval for each new account or close sign-up. [Sign-up](docs/signup.md)
-- **Roles.** Viewer, trader and admin. Real money stays locked for a self-registered account until an admin allows it and the other checks in [Sign-up](docs/signup.md) pass.
+- **Roles.** Viewer, trader and admin. Real money is each trader's own responsibility: it opens once they pass the checks in [Sign-up](docs/signup.md), with no admin step.
 - **Two-factor.** Every sign-in needs an authenticator app.
 - **Stop trading.** Stop trading sits in the session strip on every page once you have something to stop. A kill switch turns the strip red, other halts turn it amber.
 

@@ -15,7 +15,7 @@ export const COPY = {
   L5: msg('Forgot your password?'),
   F1: msg('Create your Stonks account'),
   F2: msg(
-    'You start with paper money, the lab and screens. Real money needs an admin to allow it, a broker and every live check.',
+    'You start with paper money, the lab and screens. Real money is your own responsibility: it needs a broker and every live check.',
   ),
   F3: { label: msg('Email'), help: msg('We send a link to confirm it.') },
   F4: { label: msg('Name'), help: msg('Shown to admins and in your portfolios.') },
@@ -71,7 +71,12 @@ export const COPY = {
   D20: UNREACHABLE_MESSAGE,
   D22: msg('You are the only admin. Make someone else an admin first.'),
   D24: msg('No new sign-ups. New accounts show here.'),
-  C1: { action: msg('Accept and continue'), signOut: msg('Sign out') },
+  C1: {
+    action: msg('Accept and continue'),
+    orders: msg('Close a position first'),
+    stop: msg('Stop trading first'),
+    signOut: msg('Sign out'),
+  },
   P1: {
     action: msg('Download my data'),
     help: msg("We'll ask for a code from your authenticator app. The file is ready for 7 days."),

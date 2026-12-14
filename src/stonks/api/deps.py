@@ -29,8 +29,8 @@ from stonks.auth import (
     SessionInfo,
     require,
 )
-from stonks.auth.errors import AuthError, ConsentRequired, ReadsOpen
-from stonks.auth.policy import POLICY
+from stonks.auth.errors import AuthError, ReadsOpen
+from stonks.auth.policy import POLICY, require_consent
 from stonks.config import ApiConfig
 
 _bearer = HTTPBearer(
@@ -91,14 +91,37 @@ def get_signup(request: Request) -> Any:
     return override if override is not None else get_services(request).signup
 
 
-#: Unsafe routes a person may call while consent is due: accepting it,
-#: and the GDPR rights (export, deletion) that must never wait on it.
+#: Unsafe routes a person may call while consent is due: accepting it, the
+#: GDPR rights (export, deletion), and everything that only stops trading
+#: (Owner S10). None of these may ever wait on a new text.
 CONSENT_EXEMPT: frozenset[tuple[str, str]] = frozenset(
     {
         ("POST", "/api/auth/consents"),
         ("POST", "/api/account/exports"),
         ("DELETE", "/api/account"),
         ("POST", "/api/auth/logout"),
+        ("POST", "/api/halts/kill"),
+        ("POST", "/api/halts/strategy-stops"),
+        ("POST", "/api/orders/{client_id}/cancel"),
+        ("POST", "/api/orders/drafts/{draft_id}/reject"),
+        ("POST", "/api/portfolios/{portfolio_id}/live/stage/demote"),
+        ("POST", "/api/stream/engine-books/{book_id}/stop"),
+        ("POST", "/api/tickets/{ticket_id}/reject"),
+        ("DELETE", "/api/connections/{connection_id}"),
+    }
+)
+
+#: Routes that can open a position or only close one. The service reads
+#: which, and asks for the consent (``auth.policy.require_consent``) unless
+#: the request only closes or stops.
+CONSENT_IN_SERVICE: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", "/api/orders/manual"),
+        ("POST", "/api/orders/manual/preview"),
+        ("POST", "/api/orders/{client_id}/change"),
+        ("POST", "/api/orders/drafts/{draft_id}/approve"),
+        ("POST", "/api/tickets/approve"),
+        ("PATCH", "/api/subscriptions/{subscription_id}"),
     }
 )
 
@@ -110,9 +133,9 @@ def _check_consent(request: Request, principal: Principal) -> None:
         return
     route = request.scope.get("route")
     path = getattr(route, "path", request.url.path)
-    if (request.method, path) in CONSENT_EXEMPT:
+    if (request.method, path) in CONSENT_EXEMPT | CONSENT_IN_SERVICE:
         return
-    raise ConsentRequired(list(principal.consent_due))
+    require_consent(principal)
 
 
 def client_ip(request: Request) -> str | None:

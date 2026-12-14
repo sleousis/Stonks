@@ -6,10 +6,19 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from stonks.accounts.audit import iso_now
+from stonks.accounts.consents import ConsentService
 from stonks.production.portfolio_runs import PortfolioRun, record_run
+from stonks.signup.settings import SignupSettings
 from stonks.store.state import SqliteState
 
 NOW = "2026-01-01T00:00:00+00:00"
+
+
+def accept_documents(state: SqliteState, user_id: str) -> None:
+    """Accept the current terms, privacy and risk notice as this person does
+    once, so a new real-money step is open (REQ-ACCT-REG-5)."""
+    versions = dict(SignupSettings().versions)
+    ConsentService(state).accept(user_id, versions, versions, actor=f"user:{user_id}")
 
 
 def seed_paper_days(

@@ -417,6 +417,8 @@
             </button>
           </form>
           <div class="links">
+            <a class="text-link" routerLink="/orders">{{ copy.C1.orders | t }}</a>
+            <a class="text-link" routerLink="/ops/halts">{{ copy.C1.stop | t }}</a>
             <button type="button" class="text-link quiet" (click)="signOut()">
               {{ copy.C1.signOut | t }}
             </button>

@@ -17,6 +17,9 @@ import {
 import { makeDraft } from '../../../testing/studio-fixtures';
 import { DraftShip } from './draft-ship';
 
+/** What a trader may do here: put on trial and approve alone (S10). */
+const TRADER = new Set(['strategy.trial', 'strategy.go_live']);
+
 describe('DraftShip', () => {
   let fixture: ComponentFixture<DraftShip>;
   let controller: HttpTestingController;
@@ -38,7 +41,7 @@ describe('DraftShip', () => {
     });
     controller = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
-    const can = (p: string) => (allowed === 'trader' ? p !== 'strategy.promote' : allowed);
+    const can = (p: string) => (allowed === 'trader' ? TRADER.has(p) : allowed);
     vi.spyOn(session, 'can').mockImplementation((p) => can(p));
     vi.spyOn(session, 'whyNot').mockImplementation((p) =>
       can(p) ? null : 'Traders and admins only.',
@@ -193,11 +196,17 @@ describe('DraftShip', () => {
       expect(emitted).toHaveLength(1);
     });
 
-    it('shows a trader the next step instead of Approve', () => {
+    it('lets a trader approve their own draft, with no admin (S10)', () => {
       setup(registered('shadow'), true, 'trader');
+      expect(buttonNamed(LIFECYCLE.live.label).disabled).toBe(false);
+      expect(el.textContent).not.toContain('A trader approves it');
+    });
+
+    it('shows a viewer who approves instead of Approve', () => {
+      setup(registered('shadow'), true, false);
       const labels = [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
       expect(labels).not.toContain(LIFECYCLE.live.label);
-      expect(el.textContent).toContain('An admin approves it after the approval check.');
+      expect(el.textContent).toContain('A trader approves it after the approval check.');
       expect(el.textContent).toContain('Follow it');
     });
 

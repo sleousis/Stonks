@@ -902,8 +902,9 @@ top of Settings, System. It reads `GET /api/settings/system` through
 - **Swap in** opens a Model swap ticket that asks for a reason, then a
   fresh code (`StepUpService.ensure()`). A failing check turns the button
   into Override and swap in, which needs a reason of at least 20
-  characters. Reject asks for a reason only. Both need `strategy.promote`.
-  A trader sees the check with the buttons off and a note.
+  characters. Reject asks for a reason only. Both are for the
+  strategy's author and admins. Everyone else sees the check with the buttons
+  off and a note.
 - **Retrain** (`<app-retrain-job>`, `lab.run`) starts the job, follows it
   with `<app-job-progress>` and lists what each strategy got: a new
   candidate, skipped, or a failed fit. "Refit even when fitted in the last
@@ -934,11 +935,9 @@ flowchart LR
   line and what to try: more tickers, a longer window or a looser rule.
 - **Ship.** The owner of a draft puts it on trial (`strategy.trial`, paper
   only), after a confirm that says later edits do not change the strategy.
-  The tab then says it is on trial, that an admin approves it after the
-  go-live check, and offers Follow it and See its trial results. Approving
-  and stepping back need `strategy.promote`, and for an admin the buttons
-  there follow the strategy page (a reason, the go-live check, a hold to
-  confirm).
+  The tab then says it is on trial and offers Approve, Open the strategy and
+  See its trial results. The owner approves it and steps it back there, as on
+  the strategy page (a reason, the go-live check, a hold to confirm).
 
 ## Research pages: the layout
 
@@ -976,7 +975,7 @@ from the data, a summary strip, then sections on ink rules.
   down into the page colour.
 - **Trial results** (`/paper`). A summary strip, the comparison chart, and
   the strategies with a trial-day meter (20 ticks toward the go-live days).
-- **Strategy review** (`/go-live`, admins only). A summary strip (Ready to approve, On
+- **Strategy review** (`/go-live`, traders and admins). A summary strip (Ready to approve, On
   trial, Approved), the queue with the go-live check as a pass, fail or
   warning chip, days on trial with a ring, and the broker in a side column.
   Approving happens on the strategy's Review tab with a reason. An old
@@ -1032,8 +1031,8 @@ flowchart LR
   strategy's display name, never its id, and the ticket's words and button
   follow the portfolio's PAPER or LIVE stamp.
 - **Header actions.** The header offers one forward step: Put on trial,
-  Approve (once the check passed) or the admin's Override. Back on trial and
-  Retire sit on the Review tab as quiet buttons.
+  Approve (once the check passed) or Override, for any trader. Back on trial and
+  Retire sit on the Review tab as quiet buttons, for its author and admins.
 
 ## Insights and risk
 
@@ -1637,7 +1636,7 @@ fills in a form that ends in a 403. The server still decides.
 - `core/auth/permissions.ts` mirrors the server policy (roles, token scopes,
   browser-session-only). Step-up is not checked: the interceptor asks for a
   code when the API wants one.
-- `SessionService.can('strategy.promote')` and `whyNot(...)`. Put
+- `SessionService.can('strategy.go_live')` and `whyNot(...)`. Put
   `<app-permission-note permission="...">` after a disabled action: it
   prints "Admins only." and renders nothing when allowed.
   `route-permissions.gen.ts` supplies the permission names, and
@@ -1661,7 +1660,8 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 - All words come from one copy deck, `pages/signup/signup-copy.ts`.
 - Sign-in has a consent step (`/login?step=consent`): `consentGuard` sends a
   signed-in person there while a notice is due, and the session interceptor
-  does the same on a 403 `consent_required`.
+  does the same on a 403 `consent_required`. Orders, Approvals and Stop
+  trading open without it, because closing and stopping never wait.
 - Profile, Your data: limits, Download my data and Delete my account.
 - People, New sign-ups (`/admin/users?view=signups`): waiting accounts on
   top, Approve, Disable, Delete. The nav shows the waiting count.

@@ -110,8 +110,9 @@ class AccountNotReady(PermissionDenied):
 
 class ConsentRequired(PermissionDenied):
     """The account has not accepted the current terms, privacy notice or
-    risk notice. Every unsafe request except consent, sign-out, data export
-    and account deletion is refused until it does."""
+    risk notice. Every unsafe request is refused until it does, except
+    consent, sign-out, data export, account deletion and whatever only
+    closes a position or stops trading (``api/deps.py``)."""
 
     code = "consent_required"
 

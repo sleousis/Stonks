@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from stonks.accounts import Scope
 from stonks.app.context import AppContext
 from stonks.auth.errors import PermissionDenied
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
 from stonks.starter import STARTER_UNIVERSE, STARTERS, install_starters
 
@@ -35,7 +35,7 @@ class StarterInstallView(BaseModel):
     registered: list[str] = Field(description="Starters put On trial by this call.")
     skipped: list[str] = Field(description="Starters that were already registered.")
     universe: list[str] | None = Field(
-        description="The trading universe this call set, or null when one was configured."
+        description="The trading universe this call set, or null when it set none."
     )
     next_steps: list[str]
 
@@ -64,21 +64,25 @@ class StarterService:
         )
 
     def install(self, who: Who) -> StarterInstallView:
-        """Register the missing starters On trial (never approved) and set
-        the trading universe when none is configured. Idempotent."""
+        """Register the missing starters On trial (never approved), which any
+        trader may do. An admin's install also sets the trading universe when
+        none is configured: that is a setting of the whole server, so a
+        trader's install leaves it alone. Idempotent."""
         if isinstance(who, Principal):
-            require(who, Permission.OPERATIONS_RUN)
-            actor = who.actor
+            require(who, Permission.STRATEGY_TRIAL)
+            set_universe = allowed(who, Permission.OPERATIONS_RUN)
         elif who.is_service:
-            actor = who.actor
+            set_universe = True
         else:
-            raise PermissionDenied("installing the starter set is for admins")
+            raise PermissionDenied("sign in to install the starter set")
+        actor = who.actor
         with self._ctx.state() as state:
             done = install_starters(
                 state,
                 self._ctx.registry_on(state),
                 actor=actor,
                 current_universe=self._ctx.settings.production.universe,
+                set_universe=set_universe,
             )
         self._ctx.invalidate_settings()
         steps = []
@@ -90,7 +94,12 @@ class StarterService:
         if done.registered:
             steps.append(
                 "The starters run their test books from the next trading run. Approve one on "
-                "its strategy page once it passes the go-live check, so traders can follow it."
+                "its strategy page once it passes the go-live check, then follow it."
+            )
+        if not done.universe and not self._ctx.settings.production.universe:
+            steps.append(
+                "No trading universe is set for this server yet, so nothing trades. An admin "
+                "sets it in System settings."
             )
         return StarterInstallView(
             registered=list(done.registered),

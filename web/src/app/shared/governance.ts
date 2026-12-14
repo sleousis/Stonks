@@ -166,7 +166,7 @@ export interface PromotionSteps<T> {
   confirmLabel: string;
   /**
    * Skip the normal dialog and ask for the override straight away (the
-   * admin's "Override..." on a strategy that is not ready, UX-23).
+   * "Override..." on a strategy that is not ready, UX-23).
    */
   overrideFirst?: boolean;
   /** Called with `true` while a request runs. */

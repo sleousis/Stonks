@@ -261,7 +261,8 @@ warn_psi = 0.25
 
 [production.new_strategy_watch]
 # The closer watch on a newly approved strategy (REQ-STRAT-MON-6): for this
-# many trading days the admin who approved it hears of its fills on
+# many trading days the admin who approved it (every admin when a trader
+# did) hears of its fills on
 # real-money portfolios and of every risk rule that changed its orders.
 enabled = true
 sessions = 10

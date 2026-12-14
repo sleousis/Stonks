@@ -42,7 +42,7 @@ from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
-from stonks.app.real_money import RealMoneyGrantRequest, RealMoneyView
+from stonks.app.real_money import RealMoneyView
 from stonks.auth import (
     ApiScope,
     ApiTokenInfo,
@@ -276,8 +276,6 @@ class UserView(BaseModel):
     approval: Literal["pending", "approved"] | None = None
     #: Set when the account was deleted (the row stays without personal data).
     deleted_at: str | None = None
-    #: An admin allowed real money for this person (admins always are).
-    real_money_granted: bool = False
 
 
 class UserCreateRequest(_Secret):
@@ -325,7 +323,6 @@ def _user_view(info: UserAuthInfo | SignupRow) -> UserView:
         email_verified_at=u.email_verified_at,
         approval=u.approval,
         deleted_at=u.deleted_at,
-        real_money_granted=u.real_money_granted,
     )
 
 
@@ -1121,8 +1118,8 @@ def delete_user(
     operation_id="getMyRealMoney",
 )
 def get_my_real_money(principal: PrincipalDep, services: ServicesDep) -> RealMoneyView:
-    """Where you stand on the way to real money: every item still missing,
-    the admin grant last (REQ-ACCT-REG-5, REQ-ACCT-REG-20)."""
+    """Where you stand on the way to real money: every item still missing.
+    You clear each one yourself (REQ-ACCT-REG-5, REQ-ACCT-REG-20)."""
     return services.real_money.mine(principal)
 
 
@@ -1135,27 +1132,9 @@ def get_my_real_money(principal: PrincipalDep, services: ServicesDep) -> RealMon
 def get_user_real_money(
     user_id: str, principal: PrincipalDep, services: ServicesDep
 ) -> RealMoneyView:
-    """One person's real-money grant and what they still miss."""
+    """What one person still misses before real money. Read only: they
+    clear each item themselves."""
     return services.real_money.get(principal, user_id)
-
-
-@router.put(
-    "/users/{user_id}/real-money",
-    response_model=RealMoneyView,
-    operation_id="setUserRealMoney",
-    dependencies=needs(Permission.USERS_MANAGE),
-)
-def set_user_real_money(
-    user_id: str,
-    body: RealMoneyGrantRequest,
-    request: Request,
-    principal: PrincipalDep,
-    services: ServicesDep,
-) -> RealMoneyView:
-    """Allow or take back real money for one person, with a reason (fresh
-    second factor needed, audited). Taking it back pauses their approve and
-    auto follows."""
-    return services.real_money.set(principal, user_id, body, ip=client_ip(request))
 
 
 @router.get(

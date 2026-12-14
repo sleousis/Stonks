@@ -63,7 +63,7 @@ class StrategyExportService:
     def inventory(self, principal: Principal, *, now: datetime | None = None) -> str:
         """Every registered strategy, oldest first, one row each. The
         approval is the latest move to approved, whatever the status is now."""
-        require(principal, Permission.STRATEGY_PROMOTE)
+        require(principal, Permission.AUDIT_READ)
         today = (now or datetime.now(UTC)).date()
         with self._ctx.state() as state:
             rows = state.sql(
@@ -110,7 +110,7 @@ class StrategyExportService:
         """One strategy's whole record, oldest first: status changes,
         interventions, reviews and model version events. JSON also holds the
         go-live and swap check reports."""
-        require(principal, Permission.STRATEGY_PROMOTE)
+        require(principal, Permission.AUDIT_READ)
         events = self._events(strategy_id)
         if fmt == "json":
             return json.dumps(

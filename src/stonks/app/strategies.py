@@ -23,7 +23,15 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
+from stonks.app.strategy_access import (
+    approver_id,
+    hold_live_follows,
+    manages,
+    refuse_restarting_others,
+    require_manager,
+)
 from stonks.app.strategy_names import draft_refs, strategy_authors, strategy_display_name
+from stonks.auth.principal import Principal
 from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
@@ -242,6 +250,9 @@ class StrategyDetail(StrategySummary):
     survival_reports: list[SurvivalReportView]
     status_history: list[StatusChangeView]
     quit_rule: QuitRuleView
+    #: The caller may demote, retire, review or swap it: its author or an
+    #: admin (the API checks again).
+    can_manage: bool = False
 
 
 class StrategyStatusCounts(BaseModel):
@@ -290,7 +301,7 @@ class StrategyService:
             total=sum(by_status.values()),
         )
 
-    def get(self, strategy_id: str) -> StrategyDetail:
+    def get(self, strategy_id: str, principal: Principal | None = None) -> StrategyDetail:
         with self._ctx.registry() as registry:
             handle = next((h for h in registry.list_all() if h.id == strategy_id), None)
             if handle is None:
@@ -302,6 +313,7 @@ class StrategyService:
             author = strategy_authors(state, [strategy_id])[strategy_id]
             review = self._reviews(state, [strategy_id]).get(strategy_id)
             quit_view = self._quit_view(state, strategy_id, reports)
+            can_manage = manages(state, principal, strategy_id)
         return StrategyDetail(
             **self._summary(handle, draft, review).model_dump(),
             author=author,
@@ -317,6 +329,7 @@ class StrategyService:
             ],
             status_history=[_change_view(c) for c in history],
             quit_rule=quit_view,
+            can_manage=can_manage,
         )
 
     def history(self, strategy_id: str) -> list[StatusChangeView]:
@@ -331,9 +344,22 @@ class StrategyService:
         actor: str = "api",
         reason: str | None = None,
         override: bool = False,
+        principal: Principal | None = None,
     ) -> StrategyDetail:
+        """``principal`` is the signed-in caller. Anything but an approval
+        then needs the strategy's author or an admin."""
+        if principal is not None and status != "active":
+            self.require_manager(principal, strategy_id)
         change_status(self._ctx, strategy_id, status, actor=actor, reason=reason, override=override)
-        return self.get(strategy_id)
+        return self.get(strategy_id, principal)
+
+    def require_manager(self, principal: Principal, strategy_id: str) -> None:
+        """404 for an unknown strategy, 403 for anyone but its author and
+        the admins."""
+        with self._ctx.state() as state:
+            if not state.sql("SELECT 1 FROM strategies WHERE id = ?", [strategy_id]):
+                raise NotFoundError(f"no strategy with id {strategy_id!r}")
+            require_manager(state, principal, strategy_id)
 
     def promote(
         self,
@@ -357,10 +383,19 @@ class StrategyService:
     ) -> StrategyDetail:
         return self.set_status(strategy_id, "shadow", actor=actor, reason=reason)
 
-    def mark_reviewed(self, strategy_id: str, *, actor: str, notes: str = "") -> StrategyDetail:
-        """Record an admin's periodic review of an approved strategy
-        (REQ-STRAT-MON-4): the next review is due after its tier's
-        number of days. Only an approved strategy is reviewed."""
+    def mark_reviewed(
+        self,
+        strategy_id: str,
+        *,
+        actor: str,
+        notes: str = "",
+        principal: Principal | None = None,
+    ) -> StrategyDetail:
+        """Record the periodic review of an approved strategy by its author
+        or an admin (REQ-STRAT-MON-4): the next review is due after
+        its tier's number of days. Only an approved strategy is reviewed."""
+        if principal is not None:
+            self.require_manager(principal, strategy_id)
         with self._ctx.state() as state:
             rows = state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
             if not rows:
@@ -372,7 +407,7 @@ class StrategyService:
                 AuditLog(state).record(
                     actor, "strategy.reviewed", "strategy", strategy_id, details={"notes": notes}
                 )
-        return self.get(strategy_id)
+        return self.get(strategy_id, principal)
 
     def _reviews(self, state: Any, ids: list[str]) -> dict[str, StrategyReviewView]:
         today = datetime.now(UTC).date()
@@ -497,9 +532,11 @@ def change_status(
     A move to ``active`` evaluates the go-live gate (``[golive]`` policy)
     and passes the report to the registry, which refuses the promotion
     unless it passed or ``override`` comes with a long enough reason; the
-    report is stored with the audit row either way. A promotion also
-    subscribes ``pf_default`` to the strategy in paper when it has none
-    (``accounts.default_book``), in the same transaction. Demotions need a
+    report is stored with the audit row either way. A promotion by the owner
+    of ``pf_default`` also subscribes it to the strategy in paper when it has
+    no follow (``accounts.default_book``), in the same transaction. Nobody
+    else's follow, mode or portfolio changes (Owner S10): a stopped strategy
+    other people still follow must go back on trial first. Demotions need a
     reason. Maps registry errors onto service errors: unknown id ->
     ``NotFoundError``, refused promotion -> ``ConflictError``, a broken
     rule (missing actor / reason) -> ``ValidationError``.
@@ -515,6 +552,10 @@ def change_status(
                 else None
             )
             with state.transaction():
+                approver = approver_id(actor)
+                current = _status_of(state, strategy_id)
+                if status == "active" and current == "retired":
+                    refuse_restarting_others(state, strategy_id, approver)
                 change = registry.set_status(
                     strategy_id,
                     status,
@@ -524,9 +565,10 @@ def change_status(
                     override=override,
                 )
                 if change is not None and status == "active":
-                    # the default book follows every active strategy, in
+                    hold_live_follows(state, strategy_id, str(current))
+                    # the default book follows what its owner approves, in
                     # paper at every broker (REQ-STRAT-GATE-18)
-                    ensure_default_subscription(state, strategy_id)
+                    ensure_default_subscription(state, strategy_id, approved_by=approver)
         except KeyError:
             raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
         except PromotionRefused as exc:
@@ -557,6 +599,11 @@ def change_status(
             golive_passed=change.golive_passed,
         )
     return change
+
+
+def _status_of(state: Any, strategy_id: str) -> str | None:
+    rows = state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
+    return str(rows[0]["status"]) if rows else None
 
 
 def _failed_checks(report: Any) -> list[str]:

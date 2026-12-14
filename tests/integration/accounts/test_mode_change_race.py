@@ -20,7 +20,7 @@ from stonks.accounts import (
     UserRepository,
 )
 from stonks.store.state import SqliteState
-from tests.fixtures.paper import link_connection, seed_paper_days
+from tests.fixtures.paper import accept_documents, link_connection, seed_paper_days
 
 NOW = "2026-01-02T15:00:00+00:00"
 
@@ -39,6 +39,7 @@ def ready(tmp_path):
         alice = Scope.for_user(
             UserRepository(s).create(display_name="Alice", role=Role.TRADER, actor="t")
         )
+        accept_documents(s, alice.user_id)
         pf = PortfolioRepository(s).create(alice, name="Live", kind="broker")
         link_connection(s, pf.id)
         sub = SubscriptionRepository(s).subscribe(

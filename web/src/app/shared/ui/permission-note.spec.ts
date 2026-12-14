@@ -12,7 +12,7 @@ import { PermissionNote } from './permission-note';
 
 @Component({
   imports: [PermissionNote],
-  template: `<app-permission-note permission="strategy.promote" />`,
+  template: `<app-permission-note permission="operations.run" />`,
 })
 class Host {}
 
@@ -30,7 +30,7 @@ describe('PermissionNote', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('says why a trader cannot promote', async () => {
+  it('says why a trader cannot run operations', async () => {
     const el = await render(TRADER);
     expect(el.textContent).toContain('Admins only.');
   });

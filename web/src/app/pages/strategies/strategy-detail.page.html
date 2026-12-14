@@ -32,7 +32,7 @@
       type="button"
       class="btn"
       [class.btn-primary]="a.primary"
-      [disabled]="busy() !== null || !canPromote()"
+      [disabled]="busy() !== null || !may(a.key)"
       [attr.aria-busy]="busy() === a.key"
       (click)="run(a.key)"
     >
@@ -43,7 +43,9 @@
     testAgainLabel()
   }}</a>
   @if (actions().length && !canPromote()) {
-    <span actions class="action-note"><app-permission-note permission="strategy.promote" /></span>
+    <span actions class="action-note"><app-permission-note permission="strategy.go_live" /></span>
+  } @else if (detail()?.status === 'retired' && !canManage()) {
+    <span actions class="action-note quiet">{{ managersOnly | t }}</span>
   }
 </app-page-header>
 
@@ -266,7 +268,7 @@
                 </header>
                 <div class="section-body back">
                   <p class="quiet">{{ reviewLine() }}</p>
-                  @if (canPromote()) {
+                  @if (canManage()) {
                     <div class="back-actions">
                       <button
                         type="button"
@@ -283,7 +285,7 @@
                       </button>
                     </div>
                   } @else {
-                    <app-permission-note permission="strategy.promote" />
+                    <p class="quiet">{{ managersOnly | t }}</p>
                   }
                 </div>
               </section>
@@ -306,7 +308,7 @@
                       <button
                         type="button"
                         class="btn"
-                        [disabled]="busy() !== null || !canPromote()"
+                        [disabled]="busy() !== null || !canManage()"
                         [attr.aria-busy]="busy() === a.key"
                         (click)="run(a.key)"
                       >
@@ -314,8 +316,8 @@
                       </button>
                     }
                   </div>
-                  @if (!canPromote()) {
-                    <app-permission-note permission="strategy.promote" />
+                  @if (!canManage()) {
+                    <p class="quiet">{{ managersOnly | t }}</p>
                   }
                 </div>
               </section>
@@ -329,7 +331,7 @@
                     <span class="count num">{{ timeline().length }}</span>
                   }
                 </h2>
-                @if (canPromote()) {
+                @if (canExport()) {
                   <span
                     class="history-files"
                     role="group"
@@ -560,7 +562,11 @@
 
       @case ('versions') {
         @if (canSeeVersions()) {
-          <app-model-versions-panel [strategyId]="s.id" (changed)="versions.reload()" />
+          <app-model-versions-panel
+            [strategyId]="s.id"
+            [canManage]="canManage()"
+            (changed)="versions.reload()"
+          />
         }
       }
 

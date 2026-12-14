@@ -193,10 +193,13 @@ def test_names_come_from_the_draft_a_strategy_was_registered_from(tmp_path) -> N
 
 def test_authors_name_who_made_each_strategy(tmp_path) -> None:
     """REQ-QUAL-COMP-6: the follow dialog names the author. A Studio
-    draft's owner, the starter set, the first person to change its status,
-    or nobody on record."""
+    draft's owner, who put a lab result on trial, the starter set, the
+    first admin to change its status, or nobody on record. A trader who only
+    approved it is not its author (Owner S10)."""
     from stonks.accounts import Role, UserRepository
+    from stonks.app.strategy_access import record_author
     from stonks.app.strategy_names import STARTER_AUTHOR, strategy_authors
+    from stonks.registry.store import StrategyRegistry
     from stonks.store.state import SqliteState
 
     with SqliteState(tmp_path / "state.sqlite") as state:
@@ -211,22 +214,29 @@ def test_authors_name_who_made_each_strategy(tmp_path) -> None:
             " '2026-01-01', '2026-01-01')",
             [dora.id],
         )
-        for sid in ("momo", "orphan"):
+        ada = users.create(display_name="Ada", role=Role.ADMIN, actor="t")
+        for sid in ("momo", "old", "approved", "orphan"):
             state.execute(
                 "INSERT INTO strategies (id, class_path, params_json, status, created_at,"
                 " updated_at) VALUES (?, 'm:C', '{}', 'shadow', '2026-01-01', '2026-01-01')",
                 [sid],
             )
-        state.execute(
-            "INSERT INTO status_changes (strategy_id, from_status, to_status, actor, reason,"
-            " override, created_at) VALUES ('momo', 'shadow', 'active', ?, 'ok', 0,"
-            " '2026-01-02')",
-            [f"user:{lab.id}"],
+        record_author(StrategyRegistry(state, tmp_path / "artifacts"), "momo", lab.id)
+        for sid, who in (("momo", ada), ("old", ada), ("approved", dora)):
+            state.execute(
+                "INSERT INTO status_changes (strategy_id, from_status, to_status, actor, reason,"
+                " override, created_at) VALUES (?, 'shadow', 'active', ?, 'ok', 0, '2026-01-02')",
+                [sid, f"user:{who.id}"],
+            )
+        authors = strategy_authors(
+            state,
+            ["dora_rule_e3001234", "starter_trend", "momo", "old", "approved", "orphan"],
         )
-        authors = strategy_authors(state, ["dora_rule_e3001234", "starter_trend", "momo", "orphan"])
     assert authors == {
         "dora_rule_e3001234": "Dora",
         "starter_trend": STARTER_AUTHOR,
         "momo": "Lab Larry",
+        "old": "Ada",
+        "approved": None,
         "orphan": None,
     }

@@ -30,6 +30,7 @@ from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
+from stonks.app.strategy_access import record_job_author
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import BenchmarkResult, benchmark_curve, with_benchmark
 from stonks.backtest.costs import CostModel, CostModelSettings
@@ -1621,6 +1622,11 @@ class LabService:
         )
         ensure_job_id = self._ensure_first(request, ctx) if request.ensure_data else None
         view = self.run_lab(request, progress=ctx)
+        if view.registered_strategy_id is not None:
+            with self._ctx.state() as state:
+                record_job_author(
+                    state, self._ctx.registry_on(state), ctx.job_id, [view.registered_strategy_id]
+                )
         return view.model_copy(update={"ensure_job_id": ensure_job_id})
 
     def _handle_lab_ensure(self, params: dict[str, Any], ctx: JobContext) -> EnsureReport:

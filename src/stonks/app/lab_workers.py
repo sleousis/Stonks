@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.jobs import Job, JobProgress, JobRunner
+from stonks.app.strategy_access import record_job_author
 from stonks.auth import Permission, Principal, require
 from stonks.ingest.redact import redact_secrets
 from stonks.lab.offload.queue import LabQueue
@@ -247,6 +248,7 @@ class LabWorkerService:
             raise ConflictError(f"job {job_id} is not running on worker {outcome.worker_id}")
         with self._ctx.state() as state:
             applied = apply_rows(state, self._ctx.settings.registry.artifacts_dir, outcome.research)
+            record_job_author(state, self._ctx.registry_on(state), job_id, applied.strategies)
         secrets = self._runner.secrets()
         error, detail = (
             None if text is None else redact_secrets(text, secrets)

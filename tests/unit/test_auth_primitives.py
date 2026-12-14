@@ -170,11 +170,34 @@ def test_policy_by_role():
         require(_principal(Role.TRADER), Permission.USERS_MANAGE)
 
 
-def test_traders_may_put_drafts_on_trial_but_not_approve():
-    # NB-02: On trial is paper only. Approval stays with admins.
-    assert allowed(_principal(Role.TRADER), Permission.STRATEGY_TRIAL)
-    assert not allowed(_principal(Role.VIEWER), Permission.STRATEGY_TRIAL)
-    assert not allowed(_principal(Role.TRADER), Permission.STRATEGY_PROMOTE)
+def test_traders_go_live_alone():
+    """Owner S10: on trial, approval and the one-order override are each
+    trader's own. Approval and the override ask a fresh second factor."""
+    trader, viewer = _principal(Role.TRADER, mfa_fresh=True), _principal(Role.VIEWER)
+    for permission in (
+        Permission.STRATEGY_TRIAL,
+        Permission.STRATEGY_PROMOTE,
+        Permission.STRATEGY_GO_LIVE,
+        Permission.RISK_OVERRIDE,
+    ):
+        assert allowed(trader, permission)
+        assert not allowed(viewer, permission)
+    for permission in (Permission.STRATEGY_GO_LIVE, Permission.RISK_OVERRIDE):
+        with pytest.raises(StepUpRequired):
+            require(_principal(Role.TRADER), permission)
+        with pytest.raises(PermissionDenied):
+            require(_principal(Role.ADMIN, via="token", mfa_fresh=True), permission)
+
+
+def test_install_wide_powers_stay_with_admins():
+    trader = _principal(Role.TRADER, mfa_fresh=True)
+    for permission in (
+        Permission.UNIVERSE_ADMIN,
+        Permission.OPERATIONS_RUN,
+        Permission.USERS_MANAGE,
+    ):
+        assert not allowed(trader, permission)
+        assert allowed(_principal(Role.ADMIN, mfa_fresh=True), permission)
 
 
 def test_policy_by_token_scope():

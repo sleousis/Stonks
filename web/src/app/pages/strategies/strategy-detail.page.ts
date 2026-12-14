@@ -78,7 +78,7 @@ import { assetClassWords } from '../lab/lab-requests';
 import { OrderStatus } from '../orders/order-status';
 import { FollowPanel } from './follow-panel';
 import { GoliveCheckList } from './golive-check-list';
-import { ModelVersionsPanel } from './model-versions-panel';
+import { MANAGERS_ONLY, ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
 import { formatParam, strategyDisplayName, strategyKindName } from './strategy-format';
 import { DAYS_FOR_RATIOS, TOO_EARLY, curveSeries, curveSummary } from './tearsheet-data';
@@ -97,7 +97,7 @@ export function asTab(value: string | null | undefined): DetailTab {
   return TABS.includes(value as DetailTab) ? (value as DetailTab) : 'overview';
 }
 
-/** A status action: the lifecycle steps, plus the admin's override (UX-23). */
+/** A status action: the lifecycle steps, plus the override (UX-23). */
 export type DetailAction = LifecycleAction | 'override' | 'review';
 
 export interface ActionButton {
@@ -361,9 +361,7 @@ export class StrategyDetailPage {
    * (F29), and only for a strategy that learns from data (NB-16).
    */
   protected readonly canSeeVersions = computed(
-    () =>
-      !!this.detail()?.retrainable &&
-      (this.session.can('lab.run') || this.session.can('strategy.promote')),
+    () => !!this.detail()?.retrainable && this.session.can('lab.run'),
   );
   /** Its model versions, for the header badge (REQ-STRAT-STATE-10). */
   protected readonly versions = resource({
@@ -481,7 +479,7 @@ export class StrategyDetailPage {
     if (check?.value != null) return Math.round(check.value);
     return this.performance()?.days ?? 0;
   });
-  /** Approved by an admin's override: the last move to Approved says so (F10). */
+  /** Approved with an override: the last move to Approved says so (F10). */
   protected readonly approvedByOverride = computed(() => {
     if (this.detail()?.status !== 'active') return false;
     return this.timeline().find((h) => h.to === 'active')?.override ?? false;
@@ -611,7 +609,19 @@ export class StrategyDetailPage {
     return s ? t(STATUS_MEANING[s.status]) : '';
   });
 
-  protected readonly canPromote = computed(() => this.session.can('strategy.promote'));
+  /** Any trader may approve: it starts nobody else's trading (S10). */
+  protected readonly canPromote = computed(() => this.session.can('strategy.go_live'));
+  /** The history files are an admin's (REQ-STRAT-AUD-5). */
+  protected readonly canExport = computed(() => this.session.can('audit.read'));
+  /** Stepping back, reviewing and swapping stay with its author and admins. */
+  protected readonly canManage = computed(
+    () => this.session.can('strategy.promote') && !!this.detail()?.can_manage,
+  );
+  protected readonly managersOnly = MANAGERS_ONLY;
+
+  protected may(action: DetailAction): boolean {
+    return action === 'live' || action === 'override' ? this.canPromote() : this.canManage();
+  }
 
   /** The periodic review in one line (REQ-STRAT-MON-4); empty unless approved. */
   protected readonly reviewLine = computed(() => {
@@ -708,7 +718,7 @@ export class StrategyDetailPage {
 
   protected async run(action: DetailAction): Promise<void> {
     const s = this.detail();
-    if (!s || this.busy() || !this.canPromote() || action === 'review') return;
+    if (!s || this.busy() || !this.may(action) || action === 'review') return;
     const done =
       action === 'live' || action === 'override'
         ? await this.promote(s.id, action === 'override')

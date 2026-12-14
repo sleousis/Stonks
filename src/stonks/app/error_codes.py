@@ -156,7 +156,7 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
     _E("large_order_unconfirmed", 409, "A large order needs its amount typed to confirm.",
        "Type the amount shown and send it again."),
     _E("real_money_locked", 409, "Real-money trading is not unlocked for you.",
-       "Ask an admin for the real-money grant.", refusal=True),
+       "Finish each item in blockers yourself, then try again.", refusal=True),
     _E("auto_blocked", 409, "Auto mode cannot be turned on yet.",
        "Fix each item in blockers, then try again.", refusal=True),
     _E("reason_required", 422, "Approve and auto need a reason, kept in the audit log.",

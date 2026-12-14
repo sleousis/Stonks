@@ -28,7 +28,7 @@ export function approvedLine(
 ): string {
   const values = { passed: checks?.passed ?? 0, total: checks?.total ?? 0 };
   const count = checks ? ` ${t('{passed} of {total} checks pass.', values)}` : '';
-  if (override) return `${t('Approved by an admin override.')}${count}`;
+  if (override) return `${t('Approved by a member with an override.')}${count}`;
   if (checks && checks.passed < checks.total) {
     return `${t('Passed the approval check when approved.')} ${t(
       '{passed} of {total} checks pass now.',
@@ -313,7 +313,7 @@ export class StageBar {
   readonly report = input<GoLiveReport | null>(null);
   /** Steps only: no frame, next step or checks. */
   readonly compact = input(false, { transform: (v: boolean | '') => v !== false });
-  /** Approved by an admin's override rather than a passing check (from its status history). */
+  /** Approved with an override rather than a passing check (from its status history). */
   readonly override = input(false);
   /** How many approval checks pass now, for the Approved step's line. */
   readonly checkCount = input<{ passed: number; total: number } | null>(null);
@@ -341,7 +341,7 @@ export class StageBar {
   /**
    * On trial with a passing check says it is ready to approve. The Approved
    * step says how it was approved (F10): never "passed the check" when an
-   * admin approved it by override.
+   * a member approved it by override.
    */
   protected detailOf(id: Stage, detail: string): string {
     if (id === 'trial' && this.ready()) return t('Passed the approval check: ready to approve');

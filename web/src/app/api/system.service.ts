@@ -76,7 +76,7 @@ export class SystemService {
     return unwrap(getStarterSet());
   }
 
-  /** Put the starter strategies On trial (admins, idempotent). */
+  /** Put the starter strategies On trial (traders and admins, idempotent). */
   installStarterSet() {
     return unwrap(installStarterSet());
   }
