@@ -1453,7 +1453,10 @@ flowchart LR
   (`STEP_PERMISSIONS` in `app/onboarding.py`).
   The portfolio and watchlist steps are optional: `complete` and the
   progress ("2 of 3 done") count only the other three (FR-01).
-  `<app-setup-card>` shows on Today while `show` is true. Admins read
+  `<app-setup-card>` shows on Today while `show` is true, except on a first
+  visit (no portfolio, no follow, nothing waiting): then `<app-first-use>`
+  takes the place of every card with one sentence and one action, and an
+  admin of an install with no prices is sent to load them first. Admins read
   `GET /api/onboarding/system` (`operations.run`): data source key, first
   data load, a backup on disk, a running scheduler, each with a link to fix it.
   Profile links back to the guide. The page is a checklist of big step
@@ -1701,6 +1704,10 @@ flowchart LR
 | `RUN_WORDS`, `runWords()` | `shared/status-words.ts` | Done, Partly done, Failed for a trading run |
 | `FeatureFlagsService` | `core/features/` | Hide a page whose feature is off (the assistant) |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few: a radio group with arrow keys, 44px on phones |
+| `<app-as-of>` | `shared/ui/states.ts` | The date a figure is as of. Orange with the reason once it is older than the last session (`isStaleDay()`, the server's `stale_as_of` rule) or the server says stale. The one stale mark |
+| `<app-partial-note>` | `shared/ui/states.ts` | "2 of 5 did not load: AAA.US, BBB.US." with Try again: a short result is never silent |
+| `<app-halt-note>`, `HaltStateService.holding()`, `haltBlockedText()` | `shared/ui/halt-note.ts`, `core/halts/` | The halt at the top of a page that can act on the portfolio, and the same words beside an action it turns off |
+| `firstRunText()` | `core/schedule/first-run.ts` | When a portfolio with no P&L gets its first figures |
 | `<app-no-book>`, `bookState()` | `shared/ui/no-book.ts` | A money page for someone with no portfolio |
 | `<app-orders-tabs>` | `pages/orders/orders-tabs.ts` | Three tabs that fit a phone: Orders, New order and Fills. Rebalance is a header button, See trading runs a link above the list, status filters are pills, and Trade costs and Journal are tabs of the Trade workspace |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few. `emphasis="strong"` fills the picked option solid, for Buy or Sell and the order type on the manual ticket |

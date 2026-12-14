@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   booleanAttribute,
   computed,
   effect,
@@ -15,9 +16,12 @@ import {
 
 import { LOAD_TIMEOUT_CODE, errorMessage, toApiError } from '../../core/http/api-error';
 import { LOAD_FAIL_MS, LOAD_SLOW_MS, LoadRetryService } from '../../core/http/load-watch';
+import { isStaleDay } from '../../core/format/data-day';
+import { formatDate, formatDateTime } from '../../core/format/format';
+import { StaleReasonService } from '../../core/status/stale-reason.service';
 import { BrandMark } from './brand-mark';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { msg } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 
 /**
  * Nothing to show yet: blank board rows waiting for the first print, led by
@@ -385,4 +389,140 @@ export class LoadingState {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];
   }
+}
+
+/**
+ * The date a figure is as of, in one quiet line (REQ-UX-RESIL-6). Past its
+ * freshness limit the same line turns orange and says why, for every role
+ * (REQ-UX-STATE-2). The one stale mark of the console.
+ *
+ * Prices are stale when they are older than the last session. Pass `stale`
+ * when the server already decided, or for data with another limit (a broker
+ * sync), and `why` for data that is not prices.
+ *
+ *   <app-as-of [day]="series.as_of" [stale]="series.stale" />
+ */
+@Component({
+  selector: 'app-as-of',
+  imports: [TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (text(); as date) {
+      <p class="as-of" [class.stale]="old()" [attr.role]="old() ? 'status' : null">
+        <span class="mark num-text">{{ 'As of {date}' | t: { date } }}</span>
+        @if (old()) {
+          <span class="why">{{ reason() }}</span>
+        }
+      </p>
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    :host:empty {
+      display: none;
+    }
+    .as-of {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-1) var(--space-2);
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .stale {
+      color: var(--ink-2);
+    }
+    .stale .mark {
+      color: var(--warn);
+      font-weight: var(--weight-semibold);
+    }
+  `,
+})
+export class AsOf {
+  /** The data's own day or instant, never when the page read it. */
+  readonly day = input.required<string | null | undefined>();
+  /** The server's verdict. Left out, the age of `day` decides. */
+  readonly stale = input<boolean | null | undefined>(undefined);
+  /** Show the time too, for data that moves within a day (a broker sync). */
+  readonly time = input(false, { transform: booleanAttribute });
+  /** The sentence for data other than prices. */
+  readonly why = input<string | null>(null);
+  private readonly injector = inject(Injector);
+
+  protected readonly text = computed(() => {
+    const day = this.day();
+    if (!day) return null;
+    return this.time() ? formatDateTime(day) : formatDate(day);
+  });
+  protected readonly old = computed(() => this.stale() ?? isStaleDay(this.day()));
+  /** The service is only asked for once something is stale. */
+  protected readonly reason = computed(
+    () => this.why() ?? this.injector.get(StaleReasonService).prices(),
+  );
+}
+
+/** How many missing names a partial note spells out before it counts the rest. */
+const PARTIAL_NAMES = 6;
+
+/**
+ * A result that came back short: how many parts are missing and which, never
+ * a silent short list (REQ-UX-PAGE-10). The rest of the section stays as it
+ * is. Shows nothing while nothing is missing.
+ *
+ *   <app-partial-note [missing]="failedNames()" [total]="5" (retry)="reload()" canRetry />
+ */
+@Component({
+  selector: 'app-partial-note',
+  imports: [TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (missing().length) {
+      <p class="callout partial" data-tone="warn" role="status">
+        <span>{{ text() }} {{ note() }}</span>
+        @if (canRetry()) {
+          <button type="button" class="btn btn-compact" (click)="retry.emit()">
+            {{ 'Try again' | t }}
+          </button>
+        }
+      </p>
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    .partial {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
+      overflow-wrap: anywhere;
+    }
+  `,
+})
+export class PartialNote {
+  /** What did not load, in words people know (a ticker, a strategy, a section). */
+  readonly missing = input.required<readonly string[]>();
+  /** How many there should have been. */
+  readonly total = input.required<number>();
+  /** One more sentence: what the missing part means for the figures beside it. */
+  readonly note = input<string>('');
+  readonly canRetry = input(false, { transform: booleanAttribute });
+  readonly retry = output<void>();
+
+  protected readonly text = computed(() => {
+    const missing = this.missing();
+    const shown = missing.slice(0, PARTIAL_NAMES).join(', ');
+    const more = missing.length - PARTIAL_NAMES;
+    const names = more > 0 ? t('{names} and {n} more', { names: shown, n: more }) : shown;
+    return t('{n} of {total} did not load: {names}.', {
+      n: missing.length,
+      total: this.total(),
+      names,
+    });
+  });
 }

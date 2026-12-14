@@ -24,7 +24,7 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
 import { NoBook, bookState } from '../../shared/ui/no-book';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { GreeksCard } from './greeks-card';
 import { InsightsNav } from './insights-nav';
 import { type LimitRow, STATUS_TEXT, limitRows, noLimitText } from './limit-rows';
@@ -86,6 +86,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
     TimeSeriesChart,
     UpdatedAgo,
     LoadingState,
+    AsOf,
     EmptyState,
     ErrorState,
     NoBook,

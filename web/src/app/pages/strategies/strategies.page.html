@@ -126,7 +126,7 @@
         </div>
       </div>
 
-      <p class="count-line">
+      <div class="count-line">
         @if (countLabel(); as count) {
           <span class="num" aria-live="polite">{{ count }}</span>
         }
@@ -136,7 +136,7 @@
             'Trial results could not be loaded, so those columns are empty.' | t
           }}</span>
         }
-      </p>
+      </div>
 
       @if (refreshFailed()) {
         <app-refresh-note (retry)="retryAll()" />
