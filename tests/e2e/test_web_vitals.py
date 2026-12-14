@@ -75,6 +75,9 @@ def test_today_loads_in_at_most_three_api_calls(browse: Callable[..., Visit], st
     visit = browse(stack.trader)
     visit.context.unroute(CONSOLE_EVENTS)
     page = visit.context.new_page()
+    # One tab, like a phone: the other one would hold the event stream, and
+    # tell this one to read everything again whenever it reconnects.
+    visit.page.close()
     calls: list[Request] = []
     page.on("request", lambda r: calls.append(r) if urlsplit(r.url).path[:5] == "/api/" else None)
     page.goto("/")

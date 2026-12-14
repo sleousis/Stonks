@@ -55,6 +55,8 @@ _READS: tuple[str, ...] = (
     "/api/jobs?status=running&limit=50",
     "/api/deploys/version",
     "/api/market/breadth",
+    "/api/status/outages",
+    "/api/whats-new/unseen",
 )
 
 #: Reads that run at once: enough to fill the wait, few enough that one
