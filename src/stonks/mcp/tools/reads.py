@@ -471,8 +471,14 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def get_ledger_run(run_id: str) -> dict[str, Any]:
         """One recorded lab run with every trial (parameters, score, status)
-        and the trial count of its strategy class across all runs."""
-        return await t.get(f"/api/lab/ledger/{seg(run_id)}")
+        and the trial count of its strategy class across all runs, plus the
+        test results and benchmark figures of a finished run. Read two runs to
+        compare them, and always give a Sharpe ratio with its trial count."""
+        run = await t.get(f"/api/lab/ledger/{seg(run_id)}")
+        # the two curves are for a chart: hundreds of points of no use here
+        for curve in ("equity", "benchmark_equity"):
+            (run.get("outcome") or {}).pop(curve, None)
+        return run
 
     @server.tool(annotations=READ)
     async def get_schedule(

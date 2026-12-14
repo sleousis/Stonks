@@ -65,6 +65,9 @@ export function scoreText(score: number | null | undefined): string {
   ],
   template: `
     <app-page-header [title]="'Lab' | t" [description]="standfirst()">
+      @if ((page()?.total ?? 0) > 1) {
+        <a actions class="btn" routerLink="/lab/ledger/compare">{{ 'Compare two runs' | t }}</a>
+      }
       @if (strategy() || page()?.total) {
         <app-export-button
           actions

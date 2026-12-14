@@ -6,6 +6,9 @@ Callers only ever pass bars with ``timestamp <= as_of``, and no function
 here shifts data backwards, so nothing can read the future. Lookbacks are
 bar counts. Recursive indicators (EMA, RSI) are warmed up over a fixed
 multiple of their period, so their value depends only on that window.
+
+Company figures (:class:`FundamentalIndicator`) are not a function of the
+bars: the interpreter asks its caller for them, one bar at a time.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from stonks.strategies.rules.spec import (
     DonchianLowIndicator,
     EfficiencyRatioIndicator,
     EmaIndicator,
+    FundamentalIndicator,
     KamaIndicator,
     RocIndicator,
     RsiIndicator,
@@ -127,7 +131,7 @@ def compute_indicator(ind: object, bars: pd.DataFrame) -> pd.Series:
 
 def required_bars(ind: object) -> int:
     """Bars needed for the indicator's value on the last bar to be warm."""
-    if isinstance(ind, CloseIndicator | VolumeIndicator):
+    if isinstance(ind, CloseIndicator | VolumeIndicator | FundamentalIndicator):
         return 1
     period = int(ind.period)
     if isinstance(ind, EmaIndicator):

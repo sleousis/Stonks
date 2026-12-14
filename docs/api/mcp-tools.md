@@ -120,6 +120,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_cash_flows`](#list_cash_flows) | read | no |
 | [`list_connections`](#list_connections) | read | no |
 | [`list_cost_models`](#list_cost_models) | read | no |
+| [`list_draft_backtests`](#list_draft_backtests) | read | no |
 | [`list_drafts`](#list_drafts) | read | no |
 | [`list_event_alert_kinds`](#list_event_alert_kinds) | read | no |
 | [`list_execution_algos`](#list_execution_algos) | read | no |
@@ -597,7 +598,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `get_ledger_run`
 
 One recorded lab run with every trial (parameters, score, status)
-and the trial count of its strategy class across all runs.
+and the trial count of its strategy class across all runs, plus the
+test results and benchmark figures of a finished run. Read two runs to
+compare them, and always give a Sharpe ratio with its trial count.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1291,6 +1294,21 @@ Transaction-cost presets run_backtest accepts as cost_model, with their settings
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 No inputs.
+
+### `list_draft_backtests`
+
+A draft's finished backtests, newest first (return, Sharpe, worst
+drop, trades), and n_tries: how often the draft was tried. Use it to
+compare versions, and always give a Sharpe ratio with n_tries. The
+rules a backtest ran are in its job's params (get_job).
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+| `limit` | integer | no | `20` | page size |
+| `offset` | integer | no | `0` | rows to skip |
 
 ### `list_drafts`
 

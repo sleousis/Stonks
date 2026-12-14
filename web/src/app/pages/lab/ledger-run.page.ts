@@ -74,6 +74,11 @@ export function searchName(tuner: string): string {
       [description]="'One recorded lab run and every setting it tried.' | t"
     >
       @if (run.hasValue()) {
+        <a actions class="btn" routerLink="/lab/ledger/compare" [queryParams]="{ a: runId() }">{{
+          'Compare with another run' | t
+        }}</a>
+      }
+      @if (run.hasValue()) {
         <app-export-button
           actions
           kind="lab-trials"

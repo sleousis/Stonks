@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
+from stonks.app.lab_outcome import LabRunOutcome, load_outcome
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.serialize import UtcDatetime
@@ -108,6 +109,14 @@ class LedgerRunDetail(LedgerRunView, TrialsSummary):
     n_trials_class: int = Field(
         description="Trials of this strategy class across every recorded run (what P2 counts)."
     )
+    best_params: dict[str, Any] | None = Field(
+        default=None, description="The settings the search picked; null unless the run finished."
+    )
+    outcome: LabRunOutcome | None = Field(
+        default=None,
+        description="What the run found: test results, figures and curves over the validation "
+        "window. Null when the run did not finish or predates stored results.",
+    )
 
 
 #: Newest first, ending in the unique run id (REQ-API-LIST-9).
@@ -194,7 +203,11 @@ class TrialLedgerService:
             ledger = self._ledger(state)
             trials = ledger.trials(run_id)
             n_class = ledger.n_trials(rows[0]["strategy_class"])
-        [view] = self._hide_private(principal, [_run_view(dict(rows[0]), sees_all(principal))])
+            outcome = load_outcome(state, run_id)
+        full = _run_view(dict(rows[0]), sees_all(principal))
+        [view] = self._hide_private(principal, [full])
+        if view.universe_id != full.universe_id and outcome is not None:
+            outcome = outcome.without_names()  # they are the hidden universe's members
         summary = trials_summary(view.strategy_class, view.objective, trials)
         return LedgerRunDetail(
             **{**dict(summary), **view.model_dump()},
@@ -211,6 +224,8 @@ class TrialLedgerService:
                 for t in trials
             ],
             n_trials_class=n_class,
+            best_params=json.loads(rows[0]["best_params_json"] or "null"),
+            outcome=outcome,
         )
 
 

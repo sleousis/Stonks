@@ -147,6 +147,8 @@ describe('DraftTest', () => {
   afterEach(() => {
     labAllowed.set(true);
     admin.set(false);
+    // The compare section loads its list: draft-compare.spec.ts covers it.
+    controller.match((r) => r.method === 'GET' && r.url.includes('/backtests?'));
     controller.verify();
   });
 

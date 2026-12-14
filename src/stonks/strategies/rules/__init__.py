@@ -3,6 +3,7 @@ the spec model and its validation, the indicator registry, the condition
 interpreter and starter templates."""
 
 from stonks.strategies.rules.spec import (
+    FUNDAMENTAL_KINDS,
     INDICATOR_KINDS,
     RuleSpec,
     RuleSpecError,
@@ -13,6 +14,7 @@ from stonks.strategies.rules.spec import (
 from stonks.strategies.rules.templates import TEMPLATES, RuleTemplate
 
 __all__ = [
+    "FUNDAMENTAL_KINDS",
     "INDICATOR_KINDS",
     "TEMPLATES",
     "RuleSpec",

@@ -5583,6 +5583,104 @@ export type DraftBacktestRequest = {
 };
 
 /**
+ * DraftBacktestRow
+ *
+ * One finished backtest of a draft. The whole result and the rules it
+ * ran are on its job (``GET /api/jobs/{job_id}``).
+ */
+export type DraftBacktestRow = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Final Return
+     */
+    final_return: number | null;
+    /**
+     * Interval
+     */
+    interval: string;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown: number | null;
+    /**
+     * Number
+     *
+     * 1 for the draft's first backtest, then 2, ...
+     */
+    number: number;
+    /**
+     * Sharpe
+     */
+    sharpe: number | null;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Tickers
+     */
+    tickers: number;
+    /**
+     * Trade Count
+     */
+    trade_count: number | null;
+};
+
+/**
+ * DraftBacktests
+ *
+ * A draft's finished backtests, newest first, and how often the draft
+ * was tried (P2): show the count next to every Sharpe ratio.
+ */
+export type DraftBacktests = {
+    /**
+     * Items
+     */
+    items: Array<DraftBacktestRow>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * N Backtests
+     *
+     * Backtests started on this draft, failed ones included.
+     */
+    n_backtests: number;
+    /**
+     * N Lab Trials
+     *
+     * Settings tried by this draft's lab runs.
+     */
+    n_lab_trials: number;
+    /**
+     * N Tries
+     *
+     * Both together.
+     */
+    n_tries: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * DraftCreate
  */
 export type DraftCreate = {
@@ -10613,6 +10711,51 @@ export type KillSwitchRequest = {
 };
 
 /**
+ * LabRunOutcome
+ *
+ * The results of one lab run: the best settings over the validation
+ * window, which the search never tuned on.
+ */
+export type LabRunOutcome = {
+    /**
+     * The best settings against the benchmark; null when off.
+     */
+    benchmark?: BenchmarkStatsView | null;
+    /**
+     * Benchmark Equity
+     *
+     * The benchmark on the same dates.
+     */
+    benchmark_equity?: Array<EquityPoint>;
+    /**
+     * Equity
+     *
+     * Equity of the best settings over the validation window, thinned.
+     */
+    equity?: Array<EquityPoint>;
+    /**
+     * Survival Reports
+     *
+     * Each robustness test's result and figures.
+     */
+    survival_reports?: Array<SurvivalReportView>;
+    /**
+     * Validation Max Drawdown
+     */
+    validation_max_drawdown?: number | null;
+    /**
+     * Validation Return
+     *
+     * Total return of the best settings over the validation window.
+     */
+    validation_return?: number | null;
+    /**
+     * Validation Sharpe
+     */
+    validation_sharpe?: number | null;
+};
+
+/**
  * LabRunRequest
  *
  * Tunes the class the ``strategy`` ref points at over its parameter
@@ -11126,6 +11269,14 @@ export type LeaderboardView = {
  */
 export type LedgerRunDetail = {
     /**
+     * Best Params
+     *
+     * The settings the search picked; null unless the run finished.
+     */
+    best_params?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Best Score
      *
      * Best finite objective score, null if none.
@@ -11203,6 +11354,10 @@ export type LedgerRunDetail = {
      * The objective in words ("Sharpe"); null when unknown.
      */
     objective_label?: string | null;
+    /**
+     * What the run found: test results, figures and curves over the validation window. Null when the run did not finish or predates stored results.
+     */
+    outcome?: LabRunOutcome | null;
     /**
      * Parameters
      *
@@ -21272,6 +21427,12 @@ export type ResearchRows = {
      * Files
      */
     files?: Array<ArtifactFile>;
+    /**
+     * Lab Run Results
+     */
+    lab_run_results?: Array<{
+        [key: string]: unknown;
+    }>;
     /**
      * Lab Runs
      */
@@ -55824,6 +55985,67 @@ export type UpdateDraftResponses = {
 };
 
 export type UpdateDraftResponse = UpdateDraftResponses[keyof UpdateDraftResponses];
+
+export type ListDraftBacktestsData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/studio/drafts/{draft_id}/backtests';
+};
+
+export type ListDraftBacktestsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDraftBacktestsError = ListDraftBacktestsErrors[keyof ListDraftBacktestsErrors];
+
+export type ListDraftBacktestsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DraftBacktests;
+};
+
+export type ListDraftBacktestsResponse = ListDraftBacktestsResponses[keyof ListDraftBacktestsResponses];
 
 export type StartDraftBacktestData = {
     body: DraftBacktestRequest;

@@ -101,6 +101,11 @@ const KIND_LABELS: Record<string, string> = {
   donchian_low: msg('Lowest low'),
   efficiency_ratio: msg('Efficiency ratio'),
   kama: msg('Adaptive moving average (KAMA)'),
+  earnings_yield: msg('Earnings yield'),
+  fcf_yield: msg('Free cash flow yield'),
+  roe: msg('Return on equity'),
+  gross_margin: msg('Gross margin'),
+  leverage: msg('Debt share of assets'),
 };
 
 /** What each kind measures, in words a trader reads (NB-08). The schema's text is the fallback. */
@@ -118,6 +123,22 @@ const KIND_HINTS: Record<string, string> = {
   donchian_low: msg('The lowest price of the last few candles, not counting this one.'),
   efficiency_ratio: msg('How straight the price moved, from 0 (choppy) to 1 (a clean trend).'),
   kama: msg('A moving average that speeds up in trends and slows down when prices chop around.'),
+  // Company figures (REQ-STRAT-STUDIO-22): as reported by the day of the decision.
+  earnings_yield: msg(
+    'Profit of the last 12 months for each unit of market value. 0.05 means 5%. Higher is cheaper. It uses only reports out by that day.',
+  ),
+  fcf_yield: msg(
+    'Cash left after investments over the last 12 months for each unit of market value. 0.05 means 5%. Higher is cheaper. It uses only reports out by that day.',
+  ),
+  roe: msg(
+    'Profit of the last 12 months for each unit of shareholder money. 0.15 means 15%. It uses only reports out by that day.',
+  ),
+  gross_margin: msg(
+    'Share of sales left after the cost of what was sold. 0.4 means 40%. It uses only reports out by that day.',
+  ),
+  leverage: msg(
+    'Debts and other liabilities as a share of everything the company owns. 0.6 means 60%. It uses only reports out by that day.',
+  ),
 };
 
 /** Candle sizes in words: `1d` reads "1 day" (NB-08). */
@@ -176,6 +197,11 @@ export const FALLBACK_KINDS: readonly IndicatorKind[] = [
   kind('atr', 'Average true range: mean of the true range over period bars.', [1, 1000], null),
   kind('donchian_high', 'Highest high of the period bars before the current one.', [1, 1000], null),
   kind('donchian_low', 'Lowest low of the period bars before the current one.', [1, 1000], null),
+  kind('earnings_yield', 'Trailing earnings per unit of market cap.', null, null),
+  kind('fcf_yield', 'Trailing free cash flow per unit of market cap.', null, null),
+  kind('roe', 'Trailing earnings per unit of equity.', null, null),
+  kind('gross_margin', 'Gross profit per unit of revenue.', null, null),
+  kind('leverage', 'Liabilities per unit of assets.', null, null),
 ];
 
 function kind(

@@ -194,6 +194,12 @@ class BaseStrategy:
     def parameter_spec(cls) -> ParamSpace:
         return []
 
+    @classmethod
+    def data_tables_for(cls, params: Mapping[str, Any]) -> tuple[str, ...]:
+        """``data_tables`` with these params. Override when a param decides
+        what the strategy reads (a rule spec)."""
+        return cls.data_tables
+
     def __init__(self, params: Params) -> None:
         spec = self.parameter_spec()
         params = dict(params)

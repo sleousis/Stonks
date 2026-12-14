@@ -6974,6 +6974,20 @@ export const updateDraft = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
+ * List Draft Backtests
+ *
+ * The draft's finished backtests, newest first, to compare two side by
+ * side, and how often the draft was tried: the count belongs next to every
+ * Sharpe ratio (P2). Results go after the server's job retention time, the
+ * count stays.
+ */
+export const listDraftBacktests = <ThrowOnError extends boolean = false>(options: Options<ListDraftBacktestsData, ThrowOnError>): RequestResult<ListDraftBacktestsResponses, ListDraftBacktestsErrors, ThrowOnError> => (options.client ?? client).get<ListDraftBacktestsResponses, ListDraftBacktestsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/drafts/{draft_id}/backtests',
+    ...options
+});
+
+/**
  * Start Backtest
  *
  * Queue a backtest of the draft; the job result is a ``BacktestResult``.

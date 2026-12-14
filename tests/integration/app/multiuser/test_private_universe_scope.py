@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 
+from stonks.app.lab_outcome import LabRunOutcome, save_outcome
+from stonks.app.lab_views import BenchmarkStatsView
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.universes.refresh import refresh_universe
@@ -80,6 +82,10 @@ def test_the_shared_ledger_leaves_out_another_persons_private_universe(
             " VALUES ('lab_bob', 'm:C', ?, '2026-03-02T00:00:00+00:00')",
             [f'{{"universe_id": "{bobs}", "universe": ["UP.US"]}}'],
         )
+        figures = dict.fromkeys(BenchmarkStatsView.model_fields, 0.1)
+        bench = {**figures, "name": "EW", "spec": "EW", "n_obs": 5}
+        bench |= {"members": ["UP.US"], "excluded": []}
+        save_outcome(state, "lab_bob", LabRunOutcome.model_validate({"benchmark": bench}))
 
     def named(who: str) -> list[str | None]:
         headers = people[who]["headers"]
@@ -87,6 +93,9 @@ def test_the_shared_ledger_leaves_out_another_persons_private_universe(
         assert listed.status_code == 200, listed.text
         one = client.get("/api/lab/ledger/lab_bob", headers=headers)
         assert one.status_code == 200, one.text
+        # an equal-weight benchmark names the universe's members
+        members = one.json()["outcome"]["benchmark"]["members"]
+        assert members == (["UP.US"] if one.json()["universe_id"] else [])
         return [listed.json()["items"][0]["universe_id"], one.json()["universe_id"]]
 
     assert named("alice") == [None, None]

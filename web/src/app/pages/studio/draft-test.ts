@@ -57,6 +57,7 @@ import {
   withUnresolved,
   suitesFromPresets,
 } from '../lab/lab-requests';
+import { DraftCompare } from './draft-compare';
 import { INTERVALS, intervalWord } from './rule-spec';
 
 /**
@@ -125,6 +126,7 @@ class DraftRun<T, B> {
     AgoPipe,
     TickerInput,
     LockboxNote,
+    DraftCompare,
     TranslatePipe,
   ],
   templateUrl: './draft-test.html',
@@ -312,6 +314,8 @@ export class DraftTest {
   // ---- runs ------------------------------------------------------------------
   protected readonly backtest = new DraftRun<BacktestResult, DraftBacktestRequest>();
   protected readonly labRun = new DraftRun<LabRunView, DraftLabRunRequest>();
+  /** Counts finished backtests, so the compare section loads the new one. */
+  protected readonly btDone = signal(0);
 
   protected toggleTest(id: SurvivalTestName, on: boolean): void {
     this.tests.update((t) => (on ? [...t.filter((x) => x !== id), id] : t.filter((x) => x !== id)));
@@ -351,7 +355,9 @@ export class DraftTest {
       if (!(await this.ensureSaved()())) return;
       run.request = body;
       const job = await this.studio.startBacktest(this.draft().id, body);
-      if (await this.follow(run, job)) this.toasts.success(t('Backtest finished.'));
+      if (!(await this.follow(run, job))) return;
+      this.btDone.update((n) => n + 1);
+      this.toasts.success(t('Backtest finished.'));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

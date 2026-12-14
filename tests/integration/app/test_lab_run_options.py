@@ -11,6 +11,7 @@ import stonks.app.lab as lab_module
 from stonks.app.errors import ValidationError
 from stonks.app.lab import LabRunRequest
 from stonks.app.strategies import StrategyRef
+from stonks.auth.principal import Principal
 from stonks.backtest.costs import CostModelSettings
 from stonks.core.protocols import SurvivalReport
 
@@ -184,3 +185,31 @@ def test_submit_refuses_a_param_the_class_does_not_have(services):
     ref = StrategyRef(class_path="stonks.strategies.examples.momentum:Momentum", params={"nope": 1})
     with pytest.raises(ValidationError, match="nope"):
         services.lab.submit_lab_run(_request(strategy=ref))
+
+
+def test_the_ledger_keeps_what_a_run_found(services, verdict):
+    """REQ-LAB-UI-7: settings, test results and both curves stay with the
+    run, so two runs can be compared after their jobs are gone."""
+    verdict["passed"] = False
+    result = services.lab.run_lab(_request())
+    detail = services.ledger.run(Principal.service("test"), result.run_id)
+    assert detail.best_params == result.best_params
+    out = detail.outcome
+    assert out is not None
+    assert [(r.test_id, r.passed) for r in out.survival_reports] == [
+        (r.test_id, r.passed) for r in result.survival_reports
+    ]
+    assert len(out.equity) > 1
+    assert out.validation_sharpe is not None
+    assert (out.benchmark is None) == (result.benchmark is None)
+    if out.benchmark is not None:
+        assert len(out.benchmark_equity) > 1
+
+
+def test_a_run_survives_a_failed_outcome_write(services, verdict, monkeypatch):
+    def boom(*_):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(lab_module, "save_outcome", boom)
+    result = services.lab.run_lab(_request())
+    assert services.ledger.run(Principal.service("test"), result.run_id).outcome is None

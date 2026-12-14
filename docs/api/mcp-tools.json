@@ -2574,7 +2574,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "One recorded lab run with every trial (parameters, score, status)\nand the trial count of its strategy class across all runs.",
+      "description": "One recorded lab run with every trial (parameters, score, status)\nand the trial count of its strategy class across all runs, plus the\ntest results and benchmark figures of a finished run. Read two runs to\ncompare them, and always give a Sharpe ratio with its trial count.",
       "input_schema": {
         "properties": {
           "run_id": {
@@ -4738,6 +4738,45 @@
         "type": "object"
       },
       "name": "list_cost_models",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "A draft's finished backtests, newest first (return, Sharpe, worst\ndrop, trades), and n_tries: how often the draft was tried. Use it to\ncompare versions, and always give a Sharpe ratio with n_tries. The\nrules a backtest ran are in its job's params (get_job).",
+      "input_schema": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "description": "page size",
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "rows to skip",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "list_draft_backtestsArguments",
+        "type": "object"
+      },
+      "name": "list_draft_backtests",
       "needs_confirm": false
     },
     {

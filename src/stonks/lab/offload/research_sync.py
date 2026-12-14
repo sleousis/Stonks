@@ -8,8 +8,8 @@ over the API instead:
   ledger (``lab_runs``, ``lab_trials``), so trial counts and the deflated
   Sharpe see every earlier trial (P2), and the active strategies with their
   artifact files, which ``pool_correlation`` compares a candidate against;
-- the **delta** the worker sends back: the ledger rows and trial matrices
-  its job wrote, and the strategies it registered with their survival
+- the **delta** the worker sends back: the ledger rows, run results and
+  trial matrices its job wrote, and the strategies it registered with their survival
   reports and artifact files.
 
 Rows are plain dicts keyed by column name. An import writes only the
@@ -60,6 +60,7 @@ class ResearchRows(BaseModel):
 
     lab_runs: list[dict[str, Any]] = Field(default_factory=list)
     lab_trials: list[dict[str, Any]] = Field(default_factory=list)
+    lab_run_results: list[dict[str, Any]] = Field(default_factory=list)
     strategies: list[dict[str, Any]] = Field(default_factory=list)
     survival_reports: list[dict[str, Any]] = Field(default_factory=list)
     files: list[ArtifactFile] = Field(default_factory=list)
@@ -139,6 +140,9 @@ def collect_delta(
     runs = [r for r in _rows(state, "SELECT * FROM lab_runs") if str(r["id"]) not in seeded_runs]
     run_ids = {str(r["id"]) for r in runs}
     trials = [r for r in _rows(state, "SELECT * FROM lab_trials") if str(r["run_id"]) in run_ids]
+    results = [
+        r for r in _rows(state, "SELECT * FROM lab_run_results") if str(r["run_id"]) in run_ids
+    ]
     new = [
         r for r in _rows(state, "SELECT * FROM strategies") if str(r["id"]) not in seeded_strategies
     ]
@@ -161,6 +165,7 @@ def collect_delta(
     return ResearchRows(
         lab_runs=runs,
         lab_trials=trials,
+        lab_run_results=results,
         strategies=strategies,
         survival_reports=reports,
         files=files,
@@ -250,14 +255,19 @@ def _apply(
     allowed: set[tuple[str, ...]] = set()
     written: list[str] = []
     runs = trials = 0
+    added: set[str] = set()
     with state.transaction():
         for run in rows.lab_runs:
             if _insert(state, "lab_runs", run, or_ignore=True):
                 # only a run this upload adds may bring its trial matrix
                 runs += 1
+                added.add(str(run["id"]))
                 allowed.add((TRIALS_SUBDIR, f"{run['id']}.npz"))
         for trial in rows.lab_trials:
             trials += _insert(state, "lab_trials", trial, or_ignore=True)
+        for outcome in rows.lab_run_results:
+            if str(outcome.get("run_id")) in added:
+                _insert(state, "lab_run_results", outcome, or_ignore=True)
         for strategy in rows.strategies:
             sid = str(strategy["id"])
             if not keep_status:  # sent by a worker: its id names a new folder here
