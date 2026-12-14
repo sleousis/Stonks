@@ -103,6 +103,12 @@ class RequestTracker:
         with self._guard:
             self._live.pop(rid, None)
 
+    def counts(self) -> tuple[int, int]:
+        """``(requests, streams)`` open now."""
+        with self._guard:
+            streams = sum(1 for r in self._live.values() if r.stream)
+            return len(self._live) - streams, streams
+
     def in_progress(self) -> list[tuple[str, float]]:
         """``(path, age in seconds)`` of non-stream requests in progress."""
         now = time.monotonic()

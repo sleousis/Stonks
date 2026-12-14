@@ -48,13 +48,13 @@ class OutageView(BaseModel):
     key: str = Field(description="The component's stable key (`scheduler`, `broker`, ...).")
     name: str = Field(description="The component's name for people.")
     message: str = Field(description="A plain sentence on what is wrong. No figures.")
-    since: datetime = Field(description="Since when it is down, as far as Stonks knows.")
+    since: UtcDatetime = Field(description="Since when it is down, as far as Stonks knows.")
 
 
 class OutagesView(BaseModel):
     """What is down now that a signed-in person should know about."""
 
-    checked_at: datetime
+    checked_at: UtcDatetime
     outages: list[OutageView]
 
 

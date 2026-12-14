@@ -23,6 +23,8 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
   and ``preview_live_http`` (REQ-QUAL-PERF-2) only warn too (owner decision
   QUAL11). The API cases share one server run each, and the live preview's
   broker answers at once, so the case times Stonks and not the broker.
+- ``reads_lab`` and ``reads_people`` (``tools/load_jobs.py``) only warn too:
+  read times while lab runs work in the API (REQ-OPS-PERF-3, REQ-API-OPS-7).
 
 A case over its limit is measured once more, calibration included, and
 keeps its better time, so one noisy moment on a shared runner does not fail
@@ -35,6 +37,7 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import math
 import os
 import platform
 import sqlite3
@@ -49,6 +52,8 @@ from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
+
+from tools.load_jobs import LAB_P95_MS, PEOPLE_RATIO, JobsReport, bench_load_jobs
 
 DEFAULT_BASELINE = Path(__file__).with_name("benchmark_baseline.json")
 
@@ -69,6 +74,10 @@ class Case:
     budget: float | None
     #: Seconds of one measurement (the section's best time).
     measure: Callable[[], float]
+    #: ``x`` is a plain ratio, judged by its budget only.
+    unit: Literal["s", "x"] = "s"
+    #: The budget is written for the owner's PC: CI does not judge it.
+    home_budget: bool = False
 
 
 def _tick() -> float:
@@ -149,6 +158,17 @@ def _preview() -> dict[str, Any]:
     return bench_preview(50, samples=20, broker_delay=0.1)
 
 
+@functools.cache
+def _load_jobs() -> JobsReport:
+    """One server run feeds both cases. A round that did not run clean is no
+    measurement."""
+    report = bench_load_jobs(15.0)
+    rounds = (report.one_person, report.during_one_job, report.during_two_jobs)
+    if any(r.errors for r in rounds) or set(report.jobs) != {"running"}:
+        raise RuntimeError(f"the load test did not run clean: {report}")
+    return report
+
+
 CASES: tuple[Case, ...] = (
     Case("tick", 1.25, blocks=True, budget=None, measure=_tick),
     Case("tick_20_strategies", 1.25, blocks=True, budget=5.0, measure=_tick_20_strategies),
@@ -167,6 +187,23 @@ CASES: tuple[Case, ...] = (
     Case("ticket_approval", 1.5, False, 2.0, lambda: _actions()["ticket_approval"]["p95_seconds"]),
     Case("preview_paper_http", 1.5, False, 2.0, lambda: _actions()["preview_paper"]["p95_seconds"]),
     Case("preview_live_http", 1.5, False, 5.0, lambda: _actions()["preview_live"]["p95_seconds"]),
+    Case(
+        "reads_lab",
+        1.5,
+        blocks=False,
+        budget=LAB_P95_MS / 1000,
+        measure=lambda: _load_jobs().during_one_job.p95_ms / 1000,
+    ),
+    Case(
+        "reads_people",
+        math.inf,
+        blocks=False,
+        budget=PEOPLE_RATIO,
+        measure=lambda: _load_jobs().people_ratio,
+        unit="x",
+        # A shared runner has too few cores for two jobs, a server and ten people.
+        home_budget=True,
+    ),
 )
 
 
@@ -230,9 +267,12 @@ def measure(cases: Sequence[Case]) -> Run:
     return run
 
 
-def compare(cases: Sequence[Case], run: Run, baseline: Mapping[str, Any]) -> list[Finding]:
+def compare(
+    cases: Sequence[Case], run: Run, baseline: Mapping[str, Any], *, home: bool = True
+) -> list[Finding]:
     """One finding per case of ``run`` against a machine's ``baseline``
-    (``{"calibration": s, "units": {case: units}}``)."""
+    (``{"calibration": s, "units": {case: units}}``). Off the owner's PC
+    (``home`` false) a ``home_budget`` is not judged."""
     units: Mapping[str, float] = baseline.get("units", {})
     findings = []
     for case in cases:
@@ -240,7 +280,9 @@ def compare(cases: Sequence[Case], run: Run, baseline: Mapping[str, Any]) -> lis
         notes: list[str] = []
         level: Level = "ok"
         ratio = None
-        if case.name not in units:
+        if case.unit == "x":
+            notes.append("a ratio, no baseline")
+        elif case.name not in units:
             level = "new"
             notes.append("no baseline yet")
         else:
@@ -252,11 +294,12 @@ def compare(cases: Sequence[Case], run: Run, baseline: Mapping[str, Any]) -> lis
                 notes.append(f"{ratio:.2f}x its baseline, over the {case.limit:.2f}x limit")
             else:
                 notes.append(f"{ratio:.2f}x its baseline")
-        if case.budget is not None and seconds > case.budget:
-            notes.append(f"over its {case.budget:.2f} s budget")
+        judged = home or not case.home_budget
+        if judged and case.budget is not None and seconds > case.budget:
+            notes.append(f"over its {case.budget:.2f} {case.unit} budget")
             if level in ("ok", "new"):
                 level = "warn"
-        message = f"{case.name}: {seconds:.4f} s, " + ", ".join(notes)
+        message = f"{case.name}: {seconds:.4f} {case.unit}, " + ", ".join(notes)
         findings.append(Finding(case.name, level, seconds, ratio, message))
     return findings
 
@@ -333,6 +376,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging(level="ERROR")
     machine = args.machine or machine_key()
+    home = not machine.startswith("ci-")
     cases = CASES
     run = measure(cases)
     if args.out is not None:
@@ -342,14 +386,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.update:
         store(args.baseline, machine, run)
         print(f"stored the baseline for {machine} in {args.baseline}")
-        _report(compare(cases, run, {}))
+        _report(compare(cases, run, {}, home=home))
         return 0
     baseline = load_baseline(args.baseline).get("machines", {}).get(machine)
     if baseline is None:
         print(f"no baseline for {machine}: the gate passes. Store one with --update.")
-        _report(compare(cases, run, {}))
+        _report(compare(cases, run, {}, home=home))
         return 0
-    findings = compare(cases, run, baseline)
+    findings = compare(cases, run, baseline, home=home)
     over = [c for c, f in zip(cases, findings, strict=True) if f.level == "fail"]
     if over:
         # Once more, calibration included; each case keeps its better time.
@@ -359,7 +403,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for case in over:
             if again.units(case.name) < run.units(case.name):
                 run.seconds[case.name] = again.units(case.name) * run.calibration
-        findings = compare(cases, run, baseline)
+        findings = compare(cases, run, baseline, home=home)
     _report(findings)
     return 1 if any(f.level == "fail" for f in findings) else 0
 

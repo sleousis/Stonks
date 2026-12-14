@@ -100,14 +100,21 @@ def run_load(
     paths: Sequence[str] = DEFAULT_PATHS,
     timeout: float = 30.0,
     fetch: Callable[[str], None] | None = None,
+    fetch_for: Callable[[int], Callable[[str], None]] | None = None,
     people: Sequence[Mapping[str, str]] = (),
     make_fetch: Callable[[str, Mapping[str, str], float], Callable[[str], None]] = _fetcher,
+    pace_seconds: float | None = None,
+    pace_jitter: float = 0.0,
 ) -> LoadResult:
     """Run ``clients`` threads for ``seconds`` and summarize their latencies.
 
     ``people`` holds the request headers of each signed-in person. Client
     ``k`` reads as person ``k`` (they wrap round). Without it every client
-    sends ``token``."""
+    sends ``token``. ``fetch_for(k)`` gives client ``k`` its own fetch instead.
+    ``pace_seconds`` starts each client's requests that far apart, whatever
+    they take, instead of the think time: a steady rate. ``pace_jitter``
+    (0 to 1) varies each gap by up to that share either way, so the clients
+    sometimes meet, as people do. The seed is fixed."""
     headers = list(people) or [bearer(token)]
     fetchers = [fetch] if fetch else [make_fetch(base_url, h, timeout) for h in headers]
     latencies: list[tuple[str, float]] = []
@@ -117,9 +124,14 @@ def run_load(
 
     def client(offset: int) -> None:
         i = offset
-        read = fetchers[offset % len(fetchers)]
+        read = fetch_for(offset) if fetch_for is not None else fetchers[offset % len(fetchers)]
         pauses = random.Random(offset)
-        time.sleep(pauses.uniform(0.0, min(think_seconds, seconds)))
+        due = time.monotonic()
+        if pace_seconds:  # spread the clients over one interval
+            due += pace_seconds * offset / clients
+            time.sleep(pace_seconds * offset / clients)
+        else:
+            time.sleep(pauses.uniform(0.0, min(think_seconds, seconds)))
         while time.monotonic() < deadline:
             path = paths[i % len(paths)]
             i += 1
@@ -132,7 +144,12 @@ def run_load(
             else:
                 with lock:
                     latencies.append((path, (time.perf_counter() - started) * 1000.0))
-            if think_seconds:
+            if pace_seconds:
+                # A late client starts at once, and does not catch up in a burst.
+                gap = pace_seconds * pauses.uniform(1 - pace_jitter, 1 + pace_jitter)
+                due = max(due + gap, time.monotonic())
+                time.sleep(max(0.0, min(due, deadline) - time.monotonic()))
+            elif think_seconds:
                 time.sleep(think_seconds * pauses.uniform(0.5, 1.5))
 
     started = time.monotonic()

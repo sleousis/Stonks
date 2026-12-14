@@ -40,10 +40,13 @@ from stonks.scheduling.in_process import (
 )
 from stonks.scheduling.jobs import JobSpec, build_job_specs
 from stonks.scheduling.metrics import (
+    MetricFamily,
+    Sample,
     latest_daily_bars,
     liveness,
     metrics_text,
     readiness,
+    render_prometheus,
     scheduler_liveness,
 )
 from stonks.scheduling.runs import (
@@ -794,7 +797,32 @@ class ScheduleService:
             except Exception as exc:  # data age is optional; the rest still renders
                 _log.warning("metrics.data_age_failed", error_type=type(exc).__name__)
         text = metrics_text(settings.state.path, now=self._clock(), specs=specs, latest_bars=bars)
+        text += self._http_metrics()
         return text + self._lab_queue_metrics() + self._engine_metrics() + self._assistant_metrics()
+
+    def _http_metrics(self) -> str:
+        """Requests, errors, latency and saturation of this API process
+        (REQ-QUAL-OBS-4), and how long its start took. Empty outside it."""
+        services = self._services
+        metrics = getattr(services, "http_metrics", None)
+        if metrics is None:
+            return ""
+        in_progress, streams = services.requests.counts()
+        text = metrics.render(
+            in_progress=in_progress, streams=streams, lanes=services.runner.lane_waits()
+        )
+        if services.start_seconds is None:
+            return text
+        return text + render_prometheus(
+            [
+                MetricFamily(
+                    "stonks_api_start_seconds",
+                    "Seconds the API spent migrating and opening its stores before it served.",
+                    "gauge",
+                    [Sample(services.start_seconds)],
+                )
+            ]
+        )
 
     def _assistant_metrics(self) -> str:
         """The assistant's model switches (CHAT-MODEL-36), when the slot runs."""
@@ -841,10 +869,15 @@ class ScheduleService:
 
     def readiness(self) -> ProbeView:
         probe = readiness(self._ctx.settings.state.path, self._ctx.settings.lake.path)
+        checks = dict(probe.checks)
         problem = self._ctx.lake_problem
         if problem is not None:
-            return _probe(False, {**probe.checks, "lake": problem}, "readiness")
-        return _probe(probe.ok, probe.checks, "readiness")
+            return _probe(False, {**checks, "lake": problem}, "readiness")
+        # The lake file can exist long before it is open: until the start has
+        # migrated both stores and holds the lake, this is not ready.
+        if checks.get("lake") == "ok" and not self._ctx.started:
+            checks["lake"] = "not open yet"
+        return _probe(probe.ok and self._ctx.started, checks, "readiness")
 
     def liveness(self) -> ProbeView:
         checks = {"process": "ok"}

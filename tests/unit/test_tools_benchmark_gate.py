@@ -5,15 +5,27 @@ daily ingest fail CI past their limit, the other throughput cases only warn
 from __future__ import annotations
 
 import json
+import math
 import platform
 
 import pytest
 
 from tools import benchmark_gate as gate
+from tools.api_load import summarize
+from tools.load_jobs import JobsReport
 
 
 def _case(name: str, limit: float, blocks: bool, budget: float | None = None) -> gate.Case:
     return gate.Case(name=name, limit=limit, blocks=blocks, budget=budget, measure=lambda: 1.0)
+
+
+def _jobs_report(jobs: tuple[str, ...]) -> JobsReport:
+    return JobsReport(
+        one_person=summarize([40.0], 0, 1.0),
+        during_one_job=summarize([50.0], 0, 1.0),
+        during_two_jobs=summarize([48.0], 0, 1.0),
+        jobs=jobs,
+    )
 
 
 CASES = (_case("tick", 1.25, True), _case("risk", 1.5, False, budget=1.0))
@@ -31,6 +43,9 @@ def test_the_limits_match_the_requirements():
     assert by_name["registry"].budget == 1.0  # REQ-STRAT-LIM-10
     assert by_name["preview_paper"].budget == 2.0  # REQ-EXEC-MAN-19
     assert by_name["preview_live"].budget == 5.0
+    assert by_name["reads_lab"].budget == 0.1  # REQ-OPS-PERF-3
+    assert by_name["reads_people"].budget == 1.5  # REQ-API-OPS-7
+    assert not by_name["reads_lab"].blocks and not by_name["reads_people"].blocks
 
 
 def test_the_latency_and_tick_targets_are_cases():
@@ -58,6 +73,47 @@ def test_the_api_cases_read_one_shared_run(monkeypatch):
     assert by_name["reads_p95"].measure() == pytest.approx(0.12)
     assert by_name["reads_p99"].measure() == pytest.approx(0.4)
     assert by_name["kill_switch"].measure() == 0.02
+
+
+def test_the_two_load_cases_share_one_run_and_need_a_clean_one(monkeypatch):
+    calls = []
+
+    def fake(seconds: float) -> JobsReport:
+        calls.append(seconds)
+        return _jobs_report(("running", "running"))
+
+    monkeypatch.setattr(gate, "bench_load_jobs", fake)
+    by_name = {c.name: c for c in gate.CASES}
+    gate._load_jobs.cache_clear()
+    try:
+        assert by_name["reads_lab"].measure() == pytest.approx(0.05)
+        assert by_name["reads_people"].measure() == pytest.approx(1.2)
+        assert len(calls) == 1
+        gate._load_jobs.cache_clear()
+        monkeypatch.setattr(gate, "bench_load_jobs", lambda s: _jobs_report(("failed", "running")))
+        with pytest.raises(RuntimeError, match="did not run clean"):
+            by_name["reads_lab"].measure()
+    finally:
+        gate._load_jobs.cache_clear()
+
+
+def test_a_ratio_is_judged_by_its_budget_only():
+    case = gate.Case("r", math.inf, blocks=False, budget=1.5, measure=lambda: 1.0, unit="x")
+    base = {"calibration": 1.0, "units": {"r": 0.1}}
+    [ok] = gate.compare([case], gate.Run(1.0, {"r": 1.4}), base)
+    [over] = gate.compare([case], gate.Run(1.0, {"r": 1.6}), base)
+    assert (ok.level, over.level) == ("ok", "warn")
+    assert "over its 1.50 x budget" in over.message
+
+
+def test_a_home_budget_is_not_judged_in_ci():
+    case = gate.Case(
+        "r", math.inf, blocks=False, budget=1.5, measure=lambda: 1.0, unit="x", home_budget=True
+    )
+    run = gate.Run(1.0, {"r": 6.0})
+    [ci] = gate.compare([case], run, {}, home=False)
+    [pc] = gate.compare([case], run, {}, home=True)
+    assert (ci.level, pc.level) == ("ok", "warn")
 
 
 def test_a_blocking_case_over_its_limit_fails():
@@ -180,11 +236,13 @@ def test_calibration_takes_a_positive_time():
     assert gate.calibrate(repeats=1) > 0
 
 
-def test_the_stored_baseline_names_every_case():
+def test_the_stored_baseline_names_every_blocking_case():
     stored = json.loads(gate.DEFAULT_BASELINE.read_text())["machines"]
     names = {c.name for c in gate.CASES}
+    blocking = {c.name for c in gate.CASES if c.blocks}
     for machine in stored.values():
-        assert set(machine["units"]) == names
+        # A new case that only warns is measured by CI first and stored after.
+        assert blocking <= set(machine["units"]) <= names
 
 
 def test_out_writes_an_entry_ready_for_the_baseline(tmp_path, monkeypatch):

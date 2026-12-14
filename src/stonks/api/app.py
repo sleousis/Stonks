@@ -8,8 +8,8 @@ blocking the event loop.
 
 from __future__ import annotations
 
+import sys
 import time
-import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -22,14 +22,13 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from stonks.access_alerts.watch import AccessWatch
 from stonks.api.audit_trail import AuditTrailMiddleware
 from stonks.api.csp import SecurityHeadersMiddleware
 from stonks.api.deadline import DeadlineMiddleware
 from stonks.api.deprecation import DeprecationMiddleware
 from stonks.api.deps import (
     CSRF_HEADER,
-    LEGACY_CREDENTIAL_FLAG,
-    LEGACY_WARNING,
     MetricsAccessConfig,
     authorize,
     authorize_metrics,
@@ -40,6 +39,7 @@ from stonks.api.deps import (
 from stonks.api.errors import PROBLEM_MEDIA_TYPE, install_error_handlers
 from stonks.api.idempotency import IdempotencyMiddleware
 from stonks.api.limits import BodyLimitMiddleware, PersonSlots, RateCeiling
+from stonks.api.request_log import RequestLogMiddleware
 from stonks.api.routers import (
     API_ROUTERS,
     METRICS_ROUTERS,
@@ -64,6 +64,9 @@ from stonks.ops.wake import WakeKeeper, start_wake_keeper
 _log = get_logger("stonks.api")
 
 _LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"]
+#: The API should be ready this soon after it starts, on the full lake too.
+#: The deployer's health gate refuses a release that takes longer.
+START_BUDGET_SECONDS = 60.0
 #: Bind addresses that are not a host name a client would send.
 _WILDCARD_BINDS = frozenset({"0.0.0.0", "::", "[::]", ""})
 
@@ -82,11 +85,29 @@ def create_app(
     #: The wake keeper start_up made, for the shutdown.
     keepers: list[WakeKeeper] = []
 
+    # Sign-ups, failed sign-ins and 429 answers spiking (REQ-QUAL-OBS-7).
+    access_watch = AccessWatch(
+        svc.context.settings.state.path,
+        lambda: svc.context.settings.access_alerts,
+        limited=lambda since, until: svc.http_metrics.limited_between(
+            since.timestamp(), until.timestamp()
+        ),
+    )
+
     def start_up() -> None:
         """The slow part of a start, on the gate's thread: the app already
         answers its liveness probe (REQ-QUAL-RES-1)."""
+        began = time.perf_counter()
         # A lake file that does not open must fail a rehearsal, never a start.
         svc.start(need_lake=rehearsal_mode())
+        # How long the stores took to migrate and open (REQ-API-OPS-8).
+        svc.start_seconds = time.perf_counter() - began
+        if svc.start_seconds > START_BUDGET_SECONDS:
+            _log.warning(
+                "api.start_slow",
+                seconds=round(svc.start_seconds, 1),
+                budget_seconds=START_BUDGET_SECONDS,
+            )
         if rehearsal_mode():
             # The deployer's rehearsal on a scratch copy (REQ-OPS-CD-17): no
             # scheduler, bot, delivery, backfill or job resumes, so nothing
@@ -111,6 +132,7 @@ def create_app(
         svc.stream_host.start_hosted()
         # Held, parked and queued jobs start after the app serves (CD-57).
         svc.drain.resume_after_start()
+        access_watch.start()
 
     async def run_chat(stop: anyio.Event) -> None:
         """The agentic chat's turns run here, not in the requests (D2). It
@@ -128,6 +150,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        sys.setswitchinterval(svc.context.settings.api.switch_interval_ms / 1000)
         gate.begin(start_up)
         # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
         set_drain_port(app_drain_port(svc))
@@ -159,6 +182,7 @@ def create_app(
             svc.schedule.stop_hosted()
             while keepers:
                 keepers.pop().stop()
+            access_watch.stop()
             svc.telegram.stop_hosted()
             # Queued jobs stay queued (held) and start after the next start;
             # running lab runs park at their next trial. wait=False only
@@ -180,6 +204,7 @@ def create_app(
     app.router.route_class = SafeJSONRoute
     app.state.services = svc
     app.state.startup = gate
+    app.state.access_watch = access_watch
     svc.asgi_app = app
     app.state.sse_poll_seconds = sse_poll_seconds
     app.state.metrics_access = MetricsAccessConfig()
@@ -230,7 +255,7 @@ def create_app(
         return api.max_body_bytes, api.max_upload_bytes
 
     app.add_middleware(BodyLimitMiddleware, limits=body_limits)
-    app.add_middleware(_RequestLogMiddleware)
+    app.add_middleware(RequestLogMiddleware, metrics=svc.http_metrics)
     app.add_middleware(_InFlightMiddleware, tracker=svc.requests)
     # Only the Angular dev server's origin ([api].ui_origin) may call the
     # API cross-origin, with the session cookie and its CSRF header, and only
@@ -383,50 +408,3 @@ class _InFlightMiddleware:
             await self.app(scope, receive, send_wrapper)
         finally:
             self.tracker.end(rid)
-
-
-class _RequestLogMiddleware:
-    """One structured log line per request. Pure ASGI (not
-    ``BaseHTTPMiddleware``) so streamed SSE responses pass through
-    untouched. Logs the path only — never headers or query strings, which
-    may carry credentials."""
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-        request_id = uuid.uuid4().hex[:12]
-        started = time.perf_counter()
-        status = 500
-
-        async def send_wrapper(message: Message) -> None:
-            nonlocal status
-            if message["type"] == "http.response.start":
-                status = message["status"]
-                headers = list(message.get("headers", []))
-                headers.append((b"x-request-id", request_id.encode()))
-                if scope.get("state", {}).get(LEGACY_CREDENTIAL_FLAG):
-                    # The shared STONKS_API_TOKEN goes at the next release
-                    # (REQ-ACCT-TOK-10): every answer to it says so. A
-                    # deprecated route already sent its date, and the header
-                    # holds one value (RFC 9745).
-                    if not any(key.lower() == b"deprecation" for key, _ in headers):
-                        headers.append((b"deprecation", b"true"))
-                    headers.append((b"x-stonks-warning", LEGACY_WARNING.encode()))
-                message["headers"] = headers
-            await send(message)
-
-        try:
-            await self.app(scope, receive, send_wrapper)
-        finally:
-            _log.info(
-                "api.request",
-                request_id=request_id,
-                method=scope.get("method"),
-                path=scope.get("path"),
-                status=status,
-                duration_ms=round((time.perf_counter() - started) * 1000, 1),
-            )

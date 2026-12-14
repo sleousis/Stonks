@@ -23,6 +23,7 @@ uv run python -m tools.benchmark preview --positions 100 # manual order preview,
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
 uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
+uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 ```
 
@@ -90,6 +91,21 @@ Run time grows with tickers, bars and trials. A promotion run on 100 tickers ove
 
 A lab run inside the API made the median read 60 % slower. On the worker the API answered as fast as idle. This run used one process. A run that uses every core hurts more, which is why the worker has its own CPU limit and a lower CPU weight.
 
+### Reads beside running jobs
+
+`uv run python -m tools.load_jobs` starts the seeded e2e server and measures three rounds: one signed-in person, then 4 clients beside one lab run, then 10 signed-in people beside two lab runs, each person opening about a page a second at moments of their own. Measured on the same PC on 2026-12-13, while other work ran on it.
+
+| Round | p95, jobs inside the API | p95, jobs on lab workers | Target |
+|-------|--------------------------|--------------------------|--------|
+| 1 person, no job | 35 to 46 ms | 38 to 53 ms | none |
+| 4 clients, 1 lab run | 63 to 78 ms | 79 ms | under 100 ms (REQ-OPS-PERF-3), met |
+| 10 people, 2 lab runs | 53 to 72 ms | 52 to 70 ms | none |
+| 10 people against one person | 1.3 to 1.9 times, 1.6 in the middle | 1.2 to 1.7 times, 1.4 in the middle | 1.5 times (REQ-API-OPS-7), met on workers in most runs, not inside the API |
+
+The last two rows are six runs. When ten people never click at the same moment the ratio inside the API is 1.34 to 1.47.
+
+The jobs and the requests share one Python process, where one thread runs at a time. Python lets a busy thread keep its turn for 5 ms, so each step of a read waited behind the lab runs: with that setting the ten people waited 3.5 times as long as one person. `[api] switch_interval_ms` (0.2) makes turns shorter. Two threads of pandas work took no longer with it. Shorter still (0.1 and 0.05) was no better. Use a lab worker when many people read while labs run. A GitHub runner has too few cores for this test: its ratio was 6.2, so CI prints the ratio and does not judge it.
+
 ### Throughput
 
 Measured on the same PC, best of several runs.
@@ -147,11 +163,13 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 | ticket_approval | p95 of 20 approvals of 50 tickets over HTTP | 1.5x baseline or over 2 s | warning (REQ-QUAL-PERF-2) |
 | preview_paper_http | p95 of 20 order previews of a paper book over HTTP | 1.5x baseline or over 2 s | warning (REQ-QUAL-PERF-2) |
 | preview_live_http | p95 of 20 live previews over HTTP through a fake broker that answers at once | 1.5x baseline or over 5 s | warning (REQ-QUAL-PERF-2) |
+| reads_lab | p95 of 4 clients while a lab run works in the API | 1.5x baseline or over 100 ms | warning |
+| reads_people | p95 of 10 people beside 2 lab runs, against one person alone | 1.5 times, on a PC only | warning |
 
 - **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
 - **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner (stored from the first CI run) and `local-windows` for a PC (not stored yet). A machine without an entry passes with a notice.
 - **Noise.** A case over its limit is measured once more and keeps its better time. A slowdown under 5 ms is ignored.
-- **Warn, never block.** The risk step, tickets, registry and preview cases only warn, as the owner decided (EXEC11). So do the largest tick and the API cases (QUAL11).
+- **Warn, never block.** The risk step, tickets, registry, preview and lab read cases only warn, as the owner decided (EXEC11). So do the largest tick and the API cases (QUAL11).
 - **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`. GitHub hands out faster and slower runners, and the calibration does not cancel all of the difference: the tick reads up to 1.4 times higher on a fast one. Take the entry from a run with a `calibration` under 0.04 s, or a blocking case can fail on a fast runner with no change in the code. A new case needs its entry before its pull request can pass.
 
 ## Recommended sizes

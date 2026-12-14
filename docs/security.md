@@ -342,14 +342,27 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 
 Job errors, API errors and log lines are scrubbed of every configured secret: each `SecretStr` in the settings, the EODHD key, the global webhook URL, and the env-only secrets (`STONKS_SECRET_KEYS` and each of its keys, `STONKS_METRICS_TOKEN`, `STONKS_SMTP_PASSWORD`, `STONKS_VAPID_PRIVATE_KEY`, `STONKS_SNAPTRADE_CONSUMER_KEY`, `STONKS_TELEGRAM_BOT_TOKEN`, `STONKS_ASSISTANT_API_KEY`).
 
-Log lines carry ids and counts only. Every line, from Stonks or from a library such as uvicorn, passes one scrub in `src/stonks/logging.py`:
+Log lines carry ids and counts only, and name people by user id. Every line, from Stonks or from a library such as uvicorn, passes one scrub in `src/stonks/logging.py`:
 
-- Values under credential or content keys (`password`, `token`, `secret`, `api_key`, `email`, `cookie`, `recovery_codes`, `review_text`, `csv` and names ending in `_token`, `_password`, `_email`, `_note`, `_notes`) become `***`.
+- Values under credential or content keys (`password`, `token`, `secret`, `api_key`, `email`, `cookie`, `recovery_codes`, `review_text`, `csv`, `display_name`, `username` and names ending in `_token`, `_password`, `_email`, `_note`, `_notes`) become `***`.
 - Broker accounts under `account` or `account_id` are masked to their letters and last two characters (`U***67`).
-- In any text: emails, bearer headers, `stk_` tokens, `api_token=` style parameters, Telegram bot tokens, IBANs and Interactive Brokers account numbers are replaced.
+- No log call in the code passes an email, a person's name or an account number (`src/stonks/log_privacy.py`). A test reads every log call.
+- In any text, the libraries' lines and tracebacks included: emails, bearer headers, `stk_` tokens, `api_token=` style parameters, Telegram bot tokens, IBANs and Interactive Brokers account numbers are replaced.
 - The websocket and HTTP client libraries log at WARNING and above, so the URLs they open (with a vendor key) never reach a line.
 
 `tests/integration/app/multiuser/test_logs_no_secrets.py` captures a sign-in, a failed sign-in, a token create, a password change, a manual order, a CSV import and a keyed vendor stream, and finds none of those values in a line or a recording. Log files are deleted after 90 days ([retention.md](retention.md)).
+
+## Spike alerts
+
+`stonks serve` looks once a minute at the last 5 minutes of three counts and alerts every admin when one spikes, quiet hours or not. The alert holds the count only.
+
+| Count | A spike from |
+|---|---|
+| Failed sign-ins | 20 |
+| Sign-ups people made themselves | 10 |
+| Requests refused with 429 | 100 |
+
+A count must also reach 4 times the last day's usual, so a busy but normal day stays quiet. A spike that lasts is told again after an hour. Change the numbers under `[access_alerts]`.
 
 ## Audit
 
