@@ -157,7 +157,7 @@ CARDS = """() => [...document.querySelectorAll('main table:not(.cal, .months)')]
 
 
 def test_books_pages_pass_axe_and_stack_into_cards(browse, stack, viewport):
-    person = fresh_person(stack, "trader", f"books-{viewport}@e2e.test", "Bo Books")
+    person = fresh_person(stack, "trader", f"books-pages-{viewport}@e2e.test", "Bo Books")
     pid = _book(stack, person, f"Books {viewport}")
     v = browse(person)
     _with_a_fund(v, pid)
