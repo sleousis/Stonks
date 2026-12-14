@@ -69,11 +69,15 @@ def get_instrument_overview(
     ticker: Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")],
     services: ServicesDep,
     principal: PrincipalDep,
+    as_of: Annotated[
+        date | None,
+        Query(description="Read the page as known on this day: the sector label then (P12)."),
+    ] = None,
 ) -> InstrumentOverview:
     """The instrument page next to the chart: profile, next earnings and
     ex-dividend dates, recent filings and news, the universes it is a
     member of today and your screens that matched it (REQ-UNIV-MKT-9)."""
-    return services.instrument.overview(principal, ticker)
+    return services.instrument.overview(principal, ticker, as_of=as_of)
 
 
 @router.get("/indices", response_model=list[IndexView], operation_id="listIndices")

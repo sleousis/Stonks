@@ -21,6 +21,7 @@ from stonks.accounts.audit import iso_now
 from stonks.accounts.demo import DEMO_LABEL, build_demo
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 
@@ -60,7 +61,7 @@ class DemoPortfolioView(BaseModel):
     day_change: float | None = None
     positions: list[DemoPositionView] = []
     curve: list[DemoPointView] = []
-    created_at: datetime | None = None
+    created_at: UtcDatetime | None = None
 
 
 def _person(principal: Principal) -> str:

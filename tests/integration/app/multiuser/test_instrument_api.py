@@ -63,6 +63,28 @@ def test_overview_gathers_profile_dates_universes_and_screens(client, people, se
     )
 
 
+def test_overview_on_a_past_day_reads_the_sector_known_then(client, people, settings):
+    """REQ-API-LIST-5: the sector is revisable (P12), so a past day takes
+    the label Stonks knew on it."""
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute("UPDATE instruments SET sector = 'Energy' WHERE id = 'UP.US'")
+        lake.con.execute("DELETE FROM instrument_sector_versions WHERE ticker = 'UP.US'")
+        lake.con.execute(
+            "INSERT INTO instrument_sector_versions VALUES"
+            " ('UP.US', 'Technology', NULL, TIMESTAMP '2025-01-01 00:00:00'),"
+            " ('UP.US', 'Energy', NULL, TIMESTAMP '2026-02-01 00:00:00')"
+        )
+    h = people["vic"]["headers"]
+    now = client.get("/api/market/instruments/UP.US", headers=h).json()
+    assert now["profile"]["sector"] == "Energy"
+    assert now["as_of"] == datetime.now(UTC).date().isoformat()
+    past = client.get(
+        "/api/market/instruments/UP.US", params={"as_of": "2025-06-30"}, headers=h
+    ).json()
+    assert past["profile"]["sector"] == "Technology"
+    assert past["as_of"] == "2025-06-30"
+
+
 def test_overview_drops_web_links_that_are_not_http(client, people, settings):
     with DuckDBLake(settings.lake.path) as lake:
         lake.con.execute(

@@ -20,12 +20,12 @@ from __future__ import annotations
 import json
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.market import BarView, MarketDataService
-from stonks.app.serialize import finite
+from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_names import StrategyNamed
 from stonks.production.ledger import ledger_filter
 from stonks.reporting.tearsheet import rolling_sharpe
@@ -45,7 +45,7 @@ REBASE = 100.0
 
 
 class ChartFillView(StrategyNamed):
-    filled_at: datetime
+    filled_at: UtcDatetime
     #: ``buy`` or ``sell``; null when the order is gone.
     side: str | None
     quantity: float
@@ -78,6 +78,13 @@ class ChartView(BaseModel):
     fills: list[ChartFillView]
     signals: list[ChartSignalView]
 
+    @computed_field(
+        description="The day of the last bar shown; null with no bars (REQ-API-CORE-18)."
+    )
+    @property
+    def data_as_of(self) -> date | None:
+        return self.bars[-1].timestamp.date() if self.bars else None
+
 
 class ComparePoint(BaseModel):
     time: date
@@ -109,6 +116,14 @@ class CompareView(BaseModel):
     series: list[CompareSeriesView]
     #: Tickers with no daily price in the range.
     missing: list[str]
+
+    @computed_field(
+        description="The latest day any series reaches; null with no series (REQ-API-CORE-18)."
+    )
+    @property
+    def data_as_of(self) -> date | None:
+        last = [s.points[-1].time for s in self.series if s.points]
+        return max(last) if last else None
 
 
 class ChartService:

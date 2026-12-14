@@ -26,7 +26,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.golive import GoLiveReport, GoLiveService
 from stonks.app.operations import PnlRowView, ShadowDecisionView
-from stonks.app.serialize import finite
+from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
 from stonks.app.strategy_names import StrategyNamed
 from stonks.backtest import metrics
@@ -69,7 +69,7 @@ class LeaderboardRow(StrategyNamed):
     #: Filled orders this strategy placed in real (paper or live) books.
     book_trades: int
     #: When it last went live; null unless it is live now.
-    live_since: datetime | None
+    live_since: UtcDatetime | None
     survival_passed: int
     survival_total: int
     #: The go-live gate's verdict; null for a stopped strategy or when the
@@ -93,7 +93,7 @@ class TearSheetView(BaseModel):
     monthly_returns: list[MonthlyReturn]
     recent_trades: list[ShadowDecisionView]
     book_trades: int
-    live_since: datetime | None
+    live_since: UtcDatetime | None
     golive: GoLiveReport | None
     status_history: list[StatusChangeView]
 

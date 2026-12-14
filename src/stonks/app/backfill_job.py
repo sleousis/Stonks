@@ -48,6 +48,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, ValidationError
 from stonks.app.jobs import JobProgress, JobRunner
 from stonks.app.last_known import LastKnown, Reading
+from stonks.app.serialize import UtcDatetime
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.config import Settings
 from stonks.core.progress import ProgressTracker, StepHandle
@@ -128,8 +129,8 @@ class BackfillStatusView(BaseModel):
     run_in_app: bool
     #: What the job runs (``None``: every phase, every exchange).
     request: BackfillStartRequest | None = None
-    started_at: datetime | None = None
-    stopped_at: datetime | None = None
+    started_at: UtcDatetime | None = None
+    stopped_at: UtcDatetime | None = None
     #: How the last run ended (the runner's reason) and why.
     last_stop: str | None = None
     detail: str | None = None

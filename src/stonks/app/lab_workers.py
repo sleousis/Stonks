@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
-from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -31,6 +30,7 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.jobs import Job, JobProgress, JobRunner
+from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_access import record_job_author
 from stonks.auth import Permission, Principal, require
 from stonks.ingest.redact import redact_secrets
@@ -78,7 +78,7 @@ class SnapshotRef(BaseModel):
     ``GET /api/lab/worker/snapshots/{name}``."""
 
     name: str
-    created_at: datetime
+    created_at: UtcDatetime
     fingerprint: str
 
 
@@ -87,7 +87,7 @@ class ClaimedJob(BaseModel):
     kind: str
     params: dict[str, Any]
     owner_id: str | None
-    created_at: datetime
+    created_at: UtcDatetime
     snapshot: SnapshotRef
     #: The trial ledger and the active strategies with their artifacts.
     seed: ResearchRows

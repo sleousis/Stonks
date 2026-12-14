@@ -19,7 +19,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from stonks.app.context import AppContext
 from stonks.app.portfolio import (
@@ -31,7 +31,7 @@ from stonks.app.portfolio import (
     TotalsSplitView,
     totals_suppressed,
 )
-from stonks.app.serialize import finite
+from stonks.app.serialize import UtcDatetime, finite
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.insights import (
@@ -109,7 +109,7 @@ class PastSeriesView(BaseModel):
 
 class InsightsView(BaseModel):
     portfolio_id: str
-    taken_at: datetime | None = Field(description="When the snapshot read was taken.")
+    taken_at: UtcDatetime | None = Field(description="When the snapshot read was taken.")
     source: Source | None = Field(description="tick (the Stonks ledger) or sync (a broker).")
     currency: str = Field(description="Reporting currency. Amounts are not FX-converted.")
     cash: float
@@ -167,6 +167,14 @@ class InsightsView(BaseModel):
         default_factory=list,
         description="Earlier series, oldest first: the paper history before real money.",
     )
+
+    @computed_field(
+        description="The last price day behind the risk figures; null with no prices "
+        "(REQ-API-CORE-18)."
+    )
+    @property
+    def data_as_of(self) -> date | None:
+        return self.risk.returns_as_of
 
 
 class LookThroughView(BaseModel):

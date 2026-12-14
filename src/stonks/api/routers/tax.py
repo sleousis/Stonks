@@ -243,6 +243,8 @@ class FxRateView(BaseModel):
     day: date
     #: Units of quote per one base, or null when no stored rate gives it.
     rate: float | None
+    #: The latest stored rate day on or before ``day`` (REQ-API-CORE-18).
+    data_as_of: date | None = None
 
 
 @fx_router.get("/rate", response_model=FxRateView, operation_id="getFxRate")
@@ -262,4 +264,10 @@ def get_fx_rate(
         raise ValidationError("base and quote must differ")
     with services.context.lake() as lake:
         fx = load_fx_rates(lake, {b, q}, end=on)
-    return FxRateView(base_currency=b, quote_currency=q, day=on, rate=fx.rate(b, q, on))
+    return FxRateView(
+        base_currency=b,
+        quote_currency=q,
+        day=on,
+        rate=fx.rate(b, q, on),
+        data_as_of=fx.last_day(on),
+    )

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from stonks.app.context import AppContext
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
 from stonks.notify import NotificationLevel
@@ -25,7 +26,7 @@ class AlertView(BaseModel):
     message: str
     #: The notification's structured fields (tick id, as_of, ...), redacted.
     context: dict[str, Any]
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class AlertService:

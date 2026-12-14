@@ -14,6 +14,7 @@ import { HomeStore } from './home-store';
 import { PortfolioCard, inRange, sessionLabel, splitMoney } from './portfolio-card';
 
 const PORTFOLIO: PortfolioView = {
+  data_as_of: null,
   mode: 'paper',
   live: false,
   taken_at: '2026-09-25T21:00:00Z',

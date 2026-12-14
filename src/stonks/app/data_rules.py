@@ -21,6 +21,7 @@ from stonks.accounts import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.retention import retention_rules
@@ -112,7 +113,7 @@ class QuarantinedBarView(BaseModel):
     id: int
     run_id: int | None
     ticker: str
-    timestamp: datetime
+    timestamp: UtcDatetime
     interval: str
     open: float | None
     high: float | None
@@ -122,8 +123,8 @@ class QuarantinedBarView(BaseModel):
     volume: int | None
     reasons: list[str]
     source: str | None
-    quarantined_at: datetime
-    released_at: datetime | None = None
+    quarantined_at: UtcDatetime
+    released_at: UtcDatetime | None = None
     released_by: str | None = None
     release_reason: str | None = None
 

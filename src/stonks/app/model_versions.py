@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.serialize import UtcText
 from stonks.app.strategies import FailingCheck
 from stonks.app.strategy_access import require_manager
 from stonks.auth.principal import Principal
@@ -54,8 +55,8 @@ class ModelVersionView(BaseModel):
     fit: dict[str, Any]
     error: str | None
     created_by: str
-    created_at: str
-    updated_at: str
+    created_at: UtcText
+    updated_at: UtcText
 
 
 class VersionEventView(BaseModel):
@@ -71,7 +72,7 @@ class VersionEventView(BaseModel):
     override: bool
     check_passed: bool | None
     check_report: dict[str, Any] | None
-    created_at: str
+    created_at: UtcText
 
 
 class SwapCheckView(BaseModel):

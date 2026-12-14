@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
 
 from stonks.accounts import AccountsError, NotFound, PortfolioRepository, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
@@ -24,7 +24,7 @@ from stonks.app.context import AppContext
 from stonks.app.cost_basis import FillLot, SplitEvent, average_costs
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
-from stonks.app.serialize import finite
+from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -87,7 +87,7 @@ class PositionView(BaseModel):
 class PortfolioView(BookStamped):
     #: When the underlying snapshot was taken; ``None`` before the first tick
     #: (the book is then the configured initial cash).
-    taken_at: datetime | None
+    taken_at: UtcDatetime | None
     tick_id: str | None
     cash: float
     positions: list[PositionView]
@@ -125,11 +125,20 @@ class PortfolioView(BookStamped):
         description="Held currencies with no stored FX rate to the base currency.",
     )
 
+    @computed_field(
+        description="The latest price day behind the positions; null when none is priced "
+        "(REQ-API-CORE-18)."
+    )
+    @property
+    def data_as_of(self) -> date | None:
+        days = [p.price_date for p in self.positions if p.price_date is not None]
+        return max(days) if days else None
+
 
 class SnapshotView(BookStamped):
     id: int
     tick_id: str | None
-    taken_at: datetime
+    taken_at: UtcDatetime
     as_of: date | None = Field(
         default=None, description="The trading day the snapshot is for (null on old rows)."
     )
@@ -173,7 +182,7 @@ class LastRunTotalsView(BaseModel):
 
     tick_id: str
     status: str
-    finished_at: str | None
+    finished_at: UtcText | None
     orders_placed: int | None = Field(description="Null when the totals are suppressed.")
     fills: int | None = Field(description="Null when the totals are suppressed.")
 
@@ -327,7 +336,7 @@ class PortfolioSummaryView(BookStamped):
     #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
     #: ``broker_paper``, ``live_small``, ``live_scale``).
     live_stage: LiveStage = "sim_paper"
-    created_at: datetime
+    created_at: UtcDatetime
     #: The portfolio reads use when no ``portfolio_id`` is sent.
     is_default: bool = False
     value: float | None = Field(

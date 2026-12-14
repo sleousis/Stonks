@@ -79,11 +79,15 @@ def get_look_through(
     services: ServicesDep,
     portfolio_id: PortfolioIdDep,
     top: Annotated[int, Query(ge=1, le=100, description="Single names to list.")] = 20,
+    as_of: Annotated[
+        date | None,
+        Query(description="Read the holdings lists known on this day (default today)."),
+    ] = None,
 ) -> LookThroughView:
     """Exposure by sector, country and single name with each held fund
     (an ETF) split into what it holds, from the latest holdings lists. Your
     real weight in Apple counts AAPL plus its share of SPY and QQQ."""
-    return services.insights.look_through(portfolio_id, top=top)
+    return services.insights.look_through(portfolio_id, top=top, as_of=as_of)
 
 
 @router.get(

@@ -20,6 +20,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.engine.deadman import CalendarFor, silence_of
@@ -48,8 +49,8 @@ class StreamHealthView(BaseModel):
     #: idle, connecting, streaming, backoff, stopped or failed.
     state: str
     connected: bool
-    connected_at: datetime | None
-    last_event_at: datetime | None
+    connected_at: UtcDatetime | None
+    last_event_at: UtcDatetime | None
     last_event_age_seconds: float | None
     connects: int
     disconnects: int
@@ -73,10 +74,10 @@ class EngineView(BaseModel):
     state: str
     #: Running and reporting within ``stale_after_seconds``.
     live: bool
-    started_at: datetime
-    updated_at: datetime
-    stopped_at: datetime | None
-    last_dispatch_at: datetime | None
+    started_at: UtcDatetime
+    updated_at: UtcDatetime
+    stopped_at: UtcDatetime | None
+    last_dispatch_at: UtcDatetime | None
     last_dispatch_age_seconds: float | None
     market_open: bool
     #: ``silent``: no bar close for ``deadman_minutes`` in market hours.
@@ -104,7 +105,7 @@ class IntradayPnlView(BaseModel):
 
 
 class StreamStatusView(BaseModel):
-    as_of: datetime
+    as_of: UtcDatetime
     streaming_enabled: bool
     source: str
     deadman_minutes: int

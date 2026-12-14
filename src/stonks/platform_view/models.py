@@ -4,10 +4,11 @@ host paths, tokens, emails or chat ids."""
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from stonks.app.serialize import UtcDatetime
 
 __all__ = [
     "PartState",
@@ -117,7 +118,7 @@ class PlatformView(_View):
     setup: PlatformSetup
     #: A plain sentence when the monitor cannot be read.
     reason: str | None = None
-    checked_at: datetime
+    checked_at: UtcDatetime
     overall: PartState | None = None
     #: The auto deployer is in an updating phase.
     updating: bool = False

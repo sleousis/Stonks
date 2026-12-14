@@ -41,6 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, FieldError, NotFoundError
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.assistant import guard
 from stonks.assistant.errors import ModelUnavailable
 from stonks.assistant.loop import ActionConflict, AgentLoop, AssistantEvent, EventKind
@@ -175,8 +176,8 @@ class TurnView(BaseModel):
     steps: int
     trace: list[dict[str, Any]]
     draft_ids: list[str]
-    started_at: datetime
-    finished_at: datetime | None
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None
     model_id: str | None = Field(default=None, description="The catalog id of the model.")
     thinking: bool = Field(default=False, description="The turn ran with thinking on.")
     reasoning_tokens: int = Field(default=0, description="Thinking chunks, about one token each.")

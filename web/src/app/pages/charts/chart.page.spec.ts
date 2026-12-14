@@ -29,6 +29,7 @@ function view(days: number): ChartView {
   });
   const last = bars.at(-1)?.timestamp.slice(0, 10) ?? '2025-01-01';
   return {
+    data_as_of: null,
     ticker: 'UP.US',
     interval: '1d',
     truncated: false,
@@ -61,6 +62,7 @@ function view(days: number): ChartView {
 function comparison(tickers: string[], days = 40, window = 63): CompareView {
   const start = '2025-01-01';
   return {
+    data_as_of: null,
     start,
     end: '2025-02-09',
     window,

@@ -37,6 +37,7 @@ from stonks.app.book_stamp import MODE_DESCRIPTION, BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import OrderGate, OrderHeld
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.app.tick_summary import RiskAdjustmentView
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require, require_consent
@@ -175,9 +176,9 @@ class OrderOverrideView(BaseModel):
     rule: str
     reason: str
     granted_by: str
-    granted_at: datetime
-    expires_at: datetime
-    used_at: datetime | None = None
+    granted_at: UtcDatetime
+    expires_at: UtcDatetime
+    used_at: UtcDatetime | None = None
     used_by_order: str | None = None
 
 

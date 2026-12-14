@@ -85,7 +85,7 @@ from pydantic import BaseModel
 
 from stonks.app.errors import AppError, BusyError, ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
-from stonks.app.serialize import to_jsonable
+from stonks.app.serialize import UtcDatetime, to_jsonable
 from stonks.core.cancel import cancellation
 from stonks.core.progress import (
     ProgressTracker,
@@ -145,7 +145,7 @@ class ProgressStep(BaseModel):
     fraction: float = 0.0
     #: Seconds left in this step, once known (counted steps only).
     eta_seconds: float | None = None
-    started_at: datetime | None = None
+    started_at: UtcDatetime | None = None
 
 
 class ProgressNode(BaseModel):
@@ -161,10 +161,10 @@ class ProgressNode(BaseModel):
     weight: float = 1.0
     #: Rolled-up completion, 0 to 1.
     fraction: float = 0.0
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
+    started_at: UtcDatetime | None = None
+    finished_at: UtcDatetime | None = None
     #: Last time this step or one below it moved.
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
     eta_seconds: float | None = None
     detail: str | None = None
     #: Finished children left out of ``children`` to keep the tree small.
@@ -186,9 +186,9 @@ class JobProgress(BaseModel):
     #: The running steps from the first stage down to the deepest one.
     active_path: list[ProgressStep] = []
     #: Last change anywhere in the tree.
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
     #: Last heartbeat of the process running the job, moved or not.
-    alive_at: datetime | None = None
+    alive_at: UtcDatetime | None = None
 
 
 class Job(BaseModel):
@@ -205,9 +205,9 @@ class Job(BaseModel):
     #: The raw error of a crashed job (``"TypeError: ..."``), for admins
     #: only: other callers get ``null`` and read the plain ``error``.
     error_detail: str | None = None
-    created_at: datetime
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
+    created_at: UtcDatetime
+    started_at: UtcDatetime | None = None
+    finished_at: UtcDatetime | None = None
     #: Who queued it (``null`` for the scheduler and other services). Only
     #: the owner and admins see a job.
     owner_id: str | None = None
@@ -219,9 +219,9 @@ class Job(BaseModel):
     #: Overall seconds left, once known.
     eta_seconds: float | None = None
     #: Last change of the progress tree.
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
     #: Last heartbeat of the process running the job.
-    alive_at: datetime | None = None
+    alive_at: UtcDatetime | None = None
     #: True when a cancel would be accepted now: a queued job, or a running
     #: job of a cancellable kind (lab runs). Cancelling ops kinds still
     #: needs an admin.
@@ -231,12 +231,12 @@ class Job(BaseModel):
     #: Set on a running, cancellable job whose progress has not moved for
     #: the stall limit (``[production.health] stalled_lab_job_minutes``,
     #: P49): when it last moved. ``eta_seconds`` is then ``null``.
-    stalled_since: datetime | None = None
+    stalled_since: UtcDatetime | None = None
     #: The step a stalled job is in, in words ("Robustness tests:
     #: Out-of-sample test, Simulating: 0 of 14 days").
     stalled_step: str | None = None
     #: The server's clock at this read, to count "updated N s ago" against.
-    server_time: datetime | None = None
+    server_time: UtcDatetime | None = None
     #: Asked for while the app prepared to restart: it starts after the
     #: restart ("Starts after the update"). The job is ``queued``.
     held: bool = False

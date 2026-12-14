@@ -30,6 +30,7 @@ from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.notify.events import Event
@@ -67,11 +68,11 @@ class PriceAlertView(BaseModel):
     #: The price and time the rule last checked, per ticker.
     last_seen: dict[str, dict[str, Any]] = Field(default_factory=dict)
     #: When the rule last fired (UTC), or None when it never has.
-    last_fired_at: datetime | None = None
+    last_fired_at: UtcDatetime | None = None
     #: How many times the rule has fired.
     times_fired: int = 0
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class _RuleFields(BaseModel):
@@ -142,10 +143,10 @@ class PriceAlertEventView(BaseModel):
     id: int
     rule_id: str
     ticker: str
-    observed_at: str
+    observed_at: UtcText
     price: float
     detail: str
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class PriceAlertRunView(BaseModel):

@@ -6,12 +6,13 @@ user's book)."""
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.production.intraday_pnl import (
     PORTFOLIO_BOOK,
     IntradaySnapshot,
@@ -30,7 +31,7 @@ class IntradaySnapshotView(BaseModel):
     #: The trading day (UTC date of the bar close).
     day: date
     #: The bar close the row was computed at (UTC).
-    at: datetime
+    at: UtcDatetime
     #: Portfolio: cash plus positions at the prior close. Sleeve: gross exposure.
     start_value: float
     #: Portfolio: start value plus P&L. Sleeve: gross exposure now.

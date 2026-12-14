@@ -3,10 +3,11 @@ serves them as they are."""
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel
 
+from stonks.app.serialize import UtcDatetime
 from stonks.calendars.importance import Importance
 from stonks.ingest.calendar_schemas import Comparison, ReportTiming
 
@@ -43,7 +44,7 @@ class FilingEvent(BaseModel):
     name: str | None = None
     form: str
     #: When the regulator accepted it (UTC).
-    accepted_at: datetime
+    accepted_at: UtcDatetime
     #: Item codes (``2.02``) and what each announces.
     items: list[str] = []
     item_names: list[str] = []
@@ -52,7 +53,7 @@ class FilingEvent(BaseModel):
 
 class EconomicEvent(BaseModel):
     country: str
-    event_time: datetime
+    event_time: UtcDatetime
     event_type: str
     comparison: Comparison
     period: str | None = None
@@ -68,7 +69,7 @@ class EconomicEvent(BaseModel):
 
 class NewsItem(BaseModel):
     ticker: str
-    published_at: datetime
+    published_at: UtcDatetime
     title: str
     url: str | None = None
     source_name: str | None = None

@@ -7,7 +7,6 @@ route's permission, as the signed-in person, and never passes step-up."""
 from __future__ import annotations
 
 from collections.abc import AsyncIterable, AsyncIterator
-from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -45,6 +44,7 @@ from stonks.app.briefings import (
 )
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
+from stonks.app.serialize import UtcInput
 from stonks.assistant.loop import AssistantEvent
 from stonks.auth import Permission
 
@@ -302,7 +302,7 @@ def list_switches(
     principal: PrincipalDep,
     page: PageDep,
     since: Annotated[
-        datetime | None, Query(description="Only switches asked for since then.")
+        UtcInput | None, Query(description="Only switches asked for since then.")
     ] = None,
 ) -> Page[SwitchView]:
     """Your recent switches, newest first: what happened while you were away."""

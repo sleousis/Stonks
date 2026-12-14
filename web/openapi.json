@@ -2495,6 +2495,20 @@
             ],
             "title": "Currency"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar; null with no bars (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "interval": {
             "title": "Interval",
             "type": "string"
@@ -2512,7 +2526,8 @@
           "ticker",
           "interval",
           "bars",
-          "truncated"
+          "truncated",
+          "data_as_of"
         ],
         "title": "BarSeries",
         "type": "object"
@@ -3407,6 +3422,20 @@
             ],
             "description": "Null until the first value is measured."
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day with bars behind the value; null until measured (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "error": {
             "anyOf": [
               {
@@ -3472,7 +3501,8 @@
           "refreshing",
           "error",
           "running_seconds",
-          "expected_seconds"
+          "expected_seconds",
+          "data_as_of"
         ],
         "title": "BreadthView",
         "type": "object"
@@ -4866,6 +4896,20 @@
             "title": "Bars",
             "type": "array"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar shown; null with no bars (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "fills": {
             "items": {
               "$ref": "#/components/schemas/ChartFillView"
@@ -4911,7 +4955,8 @@
           "truncated",
           "portfolio_id",
           "fills",
-          "signals"
+          "signals",
+          "data_as_of"
         ],
         "title": "ChartView",
         "type": "object"
@@ -5503,6 +5548,20 @@
       },
       "CompareView": {
         "properties": {
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest day any series reaches; null with no series (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "end": {
             "anyOf": [
               {
@@ -5551,7 +5610,8 @@
           "end",
           "window",
           "series",
-          "missing"
+          "missing",
+          "data_as_of"
         ],
         "title": "CompareView",
         "type": "object"
@@ -12339,6 +12399,13 @@
             ],
             "title": "Cutoff"
           },
+          "data_as_of": {
+            "description": "The last close the fan starts from (REQ-API-CORE-18).",
+            "format": "date",
+            "readOnly": true,
+            "title": "Data As Of",
+            "type": "string"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -12394,7 +12461,8 @@
           "last_close",
           "horizon",
           "levels",
-          "steps"
+          "steps",
+          "data_as_of"
         ],
         "title": "ForecastFanView",
         "type": "object"
@@ -12507,6 +12575,18 @@
           "base_currency": {
             "title": "Base Currency",
             "type": "string"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of"
           },
           "day": {
             "format": "date",
@@ -15171,6 +15251,20 @@
             "title": "Currency",
             "type": "string"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last price day behind the risk figures; null with no prices (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "day_change": {
             "anyOf": [
               {
@@ -15364,13 +15458,19 @@
           "risk",
           "uncovered",
           "unpriced",
-          "notes"
+          "notes",
+          "data_as_of"
         ],
         "title": "InsightsView",
         "type": "object"
       },
       "InstrumentOverview": {
         "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
           "filings": {
             "default": [],
             "items": {
@@ -15428,7 +15528,8 @@
           }
         },
         "required": [
-          "profile"
+          "profile",
+          "as_of"
         ],
         "title": "InstrumentOverview",
         "type": "object"
@@ -31123,6 +31224,20 @@
             "title": "Currency",
             "type": "string"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest price day behind the positions; null when none is priced (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "fx_missing": {
             "description": "Held currencies with no stored FX rate to the base currency.",
             "items": {
@@ -31236,7 +31351,8 @@
           "positions",
           "positions_value",
           "total_value",
-          "snapshot_total_value"
+          "snapshot_total_value",
+          "data_as_of"
         ],
         "title": "PortfolioView",
         "type": "object"
@@ -74454,6 +74570,25 @@
             }
           },
           {
+            "description": "Read the holdings lists known on this day (default today).",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Read the holdings lists known on this day (default today).",
+              "title": "As Of"
+            }
+          },
+          {
             "description": "One of your portfolios (404 otherwise). Default: your own book.",
             "in": "query",
             "name": "portfolio_id",
@@ -81370,6 +81505,25 @@
               "maxLength": 40,
               "title": "Ticker",
               "type": "string"
+            }
+          },
+          {
+            "description": "Read the page as known on this day: the sector label then (P12).",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Read the page as known on this day: the sector label then (P12).",
+              "title": "As Of"
             }
           }
         ],

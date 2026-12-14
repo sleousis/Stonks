@@ -15,7 +15,7 @@ from stonks.app.degraded import DegradedBlockView
 from stonks.app.errors import NotFoundError
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
-from stonks.app.serialize import finite
+from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_names import StrategyNamed
 from stonks.config import HealthConfig, RiskPolicy
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
@@ -92,7 +92,7 @@ class ShadowDecisionView(StrategyNamed):
     quantity: float
     price: float | None
     status: str
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class HealthCheckView(BaseModel):
@@ -106,7 +106,7 @@ class HealthCheckView(BaseModel):
 
 class HealthReportView(BaseModel):
     healthy: bool
-    checked_at: datetime
+    checked_at: UtcDatetime
     checks: list[HealthCheckView]
     #: The ``[production.health]`` limits the checks were judged against.
     thresholds: HealthConfig

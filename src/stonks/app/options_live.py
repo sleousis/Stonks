@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.accounts import NotFound, owned_portfolio
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.options.live.approval import (
@@ -66,7 +67,7 @@ class OptionsLiveView(BaseModel):
     allowed: bool
     reasons: list[str]
     reason: str | None = Field(None, description="why the level was set")
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
     updated_by: str | None = None
     levels: list[OptionsLevelView]
     auto_approve_closes: bool

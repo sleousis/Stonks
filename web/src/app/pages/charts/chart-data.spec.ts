@@ -15,6 +15,7 @@ function bar(day: string, close: number, open = close) {
 }
 
 const VIEW: ChartView = {
+  data_as_of: null,
   ticker: 'UP.US',
   interval: '1d',
   truncated: false,

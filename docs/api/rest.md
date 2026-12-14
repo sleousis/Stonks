@@ -1519,6 +1519,7 @@ A short notice for every signed-in user, until ``until``.
 |-------|------|----------|-------------|
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
+| `data_as_of` | date \| null | yes | The day of the last bar; null with no bars (REQ-API-CORE-18). |
 | `interval` | string | yes |  |
 | `ticker` | string | yes |  |
 | `truncated` | boolean | yes |  |
@@ -1680,6 +1681,7 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 |-------|------|----------|-------------|
 | `age_seconds` | number \| null | yes | Seconds since the value was measured. |
 | `breadth` | [Breadth](#breadth) \| null | yes | Null until the first value is measured. |
+| `data_as_of` | date \| null | yes | The last day with bars behind the value; null until measured (REQ-API-CORE-18). |
 | `error` | string \| null | yes | Why the last measurement failed, when it did. |
 | `expected_seconds` | number | yes | How long a measurement takes: the last one, or an estimate before any. |
 | `refreshing` | boolean | yes | A newer value is being measured. |
@@ -1982,6 +1984,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `bars` | list[[BarView](#barview)] | yes |  |
+| `data_as_of` | date \| null | yes | The day of the last bar shown; null with no bars (REQ-API-CORE-18). |
 | `fills` | list[[ChartFillView](#chartfillview)] | yes |  |
 | `interval` | string | yes |  |
 | `portfolio_id` | string \| null | yes |  |
@@ -2103,6 +2106,7 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `data_as_of` | date \| null | yes | The latest day any series reaches; null with no series (REQ-API-CORE-18). |
 | `end` | date \| null | yes |  |
 | `missing` | list[string] | yes |  |
 | `series` | list[[CompareSeriesView](#compareseriesview)] | yes |  |
@@ -3444,6 +3448,7 @@ A current report (8-K) a company filed (roadmap 23.13).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cutoff` | date \| null | yes |  |
+| `data_as_of` | date | yes | The last close the fan starts from (REQ-API-CORE-18). |
 | `description` | string | yes |  |
 | `horizon` | integer | yes |  |
 | `last_close` | number | yes |  |
@@ -3489,6 +3494,7 @@ How a conversion before a buy is sized and costed.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `base_currency` | string | yes |  |
+| `data_as_of` | date \| null | no |  |
 | `day` | date | yes |  |
 | `quote_currency` | string | yes |  |
 | `rate` | number \| null | yes |  |
@@ -4001,6 +4007,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `allocation` | [AllocationView](#allocationview) | yes |  |
 | `cash` | number | yes |  |
 | `currency` | string | yes | Reporting currency. Amounts are not FX-converted. |
+| `data_as_of` | date \| null | yes | The last price day behind the risk figures; null with no prices (REQ-API-CORE-18). |
 | `day_change` | [DayChangeView](#daychangeview) \| null | no | The headline value and day change, the same one /api/pnl carries. |
 | `enough_history` | boolean | no | False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14). |
 | `exposure` | [Exposure](#exposure) | yes |  |
@@ -4027,6 +4034,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `as_of` | date | yes |  |
 | `filings` | list[[FilingEvent](#filingevent)] | no |  |
 | `news` | list[[NewsItem](#newsitem)] | no |  |
 | `next_dividend` | [DividendEvent](#dividendevent) \| null | no |  |
@@ -7133,6 +7141,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `cash` | number | yes |  |
 | `cost_basis` | number | no | Sum of the positions' cost_basis (positions with a known cost). |
 | `currency` | string | no | Reporting currency: the currency every held instrument shares, else the portfolio's base currency (also for an empty book; an instrument with an unknown currency counts as the base currency). Amounts are not FX-converted. |
+| `data_as_of` | date \| null | yes | The latest price day behind the positions; null when none is priced (REQ-API-CORE-18). |
 | `fx_missing` | list[string] | no | Held currencies with no stored FX rate to the base currency. |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |

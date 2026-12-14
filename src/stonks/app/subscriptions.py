@@ -49,6 +49,7 @@ from stonks.accounts import (
 )
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import strategy_authors, strategy_names
 from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
@@ -92,9 +93,9 @@ class SubscriptionView(BaseModel):
     auto_blockers: list[str]
     #: Set while an auto subscription is paused (broker error, kill switch, ...).
     paused_reason: str | None
-    auto_enabled_at: datetime | None
-    created_at: datetime
-    updated_at: datetime
+    auto_enabled_at: UtcDatetime | None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class SubscribeRequest(BaseModel):

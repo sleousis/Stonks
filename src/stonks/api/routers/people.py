@@ -26,6 +26,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.people import PeopleService, PersonPage
+from stonks.app.serialize import UtcText
 from stonks.auth import Permission
 from stonks.people.base import Action, Finding, Level
 from stonks.people.facts import ConnectionState
@@ -75,8 +76,8 @@ class SignInView(BaseModel):
     device: str
     #: ``This computer``, ``Tailscale``, ``Home network`` or ``Internet``.
     place: str
-    signed_in_at: str
-    last_seen_at: str
+    signed_in_at: UtcText
+    last_seen_at: UtcText
     #: Still signed in there.
     signed_in: bool
 
@@ -86,14 +87,14 @@ class FailedJobView(BaseModel):
     kind: str
     #: The plain reason.
     error: str | None
-    failed_at: str
+    failed_at: UtcText
 
 
 class ChannelStateView(BaseModel):
     channel: str
     #: Devices or addresses the person has on it now.
     targets: int
-    last_sent_at: str | None
+    last_sent_at: UtcText | None
     #: Given up on in the last ``window_days`` days.
     failed: int
 
@@ -101,7 +102,7 @@ class ChannelStateView(BaseModel):
 class ConnectionStateView(BaseModel):
     broker: str
     state: ConnectionState
-    last_sync_at: str | None
+    last_sync_at: UtcText | None
 
 
 class PersonView(BaseModel):
@@ -115,9 +116,9 @@ class PersonView(BaseModel):
     origin: Literal["admin", "self"]
     approval: Literal["pending", "approved"] | None
     mfa_enrolled: bool
-    created_at: str
-    last_login_at: str | None
-    deleted_at: str | None
+    created_at: UtcText
+    last_login_at: UtcText | None
+    deleted_at: UtcText | None
     #: What keeps Stonks from working for them, the worst first.
     problems: list[PersonProblemView]
     #: Health checks that could not run; the page says so when above 0.

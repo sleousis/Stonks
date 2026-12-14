@@ -28,7 +28,7 @@ from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
-from stonks.app.serialize import FiniteFloat, finite, to_jsonable
+from stonks.app.serialize import FiniteFloat, UtcDatetime, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
 from stonks.app.strategy_access import record_job_author
 from stonks.backtest import metrics as bt_metrics
@@ -339,7 +339,7 @@ class McptOptions(BaseModel):
 
 
 class EquityPoint(BaseModel):
-    timestamp: datetime
+    timestamp: UtcDatetime
     value: float
 
 
@@ -413,8 +413,8 @@ class TradeView(BaseModel):
     """One round trip (a lot, or part of one, from buy to sell or to the end)."""
 
     ticker: str
-    entry_ts: datetime
-    exit_ts: datetime
+    entry_ts: UtcDatetime
+    exit_ts: UtcDatetime
     qty: float
     entry_px: float
     exit_px: float
