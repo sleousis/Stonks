@@ -355,12 +355,12 @@ describe('ScreenerPage', () => {
     const error = vi.spyOn(TestBed.inject(ToastService), 'error');
     labelled(root, 'Open Cheap payers').click();
     (await nextRequest(http, '/api/screener/screens/scr_1')).flush(
-      { title: 'Not found', status: 404, detail: 'no such screen' },
+      { title: 'Not found', status: 404, detail: 'No such screen' },
       { status: 404, statusText: 'Not Found' },
     );
     await settle(fixture);
     expect(error).toHaveBeenCalledWith(
-      expect.stringContaining('no such screen'),
+      expect.stringContaining('No such screen'),
       expect.anything(),
     );
   });

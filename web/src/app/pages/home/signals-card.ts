@@ -168,7 +168,10 @@ export function priceCheckWords(check: { status: string; held: readonly string[]
     case 'systematic':
       return { text: t('Prices differ across the board. Trading is halted.'), tone: 'halt' };
     default:
-      return { text: t('The second source could not be read.'), tone: 'warn' };
+      return {
+        text: t('The second source could not be read. Check the prices yourself before you trade.'),
+        tone: 'warn',
+      };
   }
 }
 

@@ -320,7 +320,9 @@ const STOP_SOURCES: Record<string, string> = {
           <details class="review-history" (toggle)="showHistory.set($any($event.target).open)">
             <summary>{{ 'Earlier versions' | t }}</summary>
             @if (history.error()) {
-              <p class="muted">{{ 'Could not load the earlier versions.' | t }}</p>
+              <p class="muted">
+                {{ 'Could not load the earlier versions. Reload the page to try again.' | t }}
+              </p>
             } @else if (history.hasValue()) {
               @if (history.value().length === 0) {
                 <p class="muted">{{ 'This review has not been saved yet.' | t }}</p>

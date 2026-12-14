@@ -235,6 +235,8 @@ export class LoginPage implements OnInit {
         }
         // A lost connection is not a wrong password: no "Forgot" hint for it.
         if (err instanceof ApiError && err.isNetwork) throw err;
+        // Nor are too many tries: the minutes to wait are the one thing to read (REQ-UX-SEC-4).
+        if (err instanceof ApiError && err.code === 'too_many_attempts') throw err;
         this.failedTries += 1;
         if (this.failedTries < 2) throw err;
         throw new Error(`${errorMessage(err)} ${t(FORGOT)}`, { cause: err });

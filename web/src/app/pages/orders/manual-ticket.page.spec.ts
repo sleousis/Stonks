@@ -631,7 +631,9 @@ describe('ManualTicketPage', () => {
       { status: 404, statusText: 'Not Found' },
     );
     await settle();
-    expect(el.querySelector('.failure')?.textContent).toContain('no price for AAA.US');
+    expect(el.querySelector('.failure')?.textContent).toContain(
+      'No price for AAA.US. Reload the page to see what is there now.',
+    );
   });
 
   it('says a slow check is still running and that nothing was placed (REQ-EXEC-MAN-19)', async () => {

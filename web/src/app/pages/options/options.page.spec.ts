@@ -264,7 +264,7 @@ describe('OptionsPage', () => {
     button(payoff, 'Draw payoff').click();
     await settle();
     expect(payoff.textContent).toContain('Could not draw this payoff');
-    expect(payoff.textContent).toContain('no liquid legs');
+    expect(payoff.textContent).toContain('No liquid legs');
   });
 
   it('lists the strategies with their hypotheses', async () => {

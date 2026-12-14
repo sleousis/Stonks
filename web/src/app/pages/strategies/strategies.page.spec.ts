@@ -495,7 +495,9 @@ describe('StrategiesPage', () => {
       { status: 503, statusText: 'Service Unavailable' },
     );
     await settle();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('state store is locked');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'State store is locked. Wait a moment, then try again.',
+    );
   });
 
   it('offers All, Ranked and On trial, and To review only to those who may approve (F2)', async () => {
