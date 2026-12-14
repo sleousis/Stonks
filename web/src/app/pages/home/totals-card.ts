@@ -4,6 +4,7 @@ import { PortfolioService } from '../../api/portfolio.service';
 import { formatDate, formatMoney, formatNumber } from '../../core/format/format';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { ErrorState } from '../../shared/ui/states';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
