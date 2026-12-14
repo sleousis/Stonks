@@ -61,6 +61,8 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'portfolio.totals': { roles: ADMINS, scopes: ['admin'] },
   'users.read': { roles: ADMINS, scopes: ['admin'] },
   'users.manage': { roles: ADMINS, scopes: ['admin'] },
+  // The people portal: a confirmation email or a test notification for a person.
+  'users.support': { roles: ADMINS, scopes: ['admin'] },
   'audit.read': { roles: ADMINS, scopes: ['admin'] },
   'tokens.manage': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'tokens.revoke': { roles: ALL, scopes: ALL_SCOPES },

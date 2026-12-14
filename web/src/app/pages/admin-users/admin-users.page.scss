@@ -179,3 +179,33 @@ tr:hover .avatar {
 .words {
   font-family: var(--font-sans);
 }
+
+.you {
+  margin-left: 0.3em;
+}
+
+// The name opens the person's page, and so does the pill that says why to.
+// On phones both take a full touch target without pushing the rows apart.
+.person-link,
+.needs {
+  @include bp.phone {
+    display: inline-block;
+    margin-block: -14px;
+    padding-block: 14px;
+  }
+}
+
+.person-link {
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.needs {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

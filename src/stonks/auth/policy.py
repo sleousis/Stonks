@@ -66,6 +66,9 @@ class Permission(StrEnum):
     PORTFOLIO_TOTALS = "portfolio.totals"
     USERS_READ = "users.read"
     USERS_MANAGE = "users.manage"
+    #: Help a person from the people portal without changing their account:
+    #: send the confirmation email again or a test notification.
+    USERS_SUPPORT = "users.support"
     #: Browse and export the audit log of every person (REQ-UX-AUDIT-2).
     AUDIT_READ = "audit.read"
     TOKENS_MANAGE = "tokens.manage"
@@ -161,6 +164,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.PORTFOLIO_TOTALS: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.USERS_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.USERS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
+    Permission.USERS_SUPPORT: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.AUDIT_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.TOKENS_MANAGE: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
     # Any credential of the owner may revoke (a leaked token can revoke itself).
