@@ -103,9 +103,11 @@ FAKE_PUSH = """
 SMALL_TARGETS = """() => {
   const seen = (e) => {
     const b = e.getBoundingClientRect();
-    return b.width > 1 && b.height > 1
+    // The skip link waits above the page until a keyboard reaches it.
+    return b.width > 1 && b.height > 1 && b.bottom + scrollY > 0
       && e.checkVisibility({ visibilityProperty: true, opacityProperty: true })
-      && !e.closest('[aria-hidden=true], .visually-hidden');
+      // The bar over every signed-in page is not part of this journey.
+      && !e.closest('[aria-hidden=true], .visually-hidden, .chrome');
   };
   const inSentence = (e) =>
     e.tagName === 'A' && getComputedStyle(e).display === 'inline'
@@ -141,6 +143,16 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
 
 # ---- one person on a phone ----------------------------------------------------------
 
+#: What :func:`check_screen` found too small, so one run names every control.
+_TOO_SMALL: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def every_target_fits_a_thumb() -> Iterator[None]:
+    _TOO_SMALL.clear()
+    yield
+    assert not _TOO_SMALL, "targets under 44 px:\n" + "\n".join(_TOO_SMALL)
+
 
 def small(v: Visit) -> Visit:
     """On the phone run, the smallest phone rather than the usual 375 px."""
@@ -154,8 +166,7 @@ def check_screen(v: Visit, name: str) -> None:
     v.check_page(name)
     if v.phone:
         assert v.page.viewport_size == SMALL_PHONE
-        too_small = v.page.evaluate(SMALL_TARGETS)
-        assert not too_small, f"{name}: targets under 44 px: {too_small}"
+        _TOO_SMALL.extend(f"{name}: {t}" for t in v.page.evaluate(SMALL_TARGETS))
 
 
 @dataclass
@@ -493,8 +504,16 @@ def test_a_no_to_new_terms_leaves_reading_signing_out_and_deleting(browse, stack
 
     page.get_by_role("button", name="Look around without accepting").click()
     expect(heading).not_to_have_text("Before you continue")
-    page.get_by_role("link", name="Strategies", exact=True).first.evaluate("a => a.click()")
-    expect(heading).to_have_text("Strategies")
+    v.open_nav().get_by_role("link", name="Watchlists").click()
+    expect(heading).to_have_text("Watchlists")
+    if v.phone:
+        v.open_nav().get_by_role("link", name="What's new").click()
+    else:
+        page.locator("button[data-account-button]").click()
+        page.locator("#account-menu").get_by_role("link", name="What's new").click()
+    expect(heading).to_have_text("What's new")
+    page.wait_for_load_state("networkidle")
+    expect(heading).to_have_text("What's new")  # reading never asks again
 
     # After a fresh load it asks again, and the way to delete is one tap.
     page = v.go("/")

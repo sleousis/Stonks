@@ -29,7 +29,12 @@ describe('auth guards', () => {
   const language = { followAccount: vi.fn(async () => undefined) };
   beforeEach(() => language.followAccount.mockClear());
 
-  function run(guard: CanActivateFn, session: ReturnType<typeof fakeSession>, url = '/lab') {
+  function run(
+    guard: CanActivateFn,
+    session: ReturnType<typeof fakeSession>,
+    url = '/lab',
+    query: Record<string, string> = {},
+  ) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -37,7 +42,9 @@ describe('auth guards', () => {
         { provide: LanguageService, useValue: language },
       ],
     });
-    const route = { queryParamMap: new Map() } as unknown as ActivatedRouteSnapshot;
+    const route = {
+      queryParamMap: new Map(Object.entries(query)),
+    } as unknown as ActivatedRouteSnapshot;
     return TestBed.runInInjectionContext(() => guard(route, { url } as RouterStateSnapshot));
   }
 
@@ -98,6 +105,12 @@ describe('auth guards', () => {
 
     it('sends signed-in people home', async () => {
       expect(serialize(await run(guestGuard, fakeSession('signed-in', TRADER)))).toBe('/');
+    });
+
+    it('opens the consent step to signed-in people, or the two guards loop for ever', async () => {
+      const query = { step: 'consent', next: '/lab' };
+      const session = fakeSession('signed-in', TRADER);
+      expect(await run(guestGuard, session, '/login?step=consent&next=%2Flab', query)).toBe(true);
     });
   });
 });

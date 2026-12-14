@@ -69,9 +69,8 @@ describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
       'You start with paper money, the lab and screens. Real money is your own responsibility: it needs a broker and every live check.',
     );
     expect(el.textContent).toContain('At least 12 characters. A short sentence works well.');
-    expect(el.textContent).toContain('I accept the Terms and the Privacy notice.');
     expect(el.textContent).toContain(
-      'I understand trading can lose money and Stonks gives no financial advice.',
+      'I accept the Terms and the Privacy notice, and I understand trading can lose money and Stonks gives no financial advice.',
     );
     expect(el.textContent).toContain(
       'You will set up an authenticator app when you first sign in.',

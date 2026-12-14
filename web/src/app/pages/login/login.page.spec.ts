@@ -34,8 +34,11 @@ describe('LoginPage', () => {
   let controller: HttpTestingController;
   let navigate: ReturnType<typeof vi.spyOn>;
   let passkeys: Passkeys;
+  /** The browser's question about notifications. */
+  const ask = vi.fn(async () => 'default' as NotificationPermission);
 
   beforeEach(() => {
+    ask.mockClear();
     passkeys = {
       supported: () => true,
       create: vi.fn(),
@@ -49,7 +52,7 @@ describe('LoginPage', () => {
         provideHttpClientTesting(),
         {
           provide: NOTIFICATION_API,
-          useValue: { permission: 'default', requestPermission: async () => 'default' },
+          useValue: { permission: 'default', requestPermission: ask },
         },
         { provide: DEVICE_INFO, useValue: { ios: false, standalone: false, userAgent: 'test' } },
         { provide: PASSKEYS, useFactory: () => passkeys },
@@ -497,14 +500,7 @@ describe('LoginPage', () => {
   });
 
   describe('after the recovery codes of a first sign-in', () => {
-    const ask = vi.fn(async () => 'default' as NotificationPermission);
-
     async function saveCodes(inputs: { next?: string } = {}) {
-      TestBed.overrideProvider(NOTIFICATION_API, {
-        useValue: { permission: 'default', requestPermission: ask },
-      });
-      controller = TestBed.inject(HttpTestingController);
-      navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
       const el = render(inputs);
       const page = fixture.componentInstance as unknown as {
         current: WritableSignal<string>;
