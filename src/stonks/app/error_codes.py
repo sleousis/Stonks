@@ -83,6 +83,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
     # ---- busy, slow and upstream (REQ-API-ERR-9, -12, REQ-API-JOBS-9) -------------
     _E("lake_busy", 503, "The market data store is busy with another write.",
        "Wait for the time in Retry-After and try again."),
+    _E("state_busy", 503, "The database is busy with another write.",
+       "Wait for the time in Retry-After and try again."),
     _E("timeout", 503, "The server did not finish in its time budget. It may still finish.",
        "Reload in a moment to see whether it went through before you try again."),
     _E("upstream_unavailable", 503, "A broker or data vendor did not answer in time.",

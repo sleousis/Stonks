@@ -629,3 +629,59 @@ def test_status_says_when_a_refresh_failed_and_old_counts_are_shown(paid, monkey
         assert "could not be refreshed" in view.note and "database is locked" in view.note
     finally:
         svc.shutdown()
+
+
+def test_a_scheduled_ingest_starts_between_backfill_batches(paid, monkeypatch):
+    """REQ-DATA-BF-16: while the backfill runs, the daily ``ingest_prices``
+    job queued on ``lake_write`` starts after the batch in hand, not after
+    the whole run. The backfill holds its first write until the ingest job
+    waits; the job then runs before the backfill's next batch, and its wait
+    is the one batch, far under the 5 minute bar."""
+    import time
+
+    from stonks.app.ingest import IngestRequest
+    from tests.integration.app.conftest import make_fake_source
+
+    vendor = FakeVendor()
+    ingest_source = make_fake_source()
+    svc = Services.create(AppContext(paid, source_factory=lambda: ingest_source))
+    svc.backfill.use_source(lambda: vendor)
+    svc.start()
+    order: list[str] = []
+    in_batch, go_on = threading.Event(), threading.Event()
+    upsert = DuckDBLake.upsert_prices
+
+    def slow_upsert(self, frame, *args, **kwargs):
+        if len(frame):
+            if threading.current_thread().name == "stonks-backfill":
+                order.append("backfill")
+                if not in_batch.is_set():
+                    in_batch.set()  # the backfill holds the lane, one batch in
+                    assert go_on.wait(WAIT)
+            else:
+                order.append("ingest")
+        return upsert(self, frame, *args, **kwargs)
+
+    monkeypatch.setattr(DuckDBLake, "upsert_prices", slow_upsert)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert in_batch.wait(WAIT)
+        job = svc.ingest.submit(IngestRequest(kind="prices", tickers=["NEW.US"]))
+        deadline = time.monotonic() + WAIT
+        while svc.runner.lane_waiting(LAKE_WRITE_LANE) == 0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        released = time.monotonic()
+        go_on.set()
+        done = svc.jobs.wait(job.id, timeout=WAIT)
+        waited = time.monotonic() - released
+        assert svc.backfill.wait(WAIT)
+        status = svc.backfill.status()
+    finally:
+        go_on.set()
+        svc.shutdown()
+    assert done.status == "succeeded", done.error
+    assert waited < 30.0  # one batch; the bar is 5 minutes
+    # the ingest ran right after the batch in hand, before the next one
+    assert order[:2] == ["backfill", "ingest"], order
+    assert order.count("backfill") >= 2, order
+    assert status.state == "finished", status

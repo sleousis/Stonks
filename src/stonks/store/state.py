@@ -78,6 +78,63 @@ def recent_slow_queries(*, within_seconds: float, now: float | None = None) -> l
     return SLOW_QUERIES.since((time.time() if now is None else now) - within_seconds)
 
 
+class StateLockTimeout(sqlite3.OperationalError):
+    """A statement waited ``BUSY_TIMEOUT_SECONDS`` for another connection's
+    write lock and gave up (REQ-QUAL-RES-4). Still an ``OperationalError``,
+    so existing handlers match it. ``statement`` is the SQL text that
+    waited, never its parameters. The API answers it with 503 and
+    ``Retry-After`` (``stonks.store.busy``)."""
+
+    def __init__(self, message: str, *, statement: str) -> None:
+        super().__init__(message)
+        self.statement = statement
+
+
+def _is_locked(exc: sqlite3.OperationalError) -> bool:
+    text = str(exc).lower()
+    return "database is locked" in text or "database table is locked" in text
+
+
+class _LockLoggingConnection(sqlite3.Connection):
+    """A connection whose lock timeouts say which statement waited: the
+    wait is logged with the statement and thread, and raised as
+    :class:`StateLockTimeout`."""
+
+    def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:  # type: ignore[override]
+        started = time.perf_counter()
+        try:
+            return super().execute(sql, parameters)
+        except StateLockTimeout:
+            raise
+        except sqlite3.OperationalError as exc:
+            if not _is_locked(exc):
+                raise
+            raise _lock_timeout(exc, sql, started) from exc
+
+    def executemany(self, sql: str, parameters: Any, /) -> sqlite3.Cursor:  # type: ignore[override]
+        started = time.perf_counter()
+        try:
+            return super().executemany(sql, parameters)
+        except StateLockTimeout:
+            raise
+        except sqlite3.OperationalError as exc:
+            if not _is_locked(exc):
+                raise
+            raise _lock_timeout(exc, sql, started) from exc
+
+
+def _lock_timeout(exc: sqlite3.OperationalError, sql: str, started: float) -> StateLockTimeout:
+    text = " ".join(sql.split())[:200]
+    seconds = round(time.perf_counter() - started, 3)
+    _log.warning(
+        "state.lock_timeout",
+        query=text,
+        seconds=seconds,
+        thread=threading.current_thread().name,
+    )
+    return StateLockTimeout(str(exc), statement=text)
+
+
 class SqliteState:
     def __init__(self, path: str | Path):
         self._path = Path(path)
@@ -87,6 +144,7 @@ class SqliteState:
             isolation_level=None,  # autocommit; explicit BEGIN when we want a tx
             detect_types=sqlite3.PARSE_DECLTYPES,
             timeout=BUSY_TIMEOUT_SECONDS,
+            factory=_LockLoggingConnection,
         )
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA journal_mode=WAL")

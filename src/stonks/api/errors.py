@@ -15,7 +15,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from stonks.api.safe_json import SafeJSONResponse
 from stonks.app.error_codes import CODE_BY_STATUS, ERROR_CODES, is_refusal
 from stonks.app.errors import (
+    BUSY_RETRY_AFTER_SECONDS,
     AppError,
+    BusyError,
     ConfigurationError,
     ConflictError,
     NotFoundError,
@@ -24,12 +26,10 @@ from stonks.app.errors import (
 from stonks.app.strategies import FailingCheck
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
-from stonks.store.lake import LakeIOError, LakeLocked, is_lock_conflict
+from stonks.store.busy import LOCK_ERROR_TYPES, is_lock_busy, is_state_lock, lock_statement
+from stonks.store.lake import LakeLocked, is_lock_conflict
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
-
-#: Seconds a client waits before trying again when the lake is busy.
-LAKE_BUSY_RETRY_AFTER = 5
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -86,6 +86,7 @@ class ProblemDetails(BaseModel):
 
 
 _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (
+    (BusyError, 503),  # before ConflictError, its parent
     (NotFoundError, 404),
     (ValidationError, 422),
     (ConflictError, 409),
@@ -159,6 +160,18 @@ def install_error_handlers(app: FastAPI) -> None:
             extensions=extensions if isinstance(extensions, dict) else None,
         )
 
+    async def _lock_error(request: Request, exc: Exception) -> JSONResponse:
+        # A held lake or state lock is busy, not broken: 503 with
+        # Retry-After and the waiting statement in the log, never a raw
+        # lock error (REQ-QUAL-RES-4). Any other database error goes on to
+        # the last-resort handler below.
+        if not is_lock_busy(exc):
+            raise exc
+        return _busy_problem(request, exc)
+
+    for lock_error in LOCK_ERROR_TYPES:
+        app.add_exception_handler(lock_error, _lock_error)
+
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         detail = exc.detail if isinstance(exc.detail, str) else None
@@ -175,20 +188,11 @@ def install_error_handlers(app: FastAPI) -> None:
             request, 422, title="Invalid request", detail="validation failed", errors=errors
         )
 
-    @app.exception_handler(LakeLocked)
-    async def _lake_locked(request: Request, exc: LakeLocked) -> JSONResponse:
-        return _lake_busy_problem(request)
-
-    @app.exception_handler(LakeIOError)
-    async def _lake_io(request: Request, exc: Exception) -> JSONResponse:
-        if is_lock_conflict(exc):
-            return _lake_busy_problem(request)
-        raise exc  # any other IO error is a real failure: the handler below
-
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
-        if _lake_busy(exc):
-            return _lake_busy_problem(request)
+        held = _lake_lock_in(exc)
+        if held is not None:
+            return _busy_problem(request, held)
         # Never echo internals (paths, SQL, credentials) to the client, and
         # scrub the configured credentials from the log line too.
         _log.error(
@@ -200,32 +204,42 @@ def install_error_handlers(app: FastAPI) -> None:
         return problem(request, 500, detail="internal server error")
 
 
-def _lake_busy_problem(request: Request) -> JSONResponse:
-    """503 ``lake_busy`` with ``Retry-After``: DuckDB allows one writing
-    process per lake file and another one holds it. Busy, not broken
-    (REQ-API-ERR-9)."""
-    _log.warning("api.lake_busy", path=request.url.path)
+def _busy_problem(request: Request, exc: BaseException) -> JSONResponse:
+    """503 with ``Retry-After`` for a held database lock: ``lake_busy`` for
+    the lake (DuckDB allows one writing process per file), ``state_busy``
+    for the state database. Busy, not broken (REQ-API-ERR-9)."""
+    _log.warning(
+        "api.lock_busy",
+        path=request.url.path,
+        statement=lock_statement(exc),
+        error_type=type(exc).__name__,
+    )
+    state = is_state_lock(exc)
     return problem(
         request,
         503,
-        title="Service Unavailable",
-        detail="the market data store is busy with another write, try again shortly",
-        code="lake_busy",
-        headers={"Retry-After": str(LAKE_BUSY_RETRY_AFTER)},
+        title=BusyError.title,
+        detail=(
+            "the database is busy with another write, retry in a moment"
+            if state
+            else "the market data store is busy with another write, retry in a moment"
+        ),
+        code="state_busy" if state else BusyError.code,
+        headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
     )
 
 
-def _lake_busy(exc: BaseException) -> bool:
-    """True when ``exc``, or an error it was raised from, is the lake's
+def _lake_lock_in(exc: BaseException) -> BaseException | None:
+    """``exc``, or an error it was raised from, when that is the lake's
     writer lock held by another process."""
     seen: set[int] = set()
     current: BaseException | None = exc
     while current is not None and id(current) not in seen:
         seen.add(id(current))
         if isinstance(current, LakeLocked) or is_lock_conflict(current):
-            return True
+            return current
         current = current.__cause__ or current.__context__
-    return False
+    return None
 
 
 def _audit_refusal(request: Request, code: str, status: int) -> None:

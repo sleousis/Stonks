@@ -72,3 +72,28 @@ class UpstreamError(AppError):
     title = "Upstream service failed"
     code = "upstream_failed"
     http_status = 502
+
+
+#: Seconds a client waits before it retries a busy write or read.
+BUSY_RETRY_AFTER_SECONDS = 5
+
+
+class BusyError(ConflictError):
+    """The ``lake_write`` lane stayed busy for its set wait (HTTP 503
+    ``lake_busy`` with ``Retry-After``, REQ-API-WRITE-10). Nothing was written: the same call can be sent
+    again. A ``ConflictError``, so callers that catch the old lane refusal
+    still do."""
+
+    title = "Busy"
+    code = "lake_busy"
+    http_status = 503
+
+    def __init__(
+        self,
+        message: str = "busy with another write, retry in a moment",
+        *,
+        retry_after: int = BUSY_RETRY_AFTER_SECONDS,
+    ) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+        self.headers = {"Retry-After": str(retry_after)}
