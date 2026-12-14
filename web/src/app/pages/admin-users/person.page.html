@@ -16,7 +16,7 @@
 } @else {
   @let p = person.value();
   <div class="section-stack">
-    <section class="page-section" aria-labelledby="health-title">
+    <section *appSection class="page-section" aria-labelledby="health-title">
       <div class="section-head">
         <h2 id="health-title">
           {{ 'What needs attention' | t }}
@@ -71,7 +71,7 @@
     @if (!p.deleted_at) {
       <div class="cols">
         <div class="section-stack">
-          <section class="page-section" aria-labelledby="sign-ins-title">
+          <section *appSection class="page-section" aria-labelledby="sign-ins-title">
             <div class="section-head">
               <h2 id="sign-ins-title">{{ 'Sign-ins and devices' | t }}</h2>
               @if (p.failed_tries > 0) {
@@ -108,7 +108,7 @@
             }
           </section>
 
-          <section class="page-section" aria-labelledby="jobs-title">
+          <section *appSection class="page-section" aria-labelledby="jobs-title">
             <div class="section-head">
               <h2 id="jobs-title">{{ 'Failed jobs' | t }}</h2>
               <span class="count">{{ 'Last {days} days' | t: { days: p.window_days } }}</span>
@@ -139,7 +139,7 @@
         </div>
 
         <div class="section-stack">
-          <section class="page-section" aria-labelledby="channels-title">
+          <section *appSection class="page-section" aria-labelledby="channels-title">
             <div class="section-head">
               <h2 id="channels-title">{{ 'Notifications' | t }}</h2>
               @if (p.status === 'active') {
@@ -184,7 +184,7 @@
             }
           </section>
 
-          <section class="page-section" aria-labelledby="brokers-title">
+          <section *appSection class="page-section" aria-labelledby="brokers-title">
             <div class="section-head">
               <h2 id="brokers-title">{{ 'Broker connections' | t }}</h2>
             </div>
@@ -219,7 +219,7 @@
         </div>
       </div>
 
-      <section class="page-section" aria-labelledby="account-title">
+      <section *appSection class="page-section" aria-labelledby="account-title">
         <div class="section-head">
           <h2 id="account-title">{{ 'Account' | t }}</h2>
         </div>

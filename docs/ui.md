@@ -144,7 +144,7 @@ implementation.
   `<section class="panel" *appSection>`. When showing one section fails,
   "This part of the page stopped working" with Try again stands in its
   place and the other sections go on. It adds no element, so the layout
-  stays as it is (REQ-UX-RESIL-3).
+  stays as it is (REQ-UX-RESIL-3). `npm run lint` fails on a section without it.
 - Call domain services in `src/app/api/`; never import from
   `api/generated/sdk.gen` or `api/generated/client` in components (ESLint
   enforces it). Types come from `api/models`.

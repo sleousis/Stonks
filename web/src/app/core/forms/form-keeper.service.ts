@@ -148,7 +148,9 @@ export class FormKeeperService {
       this.save(null);
       if (changed && !told) {
         this.toasts.info(
-          t('You were signed out before you finished. Check the form, pick any ticker or option again, then send it yourself.'),
+          t(
+            'You were signed out before you finished. Check the form, pick any ticker or option again, then send it yourself.',
+          ),
           t('What you typed is back'),
         );
       }
