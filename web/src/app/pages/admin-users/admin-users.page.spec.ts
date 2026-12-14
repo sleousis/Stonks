@@ -2,7 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { UserView } from '../../api/models';
+import type { AttentionView, UserView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
@@ -51,17 +51,23 @@ describe('AdminUsersPage', () => {
 
   afterEach(() => controller.verify());
 
-  async function render(users: UserView[] = [ANN, ME]) {
+  async function render(users: UserView[] = [ANN, ME], attention: AttentionView[] = []) {
     fixture = TestBed.createComponent(AdminUsersPage);
     fixture.detectChanges();
     (await nextRequest(controller, '/api/auth/users')).flush(page(users));
+    (await nextRequest(controller, '/api/people')).flush(page(attention));
     await tick();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
 
-  async function reload(users: UserView[]) {
+  async function reload(users: UserView[], attention: AttentionView[] = []) {
     (await nextRequest(controller, '/api/auth/users')).flush(page(users));
+    await tick();
+    // Who needs attention is read again after a change that can alter it.
+    for (const req of controller.match((r) => r.url.split('?')[0] === '/api/people')) {
+      req.flush(page(attention));
+    }
     await tick();
     fixture.detectChanges();
   }
@@ -169,6 +175,7 @@ describe('AdminUsersPage', () => {
     await tick();
     const both = controller.match((r) => r.url.split('?')[0] === '/api/auth/users');
     expect(both).toHaveLength(2);
+    (await nextRequest(controller, '/api/people')).flush(page([]));
     for (const req of both) {
       req.flush(page(req.request.urlWithParams.includes('origin=self') ? [] : [ANN, ME]));
     }
@@ -426,8 +433,40 @@ describe('AdminUsersPage', () => {
     fixture.componentRef.setInput('add', '1');
     fixture.detectChanges();
     (await nextRequest(controller, '/api/auth/users')).flush(page([ANN, ME]));
+    (await nextRequest(controller, '/api/people')).flush(page([]));
     await tick();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('#add-user')).not.toBeNull();
+  });
+
+  it('says who needs attention and links to their page (REQ-ACCT-PPL-1)', async () => {
+    const el = await render(
+      [ANN, { ...ANN, id: 'usr_2', display_name: 'Cy' }, ME],
+      [
+        { user_id: 'usr_1', problems: 2, blocked: true },
+        { user_id: 'usr_2', problems: 1, blocked: false },
+      ],
+    );
+    expect(rowOf(el, 'Ann').textContent).toContain('Cannot sign in');
+    expect(rowOf(el, 'Cy').textContent).toContain('1 thing to fix');
+    expect(rowOf(el, 'Boss').textContent).toContain('Nothing to fix');
+    const links = [...rowOf(el, 'Ann').querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(new Set(links)).toEqual(new Set(['/admin/users/usr_1']));
+    expect(actionsOf(el, 'Ann').querySelector('a')?.textContent?.trim()).toBe('Open Ann');
+  });
+
+  it('still lists people when the checks cannot be read', async () => {
+    fixture = TestBed.createComponent(AdminUsersPage);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/auth/users')).flush(page([ANN, ME]));
+    (await nextRequest(controller, '/api/people')).flush(
+      { detail: 'no' },
+      { status: 500, statusText: 'Error' },
+    );
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(rowOf(el, 'Ann')).toBeTruthy();
+    expect(el.textContent).not.toContain('Nothing to fix');
   });
 });

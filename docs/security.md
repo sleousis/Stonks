@@ -86,6 +86,7 @@ Every route that changes something names one permission. A test walks the route 
 | `backups.restore` | admin | admin, step-up | staged restore of a backup (typed `RESTORE <id>`) |
 | `portfolio.totals` | admin | admin | totals across every trader |
 | `users.read`, `users.manage` | admin | admin (manage needs step-up) | people admin |
+| `users.support` | admin | admin | send a person a confirmation email or a test notification |
 | `audit.read` | admin | admin | browse, filter and export the audit log |
 | `lab.worker` | admin | lab_worker | a remote lab worker: claim lab jobs, heartbeat, download the lake snapshot, upload results |
 | `tokens.manage` | all | browser session only | create tokens |
@@ -248,7 +249,7 @@ Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can 
 
 ## Admins
 
-Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled. Admins see names, roles and status here, never anyone's holdings. Each read across people leaves an `admin.read.*` row in the audit log with who read it and from where: the people list, the sign-ups list, the totals, the Insights totals, and one person's real-money status or quotas. The count of waiting sign-ups in the menu names nobody and leaves none.
+Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled. Admins see names, roles and status here, never anyone's holdings. Each read across people leaves an `admin.read.*` row in the audit log with who read it and from where: the people list, who needs attention, the sign-ups list, the totals, the Insights totals, and one person's real-money status or quotas. The count of waiting sign-ups in the menu names nobody and leaves none.
 
 ## Sign-up
 

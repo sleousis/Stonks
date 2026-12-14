@@ -40,6 +40,12 @@ NoticeKind = Literal[
     "token_created",
     "token_revoked",
     "sessions_revoked",
+    # An admin changed the account (REQ-ACCT-PPL-11).
+    "role_changed",
+    "account_disabled",
+    "account_enabled",
+    "signed_out_by_admin",
+    "sign_in_unlocked",
 ]
 NOTICE_KINDS: tuple[str, ...] = get_args(NoticeKind)
 
@@ -62,6 +68,8 @@ class SecurityNotice:
     failures: int = 0
     #: Token notices: the token's name.
     token_name: str | None = None
+    #: ``role_changed``: the new role.
+    role: str | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in NOTICE_KINDS:
@@ -146,11 +154,29 @@ _TITLES: dict[str, str] = {
     "token_created": "A new API token was created",
     "token_revoked": "An API token was revoked",
     "sessions_revoked": "Your other sessions were signed out",
+    "role_changed": "Your role was changed",
+    "account_disabled": "Your account was disabled",
+    "account_enabled": "Your account was enabled",
+    "signed_out_by_admin": "You were signed out everywhere",
+    "sign_in_unlocked": "Your sign-in was unlocked",
+}
+
+#: What an admin did, as the whole text: it was not the person, so the
+#: "Not you?" advice does not fit.
+_BY_ADMIN: dict[str, str] = {
+    "role_changed": "An admin made your account a {role} account.",
+    "account_disabled": "An admin disabled your account. Ask them if you did not expect it.",
+    "account_enabled": "An admin enabled your account. You can sign in again.",
+    "signed_out_by_admin": "An admin signed you out of every browser. Sign in again to go on.",
+    "sign_in_unlocked": "An admin unlocked your sign-in after failed tries. "
+    "If those tries were not yours, change your password.",
 }
 
 
 def notice_event(notice: SecurityNotice) -> Event:
     """The event for one notice: high urgency, to that person only."""
+    if notice.kind in _BY_ADMIN:
+        return _event(notice, _TITLES[notice.kind], _BY_ADMIN[notice.kind].format(role=notice.role))
     where = f"{describe_device(notice.user_agent)}, {describe_place(notice.ip)}"
     if notice.kind == "sign_in":
         if notice.new_device and notice.failures:
@@ -173,6 +199,10 @@ def notice_event(notice: SecurityNotice) -> Event:
         if notice.token_name:
             body = f"Token {notice.token_name!r}. {body}".strip()
     body += " Not you? Sign out everywhere else and change your password."
+    return _event(notice, title, body)
+
+
+def _event(notice: SecurityNotice, title: str, body: str) -> Event:
     return Event(
         category="system",
         level="warning",
