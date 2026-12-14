@@ -321,7 +321,7 @@ def list_playbooks(
     query = "SELECT * FROM journal_playbooks WHERE owner_id = ?"
     if not include_archived:
         query += " AND archived = 0"
-    return [_playbook(r) for r in state.sql(query + " ORDER BY name", [owner_id])]
+    return [_playbook(r) for r in state.sql(query + " ORDER BY name, id", [owner_id])]
 
 
 def get_playbook(state: SqliteState, playbook_id: str) -> Playbook | None:

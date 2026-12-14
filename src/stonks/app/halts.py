@@ -63,6 +63,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
+from stonks.app.deprecation import NotesDeprecatedFields
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.serialize import UtcText
 from stonks.auth.errors import PermissionDenied
@@ -103,7 +104,7 @@ KillScope = Literal["global", "user", "portfolio"]
 # ---- requests and views ----------------------------------------------------------------
 
 
-class KillSwitchRequest(BaseModel):
+class KillSwitchRequest(NotesDeprecatedFields):
     model_config = ConfigDict(extra="forbid")
 
     scope: KillScope

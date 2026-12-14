@@ -205,6 +205,13 @@ jobs:
       - name: Type check (new pyright errors only)
         if: needs.changes.outputs.code == 'true'
         run: uv run python -m tools.pyright_gate
+      # REQ-API-CONTRACT-5: no breaking change to web/openapi.json against
+      # the last release tag without an owner note in CHANGELOG.md.
+      - name: API contract has no unannounced breaking change
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          uv run python -m tools.openapi_diff
       # REQ-API-DOCS-11: every stonks command in the guides exists, with the
       # options it shows.
       - name: Guide commands match the CLI

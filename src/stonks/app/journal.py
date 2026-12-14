@@ -895,7 +895,7 @@ class JournalService:
             playbooks = {p.id: p.name for p in list_playbooks(state, owner, include_archived=True)}
         live = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
         gone = [a for a in annotations.values() if a.trade_id not in live]
-        gone.sort(key=lambda a: a.updated_at, reverse=True)
+        gone.sort(key=lambda a: (a.updated_at, a.trade_id), reverse=True)
         return [
             OrphanedReviewView(
                 trade_id=a.trade_id,

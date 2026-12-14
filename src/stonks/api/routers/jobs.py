@@ -12,11 +12,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
-from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import CursorPageDep, OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage
 from stonks.app.serialize import UtcDatetime
 from stonks.auth import Permission
 
@@ -64,17 +64,23 @@ class JobEvent(BaseModel):
     stalled_step: str | None = None
 
 
-@router.get("", response_model=Page[Job], operation_id="listJobs")
+@router.get("", response_model=CursorPage[Job], operation_id="listJobs")
 def list_jobs(
     services: ServicesDep,
     principal: OptionalPrincipalDep,
-    page: PageDep,
+    page: CursorPageDep,
     status: JobStatus | None = None,
     kind: str | None = None,
-) -> Page[Job]:
-    """Your jobs, newest first. Admins see every job."""
+) -> CursorPage[Job]:
+    """Your jobs, newest first. Admins see every job. Page with ``limit``
+    and ``offset``, or with ``cursor`` (stable while new jobs arrive)."""
     return services.jobs.list(
-        principal, status=status, kind=kind, limit=page.limit, offset=page.offset
+        principal,
+        status=status,
+        kind=kind,
+        limit=page.limit,
+        offset=page.offset,
+        cursor=page.cursor,
     )
 
 

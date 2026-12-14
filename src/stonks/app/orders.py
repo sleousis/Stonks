@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
-from stonks.app.pagination import Page
+from stonks.app.pagination import CursorPage, Keyset, and_where
 from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed, name_views
 from stonks.production.ledger import ledger_filter
@@ -76,6 +76,11 @@ class FillView(BookStamped):
     filled_at: UtcText
 
 
+#: Newest first, ending in a unique key (REQ-API-LIST-9).
+_ORDER_KEYS = Keyset("created_at", "rowid")
+_FILL_KEYS = Keyset("f.filled_at", "f.id")
+
+
 class OrdersService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
@@ -91,9 +96,11 @@ class OrdersService:
         limit: int,
         offset: int,
         portfolio_id: str,
-    ) -> Page[OrderView]:
-        """One portfolio's orders. The caller names the portfolio (the
-        route resolves one the caller owns), never a default (BE-46)."""
+        cursor: str | None = None,
+    ) -> CursorPage[OrderView]:
+        """One portfolio's orders, newest first. The caller names the
+        portfolio (the route resolves one the caller owns), never a default
+        (BE-46). ``cursor`` continues after a page's ``next_cursor``."""
         statuses = [s.strip() for s in (status or "").split(",") if s.strip()]
         clause, params = _where(
             {
@@ -112,11 +119,14 @@ class OrdersService:
         with self._ctx.state() as state:
             clause, params = _scoped(state, "orders", portfolio_id, None, clause, params)
             total = int(state.sql(f"SELECT COUNT(*) FROM orders{clause}", params)[0][0])
+            after, after_params = _ORDER_KEYS.after(cursor)
             rows = state.sql(
-                f"SELECT * FROM orders{clause} ORDER BY created_at DESC, rowid DESC "
-                "LIMIT ? OFFSET ?",
-                [*params, limit, offset],
+                f"SELECT *, rowid AS row_key FROM orders{and_where(clause, after)}"
+                f" ORDER BY {_ORDER_KEYS.order_by} LIMIT ? OFFSET ?",
+                [*params, *after_params, limit + 1, offset],
             )
+            next_cursor = _ORDER_KEYS.next_cursor(rows, ("created_at", "row_key"), limit)
+            rows = [{k: v for k, v in dict(r).items() if k != "row_key"} for r in rows[:limit]]
             filled = _filled(state, [r["client_id"] for r in rows])
             stamps = BookStamps(state, self._ctx.settings)
             views = [
@@ -128,7 +138,9 @@ class OrdersService:
                 for r in rows
             ]
             items = list(name_views(state, views))
-        return Page[OrderView](items=items, total=total, limit=limit, offset=offset)
+        return CursorPage[OrderView](
+            items=items, total=total, limit=limit, offset=offset, next_cursor=next_cursor
+        )
 
     def fills(
         self,
@@ -139,27 +151,35 @@ class OrdersService:
         limit: int,
         offset: int,
         portfolio_id: str,
-    ) -> Page[FillView]:
-        """One portfolio's fills. The caller names the portfolio (BE-46)."""
+        cursor: str | None = None,
+    ) -> CursorPage[FillView]:
+        """One portfolio's fills, newest first. The caller names the
+        portfolio (BE-46). ``cursor`` continues after a page's
+        ``next_cursor``."""
         clause, params = _where(
             {"o.tick_id": tick_id, "f.ticker": ticker, "f.order_client_id": order_client_id}
         )
         with self._ctx.state() as state:
             clause, params = _scoped(state, "fills", portfolio_id, "f", clause, params)
-            base = f"FROM fills f LEFT JOIN orders o ON o.client_id = f.order_client_id{clause}"
-            total = int(state.sql(f"SELECT COUNT(*) {base}", params)[0][0])
+            base = "FROM fills f LEFT JOIN orders o ON o.client_id = f.order_client_id"
+            total = int(state.sql(f"SELECT COUNT(*) {base}{clause}", params)[0][0])
+            after, after_params = _FILL_KEYS.after(cursor)
             rows = state.sql(
                 f"SELECT f.*, o.tick_id AS tick_id, o.side AS side,"
-                f" o.strategy_id AS strategy_id {base} "
-                "ORDER BY f.filled_at DESC, f.id DESC LIMIT ? OFFSET ?",
-                [*params, limit, offset],
+                f" o.strategy_id AS strategy_id {base}{and_where(clause, after)}"
+                f" ORDER BY {_FILL_KEYS.order_by} LIMIT ? OFFSET ?",
+                [*params, *after_params, limit + 1, offset],
             )
+            next_cursor = _FILL_KEYS.next_cursor(rows, ("filled_at", "id"), limit)
+            rows = rows[:limit]
             stamps = BookStamps(state, self._ctx.settings)
             items = [
                 FillView(**dict(r), **stamps.get(portfolio_id, r["strategy_id"]).fields())
                 for r in rows
             ]
-        return Page[FillView](items=items, total=total, limit=limit, offset=offset)
+        return CursorPage[FillView](
+            items=items, total=total, limit=limit, offset=offset, next_cursor=next_cursor
+        )
 
 
 def _filled(state: Any, client_ids: list[str]) -> dict[str, tuple[float, float]]:

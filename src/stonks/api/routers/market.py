@@ -131,9 +131,16 @@ def get_bars(
     start: date | None = None,
     end: date | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_BAR_LIMIT)] = DEFAULT_BAR_LIMIT,
+    adjusted: Annotated[
+        bool, Query(description="split- and dividend-adjusted prices (default) or as traded")
+    ] = True,
 ) -> BarSeries:
-    """Bars in ``[start, end]``; the most recent ``limit`` when truncated."""
-    return services.market.bars(ticker, interval=interval, start=start, end=end, limit=limit)
+    """Bars in ``[start, end]``; the most recent ``limit`` when truncated.
+    Prices are split- and dividend-adjusted unless ``adjusted=false``, and
+    ``adjusted`` in the answer says which (P13)."""
+    return services.market.bars(
+        ticker, interval=interval, start=start, end=end, limit=limit, adjusted=adjusted
+    )
 
 
 @router.get("/data-coverage", response_model=DataCoverage, operation_id="getDataCoverage")

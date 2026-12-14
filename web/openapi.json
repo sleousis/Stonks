@@ -2542,6 +2542,12 @@
       },
       "BarSeries": {
         "properties": {
+          "adjusted": {
+            "default": false,
+            "description": "True: open, high, low and close are split- and dividend-adjusted (scaled by adj_close / close, P13). False: prices as traded. adj_close is always adjusted and volume always as traded.",
+            "title": "Adjusted",
+            "type": "boolean"
+          },
           "bars": {
             "items": {
               "$ref": "#/components/schemas/BarView"
@@ -4954,6 +4960,12 @@
       },
       "ChartView": {
         "properties": {
+          "adjusted": {
+            "default": false,
+            "description": "Always false: chart bars are prices as traded, so fills and signals line up with them. adj_close on each bar is adjusted.",
+            "title": "Adjusted",
+            "type": "boolean"
+          },
           "bars": {
             "items": {
               "$ref": "#/components/schemas/BarView"
@@ -7464,6 +7476,221 @@
           "income"
         ],
         "title": "CoveredCallsView",
+        "type": "object"
+      },
+      "CursorPage_AuditEntryView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.",
+            "title": "Next Cursor"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CursorPage[AuditEntryView]",
+        "type": "object"
+      },
+      "CursorPage_FillView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FillView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.",
+            "title": "Next Cursor"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CursorPage[FillView]",
+        "type": "object"
+      },
+      "CursorPage_Job_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.",
+            "title": "Next Cursor"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CursorPage[Job]",
+        "type": "object"
+      },
+      "CursorPage_LedgerRunView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerRunView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.",
+            "title": "Next Cursor"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CursorPage[LedgerRunView]",
+        "type": "object"
+      },
+      "CursorPage_OrderView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `cursor` to read the rows after this page; null on the last page. Rows added meanwhile never shift it.",
+            "title": "Next Cursor"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CursorPage[OrderView]",
         "type": "object"
       },
       "DataCoverage": {
@@ -27318,37 +27545,6 @@
         "title": "Page[ExportView]",
         "type": "object"
       },
-      "Page_FillView_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/FillView"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[FillView]",
-        "type": "object"
-      },
       "Page_HaltView_": {
         "properties": {
           "items": {
@@ -27442,37 +27638,6 @@
         "title": "Page[InstrumentView]",
         "type": "object"
       },
-      "Page_Job_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Job"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[Job]",
-        "type": "object"
-      },
       "Page_JournalEntryView_": {
         "properties": {
           "items": {
@@ -27533,37 +27698,6 @@
           "offset"
         ],
         "title": "Page[JournalTradeView]",
-        "type": "object"
-      },
-      "Page_LedgerRunView_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/LedgerRunView"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[LedgerRunView]",
         "type": "object"
       },
       "Page_LotPickView_": {
@@ -27719,37 +27853,6 @@
           "offset"
         ],
         "title": "Page[OrderDraftView]",
-        "type": "object"
-      },
-      "Page_OrderView_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/OrderView"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[OrderView]",
         "type": "object"
       },
       "Page_OrphanedReviewView_": {
@@ -61203,9 +61306,28 @@
     },
     "/api/audit": {
       "get": {
-        "description": "Recorded actions, newest first, filtered by person, action, object\nand date. The first page of each search is itself audited.",
+        "description": "Recorded actions, newest first, filtered by person, action, object\nand date. Page with ``limit`` and ``offset``, or with ``cursor``\n(stable while new actions are recorded). The first page of each search\nis itself audited.",
         "operationId": "listAuditLog",
         "parameters": [
+          {
+            "description": "the next_cursor of the page before; stable while new rows arrive",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the next_cursor of the page before; stable while new rows arrive",
+              "title": "Cursor"
+            }
+          },
           {
             "description": "page size",
             "in": "query",
@@ -61352,7 +61474,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_AuditEntryView_"
+                  "$ref": "#/components/schemas/CursorPage_AuditEntryView_"
                 }
               }
             },
@@ -78299,7 +78421,7 @@
     },
     "/api/jobs": {
       "get": {
-        "description": "Your jobs, newest first. Admins see every job.",
+        "description": "Your jobs, newest first. Admins see every job. Page with ``limit``\nand ``offset``, or with ``cursor`` (stable while new jobs arrive).",
         "operationId": "listJobs",
         "parameters": [
           {
@@ -78343,6 +78465,25 @@
             }
           },
           {
+            "description": "the next_cursor of the page before; stable while new rows arrive",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the next_cursor of the page before; stable while new rows arrive",
+              "title": "Cursor"
+            }
+          },
+          {
             "description": "page size",
             "in": "query",
             "name": "limit",
@@ -78378,7 +78519,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_Job_"
+                  "$ref": "#/components/schemas/CursorPage_Job_"
                 }
               }
             },
@@ -82018,7 +82159,7 @@
     },
     "/api/lab/ledger": {
       "get": {
-        "description": "Recorded lab runs, newest first: the strategy class, hypothesis,\ntuner and budget, how many trials ran and the verdict. Shared across\nusers, like the strategy list, because trial counts are.",
+        "description": "Recorded lab runs, newest first: the strategy class, hypothesis,\ntuner and budget, how many trials ran and the verdict. Shared across\nusers, like the strategy list, because trial counts are. Page with\n``limit`` and ``offset``, or with ``cursor`` (stable while new runs\nare recorded).",
         "operationId": "listLedgerRuns",
         "parameters": [
           {
@@ -82038,6 +82179,25 @@
               ],
               "description": "only runs of this module:Class",
               "title": "Strategy Class"
+            }
+          },
+          {
+            "description": "the next_cursor of the page before; stable while new rows arrive",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the next_cursor of the page before; stable while new rows arrive",
+              "title": "Cursor"
             }
           },
           {
@@ -82076,7 +82236,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_LedgerRunView_"
+                  "$ref": "#/components/schemas/CursorPage_LedgerRunView_"
                 }
               }
             },
@@ -84098,7 +84258,7 @@
     },
     "/api/market/bars": {
       "get": {
-        "description": "Bars in ``[start, end]``; the most recent ``limit`` when truncated.",
+        "description": "Bars in ``[start, end]``; the most recent ``limit`` when truncated.\nPrices are split- and dividend-adjusted unless ``adjusted=false``, and\n``adjusted`` in the answer says which (P13).",
         "operationId": "getBars",
         "parameters": [
           {
@@ -84164,6 +84324,18 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "split- and dividend-adjusted prices (default) or as traded",
+            "in": "query",
+            "name": "adjusted",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "split- and dividend-adjusted prices (default) or as traded",
+              "title": "Adjusted",
+              "type": "boolean"
             }
           }
         ],
@@ -88433,6 +88605,7 @@
     },
     "/api/orders": {
       "get": {
+        "description": "One portfolio's orders, newest first. Page with ``limit`` and\n``offset``, or with ``cursor`` (the last page's ``next_cursor``), which\nstays stable while new orders arrive. ``status`` may name several,\ncomma separated (``pending,submitted``).",
         "operationId": "listOrders",
         "parameters": [
           {
@@ -88520,6 +88693,25 @@
             }
           },
           {
+            "description": "the next_cursor of the page before; stable while new rows arrive",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the next_cursor of the page before; stable while new rows arrive",
+              "title": "Cursor"
+            }
+          },
+          {
             "description": "page size",
             "in": "query",
             "name": "limit",
@@ -88574,7 +88766,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_OrderView_"
+                  "$ref": "#/components/schemas/CursorPage_OrderView_"
                 }
               }
             },
@@ -89051,6 +89243,7 @@
     },
     "/api/orders/fills": {
       "get": {
+        "description": "One portfolio's fills, newest first. Page with ``limit`` and\n``offset`` or with ``cursor``, like the orders.",
         "operationId": "listFills",
         "parameters": [
           {
@@ -89099,6 +89292,25 @@
                 }
               ],
               "title": "Order Client Id"
+            }
+          },
+          {
+            "description": "the next_cursor of the page before; stable while new rows arrive",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the next_cursor of the page before; stable while new rows arrive",
+              "title": "Cursor"
             }
           },
           {
@@ -89156,7 +89368,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_FillView_"
+                  "$ref": "#/components/schemas/CursorPage_FillView_"
                 }
               }
             },

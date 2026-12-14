@@ -89,7 +89,8 @@ def _body_type(content: dict[str, Any]) -> str:
     return f"`{media}`"
 
 
-def _auth(method: str, op: dict[str, Any], spec: dict[str, Any]) -> str:
+def auth_label(method: str, op: dict[str, Any], spec: dict[str, Any]) -> str:
+    """What a route asks for: its permission, only a sign-in, or nothing."""
     permission = op.get("x-permission")
     if permission:
         return f"`{permission}`"
@@ -194,7 +195,7 @@ def render_rest_markdown(spec: dict[str, Any]) -> str:
             request = _body_type(op.get("requestBody", {}).get("content", {}))
             out.append(
                 f"| {method.upper()} | `{path}` | {_cell(op.get('summary', ''))} | "
-                f"{_auth(method, op, spec)} | {request} | {_response_type(op)} |"
+                f"{auth_label(method, op, spec)} | {request} | {_response_type(op)} |"
             )
         out.append("")
     out += _render_error_codes(spec.get("x-error-codes") or [])

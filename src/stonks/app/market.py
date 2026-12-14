@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, get_args
 
 import pandas as pd
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, Field, computed_field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
@@ -56,6 +56,26 @@ class BarView(BaseModel):
     volume: float | None
 
 
+def adjust_bar(bar: BarView) -> BarView:
+    """``bar`` with open, high, low and close scaled by ``adj_close /
+    close``. A bar without both closes keeps its prices."""
+    if bar.close is None or bar.adj_close is None or bar.close == 0:
+        return bar
+    factor = bar.adj_close / bar.close
+
+    def scaled(value: float | None) -> float | None:
+        return None if value is None else value * factor
+
+    return bar.model_copy(
+        update={
+            "open": scaled(bar.open),
+            "high": scaled(bar.high),
+            "low": scaled(bar.low),
+            "close": bar.adj_close,
+        }
+    )
+
+
 class BarSeries(BaseModel):
     ticker: str
     interval: str
@@ -65,6 +85,12 @@ class BarSeries(BaseModel):
     truncated: bool
     #: ISO 4217 code the prices are in, from the instrument; null when unknown.
     currency: str | None = None
+    adjusted: bool = Field(
+        default=False,
+        description="True: open, high, low and close are split- and dividend-adjusted "
+        "(scaled by adj_close / close, P13). False: prices as traded. adj_close is "
+        "always adjusted and volume always as traded.",
+    )
 
     @computed_field(description="The day of the last bar; null with no bars (REQ-API-CORE-18).")
     @property
@@ -189,7 +215,11 @@ class MarketDataService:
         start: date | datetime | None = None,
         end: date | datetime | None = None,
         limit: int = DEFAULT_BAR_LIMIT,
+        adjusted: bool = False,
     ) -> BarSeries:
+        """Bars of one series. ``adjusted`` scales open, high, low and
+        close by ``adj_close / close``, so splits and dividends do not show as
+        jumps (P13); the series says which it holds."""
         iv = _parse_interval(interval)
         if not 1 <= limit <= MAX_BAR_LIMIT:
             raise ValidationError(f"limit must be between 1 and {MAX_BAR_LIMIT}")
@@ -216,8 +246,15 @@ class MarketDataService:
             )
             for r in records
         ]
+        if adjusted:
+            bars = [adjust_bar(b) for b in bars]
         return BarSeries(
-            ticker=ticker, interval=iv.code, bars=bars, truncated=truncated, currency=currency
+            ticker=ticker,
+            interval=iv.code,
+            bars=bars,
+            truncated=truncated,
+            currency=currency,
+            adjusted=adjusted,
         )
 
     def coverage(

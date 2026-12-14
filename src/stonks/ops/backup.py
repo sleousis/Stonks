@@ -219,7 +219,7 @@ class LocalFilesystemTarget(BackupTarget):
                 refs.append(_ref(read_manifest(path)))
             except BackupError:
                 continue
-        return sorted(refs, key=lambda r: r.created_at, reverse=True)
+        return sorted(refs, key=lambda r: (r.created_at, r.id), reverse=True)
 
     def fetch(self, backup_id: str, workdir: Path | None = None) -> Path:
         path = self._path(backup_id)
@@ -759,7 +759,7 @@ def expired_backups(
     """Backups the grandfather-father-son ``policy`` no longer keeps (see
     :class:`BackupRetention`), newest first. ``held`` ids always stay: the
     backups from before an upgrade still on trial (REQ-OPS-DEP-16)."""
-    ordered = sorted(refs, key=lambda r: r.created_at, reverse=True)
+    ordered = sorted(refs, key=lambda r: (r.created_at, r.id), reverse=True)
     if not ordered:
         return []
     keep = {ordered[0].id}

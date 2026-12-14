@@ -30,6 +30,13 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - A security checklist against OWASP ASVS 5.0 level 2: `docs/security-asvs.md`.
 - Every release is tested by upgrading a copy of the data of the releases before it, and its notes name the upgrades that cannot be undone.
 
+### Breaking API changes
+
+- The assistant chat routes (`/api/assistant/...`) now speak camelCase, like the AG-UI events on their stream: `created_at` is `createdAt`, `research_only` is `researchOnly` and so on. `AssistantStatusView` no longer returns `enabled`, `frozen_until`, `max_steps`, `max_tokens`, `order_tools`, `prompt_version`, `reason`, `research_only` or `timeout_seconds` in snake_case, and `MessageView` no longer returns `tool_calls`, `tool_call_id` or `tool_name`. Sending a chat message needs `clientMessageId`. Only the console uses these routes. `uv run python -m tools.openapi_diff` lists every change against the last release.
+- These writes need a `reason` in the body: restoring a backup, changing risk limits, running a job now, changing a strategy's status, approving a ticket and swapping or rejecting a model version. Lifting the assistant freeze takes it as a query parameter, and `POST /api/tickets/submit` needs a body.
+- `GET /api/market/bars` answers split- and dividend-adjusted prices. Pass `adjusted=false` for prices as traded.
+- `InsightsTotalsView` and `PortfolioTotalsView` give `cash` and `total_value` apart for paper and real money, never added together.
+
 ### Fixed
 
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.

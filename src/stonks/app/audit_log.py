@@ -27,6 +27,7 @@ from stonks.app.audit_privacy import HIDDEN_DETAILS, is_hidden, visible_target
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.exports import MAX_EXPORT_ROWS, to_csv
+from stonks.app.pagination import Keyset, and_where
 from stonks.auth.notices import describe_place
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -171,6 +172,10 @@ _SELECT = (
 )
 
 
+#: Newest first by the unique id (REQ-API-LIST-9).
+_KEYS = Keyset("a.id")
+
+
 class AuditLogService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
@@ -182,22 +187,27 @@ class AuditLogService:
         *,
         limit: int,
         offset: int,
+        cursor: str | None = None,
         ip: str | None = None,
-    ) -> tuple[list[AuditRow], int]:
-        """One page of matching rows, newest first, and the match count.
-        The first page of a search writes an ``audit.search`` row with the
-        filters (REQ-ACCT-AUD-7); paging through it does not."""
+    ) -> tuple[list[AuditRow], int, str | None]:
+        """One page of matching rows, newest first, the match count and
+        the cursor of the next page (None on the last). The first page of a
+        search writes an ``audit.search`` row with the filters
+        (REQ-ACCT-AUD-7); paging through it does not."""
         require(principal, Permission.AUDIT_READ)
         where, params = query.where()
+        after, after_params = _KEYS.after(cursor)
         with self._ctx.state() as state:
             [count] = state.sql(f"SELECT COUNT(*) AS n FROM audit_log a{where}", params)
             rows = state.sql(
-                f"{_SELECT}{where} ORDER BY a.id DESC LIMIT ? OFFSET ?",
-                [*params, limit, offset],
+                f"{_SELECT}{and_where(where, after)} ORDER BY {_KEYS.order_by} LIMIT ? OFFSET ?",
+                [*params, *after_params, limit + 1, offset],
             )
-            if offset == 0:
+            if offset == 0 and cursor is None:
                 self._record(state, principal, "audit.search", query, ip)
-        return [_row(r, principal.user_id) for r in rows], int(count["n"])
+        next_cursor = _KEYS.next_cursor(rows, ("id",), limit)
+        page = [_row(r, principal.user_id) for r in rows[:limit]]
+        return page, int(count["n"]), next_cursor
 
     @staticmethod
     def _record(

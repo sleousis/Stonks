@@ -21,6 +21,7 @@ no state between calls (each call opens its own client session).
 
 from __future__ import annotations
 
+import re
 import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -52,6 +53,7 @@ from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.settings import ConnectionsConfig
 from stonks.mcp.client import ApiClient
 from stonks.mcp.server import build_server
+from stonks.mcp.tool_routes import tool_route_calls
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.integration.app.conftest import make_fake_source, make_settings, seed_workspace
@@ -1002,6 +1004,18 @@ _PREVIEW_READ_404 = {"delete_universe", "promote_strategy", "retire_strategy", "
 
 def test_every_tool_has_a_case():
     assert set(CASES) == set(TOOLS)
+
+
+def test_the_inventory_lists_the_route_each_case_reaches():
+    """``stonks.inventory`` reads a tool's routes from its source; the cases
+    below prove by a real call which route it reaches."""
+    calls = tool_route_calls()
+    missing = [
+        name
+        for name, case in CASES.items()
+        if (case.route[0], re.sub(r"{[^}]*}", "{}", case.route[1])) not in calls[name]
+    ]
+    assert missing == []
 
 
 @pytest.mark.anyio
