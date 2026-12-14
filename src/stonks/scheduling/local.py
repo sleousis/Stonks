@@ -251,6 +251,7 @@ def tick_action(ctx: RunContext) -> JobOutcome:
     from stonks.production.settings_builder import build_tick_runtime
     from stonks.production.tick import BackdatedTickError, run_tick
     from stonks.production.tick_failures import tick_row_added, tick_row_count
+    from stonks.production.tick_lock import TickRunningError
     from stonks.registry.store import StrategyRegistry
     from stonks.scheduling.calendar import bars_due
     from stonks.store.lake import DuckDBLake
@@ -294,6 +295,9 @@ def tick_action(ctx: RunContext) -> JobOutcome:
                 )
             except BackdatedTickError as exc:
                 return JobOutcome("skipped", {"reason": "backdated", "error": str(exc)})
+            except TickRunningError as exc:
+                # REQ-PORT-TICK-9: another process runs a tick; the message names it
+                return JobOutcome("skipped", {"reason": "tick_running", "error": str(exc)})
             except Exception as exc:
                 # Past its row insert, run_tick closed the row as error and
                 # alerted. Before it (a locked database) nobody did.

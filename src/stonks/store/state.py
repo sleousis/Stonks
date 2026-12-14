@@ -104,6 +104,11 @@ class SqliteState:
             self._con = None
 
     @property
+    def path(self) -> Path:
+        """The state file (lock files that guard it sit next to it)."""
+        return self._path
+
+    @property
     def con(self) -> sqlite3.Connection:
         if self._con is None:
             raise RuntimeError("SqliteState connection is closed")

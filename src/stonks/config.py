@@ -206,6 +206,8 @@ class AlpacaBrokerConfig(BaseModel):
     allow_short: bool = False
     max_retries: int = 3
     retry_backoff_seconds: float = 1.0
+    #: No answer from Alpaca for this long fails the request (REQ-PORT-TICK-10).
+    timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     api_key: SecretStr | None = Field(default_factory=lambda: _env_secret("ALPACA_API_KEY"))
     secret_key: SecretStr | None = Field(default_factory=lambda: _env_secret("ALPACA_SECRET_KEY"))
 
@@ -422,6 +424,15 @@ class ProductionConfig(BaseModel):
     slippage_bps: float = 0.0
     fee_per_trade: float = 0.0
     max_price_staleness_days: int = 7
+    # REQ-PORT-TICK-22: a real tick in the app holds the lake_write lane, so
+    # no ingest commits while it reads. It waits this long for the lane,
+    # then ends with a plain refusal instead of reading a lake in motion.
+    lake_wait_seconds: float = Field(default=600.0, gt=0)
+    # REQ-PORT-TICK-10: a phase past its limit is stopped. Scoring (the live
+    # strategies, and the test books after the portfolios) gets the first,
+    # each portfolio's book gets the second and then ends as ``error``.
+    signal_timeout_seconds: float = Field(default=3600.0, gt=0)
+    book_timeout_seconds: float = Field(default=900.0, gt=0)
     # Evaluate shadow strategies each tick against virtual portfolios.
     shadow_enabled: bool = True
     # Fraction of each cash dividend withheld as tax in the tick and shadow

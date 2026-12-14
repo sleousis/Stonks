@@ -40,6 +40,7 @@ from stonks.connections.base import (
 )
 from stonks.connections.registry import register_provider
 from stonks.execution.brokers.alpaca import _to_account
+from stonks.execution.brokers.alpaca_http import bound_requests
 from stonks.execution.brokers.symbols import alpaca_symbol_to_ticker
 
 _PAGE_SIZE = 100
@@ -68,7 +69,7 @@ ClientFactory = Callable[[str, str, bool], Any]
 
 
 def _default_factory(api_key: str, secret_key: str, paper: bool) -> Any:
-    return TradingClient(api_key, secret_key, paper=paper, raw_data=True)
+    return bound_requests(TradingClient(api_key, secret_key, paper=paper, raw_data=True))
 
 
 @register_provider("alpaca")

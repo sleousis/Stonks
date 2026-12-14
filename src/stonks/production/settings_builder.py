@@ -111,6 +111,8 @@ def build_tick_settings(
         fee_per_trade=costs.fee_per_trade,
         costs=costs.model,
         max_price_staleness_days=p.max_price_staleness_days,
+        signal_timeout_seconds=p.signal_timeout_seconds,
+        book_timeout_seconds=p.book_timeout_seconds,
         risk=p.risk,
         shadow_enabled=p.shadow_enabled,
         broker_kind=settings.brokers.kind,

@@ -20,7 +20,7 @@ instance that later decides (``StrategyPool``).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from typing import Any
 
@@ -48,11 +48,13 @@ def score_in_workers(
     as_of: date,
     threshold: float,
     workers: int,
+    check: Callable[[], None] | None = None,
 ) -> dict[str, dict[str, float]]:
     """``strategy_id -> ticker -> expected return`` (above ``threshold``)
     for each strategy over its ``tickers``, scored by ``workers`` processes.
     Raises what building the snapshot or the pool raises; a failing
-    ``estimate_return`` only drops that ticker, as in the serial path."""
+    ``estimate_return`` only drops that ticker, as in the serial path.
+    ``check`` raises to stop the run (the tick's time limit)."""
     from stonks.lab.parallel import LakeSnapshot, PortableStrategy, run_tasks
 
     universe = list(dict.fromkeys(t for ts in tickers.values() for t in ts))
@@ -69,7 +71,7 @@ def score_in_workers(
     with LakeSnapshot.build(lake, [*universe, *extra], end=as_of) as snapshot:
         results = run_tasks(
             _score_chunk, tasks, setup=_open_snapshot, payload=str(snapshot.path),
-            max_workers=workers,
+            max_workers=workers, checkpoint=check,
         )  # fmt: skip
     for sid, scores in results:
         out[sid].update(scores)
