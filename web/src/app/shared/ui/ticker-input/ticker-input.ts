@@ -350,7 +350,6 @@ type SaveMode = 'new' | 'existing';
         [open]="pickerOpen()"
         [idPrefix]="idPrefix()"
         [canFetch]="canFetch()"
-        [fetchDenial]="fetchDenial()"
         (picked)="addPicked($event)"
         (dismiss)="pickerOpen.set(false)"
       />
@@ -487,7 +486,6 @@ export class TickerInput {
     () => !this.single() && this.allowSave() && this.session.can('portfolio.manage'),
   );
   protected readonly canFetch = computed(() => this.session.can('lab.run'));
-  protected readonly fetchDenial = computed(() => this.session.whyNot('lab.run'));
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.clearTimer());

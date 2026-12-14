@@ -68,6 +68,7 @@ import { LiveProgress } from '../../shared/ui/live-progress';
 import { PROGRESS_WORDS, cancelLabel } from '../../shared/progress-words';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** The run types the forms on this screen start. */
 export type FormKind = 'backtest' | 'lab_run';
@@ -159,6 +160,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
   selector: 'app-lab-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     GuardedSection,
     TranslatePipe,
     ColumnsPicker,

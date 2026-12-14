@@ -6,6 +6,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from stonks.api.routers import (
+    access_requests,
     account,
     alerts,
     assistant,
@@ -176,6 +177,7 @@ TOKEN_ROUTERS: list[APIRouter] = [
     account.router,
     audit.router,
     people.router,
+    access_requests.router,
     requests.router,
 ]
 

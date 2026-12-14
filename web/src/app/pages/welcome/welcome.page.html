@@ -311,6 +311,7 @@
                         </form>
                         @if (!session.can('portfolio.trade')) {
                           <p class="muted">{{ liveNeedsTrader | t }}</p>
+                          <app-permission-note permission="portfolio.trade" />
                         }
                       }
                     }

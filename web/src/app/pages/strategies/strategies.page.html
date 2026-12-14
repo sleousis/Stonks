@@ -7,6 +7,8 @@
   }
   @if (canLab()) {
     <a actions class="btn" routerLink="/lab">{{ 'Test in the lab' | t }}</a>
+  } @else {
+    <span actions><app-permission-note permission="lab.run" [action]="buildAction" /></span>
   }
   @if (canExport()) {
     <app-export-button
@@ -15,6 +17,8 @@
       [label]="exportLabel"
       [title]="'Every strategy with its approval, reviews and model version' | t"
     />
+  } @else {
+    <span actions><app-permission-note permission="audit.read" [action]="exportAction" /></span>
   }
 </app-page-header>
 

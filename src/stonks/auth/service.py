@@ -45,6 +45,7 @@ from stonks.accounts import (
     UserRepository,
     sign_in_gate,
 )
+from stonks.accounts.access_requests import AccessRequest, AccessRequests, settle_granted
 from stonks.accounts.consents import ConsentService, ConsentStatus
 from stonks.accounts.credential import Credential
 from stonks.accounts.deletion import AccountDeletion
@@ -296,6 +297,8 @@ class UserAuthInfo:
     #: Where the sign-up came from in words (``Tailscale``, ``Internet``),
     #: from the IP on its ``signup.created`` audit row (sign-ups list only).
     signup_place: str | None = None
+    #: The person's last request for trader access (only :meth:`AuthService.me`).
+    access_request: AccessRequest | None = None
 
 
 class AuthService:
@@ -1480,7 +1483,10 @@ class AuthService:
             user = UserRepository(state).get(principal.user_id)
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
             passkeys = len(self._known_passkeys(state, user.id))
-        return UserAuthInfo(user=user, mfa_enrolled=enrolled, passkeys=passkeys)
+            asked = AccessRequests(state).latest(user.id)
+        return UserAuthInfo(
+            user=user, mfa_enrolled=enrolled, passkeys=passkeys, access_request=asked
+        )
 
     def set_language(self, principal: Principal, language: UiLanguage | None) -> User:
         """The signed-in person's console language, kept on the account."""
@@ -1948,6 +1954,8 @@ class AuthService:
                 if not Role(role).can_trade:
                     # a viewer may not trade: their books stop sending orders
                     repo.pause_trading_follows(user_id, "user_viewer", actor=actor)
+                else:
+                    settle_granted(state, user_id, actor=actor, now=self._now())
             if status is not None and status != user.status:
                 # Notices reach active accounts only, so the one about the
                 # disable is queued while the account is still active.

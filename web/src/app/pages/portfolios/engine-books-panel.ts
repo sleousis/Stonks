@@ -5,7 +5,7 @@ import type { EngineBookView } from '../../api/models';
 import { StreamService } from '../../api/stream.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatPercent, formatTime } from '../../core/format/format';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -115,16 +115,12 @@ type LoadState = 'loading' | 'ready' | 'failed';
               <div class="actions">
                 @if (b.stopped) {
                   <a class="btn btn-compact" routerLink="/ops/halts">{{ 'Resume trading' | t }}</a>
-                } @else {
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-compact"
-                    [disabled]="!canStop()"
-                    (click)="openStop(b)"
-                  >
+                } @else if (canStop()) {
+                  <button type="button" class="btn btn-danger btn-compact" (click)="openStop(b)">
                     {{ 'Stop this engine book' | t }}
                   </button>
-                  <app-permission-note permission="killswitch.user" />
+                } @else {
+                  <app-permission-note permission="killswitch.user" [action]="stopAction" />
                 }
               </div>
             </li>
@@ -268,6 +264,7 @@ export class EngineBooksPanel {
   protected readonly state = signal<LoadState>('loading');
   protected readonly books = signal<EngineBookView[]>([]);
   protected readonly engineEnabled = signal(true);
+  protected readonly stopAction = msg('Stop this engine book');
   protected readonly canStop = computed(() => this.session.can('killswitch.user'));
 
   protected readonly stopping = signal<EngineBookView | null>(null);

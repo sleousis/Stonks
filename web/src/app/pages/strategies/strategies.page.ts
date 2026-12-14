@@ -42,6 +42,7 @@ import { STATUS_FILTERS, asStatus, strategyDisplayName, strategyKindName } from 
 import { OnTrialView } from './views/on-trial-view';
 import { RankedView } from './views/ranked-view';
 import { ReviewView } from './views/review-view';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** Enough for any realistic registry; filters, search and paging then run in the browser. */
 const FETCH_LIMIT = 500;
@@ -235,6 +236,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
   selector: 'app-strategies-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     TranslatePipe,
     RouterLink,
     PageHeader,
@@ -264,6 +266,8 @@ export class StrategiesPage {
   private readonly subscriptionsApi = inject(SubscriptionsService);
   private readonly portfolioCtx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
+  protected readonly buildAction = msg('Build and test');
+  protected readonly exportAction = msg('The strategy list as a file');
   /** Building and testing strategies need `lab.run` (REQ-STRAT-UI-8). */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
   private readonly router = inject(Router);

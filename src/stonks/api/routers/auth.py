@@ -39,6 +39,7 @@ from stonks.api.deps import (
     session_token,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.routers.access_requests import AccessRequestView, access_request_view
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
@@ -188,6 +189,9 @@ class MeView(BaseModel):
     idle_sign_out_seconds: int | None = None
     #: The console language kept on the account; null follows the browser.
     language: UiLanguage | None = None
+    #: Your last request for trader access and its answer; null: never asked
+    #: (REQ-UX-ROLE-10).
+    access_request: AccessRequestView | None = None
 
 
 class MeUpdateRequest(BaseModel):
@@ -914,6 +918,7 @@ def _me_view(principal: Principal, auth: AuthService) -> MeView:
         if principal.via == "session"
         else None,
         language=info.user.language,
+        access_request=access_request_view(info.access_request) if info.access_request else None,
     )
 
 

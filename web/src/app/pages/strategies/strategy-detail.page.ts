@@ -439,6 +439,8 @@ export class StrategyDetailPage {
       name: this.detail()?.name,
     }),
   );
+  protected readonly historyAction = msg('Full history as a file');
+  protected readonly testAction = msg('Test and approve');
   /** Testing again needs `lab.run`: a viewer gets no link to it (REQ-STRAT-UI-8). */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
   /** One verb (F53): back to the draft it came from, else into the lab. */

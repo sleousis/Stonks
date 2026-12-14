@@ -692,6 +692,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/access-requests` | List Access Requests | `users.read` |  | [Page_WaitingRequestView_](#page_waitingrequestview_) |
+| POST | `/api/access-requests` | Request Trader Access | `account.self` |  | [AccessRequestView](#accessrequestview) |
+| POST | `/api/access-requests/{request_id}/decline` | Decline Access Request | `users.support` | [DeclineAccessRequest](#declineaccessrequest) | [AccessRequestView](#accessrequestview) |
 | GET | `/api/people` | List People Needing Attention | `users.read` |  | [Page_AttentionView_](#page_attentionview_) |
 | GET | `/api/people/{user_id}` | Open Person | `users.read` |  | [PersonView](#personview) |
 | POST | `/api/people/{user_id}/confirmation-email` | Resend Person Confirmation | `users.support` |  |  |
@@ -1200,6 +1203,18 @@ it leaves a `request.refused` row in the audit log.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `accepted` | true | no |  |
+
+### AccessRequestView
+
+The last request for trader access.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `decided_at` | string \| null | yes |  |
+| `next_at` | string | yes |  |
+| `reason` | string \| null | yes |  |
+| `sent_at` | string | yes |  |
+| `status` | "sent" \| "granted" \| "declined" | yes |  |
 
 ### AccountProfileBody
 
@@ -2925,6 +2940,12 @@ A trading day's note: the plan before, the review after. Replaces what was there
 | `review` | string \| null | yes |  |
 | `updated_at` | string | yes |  |
 | `updated_by` | string | yes |  |
+
+### DeclineAccessRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes |  |
 
 ### DefaultModelSet
 
@@ -5921,6 +5942,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `access_request` | [AccessRequestView](#accessrequestview) \| null | no |  |
 | `display_name` | string | yes |  |
 | `email` | string \| null | yes |  |
 | `idle_sign_out_seconds` | integer \| null | no |  |
@@ -7325,6 +7347,15 @@ What is down now that a signed-in person should know about.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[VersionEventView](#versioneventview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_WaitingRequestView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[WaitingRequestView](#waitingrequestview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -11915,6 +11946,17 @@ What the app runs: the package version and, when known, the commit.
 | `source` | "release" \| "checkout" \| "unknown" | yes | release: a deployed release folder. checkout: a git checkout. unknown: neither. |
 | `title` | string \| null | no |  |
 | `version` | string | yes |  |
+
+### WaitingRequestView
+
+Someone waiting for an answer.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `display_name` | string | yes |  |
+| `id` | integer | yes |  |
+| `sent_at` | string | yes |  |
+| `user_id` | string | yes |  |
 
 ### WalkForwardConfig
 
