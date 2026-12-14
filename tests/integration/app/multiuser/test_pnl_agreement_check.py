@@ -12,6 +12,7 @@ import pytest
 from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.app.context import AppContext
 from stonks.app.pnl_agreement import BookAgreement, PnlAgreementService, report_differences
+from stonks.connections.outside_trades import outside_trades
 from stonks.insights.realised import compare_realised
 from stonks.journal.trips import load_ledger
 from stonks.store.state import SqliteState
@@ -220,3 +221,43 @@ def test_a_london_stock_is_taxed_in_pounds_not_pence(settings, people, book):
     assert got.result.agrees, got.detail()
     assert set(got.result.tax) == {"GBP"}
     assert got.result.base["tax"] == got.result.base["report"] == got.result.tax["GBP"]
+
+
+def test_a_sale_with_no_purchase_on_record_is_named_in_the_tax_file(settings, people, book):
+    """A broker sync can start after the purchase. The file says so instead
+    of passing a short sale off as the truth."""
+    from stonks.app.tax import TaxService
+
+    tax = TaxService(AppContext(settings))
+    assert "older statements" not in tax.gains_csv(book, 2026)
+    with SqliteState(settings.state.path) as state:
+        _outside(state, people["alice"]["id"], book, "snaptrade", [(-5, 60.0, "2026-06-04")])
+    assert "UP.US: your broker or an import reports more sold" in tax.gains_csv(book, 2026)
+    assert "older statements" in tax.open_lots_csv(book, date(2026, 12, 31))
+
+
+@pytest.mark.parametrize(
+    ("rows", "extra"),
+    [
+        ([(-7, 90.0, "2026-03-03"), (-5, 90.0, "2026-03-03")], 0),  # one fill, two rows
+        ([(-12, 90.0, "2026-03-03"), (-3, 91.0, "2026-03-03")], 1),  # and a trade of your own
+        ([(-12, 90.0, "2026-03-03"), (-12, 90.0, "2026-03-03")], 1),
+        ([(-12, 90.0, "2026-03-02")], 1),  # another day is another trade
+    ],
+)
+def test_a_fill_the_broker_reports_in_parts_counts_once(settings, people, book, rows, extra):
+    with SqliteState(settings.state.path) as state:
+        _outside(state, people["alice"]["id"], book, "snaptrade", rows)
+        assert len(outside_trades(state, book)) == extra
+
+
+def test_one_broker_row_for_an_order_filled_in_parts_counts_once(settings, people, book):
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+            " portfolio_id) VALUES ('a3', 'UP.US', 4, 90, 0, '2026-03-03T15:01:00+00:00', ?)",
+            [book],
+        )
+        rows = [(-16, 90.0, "2026-03-03"), (-2, 91.0, "2026-03-03")]
+        _outside(state, people["alice"]["id"], book, "snaptrade", rows)
+        assert [t.quantity for t in outside_trades(state, book)] == [2.0]

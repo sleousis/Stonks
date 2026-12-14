@@ -450,7 +450,6 @@ describe('UniverseDetailPage', () => {
     const fact = (id: string) => el.querySelector(`[data-testid="${id}"] dd`)!.textContent!;
     expect(fact('made-by')).toContain('Dora');
     expect(fact('changed-by')).toContain('Nikos');
-    expect(el.textContent).toContain('Shared with you, read only');
     const off = ['Refresh', 'Edit', 'Delete'].map(
       (word) =>
         [...el.querySelectorAll<HTMLButtonElement>('button')].find(

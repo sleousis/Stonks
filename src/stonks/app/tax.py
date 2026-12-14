@@ -25,7 +25,11 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.activity_match import matched_import_ids
-from stonks.connections.outside_trades import OutsideTrade, outside_trades
+from stonks.connections.outside_trades import (
+    ACTIVITY_ID_BASE,
+    OutsideTrade,
+    outside_trades,
+)
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import FxRates, RatesUsed, load_fx_rates, normalize_currency
@@ -568,6 +572,7 @@ class TaxService:
         inputs = self._lot_inputs(portfolio_id)
         rows = self._gains_rows(inputs, year)
         notes = file_notes("gains", inputs.settings, inputs.base, rows, period=f"tax year {year}")
+        notes += [f"# {n}" for n in _history_note(inputs)]
         return to_csv(GAINS_COLUMNS, rows, notes)
 
     def _gains_rows(self, inputs: _LotInputs, year: int) -> list[dict[str, Any]]:
@@ -587,6 +592,7 @@ class TaxService:
         notes = file_notes(
             "open_lots", inputs.settings, inputs.base, rows, period=f"lots open on {day}"
         )
+        notes += [f"# {n}" for n in _history_note(inputs)]
         return to_csv(OPEN_LOT_COLUMNS, rows, notes)
 
     def _open_lot_rows(self, inputs: _LotInputs, day: date) -> list[dict[str, Any]]:
@@ -624,6 +630,7 @@ class TaxService:
             base,
         )
         notes = [view.matching_rule] if view.matching_rule else []
+        notes += _history_note(inputs)
         if lots_day.month != 12 or lots_day.day != 31:
             notes.append(f"The year still runs: these files go up to {lots_day.isoformat()}.")
         return build_pack(
@@ -955,6 +962,31 @@ def _outside_fill(trade: OutsideTrade) -> TaxFill:
         filled_at=trade.traded_at,
         currency=trade.currency,
     )
+
+
+def _history_note(inputs: _LotInputs) -> list[str]:
+    """A warning naming the tickers where a broker's or an import's sale sold
+    more than the trades on record held. A broker sync often starts after
+    the purchase, and the replay then reads that sale as a short sale."""
+    due: dict[str, list[TaxSplit]] = {}
+    for split in sorted(inputs.splits, key=lambda s: s.ex_date):
+        due.setdefault(split.ticker, []).append(split)
+    held: dict[str, float] = {}
+    short: set[str] = set()
+    for f in sorted(inputs.fills, key=lambda f: (f.filled_at, f.id)):
+        waiting = due.get(f.ticker, [])
+        while waiting and waiting[0].ex_date <= f.day:
+            held[f.ticker] = held.get(f.ticker, 0.0) * waiting.pop(0).ratio
+        signed = f.quantity if f.side == "buy" else -f.quantity
+        held[f.ticker] = held.get(f.ticker, 0.0) + signed
+        if f.id >= ACTIVITY_ID_BASE and f.side == "sell" and held[f.ticker] < -_EPS:
+            short.add(f.ticker)
+    if not short:
+        return []
+    return [
+        f"{', '.join(sorted(short))}: your broker or an import reports more sold than bought here, "
+        "so the sale counts as a short sale. If you bought earlier, import the older statements."
+    ]
 
 
 def _imported_dividends(state: SqliteState, portfolio_id: str) -> list[DividendEvent]:
