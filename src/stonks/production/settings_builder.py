@@ -11,6 +11,7 @@ from datetime import date
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.accounts.models import Portfolio as AccountPortfolio
 from stonks.config import Settings
+from stonks.config_overrides.fingerprint import settings_fingerprint
 from stonks.core.protocols import Broker
 from stonks.core.types import Portfolio
 from stonks.engine.book_checks import engine_sleeves
@@ -135,6 +136,8 @@ def build_tick_settings(
         execution=settings.backtest.execution,
         lots=settings.backtest.lots,
         engine_sleeves=engine_sleeves(settings.engine),
+        budget_seconds=p.tick_budget_minutes * 60.0,
+        settings_hash=settings_fingerprint(settings),
     )
 
 

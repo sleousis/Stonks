@@ -75,6 +75,7 @@ def pinned_clock(monkeypatch):
         return f"tick_{as_of.isoformat()}_{counter['n']}"
 
     monkeypatch.setattr(tick_mod, "_new_tick_id", tick_id)
+    monkeypatch.setattr(tick_mod, "perf_counter", lambda: 0.0)  # phase timings
     for mod in (tick_mod, shadow_mod, registry_mod, artifact_mod):
         monkeypatch.setattr(mod, "_iso_now", lambda: FIXED_NOW)
 

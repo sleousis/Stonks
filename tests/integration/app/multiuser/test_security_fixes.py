@@ -328,3 +328,26 @@ def test_a_crashed_jobs_raw_error_is_shown_to_admins_only(client, app, people):
     assert seen["error_detail"] == "TypeError: cannot pickle '_thread.lock' object"
     listed = client.get("/api/jobs", headers=ada).json()["items"]
     assert "_thread.lock" in str([j["error_detail"] for j in listed if j["id"] == job.id])
+
+
+def test_tick_setting_overrides_show_to_admins_only(client, settings, people):
+    """Console settings are an admin read (``settings.read``), so the copy a
+    tick run stores is too (REQ-ACCT-SET-7). The hash shows to everyone."""
+    from stonks.store.state import SqliteState
+
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, status, settings_hash,"
+            " settings_overrides_json) VALUES ('t_set', '2026-12-01T21:00:00Z', 'ok', 'h1', ?)",
+            ['{"production.tick_budget_minutes": 5}'],
+        )
+    ada, alice = people["ada"]["headers"], people["alice"]["headers"]
+    for headers, shown in ((ada, {"production.tick_budget_minutes": 5}), (alice, None)):
+        one = client.get("/api/ticks/t_set", headers=headers).json()
+        [listed] = [
+            t for t in client.get("/api/ticks", headers=headers).json()["items"]
+            if t["id"] == "t_set"
+        ]  # fmt: skip
+        for body in (one, listed):
+            assert body["settings_hash"] == "h1"
+            assert body["settings_overrides"] == shown

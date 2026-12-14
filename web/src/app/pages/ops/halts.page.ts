@@ -26,6 +26,7 @@ import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -126,6 +127,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
     ResumeSheet,
     StrategyStopsPanel,
     ControlsReviewCard,
+    NoBook,
     TranslatePipe,
   ],
   templateUrl: './halts.page.html',
@@ -147,6 +149,13 @@ export class HaltsPage {
    */
   readonly scope = input<string | undefined>();
   private readonly allScopes = computed(() => this.scope() === 'all');
+  /**
+   * A first-time user with no portfolio (REQ-PORT-UX-14): what shows here
+   * and one action to open a paper portfolio. System > Halts never asks.
+   */
+  protected readonly noBook = computed(
+    () => !this.allScopes() && bookState(this.portfolios) === 'none',
+  );
   protected readonly title = computed(() => (this.allScopes() ? t('Halts') : t('Stop and resume')));
 
   /** Turning the kill switch on (one portfolio). */

@@ -11,7 +11,7 @@ the same tick id replaces its row; a new tick id adds one.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
@@ -42,6 +42,9 @@ class PortfolioRun:
     error: str | None = None
     paper_subscriptions: Sequence[str] = ()
     auto_subscriptions: Sequence[str] = ()
+    #: The constructor (``method``) and every knob value of this run, flat
+    #: (REQ-PORT-CON-16). ``None`` for rows before migration 109.
+    construction: Mapping[str, Any] | None = None
 
     @classmethod
     def from_row(cls, row: Any) -> PortfolioRun:
@@ -61,6 +64,7 @@ class PortfolioRun:
             error=row["error"],
             paper_subscriptions=tuple(json.loads(row["paper_subscriptions_json"])),
             auto_subscriptions=tuple(json.loads(row["auto_subscriptions_json"])),
+            construction=_construction(row),
         )
 
 
@@ -69,7 +73,28 @@ def runs_recorded(state: SqliteState) -> bool:
     return bool(state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE]))
 
 
+def _construction(row: Any) -> dict[str, Any] | None:
+    try:
+        raw = row["construction_json"]
+    except (IndexError, KeyError):  # a row from before migration 109
+        return None
+    return json.loads(raw) if raw else None
+
+
+def _has_construction(state: SqliteState) -> bool:
+    return any(r["name"] == "construction_json" for r in state.sql(f"PRAGMA table_info({TABLE})"))
+
+
 def record_run(state: SqliteState, run: PortfolioRun) -> None:
+    _record(state, run)
+    if run.construction is not None and _has_construction(state):
+        state.execute(
+            f"UPDATE {TABLE} SET construction_json = ? WHERE tick_id = ? AND portfolio_id = ?",
+            [json.dumps(dict(run.construction), sort_keys=True), run.tick_id, run.portfolio_id],
+        )
+
+
+def _record(state: SqliteState, run: PortfolioRun) -> None:
     state.execute(
         f"""
         INSERT INTO {TABLE}
@@ -114,3 +139,68 @@ def list_runs(state: SqliteState, portfolio_id: str, *, limit: int = 100) -> lis
         [portfolio_id, limit],
     )
     return [PortfolioRun.from_row(r) for r in rows]
+
+
+@dataclass(frozen=True)
+class KnobChange:
+    """One construction knob of the latest run against the run before."""
+
+    name: str
+    value: Any
+    #: The value the run before used (``None`` when it had no such knob).
+    previous: Any = None
+    changed: bool = False
+
+
+@dataclass(frozen=True)
+class ConstructionRecord:
+    """How the latest run built the book and what changed since the run
+    before (REQ-PORT-CON-16)."""
+
+    portfolio_id: str
+    tick_id: str
+    as_of: date
+    method: str | None
+    knobs: tuple[KnobChange, ...]
+    previous_tick_id: str | None = None
+    previous_as_of: date | None = None
+    #: The constructor changed too (the knobs then belong to another one).
+    method_changed: bool = False
+
+
+def construction_record(state: SqliteState, portfolio_id: str) -> ConstructionRecord | None:
+    """The newest recorded construction of ``portfolio_id`` against the
+    one before it, or ``None`` when no run recorded one."""
+    if not runs_recorded(state) or not _has_construction(state):
+        return None
+    rows = state.sql(
+        f"SELECT tick_id, as_of, construction_json FROM {TABLE}"
+        " WHERE portfolio_id = ? AND construction_json IS NOT NULL"
+        " ORDER BY as_of DESC, id DESC LIMIT 2",
+        [portfolio_id],
+    )
+    if not rows:
+        return None
+    latest = dict(json.loads(rows[0]["construction_json"]))
+    before = dict(json.loads(rows[1]["construction_json"])) if len(rows) > 1 else None
+    method = latest.pop("method", None)
+    previous_method = before.pop("method", None) if before is not None else None
+    knobs = tuple(
+        KnobChange(
+            name=name,
+            value=latest.get(name),
+            previous=None if before is None else before.get(name),
+            changed=before is not None and before.get(name) != latest.get(name),
+        )
+        for name in sorted(str(k) for k in {*latest, *(before or {})})
+    )
+    return ConstructionRecord(
+        portfolio_id=portfolio_id,
+        tick_id=rows[0]["tick_id"],
+        as_of=date.fromisoformat(rows[0]["as_of"]),
+        method=method,
+        knobs=knobs,
+        previous_tick_id=rows[1]["tick_id"] if before is not None else None,
+        previous_as_of=date.fromisoformat(rows[1]["as_of"]) if before is not None else None,
+        method_changed=before is not None and previous_method != method,
+    )

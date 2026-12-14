@@ -58,6 +58,14 @@
     />
   </section>
   <p class="as-of">{{ asOf() }}</p>
+  @if (staleDay(); as day) {
+    <!-- REQ-PORT-PNL-13: the newest price behind the figures is over a trading day old. -->
+    <p class="callout stale-note" data-tone="warn" role="status">
+      {{
+        'Stale: these figures use prices from {day}, more than one trading day ago.' | t: { day }
+      }}
+    </p>
+  }
   <details class="explain">
     <summary>
       <span class="disclosure-chev" aria-hidden="true"></span>{{ 'What these figures mean' | t }}
@@ -120,6 +128,51 @@
         }
       </ul>
     }
+  }
+
+  @if (costs(); as c) {
+    <!-- REQ-PORT-PNL-15 and PNL-19: what the change is made of, and corrected days. -->
+    <section class="page-section cost-split" aria-labelledby="costs-title">
+      <header class="section-head">
+        <h2 id="costs-title">{{ 'What moved the value' | t }}</h2>
+      </header>
+      <dl class="cost-list">
+        <div>
+          <dt>{{ 'Market moves' | t }}</dt>
+          <dd class="num">{{ signedMoney(c.market) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'Fees' | t }}</dt>
+          <dd class="num">{{ cost(c.fees) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'Financing' | t }}</dt>
+          <dd class="num">{{ cost(c.financing) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'Slippage' | t }}</dt>
+          <dd class="num">{{ cost(c.slippage) }}</dd>
+        </div>
+        <div class="total">
+          <dt>{{ 'Change after costs' | t }}</dt>
+          <dd class="num">{{ signedMoney(c.total) }}</dd>
+        </div>
+      </dl>
+      <p class="muted">
+        {{
+          'Since the first snapshot, deposits and withdrawals taken out. Slippage is the fill price against the price when the order reached the market.'
+            | t
+        }}
+      </p>
+      @if (corrections().length) {
+        <h3 class="sub">{{ 'Corrected days' | t }}</h3>
+        <ul class="corrections">
+          @for (fix of corrections(); track fix.recorded_at + fix.day) {
+            <li>{{ correctionLine(fix) }}</li>
+          }
+        </ul>
+      }
+    </section>
   }
 
   <div class="cols overview">

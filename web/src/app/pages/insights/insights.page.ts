@@ -17,6 +17,7 @@ import type {
   InsightsView,
   Opinion,
   PeriodPnl,
+  PnlCorrectionView,
   SnapshotView,
 } from '../../api/models';
 import { PortfolioService } from '../../api/portfolio.service';
@@ -51,6 +52,13 @@ import { BookStamp } from '../../shared/ui/book-stamp';
 const HISTORY_PAGE = 20;
 /** A share this large reads as all of it. */
 const ALL_OF_IT = 0.995;
+
+/** Who changed a past day (REQ-PORT-PNL-19). */
+const CORRECTION_SOURCES: Record<string, string> = {
+  tick: msg('a trading run'),
+  sync: msg('a broker sync'),
+  import: msg('a statement import'),
+};
 
 export type AllocationDimension = 'asset_class' | 'sector' | 'currency' | 'ticker';
 export const DIMENSIONS: readonly SegmentOption<AllocationDimension>[] = [
@@ -163,6 +171,11 @@ export class InsightsPage {
     params: () => this.bookParams(),
     loader: () => this.insightsApi.agreement(),
   });
+  /** The P&L series: its stale marker, cost split and corrected days (REQ-PORT-PNL-13, 15, 19). */
+  protected readonly pnl = resource({
+    params: () => this.bookParams(),
+    loader: () => this.portfolioApi.pnl(),
+  });
   protected readonly totals = resource({
     params: () => (this.canSeeTotals() ? {} : undefined),
     loader: () => this.insightsApi.totals(),
@@ -187,7 +200,12 @@ export class InsightsPage {
   protected readonly historyPage = keepLatest(this.history);
   protected readonly historyPageSize = HISTORY_PAGE;
 
-  protected readonly auto = autoRefresh(() => [this.insights, this.agreement, this.history]);
+  protected readonly auto = autoRefresh(() => [
+    this.insights,
+    this.agreement,
+    this.history,
+    this.pnl,
+  ]);
 
   protected readonly dimensions = DIMENSIONS;
   protected readonly dimension = signal<AllocationDimension>('asset_class');
@@ -251,6 +269,36 @@ export class InsightsPage {
       ? t('From the last broker sync on {when}, valued at the latest prices.', { when })
       : t('From the last trading run on {when}, valued at the latest prices.', { when });
   });
+
+  /** The as-of day when the newest price behind the figures is stale (REQ-PORT-PNL-13). */
+  protected readonly staleDay = computed(() => {
+    const view = this.insights.hasValue() ? this.insights.value().day_change : null;
+    const series = this.pnl.hasValue() ? this.pnl.value() : null;
+    const day = view?.stale ? view.day : series?.stale ? series.as_of : null;
+    return day ? formatDate(day) : null;
+  });
+  protected readonly costs = computed(() =>
+    this.pnl.hasValue() && (this.pnl.value().rows ?? []).length > 1
+      ? (this.pnl.value().costs ?? null)
+      : null,
+  );
+  protected readonly corrections = computed(() =>
+    this.pnl.hasValue() ? (this.pnl.value().corrections ?? []) : [],
+  );
+  /** A cost as the negative change it made ("-$2.00"), never "-$0.00". */
+  protected cost(value: number): string {
+    return this.signedMoney(value ? -value : 0);
+  }
+  /** "4 Dec: 10,110.00 became 10,105.00 (a trading run)." */
+  protected correctionLine(fix: PnlCorrectionView): string {
+    const values = {
+      day: formatDate(fix.day),
+      before: this.money(fix.previous_value),
+      after: this.money(fix.new_value),
+      source: t(CORRECTION_SOURCES[fix.source] ?? fix.source),
+    };
+    return t('{day}: {before} became {after} ({source}).', values);
+  }
 
   protected readonly dayChange = computed(() => {
     if (!this.insights.hasValue()) return null;

@@ -7,6 +7,7 @@ import pytest
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.fills import ExecutionSettings, FillModelSettings
 from stonks.config import Settings
+from stonks.config_overrides.fingerprint import settings_fingerprint
 from stonks.lab.parallel import default_max_workers
 from stonks.notify import CompositeNotifier
 from stonks.production.settings_builder import build_tick_runtime, build_tick_settings
@@ -47,6 +48,7 @@ def test_build_tick_settings_maps_every_production_field():
         execution=settings.backtest.execution,
         # production's default keeps a test book for approved strategies (F28)
         model_books="all",
+        settings_hash=settings_fingerprint(settings),
     )
 
 

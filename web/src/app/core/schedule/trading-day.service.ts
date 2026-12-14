@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 
-import type { MarketSessionsView, ScheduledJobView } from '../../api/models';
+import type { MarketSessionsView, MissedRunView, ScheduledJobView } from '../../api/models';
 import { ScheduleService } from '../../api/schedule.service';
 import { nextTradingRun } from './job-labels';
 
@@ -29,6 +29,7 @@ export class TradingDayService {
   private readonly marketSignal = signal<MarketSessionsView | null>(null);
   /** `running` from the last read; null until read or when the server leaves it out. */
   private readonly runningSignal = signal<boolean | null>(null);
+  private readonly missedSignal = signal<MissedRunView | null>(null);
   private readonly loadedSignal = signal(false);
   private readonly settledSignal = signal(false);
   private readonly passed = signal(0);
@@ -36,6 +37,8 @@ export class TradingDayService {
 
   readonly jobs = this.jobsSignal.asReadonly();
   readonly market = this.marketSignal.asReadonly();
+  /** The newest trading run not finished 15 minutes after it was due (REQ-PORT-TICK-19). */
+  readonly missedRun = this.missedSignal.asReadonly();
   /** True once a read succeeded: an empty `jobs` then means nothing is scheduled. */
   readonly loaded = this.loadedSignal.asReadonly();
   /** True once the first read finished, well or not: a page stops waiting for it. */
@@ -64,6 +67,7 @@ export class TradingDayService {
       this.jobsSignal.set(view.jobs);
       this.marketSignal.set(view.market ?? null);
       this.runningSignal.set(typeof view.running === 'boolean' ? view.running : null);
+      this.missedSignal.set(view.missed_trading_run ?? null);
       this.loadedSignal.set(true);
       this.arm();
     } catch {
