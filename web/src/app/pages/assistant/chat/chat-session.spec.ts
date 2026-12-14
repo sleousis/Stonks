@@ -418,6 +418,44 @@ describe('ChatSession', () => {
     expect(api['send'].mock.calls[1][1]).toMatchObject({ text: 'Charlie' });
   });
 
+  it('CHAT-QUEUE-2: a row the server confirms keeps its place before rows still being sent', async () => {
+    // ACHAT-E2E-30 on CI: the confirmed row moved to the end, so "Remove
+    // queued message 2" removed the first message and the second one ran.
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    const answers: ((v: unknown) => void)[] = [];
+    api['send'].mockImplementation(() => new Promise((r) => answers.push(r)));
+    const row = (id: string, clientMessageId: string, text: string) => ({
+      message: null,
+      queueItem: {
+        id,
+        clientMessageId,
+        text,
+        attachmentIds: [],
+        contextRefs: [],
+        state: 'queued',
+        createdAt: T0,
+      },
+    });
+    const one = session.send({ text: 'one', attachmentIds: [], contextRefs: [] }, 'cm-1');
+    const two = session.send({ text: 'two', attachmentIds: [], contextRefs: [] }, 'cm-2');
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0](row('q1', 'cm-1', 'one'));
+    await one;
+    expect(session.queue().items.map((q) => q.id)).toEqual(['q1', 'local:cm-2']);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1](row('q2', 'cm-2', 'two'));
+    await two;
+    expect(session.queue().items.map((q) => q.id)).toEqual(['q1', 'q2']);
+  });
+
   it('CHAT-QUEUE-2: an edit saved before the server has the row reaches the server', async () => {
     // ACHAT-E2E-30 on CI: Save came while the row was still local, so the
     // edit stayed in the page and the server ran the old text.

@@ -1031,12 +1031,20 @@ export class ChatSession {
         this.pendingEdits.delete(clientMessageId);
         this._state.update((s) => {
           const without = removeLocal(s, clientMessageId);
-          const items = without.queue.items.filter((q) => q.clientMessageId !== clientMessageId);
+          const sent = result.queueItem as QueueItem;
+          const items = without.queue.items;
+          // The confirmed row keeps its place: moved to the end, it would jump
+          // behind rows still being sent, and Remove would hit the wrong one.
+          const mine = (q: QueueItem) => q.clientMessageId === clientMessageId;
           return {
             ...without,
             queue: {
               ...without.queue,
-              items: back ? items : [...items, result.queueItem as QueueItem],
+              items: back
+                ? items.filter((q) => !mine(q))
+                : items.some(mine)
+                  ? items.map((q) => (mine(q) ? sent : q))
+                  : [...items, sent],
             },
           };
         });
