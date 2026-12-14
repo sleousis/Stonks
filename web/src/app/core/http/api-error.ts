@@ -207,6 +207,10 @@ function isProblem(body: unknown): body is ProblemDetails {
 }
 
 function toFieldError(raw: Record<string, unknown>): FieldError {
+  // A rule of Stonks' own names its field and says why (`{field, code, message}`).
+  if (typeof raw['field'] === 'string' && typeof raw['message'] === 'string') {
+    return { field: raw['field'], message: raw['message'] };
+  }
   const loc = Array.isArray(raw['loc']) ? (raw['loc'] as unknown[]) : [];
   // Drop the "body"/"query" prefix FastAPI puts first.
   const path = loc.filter((p, i) => !(i === 0 && (p === 'body' || p === 'query' || p === 'path')));

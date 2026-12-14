@@ -298,6 +298,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Calls to the data vendor left today. At zero, data updates wait for midnight UTC.',
     ),
   },
+  key_locations: {
+    title: msg('Where the keys are kept'),
+    meaning: msg(
+      'Someone else must be able to find the keys a restore needs. Stonks asks once a year if the recorded places are still true.',
+    ),
+  },
   deploys: {
     title: msg('Automatic updates'),
     meaning: msg(
@@ -349,6 +355,7 @@ export const CHECK_ACTIONS: Readonly<Record<string, { label: string; link: strin
   var_violations: { label: msg('Open risk'), link: '/insights/risk' },
   lab_queue: { label: msg('Open the lab'), link: '/lab' },
   risk_halts: { label: msg('Open halts'), link: '/ops/halts' },
+  key_locations: { label: msg('Open backups'), link: '/ops/schedule' },
 };
 
 /** One line on what the check watches, or null for a check we do not know. */

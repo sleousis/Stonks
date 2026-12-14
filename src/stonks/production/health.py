@@ -35,6 +35,10 @@ Checks:
   backfill moves, and how old each scheduled data job's last success is
   (:mod:`stonks.production.data_checks`). Neither opens the halt.
 
+- ``key_locations`` (with settings): the owner recorded where the keys are
+  kept and confirmed it within ``key_location_confirm_days``
+  (REQ-OPS-ABS-4, :mod:`stonks.production.key_locations`). Always a warning.
+
 A check that itself crashes (missing table, locked file) is reported as
 failed rather than raised: a health command that dies is not a healthy one.
 
@@ -155,6 +159,8 @@ def check_health(
         checks.extend(_guard("local_backup", lambda: [local_backup_check(settings, now, state)]))
     if settings is not None and settings.backup.offsite.enabled:
         checks.extend(_guard("offsite_backup", lambda: [offsite_backup_check(settings, now)]))
+    if settings is not None:
+        checks.extend(_guard("key_locations", lambda: [_key_locations(state, config, now)]))
     report = HealthReport(checks=checks, checked_at=now)
     _log.info(
         "health.checked",
@@ -343,6 +349,12 @@ def offsite_backup_check(settings: Any, now: datetime) -> HealthCheck:
         detail=result.detail,
         alert_key=f"{status}: {result.newest_id or 'none'}",
     )
+
+
+def _key_locations(state: SqliteState, config: HealthConfig, now: datetime) -> HealthCheck:
+    from stonks.production.key_locations import key_locations_check
+
+    return key_locations_check(state, config, now)
 
 
 def _disk_space(lake_path: Path | None, config: HealthConfig) -> list[HealthCheck]:

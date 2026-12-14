@@ -332,6 +332,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `lake_open` (Market data file) | DuckDB cannot open the lake file. The detail names the file and why: damaged, written by a newer DuckDB, or held by another process. It opens the operational halt, and while it fails no halt clears, since nobody can say the data is fresh. The checks that read the lake are left out until it opens. | none |
 | `backfill_stalled` (Backfill is moving) | A running backfill stored nothing for more than N minutes, waits on purpose (the budget reset) left out. It never opens the operational halt. See [backfill.md](backfill.md#when-it-stalls). | `stalled_backfill_minutes` (90) |
 | `data_job:<job>` (Scheduled update) | A scheduled data job (prices, metadata, universes, calendars, borrow) last succeeded more than N days ago, or its newest run failed. A warning: it never makes the report unhealthy. The watchdog sends the alert for a missed run. The Data page shows the same ages (`GET /api/data/jobs`). | `max_data_job_age_days` (4) |
+| `key_locations` (Where the keys are kept) | A warning: nobody recorded where the keys are kept, or the last confirmation is older than N days. It never names the place. See [Where the keys are kept](#where-the-keys-are-kept). | `key_location_confirm_days` (365) |
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
 
@@ -1585,6 +1586,16 @@ A trader can stop one strategy in their own portfolios, without stopping anythin
 - `strategy_stops` is append-only like `risk_halts`, and every stop and resume writes an `audit_log` row.
 - In the console: Stopped strategies on the Halts page.
 
+### Where the keys are kept
+
+A restore after a lost machine needs the backup keys (`STONKS_BACKUP_KEYS`), the app's secret keys (`STONKS_SECRET_KEYS`) and the bucket access. Someone else must be able to find them when the owner cannot help (REQ-OPS-ABS-4).
+
+- On Schedule and backups an admin writes where each one is kept and who else can reach it, in words. `GET /api/key-locations` reads it and `POST /api/key-locations/confirm` saves it (both admin, audited as `key_locations.confirm` without the words).
+- Write a place, never a key. Text that looks like a key, or that holds one of this install's own keys, is refused and not repeated. A short password in plain words cannot be told from a place, so do not write one.
+- For something this install does not use, write "not used".
+- The `key_locations` check warns until all three are recorded, and asks for a new confirmation every 365 days (`[production.health] key_location_confirm_days`).
+- The record is in the app, so it is gone while the app is down. Keep a paper copy with the printed [owner-away page](runbooks/owner-away.md).
+
 ### Controls review
 
 Once a quarter the admins review the risk controls. Nothing blocks while it waits.
@@ -1945,6 +1956,7 @@ The dump only reads the process. It does not pause or stop it, so take it before
 
 ## Runbooks
 
+- [When the owner is away](runbooks/owner-away.md): one page to print, for a person with no technical knowledge
 - [Tick failed](runbooks/tick-failed.md)
 - [Data stale or bad](runbooks/data-stale.md)
 - [Back up and restore](runbooks/restore.md)

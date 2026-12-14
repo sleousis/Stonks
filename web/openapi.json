@@ -6429,6 +6429,26 @@
         "title": "Concentration",
         "type": "object"
       },
+      "ConfirmKeyLocationsRequest": {
+        "properties": {
+          "backup_keys": {
+            "$ref": "#/components/schemas/KeyPlaceRequest"
+          },
+          "bucket_access": {
+            "$ref": "#/components/schemas/KeyPlaceRequest"
+          },
+          "secret_keys": {
+            "$ref": "#/components/schemas/KeyPlaceRequest"
+          }
+        },
+        "required": [
+          "backup_keys",
+          "secret_keys",
+          "bucket_access"
+        ],
+        "title": "ConfirmKeyLocationsRequest",
+        "type": "object"
+      },
       "ConnectWithKeysRequest": {
         "additionalProperties": false,
         "description": "API-key connect. ``fields`` are the provider's ``credential_fields``\n(plus ``paper`` for brokers with a paper endpoint). They are write-only:\nnever logged, stored only sealed, never returned.",
@@ -15846,6 +15866,12 @@
             "title": "Ingest Failure Lookback Hours",
             "type": "integer"
           },
+          "key_location_confirm_days": {
+            "default": 365,
+            "minimum": 1.0,
+            "title": "Key Location Confirm Days",
+            "type": "integer"
+          },
           "late_fire_lookback_hours": {
             "default": 24,
             "minimum": 1.0,
@@ -19958,6 +19984,118 @@
           "review"
         ],
         "title": "JournalTradeView",
+        "type": "object"
+      },
+      "KeyLocationView": {
+        "properties": {
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "key": {
+            "enum": [
+              "backup_keys",
+              "secret_keys",
+              "bucket_access"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it is kept, in words.",
+            "title": "Place"
+          },
+          "who_else": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who else can reach it.",
+            "title": "Who Else"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "KeyLocationView",
+        "type": "object"
+      },
+      "KeyLocationsView": {
+        "description": "Where the keys a restore needs are kept. Never a key value.",
+        "properties": {
+          "confirm_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the next confirmation is due. Null while a place is missing.",
+            "title": "Confirm By"
+          },
+          "due": {
+            "description": "A place is missing, or the confirmation is too old.",
+            "title": "Due",
+            "type": "boolean"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/KeyLocationView"
+            },
+            "title": "Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys",
+          "due"
+        ],
+        "title": "KeyLocationsView",
+        "type": "object"
+      },
+      "KeyPlaceRequest": {
+        "properties": {
+          "place": {
+            "description": "Where it is kept, in words. Never the key.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Place",
+            "type": "string"
+          },
+          "who_else": {
+            "description": "Who else can reach it, or \"nobody\".",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Who Else",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "who_else"
+        ],
+        "title": "KeyPlaceRequest",
         "type": "object"
       },
       "KillSwitchRequest": {
@@ -85476,6 +85614,172 @@
         "tags": [
           "journal"
         ]
+      }
+    },
+    "/api/key-locations": {
+      "get": {
+        "description": "Where the backup keys, the app's secret keys and the bucket access\nare kept, who else can reach them, and when to confirm it again.",
+        "operationId": "getKeyLocations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyLocationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Key Locations",
+        "tags": [
+          "key locations"
+        ],
+        "x-permission": "settings.read"
+      }
+    },
+    "/api/key-locations/confirm": {
+      "post": {
+        "description": "Record where each key is kept, as a place in words, and that it is\ntrue today (audited). Text that looks like a key is refused.",
+        "operationId": "confirmKeyLocations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmKeyLocationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyLocationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Key Locations",
+        "tags": [
+          "key locations"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/lab/backtests": {
