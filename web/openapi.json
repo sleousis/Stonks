@@ -9189,6 +9189,18 @@
             "title": "Id",
             "type": "string"
           },
+          "progress_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress At"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -76187,9 +76199,87 @@
         "x-permission": "app.restart"
       }
     },
+    "/api/deploy/backup/prepare": {
+      "post": {
+        "description": "Get the slow part of the next backup done while the app still works,\nbefore an update drains it. Poll ``GET /api/deploy/backup/{id}``.",
+        "operationId": "prepareDeployBackup",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployBackupView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prepare Deploy Backup",
+        "tags": [
+          "deploys"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
     "/api/deploy/backup/{job_id}": {
       "get": {
-        "description": "The update's backup job; asking keeps a drained app drained while it\nruns.",
+        "description": "The update's backup job, or its preparation; asking keeps a drained\napp drained while it runs.",
         "operationId": "getDeployBackup",
         "parameters": [
           {
@@ -76278,7 +76368,7 @@
     },
     "/api/deploy/backup/{job_id}/verify": {
       "post": {
-        "description": "Verify the update's backup (checksums, schema versions, row counts).",
+        "description": "Whether the update's backup is verified. Its job checks checksums,\nsizes, schema versions and row counts before it stores the backup, and\nfails otherwise, so this answers at once.",
         "operationId": "verifyDeployBackup",
         "parameters": [
           {
