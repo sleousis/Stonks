@@ -4,9 +4,10 @@ entry that calls a path the API does not serve fails."""
 
 from __future__ import annotations
 
+import io
 import json
 from functools import cache
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -86,9 +87,14 @@ def test_a_path_the_reader_cannot_follow_fails_instead_of_being_left_out(tmp_pat
         tool_route_calls([odd_tools])
 
 
-def test_it_prints_as_a_table_and_as_json(capsys):
+def test_it_prints_as_a_table_and_as_json(monkeypatch):
+    # The module's own stdout, not capsys: the process's stdout also takes the
+    # log lines of threads an earlier test left behind, and one slow query
+    # there broke the JSON.
+    out = io.StringIO()
+    monkeypatch.setattr(inventory, "sys", SimpleNamespace(stdout=out, argv=["inventory"]))
     inventory.main(["--json"])
-    data = json.loads(capsys.readouterr().out)
+    data = json.loads(out.getvalue())
     assert len(data) == len(_entries())
     text = inventory.render_markdown(_entries())
     assert "| command | `stonks tick` | shell (admin) |  |" in text
