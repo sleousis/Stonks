@@ -259,7 +259,10 @@ def test_the_manual_ticket_is_a_bottom_sheet_on_a_phone(browse, stack):
     review.scroll_into_view_if_needed()
     review.click()
     _in_sight(page, page.locator('[aria-invalid="true"]').first, "the first field to fix")
-    _in_sight(page, page.locator(".hint.error, .error").first, "what is wrong with it")
+    # The ticker is first, and its search covers the page: it says why it opened.
+    _in_sight(page, page.locator(".ti-sheet-error"), "what is wrong with it")
+    _check(page, "ticker search with an error")
+    page.locator("app-ticker-input").get_by_role("button", name="Done").click()
     _check(page, "new order with errors")
 
     # One mistake in the middle of the form, with the button far below it.
@@ -370,7 +373,9 @@ def test_universe_members_and_calendar_tables_fit_a_phone(browse, stack):
         if members.locator("tbody tr").count():
             break
         page.wait_for_timeout(500)
-    _in_sight(page, members.get_by_text("AAA.US", exact=True).first, "a member's ticker")
+    member = members.get_by_text("AAA.US", exact=True).first
+    member.scroll_into_view_if_needed()
+    _in_sight(page, member, "a member's ticker")
     _check(page, "universe members")
 
     v.go("/calendar")

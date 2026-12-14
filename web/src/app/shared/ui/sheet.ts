@@ -123,7 +123,7 @@ import { FocusReturn } from './focus-return';
       }
       /* One short question: only as tall as it needs, on the bottom edge. */
       app-sheet .sheet.sheet-docked {
-        height: auto;
+        height: fit-content;
         margin-top: auto;
         border-top: 1px solid var(--rule);
         border-radius: var(--r-sheet) var(--r-sheet) 0 0;

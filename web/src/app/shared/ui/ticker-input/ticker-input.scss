@@ -131,7 +131,8 @@
   font-family: var(--font-sans);
 }
 
-.ti-sheet-head {
+.ti-sheet-head,
+.ti-sheet-error {
   display: none;
 }
 
@@ -328,6 +329,13 @@
     .ti-sheet-title {
       font-size: var(--text-section);
       font-weight: var(--weight-bold);
+    }
+
+    .ti-sheet-error {
+      display: block;
+      margin: 0;
+      color: var(--down);
+      font-size: var(--text-sm);
     }
 
     .ti-list,
