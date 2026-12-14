@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "Your tax year in one download"
+el = "Όλη η φορολογική χρονιά σε ένα αρχείο"
+
+[body]
+en = "Download a year's gains, dividends, fees and interest together, to give to your accountant. Find it under Overview, Tax, now also with the rules for the UK and Cyprus. The numbers are an estimate, not tax advice."
+el = "Κατεβάστε μαζί τα κέρδη, τα μερίσματα, τις προμήθειες και τους τόκους μιας χρονιάς, για να τα δώσετε στον λογιστή σας. Θα τα βρείτε στην Επισκόπηση, στους Φόρους, πλέον και με τους κανόνες για το Ηνωμένο Βασίλειο και την Κύπρο. Οι αριθμοί είναι εκτίμηση, όχι φορολογική συμβουλή."

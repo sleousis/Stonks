@@ -39,6 +39,7 @@ export type RoutePermission =
   | 'strategy.trial'
   | 'tokens.manage'
   | 'tokens.revoke'
+  | 'universe.admin'
   | 'users.manage'
   | 'users.read'
   | 'users.support';
@@ -70,7 +71,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/screener/screens/{screen_id}/alert': 'notifications.manage',
   'DELETE /api/studio/drafts/{draft_id}': 'lab.run',
   'DELETE /api/telegram/link': 'notifications.self',
-  'DELETE /api/universes/{universe_id}': 'strategy.promote',
+  'DELETE /api/universes/{universe_id}': 'universe.admin',
   'DELETE /api/watchlists/{watchlist_id}': 'portfolio.manage',
   'GET /api/account/deletion': 'account.self',
   'GET /api/account/exports': 'account.export',
@@ -82,6 +83,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/audit': 'audit.read',
   'GET /api/audit/export': 'audit.read',
   'GET /api/audit/facets': 'audit.read',
+  'GET /api/audit/me': 'account.self',
+  'GET /api/audit/portfolios/{portfolio_id}': 'data.read',
   'GET /api/auth/consents': 'account.self',
   'GET /api/auth/passkeys': 'account.self',
   'GET /api/auth/sessions': 'account.self',
@@ -147,13 +150,14 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/settings/system': 'settings.read',
   'GET /api/settings/system/{key}': 'settings.read',
   'GET /api/status/components': 'status.read',
-  'GET /api/strategies/{strategy_id}/history/export': 'strategy.promote',
-  'GET /api/strategies/inventory/export': 'strategy.promote',
+  'GET /api/strategies/{strategy_id}/history/export': 'audit.read',
+  'GET /api/strategies/inventory/export': 'audit.read',
   'GET /api/stream/engine-books': 'data.read',
   'GET /api/stream/status': 'data.read',
   'GET /api/subscriptions': 'data.read',
   'PATCH /api/assistant/conversations/{conversation_id}': 'data.read',
   'PATCH /api/assistant/conversations/{conversation_id}/queue/{item_id}': 'data.read',
+  'PATCH /api/auth/me': 'account.self',
   'PATCH /api/auth/users/{user_id}': 'users.manage',
   'PATCH /api/auth/users/{user_id}/quotas': 'users.manage',
   'PATCH /api/journal/playbooks/{playbook_id}': 'portfolio.manage',
@@ -305,7 +309,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/screener/size': 'data.read',
   'POST /api/screener/universes': 'lab.run',
   'POST /api/settings/system/{key}/reset': 'settings.manage',
-  'POST /api/starter/install': 'operations.run',
+  'POST /api/starter/install': 'strategy.trial',
   'POST /api/statement-imports': 'portfolio.manage',
   'POST /api/statement-imports/{import_id}/undo': 'portfolio.manage',
   'POST /api/statement-imports/preview': 'portfolio.manage',
@@ -337,6 +341,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/universes/{universe_id}/refresh': 'lab.run',
   'POST /api/universes/index-history': 'lab.run',
   'POST /api/watchlists': 'portfolio.manage',
+  'POST /api/whats-new/seen': 'data.read',
   'PUT /api/assistant/briefings/prefs': 'notifications.manage',
   'PUT /api/assistant/conversations/{conversation_id}/active-version': 'data.read',
   'PUT /api/assistant/conversations/{conversation_id}/choice': 'data.read',
@@ -345,7 +350,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'PUT /api/assistant/prefs': 'data.read',
   'PUT /api/assistant/skills/{skill_id}': 'data.read',
   'PUT /api/auth/me/language': 'account.self',
-  'PUT /api/auth/users/{user_id}/real-money': 'users.manage',
+  'PUT /api/auth/users/{user_id}/email': 'users.manage',
   'PUT /api/calendars/push/calendar': 'notifications.manage',
   'PUT /api/journal/days/{day}': 'portfolio.manage',
   'PUT /api/journal/trades/{trade_id}/review': 'portfolio.manage',

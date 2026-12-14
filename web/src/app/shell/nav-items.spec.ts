@@ -39,7 +39,13 @@ describe('nav items', () => {
       'People',
       'Settings',
     ]);
-    expect(tabs('Account')).toEqual(['Profile', 'Notifications', 'Get set up', 'Help']);
+    expect(tabs('Account')).toEqual([
+      'Profile',
+      'Notifications',
+      "What's new",
+      'Get set up',
+      'Help',
+    ]);
   });
 
   it('finds the workspace of the page on screen, by the longest matching path', () => {

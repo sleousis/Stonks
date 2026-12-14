@@ -7,13 +7,13 @@ style. Python code uses the snake_case attribute names.
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from stonks.app.errors import AppError
+from stonks.app.serialize import UtcDatetime
 
 
 class Camel(BaseModel):
@@ -122,7 +122,7 @@ class EnvelopeView(Camel):
     chat_modes: list[Literal["ask", "auto", "research"]] = Field(
         default_factory=lambda: ["ask", "auto", "research"]
     )
-    frozen_until: datetime | None = None
+    frozen_until: UtcDatetime | None = None
     reason: str | None = None
     live_suggestions: bool = False
     research_writes: list[ToolRefView] = Field(default_factory=list[ToolRefView])
@@ -132,7 +132,7 @@ class EnvelopeView(Camel):
 class AssistantHaltView(Camel):
     scope: str
     reason: str
-    since: datetime | None = None
+    since: UtcDatetime | None = None
 
 
 class LimitsView(Camel):
@@ -150,7 +150,7 @@ class RemoteModelView(Camel):
 
 class EvalStatusView(Camel):
     verified: bool
-    last_run_at: datetime | None = None
+    last_run_at: UtcDatetime | None = None
     pass_rate: float | None = None
 
 
@@ -166,7 +166,7 @@ class AssistantStatusView(Camel):
         default=False,
         description="A load of the model runs now (a warm-up or a switch); it is never cut short.",
     )
-    loading_since: datetime | None = Field(
+    loading_since: UtcDatetime | None = Field(
         default=None, description="When the running load started; null when none runs."
     )
     gpu_share: float | None = Field(default=None, description="size_vram / size, 0 to 1.")
@@ -265,7 +265,7 @@ class ConversationView(Camel):
     pinned: bool = False
     archived: bool = False
     deleted: bool = False
-    purge_after: datetime | None = None
+    purge_after: UtcDatetime | None = None
     research_only: bool = False
     skill: SkillRefView | None = None
     portfolio: PortfolioRefView | None = None
@@ -284,8 +284,8 @@ class ConversationView(Camel):
     waiting_card: bool = False
     last_seq: int = 0
     source_conversation_id: str | None = None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class ConversationCreate(CamelIn):
@@ -339,7 +339,7 @@ class AttachmentView(Camel):
     width: int | None = None
     height: int | None = None
     meta: dict[str, Any] = Field(default_factory=dict[str, Any])
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class ToolCallView(Camel):
@@ -369,7 +369,7 @@ class MessageView(Camel):
     feedback: Literal["up", "down"] | None = None
     turn_id: str | None = None
     client_message_id: str | None = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class VersionInfoView(Camel):
@@ -422,7 +422,7 @@ class WhileAwayView(Camel):
 
 class RunningTurnView(Camel):
     id: str
-    started_at: datetime
+    started_at: UtcDatetime
     kind: str
     start_seq: int | None = Field(
         default=None,
@@ -454,7 +454,7 @@ class PromptHistoryItem(Camel):
     text: str
     conversation_id: str
     title: str
-    sent_at: datetime
+    sent_at: UtcDatetime
 
 
 class SummarizeRequest(CamelIn):
@@ -635,8 +635,8 @@ class TurnTraceView(Camel):
     model_calls: int = 0
     tool_ms: int = 0
     steps: list[TraceStepView] = Field(default_factory=list[TraceStepView])
-    started_at: datetime
-    finished_at: datetime | None = None
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None = None
 
 
 class QueueItemUpdate(CamelIn):
@@ -657,7 +657,7 @@ class SkillView(Camel):
     version: int
     read_only: bool
     deleted: bool = False
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
 
 
 class SkillWrite(CamelIn):
@@ -673,7 +673,7 @@ class SkillWrite(CamelIn):
 class SkillVersionView(Camel):
     version: int
     description: str
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class SkillImport(CamelIn):
@@ -726,7 +726,7 @@ class CaseView(Camel):
     id: str
     message_id: int | None
     status: Literal["new", "stripped", "promoted", "dismissed"]
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class DefaultModelSet(CamelIn):

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -20,6 +19,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcDatetime
 from stonks.app.trial_settings import TrialsSummary, trials_summary
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -60,8 +60,8 @@ class LedgerRunView(BaseModel):
     objective: str | None
     budget: int | None
     seed: int | None
-    started_at: datetime
-    finished_at: datetime | None
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None
     #: ``None`` while the run is going, or when it stopped without one.
     verdict: Literal["pass", "fail", "error"] | None
     n_trials: int = Field(description="Trials this run evaluated.")

@@ -246,6 +246,10 @@ class UserAuthInfo:
     mfa_enrolled: bool
     #: Passkeys the person added (sign-in and step-up with them).
     passkeys: int = 0
+    #: The newest use of any of the person's API tokens (admin list only).
+    last_token_used_at: str | None = None
+    #: No sign-in and no token use for ``dormant_days`` (admin list only).
+    dormant: bool = False
 
 
 class AuthService:
@@ -1479,7 +1483,86 @@ class AuthService:
             enrolled = {
                 r["id"] for r in state.sql("SELECT id FROM users WHERE mfa_enrolled_at IS NOT NULL")
             }
-        return [UserAuthInfo(u, u.id in enrolled) for u in users if u.kind == "human"]
+            token_use = {
+                r["user_id"]: r["used"]
+                for r in state.sql(
+                    "SELECT user_id, MAX(last_used_at) AS used FROM api_tokens"
+                    " WHERE last_used_at IS NOT NULL GROUP BY user_id"
+                )
+            }
+        cutoff = self._now() - timedelta(days=self.settings.dormant_days)
+        return [
+            UserAuthInfo(
+                u,
+                u.id in enrolled,
+                last_token_used_at=token_use.get(u.id),
+                dormant=_dormant(u, token_use.get(u.id), cutoff),
+            )
+            for u in users
+            if u.kind == "human"
+        ]
+
+    def set_display_name(
+        self, principal: Principal, display_name: str, *, ip: str | None = None
+    ) -> User:
+        """The signed-in person renames themselves (REQ-ACCT-ID-10)."""
+        require(principal, Permission.ACCOUNT_SELF)
+        name = " ".join((display_name or "").split())
+        if not name or len(name) > 100:
+            raise ValidationError("a name of 1 to 100 characters is required")
+        with self._state() as state, state.transaction():
+            repo = UserRepository(state)
+            before = self._human(repo, principal.user_id)
+            if before.display_name != name:
+                state.execute(
+                    "UPDATE users SET display_name = ? WHERE id = ?", [name, principal.user_id]
+                )
+                AuditLog(state).record(
+                    principal.actor, "user.display_name", "user", principal.user_id, ip=ip
+                )
+            return repo.get(principal.user_id)
+
+    def change_email(
+        self, principal: Principal, user_id: str, email: str, *, ip: str | None = None
+    ) -> UserAuthInfo:
+        """An admin changes a person's sign-in email (REQ-ACCT-ID-10, fresh
+        second factor). An audit row records it, and the person is told in
+        their feed (and by push or Telegram when they have them). Links sent
+        to the old address stop working. The old address is not written to
+        the audit row: it is personal data."""
+        from stonks.signup.tokens import AccountTokens
+
+        require(principal, Permission.USERS_MANAGE)
+        address = normalize_email(email or "")
+        if "@" not in address or address.startswith("@") or address.endswith("@"):
+            raise ValidationError("a valid email is required")
+        with self._state() as state, state.transaction():
+            repo = UserRepository(state)
+            user = self._human(repo, user_id)
+            if user.deleted:
+                raise ConflictError("this account was deleted")
+            if user.email == address:
+                enrolled = self._auth_row(state, user_id)["mfa_enrolled_at"] is not None
+                return UserAuthInfo(user, enrolled)
+            taken = state.sql(
+                "SELECT id FROM users WHERE email = ? AND id <> ?", [address, user_id]
+            )
+            if taken:
+                raise ConflictError("a user with that email already exists")
+            state.execute("UPDATE users SET email = ? WHERE id = ?", [address, user_id])
+            AccountTokens(state).revoke_all(user_id)
+            AuditLog(state).record(
+                principal.actor,
+                "user.email",
+                "user",
+                user_id,
+                details={"by_admin": True},
+                ip=ip,
+            )
+            self._notify(state, SecurityNotice(user_id, "email_changed"))
+            updated = repo.get(user_id)
+            enrolled = self._auth_row(state, user_id)["mfa_enrolled_at"] is not None
+        return UserAuthInfo(user=updated, mfa_enrolled=enrolled)
 
     def create_user(
         self,
@@ -1581,13 +1664,7 @@ class AuthService:
                 if status == "active":
                     self._notify(state, SecurityNotice(user_id, "account_enabled"))
                 if status == "disabled":
-                    self._revoke_all(state, user_id)
-                    _revoke_links(state, user_id)
-                    state.execute(
-                        "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ?"
-                        " AND revoked_at IS NULL",
-                        [_iso(self._now()), user_id],
-                    )
+                    self._end_everything(state, user_id, actor=actor)
             updated = repo.get(user_id)
             enrolled = self._auth_row(state, user_id)["mfa_enrolled_at"] is not None
         return UserAuthInfo(user=updated, mfa_enrolled=enrolled)
@@ -1709,6 +1786,20 @@ class AuthService:
             raise NotFoundError(f"user {user_id!r} not found")
         return user
 
+    def _end_everything(self, state: SqliteState, user_id: str, *, actor: str) -> None:
+        """A disable ends every way in and out at once, in the caller's
+        transaction: sessions, API tokens (MCP included), email links, the
+        Telegram link and push devices (REQ-QUAL-OPEN-22, REQ-NOTIF-SEC-3).
+        Queued deliveries are cancelled by the worker at send time
+        (REQ-NOTIF-DELIV-11). Re-enabling restores none of them."""
+        from stonks.notify.webpush import revoke_user_devices
+
+        self._revoke_all(state, user_id)
+        _revoke_links(state, user_id)
+        self._revoke_tokens(state, user_id)
+        self._drop_telegram(state, user_id, actor=actor, reason="user_disabled")
+        revoke_user_devices(state, user_id, reason="user_disabled", actor=actor, now=self._now())
+
     def _revoke_tokens(self, state: SqliteState, user_id: str) -> None:
         state.execute(
             "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
@@ -1827,6 +1918,17 @@ class AuthService:
 
 
 _TOOLSET = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+
+def _dormant(user: User, token_used: str | None, cutoff: datetime) -> bool:
+    """No sign-in and no token use since ``cutoff``; an account newer than
+    that is never dormant. A disabled or deleted account is not counted."""
+    if user.status != "active" or user.deleted:
+        return False
+    seen = [_parse(t) for t in (user.last_login_at, token_used, user.created_at)]
+    aware = [t if t.tzinfo else t.replace(tzinfo=UTC) for t in seen if t is not None]
+    newest = max(aware, default=None)
+    return newest is not None and newest < cutoff
 
 
 def _toolsets(raw: str | None) -> tuple[str, ...] | None:

@@ -30,6 +30,7 @@ from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.serialize import UtcDatetime
 from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -113,8 +114,8 @@ class SavedScreenView(BaseModel):
     id: str
     name: str
     spec: ScreenSpec
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class SavedScreenCreate(BaseModel):

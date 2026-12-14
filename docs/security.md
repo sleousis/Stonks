@@ -66,7 +66,7 @@ Every route that changes something names one permission. A test walks the route 
 | `portfolio.manage` | trader, admin | trade | link and sync a broker account |
 | `portfolio.trade` | trader, admin | trade | subscribe to a strategy, turn a subscription on or off, notify or paper, place, change or cancel your own orders |
 | `orders.approve` | trader, admin | trade, step-up | approve an order draft, so it is placed as a manual order |
-| `risk.override` | admin | admin, fresh second factor, browser only | let one blocked manual order through once: one named pre-trade limit is left out for that order, with a reason, audited, and the limit never changes (REQ-PORT-PRE-11) |
+| `risk.override` | trader, admin | trade, fresh second factor, browser only | let one blocked manual order of your own portfolio through once: one named pre-trade limit is left out for that order, with a reason, audited, and the limit never changes (REQ-PORT-PRE-11) |
 | `orders.live` | trader, admin | trade, step-up | a manual order on a book that trades real money (checked by the service on top of `portfolio.trade`) |
 | `subscription.auto_enable` | trader, admin | trade, step-up | switch a subscription to auto |
 | `connection.manage` | trader, admin | trade, step-up | connect or delete a broker |
@@ -79,8 +79,10 @@ Every route that changes something names one permission. A test walks the route 
 | `settings.manage` | admin | admin, fresh second factor | change or reset one of them (audited; never a secret) |
 | `notifications.manage` | trader, admin | trade | push devices, preferences, quiet hours, webhook, price alerts, the Telegram link |
 | `lab.run` | trader, admin | lab | backtests, lab runs, signal IC, Studio rule drafts, cancel lab jobs |
-| `strategy.trial` | trader, admin | lab or admin | put your own Studio draft On trial (paper only) |
-| `strategy.promote` | admin | admin | promote, retire, shadow, Studio enable, disable, lab runs that register |
+| `strategy.trial` | trader, admin | lab or admin | put your own Studio draft, a lab result or the starter set On trial (paper only) |
+| `strategy.go_live` | trader, admin | trade or admin, step-up | approve a strategy (also Studio enable), or swap in a model version of one you made. Approving changes nobody else's trading |
+| `strategy.promote` | trader, admin | trade or admin | put back on trial, retire, review, reject a model version. The service also asks that you made the strategy or are an admin |
+| `universe.admin` | admin | admin | delete a universe, change the one the tick trades |
 | `strategy.code` | trader, admin | lab or admin | Studio code drafts, once `[api] allow_code_strategies` is on. The code runs in the sandbox (see [Code strategies](#code-strategies)) |
 | `operations.run` | admin | admin | ticks, ingests, backups (take, list, verify), scheduled run-now, cancel those jobs |
 | `backups.restore` | admin | admin, step-up | staged restore of a backup (typed `RESTORE <id>`) |
@@ -241,11 +243,13 @@ Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can 
 
 ## Admins
 
-Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled. Admins see names, roles and status here, never anyone's holdings.
+Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled.
+
+A disable also unlinks the person's Telegram chat and turns off their push devices, in the same step. Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens and turn push and Telegram on again. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings.
 
 ## Sign-up
 
-Anyone can create an account unless `[accounts.signup] mode = "closed"`. A new account is a viewer (or `default_role`), never an admin. Sign-in waits until the email is confirmed (403 `email_unverified`) or an admin approves it (403 `awaiting_approval`). The public routes (`/api/auth/signup`, `/signup/verify`, `/signup/resend`, `/password/forgot`, `/password/reset`) answer the same for known and unknown addresses, are limited per IP and per address, and can need a captcha. Link tokens are stored only as SHA-256 hashes and work once. A changed password, by link or by an admin, signs the person out everywhere. While the current terms are not accepted, unsafe requests answer 403 `consent_required`. Every role has the `paper` scope (`paper.manage`), so viewers can paper trade. Details: [signup.md](signup.md).
+Anyone can create an account unless `[accounts.signup] mode = "closed"`. A new account is a trader with paper money (`default_role`), never an admin. Sign-in waits until the email is confirmed (403 `email_unverified`) or an admin approves it (403 `awaiting_approval`). The public routes (`/api/auth/signup`, `/signup/verify`, `/signup/resend`, `/password/forgot`, `/password/reset`) answer the same for known and unknown addresses, are limited per IP and per address, and can need a captcha. Link tokens are stored only as SHA-256 hashes and work once. A changed password, by link or by an admin, signs the person out everywhere. While the current terms are not accepted, unsafe requests answer 403 `consent_required`, except what only closes a position or stops trading. Every role has the `paper` scope (`paper.manage`), so viewers can paper trade. Details: [signup.md](signup.md).
 
 ## First admin
 
@@ -263,7 +267,7 @@ The password is prompted without echo, or read from `STONKS_AUTH_PASSWORD` in sc
 
 ## Error codes
 
-Every error is a problem-details body with `detail` for people and a stable `code` for programs: `not_authenticated`, `mfa_required`, `forbidden`, `step_up_required`, `csrf_failed`, `too_many_attempts`, `rate_limited`, `too_large`, `idempotency_key_required`, `idempotency_key_reused`, `idempotency_key_in_flight`, `upstream_unavailable`, `job_expired`, `not_found`, `conflict`, `auto_blocked`, `invalid_request`, `validation_failed`, `not_configured`, and the sign-up codes in [signup.md](signup.md#error-codes). The full list, with what each means and what to do, is the Error codes table in [api/rest.md](api/rest.md#error-codes). A 401 `mfa_required` also says `next_step`: `enrol` or `verify`. A 409 `auto_blocked` lists `blockers`.
+Every error is a problem-details body with `detail` for people and a stable `code` for programs: `not_authenticated`, `mfa_required`, `forbidden`, `step_up_required`, `csrf_failed`, `too_many_attempts`, `rate_limited`, `too_large`, `idempotency_key_required`, `idempotency_key_reused`, `idempotency_key_in_flight`, `upstream_unavailable`, `job_expired`, `not_found`, `conflict`, `auto_blocked`, `invalid_request`, `validation_failed`, `not_configured`, `lake_busy`, `state_busy`, and the sign-up codes in [signup.md](signup.md#error-codes). The full list, with what each means and what to do, is the Error codes table in [api/rest.md](api/rest.md#error-codes). A 401 `mfa_required` also says `next_step`: `enrol` or `verify`. A 409 `auto_blocked` lists `blockers`. A 503 `lake_busy` or `state_busy` means another writer holds the lake or the state database. Nothing was written, and `Retry-After` says when to send the same call again.
 
 ## Outbound webhooks
 
@@ -314,11 +318,32 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 
 Job errors, API errors and log lines are scrubbed of every configured secret: each `SecretStr` in the settings, the EODHD key, the global webhook URL, and the env-only secrets (`STONKS_SECRET_KEYS` and each of its keys, `STONKS_METRICS_TOKEN`, `STONKS_SMTP_PASSWORD`, `STONKS_VAPID_PRIVATE_KEY`, `STONKS_SNAPTRADE_CONSUMER_KEY`, `STONKS_TELEGRAM_BOT_TOKEN`, `STONKS_ASSISTANT_API_KEY`).
 
+Log lines carry ids and counts only. Every line, from Stonks or from a library such as uvicorn, passes one scrub in `src/stonks/logging.py`:
+
+- Values under credential or content keys (`password`, `token`, `secret`, `api_key`, `email`, `cookie`, `recovery_codes`, `review_text`, `csv` and names ending in `_token`, `_password`, `_email`, `_note`, `_notes`) become `***`.
+- Broker accounts under `account` or `account_id` are masked to their letters and last two characters (`U***67`).
+- In any text: emails, bearer headers, `stk_` tokens, `api_token=` style parameters, Telegram bot tokens, IBANs and Interactive Brokers account numbers are replaced.
+- The websocket and HTTP client libraries log at WARNING and above, so the URLs they open (with a vendor key) never reach a line.
+
+`tests/integration/app/multiuser/test_logs_no_secrets.py` captures a sign-in, a failed sign-in, a token create, a password change, a manual order, a CSV import and a keyed vendor stream, and finds none of those values in a line or a recording. Log files are deleted after 90 days ([retention.md](retention.md)).
+
 ## Audit
 
 Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.
 
-Admins read it on System, Audit log (`GET /api/audit`): filter by person, action (exact or a group such as `auth.`), object and dates, newest first, and export the same rows as CSV (`GET /api/audit/export`, at most 100,000 rows; cells a spreadsheet would run as a formula are quoted).
+Admins read it on System, Audit log (`GET /api/audit`): filter by person, action (exact or a group such as `auth.`), object and dates, newest first, and export the same rows as CSV (`GET /api/audit/export`, at most 100,000 rows; cells a spreadsheet would run as a formula are quoted). Each new search and each export writes its own `audit.search` or `audit.export` row with the filters used. Paging through the same search does not.
+
+Everyone else reads two narrow slices:
+
+- Profile, Signed-in devices, Security history (`GET /api/audit/me`): your own sign-ins, sessions, second factor, passkey, token and account changes, newest first, 20 a page. A row someone else caused says "an admin" or "the system", never their name or address. A wrong password says "someone signed out", since anyone may have typed it. What an admin does to other accounts is not in their own history.
+- A portfolio's trail (`GET /api/audit/portfolios/{id}`): every recorded change to that portfolio, for its owner only. Anyone else, admins too, gets 404. Admins use the full log instead.
+
+## Accounts an admin manages
+
+- A person changes their own display name on Profile (`PATCH /api/auth/me`). The change is audited (`user.display_name`).
+- An admin changes a person's sign-in email on People with a fresh second factor (`PUT /api/auth/users/{id}/email`). The change is audited (`user.email`, without the addresses), links already sent to the old address stop working, and the person gets a high-urgency alert in their feed, and by push or Telegram when they have them.
+- People shows, per person, role, status, authenticator state, last sign-in and the newest API token use. A person with no sign-in and no token use for 90 days (`[auth] dormant_days`) is marked Dormant, so a periodic access review can disable the account.
+- When an admin changes someone's role, their next request is checked against the new role. The console asks who it is again on the first refused call, drops the pages and actions the role lost, leaves an admin page for the "No access" page, and says "You do not have access to this" once.
 
 ## Code strategies
 

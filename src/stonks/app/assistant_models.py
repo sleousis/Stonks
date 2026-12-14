@@ -24,6 +24,7 @@ from stonks.app.assistant import AssistantService
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, FieldError, NotFoundError
 from stonks.app.pagination import Page, PageWindow, page_of
+from stonks.app.serialize import UtcDatetime
 from stonks.app.system_settings import Reason
 from stonks.assistant.settings import MODEL_ID_PATTERN, AssistantConfig, AssistantModelSpec
 from stonks.assistant.slot import ModelSlot, SwitchRefused
@@ -67,10 +68,10 @@ class SwitchView(BaseModel):
     to_model: str | None = Field(description="The catalog id of the target; null: none (unload).")
     to_label: str
     status: SwitchStatusName
-    phases: dict[str, datetime] = Field(description="When each phase started.")
-    phase_started_at: datetime | None
-    created_at: datetime
-    finished_at: datetime | None
+    phases: dict[str, UtcDatetime] = Field(description="When each phase started.")
+    phase_started_at: UtcDatetime | None
+    created_at: UtcDatetime
+    finished_at: UtcDatetime | None
     elapsed_seconds: float = Field(description="Since the switch was asked for.")
     load_elapsed_seconds: float | None = Field(
         description="Seconds in the loading phase so far (while loading)."
@@ -88,7 +89,7 @@ class SwitchView(BaseModel):
     error_code: str | None
     error: str | None = Field(description="A plain sentence for the chat.")
     notice: str | None = Field(description="A line beside the phase, e.g. going back.")
-    retry_at: datetime | None = Field(description="When the server retries by itself.")
+    retry_at: UtcDatetime | None = Field(description="When the server retries by itself.")
     error_detail: str | None = Field(default=None, description="The raw cause (admins only).")
     admin_hint: str | None = Field(default=None, description="The fix (admins only).")
 
@@ -105,7 +106,7 @@ class ModelStateView(BaseModel):
     )
     estimate_seconds: float | None
     last_load_seconds: float | None
-    failed_until: datetime | None
+    failed_until: UtcDatetime | None
     supports_thinking: bool
     supports_vision: bool
     research: bool = Field(description="The research loop can run with it (it has a cutoff).")
@@ -148,7 +149,7 @@ class ModelSlotView(BaseModel):
     others_using: bool = Field(description="Another chat uses or waits for the model now.")
     busy: bool = Field(description="Many switches lately: each one makes everyone wait.")
     busy_message: str | None
-    paused_until: datetime | None
+    paused_until: UtcDatetime | None
     lock_to_default: bool
     thinking_allowed: bool
     default_model: str | None = Field(

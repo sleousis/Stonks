@@ -11,6 +11,7 @@ import type {
 } from '../../api/models';
 
 export const INSIGHTS: InsightsView = {
+  data_as_of: null,
   portfolio_id: 'pf_default',
   taken_at: '2026-09-25T21:00:00Z',
   source: 'tick',

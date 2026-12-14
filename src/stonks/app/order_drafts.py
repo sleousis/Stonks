@@ -39,10 +39,11 @@ from stonks.app.manual_orders import (
     ManualOrdersService,
     OrderRefusedError,
 )
+from stonks.app.serialize import UtcDatetime
 from stonks.assistant.guard import gate_for
 from stonks.assistant.suggested import stamp
 from stonks.auth.errors import PermissionDenied
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
@@ -61,6 +62,7 @@ from stonks.production.order_drafts import (
     list_drafts,
     mark_placed,
 )
+from stonks.store.state import SqliteState
 
 _KEY = r"^[A-Za-z0-9_.:\-]{1,120}$"
 _TICKER = r"^[A-Za-z0-9][A-Za-z0-9._\-^=]{0,31}$"
@@ -127,9 +129,9 @@ class OrderDraftView(BookStamped):
         "needs_recheck",
     ]
     client_id: str | None = Field(description="The manual order it became, once placed.")
-    created_at: datetime
-    expires_at: datetime
-    decided_at: datetime | None
+    created_at: UtcDatetime
+    expires_at: UtcDatetime
+    decided_at: UtcDatetime | None
     decided_by: str | None
     decision_note: str | None
     held_by_halt: int | None = Field(
@@ -143,7 +145,7 @@ class OrderDraftView(BookStamped):
     )
     #: Assistant drafts: the person's request, clipped, and where it is.
     user_quote: str | None = None
-    user_message_at: datetime | None = None
+    user_message_at: UtcDatetime | None = None
     message_id: int | None = None
     conversation_deleted: bool | None = None
     void_reason: str | None = None
@@ -414,6 +416,8 @@ class OrderDraftService:
         self._manual.order_gate.check_open(APPROVAL_HELD_MESSAGE)
         now = self._clock()
         with self._ctx.state() as state:
+            if principal.consent_due:
+                self._ask_consent(state, principal, draft_id)
             self._recheck(state, principal.user_id, draft_id)
             try:
                 draft = claim_draft(
@@ -455,6 +459,23 @@ class OrderDraftService:
             placed = get_draft(state, principal.user_id, draft.id)
         self._changed(placed.id, placed.status, placed.decision_note)
         return OrderDraftApproval(draft=self._view(placed), order=order)
+
+    def _ask_consent(self, state: SqliteState, principal: Principal, draft_id: str) -> None:
+        """Before the draft is claimed, so a refusal leaves it waiting. A
+        sale that only closes never waits for a notice (Owner S10)."""
+        try:
+            draft = get_draft(state, principal.user_id, draft_id)
+        except DraftNotFound as exc:
+            raise NotFoundError(str(exc)) from None
+        if not self._manual.only_closes(
+            state,
+            principal,
+            draft.portfolio_id,
+            ticker=draft.ticker,
+            side=draft.side,
+            quantity=draft.quantity,
+        ):
+            require_consent(principal)
 
     def reject(
         self, principal: Principal, draft_id: str, body: OrderDraftDecision

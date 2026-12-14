@@ -46,6 +46,7 @@ from stonks.accounts.rules.profiles import ProfileError, get_profile, set_profil
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.jurisdictions import Jurisdiction
@@ -79,7 +80,7 @@ class LiveAllocationView(BaseModel):
     amount: float | None
     currency: str | None
     reason: str | None
-    updated_at: datetime | None
+    updated_at: UtcDatetime | None
     updated_by: str | None
 
 
@@ -161,7 +162,7 @@ class PdtView(BaseModel):
 
 
 class MarginCheckView(BaseModel):
-    checked_at: datetime
+    checked_at: UtcDatetime
     source: Literal["tick", "monitor"]
     level: Literal["ok", "warn", "reduce", "call"]
     cushion: float | None
@@ -287,7 +288,7 @@ class PromotionPreviewView(BaseModel):
     #: never blocks a move up.
     available: bool
     reason: str | None = None
-    taken_at: datetime
+    taken_at: UtcDatetime
     preview: LivePreviewView | None = None
 
 
@@ -303,7 +304,7 @@ class StageChangeView(BaseModel):
     #: The orders the live book would have sent at that moment (``None`` for
     #: a demotion and for moves made before previews were kept).
     preview: PromotionPreviewView | None = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class LiveStageView(BaseModel):
@@ -339,7 +340,7 @@ class GateReportView(BaseModel):
     passed: bool
     checks: list[GateCheckView]
     metrics: dict[str, Any]
-    computed_at: datetime
+    computed_at: UtcDatetime
     #: What the stage's broker does not model (IBKR paper's simulator,
     #: REQ-EXEC-STAGE-10): read the TCA gap there as plumbing only.
     notes: list[str] = Field(default_factory=list)
@@ -866,7 +867,7 @@ class LiveService:
                 raise ConflictError(f"the gate to {body.to_stage} did not pass: {failed}")
             if trades_real_money(body.to_stage):
                 # REQ-ACCT-REG-5, REQ-ACCT-REG-20: the owner's account checks
-                # and the admin grant come before any real-money stage.
+                # come before any real-money stage.
                 from stonks.accounts.real_money import require_real_money
 
                 require_real_money(

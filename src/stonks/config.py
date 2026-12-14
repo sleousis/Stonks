@@ -708,6 +708,9 @@ class AuthConfig(BaseModel):
     pending_login_minutes: float = Field(default=10.0, gt=0)
     #: Sensitive actions need a second factor verified this recently.
     step_up_minutes: float = Field(default=10.0, gt=0)
+    #: The admin users list marks a person dormant after this many days
+    #: with no sign-in and no API token use (REQ-ACCT-ID-13).
+    dormant_days: int = Field(default=90, ge=1, le=3650)
     #: Failed attempts allowed in the window: per account for passwords,
     #: per account for second-factor codes, and per client IP.
     max_failures: int = Field(default=5, ge=1)

@@ -8,8 +8,8 @@ sees the whole way and the next step in one place:
 2. a recent replay that decided (roadmap 23.15);
 3. the go-live check: every followed strategy promoted to ``active``;
 4. a broker linked to the portfolio;
-5. the owner's account checks (REQ-ACCT-REG-5) and the admin grant
-   (REQ-ACCT-REG-20);
+5. the owner's account checks, cleared by the owner alone
+   (REQ-ACCT-REG-5, REQ-ACCT-REG-20);
 6. the read-only gateway stage and broker paper, one gate each;
 7. the broker paper sessions, a passing kill switch drill and the
    allocation;
@@ -65,7 +65,6 @@ PATH_KEYS: tuple[str, ...] = (
 
 #: The stage the path ends at: the first that trades real money.
 LIVE: LiveStage = "live_small"
-_ASK_ADMIN = "ask an admin"
 
 _STAGE_TITLE: dict[str, str] = {
     "gateway_readonly": "Read-only gateway stage",
@@ -247,16 +246,13 @@ def _account(blockers: Sequence[str]) -> PathItem:
         return PathItem(
             "account_checks", title, "done", "Your account may use real money.", None, None
         )
-    only_admin = all(b.startswith(_ASK_ADMIN) for b in blockers)
     return PathItem(
         "account_checks",
         title,
-        "waiting" if only_admin else "todo",
+        "todo",
         f"Still missing: {', '.join(blockers)}.",
-        "An admin allows real money for your account."
-        if only_admin
-        else f"{blockers[0][:1].upper()}{blockers[0][1:]}.",
-        "admin" if only_admin else "profile",
+        f"{blockers[0][:1].upper()}{blockers[0][1:]}.",
+        "profile",
     )
 
 

@@ -1635,6 +1635,42 @@ cli = { limited = "admins read it in the console or export the CSV" }
 mcp = { limited = "the full audit trail stays out of the assistant" }
 
 [[capability]]
+id = "audit.mine"
+domain = "accounts"
+title = "Your own security history (REQ-ACCT-AUD-4)"
+routes = ["GET /api/audit/me"]
+console = ["listMySecurityHistory"]
+cli = { limited = "a browser-session read of your own account" }
+mcp = { limited = "a token never reads its owner's security history" }
+
+[[capability]]
+id = "audit.portfolio"
+domain = "accounts"
+title = "A portfolio's audit trail for its owner (REQ-ACCT-AUD-5)"
+routes = ["GET /api/audit/portfolios/{portfolio_id}"]
+console = { limited = "the per-portfolio history panel is REQ-UX-AUDIT-1" }
+cli = { limited = "read over the API" }
+mcp = { limited = "the audit trail stays out of the assistant" }
+
+[[capability]]
+id = "account.profile_name"
+domain = "accounts"
+title = "Change your own display name (REQ-ACCT-ID-10)"
+routes = ["PATCH /api/auth/me"]
+console = ["updateMe"]
+cli = { limited = "a browser-session change of your own account" }
+mcp = { limited = "a token never edits its owner's account" }
+
+[[capability]]
+id = "users.email"
+domain = "accounts"
+title = "An admin changes a person's sign-in email (REQ-ACCT-ID-10)"
+routes = ["PUT /api/auth/users/{user_id}/email"]
+console = ["changeUserEmail"]
+cli = { limited = "needs a fresh second factor in the browser" }
+mcp = { limited = "people admin stays out of the assistant" }
+
+[[capability]]
 id = "auth.toolsets"
 domain = "accounts"
 title = "The MCP tool groups a token can be limited to"
@@ -1772,11 +1808,11 @@ mcp = "list_signups"
 [[capability]]
 id = "users.real_money"
 domain = "accounts"
-title = "Allow or take back real money for one person (admin), and see what a person still misses before real money"
-routes = ["GET /api/auth/me/real-money", "GET /api/auth/users/{user_id}/real-money", "PUT /api/auth/users/{user_id}/real-money"]
-console = "setUserRealMoney"
-cli = "stonks users real-money"
-mcp = { limited = "granting real money needs an admin with a fresh second factor" }
+title = "See what you still miss before real money, and (admin) what one person still misses"
+routes = ["GET /api/auth/me/real-money", "GET /api/auth/users/{user_id}/real-money"]
+console = { limited = "the approve, automatic and broker steps name each missing item where it matters" }
+cli = { limited = "the checks are cleared in the browser, where the person signs in" }
+mcp = { limited = "the checks are cleared in the browser, where the person signs in" }
 
 [[capability]]
 id = "account.quotas"
@@ -1927,6 +1963,15 @@ routes = ["GET /api/onboarding", "PUT /api/onboarding", "PUT /api/onboarding/ste
 console = ["getOnboarding", "updateOnboarding", "updateOnboardingStep"]
 cli = { limited = "the first-run guide is a console flow for people" }
 mcp = { limited = "the first-run guide is a console flow for people" }
+
+[[capability]]
+id = "whats_new.read"
+domain = "accounts"
+title = "What's new: what changed in Stonks in plain words, and which notes you have seen"
+routes = ["GET /api/whats-new", "GET /api/whats-new/unseen", "POST /api/whats-new/seen"]
+console = ["getWhatsNew", "getWhatsNewUnseen", "markWhatsNewSeen"]
+cli = { limited = "a reading page for people, the shell has CHANGELOG.md" }
+mcp = { limited = "a reading page for people with a dot they clear themselves" }
 
 [[capability]]
 id = "settings.system"

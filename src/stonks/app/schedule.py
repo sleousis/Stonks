@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from stonks.accounts import AuditLog, Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.logging import get_logger
 from stonks.scheduling import delivery
 from stonks.scheduling.calendar import US_CALENDAR, get_calendar
@@ -137,7 +138,7 @@ class ScheduledJobView(BaseModel):
     trigger: str
     #: When it runs in plain English, for people.
     trigger_text: str = ""
-    next_run_at: datetime | None
+    next_run_at: UtcDatetime | None
     next_as_of: date | None
     off_reason: JobOffReason | None = None
     #: The portfolios trading real money a run of this job can send orders
@@ -155,14 +156,14 @@ class ScheduledRunView(BaseModel):
     job_name: str
     action: str
     run_key: str
-    scheduled_for: datetime
+    scheduled_for: UtcDatetime
     as_of: str | None
     #: ``running``, ``succeeded``, ``skipped`` or ``failed``; a trading run
     #: from outside the scheduler can also be ``partial``.
     status: str
     catch_up: bool
-    started_at: datetime
-    finished_at: datetime | None
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None
     detail: dict[str, Any] | None
     error: str | None
     origin: RunOrigin = "schedule"
@@ -235,9 +236,9 @@ class SessionTimesView(BaseModel):
     #: The session's local trading date.
     date: date
     #: ``PRE_OPEN_MINUTES`` before the open (UTC).
-    pre_open: datetime
-    open: datetime
-    close: datetime
+    pre_open: UtcDatetime
+    open: UtcDatetime
+    close: UtcDatetime
 
 
 class MarketSessionsView(BaseModel):

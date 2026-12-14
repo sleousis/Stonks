@@ -16,7 +16,6 @@ import { PeopleService } from '../../api/people.service';
 import { UsersService } from '../../api/users.service';
 import { PASSWORD_MAX, PASSWORD_MIN, generatePassword } from '../../core/auth/passwords';
 import { SessionService } from '../../core/auth/session.service';
-import { StepUpService } from '../../core/auth/step-up.service';
 import { formatAgoFull, formatDate } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -26,10 +25,10 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
-import { Sheet } from '../../shared/ui/sheet';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { PendingSignups } from '../../shell/pending-signups';
+import { ChangeEmailSheet } from './change-email-sheet';
 import { PersonActions } from './person-actions';
 import { ResetPasswordSheet } from './reset-password-sheet';
 import { ROLES, roleLabel } from './roles';
@@ -41,9 +40,6 @@ const ROLE_COUNTS: Readonly<Record<Role, readonly [string, string]>> = {
   trader: [msg('1 trader'), msg('{n} traders')],
   admin: [msg('1 admin'), msg('{n} admins')],
 };
-
-/** The shortest reason the audit log keeps for a real-money grant. */
-export const MIN_GRANT_REASON = 5;
 
 /** "sees everything, changes nothing.": the help as it reads after "Viewer: ". */
 export function roleLine(help: string): string {
@@ -68,11 +64,11 @@ export function roleLine(help: string): string {
     LoadingState,
     EmptyState,
     ErrorState,
-    Sheet,
     CopyButton,
     PageTabs,
     SignupsView,
     ResetPasswordSheet,
+    ChangeEmailSheet,
     DataTable,
     TableCell,
     RowDetail,
@@ -89,7 +85,6 @@ export class AdminUsersPage {
   private readonly actions = inject(PersonActions);
   private readonly toasts = inject(ToastService);
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly stepUp = inject(StepUpService);
 
   /** `?add=1` (Add person in the command palette) opens the form. */
   readonly add = input<string | undefined>();
@@ -127,7 +122,7 @@ export class AdminUsersPage {
     () =>
       new Map(this.attention.hasValue() ? this.attention.value().map((a) => [a.user_id, a]) : []),
   );
-  private readonly reload = () => {
+  protected readonly reload = () => {
     this.users.reload();
     this.attention.reload();
   };
@@ -243,16 +238,16 @@ export class AdminUsersPage {
             figure: !!u.last_login_at,
           },
           {
+            label: msg('Newest token use'),
+            text: u.last_token_used_at ? formatAgoFull(u.last_token_used_at).full : t('Never'),
+            figure: !!u.last_token_used_at,
+          },
+          {
             label: msg('Authenticator app'),
             text: u.mfa_enrolled ? t('Set up') : t('Not set up'),
           },
-          ...(u.role === 'trader'
-            ? [
-                {
-                  label: msg('Real money'),
-                  text: u.real_money_granted ? t('Allowed') : t('Paper only'),
-                },
-              ]
+          ...(u.dormant
+            ? [{ label: msg('Dormant'), text: t('No sign-in and no token use for 90 days') }]
             : []),
         ],
       },
@@ -341,63 +336,18 @@ export class AdminUsersPage {
   /** The person whose password is being reset (the sheet is open). */
   protected readonly resetting = signal<UserView | null>(null);
 
-  /** The person whose real money is being allowed or taken back (the sheet is open). */
-  protected readonly granting = signal<UserView | null>(null);
-  protected readonly grantReason = signal('');
-  protected readonly grantBusy = signal(false);
-  protected readonly minReason = MIN_GRANT_REASON;
-  protected readonly canGrant = computed(
-    () => !this.grantBusy() && this.grantReason().trim().length >= MIN_GRANT_REASON,
-  );
-
-  /** A trader without real money yet: "Paper only" next to the role. */
-  protected paperOnly(user: UserView): boolean {
-    return user.role === 'trader' && !user.real_money_granted;
-  }
-
-  protected openGrant(user: UserView): void {
-    this.grantReason.set('');
-    this.granting.set(user);
-  }
-
-  protected closeGrant(): void {
-    this.granting.set(null);
-    this.grantReason.set('');
-  }
-
-  /** Allow or take back real money (REQ-ACCT-REG-20): a reason, then a fresh code. */
-  protected async saveGrant(): Promise<void> {
-    const user = this.granting();
-    if (!user || !this.canGrant()) return;
-    const allow = !user.real_money_granted;
-    if (!(await this.stepUp.ensure(allow ? t('Allow real money') : t('Take back real money'))))
-      return;
-    this.grantBusy.set(true);
-    try {
-      await this.api.setRealMoney(user.id, allow, this.grantReason().trim());
-      this.closeGrant();
-      this.users.reload();
-      this.toasts.success(
-        allow
-          ? t('Real money allowed for {name}.', { name: user.display_name })
-          : t('Took back real money for {name}. Their approve and automatic follows paused.', {
-              name: user.display_name,
-            }),
-      );
-    } catch {
-      // The error interceptor already showed the API's message.
-    } finally {
-      this.grantBusy.set(false);
-    }
-  }
+  /** The person whose sign-in email is being changed (the sheet is open, REQ-ACCT-ID-10). */
+  protected readonly emailing = signal<UserView | null>(null);
 
   protected readonly roleLabel = roleLabel;
 }
 
 /** The Status column's word: what needs a look, else Active. */
-export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled'>): string {
+export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled' | 'dormant'>): string {
   if (u.status !== 'active') return t('Disabled');
-  return u.mfa_enrolled ? t('Active') : t('No authenticator');
+  if (!u.mfa_enrolled) return t('No authenticator');
+  // No sign-in and no token use for 90 days (REQ-ACCT-ID-13): worth a look.
+  return u.dormant ? t('Dormant') : t('Active');
 }
 
 /** "Cannot sign in", "1 thing to fix", "3 things to fix". */

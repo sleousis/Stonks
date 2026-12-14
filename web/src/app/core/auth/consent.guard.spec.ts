@@ -33,11 +33,30 @@ function run(session: ReturnType<typeof fakeSession>, url = '/lab') {
 
 describe('consentGuard (REQ-ACCT-SIGNUP-19)', () => {
   it('sends a signed-in person with notices due to the consent step, then back', async () => {
-    const result = await run(fakeSession('signed-in', [{ kind: 'terms', version: 2 }]), '/orders');
+    const result = await run(
+      fakeSession('signed-in', [{ kind: 'terms', version: 2 }]),
+      '/lab?tab=runs',
+    );
     expect(result).toBeInstanceOf(UrlTree);
     expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe(
-      '/login?step=consent&next=%2Forders',
+      '/login?step=consent&next=%2Flab%3Ftab%3Druns',
     );
+  });
+
+  it('never stands between a person and closing or stopping (REQ-ACCT-REG-5)', async () => {
+    const due = [{ kind: 'risk', version: 2 }];
+    for (const url of [
+      '/orders',
+      '/orders?tab=approvals',
+      '/tickets',
+      '/ops/halts',
+      '/orders/x1',
+    ]) {
+      TestBed.resetTestingModule();
+      expect(await run(fakeSession('signed-in', due), url), url).toBe(true);
+    }
+    TestBed.resetTestingModule();
+    expect(await run(fakeSession('signed-in', due), '/orders-of-others')).toBeInstanceOf(UrlTree);
   });
 
   it('lets everyone else through', async () => {

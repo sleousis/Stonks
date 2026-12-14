@@ -49,8 +49,9 @@ from stonks.accounts import (
 )
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import strategy_authors, strategy_names
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.store.state import SqliteState
 
@@ -92,9 +93,9 @@ class SubscriptionView(BaseModel):
     auto_blockers: list[str]
     #: Set while an auto subscription is paused (broker error, kill switch, ...).
     paused_reason: str | None
-    auto_enabled_at: datetime | None
-    created_at: datetime
-    updated_at: datetime
+    auto_enabled_at: UtcDatetime | None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class SubscribeRequest(BaseModel):
@@ -179,6 +180,8 @@ class SubscriptionService:
         with self._ctx.state() as state, _errors():
             repo = SubscriptionRepository(state)
             sub = repo.get(scope, subscription_id)
+            if not _only_stops(sub, request):
+                require_consent(principal)
             if request.enabled is True and not sub.enabled:
                 from stonks.quotas.service import quotas_for
 
@@ -263,6 +266,17 @@ class SubscriptionService:
             created_at=datetime.fromisoformat(s.created_at),
             updated_at=datetime.fromisoformat(s.updated_at),
         )
+
+
+def _only_stops(sub: Subscription, request: SubscriptionUpdate) -> bool:
+    """The change turns the follow off or steps it back from real orders to
+    paper or signals. That never waits for a notice (Owner S10)."""
+    if request.enabled is True:
+        return False
+    if request.mode is None:
+        return request.enabled is False
+    mode = Mode(request.mode)
+    return mode is Mode.NOTIFY or (mode is Mode.PAPER and sub.mode.trades_live)
 
 
 def _confirmed_name(state: SqliteState, sub: Subscription, request: SubscriptionUpdate) -> str:

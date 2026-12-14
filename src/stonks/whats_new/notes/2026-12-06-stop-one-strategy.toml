@@ -1,0 +1,10 @@
+kind = "new"
+link = "/ops/halts"
+
+[title]
+en = "Stop one strategy, keep the rest"
+el = "Σταματήστε μία στρατηγική, κρατήστε τις άλλες"
+
+[body]
+en = "A strategy is a set of rules that decides what to buy and sell. You can now stop just one of them in your own portfolios. It buys nothing new, it can still sell what it holds, and your other strategies carry on."
+el = "Στρατηγική είναι ένα σύνολο κανόνων που αποφασίζει τι θα αγοραστεί και τι θα πουληθεί. Τώρα μπορείτε να σταματήσετε μόνο μία στα δικά σας χαρτοφυλάκια. Δεν αγοράζει τίποτα νέο, μπορεί ακόμη να πουλήσει όσα κρατά, και οι άλλες συνεχίζουν."

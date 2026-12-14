@@ -336,7 +336,8 @@ flowchart TB
 
 | Control | Scope | Who |
 |---|---|---|
-| Strategy status (register, promote, retire), `status_changes` | global | admin |
+| Put on trial and approve a strategy, `status_changes` | global, changes nobody else's trading | any trader (approval with a fresh second factor) |
+| Back on trial, retire, swap a model version | global | the strategy's author, admin |
 | Go-live (BL-25), quit rule (BL-29) | global, on the model book | system, admin |
 | Auto-enable checklist | per subscription | trader with 2FA |
 | Kill switch | global (all orders), user (all own portfolios), portfolio (pause) | admin / trader / trader |

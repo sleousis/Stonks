@@ -28,7 +28,7 @@ class SignupSettings(BaseModel):
     mode: SignupMode | None = None
     #: Role of a new self-service account. ``admin`` is never allowed.
     #: Trader (Owner S1): paper, the lab and screens at once; real money
-    #: stays locked behind the account checks and an admin grant
+    #: stays locked behind the account checks
     #: (``accounts/real_money.py``).
     default_role: Literal["viewer", "trader"] = "trader"
     #: ``block`` refuses addresses at known disposable email providers.
@@ -43,6 +43,10 @@ class SignupSettings(BaseModel):
     #: for an admin, and admins get one surge alert that day. ``None``: no
     #: cap (the default, Owner S7).
     max_new_accounts_per_day: int | None = Field(default=None, ge=0, le=100_000)
+    #: Past this many new self-service accounts in any 24 hours, admins get
+    #: one high-urgency alert that day (REQ-ACCT-REG-14). It only warns: no
+    #: account waits for it. ``None``: no alert.
+    alert_per_day: int | None = Field(default=50, ge=1, le=100_000)
     #: Sign-up attempts from one client IP. ``None``: no limit (the
     #: default, Owner S7).
     per_ip_per_hour: int | None = Field(default=None, ge=1, le=10_000)

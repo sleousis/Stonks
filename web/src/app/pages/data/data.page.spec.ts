@@ -57,6 +57,7 @@ const RUNS = page<IngestRunView>([
 ]);
 
 const BARS: BarSeries = {
+  data_as_of: null,
   ticker: 'AAPL.US',
   interval: '1d',
   truncated: false,

@@ -17,7 +17,6 @@ import {
   ModelVersionsService,
   type SwapReportView,
 } from '../../api/model-versions.service';
-import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { formatDateTime, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
@@ -33,18 +32,20 @@ import {
 } from '../../shared/model-versions';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
-import { PermissionNote } from '../../shared/ui/permission-note';
 import { RetrainJob } from '../../shared/ui/retrain-job';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
 import { StatusPill } from '../../shared/ui/status-pill';
+
+/** Why a reader may not step back, review or swap (the API says the same). */
+export const MANAGERS_ONLY = msg('Only the person who made this strategy or an admin can do this.');
 
 /**
  * The Versions tab of a strategy (roadmap 22.6, docs/model-lifecycle.md):
  * every fit of its model, the candidate's test book against the model in use
  * over the same days, the swap check, and Swap in or Reject. A swap
  * asks for a fresh code, then a reason. A failing check needs an override
- * with a reason of at least 20 characters. Admins only (`strategy.promote`).
+ * with a reason of at least 20 characters. Its author and admins only.
  */
 @Component({
   selector: 'app-model-versions-panel',
@@ -53,7 +54,6 @@ import { StatusPill } from '../../shared/ui/status-pill';
     TranslatePipe,
     DataTable,
     TableCell,
-    PermissionNote,
     RetrainJob,
     StatusChangeDialog,
     StatusPill,
@@ -242,7 +242,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="!canPromote() || busy() !== null"
+                  [disabled]="!canManage() || busy() !== null"
                   [attr.aria-busy]="busy() === 'reject'"
                   (click)="reject(c)"
                 >
@@ -251,7 +251,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
                 <button
                   type="button"
                   class="btn btn-primary"
-                  [disabled]="!canPromote() || busy() !== null"
+                  [disabled]="!canManage() || busy() !== null"
                   [attr.aria-busy]="busy() === 'swap'"
                   (click)="swap(c, r)"
                 >
@@ -264,8 +264,8 @@ import { StatusPill } from '../../shared/ui/status-pill';
                   }}
                 </button>
               </div>
-              @if (!canPromote()) {
-                <app-permission-note permission="strategy.promote" />
+              @if (!canManage()) {
+                <p class="quiet">{{ managersOnly | t }}</p>
               }
             }
           </article>
@@ -565,7 +565,6 @@ import { StatusPill } from '../../shared/ui/status-pill';
 })
 export class ModelVersionsPanel {
   private readonly api = inject(ModelVersionsService);
-  private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);
   private readonly toasts = inject(ToastService);
   private readonly dialog = viewChild.required(StatusChangeDialog);
@@ -625,7 +624,9 @@ export class ModelVersionsPanel {
     return views.some((c) => c.n_forecasts > 0) ? views.map(calibrationRow) : [];
   });
 
-  protected readonly canPromote = computed(() => this.session.can('strategy.promote'));
+  /** The reader is the strategy's author or an admin (`can_manage`). */
+  readonly canManage = input(false);
+  protected readonly managersOnly = MANAGERS_ONLY;
   protected readonly versionsCaption = msg("Every fit of this strategy's model, oldest first");
   protected readonly busy = signal<'swap' | 'reject' | null>(null);
 
@@ -652,7 +653,7 @@ export class ModelVersionsPanel {
   }
 
   protected async swap(c: ModelVersionView, report: SwapReportView): Promise<void> {
-    if (this.busy() || !this.canPromote()) return;
+    if (this.busy() || !this.canManage()) return;
     const name = strategyDisplayName(c.strategy_id);
     const passed = report.passed;
     const body = await this.dialog().open({
@@ -710,7 +711,7 @@ export class ModelVersionsPanel {
   }
 
   protected async reject(c: ModelVersionView): Promise<void> {
-    if (this.busy() || !this.canPromote()) return;
+    if (this.busy() || !this.canManage()) return;
     const name = strategyDisplayName(c.strategy_id);
     const body = await this.dialog().open({
       title: t('Reject model v{version} of {name}?', { version: c.version, name }),

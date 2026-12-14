@@ -11,7 +11,6 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterable
-from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
@@ -19,6 +18,7 @@ from pydantic import BaseModel
 from stonks.accounts import DEFAULT_PORTFOLIO_ID, NotFound, owned_portfolio
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.config import Settings
@@ -69,10 +69,10 @@ class BrokerAccountView(BaseModel):
 
 
 class MarketClockView(BaseModel):
-    timestamp: datetime
+    timestamp: UtcDatetime
     is_open: bool
-    next_open: datetime
-    next_close: datetime
+    next_open: UtcDatetime
+    next_close: UtcDatetime
 
 
 class AlpacaStatus(BaseModel):

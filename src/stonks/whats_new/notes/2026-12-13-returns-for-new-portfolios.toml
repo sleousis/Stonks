@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "Clearer results for new portfolios"
+el = "Πιο καθαρά αποτελέσματα για νέα χαρτοφυλάκια"
+
+[body]
+en = "A few good weeks no longer look like a whole year of gains. If your portfolio is less than a year old, you see how your money did since the start. If it only just began, Stonks says there is not enough history yet."
+el = "Λίγες καλές εβδομάδες δεν μοιάζουν πια με κέρδη ολόκληρης χρονιάς. Αν το χαρτοφυλάκιό σας έχει λιγότερο από έναν χρόνο, βλέπετε πώς πήγαν τα χρήματά σας από την αρχή. Αν μόλις ξεκίνησε, το Stonks σας λέει ότι δεν υπάρχει ακόμη αρκετό ιστορικό."

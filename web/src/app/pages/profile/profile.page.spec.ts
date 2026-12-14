@@ -55,6 +55,10 @@ describe('ProfilePage', () => {
     for (const req of controller.match((r) => r.url.startsWith('/api/account/exports'))) {
       req.flush(page([]));
     }
+    // Security history reads its own list; tested in profile-security-history.spec.ts.
+    for (const req of controller.match((r) => r.url.startsWith('/api/audit/me'))) {
+      req.flush(page([]));
+    }
     controller.verify();
   });
 
@@ -175,6 +179,29 @@ describe('ProfilePage', () => {
     expect(el.querySelector('.more-scopes strong')?.textContent?.trim()).toBe('Lab');
     const values = [...el.querySelectorAll('.scopes strong')].map((i) => i.textContent?.trim());
     expect(values).toEqual(['Read', 'Paper', 'Trade', 'Lab']);
+  });
+
+  it('changes your own name and shows it at once (REQ-ACCT-ID-10)', async () => {
+    const el = await render();
+    expect(el.querySelector('#display-name')).toBeNull();
+    button(el, 'Change name…').click();
+    fixture.detectChanges();
+    const input = el.querySelector<HTMLInputElement>('#display-name')!;
+    expect(input.value).toBe(TRADER.display_name);
+    type(el, '#display-name', '   ');
+    button(el, 'Save name').click();
+    fixture.detectChanges();
+    expect(el.querySelector('#display-name-error')).not.toBeNull();
+    type(el, '#display-name', 'Ann Lee');
+    button(el, 'Save name').click();
+    const req = await nextRequest(controller, '/api/auth/me', 'PATCH');
+    expect(req.request.body).toEqual({ display_name: 'Ann Lee' });
+    req.flush({ ...TRADER, display_name: 'Ann Lee' });
+    (await nextRequest(controller, '/api/auth/me')).flush({ ...TRADER, display_name: 'Ann Lee' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('#display-name')).toBeNull();
+    expect(el.querySelector('.identity .name')?.textContent).toContain('Ann Lee');
   });
 
   it('checks the new password before sending', async () => {

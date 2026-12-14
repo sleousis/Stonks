@@ -31,6 +31,7 @@ function series(ticker: string, over: Partial<CompareSeriesView> = {}): CompareS
 }
 
 const VIEW: CompareView = {
+  data_as_of: null,
   start: '2025-01-02',
   end: '2025-01-03',
   window: 63,

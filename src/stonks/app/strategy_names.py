@@ -108,34 +108,36 @@ STARTER_AUTHOR = "Stonks starter set"
 
 def strategy_authors(state: Any, strategy_ids: Iterable[str]) -> dict[str, str | None]:
     """Who made each strategy, as the follow dialog names them
-    (REQ-QUAL-COMP-6): the owner of the Studio draft it came from, the
-    starter set, or the first person who changed its status. ``None`` when
-    nobody is on record."""
+    (REQ-QUAL-COMP-6): the person who put it on trial, the starter set, or
+    the first admin who changed its status (a trader who only approved it is
+    not its author). ``None`` when nobody is on record."""
+    from stonks.app.strategy_access import author_ids
+
     ids = sorted({i for i in strategy_ids if i})
     if not ids:
         return {}
     marks = ",".join("?" * len(ids))
-    drafts = {
-        str(r["sid"]): r["name"]
+    authors = author_ids(state, ids)
+    people = sorted(set(authors.values()))
+    who = {
+        str(r["id"]): r["display_name"]
         for r in state.sql(
-            "SELECT d.registered_strategy_id AS sid, u.display_name AS name"
-            " FROM strategy_drafts d JOIN users u ON u.id = d.owner_id"
-            f" WHERE d.registered_strategy_id IN ({marks})",
-            ids,
+            f"SELECT id, display_name FROM users WHERE id IN ({','.join('?' * len(people))})",
+            people,
         )
     }
     changed: dict[str, str] = {}
     for r in state.sql(
         "SELECT c.strategy_id AS sid, u.display_name AS name FROM status_changes c"
-        " JOIN users u ON c.actor = 'user:' || u.id"
+        " JOIN users u ON c.actor = 'user:' || u.id AND u.role = 'admin'"
         f" WHERE c.strategy_id IN ({marks}) ORDER BY c.id",
         ids,
     ):
         changed.setdefault(str(r["sid"]), r["name"])
     out: dict[str, str | None] = {}
     for i in ids:
-        if i in drafts:
-            out[i] = drafts[i]
+        if authors.get(i) in who:
+            out[i] = who[authors[i]]
         elif starter_info(i) is not None:
             out[i] = STARTER_AUTHOR
         else:

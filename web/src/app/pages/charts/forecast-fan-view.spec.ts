@@ -2,6 +2,7 @@ import type { ForecastFanView } from '../../api/models';
 import { FAN_HEIGHT, fanGeometry, fanSummary } from './forecast-fan-view';
 
 const FAN: ForecastFanView = {
+  data_as_of: '2026-12-04',
   ticker: 'UP.US',
   model: 'ets',
   description: 'x',

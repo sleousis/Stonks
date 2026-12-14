@@ -113,14 +113,6 @@ tr:hover .avatar {
   white-space: nowrap;
 }
 
-// A trader without real money yet, under the chip on phones (it wraps).
-.paper-only {
-  display: inline-block;
-  margin-inline-start: var(--space-2);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
 // The row's detail: the account facts, then the role and every change.
 .person-detail {
   display: grid;

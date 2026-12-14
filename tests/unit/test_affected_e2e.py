@@ -100,6 +100,12 @@ def test_one_shared_file_runs_everything_whatever_else_changed():
 # ---- What runs some -----------------------------------------------------------
 
 
+def test_a_whats_new_note_alone_runs_no_journey_and_its_page_runs_the_account_ones():
+    note = "src/stonks/whats_new/notes/2026-12-08-x.toml"
+    assert _select(note).mode == "none"
+    assert "tests/e2e/test_journeys_account.py" in _select("src/stonks/whats_new/notes.py").tests
+
+
 def test_a_backend_change_runs_its_area_without_the_smoke_set():
     sel = _select("src/stonks/api/routers/screener.py")
     assert sel.mode == "some"

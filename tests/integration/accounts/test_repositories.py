@@ -27,7 +27,7 @@ from stonks.accounts import (
 )
 from stonks.config import RiskPolicy
 from stonks.store.state import SqliteState
-from tests.fixtures.paper import link_connection, seed_paper_days
+from tests.fixtures.paper import accept_documents, link_connection, seed_paper_days
 
 NOW = "2026-01-02T15:00:00+00:00"
 SYSTEM = Scope.service("system")
@@ -70,8 +70,10 @@ def subs(state):
 
 
 @pytest.fixture
-def alice(users):
-    return Scope.for_user(users.create(display_name="Alice", role=Role.TRADER, actor="t"))
+def alice(state, users):
+    user = users.create(display_name="Alice", role=Role.TRADER, actor="t")
+    accept_documents(state, user.id)
+    return Scope.for_user(user)
 
 
 @pytest.fixture

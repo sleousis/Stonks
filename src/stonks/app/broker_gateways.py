@@ -19,6 +19,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
+from stonks.app.serialize import UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
@@ -62,8 +63,8 @@ class GatewayView(BaseModel):
     connected: bool
     #: Whether the job has checked this gateway yet.
     checked: bool
-    last_check_at: str | None
-    last_ok_at: str | None
+    last_check_at: UtcText | None
+    last_ok_at: UtcText | None
     down_since: str | None
     consecutive_failures: int
     #: A real fault (``login_refused``, ``wrong_account``,
@@ -73,7 +74,7 @@ class GatewayView(BaseModel):
     latency_ms: float | None
     order_efficiency: OrderEfficiencyView
     #: When the job paused the auto books of this gateway's portfolios.
-    paused_at: str | None
+    paused_at: UtcText | None
     #: Your portfolios that trade through this gateway, by name.
     your_portfolios: list[str]
     #: Your auto subscriptions paused on this gateway's portfolios.

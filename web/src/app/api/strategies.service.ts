@@ -93,7 +93,7 @@ export class StrategiesService {
     return unwrap(retireStrategy({ path: { strategy_id: strategyId }, body }));
   }
 
-  /** Record an admin's periodic review of an approved strategy (REQ-STRAT-MON-4). */
+  /** Record the author's or an admin's periodic review of an approved strategy (REQ-STRAT-MON-4). */
   markReviewed(strategyId: string, notes = '') {
     return unwrap(markStrategyReviewed({ path: { strategy_id: strategyId }, body: { notes } }));
   }

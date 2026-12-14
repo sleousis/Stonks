@@ -18,6 +18,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from pydantic import BaseModel
 
+from stonks.app.serialize import UtcDatetime
 from stonks.calendars.models import EarningsEvent
 from stonks.ingest.calendar_schemas import ReportTiming
 from stonks.scheduling.calendar import (
@@ -38,7 +39,7 @@ class EarningsWarning(BaseModel):
     report_date: date
     before_after_market: ReportTiming | None = None
     #: The next session open of the ticker's market (UTC).
-    next_open: datetime
+    next_open: UtcDatetime
 
 
 def _window(cal: MarketCalendar, day: date, timing: str | None) -> tuple[datetime, datetime]:

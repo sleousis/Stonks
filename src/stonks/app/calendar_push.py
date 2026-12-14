@@ -31,6 +31,7 @@ from stonks.app.calendar_feeds import CalendarFeedService
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.serialize import UtcDatetime
 from stonks.app.upstream import call_upstream
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -64,8 +65,8 @@ class CalendarPushStatus(BaseModel):
     connected: bool = False
     calendar_id: str | None = None
     calendar_name: str | None = None
-    connected_at: datetime | None = None
-    last_push_at: datetime | None = None
+    connected_at: UtcDatetime | None = None
+    last_push_at: UtcDatetime | None = None
     last_error: str | None = None
 
 

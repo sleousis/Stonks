@@ -2495,6 +2495,20 @@
             ],
             "title": "Currency"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar; null with no bars (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "interval": {
             "title": "Interval",
             "type": "string"
@@ -2512,7 +2526,8 @@
           "ticker",
           "interval",
           "bars",
-          "truncated"
+          "truncated",
+          "data_as_of"
         ],
         "title": "BarSeries",
         "type": "object"
@@ -3407,6 +3422,20 @@
             ],
             "description": "Null until the first value is measured."
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day with bars behind the value; null until measured (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "error": {
             "anyOf": [
               {
@@ -3472,7 +3501,8 @@
           "refreshing",
           "error",
           "running_seconds",
-          "expected_seconds"
+          "expected_seconds",
+          "data_as_of"
         ],
         "title": "BreadthView",
         "type": "object"
@@ -4866,6 +4896,20 @@
             "title": "Bars",
             "type": "array"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar shown; null with no bars (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "fills": {
             "items": {
               "$ref": "#/components/schemas/ChartFillView"
@@ -4911,7 +4955,8 @@
           "truncated",
           "portfolio_id",
           "fills",
-          "signals"
+          "signals",
+          "data_as_of"
         ],
         "title": "ChartView",
         "type": "object"
@@ -5503,6 +5548,20 @@
       },
       "CompareView": {
         "properties": {
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest day any series reaches; null with no series (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "end": {
             "anyOf": [
               {
@@ -5551,7 +5610,8 @@
           "end",
           "window",
           "series",
-          "missing"
+          "missing",
+          "data_as_of"
         ],
         "title": "CompareView",
         "type": "object"
@@ -10302,6 +10362,21 @@
         "title": "EconomicEvent",
         "type": "object"
       },
+      "EmailChangeRequest": {
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailChangeRequest",
+        "type": "object"
+      },
       "EmailRequest": {
         "properties": {
           "email": {
@@ -12339,6 +12414,13 @@
             ],
             "title": "Cutoff"
           },
+          "data_as_of": {
+            "description": "The last close the fan starts from (REQ-API-CORE-18).",
+            "format": "date",
+            "readOnly": true,
+            "title": "Data As Of",
+            "type": "string"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -12394,7 +12476,8 @@
           "last_close",
           "horizon",
           "levels",
-          "steps"
+          "steps",
+          "data_as_of"
         ],
         "title": "ForecastFanView",
         "type": "object"
@@ -12507,6 +12590,18 @@
           "base_currency": {
             "title": "Base Currency",
             "type": "string"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of"
           },
           "day": {
             "format": "date",
@@ -15171,6 +15266,20 @@
             "title": "Currency",
             "type": "string"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last price day behind the risk figures; null with no prices (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "day_change": {
             "anyOf": [
               {
@@ -15364,13 +15473,19 @@
           "risk",
           "uncovered",
           "unpriced",
-          "notes"
+          "notes",
+          "data_as_of"
         ],
         "title": "InsightsView",
         "type": "object"
       },
       "InstrumentOverview": {
         "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
           "filings": {
             "default": [],
             "items": {
@@ -15428,7 +15543,8 @@
           }
         },
         "required": [
-          "profile"
+          "profile",
+          "as_of"
         ],
         "title": "InstrumentOverview",
         "type": "object"
@@ -19931,6 +20047,28 @@
         "title": "LiveStageView",
         "type": "object"
       },
+      "LocalizedText": {
+        "additionalProperties": false,
+        "description": "The same text in every language of the console.",
+        "properties": {
+          "el": {
+            "minLength": 1,
+            "title": "El",
+            "type": "string"
+          },
+          "en": {
+            "minLength": 1,
+            "title": "En",
+            "type": "string"
+          }
+        },
+        "required": [
+          "en",
+          "el"
+        ],
+        "title": "LocalizedText",
+        "type": "object"
+      },
       "LockboxOpeningView": {
         "properties": {
           "id": {
@@ -20748,7 +20886,7 @@
                 "type": "null"
               }
             ],
-            "description": "A one-time admin override that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed.",
+            "description": "A one-time override (yours) that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed.",
             "title": "Override Id"
           },
           "portfolio_id": {
@@ -21754,6 +21892,21 @@
           }
         },
         "title": "McptOptions",
+        "type": "object"
+      },
+      "MeUpdateRequest": {
+        "properties": {
+          "display_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "MeUpdateRequest",
         "type": "object"
       },
       "MeView": {
@@ -27063,6 +27216,37 @@
         "title": "Page[ScreenAlertView]",
         "type": "object"
       },
+      "Page_SecurityEventView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityEventView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[SecurityEventView]",
+        "type": "object"
+      },
       "Page_SessionView_": {
         "properties": {
           "items": {
@@ -31101,6 +31285,20 @@
             "title": "Currency",
             "type": "string"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest price day behind the positions; null when none is priced (REQ-API-CORE-18).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "fx_missing": {
             "description": "Held currencies with no stored FX rate to the base currency.",
             "items": {
@@ -31214,7 +31412,8 @@
           "positions",
           "positions_value",
           "total_value",
-          "snapshot_total_value"
+          "snapshot_total_value",
+          "data_as_of"
         ],
         "title": "PortfolioView",
         "type": "object"
@@ -34522,26 +34721,6 @@
         "title": "Readiness",
         "type": "object"
       },
-      "RealMoneyGrantRequest": {
-        "properties": {
-          "granted": {
-            "title": "Granted",
-            "type": "boolean"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 5,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "granted",
-          "reason"
-        ],
-        "title": "RealMoneyGrantRequest",
-        "type": "object"
-      },
       "RealMoneyPathView": {
         "description": "Every gate left between paper and live for one portfolio, in order.",
         "properties": {
@@ -34603,32 +34782,6 @@
             "title": "Blockers",
             "type": "array"
           },
-          "granted": {
-            "title": "Granted",
-            "type": "boolean"
-          },
-          "granted_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Granted At"
-          },
-          "granted_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Granted By"
-          },
           "unlocked": {
             "title": "Unlocked",
             "type": "boolean"
@@ -34640,7 +34793,6 @@
         },
         "required": [
           "user_id",
-          "granted",
           "unlocked"
         ],
         "title": "RealMoneyView",
@@ -39170,6 +39322,57 @@
         "title": "SectorCapSettings",
         "type": "object"
       },
+      "SecurityEventView": {
+        "description": "One row of your own security history.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "title": "Details",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "action",
+          "by",
+          "place",
+          "ip",
+          "details"
+        ],
+        "title": "SecurityEventView",
+        "type": "object"
+      },
       "SeenSet": {
         "additionalProperties": false,
         "properties": {
@@ -41079,7 +41282,7 @@
                 "type": "null"
               }
             ],
-            "description": "The trading universe this call set, or null when one was configured.",
+            "description": "The trading universe this call set, or null when it set none.",
             "title": "Universe"
           }
         },
@@ -42235,6 +42438,11 @@
               }
             ],
             "title": "Author"
+          },
+          "can_manage": {
+            "default": false,
+            "title": "Can Manage",
+            "type": "boolean"
           },
           "class_path": {
             "title": "Class Path",
@@ -48870,6 +49078,11 @@
             "title": "Display Name",
             "type": "string"
           },
+          "dormant": {
+            "default": false,
+            "title": "Dormant",
+            "type": "boolean"
+          },
           "email": {
             "anyOf": [
               {
@@ -48907,6 +49120,17 @@
             ],
             "title": "Last Login At"
           },
+          "last_token_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Token Used At"
+          },
           "mfa_enrolled": {
             "title": "Mfa Enrolled",
             "type": "boolean"
@@ -48920,13 +49144,19 @@
             "title": "Origin",
             "type": "string"
           },
-          "real_money_granted": {
-            "default": false,
-            "title": "Real Money Granted",
-            "type": "boolean"
-          },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "signup_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Place"
           },
           "status": {
             "enum": [
@@ -49830,6 +50060,135 @@
           "warning"
         ],
         "title": "WhatIfView",
+        "type": "object"
+      },
+      "WhatsNewNoteView": {
+        "properties": {
+          "audience": {
+            "enum": [
+              "everyone",
+              "admins"
+            ],
+            "title": "Audience",
+            "type": "string"
+          },
+          "body": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "new",
+              "better",
+              "fixed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "seen": {
+            "title": "Seen",
+            "type": "boolean"
+          },
+          "title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "kind",
+          "title",
+          "body",
+          "audience",
+          "link",
+          "version",
+          "seen"
+        ],
+        "title": "WhatsNewNoteView",
+        "type": "object"
+      },
+      "WhatsNewSeen": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "WhatsNewSeen",
+        "type": "object"
+      },
+      "WhatsNewUnseenView": {
+        "properties": {
+          "unseen": {
+            "title": "Unseen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unseen"
+        ],
+        "title": "WhatsNewUnseenView",
+        "type": "object"
+      },
+      "WhatsNewView": {
+        "properties": {
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/WhatsNewNoteView"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "unseen": {
+            "title": "Unseen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "notes",
+          "unseen"
+        ],
+        "title": "WhatsNewView",
         "type": "object"
       },
       "WhileAwayView": {
@@ -58840,7 +59199,7 @@
     },
     "/api/audit": {
       "get": {
-        "description": "Recorded actions, newest first, filtered by person, action, object\nand date.",
+        "description": "Recorded actions, newest first, filtered by person, action, object\nand date. The first page of each search is itself audited.",
         "operationId": "listAuditLog",
         "parameters": [
           {
@@ -59060,7 +59419,7 @@
     },
     "/api/audit/export": {
       "get": {
-        "description": "The matching rows as CSV, newest first (the same filters as the list).",
+        "description": "The matching rows as CSV, newest first (the same filters as the\nlist). The export is itself audited.",
         "operationId": "exportAuditLog",
         "parameters": [
           {
@@ -59325,6 +59684,235 @@
           "audit"
         ],
         "x-permission": "audit.read"
+      }
+    },
+    "/api/audit/me": {
+      "get": {
+        "description": "Your own sign-ins, sessions, second factor, passkey, token and\naccount changes, newest first.",
+        "operationId": "listMySecurityHistory",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SecurityEventView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "My Security History",
+        "tags": [
+          "audit"
+        ],
+        "x-permission": "account.self"
+      }
+    },
+    "/api/audit/portfolios/{portfolio_id}": {
+      "get": {
+        "description": "Every recorded change to one of your portfolios, newest first. Only\nthe owner may read it.",
+        "operationId": "listPortfolioAudit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AuditEntryView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Portfolio Audit",
+        "tags": [
+          "audit"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/auth/check": {
@@ -60026,6 +60614,112 @@
         "tags": [
           "auth"
         ]
+      },
+      "patch": {
+        "description": "Change your own display name (REQ-ACCT-ID-10). Audited.",
+        "operationId": "updateMe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Me",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
       }
     },
     "/api/auth/me/language": {
@@ -60138,7 +60832,7 @@
     },
     "/api/auth/me/real-money": {
       "get": {
-        "description": "Where you stand on the way to real money: every item still missing,\nthe admin grant last (REQ-ACCT-REG-5, REQ-ACCT-REG-20).",
+        "description": "Where you stand on the way to real money: every item still missing.\nYou clear each one yourself (REQ-ACCT-REG-5, REQ-ACCT-REG-20).",
         "operationId": "getMyRealMoney",
         "responses": {
           "200": {
@@ -63460,6 +64154,125 @@
         "x-permission": "users.manage"
       }
     },
+    "/api/auth/users/{user_id}/email": {
+      "put": {
+        "description": "Change a person's sign-in email (fresh second factor needed). The\nchange is audited and the person is told in their feed.",
+        "operationId": "changeUserEmail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change User Email",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
     "/api/auth/users/{user_id}/mfa": {
       "delete": {
         "description": "Clear a person's second factor (lost phone). They set it up again at\nthe next login.",
@@ -63902,7 +64715,7 @@
     },
     "/api/auth/users/{user_id}/real-money": {
       "get": {
-        "description": "One person's real-money grant and what they still miss.",
+        "description": "What one person still misses before real money. Read only: they\nclear each item themselves.",
         "operationId": "getUserRealMoney",
         "parameters": [
           {
@@ -64007,123 +64820,6 @@
           "auth"
         ],
         "x-permission": "users.read"
-      },
-      "put": {
-        "description": "Allow or take back real money for one person, with a reason (fresh\nsecond factor needed, audited). Taking it back pauses their approve and\nauto follows.",
-        "operationId": "setUserRealMoney",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "title": "User Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RealMoneyGrantRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RealMoneyView"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Set User Real Money",
-        "tags": [
-          "auth"
-        ],
-        "x-permission": "users.manage"
       }
     },
     "/api/backups": {
@@ -74303,6 +74999,25 @@
             }
           },
           {
+            "description": "Read the holdings lists known on this day (default today).",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Read the holdings lists known on this day (default today).",
+              "title": "As Of"
+            }
+          },
+          {
             "description": "One of your portfolios (404 otherwise). Default: your own book.",
             "in": "query",
             "name": "portfolio_id",
@@ -78572,7 +79287,7 @@
     },
     "/api/lab/runs": {
       "post": {
-        "description": "Queue tune → fit → survival suite; fetch the typed result from\n``GET /api/lab/runs/{job_id}/result`` once it succeeds. Registering the\nresult in the catalog (``register_strategy``, ``register_if_passes``)\nneeds an admin.",
+        "description": "Queue tune → fit → survival suite; fetch the typed result from\n``GET /api/lab/runs/{job_id}/result`` once it succeeds. Registering the\nresult (``register_strategy``, ``register_if_passes``) puts it on trial,\nwhich any trader may do.",
         "operationId": "startLabRun",
         "requestBody": {
           "content": {
@@ -81219,6 +81934,25 @@
               "maxLength": 40,
               "title": "Ticker",
               "type": "string"
+            }
+          },
+          {
+            "description": "Read the page as known on this day: the sector label then (P12).",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Read the page as known on this day: the sector label then (P12).",
+              "title": "As Of"
             }
           }
         ],
@@ -94543,7 +95277,7 @@
     },
     "/api/starter/install": {
       "post": {
-        "description": "Register the missing starters On trial (never approved: they go\nthrough the go-live check like any strategy) and set the trading\nuniverse when none is configured. Safe to call again.",
+        "description": "Register the missing starters On trial (never approved: they go\nthrough the go-live check like any strategy). An admin's install also\nsets the trading universe when none is configured. Safe to call again.",
         "operationId": "installStarterSet",
         "responses": {
           "200": {
@@ -94616,7 +95350,7 @@
         "tags": [
           "starter"
         ],
-        "x-permission": "operations.run"
+        "x-permission": "strategy.trial"
       }
     },
     "/api/statement-imports": {
@@ -95686,7 +96420,7 @@
         "tags": [
           "strategies"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "audit.read"
       }
     },
     "/api/strategies/leaderboard": {
@@ -96294,12 +97028,12 @@
         "tags": [
           "strategies"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "audit.read"
       }
     },
     "/api/strategies/{strategy_id}/promote": {
       "post": {
-        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter). Needs a second factor from the\nlast few minutes (step-up), so API tokens get 403.",
+        "description": "Move to ``active``. Any trader may: it starts and changes nobody\nelse's trading, and the default portfolio follows only when its own\nowner approves. Needs a passing go-live check (409 with the failing\nchecks otherwise), or ``override`` with a ``reason`` of at least 20\ncharacters (422 when shorter). A stopped strategy other people still\nfollow is refused (409). Needs a second factor from the last few minutes\n(step-up), so API tokens get 403.",
         "operationId": "promoteStrategy",
         "parameters": [
           {
@@ -96405,7 +97139,7 @@
     },
     "/api/strategies/{strategy_id}/retire": {
       "post": {
-        "description": "Move to ``retired``; needs a ``reason`` (422 without one).",
+        "description": "Move to ``retired``: its author or an admin. Needs a ``reason`` (422\nwithout one).",
         "operationId": "retireStrategy",
         "parameters": [
           {
@@ -96511,7 +97245,7 @@
     },
     "/api/strategies/{strategy_id}/review": {
       "post": {
-        "description": "Record an admin's periodic review of an approved strategy\n(REQ-STRAT-MON-4): the next review is due after the days of its\nmateriality tier (``[registry] review_every_days*``), from today. 409 for a strategy that is not approved.",
+        "description": "Record the periodic review of an approved strategy by its author or\nan admin (REQ-STRAT-MON-4): the next review is due after the days of its\nmateriality tier (``[registry] review_every_days*``), from today. 409\nfor a strategy that is not approved.",
         "operationId": "markStrategyReviewed",
         "parameters": [
           {
@@ -96617,7 +97351,7 @@
     },
     "/api/strategies/{strategy_id}/shadow": {
       "post": {
-        "description": "Move to ``shadow``; needs a ``reason`` (422 without one).",
+        "description": "Move to ``shadow``: its author or an admin. Needs a ``reason`` (422\nwithout one).",
         "operationId": "shadowStrategy",
         "parameters": [
           {
@@ -97245,7 +97979,7 @@
     },
     "/api/strategies/{strategy_id}/versions/{version}/reject": {
       "post": {
-        "description": "Drop a candidate. Needs a ``reason`` (422 without one).",
+        "description": "Drop a candidate: the strategy's author or an admin. Needs a\n``reason`` (422 without one).",
         "operationId": "rejectModelVersion",
         "parameters": [
           {
@@ -97362,7 +98096,7 @@
     },
     "/api/strategies/{strategy_id}/versions/{version}/swap": {
       "post": {
-        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter). A real\ntick or an engine session that trades the strategy blocks it (409),\nso the swap never lands inside one. Needs\na second factor from the last few minutes (step-up), so API tokens get\n403.",
+        "description": "Make the candidate live: the next tick trades it for everyone on the\nstrategy, so only its author or an admin may. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter). A real\ntick or an engine session that trades the strategy blocks it (409),\nso the swap never lands inside one. Needs\na second factor from the last few minutes (step-up), so API tokens get\n403.",
         "operationId": "swapModelVersion",
         "parameters": [
           {
@@ -98466,7 +99200,7 @@
     },
     "/api/studio/drafts/{draft_id}/disable": {
       "post": {
-        "description": "Move the registered strategy back to ``shadow``; needs a ``reason``\n(422 without one).",
+        "description": "Move the registered strategy back to ``shadow``: its author or an\nadmin. Needs a ``reason`` (422 without one).",
         "operationId": "disableDraft",
         "parameters": [
           {
@@ -98582,7 +99316,7 @@
     },
     "/api/studio/drafts/{draft_id}/enable": {
       "post": {
-        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters). Needs a fresh second\nfactor (step-up), as a promotion does.",
+        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters). Needs a fresh second\nfactor (step-up), as a promotion does. Another person's draft is a 404:\napprove their strategy on its own page.",
         "operationId": "enableDraft",
         "parameters": [
           {
@@ -98698,7 +99432,7 @@
     },
     "/api/studio/drafts/{draft_id}/lab-runs": {
       "post": {
-        "description": "Queue tune → fit → survival suite for the draft; the job result is a\n``LabRunView``. Registering the result needs an admin.",
+        "description": "Queue tune → fit → survival suite for the draft; the job result is a\n``LabRunView``. Registering the result puts it on trial, which any\ntrader may do.",
         "operationId": "startDraftLabRun",
         "parameters": [
           {
@@ -103187,7 +103921,7 @@
     },
     "/api/universes/index-history": {
       "post": {
-        "description": "Import an index's constituents and changes (CSV or JSON) for\n``index`` universes to rebuild membership from. The index the trading\nuniverse follows needs ``strategy.promote`` and a reason.",
+        "description": "Import an index's constituents and changes (CSV or JSON) for\n``index`` universes to rebuild membership from. The index the trading\nuniverse follows needs ``universe.admin`` and a reason.",
         "operationId": "importIndexHistory",
         "requestBody": {
           "content": {
@@ -103466,7 +104200,7 @@
         "tags": [
           "universes"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "universe.admin"
       },
       "get": {
         "operationId": "getUniverse",
@@ -103554,7 +104288,7 @@
         ]
       },
       "put": {
-        "description": "Replace the definition. The members stay as they are until the next\nrefresh. Only its owner or an admin. The trading universe\n(``[production].universe``) needs ``strategy.promote`` and a reason.",
+        "description": "Replace the definition. The members stay as they are until the next\nrefresh. Only its owner or an admin. The trading universe\n(``[production].universe``) needs ``universe.admin`` and a reason.",
         "operationId": "updateUniverse",
         "parameters": [
           {
@@ -104640,6 +105374,248 @@
         ],
         "x-permission": "portfolio.manage"
       }
+    },
+    "/api/whats-new": {
+      "get": {
+        "description": "What changed in Stonks in plain words, newest first, in English and\nGreek. Notes for admins are listed for admins only.",
+        "operationId": "getWhatsNew",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsNewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Whats New",
+        "tags": [
+          "whats-new"
+        ]
+      }
+    },
+    "/api/whats-new/seen": {
+      "post": {
+        "description": "Mark the notes that were on your screen as seen, on every device.",
+        "operationId": "markWhatsNewSeen",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatsNewSeen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsNewUnseenView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mark Whats New Seen",
+        "tags": [
+          "whats-new"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/whats-new/unseen": {
+      "get": {
+        "description": "How many notes you have not seen yet (the dot in the menu).",
+        "operationId": "getWhatsNewUnseen",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsNewUnseenView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Whats New Unseen",
+        "tags": [
+          "whats-new"
+        ]
+      }
     }
   },
   "x-error-codes": [
@@ -105188,7 +106164,7 @@
       "status": 401
     },
     {
-      "action": "Ask an admin for the real-money grant.",
+      "action": "Finish each item in blockers yourself, then try again.",
       "code": "real_money_locked",
       "generic": false,
       "meaning": "Real-money trading is not unlocked for you.",
@@ -105242,6 +106218,14 @@
       "meaning": "A skill with this name already exists.",
       "refusal": false,
       "status": 409
+    },
+    {
+      "action": "Wait for the time in Retry-After and try again.",
+      "code": "state_busy",
+      "generic": false,
+      "meaning": "The database is busy with another write.",
+      "refusal": false,
+      "status": 503
     },
     {
       "action": "Confirm it is you with a code, then try again.",

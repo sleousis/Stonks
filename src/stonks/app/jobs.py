@@ -83,9 +83,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import AppError, BusyError, ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
-from stonks.app.serialize import to_jsonable
+from stonks.app.serialize import UtcDatetime, to_jsonable
 from stonks.core.cancel import cancellation
 from stonks.core.progress import (
     ProgressTracker,
@@ -145,7 +145,7 @@ class ProgressStep(BaseModel):
     fraction: float = 0.0
     #: Seconds left in this step, once known (counted steps only).
     eta_seconds: float | None = None
-    started_at: datetime | None = None
+    started_at: UtcDatetime | None = None
 
 
 class ProgressNode(BaseModel):
@@ -161,10 +161,10 @@ class ProgressNode(BaseModel):
     weight: float = 1.0
     #: Rolled-up completion, 0 to 1.
     fraction: float = 0.0
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
+    started_at: UtcDatetime | None = None
+    finished_at: UtcDatetime | None = None
     #: Last time this step or one below it moved.
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
     eta_seconds: float | None = None
     detail: str | None = None
     #: Finished children left out of ``children`` to keep the tree small.
@@ -186,9 +186,9 @@ class JobProgress(BaseModel):
     #: The running steps from the first stage down to the deepest one.
     active_path: list[ProgressStep] = []
     #: Last change anywhere in the tree.
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
     #: Last heartbeat of the process running the job, moved or not.
-    alive_at: datetime | None = None
+    alive_at: UtcDatetime | None = None
 
 
 class Job(BaseModel):
@@ -205,9 +205,9 @@ class Job(BaseModel):
     #: The raw error of a crashed job (``"TypeError: ..."``), for admins
     #: only: other callers get ``null`` and read the plain ``error``.
     error_detail: str | None = None
-    created_at: datetime
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
+    created_at: UtcDatetime
+    started_at: UtcDatetime | None = None
+    finished_at: UtcDatetime | None = None
     #: Who queued it (``null`` for the scheduler and other services). Only
     #: the owner and admins see a job.
     owner_id: str | None = None
@@ -219,9 +219,9 @@ class Job(BaseModel):
     #: Overall seconds left, once known.
     eta_seconds: float | None = None
     #: Last change of the progress tree.
-    updated_at: datetime | None = None
+    updated_at: UtcDatetime | None = None
     #: Last heartbeat of the process running the job.
-    alive_at: datetime | None = None
+    alive_at: UtcDatetime | None = None
     #: True when a cancel would be accepted now: a queued job, or a running
     #: job of a cancellable kind (lab runs). Cancelling ops kinds still
     #: needs an admin.
@@ -231,12 +231,12 @@ class Job(BaseModel):
     #: Set on a running, cancellable job whose progress has not moved for
     #: the stall limit (``[production.health] stalled_lab_job_minutes``,
     #: P49): when it last moved. ``eta_seconds`` is then ``null``.
-    stalled_since: datetime | None = None
+    stalled_since: UtcDatetime | None = None
     #: The step a stalled job is in, in words ("Robustness tests:
     #: Out-of-sample test, Simulating: 0 of 14 days").
     stalled_step: str | None = None
     #: The server's clock at this read, to count "updated N s ago" against.
-    server_time: datetime | None = None
+    server_time: UtcDatetime | None = None
     #: Asked for while the app prepared to restart: it starts after the
     #: restart ("Starts after the update"). The job is ``queued``.
     held: bool = False
@@ -1189,26 +1189,32 @@ class JobRunner:
         final = self._store.get(job_id)
         return final.status if final.is_terminal else "failed"
 
-    def run_in_lane[T](
-        self, lane: str, fn: Callable[[], T], *, timeout: float = LANE_WAIT_SECONDS
-    ) -> T:
+    def run_in_lane[T](self, lane: str, fn: Callable[[], T], *, timeout: float | None = None) -> T:
         """Run a short write ``fn`` on ``lane``'s worker and wait for it, so
         it never overlaps the lane's jobs (e.g. a universe delete beside a
-        refresh on ``lake_write``). ``ConflictError`` when the lane stays
-        busy for ``timeout`` seconds; the write is then dropped, never run
-        later. Errors raised by ``fn`` propagate. While it waits it counts
+        refresh on ``lake_write``). :class:`BusyError` (HTTP 503 with
+        ``Retry-After``) when the lane stays busy for ``timeout`` seconds
+        (default ``LANE_WAIT_SECONDS``); the write is then dropped, never
+        run later, and the wait is logged with the lane and the write. Errors raised by ``fn`` propagate. While it waits it counts
         in :meth:`lane_waiting`, so a long holder that asks (the in-app
         backfill) lets it in between chunks."""
         if self._stopping.is_set():
             raise ConflictError("job runner is shutting down")
         future = self._lane_executor(lane).submit(fn)
         self._track_lane(lane, future)
+        wait = LANE_WAIT_SECONDS if timeout is None else timeout
         try:
-            return future.result(timeout=timeout)
+            return future.result(timeout=wait)
         except FutureTimeout:
             if future.cancel():
-                raise ConflictError(
-                    f"the {lane} lane is busy with a running job; try again shortly"
+                _log.warning(
+                    "jobs.lane_wait_timeout",
+                    lane=lane,
+                    write=getattr(fn, "__qualname__", type(fn).__name__),
+                    seconds=wait,
+                )
+                raise BusyError(
+                    f"the {lane} lane is busy with a running job; retry in a moment"
                 ) from None
             return future.result()  # it started just now: let it finish
 

@@ -200,7 +200,7 @@ class ManualOrder:
     trigger_price: float | None = None
     #: ``day`` or ``gtc`` (stops only). ``None``: the broker's default.
     time_in_force: ManualTimeInForce | None = None
-    #: A one-time admin override that waives one rule (REQ-PORT-PRE-11).
+    #: A one-time override that waives one rule (REQ-PORT-PRE-11).
     override_id: str | None = None
 
 
@@ -679,7 +679,7 @@ def apply_book_risk(
     waive: Sequence[str] = (),
 ) -> RiskResult:
     """Every risk rule of ``book``'s policy over ``orders``, with the tick's
-    cost model (``apply_risk``). ``waive``: rules an admin override leaves
+    cost model (``apply_risk``). ``waive``: rules a one-time override leaves
     out of this one run (REQ-PORT-PRE-11)."""
     costs: dict[str, Any] = (
         {"cost_model": tick.costs}

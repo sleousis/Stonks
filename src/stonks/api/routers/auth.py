@@ -42,7 +42,8 @@ from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
-from stonks.app.real_money import RealMoneyGrantRequest, RealMoneyView
+from stonks.app.real_money import RealMoneyView
+from stonks.app.serialize import UtcText
 from stonks.auth import (
     ApiScope,
     ApiTokenInfo,
@@ -54,6 +55,7 @@ from stonks.auth import (
     RelyingParty,
     UserAuthInfo,
 )
+from stonks.auth.principal import Principal
 from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
@@ -137,8 +139,8 @@ class PasskeyView(BaseModel):
     name: str
     #: Synced by the phone or password manager, so it survives a new phone.
     backed_up: bool
-    created_at: str
-    last_used_at: str | None
+    created_at: UtcText
+    last_used_at: UtcText | None
 
 
 def _passkey_view(info: PasskeyInfo) -> PasskeyView:
@@ -189,6 +191,16 @@ class MeView(BaseModel):
     language: UiLanguage | None = None
 
 
+class MeUpdateRequest(BaseModel):
+    #: Your name as others see it, 1 to 100 characters.
+    display_name: str = Field(min_length=1, max_length=100)
+
+
+class EmailChangeRequest(BaseModel):
+    #: The person's new sign-in email.
+    email: str = Field(min_length=3, max_length=320)
+
+
 class LanguageRequest(BaseModel):
     #: ``en`` or ``el``; null goes back to the browser's language.
     language: UiLanguage | None
@@ -236,10 +248,10 @@ class TokenView(BaseModel):
     id: str
     name: str
     scopes: list[ApiScope]
-    created_at: str
-    last_used_at: str | None
-    expires_at: str | None
-    revoked_at: str | None
+    created_at: UtcText
+    last_used_at: UtcText | None
+    expires_at: UtcText | None
+    revoked_at: UtcText | None
     #: MCP tool groups the token may use; null means every group.
     toolsets: list[str] | None = None
 
@@ -266,18 +278,23 @@ class UserView(BaseModel):
     role: Role
     status: Literal["active", "disabled"]
     mfa_enrolled: bool
-    created_at: str
-    last_login_at: str | None
+    created_at: UtcText
+    last_login_at: UtcText | None
     #: ``admin``: an admin or the shell made it. ``self``: sign-up.
     origin: Literal["admin", "self"] = "admin"
     #: When the person confirmed the email link (self-service accounts).
-    email_verified_at: str | None = None
+    email_verified_at: UtcText | None = None
     #: ``pending`` (waits for an admin), ``approved``, or null (none needed).
     approval: Literal["pending", "approved"] | None = None
     #: Set when the account was deleted (the row stays without personal data).
-    deleted_at: str | None = None
-    #: An admin allowed real money for this person (admins always are).
-    real_money_granted: bool = False
+    deleted_at: UtcText | None = None
+    #: The newest use of any of the person's API tokens.
+    last_token_used_at: UtcText | None = None
+    #: No sign-in and no token use for 90 days (``[auth] dormant_days``).
+    dormant: bool = False
+    #: Where a self-service account signed up from, in words (``Tailscale``,
+    #: ``Home network``, ``Internet``). There is no geo-IP database.
+    signup_place: str | None = None
 
 
 class UserCreateRequest(_Secret):
@@ -325,7 +342,9 @@ def _user_view(info: UserAuthInfo | SignupRow) -> UserView:
         email_verified_at=u.email_verified_at,
         approval=u.approval,
         deleted_at=u.deleted_at,
-        real_money_granted=u.real_money_granted,
+        last_token_used_at=getattr(info, "last_token_used_at", None),
+        dormant=getattr(info, "dormant", False),
+        signup_place=getattr(info, "signup_place", None),
     )
 
 
@@ -421,7 +440,7 @@ class ConsentView(BaseModel):
     version: int
     #: The newest version the person accepted, or null.
     accepted_version: int | None
-    accepted_at: str | None
+    accepted_at: UtcText | None
     #: True when the current version still needs accepting.
     due: bool
 
@@ -743,6 +762,24 @@ def check_auth() -> AuthCheck:
 @router.get("/me", response_model=MeView, operation_id="getMe")
 def me(principal: PrincipalDep, auth: AuthDep) -> MeView:
     """Who the credential belongs to, its scopes and second-factor state."""
+    return _me_view(principal, auth)
+
+
+@router.patch(
+    "/me",
+    response_model=MeView,
+    operation_id="updateMe",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def update_me(
+    body: MeUpdateRequest, request: Request, principal: PrincipalDep, auth: AuthDep
+) -> MeView:
+    """Change your own display name (REQ-ACCT-ID-10). Audited."""
+    auth.set_display_name(principal, body.display_name, ip=client_ip(request))
+    return _me_view(principal, auth)
+
+
+def _me_view(principal: Principal, auth: AuthService) -> MeView:
     info = auth.me(principal)
     return MeView(
         user_id=info.user.id,
@@ -973,9 +1010,9 @@ def revoke_token(
 class SessionView(BaseModel):
     #: A stable name for the session; it opens nothing.
     id: str
-    created_at: str
-    last_seen_at: str
-    expires_at: str
+    created_at: UtcText
+    last_seen_at: UtcText
+    expires_at: UtcText
     ip: str | None
     #: ``Firefox on Windows``.
     device: str
@@ -1121,8 +1158,8 @@ def delete_user(
     operation_id="getMyRealMoney",
 )
 def get_my_real_money(principal: PrincipalDep, services: ServicesDep) -> RealMoneyView:
-    """Where you stand on the way to real money: every item still missing,
-    the admin grant last (REQ-ACCT-REG-5, REQ-ACCT-REG-20)."""
+    """Where you stand on the way to real money: every item still missing.
+    You clear each one yourself (REQ-ACCT-REG-5, REQ-ACCT-REG-20)."""
     return services.real_money.mine(principal)
 
 
@@ -1135,27 +1172,9 @@ def get_my_real_money(principal: PrincipalDep, services: ServicesDep) -> RealMon
 def get_user_real_money(
     user_id: str, principal: PrincipalDep, services: ServicesDep
 ) -> RealMoneyView:
-    """One person's real-money grant and what they still miss."""
+    """What one person still misses before real money. Read only: they
+    clear each item themselves."""
     return services.real_money.get(principal, user_id)
-
-
-@router.put(
-    "/users/{user_id}/real-money",
-    response_model=RealMoneyView,
-    operation_id="setUserRealMoney",
-    dependencies=needs(Permission.USERS_MANAGE),
-)
-def set_user_real_money(
-    user_id: str,
-    body: RealMoneyGrantRequest,
-    request: Request,
-    principal: PrincipalDep,
-    services: ServicesDep,
-) -> RealMoneyView:
-    """Allow or take back real money for one person, with a reason (fresh
-    second factor needed, audited). Taking it back pauses their approve and
-    auto follows."""
-    return services.real_money.set(principal, user_id, body, ip=client_ip(request))
 
 
 @router.get(
@@ -1231,6 +1250,24 @@ def update_user(
         principal, user_id, role=body.role, status=body.status, ip=client_ip(request)
     )
     return _user_view(info)
+
+
+@router.put(
+    "/users/{user_id}/email",
+    response_model=UserView,
+    operation_id="changeUserEmail",
+    dependencies=needs(Permission.USERS_MANAGE),
+)
+def change_user_email(
+    user_id: str,
+    body: EmailChangeRequest,
+    request: Request,
+    principal: PrincipalDep,
+    auth: AuthDep,
+) -> UserView:
+    """Change a person's sign-in email (fresh second factor needed). The
+    change is audited and the person is told in their feed."""
+    return _user_view(auth.change_email(principal, user_id, body.email, ip=client_ip(request)))
 
 
 @router.post(

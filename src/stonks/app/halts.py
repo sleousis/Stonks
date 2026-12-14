@@ -64,6 +64,7 @@ from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcText
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -187,10 +188,10 @@ class HaltView(BaseModel):
     halt: Literal["buys", "all"]
     reason: str
     tripped_by: str
-    tripped_at: str
+    tripped_at: UtcText
     #: The first day it no longer applies; null until cleared.
     expires_on: date | None
-    cleared_at: str | None
+    cleared_at: UtcText | None
     cleared_by: str | None
     clear_reason: str | None
     #: In force today.
@@ -258,8 +259,8 @@ class StrategyStopView(BaseModel):
     user_id: str
     reason: str
     stopped_by: str
-    stopped_at: str
-    cleared_at: str | None
+    stopped_at: UtcText
+    cleared_at: UtcText | None
     cleared_by: str | None
     clear_reason: str | None
     #: Still stopped.

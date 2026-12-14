@@ -1,0 +1,11 @@
+kind = "better"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Backups you can check"
+el = "Αντίγραφα ασφαλείας που μπορείτε να ελέγξετε"
+
+[body]
+en = "A backup is a spare copy of your data. The Dashboard shows how old the last good one is and warns you if one fails, and once a month Stonks checks that a copy really opens. You can also keep a locked copy online, which is off until you set it up."
+el = "Το αντίγραφο ασφαλείας είναι ένα εφεδρικό αντίγραφο των δεδομένων σας. Ο Πίνακας ελέγχου δείχνει πόσο παλιό είναι το τελευταίο καλό και σας προειδοποιεί αν κάποιο αποτύχει, και μία φορά τον μήνα το Stonks ελέγχει ότι ανοίγει. Μπορείτε να κρατάτε και ένα κλειδωμένο στο διαδίκτυο, κάτι που είναι κλειστό μέχρι να το ρυθμίσετε."

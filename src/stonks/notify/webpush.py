@@ -303,3 +303,31 @@ def vapid_public_key(settings: NotifySettings) -> str | None:
     None when Web Push can't send (so the console doesn't subscribe)."""
     channel = WebPushChannel.from_settings(settings)
     return channel.public_key if channel is not None else None
+
+
+def revoke_user_devices(
+    state: SqliteState, user_id: str, *, reason: str, actor: str, now: datetime
+) -> int:
+    """Revoke every live push device of ``user_id`` (``revoked_reason =
+    reason``), one audit row each. Disabling a person calls it in the same
+    transaction (REQ-NOTIF-SEC-3). Re-enabling brings none back: the person
+    turns push on again on each device. Returns how many were revoked."""
+    rows = state.sql(
+        "SELECT id FROM push_subscriptions WHERE user_id = ? AND revoked_at IS NULL"
+        " ORDER BY created_at, id",
+        [user_id],
+    )
+    if not rows:
+        return 0
+    from stonks.accounts import AuditLog
+
+    state.execute(
+        "UPDATE push_subscriptions SET revoked_at = ?, revoked_reason = ?"
+        " WHERE user_id = ? AND revoked_at IS NULL",
+        [now.isoformat(timespec="seconds"), reason, user_id],
+    )
+    for row in rows:
+        AuditLog(state).record(
+            actor, "notify.push.revoke", "push_subscription", row["id"], details={"reason": reason}
+        )
+    return len(rows)

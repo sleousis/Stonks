@@ -20,7 +20,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.serialize import UtcText
 from stonks.app.strategies import FailingCheck
+from stonks.app.strategy_access import require_manager
+from stonks.auth.principal import Principal
 from stonks.lifecycle.calibration import calibration_report
 from stonks.lifecycle.check import SwapReport, evaluate_swap
 from stonks.lifecycle.retrain import RetrainSummary, retrain_models
@@ -52,8 +55,8 @@ class ModelVersionView(BaseModel):
     fit: dict[str, Any]
     error: str | None
     created_by: str
-    created_at: str
-    updated_at: str
+    created_at: UtcText
+    updated_at: UtcText
 
 
 class VersionEventView(BaseModel):
@@ -69,7 +72,7 @@ class VersionEventView(BaseModel):
     override: bool
     check_passed: bool | None
     check_report: dict[str, Any] | None
-    created_at: str
+    created_at: UtcText
 
 
 class SwapCheckView(BaseModel):
@@ -238,13 +241,17 @@ class ModelVersionService:
         actor: str,
         reason: str | None = None,
         override: bool = False,
+        principal: Principal | None = None,
     ) -> ModelVersionView:
         """Make candidate ``version`` live after the swap check (or an
-        override). Refused while a real tick runs or the intraday engine
-        runs a session that trades the strategy: the swap takes effect at
-        the next tick or session, never inside one (REQ-STRAT-XA-6)."""
-        self._refuse_in_engine_session(strategy_id)
+        override). Everyone on the strategy then trades the new model, so a
+        signed-in ``principal`` must be its author or an admin. Refused
+        while a real tick runs or the intraday engine runs a session that
+        trades the strategy: the swap takes effect at the next tick or
+        session, never inside one (REQ-STRAT-XA-6)."""
         with self._ctx.state() as state:
+            self._guard(state, principal, strategy_id)
+            self._refuse_in_engine_session(strategy_id)
             versions = self._on(state)
             report = _found(
                 lambda: evaluate_swap(
@@ -303,9 +310,16 @@ class ModelVersionService:
             )
 
     def reject(
-        self, strategy_id: str, version: int, *, actor: str, reason: str | None
+        self,
+        strategy_id: str,
+        version: int,
+        *,
+        actor: str,
+        reason: str | None,
+        principal: Principal | None = None,
     ) -> ModelVersionView:
         with self._ctx.state() as state:
+            self._guard(state, principal, strategy_id)
             versions = self._on(state)
             try:
                 _found(
@@ -364,6 +378,14 @@ class ModelVersionService:
         )
 
     # ---- internals ---------------------------------------------------------------
+
+    @staticmethod
+    def _guard(state: Any, principal: Principal | None, strategy_id: str) -> None:
+        if principal is None:  # the shell
+            return
+        if not state.sql("SELECT 1 FROM strategies WHERE id = ?", [strategy_id]):
+            raise NotFoundError(f"no strategy or version {strategy_id!r}")
+        require_manager(state, principal, strategy_id)
 
     def _on(self, state: Any) -> ModelVersionRegistry:
         return ModelVersionRegistry.on(self._ctx.registry_on(state))

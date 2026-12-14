@@ -21,6 +21,7 @@ from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
+from tests.fixtures.paper import accept_documents
 from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH, LOOPBACK, REMOTE
 
@@ -48,6 +49,9 @@ def services(settings, seeded, fake_source, box):
     ctx = AppContext(settings, source_factory=lambda: fake_source)
     svc = Services.create(ctx)
     svc.connections = ConnectionsAppService(ctx, config=CONFIG, box=box)
+    # A new connection needs the risk notice, for the owner too (Owner S10).
+    with ctx.state() as state:
+        accept_documents(state, DEFAULT_OWNER_ID)
     return svc
 
 
@@ -197,6 +201,19 @@ def test_get_sync_and_delete_a_connection(client):
     assert deleted.status_code == 200
     assert deleted.json()["archived_portfolios"] == [pf["portfolio_id"]]
     assert client.get(f"/api/connections/{cid}", headers=AUTH).status_code == 404
+
+
+def test_one_failed_account_answers_200_with_what_worked_and_what_failed(client):
+    """REQ-API-ERR-8: a broker failure on one account never fails the whole
+    sync. The answer is ``partial`` and names the account that failed."""
+    cid = _connect(client)["id"]
+    fake.book_for(TOKEN).accounts = []  # the linked account is gone at the broker
+    synced = client.post(f"/api/connections/{cid}/sync", headers=AUTH)
+    assert synced.status_code == 200, synced.text
+    result = synced.json()
+    assert result["status"] == "partial"
+    [pf] = result["portfolios"]
+    assert "fake-acc-1" in (pf["error"] or "")
 
 
 def test_link_account_to_an_existing_broker_portfolio(client, settings):

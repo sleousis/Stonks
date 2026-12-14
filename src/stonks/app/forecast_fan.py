@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from typing import Literal
 
 import pandas as pd
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
@@ -63,6 +63,11 @@ class ForecastFanView(BaseModel):
     horizon: int
     levels: list[float]
     steps: list[FanStepView]
+
+    @computed_field(description="The last close the fan starts from (REQ-API-CORE-18).")
+    @property
+    def data_as_of(self) -> date:
+        return self.last_time
 
 
 def fan_models() -> list[ForecastModelView]:

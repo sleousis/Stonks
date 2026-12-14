@@ -83,6 +83,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
     # ---- busy, slow and upstream (REQ-API-ERR-9, -12, REQ-API-JOBS-9) -------------
     _E("lake_busy", 503, "The market data store is busy with another write.",
        "Wait for the time in Retry-After and try again."),
+    _E("state_busy", 503, "The database is busy with another write.",
+       "Wait for the time in Retry-After and try again."),
     _E("timeout", 503, "The server did not finish in its time budget. It may still finish.",
        "Reload in a moment to see whether it went through before you try again."),
     _E("upstream_unavailable", 503, "A broker or data vendor did not answer in time.",
@@ -156,7 +158,7 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
     _E("large_order_unconfirmed", 409, "A large order needs its amount typed to confirm.",
        "Type the amount shown and send it again."),
     _E("real_money_locked", 409, "Real-money trading is not unlocked for you.",
-       "Ask an admin for the real-money grant.", refusal=True),
+       "Finish each item in blockers yourself, then try again.", refusal=True),
     _E("auto_blocked", 409, "Auto mode cannot be turned on yet.",
        "Fix each item in blockers, then try again.", refusal=True),
     _E("reason_required", 422, "Approve and auto need a reason, kept in the audit log.",

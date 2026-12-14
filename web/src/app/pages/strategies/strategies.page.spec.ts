@@ -118,7 +118,7 @@ const BOARD = {
 };
 
 describe('asView', () => {
-  it('reads ?view= and keeps To review for admins', () => {
+  it('reads ?view= and keeps To review for those who may approve', () => {
     expect(asView(undefined, false)).toBe('all');
     expect(asView('ranked', false)).toBe('ranked');
     expect(asView('on-trial', false)).toBe('on-trial');
@@ -417,7 +417,7 @@ describe('StrategiesPage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('state store is locked');
   });
 
-  it('offers All, Ranked and On trial, and To review only to admins (F2)', async () => {
+  it('offers All, Ranked and On trial, and To review only to those who may approve (F2)', async () => {
     (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
     await settle();
     const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());

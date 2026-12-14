@@ -1,0 +1,11 @@
+kind = "new"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Keep an eye on the home computer"
+el = "Παρακολουθήστε τον υπολογιστή του σπιτιού"
+
+[body]
+en = "The Dashboard has a new Platform tab. It shows how full the memory and disk are and whether each part of Stonks works. Stonks can also update itself, and both need a one-time setup on the computer that runs it."
+el = "Ο Πίνακας ελέγχου έχει νέα καρτέλα, την Πλατφόρμα. Δείχνει πόσο γεμάτοι είναι η μνήμη και ο δίσκος και αν λειτουργεί κάθε μέρος του Stonks. Το Stonks μπορεί επίσης να ενημερώνεται μόνο του, και τα δύο θέλουν μία αρχική ρύθμιση στον υπολογιστή που το τρέχει."

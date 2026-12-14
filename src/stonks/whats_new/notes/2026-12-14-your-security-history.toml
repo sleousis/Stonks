@@ -1,0 +1,10 @@
+kind = "new"
+link = "/profile"
+
+[title]
+en = "See your own security history"
+el = "Δείτε το ιστορικό ασφάλειας του λογαριασμού σας"
+
+[body]
+en = "Your profile now lists your sign-ins, password changes and other changes to your account, newest first. You can also change the name other people see."
+el = "Το προφίλ σας δείχνει πλέον τις συνδέσεις, τις αλλαγές κωδικού και άλλες αλλαγές στον λογαριασμό σας, με τις πιο πρόσφατες πρώτες. Μπορείτε επίσης να αλλάξετε το όνομα που βλέπουν οι άλλοι."

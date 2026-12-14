@@ -64,6 +64,7 @@ _PERSONAL: tuple[tuple[str, str], ...] = (
     ("telegram_links", "user_id"),
     ("onboarding_steps", "user_id"),
     ("onboarding_status", "user_id"),
+    ("whats_new_seen", "user_id"),
     ("price_alert_rules", "owner_id"),
     ("screen_alerts", "owner_id"),
     ("screens", "owner_id"),

@@ -522,6 +522,31 @@ describe('SchedulePage', () => {
       await settle();
       expect(el.querySelector('.until')!.textContent).toContain('in ');
     }, 10_000);
+
+    // A tick reads the clock once. When it read it twice and the grace ran
+    // out in between, the page slept a whole minute on "due now".
+    it.each([1, 2, 3, 4])('reloads when the grace runs out at clock read %i', async (crossing) => {
+      const at = Date.now() + 20_000;
+      const due = at + DUE_GRACE_MS;
+      await setup(TRADER, SIMULATED, {
+        ...SCHEDULE,
+        jobs: [{ ...SCHEDULE.jobs[1], next_run_at: new Date(at).toISOString() }],
+      });
+      let reads = 0;
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => {
+        reads += 1;
+        return reads < crossing ? due - 1 : due;
+      });
+      try {
+        document.dispatchEvent(new Event('visibilitychange'));
+        const crossed = performance.now();
+        clock.mockImplementation(() => due + performance.now() - crossed);
+        (await nextRequest(http, '/api/schedule')).flush(SCHEDULE);
+        await settle();
+      } finally {
+        clock.mockRestore();
+      }
+    });
   });
 
   describe('backups on disk, as an admin', () => {

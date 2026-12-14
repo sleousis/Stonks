@@ -1,0 +1,10 @@
+kind = "better"
+link = "/journal"
+
+[title]
+en = "A fuller trading journal"
+el = "Ένα πιο πλήρες ημερολόγιο συναλλαγών"
+
+[body]
+en = "Your journal now also shows trades that come from your broker, with a chart of the time you held each one. Add notes and pictures to remember why you made a trade. Older versions of your notes are kept."
+el = "Το ημερολόγιό σας δείχνει πλέον και τις συναλλαγές που έρχονται από τον χρηματιστή σας, με γράφημα για όσο κρατήσατε την καθεμία. Προσθέστε σημειώσεις και εικόνες για να θυμάστε γιατί κάνατε μια συναλλαγή. Οι παλιότερες σημειώσεις σας διατηρούνται."

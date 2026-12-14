@@ -1,6 +1,6 @@
 # Sign-up and accounts
 
-Anyone who reaches Stonks can create an account. Admins can still create accounts too. On the family install (the home PC reached over Tailscale) the defaults follow the owner's decisions S1 to S7 in [requirements/decisions.md](requirements/decisions.md): new accounts are traders at once, real money needs an admin's say-so per person, and there are no per-person quotas or sign-up limits. This page covers how sign-up works, how to set it up, and what a person can do with their own account. The design is in [design/open-signup.md](design/open-signup.md).
+Anyone who reaches Stonks can create an account. Admins can still create accounts too. On the family install (the home PC reached over Tailscale) the defaults follow the owner's decisions S1 to S10 in [requirements/decisions.md](requirements/decisions.md): new accounts are traders at once, real money is each trader's own responsibility with no admin step, and there are no per-person quotas or sign-up limits. This page covers how sign-up works, how to set it up, and what a person can do with their own account. The design is in [design/open-signup.md](design/open-signup.md).
 
 ```mermaid
 flowchart LR
@@ -12,8 +12,7 @@ flowchart LR
   E -- approval --> D
   D -- admin approves --> F
   F --> G[Accept terms] --> H[Paper, lab, screens]
-  H --> I{Admin allows real money?}
-  I -- yes --> J[Real money stages]
+  H --> I[Connect a broker, approve a strategy] --> J[Real money stages]
 ```
 
 ## Modes
@@ -31,16 +30,19 @@ A new account gets `default_role`: `trader` by default (paper portfolios, the la
 
 ## Real money
 
-Real money stays locked for a self-registered account until all of these hold. Each refusal lists every missing item at once (409 `real_money_locked` with `blockers`):
+Real money is the full responsibility of each trader, who has been warned and accepted the risk notice. No admin allows it or takes it away. Each person clears these checks alone, and a refusal lists every missing item at once (409 `real_money_locked` with `blockers`):
 
-1. The email is confirmed.
+1. The email is confirmed (self-registered accounts).
 2. An authenticator app is set up.
 3. The current terms and risk notice are accepted.
-4. An admin allowed real money for that person.
 
-Locked actions: connecting a broker, moving a follow to Approve each trade or Automatic, placing or approving an order on a real-money portfolio, and moving a portfolio up to a Real money stage. The broker, the live stage gates and the 20 paper days still apply on top.
+They come before a new real-money step: connecting a broker, moving a follow to Approve each trade or Automatic, a first order on a real-money portfolio, and moving a portfolio up to a Real money stage. An account an admin created accepts the terms and the risk notice too. Follows that run already keep trading, and the next thing that opens a position asks.
 
-An admin allows or takes back real money on the People page (row menu), with `PUT /api/auth/users/{id}/real-money` (`granted`, `reason`, fresh second factor) or `stonks users real-money --email E --grant|--revoke --reason "..."`. Each change is audited with its reason. Taking it back pauses the person's approve and automatic follows; paper goes on. A person sees what they still miss with `GET /api/auth/me/real-money`. Admins hold real money by their role. An account an admin creates gets the grant from that admin, and accounts that existed before the grant keep what they had.
+Closing a position, cancelling an order, rejecting a ticket, moving a stage down and Stop trading never wait, not even when a new version of the terms is out.
+
+The broker, the approval check, the live stage gates and the 20 paper days still apply, and so do the risk limits, halts and broker checks. Approving a strategy and letting one blocked order of your own through are the trader's own too, see [operations.md](operations.md).
+
+A person sees what they still miss with `GET /api/auth/me/real-money`. An admin who helps somebody reads the same list with `GET /api/auth/users/{id}/real-money`, and can change nothing there. A follow that an earlier version paused when an admin took real money back stays paused until its owner turns it on.
 
 ## Email
 
@@ -63,6 +65,7 @@ The family install is reachable only over Tailscale, so the sign-up limits, the 
 - The sign-up answer is the same whether or not the email has an account. An existing address gets an email that says so instead.
 - Limits per IP (`per_ip_per_hour`, `per_ip_per_day`): off (empty) by default. When set, over the limit is 429 with `Retry-After`. An IPv6 client counts as its whole /64 network. Behind a reverse proxy, list the proxy in `api.trusted_proxies`, or every client shares the proxy's limit; health warns when sign-up traffic seems to come from an untrusted private address.
 - Limits per address (`emails_per_address_per_hour`, `..._per_day`): off by default. When set, past them the answer is the same but no email goes out, so nobody can block someone else's reset with a 429.
+- `alert_per_day` (default 50): past this many new self-service accounts in any 24 hours, admins get one high alert that day. It only warns: nobody waits. Empty turns it off. New sign-ups also shows where each account signed up from (Tailscale, Home network, Internet). There is no geo-IP database, so it never names a country.
 - `max_new_accounts_per_day`: off by default. When set, past it new accounts still get a confirmation link and also wait for an admin; admins get one alert that day. The answer is the same as below the cap.
 - A second sign-up on an address that was never confirmed takes over that account's name and password and sends a new link (nobody proved the mailbox yet, so the newest sign-up wins).
 - Disposable email domains: allowed by default (`disposable_email = "allow"`); `"block"` refuses them. `blocked_domains` and `allowed_domains` add your own rules.
@@ -72,7 +75,7 @@ The family install is reachable only over Tailscale, so the sign-up limits, the 
 
 ## Terms and notices
 
-New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). Raise one after changing the text: everyone accepts again at their next change. Until then, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work.
+New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). Raise one after changing the text: everyone accepts again at their next change. Until then, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work, and so does whatever only closes a position or stops trading: a sale, a cancel, rejecting a ticket, turning a follow off, disconnecting a broker and Stop trading. The Orders and Stop trading pages stay open in the console for that.
 
 ## Quotas and the vendor budget
 
@@ -98,8 +101,7 @@ The vendor's own count of today's calls is read first (free on EODHD), so the ba
 ## For admins
 
 - Console: Admin, Users, New sign-ups. Approve or delete waiting accounts. An account someone used is disabled first, then deleted with the typed word DELETE.
-- Console: People, row menu, Allow real money or Take back real money.
-- Shell: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --yes`, `stonks users real-money --email E --grant|--revoke --reason "..."`.
+- Shell: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --yes`.
 - MCP: `list_signups` and `get_my_quotas` (read only).
 - The `account_cleanup` job (daily, 04:30 UTC) deletes accounts whose email was never confirmed after `unverified_days` (7), deletes expired exports, and prunes old rate-limit rows and spent links.
 

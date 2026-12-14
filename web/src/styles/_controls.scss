@@ -438,6 +438,18 @@ select.input {
   line-height: 1;
 }
 
+// Something new to read (What's new): a small accent dot beside a label or on
+// an icon. Always with hidden words next to it, never the only sign.
+.unseen-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  vertical-align: middle;
+}
+
 // A ticker tag: a 22px outlined chip.
 .ticker-tag {
   display: inline-flex;

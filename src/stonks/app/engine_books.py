@@ -24,6 +24,7 @@ from stonks.accounts import Scope
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
+from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.engine.status import EngineStatusStore
@@ -40,7 +41,7 @@ class EngineOrderView(BaseModel):
     side: str
     quantity: float
     status: str
-    created_at: str
+    created_at: UtcText
 
 
 class EngineHaltView(BaseModel):
@@ -69,7 +70,7 @@ class EngineBookView(BaseModel):
     #: Today's intraday P&L of the portfolio (null before the first mark).
     pnl: float | None = None
     day_return: float | None = None
-    pnl_at: datetime | None = None
+    pnl_at: UtcDatetime | None = None
     open_orders: list[EngineOrderView] = Field(default_factory=list)
     halts: list[EngineHaltView] = Field(default_factory=list)
 

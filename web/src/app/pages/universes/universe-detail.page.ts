@@ -96,7 +96,7 @@ export class UniverseDetailPage {
 
   /** Refresh and Ensure data are lab work; delete breaks strategies, so admins only. */
   protected readonly canRefresh = computed(() => this.session.can('lab.run'));
-  protected readonly canDelete = computed(() => this.session.can('strategy.promote'));
+  protected readonly canDelete = computed(() => this.session.can('universe.admin'));
   /** Admins see the Advanced parts: the definition as JSON and the data source. */
   protected readonly isAdmin = computed(() => this.session.can('operations.run'));
 

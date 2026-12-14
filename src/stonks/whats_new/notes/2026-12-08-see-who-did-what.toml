@@ -1,0 +1,11 @@
+kind = "new"
+link = "/admin/users"
+audience = "admins"
+
+[title]
+en = "See who changed what"
+el = "Δείτε ποιος άλλαξε τι"
+
+[body]
+en = "The new Audit log lists important changes, who made them and when. Search it by person or date, or download it. Open it from the People page."
+el = "Το νέο Αρχείο ελέγχου δείχνει τις σημαντικές αλλαγές, ποιος τις έκανε και πότε. Μπορείτε να ψάξετε ανά άτομο ή ημερομηνία, ή να το κατεβάσετε. Ανοίγει από τη σελίδα Άτομα."

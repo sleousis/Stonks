@@ -1,19 +1,25 @@
 """The admin audit log (REQ-UX-AUDIT-2): browse, filter and export every
-recorded action. Admins only (``audit.read``)."""
+recorded action. Admins only (``audit.read``), and every new search or
+export is itself audited (REQ-ACCT-AUD-7).
+
+Two narrow reads for everyone: your own security history
+(``/api/audit/me``, REQ-ACCT-AUD-4) and a portfolio's trail for its owner
+(``/api/audit/portfolios/{id}``, REQ-ACCT-AUD-5)."""
 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
 
-from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.audit_log import AuditLogService, AuditQuery, AuditRow
+from stonks.app.audit_log import AuditLogService, AuditQuery, AuditRow, SecurityEvent
 from stonks.app.pagination import Page
+from stonks.app.serialize import UtcText
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -33,7 +39,7 @@ _CSV: dict[int | str, dict[str, Any]] = {
 
 class AuditEntryView(BaseModel):
     id: int
-    created_at: str
+    created_at: UtcText
     #: ``user:<id>`` or ``service:<name>``.
     actor: str
     #: The person's name when the actor is a user.
@@ -45,6 +51,23 @@ class AuditEntryView(BaseModel):
     target_name: str | None
     portfolio_id: str | None
     portfolio_name: str | None
+    ip: str | None
+    #: The recorded details as JSON text.
+    details: str
+
+
+class SecurityEventView(BaseModel):
+    """One row of your own security history."""
+
+    id: int
+    created_at: UtcText
+    #: The recorded action, such as ``auth.login.password``.
+    action: str
+    #: ``you``, ``an admin``, ``the system`` or ``someone signed out``.
+    by: str
+    #: Where it came from in words: ``Tailscale``, ``Home network``, ``Internet``.
+    #: Empty, like ``ip`` and ``details``, when an admin did it.
+    place: str
     ip: str | None
     #: The recorded details as JSON text.
     details: str
@@ -94,14 +117,17 @@ def _view(row: AuditRow) -> AuditEntryView:
     dependencies=needs(Permission.AUDIT_READ),
 )
 def list_audit_log(
+    request: Request,
     principal: PrincipalDep,
     services: ServicesDep,
     page: PageDep,
     query: AuditQueryDep,
 ) -> Page[AuditEntryView]:
     """Recorded actions, newest first, filtered by person, action, object
-    and date."""
-    rows, total = _service(services).search(principal, query, limit=page.limit, offset=page.offset)
+    and date. The first page of each search is itself audited."""
+    rows, total = _service(services).search(
+        principal, query, limit=page.limit, offset=page.offset, ip=client_ip(request)
+    )
     return Page[AuditEntryView](
         items=[_view(r) for r in rows], total=total, limit=page.limit, offset=page.offset
     )
@@ -128,12 +154,14 @@ def audit_facets(principal: PrincipalDep, services: ServicesDep) -> AuditFacetsV
     dependencies=needs(Permission.AUDIT_READ),
 )
 def export_audit_log(
+    request: Request,
     principal: PrincipalDep,
     services: ServicesDep,
     query: AuditQueryDep,
 ) -> Response:
-    """The matching rows as CSV, newest first (the same filters as the list)."""
-    body = _service(services).export_csv(principal, query)
+    """The matching rows as CSV, newest first (the same filters as the
+    list). The export is itself audited."""
+    body = _service(services).export_csv(principal, query, ip=client_ip(request))
     today = datetime.now(UTC).date().isoformat()
     return Response(
         content=body.encode("utf-8"),
@@ -143,3 +171,45 @@ def export_audit_log(
             "Cache-Control": "no-store",
         },
     )
+
+
+@router.get(
+    "/me",
+    response_model=Page[SecurityEventView],
+    operation_id="listMySecurityHistory",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def my_security_history(
+    principal: PrincipalDep, services: ServicesDep, page: PageDep
+) -> Page[SecurityEventView]:
+    """Your own sign-ins, sessions, second factor, passkey, token and
+    account changes, newest first."""
+    rows, total = _service(services).security_history(
+        principal, limit=page.limit, offset=page.offset
+    )
+    return Page[SecurityEventView](
+        items=[_event(r) for r in rows], total=total, limit=page.limit, offset=page.offset
+    )
+
+
+@router.get(
+    "/portfolios/{portfolio_id}",
+    response_model=Page[AuditEntryView],
+    operation_id="listPortfolioAudit",
+    dependencies=needs(Permission.READ),
+)
+def portfolio_audit(
+    portfolio_id: str, principal: PrincipalDep, services: ServicesDep, page: PageDep
+) -> Page[AuditEntryView]:
+    """Every recorded change to one of your portfolios, newest first. Only
+    the owner may read it."""
+    rows, total = _service(services).portfolio_trail(
+        principal, portfolio_id, limit=page.limit, offset=page.offset
+    )
+    return Page[AuditEntryView](
+        items=[_view(r) for r in rows], total=total, limit=page.limit, offset=page.offset
+    )
+
+
+def _event(row: SecurityEvent) -> SecurityEventView:
+    return SecurityEventView(**row.__dict__)

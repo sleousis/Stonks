@@ -123,13 +123,12 @@ def _token(auth, user_id: str, role: Role, scopes: list[str]) -> dict:
 @pytest.mark.parametrize(
     ("method", "url", "body"),
     [
-        ("POST", "/api/strategies/bah_shadow/promote", {"override": True, "reason": "x" * 30}),
         ("POST", "/api/strategies/bah_active/retire", {"reason": "because"}),
         ("POST", "/api/strategies/bah_active/shadow", {"reason": "because"}),
         ("POST", "/api/ticks", {"dry_run": True}),
         ("POST", "/api/ingest/runs", {"tickers": ["NEW.US"]}),
         ("POST", "/api/schedule/tick/run-now", {}),
-        ("POST", "/api/studio/drafts/d_x/enable", {}),
+        ("DELETE", "/api/universes/any", None),
     ],
 )
 def test_traders_cannot_call_admin_routes(app, settings, auth, method, url, body):
@@ -142,7 +141,8 @@ def test_traders_cannot_call_admin_routes(app, settings, auth, method, url, body
 
 def test_trader_puts_own_draft_on_trial_but_not_another_traders(app, settings, auth):
     """NB-02: On trial is paper only, so the draft's owner may register it.
-    Another trader's draft stays out of reach, and approval stays admin."""
+    Another trader's draft stays out of reach. Approval needs a fresh second
+    factor, which a token never has. The owner may stop it again."""
     from tests.integration.app.test_studio import TREND
 
     owner = _token(
@@ -170,6 +170,18 @@ def test_trader_puts_own_draft_on_trial_but_not_another_traders(app, settings, a
         assert resp.json()["strategy_status"] == "shadow"
         approve = c.post(f"/api/studio/drafts/{draft_id}/enable", json={}, headers=owner)
         assert approve.status_code == 403, approve.text
+        assert approve.json()["code"] == "step_up_required"
+        stop = {"reason": "not good enough"}
+        url = f"/api/studio/drafts/{draft_id}/disable"
+        assert c.post(url, json=stop, headers=other).status_code == 404
+        sid = resp.json()["registered_strategy_id"]
+        refused = c.post(f"/api/strategies/{sid}/retire", json=stop, headers=other)
+        assert refused.status_code == 403, refused.text
+        mine = c.get(f"/api/strategies/{sid}", headers=owner).json()
+        assert mine["can_manage"] is True and mine["author"] == "owner"
+        assert c.get(f"/api/strategies/{sid}", headers=other).json()["can_manage"] is False
+        retired = c.post(f"/api/strategies/{sid}/retire", json=stop, headers=owner)
+        assert retired.status_code == 200, retired.text
 
 
 def test_any_trader_may_write_a_code_draft_once_code_strategies_are_on(app, settings, auth):

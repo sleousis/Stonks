@@ -492,7 +492,7 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
   real_money_locked: {
     status: 409,
     meaning: 'Real-money trading is not unlocked for you.',
-    action: 'Ask an admin for the real-money grant.',
+    action: 'Finish each item in blockers yourself, then try again.',
     refusal: true,
     generic: false,
   },
@@ -535,6 +535,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 409,
     meaning: 'A skill with this name already exists.',
     action: 'Pick another name.',
+    refusal: false,
+    generic: false,
+  },
+  state_busy: {
+    status: 503,
+    meaning: 'The database is busy with another write.',
+    action: 'Wait for the time in Retry-After and try again.',
     refusal: false,
     generic: false,
   },

@@ -199,6 +199,14 @@ def test_look_through_splits_a_held_fund(client, settings, people):
     assert any(s["key"] == "not listed" for s in lt["sector"])
     assert any("Not in the fund list" in n for n in body["notes"])
     assert body["funds_without_list"] == []
+    # REQ-API-LIST-5: a day before the list was known reads no list (P12).
+    before = client.get(
+        "/api/insights/look-through",
+        params={"portfolio_id": pid, "as_of": "2026-03-01"},
+        headers=alice,
+    ).json()
+    assert before["as_of"] == "2026-03-01"
+    assert before["look_through"]["funds"] == []
     # Bob may not read Alice's book.
     bob = people["bob"]["headers"]
     other = client.get("/api/insights/look-through", params={"portfolio_id": pid}, headers=bob)

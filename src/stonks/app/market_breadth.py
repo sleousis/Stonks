@@ -34,7 +34,7 @@ from typing import Any, Literal
 
 import duckdb
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from stonks.app.last_known import LastKnown
 from stonks.breadth import Breadth, BreadthSettings
@@ -69,6 +69,14 @@ class BreadthView(BaseModel):
     expected_seconds: float = Field(
         description="How long a measurement takes: the last one, or an estimate before any."
     )
+
+    @computed_field(
+        description="The last day with bars behind the value; null until measured "
+        "(REQ-API-CORE-18)."
+    )
+    @property
+    def data_as_of(self) -> date | None:
+        return self.breadth.as_of if self.breadth is not None else None
 
 
 @dataclass(frozen=True)

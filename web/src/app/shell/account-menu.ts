@@ -16,6 +16,7 @@ import type { Role } from '../api/models';
 import { SessionService } from '../core/auth/session.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
 import { type ThemeMode, ThemeService } from '../core/theme/theme.service';
+import { NavState } from './nav';
 import { NAV_ITEMS, type NavItem, navItemVisible, navViewer } from './nav-items';
 import { LANGUAGES } from '../core/i18n/language';
 import { LanguageService } from '../core/i18n/language.service';
@@ -38,7 +39,7 @@ const VIEWER_LINE = msg('Viewer: sees everything, changes nothing.');
  * The account menu's pages, in order. Account has no tab row: this menu is
  * its only home (and the More sheet on a phone).
  */
-const MENU_PATHS = ['/profile', '/notifications', '/welcome', '/help/glossary'];
+const MENU_PATHS = ['/profile', '/notifications', '/whats-new', '/welcome', '/help/glossary'];
 
 const THEMES: readonly { value: ThemeMode; label: string }[] = [
   { value: 'system', label: msg('System') },
@@ -56,7 +57,7 @@ export function initials(name: string): string {
 
 /**
  * The avatar at the right of the chrome bar and its 280px sheet (UX-10):
- * the name and role, Profile, Notifications, Get set up, Help, the theme
+ * the name and role, Profile, Notifications, What's new, Get set up, Help, the theme
  * (System, Light, Dark), the language (English, Ελληνικά: one press switches
  * the console in place), Hide money amounts and Sign out.
  * Escape and a click outside close it.
@@ -83,9 +84,15 @@ export function initials(name: string): string {
         <!-- The name is hidden text, not aria-label, so it never mismatches the
              visible initials (axe label-content-name-mismatch). -->
         <span class="avatar" aria-hidden="true">{{ letters() }}</span>
+        @if (nav.unread()) {
+          <span class="unseen-dot on-avatar" aria-hidden="true"></span>
+        }
         <span class="visually-hidden"
-          >{{ me.display_name }}, {{ role() | t }}. {{ 'Account menu' | t }}</span
-        >
+          >{{ me.display_name }}, {{ role() | t }}. {{ 'Account menu' | t }}
+          @if (nav.unread()) {
+            {{ '(new updates to read)' | t }}
+          }
+        </span>
       </button>
       @if (open()) {
         <div
@@ -102,7 +109,13 @@ export function initials(name: string): string {
             @for (item of items(); track item.path) {
               <li>
                 <a [routerLink]="item.path" (click)="close(); navigate.emit()">
-                  <span>{{ item.label | t }}</span>
+                  <span
+                    >{{ item.label | t }}
+                    @if (nav.dot(item)) {
+                      <span class="unseen-dot" aria-hidden="true"></span>
+                      <span class="visually-hidden">{{ '(new updates to read)' | t }}</span>
+                    }
+                  </span>
                   @if (item.key) {
                     <kbd aria-hidden="true">g {{ item.key }}</kbd>
                   }
@@ -175,6 +188,17 @@ export function initials(name: string): string {
       display: contents;
     }
     .avatar-button {
+      position: relative;
+      margin-left: var(--space-1);
+    }
+    .on-avatar {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      box-shadow: 0 0 0 2px var(--chrome);
+      background: var(--chrome-accent);
+    }
+    a .unseen-dot {
       margin-left: var(--space-1);
     }
     .account {
@@ -325,6 +349,7 @@ export class AccountMenu {
   protected readonly privacy = inject(PrivacyService);
   protected readonly language = inject(LanguageService);
   protected readonly languages = LANGUAGES;
+  protected readonly nav = inject(NavState);
   private readonly viewer = navViewer(this.session);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);

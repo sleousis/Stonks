@@ -98,13 +98,21 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
         [class.current]="moreCurrent()"
         (click)="show()"
       >
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
-          <rect x="3" y="3" width="5.5" height="5.5" rx="1.2" />
-          <rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2" />
-          <rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2" />
-          <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.2" />
-        </svg>
+        <span class="glyph">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <rect x="3" y="3" width="5.5" height="5.5" rx="1.2" />
+            <rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2" />
+            <rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2" />
+            <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.2" />
+          </svg>
+          @if (state.unread()) {
+            <span class="unseen-dot on-more" aria-hidden="true"></span>
+          }
+        </span>
         {{ 'More' | t }}
+        @if (state.unread()) {
+          <span class="visually-hidden">{{ '(new updates to read)' | t }}</span>
+        }
       </button>
     </nav>
 
@@ -139,8 +147,15 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
                     [routerLink]="item.path"
                     [attr.aria-current]="state.isActive(item) ? 'page' : null"
                     (click)="hide()"
-                    >{{ item.label | t }}</a
                   >
+                    <span
+                      >{{ item.label | t }}
+                      @if (state.dot(item)) {
+                        <span class="unseen-dot" aria-hidden="true"></span>
+                        <span class="visually-hidden">{{ '(new updates to read)' | t }}</span>
+                      }
+                    </span>
+                  </a>
                 </li>
               }
             </ul>
@@ -227,6 +242,15 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
       font-variant-numeric: tabular-nums;
       line-height: 14px;
       text-align: center;
+    }
+    .on-more {
+      position: absolute;
+      top: -2px;
+      right: -4px;
+      box-shadow: 0 0 0 2px var(--raise);
+    }
+    .account .unseen-dot {
+      margin-left: var(--space-1);
     }
     .tab[aria-current='page'],
     .tab.current {

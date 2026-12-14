@@ -59,6 +59,13 @@ class FxRates:
             self._days[pair] = days
             self._values[pair] = [points[d] for d in days]
 
+    def last_day(self, on: date) -> date | None:
+        """The latest day with a stored rate, on or before ``on``."""
+        found = [
+            d for days in self._days.values() for d in days[: bisect.bisect_right(days, on)][-1:]
+        ]
+        return max(found) if found else None
+
     def _direct(self, base: str, quote: str, day: date) -> float | None:
         days = self._days.get((base, quote))
         if not days:

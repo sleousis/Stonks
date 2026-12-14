@@ -373,36 +373,44 @@ describe('AdminUsersPage', () => {
     expect(el.querySelector('#reset-password-form')).toBeNull();
   });
 
-  it('marks a trader without real money as Paper only (REQ-ACCT-REG-20)', async () => {
-    const el = await render([{ ...ANN, real_money_granted: false }, ME]);
-    expect(rowOf(el, 'Ann').textContent).toContain('Paper only');
-    expect(rowOf(el, 'Boss').textContent).not.toContain('Paper only');
-    expect(button(actionsOf(el, 'Boss'), 'Allow real money')).toBeUndefined();
+  it('marks a dormant person and shows their newest token use (REQ-ACCT-ID-13)', async () => {
+    const el = await render([
+      { ...ANN, dormant: true, last_token_used_at: '2026-01-02T10:00:00Z' },
+      ME,
+    ]);
+    expect(rowOf(el, 'Ann').querySelector('app-status-pill')?.textContent).toContain('Dormant');
+    const detail = actionsOf(el, 'Ann');
+    expect(detail.textContent).toContain('Newest token use');
+    expect(detail.textContent).toContain('No sign-in and no token use for 90 days');
   });
 
-  it('allows real money with a reason and a fresh code (REQ-ACCT-REG-20)', async () => {
-    const el = await render([{ ...ANN, real_money_granted: false }, ME]);
-    button(actionsOf(el, 'Ann'), 'Allow real money').click();
+  it('changes a sign-in email in a sheet, and they are told (REQ-ACCT-ID-10)', async () => {
+    const el = await render();
+    const open = button(actionsOf(el, 'Ann'), 'Change email');
+    expect(open.getAttribute('aria-label')).toMatch(/^Change email for /);
+    open.click();
     fixture.detectChanges();
-    const sheet = el.querySelector('#real-money-form')!;
-    expect(sheet.textContent).toContain('authenticator app');
-    const submit = button(sheet, 'Allow real money');
+    const sheet = el.querySelector('#change-email-form')!;
+    expect(sheet.textContent).toContain('told in their alerts');
+    const submit = button(sheet, 'Change email');
+    type(el, '#new-email', 'not an email');
+    fixture.detectChanges();
     expect(submit.disabled).toBe(true);
-    const reason = el.querySelector<HTMLTextAreaElement>('#grant-reason')!;
-    reason.value = 'my brother, checked';
-    reason.dispatchEvent(new Event('input'));
+    type(el, '#new-email', 'ann.new@example.com');
     fixture.detectChanges();
     expect(submit.disabled).toBe(false);
     submit.click();
-    await tick();
-    expect(ensure).toHaveBeenCalledWith('Allow real money');
-    const req = await nextRequest(controller, '/api/auth/users/usr_1/real-money', 'PUT');
-    expect(req.request.body).toEqual({ granted: true, reason: 'my brother, checked' });
-    req.flush({ user_id: 'usr_1', granted: true, blockers: [], unlocked: true });
-    await reload([{ ...ANN, real_money_granted: true }, ME]);
-    expect(el.querySelector('#real-money-form')).toBeNull();
+    const req = await nextRequest(controller, '/api/auth/users/usr_1/email', 'PUT');
+    expect(req.request.body).toEqual({ email: 'ann.new@example.com' });
+    req.flush({ ...ANN, email: 'ann.new@example.com' });
+    await reload([{ ...ANN, email: 'ann.new@example.com' }, ME]);
+    expect(el.querySelector('#change-email-form')).toBeNull();
+  });
+
+  it('offers no real-money grant: that is each person alone (REQ-ACCT-REG-20)', async () => {
+    const el = await render([ANN, ME]);
     expect(rowOf(el, 'Ann').textContent).not.toContain('Paper only');
-    expect(button(actionsOf(el, 'Ann'), 'Take back real money')).toBeTruthy();
+    expect(actionsOf(el, 'Ann').textContent).not.toContain('real money');
   });
 
   it('is called People, and Close is a secondary button so Add person is the one primary', async () => {

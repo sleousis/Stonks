@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from stonks.accounts import AccountsError, NotFound, Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, RateLimitedError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.calendars.importance import Importance
 from stonks.notify import service as notify
 from stonks.notify.channels import build_channels
@@ -126,8 +127,8 @@ class PushDeviceView(BaseModel):
     id: str
     endpoint_host: str
     user_agent: str | None
-    created_at: datetime
-    last_success_at: datetime | None
+    created_at: UtcDatetime
+    last_success_at: UtcDatetime | None
     failure_count: int
 
 
@@ -196,8 +197,8 @@ class FeedItemView(BaseModel):
     title: str
     message: str
     deep_link: str | None
-    created_at: datetime
-    read_at: datetime | None
+    created_at: UtcDatetime
+    read_at: UtcDatetime | None
     portfolio_id: str | None = Field(
         default=None, description="The portfolio the notification is about, if any."
     )

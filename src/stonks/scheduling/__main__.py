@@ -46,7 +46,7 @@ class _Loaded:
 
 
 def _load(config_path: Path | None, transport: Any = None) -> _Loaded:
-    from stonks.config import load_settings
+    from stonks.config import configured_secrets, load_settings
     from stonks.env_secrets import load_env
     from stonks.logging import configure_logging
     from stonks.scheduling.backends import build_executor
@@ -57,7 +57,7 @@ def _load(config_path: Path | None, transport: Any = None) -> _Loaded:
     # the scheduler runs the tick: never on the looser code defaults
     base = load_settings(config_path, required=True)
     settings = with_overrides(base)
-    configure_logging(level=settings.logging.level)
+    configure_logging(level=settings.logging.level, secrets=configured_secrets(settings))
     config = scheduler_config_from(settings, config_path)
     executor = build_executor(config, transport=transport)
     specs = build_job_specs(config, actions=executor.actions())

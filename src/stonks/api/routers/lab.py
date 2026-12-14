@@ -59,10 +59,10 @@ def start_lab_run(
 ) -> Job:
     """Queue tune → fit → survival suite; fetch the typed result from
     ``GET /api/lab/runs/{job_id}/result`` once it succeeds. Registering the
-    result in the catalog (``register_strategy``, ``register_if_passes``)
-    needs an admin."""
+    result (``register_strategy``, ``register_if_passes``) puts it on trial,
+    which any trader may do."""
     if body.registers:
-        require(principal, Permission.STRATEGY_PROMOTE)
+        require(principal, Permission.STRATEGY_TRIAL)
     return accepted(services.lab.submit_lab_run(body, owner_id=principal.user_id), response)
 
 

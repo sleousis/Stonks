@@ -30,10 +30,10 @@ def get_starter_set(services: ServicesDep, principal: PrincipalDep) -> StarterVi
     "/install",
     response_model=StarterInstallView,
     operation_id="installStarterSet",
-    dependencies=needs(Permission.OPERATIONS_RUN),
+    dependencies=needs(Permission.STRATEGY_TRIAL),
 )
 def install_starter_set(services: ServicesDep, principal: PrincipalDep) -> StarterInstallView:
     """Register the missing starters On trial (never approved: they go
-    through the go-live check like any strategy) and set the trading
-    universe when none is configured. Safe to call again."""
+    through the go-live check like any strategy). An admin's install also
+    sets the trading universe when none is configured. Safe to call again."""
     return StarterService(services.context).install(principal)

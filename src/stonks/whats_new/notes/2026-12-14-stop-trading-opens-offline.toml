@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/ops/halts"
+
+[title]
+en = "Stop trading opens on a bad connection"
+el = "Η Διακοπή συναλλαγών ανοίγει και με κακή σύνδεση"
+
+[body]
+en = "Stop trading could fail to open when your connection dropped just after the page loaded. It now opens every time."
+el = "Η Διακοπή συναλλαγών μπορούσε να μην ανοίξει αν χανόταν η σύνδεση αμέσως μετά τη φόρτωση της σελίδας. Τώρα ανοίγει κάθε φορά."

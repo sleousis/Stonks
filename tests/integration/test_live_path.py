@@ -96,12 +96,11 @@ def test_a_strategy_not_promoted_names_itself(state):
     assert item.state == "todo" and "mom" in item.detail
 
 
-def test_account_checks_list_what_is_missing_and_the_admin_grant_waits(state):
+def test_account_checks_list_what_the_owner_clears_alone(state):
     items = _by_key(_path(state, blockers=["verify your email address"]))
     assert items["account_checks"].state == "todo"
     assert "verify your email address" in items["account_checks"].detail
-    items = _by_key(_path(state, blockers=["ask an admin to allow real money for your account"]))
-    assert items["account_checks"].state == "waiting"
+    assert items["account_checks"].place == "profile"
     assert _by_key(_path(state))["account_checks"].state == "done"
 
 

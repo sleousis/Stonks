@@ -299,7 +299,7 @@ class Services:
     quotas: QuotaService
     #: The signed-in person's own data: export and deletion.
     account: AccountService
-    #: Real-money readiness and the admin grant (REQ-ACCT-REG-20).
+    #: Real-money readiness, cleared by each trader alone (REQ-ACCT-REG-20).
     real_money: RealMoneyService
     subscriptions: SubscriptionService
     insights: InsightsService

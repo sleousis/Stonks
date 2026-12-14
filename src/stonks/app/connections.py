@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from stonks.accounts import AccountsError, NotFound, Role, Scope
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.app.upstream import call_upstream
 from stonks.connections.base import (
     ConnectionInUse,
@@ -134,13 +135,13 @@ class ConnectionView(BaseModel):
     provider: str
     label: str | None
     status: ConnectionStatus
-    last_sync_at: datetime | None
+    last_sync_at: UtcDatetime | None
     last_sync_status: SyncStatus | None
     last_error: str | None
     consecutive_failures: int
-    next_sync_at: datetime | None
-    created_at: datetime
-    updated_at: datetime
+    next_sync_at: UtcDatetime | None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
     #: Broker accounts this connection has seen.
     accounts_count: int = 0
 
@@ -181,7 +182,7 @@ class PortalLinkView(BaseModel):
     connection_id: str
     #: One-time provider URL to open in the browser.
     url: str
-    expires_at: datetime
+    expires_at: UtcDatetime
 
 
 class LinkResultView(BaseModel):
@@ -207,7 +208,7 @@ class SyncResultView(BaseModel):
     status: SyncStatus
     portfolios: list[PortfolioSyncView]
     error: str | None
-    next_sync_at: datetime | None
+    next_sync_at: UtcDatetime | None
     accounts_seen: int
 
 
@@ -326,13 +327,19 @@ class ConnectionsAppService:
 
     # ---- writes (audited by ConnectionService) --------------------------------
 
-    def _require_real_money(self, scope: Scope) -> None:
+    def _require_real_money(self, scope: Scope, *, continuing: bool = False) -> None:
         """REQ-ACCT-REG-5, REQ-ACCT-REG-20: a broker connection reaches real
-        money, so it waits for the account checks and the admin grant."""
+        money, so it waits for the account checks. Signing in to a connected
+        broker again is ``continuing``."""
         from stonks.accounts.real_money import require_real_money
 
         with self._ctx.state() as state:
-            require_real_money(state, scope.user_id, self._ctx.settings.accounts.signup.versions)
+            require_real_money(
+                state,
+                scope.user_id,
+                self._ctx.settings.accounts.signup.versions,
+                continuing=continuing,
+            )
 
     def connect_with_keys(self, scope: Scope, request: ConnectWithKeysRequest) -> ConnectionView:
         self._require_real_money(scope)
@@ -353,7 +360,7 @@ class ConnectionsAppService:
         return call_upstream(provider, fn, timeout=self._ctx.settings.api.upstream_timeout_seconds)
 
     def start_portal(self, scope: Scope, request: StartPortalRequest) -> PortalLinkView:
-        self._require_real_money(scope)
+        self._require_real_money(scope, continuing=request.connection_id is not None)
         with self._service() as svc:
             link = svc.start_portal(
                 scope,

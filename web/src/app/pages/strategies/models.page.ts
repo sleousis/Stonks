@@ -130,7 +130,7 @@ export class ModelsPage {
   protected readonly standfirst = computed(() => {
     // The weekly retrain is said once, here (F139).
     const weekly = t('A retrain runs every Saturday.');
-    const words = t('Each trades on its own test book until an admin decides.');
+    const words = t('Each trades on its own test book until its author or an admin decides.');
     if (!this.candidates.hasValue()) {
       return `${t('New versions of strategies that learn from data.')} ${weekly}`;
     }

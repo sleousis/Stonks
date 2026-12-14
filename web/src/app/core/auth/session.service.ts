@@ -111,6 +111,34 @@ export class SessionService {
     return this.csrf() ?? readCookie(CSRF_COOKIE);
   }
 
+  /** When the last "You do not have access to this" was let through, in ms. */
+  private forbiddenShownAt = Number.NEGATIVE_INFINITY;
+  private recheck: Promise<boolean> | null = null;
+
+  /**
+   * One "You do not have access to this" per burst (REQ-UX-ROLE-9): a page
+   * that fires several calls after a role change says it once, not per call.
+   */
+  noteForbidden(now = Date.now()): boolean {
+    if (now - this.forbiddenShownAt < FORBIDDEN_QUIET_MS) return false;
+    this.forbiddenShownAt = now;
+    return true;
+  }
+
+  /**
+   * After a 403, ask who we are again (an admin may have changed the role),
+   * once however many calls failed. True when the role changed: the nav and
+   * every `can()` already follow the new one.
+   */
+  recheckAccess(): Promise<boolean> {
+    this.recheck ??= (async () => {
+      const before = this.role();
+      await this.load(true);
+      return this.role() !== before;
+    })().finally(() => (this.recheck = null));
+    return this.recheck;
+  }
+
   /** Ask the API who we are, once; `force` asks again. */
   load(force = false): Promise<SessionStatus> {
     if (!force && this.statusSignal() !== 'unknown') return Promise.resolve(this.statusSignal());
@@ -281,6 +309,9 @@ export class SessionService {
     if (before !== null && before !== userId) this.hardNavigate(currentUrl());
   }
 }
+
+/** Repeats of a 403 inside this window stay quiet (REQ-UX-ROLE-9). */
+const FORBIDDEN_QUIET_MS = 10_000;
 
 function readCookie(name: string): string | null {
   try {

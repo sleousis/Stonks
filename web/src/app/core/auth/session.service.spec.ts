@@ -256,8 +256,8 @@ describe('SessionService', () => {
       (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
       await loading;
       expect(session.can('lab.run')).toBe(true);
-      expect(session.can('strategy.promote')).toBe(false);
-      expect(session.whyNot('strategy.promote')).toBe('Admins only.');
+      expect(session.can('operations.run')).toBe(false);
+      expect(session.whyNot('operations.run')).toBe('Admins only.');
     });
   });
 

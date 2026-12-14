@@ -127,7 +127,6 @@ uv run stonks starter install|list   # three simple strategies On trial and a sm
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
-uv run stonks users real-money --email E --grant|--revoke --reason "..."   # per-person real-money grant (REQ-ACCT-REG-20)
 uv run stonks users deploy-token --email E --out FILE   # the home PC deployer's token (Deployer only), written to a new file, never printed
 uv run stonks users signups [--pending] | approve --email E | delete --email E --yes   # open sign-up (docs/signup.md)
 
@@ -151,6 +150,7 @@ uv run python -m stonks.engine run [--session D] | replay PATH [--write-bars] | 
   - **Domain identifiers** (CUSIP, CIK, ISIN, OpenFigi, LEI) live on `TickerProfile`; the EODHD ticker (`AAPL.US`) is one access key among many.
   - **Column names use domain terms** (`change_pct` not `change_p`, `total_shares_pct` not `totalShares`).
 - **Third-party libraries.** Prefer well-maintained libraries over hand-rolled trading or finance logic, but wrap every non-trivial one behind a seam (`DataSource`, `Strategy`, `Tuner`, `Objective`, `SurvivalTest`, `Broker`, `BrokerConnection`, `PortfolioConstructor`, `RiskRule`, `BarStore`, a notification `Channel`, or a new ABC) so vendor types never leak into `core/` or other blocks. Examples: `yfinance` in `ingest/sources/yahoo.py`, `alpaca-py` in `execution/brokers/alpaca.py`, `exchange_calendars` in `scheduling/calendar.py`, `pywebpush` in `notify/webpush.py`, `cryptography` in `security/crypto.py`, `websockets` in `streaming/sources/eodhd_ws.py`. numpy, pandas and scipy are exempt.
+- **What's new notes.** A change people can see or do something with adds one file, `src/stonks/whats_new/notes/<date>-<slug>.toml`, in English and Greek, for family members who trade, not programmers. Say what it means for "you" in one to three short everyday sentences, never promise profit, and say so when an admin must turn it on. Bad: "Added idempotent retry handling to the order submission endpoint." Good: "If your connection drops while you place an order, Stonks won't send it twice." Rules in `CONTRIBUTING.md`, check with `uv run python -m tools.whats_new`.
 - **Registries, not lists.** Survival tests, objectives, tuners, portfolio constructors, risk rules, tick hooks, strategies and factors are discovered from their packages. A new one is one new module; no central list is edited.
 
 ## Architecture in one screen

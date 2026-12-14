@@ -228,8 +228,8 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
             [f"scr_{tag.lower()}", user_id, f"{tag}SCREEN", now, now],
         )
     job = services.runner.store.create("backtest", {"marker": f"{tag}JOB"}, owner_id=user_id)
-    # Straight to the connection store: the viewer holds no real-money grant
-    # (REQ-ACCT-REG-20), but every person needs a row others must not see.
+    # Straight to the connection store: a viewer may not connect a broker
+    # (REQ-ACCT-REG-5), but every person needs a row others must not see.
     with services.connections._service() as svc:
         conn = svc.connect_with_keys(
             session_principal(user_id, role).scope, "fake", {"token": f"{tag}-secret"}, label=tag
@@ -1012,6 +1012,10 @@ async def _call(
     return result, seen
 
 
+#: Tools that can change other people's trading: the strategy's author or an
+#: admin only, on top of the route's permission (Owner S10).
+AUTHOR_TOOLS = {"reject_model_version", "shadow_strategy"}
+
 PARITY_PEOPLE = ["vic", "alice", "alice_read", "ada_nonadmin", "ada"]
 
 
@@ -1038,6 +1042,11 @@ async def test_every_tool_enforces_its_routes_permission(
                 reached.add(who)
             perm = routes.permission(req.method, template)
             ok = perm is None or allowed(principal, perm)
+            if ok and req.status == 403 and name in AUTHOR_TOOLS:
+                # The permission passed. None of these people made the
+                # strategy, so the author rule (Owner S10) refuses them.
+                assert "only the person who made this strategy" in result.content[0].text
+                continue
             if ok and req.status in (401, 403):
                 failures.append(f"{name} as {who}: {req.method} {template} got {req.status}")
             if not ok:

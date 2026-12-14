@@ -529,3 +529,28 @@ def test_an_api_token_obeys_the_sign_in_gate(svc, db, auth, mailer):
         state.execute("UPDATE users SET approval = 'pending' WHERE id = ?", [user["id"]])
     with pytest.raises(NotAuthenticated):
         auth.principal_for_bearer(token)
+
+
+def test_admins_get_one_high_alert_past_the_sign_up_threshold(svc, cfg, db, published):
+    """REQ-ACCT-REG-14: a warning only, no account waits for it."""
+    cfg.alert_per_day = 2
+    for n in range(4):
+        assert _sign_up(svc, email=f"s{n}@example.com", ip=f"10.0.0.{n + 1}") == "check_email"
+    alerts = [e for e in published if "sign-ups in 24 hours" in e.title]
+    assert len(alerts) == 1
+    assert alerts[0].urgency == "high"
+    assert all(u["approval"] is None for u in _users(db))
+
+
+def test_no_alert_when_the_threshold_is_off(svc, cfg, published):
+    cfg.alert_per_day = None
+    for n in range(3):
+        _sign_up(svc, email=f"s{n}@example.com", ip=f"10.0.0.{n + 1}")
+    assert not [e for e in published if "sign-ups in 24 hours" in e.title]
+
+
+def test_the_sign_ups_list_says_where_each_came_from(svc, db):
+    _sign_up(svc, ip="100.64.1.2")
+    admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
+    [row] = svc.list_signups(admin)
+    assert row.signup_place == "Tailscale"
