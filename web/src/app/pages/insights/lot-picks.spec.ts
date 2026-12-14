@@ -71,10 +71,10 @@ describe('LotPicks', () => {
 
   afterEach(() => http.verify());
 
-  async function render(fills = FILLS): Promise<void> {
+  async function render(fills = FILLS, canManage = true): Promise<void> {
     fixture = TestBed.createComponent(LotPicks);
     fixture.componentRef.setInput('portfolioId', 'pf_1');
-    fixture.componentRef.setInput('canManage', true);
+    fixture.componentRef.setInput('canManage', canManage);
     el = fixture.nativeElement;
     fixture.detectChanges();
     (await nextRequest(http, '/api/orders/fills')).flush(page(fills));
@@ -151,5 +151,13 @@ describe('LotPicks', () => {
     put.flush(page([]));
     (await nextRequest(http, '/api/tax/lots/picks')).flush(page([]));
     await tick(5);
+  });
+
+  it('shows a viewer the picks as text (REQ-BOOKS-ROLE-2)', async () => {
+    await render(FILLS, false);
+    await chooseSale();
+    expect(el.querySelector('input')).toBeNull();
+    expect(el.querySelector('button')).toBeNull();
+    expect(el.querySelectorAll('.picked')[1].textContent).toBe('5');
   });
 });

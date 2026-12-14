@@ -146,7 +146,7 @@ describe('TcaSummary', () => {
     // One empty state for the page: it names the journal too and links to orders.
     expect(el.textContent).toContain('Costs show here after the first filled order.');
     expect(el.querySelectorAll('app-empty-state').length).toBe(1);
-    expect(el.querySelector('a[href="/orders"]')?.textContent).toContain('See orders');
+    expect(el.querySelector('a[href="/strategies"]')?.textContent).toContain('Follow a strategy');
     expect(fixture.componentInstance.noTrades()).toBe(true);
     expect(el.querySelector('table')).toBeNull();
     // What shortfall means shows before the first trade too.

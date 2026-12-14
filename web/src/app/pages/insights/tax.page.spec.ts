@@ -328,11 +328,18 @@ describe('TaxPage', () => {
     expect(localDay(new Date(2026, 0, 5))).toBe('2026-01-05');
   });
 
-  it('disables changes for people who may not manage the portfolio', async () => {
+  it('shows a viewer the settings as text, with no control (REQ-BOOKS-ROLE-2)', async () => {
     allowed = false;
     await render();
-    expect(el.querySelector<HTMLInputElement>('#tax-base')!.disabled).toBe(true);
-    expect(saveButton().disabled).toBe(true);
+    expect(el.querySelector('form')).toBeNull();
+    expect(saveButton()).toBeUndefined();
+    const facts = el.querySelector('app-tax-settings-view')!.textContent ?? '';
+    expect(facts).toContain('USD');
+    expect(facts).toContain('United States');
+    expect(facts).toContain('Oldest first (FIFO)');
+    expect(facts).toContain('Wash sale adjustment');
+    // The yearly files are reading, so they stay.
+    expect(el.textContent).toContain('Realized gains CSV');
   });
 
   it('offers this year and the five before it', () => {

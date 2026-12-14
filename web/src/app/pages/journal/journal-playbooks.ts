@@ -11,7 +11,9 @@ import { JournalService } from '../../api/journal.service';
 import type { PlaybookView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { FirstTrade } from '../../shared/ui/first-trade';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -23,7 +25,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-journal-playbooks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PermissionNote, EmptyState, ErrorState, LoadingState],
+  imports: [TranslatePipe, PermissionNote, FirstTrade, EmptyState, ErrorState, LoadingState],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section" aria-labelledby="pb-title">
@@ -52,6 +54,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             />
           } @else if (!playbooks.hasValue()) {
             <app-loading-state [label]="'Loading your playbooks' | t" [rows]="3" />
+          } @else if (playbooks.value().length === 0 && noTrades()) {
+            <app-first-trade
+              [title]="'No playbooks yet' | t"
+              [message]="'Add the setups you trade, then pick one when you review a trade.' | t"
+            />
           } @else if (playbooks.value().length === 0) {
             <app-empty-state
               [title]="'No playbooks yet' | t"
@@ -88,6 +95,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                 </li>
               }
             </ul>
+            @if (noTrades()) {
+              <app-first-trade
+                [message]="'A playbook has results once you pick it on a trade.' | t"
+              />
+            }
           }
         </div>
 
@@ -130,6 +142,7 @@ export class JournalPlaybooks {
   private readonly journal = inject(JournalService);
   private readonly toasts = inject(ToastService);
   private readonly session = inject(SessionService);
+  private readonly ctx = inject(PortfolioContextService);
 
   protected readonly canWrite = computed(() => this.session.can('portfolio.manage'));
   protected readonly name = signal('');
@@ -139,6 +152,14 @@ export class JournalPlaybooks {
   protected readonly playbooks = resource({
     loader: () => this.journal.playbooks(true),
   });
+  /** One small read: with no trade at all the page names the next step (REQ-BOOKS-JRN-27). */
+  private readonly anyTrade = resource({
+    params: () => ({ portfolio: this.ctx.selectedId() }),
+    loader: () => this.journal.trades({ limit: 1 }),
+  });
+  protected readonly noTrades = computed(
+    () => this.anyTrade.hasValue() && this.anyTrade.value().total === 0,
+  );
 
   protected async add(): Promise<void> {
     const name = this.name().trim();

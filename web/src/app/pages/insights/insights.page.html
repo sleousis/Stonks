@@ -1,15 +1,18 @@
 <app-page-header [title]="'Portfolio overview' | t" [description]="description()">
   <app-book-stamp stamp />
   <app-updated-ago [at]="auto.updatedAt()" />
-  <app-export-button actions kind="pnl" label="P&amp;L CSV" [ghost]="true" />
-  <app-export-button actions kind="positions" [label]="'Positions CSV' | t" [ghost]="true" />
-  <app-export-button actions kind="snapshots" [label]="'Snapshots CSV' | t" [ghost]="true" />
+  @if (book() === 'ready') {
+    <app-export-button actions kind="pnl" label="P&amp;L CSV" [ghost]="true" />
+    <app-export-button actions kind="positions" [label]="'Positions CSV' | t" [ghost]="true" />
+    <app-export-button actions kind="snapshots" [label]="'Snapshots CSV' | t" [ghost]="true" />
+  }
 </app-page-header>
 
 <app-insights-nav />
 
 @if (book() === 'none') {
   <app-no-book
+    importCsv
     [message]="
       'Where your money sits, your returns and which strategies agree show here once you have a portfolio.'
         | t
@@ -243,8 +246,10 @@
                       <span class="swatch" aria-hidden="true" [style.background]="shade(s)"></span>
                       {{ sliceLabel(s) }}
                     </th>
-                    <td class="num slice-value">{{ money(s.value) }}</td>
-                    <td class="num slice-weight">{{ pct(s.weight) }}</td>
+                    <td class="num slice-value card-money">{{ money(s.value) }}</td>
+                    <td class="num slice-weight" [attr.data-label]="'Weight' | t">
+                      {{ pct(s.weight) }}
+                    </td>
                     <td class="bar-col">
                       <span class="bar" aria-hidden="true" [style.width]="barWidth(s)"></span>
                     </td>
@@ -471,7 +476,9 @@
                 'See one month, quarter or year' | t
               }}</a>
               <a class="text-link touch-link" routerLink="/insights/cash-flows">{{
-                'Record a deposit or withdrawal' | t
+                session.can('portfolio.manage')
+                  ? ('Record a deposit or withdrawal' | t)
+                  : ('See deposits and withdrawals' | t)
               }}</a>
             </p>
           }

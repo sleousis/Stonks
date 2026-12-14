@@ -857,13 +857,32 @@ top of Settings, System. It reads `GET /api/settings/system` through
   Results and Playbooks. The calendar is a month grid of radius 4 squares,
   Monday first, tinted up soft or down soft by the day's realised P&L, with
   the week's total at the end of each row and the months listed beside it.
+  A day opens its closed trades in a sheet (`journal-day-sheet.ts`). On a
+  phone the week column goes, so each day is at least 44px, and the week
+  totals are a list under the grid.
   Results group by filter pills, and playbooks show as chips. A review (tags, mistakes, playbook,
-  followed or broke the plan, a note) needs `portfolio.manage`. See
+  followed or broke the plan, a note) needs `portfolio.manage`. Tags and
+  mistakes used before are pills to tap (`label-picks.ts`), the review field
+  grows with its text (`appGrowText`), and on a phone Save stays above the
+  bottom nav or the keyboard. With no trade yet, every view shows
+  `<app-first-trade>` with the next step. See
   [the journal](journal.md).
 - **Order tickets.** `ConfirmService.confirm({ ticket: { lines, side, live } })`
   shows a confirmation as an order ticket: `<app-side-tag>` (solid B, outlined
   S), mono figures and `<app-mode-stamp>` (grey PAPER, brass LIVE). A real
   trading run confirms this way. Brass means real money only.
+- **Viewers on the books pages.** Someone without `portfolio.manage` reads
+  every books page and its exports. Controls that write are left out, not
+  switched off: the day note, the review, the tax settings
+  (`tax-settings-view.ts`) and the lot picks show as text, and
+  `/connections/import` says why it is closed (`import-gate.page.ts`).
+- **Hidden money on the books pages.** Hide money amounts masks the calendar's
+  short figures, the axis of money and candle charts, the first stop on a
+  chart, amounts in the books history and amounts written in notes and
+  reviews. Percentages and R stay.
+- **Small tables on a phone.** A hand-built table uses `cards.stack`
+  (`styles/_money-cards.scss`): the name and the `.card-money` cell on the
+  first line, the rest below with their labels.
 - **Stamps on money pages.** Every books page (Journal, Insights, Risk, Cash
   flows, Behaviour, Tax) puts `<app-book-stamp stamp />` in its page header,
   beside the H1. It shows the shown portfolio's PAPER, BROKER PAPER, LIVE or
@@ -1680,7 +1699,8 @@ flowchart LR
 | `RUN_WORDS`, `runWords()` | `shared/status-words.ts` | Done, Partly done, Failed for a trading run |
 | `FeatureFlagsService` | `core/features/` | Hide a page whose feature is off (the assistant) |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few: a radio group with arrow keys, 44px on phones |
-| `<app-no-book>`, `bookState()` | `shared/ui/no-book.ts` | A money page for someone with no portfolio |
+| `<app-no-book>`, `bookState()` | `shared/ui/no-book.ts` | A money page for someone with no portfolio. `importCsv` adds Import a CSV, as the books pages do |
+| `<app-first-trade>` | `shared/ui/first-trade.ts` | A page that fills in with the first trade: follow a strategy, place an order or import a CSV |
 | `<app-orders-tabs>` | `pages/orders/orders-tabs.ts` | Three tabs that fit a phone: Orders, New order and Fills. Rebalance is a header button, See trading runs a link above the list, status filters are pills, and Trade costs and Journal are tabs of the Trade workspace |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few. `emphasis="strong"` fills the picked option solid, for Buy or Sell and the order type on the manual ticket |
 | `<app-copy-button>`, `copyText()`, `downloadText()` | `shared/ui/copy-button.ts` | Copy with a visible message when the clipboard is blocked |

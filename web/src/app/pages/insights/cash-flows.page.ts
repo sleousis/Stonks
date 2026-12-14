@@ -19,6 +19,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ExportButton } from '../../shared/ui/export-button';
+import { privateText } from '../../core/privacy/amounts';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -101,6 +102,7 @@ function rateText(rate: number): string {
 
     @if (book() === 'none') {
       <app-no-book
+        importCsv
         [message]="'Deposits and withdrawals show here once you have a portfolio.' | t"
       />
     } @else {
@@ -164,6 +166,8 @@ function rateText(rate: number): string {
                     | t
                 }}
               </p>
+            } @else if (!canManage()) {
+              <app-permission-note permission="portfolio.manage" />
             } @else {
               <form class="form-grid" (submit)="$event.preventDefault(); record()" novalidate>
                 <app-segmented [label]="'Kind' | t" [options]="kinds" [(value)]="kind" />
@@ -408,7 +412,7 @@ export class CashFlowsPage {
       label: msg('Note'),
       priority: 3,
       group: msg('Note'),
-      value: (f) => f.note ?? '',
+      value: (f) => privateText(f.note ?? ''),
     },
   ];
   protected readonly flowKey = (f: CashFlowView) =>

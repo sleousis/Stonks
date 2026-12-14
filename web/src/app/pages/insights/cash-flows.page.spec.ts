@@ -272,4 +272,13 @@ describe('CashFlowsPage', () => {
     expect(signedAmount({ kind: 'withdrawal', amount: 5 })).toBe(-5);
     expect(signedAmount({ kind: 'deposit', amount: 5 })).toBe(5);
   });
+
+  it('shows a viewer the ledger with no form and no Correct (REQ-BOOKS-ROLE-2)', async () => {
+    allowed = false;
+    await render();
+    expect(el.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+    expect(el.querySelector('form')).toBeNull();
+    const buttons = [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(buttons).not.toContain('Correct');
+  });
 });

@@ -150,7 +150,6 @@
   }
 
   .day {
-    display: block;
     color: var(--muted);
     font-size: var(--text-xs);
   }
@@ -183,9 +182,18 @@
   // Phones: the squares are too narrow for full money, so each shows the
   // short figure (+205, -1.2k) at the stamp size. The full amount stays in
   // the cell for screen readers.
+  //
+  // The week column goes (a list below has the totals), so each of the seven
+  // days is at least 44px wide and tall at 360px (REQ-BOOKS-PERF-1).
   @include bp.phone {
-    border-spacing: 3px;
-    margin: -3px;
+    width: calc(100% + 4px);
+    border-spacing: 2px;
+    margin: -2px;
+
+    .week-head,
+    td.week {
+      display: none;
+    }
 
     th {
       padding: 0 2px;
@@ -194,6 +202,10 @@
 
     td {
       height: 3.25rem;
+      padding: 4px;
+    }
+
+    .day {
       padding: 4px;
     }
 
@@ -217,10 +229,6 @@
       text-align: right;
       white-space: nowrap;
     }
-
-    td.week .amt-short {
-      position: static;
-    }
   }
 }
 
@@ -229,6 +237,13 @@
   border-bottom: 1px solid var(--rule-strong);
   font-size: var(--text-body);
   font-weight: var(--weight-semibold);
+}
+
+// The week totals as a list, for phones only.
+.by-week {
+  @include bp.from-tablet {
+    display: none;
+  }
 }
 
 .months {
@@ -370,6 +385,31 @@
     @include bp.phone {
       min-height: var(--touch-min);
     }
+  }
+}
+
+// Save on a phone: pinned over the bottom nav, or over the keyboard while you
+// type (the nav steps aside then), as long as the form is in view.
+.save-bar {
+  display: grid;
+
+  @include bp.phone {
+    position: sticky;
+    bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
+    z-index: 1;
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--rule);
+    background: var(--bg);
+
+    .btn {
+      justify-self: stretch;
+    }
+  }
+}
+
+@include bp.phone {
+  :host-context(html[data-assistant-typing]) .save-bar {
+    bottom: var(--kb-inset, 0px);
   }
 }
 

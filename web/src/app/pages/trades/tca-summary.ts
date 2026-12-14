@@ -7,8 +7,6 @@ import {
   signal,
 } from '@angular/core';
 
-import { RouterLink } from '@angular/router';
-
 import type { TcaGroupView, TcaSummaryView } from '../../api/models';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { TcaService } from '../../api/tca.service';
@@ -16,6 +14,7 @@ import { formatMoney, formatNumber, formatPercent } from '../../core/format/form
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
+import { FirstTrade } from '../../shared/ui/first-trade';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { bps1, formatBps, portfolioName } from './trades-format';
@@ -46,7 +45,7 @@ const KEY_LABELS: Record<Grouping, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
-    RouterLink,
+    FirstTrade,
     DataTable,
     Segmented,
     StatTile,
@@ -104,12 +103,7 @@ const KEY_LABELS: Record<Grouping, string> = {
         </div>
       } @else {
         <!-- One empty state for the page: the cost per order below stays hidden until a trade. -->
-        <app-empty-state
-          [title]="'No trades yet' | t"
-          [message]="'Costs show here after the first filled order.' | t"
-        >
-          <a class="btn" routerLink="/orders">{{ 'See orders' | t }}</a>
-        </app-empty-state>
+        <app-first-trade [message]="'Costs show here after the first filled order.' | t" />
         <!-- The shortfall line shows before the first trade too (old tca-summary.ts:50). -->
         <p class="lead">
           {{

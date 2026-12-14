@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -20,7 +21,9 @@ import { formatMoney, toneClass } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DateTimePipe, DayPipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
+import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { GrowText } from '../../shared/ui/grow-text';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
@@ -37,6 +40,8 @@ import {
   sourceLabel,
 } from './journal-format';
 import { ValueText } from '../../shared/ui/value-text';
+import { KeyboardViewport } from '../assistant/shell/keyboard-viewport';
+import { LabelPicks } from './label-picks';
 import { JournalScreenshots } from './journal-screenshots';
 import { JournalTradeChart } from './journal-trade-chart';
 import { msg, t } from '../../core/i18n/translate';
@@ -50,6 +55,21 @@ const PLANS: readonly SegmentOption<Plan>[] = [
   { value: 'broke', label: msg('Broke it') },
   { value: 'unsaid', label: msg('Not said') },
 ];
+
+/** The first labels to pick from, until the person has some of their own. */
+const FIRST_TAGS = [msg('breakout'), msg('earnings'), msg('news'), msg('trend')];
+const FIRST_MISTAKES = [
+  msg('late entry'),
+  msg('sized too big'),
+  msg('no stop'),
+  msg('moved the stop'),
+];
+/** A list longer than this is slower to read than typing. */
+const MAX_CHOICES = 30;
+
+function choices(used: readonly string[], first: readonly string[]): string[] {
+  return (used.length ? used : first.map((l) => t(l).toLowerCase())).slice(0, MAX_CHOICES);
+}
 
 const STOP_SOURCES: Record<string, string> = {
   order_plan: msg('the trade plan on the order'),
@@ -66,6 +86,9 @@ const STOP_SOURCES: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    GrowText,
+    LabelPicks,
+    PrivateTextPipe,
     BookStamp,
     JournalScreenshots,
     JournalTradeChart,
@@ -84,6 +107,7 @@ const STOP_SOURCES: Record<string, string> = {
     DayPipe,
   ],
   styleUrl: './journal.scss',
+  providers: [KeyboardViewport],
   template: `
     <app-page-header
       [title]="heading()"
@@ -237,10 +261,12 @@ const STOP_SOURCES: Record<string, string> = {
                 />
                 <p id="tags-hint" class="hint">
                   {{ 'Separate with commas.' | t }}
-                  @if (labels.hasValue() && labels.value().tags.length) {
-                    {{ 'Used before: {labels}.' | t: { labels: labels.value().tags.join(', ') } }}
-                  }
                 </p>
+                <app-label-picks
+                  [label]="'Pick tags' | t"
+                  [options]="tagChoices()"
+                  [(value)]="tags"
+                />
               </div>
               <div class="field">
                 <label for="mistakes">{{ 'Mistakes' | t }}</label>
@@ -253,12 +279,12 @@ const STOP_SOURCES: Record<string, string> = {
                 />
                 <p id="mistakes-hint" class="hint">
                   {{ 'Such as late entry or sized too big.' | t }}
-                  @if (labels.hasValue() && labels.value().mistakes.length) {
-                    {{
-                      'Used before: {labels}.' | t: { labels: labels.value().mistakes.join(', ') }
-                    }}
-                  }
                 </p>
+                <app-label-picks
+                  [label]="'Pick mistakes' | t"
+                  [options]="mistakeChoices()"
+                  [(value)]="mistakes"
+                />
               </div>
               <div class="field">
                 <label for="playbook">{{ 'Playbook' | t }}</label>
@@ -291,13 +317,17 @@ const STOP_SOURCES: Record<string, string> = {
                   class="input"
                   rows="3"
                   maxlength="4000"
+                  [appGrowText]="text()"
                   [value]="text()"
                   (input)="text.set($any($event.target).value)"
                 ></textarea>
               </div>
-              <button type="submit" class="btn btn-primary" [disabled]="saving()">
-                {{ 'Save review' | t }}
-              </button>
+              <!-- On a phone it stays in view, above the keyboard (REQ-BOOKS-PERF-2). -->
+              <div class="save-bar">
+                <button type="submit" class="btn btn-primary" [disabled]="saving()">
+                  {{ 'Save review' | t }}
+                </button>
+              </div>
             </form>
           } @else {
             <dl class="facts">
@@ -313,7 +343,14 @@ const STOP_SOURCES: Record<string, string> = {
                 <dt>{{ 'Playbook' | t }}</dt>
                 <dd>{{ t.playbook_name ?? ('None' | t) }}</dd>
               </div>
+              <div>
+                <dt>{{ 'Plan' | t }}</dt>
+                <dd>{{ planText(t.followed_plan) }}</dd>
+              </div>
             </dl>
+            @if (t.review) {
+              <p class="history-text">{{ t.review | privateText }}</p>
+            }
             <app-permission-note permission="portfolio.manage" />
           }
           <!-- Each save is a version kept with who saved it (REQ-BOOKS-JRN-22). -->
@@ -356,7 +393,7 @@ const STOP_SOURCES: Record<string, string> = {
                         </div>
                       </dl>
                       @if (v.review) {
-                        <p class="history-text">{{ v.review }}</p>
+                        <p class="history-text">{{ v.review | privateText }}</p>
                       }
                     </li>
                   }
@@ -414,6 +451,13 @@ export class JournalTradePage {
     loader: () => this.journal.labels(),
   });
 
+  protected readonly tagChoices = computed(() =>
+    this.labels.hasValue() ? choices(this.labels.value().tags, FIRST_TAGS) : [],
+  );
+  protected readonly mistakeChoices = computed(() =>
+    this.labels.hasValue() ? choices(this.labels.value().mistakes, FIRST_MISTAKES) : [],
+  );
+
   /** No such trade: a bad link, or one the API does not know (404, or 422 for a bad id). */
   protected readonly missing = computed(() => {
     if (!Number.isFinite(this.tradeId())) return true;
@@ -430,6 +474,8 @@ export class JournalTradePage {
   });
 
   constructor() {
+    // Where the phone's keyboard ends, for the save bar (`--kb-inset`).
+    inject(KeyboardViewport).attach(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
     // Fill the form from the stored review each time the trade loads.
     effect(() => {
       if (!this.trade.hasValue()) return;

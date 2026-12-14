@@ -1,4 +1,5 @@
 @use 'breakpoints' as bp;
+@use 'money-cards' as cards;
 @use 'insights-shared';
 
 // The summary strip. On phones the headline value takes the whole first
@@ -111,6 +112,8 @@
 }
 
 .slices {
+  @include cards.stack;
+
   .slice-key {
     font-weight: var(--weight-semibold);
     text-align: left;
@@ -143,7 +146,9 @@
     background: var(--accent);
   }
 
+  // Over the card cells' own display.
   @include bp.phone {
+    tbody td.bar-col,
     .bar-col {
       display: none;
     }

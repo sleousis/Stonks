@@ -6,6 +6,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { DayPipe } from '../../shared/format.pipes';
 import { planLabel } from './journal-format';
 import { t } from '../../core/i18n/translate';
+import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
@@ -17,7 +18,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-journal-orphans',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [PrivateTextPipe, TranslatePipe],
   styleUrl: './journal.scss',
   template: `
     @if (orphans.hasValue() && orphans.value().length > 0) {
@@ -42,7 +43,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                 <span class="muted">{{ dates(o) }}</span>
               </p>
               @if (o.review) {
-                <p>{{ o.review }}</p>
+                <p>{{ o.review | privateText }}</p>
               }
               <p class="muted">{{ details(o) }}</p>
             </li>

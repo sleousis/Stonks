@@ -177,27 +177,29 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       [description]="'One month, quarter or year of this portfolio, to keep, print or send.' | t"
     >
       <app-book-stamp stamp />
-      <app-export-button
-        actions
-        kind="period-report"
-        [period]="period()"
-        [label]="'Report CSV' | t"
-        [ghost]="true"
-      />
-      <button
-        actions
-        type="button"
-        class="btn"
-        [disabled]="!report.hasValue() || report.isLoading()"
-        (click)="print()"
-      >
-        {{ 'Print or save as PDF' | t }}
-      </button>
+      @if (book() === 'ready') {
+        <app-export-button
+          actions
+          kind="period-report"
+          [period]="period()"
+          [label]="'Report CSV' | t"
+          [ghost]="true"
+        />
+        <button
+          actions
+          type="button"
+          class="btn"
+          [disabled]="!report.hasValue() || report.isLoading()"
+          (click)="print()"
+        >
+          {{ 'Print or save as PDF' | t }}
+        </button>
+      }
     </app-page-header>
     <app-insights-nav class="print-hide" />
 
     @if (book() === 'none') {
-      <app-no-book [message]="'Reports show here once you have a portfolio.' | t" />
+      <app-no-book importCsv [message]="'Reports show here once you have a portfolio.' | t" />
     } @else {
       <div class="pick print-hide">
         <app-segmented [label]="'Report length' | t" [options]="kinds" [(value)]="kind" />
@@ -253,7 +255,7 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
                 @for (row of rows(); track row.key) {
                   <tr>
                     <th scope="row">{{ row.label }}</th>
-                    <td class="num">{{ row.value }}</td>
+                    <td class="num card-money">{{ row.value }}</td>
                     <td class="covers">{{ row.covers }}</td>
                   </tr>
                 }
@@ -278,6 +280,11 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
     }
   `,
   styles: `
+    @use 'money-cards' as cards;
+
+    .report {
+      @include cards.stack;
+    }
     .pick {
       display: flex;
       flex-wrap: wrap;
