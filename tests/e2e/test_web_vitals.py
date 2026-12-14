@@ -117,5 +117,6 @@ def test_a_slow_api_shows_a_loading_state_never_a_blank_page(
     slow = False
     for route in held:
         route.continue_()
-    expect(main.locator("app-loading-state")).to_have_count(0)
+    # A closed sheet may still hold its own, which nobody sees.
+    expect(main.locator("app-loading-state").filter(visible=True)).to_have_count(0)
     visit.guard.assert_clean()

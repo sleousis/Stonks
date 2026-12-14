@@ -27,6 +27,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
   selector: 'app-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, TranslatePipe],
+  host: { '[style.--phone-lines]': 'phoneLines()' },
   template: `
     <header class="page-header">
       <div class="text">
@@ -49,9 +50,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           <ng-content select="[stamp]" />
         </div>
         @if (description()) {
-          <p class="standfirst description" [style.--phone-lines]="phoneLines()">
-            {{ description() | t }}
-          </p>
+          <p class="standfirst description">{{ description() | t }}</p>
         }
         <ng-content />
       </div>

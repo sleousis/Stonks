@@ -36,12 +36,12 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 98 | 25 | 40 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 133 | 40 | 18 | 0 |
 | [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 125 | 39 | 28 | 0 |
-| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 116 | 55 | 17 | 0 |
-| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 152 | 44 | 43 | 0 |
+| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 118 | 53 | 17 | 0 |
+| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 153 | 43 | 43 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 97 | 53 | 15 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 64 | 71 | 21 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 65 | 70 | 21 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **2985** | **2029** | **837** | **119** | **1624** | **562** | **316** | **483** |
+| **Total** | | **2985** | **2029** | **837** | **119** | **1628** | **558** | **316** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
