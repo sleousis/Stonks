@@ -102,6 +102,8 @@ class TestCheck(BaseModel):
     data_changed: bool = False
     #: Results of this strategy seen so far, this one included.
     n_checks: int = 1
+    #: The same with every setting a lab run tried: what the luck bar counts.
+    n_tries: int = 1
 
 
 class SignalWindow(BaseModel):
@@ -452,9 +454,12 @@ class FairTests:
             end=_as_day(request.end),
             run_key=sender.job_id,
         )
+        evidence = store.evidence(flow.lineage.id, without=look.id)
         watch = Watch(
-            evidence=store.evidence(flow.lineage.id, without=look.id),
-            _show=lambda **result: self._shown(flow, look, request, sender, **result),
+            evidence=evidence,
+            _show=lambda **result: self._shown(
+                flow, look, request, sender, n_before=evidence.n_before, **result
+            ),
         )
         try:
             yield watch
@@ -473,6 +478,7 @@ class FairTests:
         request: Any,
         sender: Sender,
         *,
+        n_before: int = 0,
         report: Any = None,
         fingerprint: str | None = None,
         n_trials: int = 1,
@@ -494,6 +500,7 @@ class FairTests:
             new_check=look.new,
             data_changed=changed,
             n_checks=self._store.n_looks(flow.lineage.id),
+            n_tries=n_before + max(1, n_trials),
         )
 
     def _look_key(self, rule: RuleInside, request: Any, costs: Any) -> str:

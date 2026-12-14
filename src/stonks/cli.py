@@ -2567,7 +2567,9 @@ def lab_run(
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
     )
     console.print(table)
-    if execution.benchmark is not None:
+    if execution.summary is not None:
+        console.print(execution.summary.verdict.message, markup=False, highlight=False)
+    if execution.benchmark is not None and (execution.summary is None or execution.summary.judged):
         s = execution.benchmark.stats
         console.print(
             f"vs {execution.benchmark.curve.name} (validation): "

@@ -24,6 +24,7 @@ from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.fair_tests import FairTests, Sender
+from stonks.app.flow_result import FlowResultView
 from stonks.app.jobs import JobStore
 from stonks.app.lab import BACKTEST_JOB, BacktestRequest, counted_backtest
 from stonks.app.strategies import StrategyRef, StrategyService
@@ -37,6 +38,7 @@ from stonks.reporting.factor_attribution import (
     render_factor_attribution_section,
     returns_from_curve,
 )
+from stonks.reporting.html import e, pct, table
 from stonks.reporting.sections import strategy_report_sections
 from stonks.reporting.tearsheet import TearSheet, render_tear_sheet_page
 
@@ -139,7 +141,33 @@ def render_backtest_tear_sheet(
     if attribution:
         sections = (*sections, attribution)
     return render_tear_sheet_page(
-        TearSheet(title=title, report=report, heatmap=heatmap, sections=sections)
+        TearSheet(
+            title=title,
+            report=report,
+            heatmap=heatmap,
+            sections=sections,
+            lead=_summary_html(ran.summary) if ran.summary is not None else "",
+            judged=ran.summary is None or ran.summary.judged,
+        )
+    )
+
+
+def _summary_html(summary: FlowResultView) -> str:
+    """A rule strategy's verdict, what holding made and the next step, as the
+    console leads with them (:mod:`stonks.app.flow_result`)."""
+    rows = [["This strategy", pct(summary.made), pct(summary.worst_drop)]]
+    for other in summary.comparisons:
+        name = "Holding the same stocks" if other.kind == "names" else f"Holding {other.name}"
+        rows.append([name, pct(other.made), pct(other.worst_drop)])
+    facts = (
+        f"Checks so far: {summary.n_checks}. Numbers that can be tuned: "
+        f"{summary.tunable_numbers}. Data up to {summary.data_until}."
+    )
+    return (
+        f"<p><strong>{e(summary.verdict.message)}</strong></p>"
+        f"{table(['', 'made', 'worst drop'], ([e(c) for c in row] for row in rows), '')}"
+        f"<p>{e(facts)}</p>"
+        f"<p>{e(f'Next: {summary.next.message} {summary.next.reason}')}</p>"
     )
 
 

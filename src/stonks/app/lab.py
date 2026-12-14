@@ -26,7 +26,15 @@ from stonks.app.context import AppContext
 from stonks.app.deprecation import NotesDeprecatedFields
 from stonks.app.ensure_parts import ensure_in_parts
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
-from stonks.app.fair_tests import ASKED_END, FairTests, Sender, TestCheck, Watch
+from stonks.app.fair_tests import ASKED_END, FairTests, Flow, Sender, TestCheck, Watch
+from stonks.app.flow_result import (
+    FlowResultView,
+    flow_result,
+    holding_curves,
+    report_judged,
+    unjudged,
+    unjudged_benchmark,
+)
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
@@ -47,7 +55,12 @@ from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportVi
 from stonks.app.strategy_access import record_job_author
 from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
-from stonks.backtest.benchmark import BenchmarkResult, benchmark_curve, with_benchmark
+from stonks.backtest.benchmark import (
+    DEFAULT_BENCHMARK,
+    BenchmarkResult,
+    benchmark_curve,
+    with_benchmark,
+)
 from stonks.backtest.costs import CostModel, CostModelSettings
 from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
@@ -484,6 +497,10 @@ class BacktestResult(BaseModel):
     #: window was cut at, and whether the same result was seen before.
     #: ``None`` for a strategy that is not built from rules.
     checks: TestCheck | None = None
+    #: What the result says in one sentence, beside holding the same stocks,
+    #: with one next step (:mod:`stonks.app.flow_result`). ``None`` for a
+    #: strategy that is not built from rules and in results made before it.
+    summary: FlowResultView | None = None
 
 
 class LabRunOptions(NotesDeprecatedFields):
@@ -833,6 +850,9 @@ class LabRunView(BaseModel):
     heatmap: HeatmapView | None = None
     #: How this result counts, as on a backtest's result.
     checks: TestCheck | None = None
+    #: A rule strategy's summary, as on a backtest's result, over the
+    #: validation window.
+    summary: FlowResultView | None = None
 
 
 @dataclass(frozen=True)
@@ -851,10 +871,15 @@ class LabExecution:
     validation: tuple[date, date] | None = None
     #: The whole window.
     window: tuple[date, date] | None = None
+    #: A rule strategy's summary over the validation window.
+    summary: FlowResultView | None = None
 
     def view(self) -> LabRunView:
         result = self.result
         strategy_cls = type(result.strategy)
+        benchmark = BenchmarkStatsView.of(self.benchmark) if self.benchmark else None
+        if self.summary is not None and not self.summary.judged:
+            benchmark = unjudged_benchmark(benchmark)
         return LabRunView(
             class_path=f"{strategy_cls.__module__}:{strategy_cls.__name__}",
             best_params=to_jsonable(result.best_params),
@@ -882,10 +907,11 @@ class LabExecution:
             n_trials_run=result.n_trials_run,
             n_trials_class=result.n_trials_class,
             n_trials_family=result.n_trials_family,
-            benchmark=BenchmarkStatsView.of(self.benchmark) if self.benchmark else None,
+            benchmark=benchmark,
             preflight=PreflightView.of(result.preflight) if result.preflight else None,
             heatmap=HeatmapView.of(result.heatmap) if result.heatmap is not None else None,
             checks=self.check,
+            summary=self.summary,
         )
 
 
@@ -961,8 +987,10 @@ def execute_lab_run(
             job_id=job_id,
             keep=keep,
             watch=watch,
+            flow=flow,
         )
 
+    flow: Flow | None = None
     if state is None:
         return run(request, Watch())
     fair = FairTests(settings, state)
@@ -999,6 +1027,7 @@ def _execute_lab_run(
     job_id: str | None,
     keep: bool,
     watch: Watch,
+    flow: Flow | None,
 ) -> LabExecution:
     """Tune ``cls`` on ``lake`` and run the survival suite; the one lab-run
     code path (see the module doc).
@@ -1024,7 +1053,8 @@ def _execute_lab_run(
     job, so the trials so far can be read while it runs. The run reports
     its stages to the ambient progress tracker (``lab_run_stages``).
     ``watch`` carries the earlier looks at the strategy to the luck bar and
-    gets the result to count."""
+    gets the result to count. ``flow`` is the rule and its lineage, for the
+    summary of the result."""
     interval = _parse_interval(request.interval)
     check_heatmap_axes(cls, request.heatmap, set(fixed_params or {}))
     workers = parallel or settings.lab.parallel
@@ -1083,8 +1113,10 @@ def _execute_lab_run(
         validation = _validation_report(result, dataset)
         benchmark = getattr(validation, "benchmark", None)
     if state is not None:
-        _keep_outcome(state, result, validation, dataset)
-    watch.show(
+        _keep_outcome(
+            state, result, validation, dataset, judged=flow is None or report_judged(validation)
+        )
+    check = watch.show(
         report=validation,
         # the backtest's fingerprint: the two are one look at one set
         fingerprint=(
@@ -1113,10 +1145,28 @@ def _execute_lab_run(
     if keep and state is not None and registered is None:
         artifacts = settings.registry.artifacts_dir
         fitted = keep_fitted(StrategyRegistry(state=state, artifacts_dir=artifacts), result)
+    summary: FlowResultView | None = None
+    if flow is not None and check is not None:
+        summary = flow_result(
+            validation,
+            flow=flow,
+            check=check,
+            holding=holding_curves(
+                dataset.lake,
+                validation,
+                universe=_requested_universe(request, lake),
+                interval=interval,
+                market=DEFAULT_BENCHMARK,
+            ),
+            costs_off=costs_are_zero(lab_costs(settings, request.cost_model)),
+            survived=result.verdict == "pass",
+            on_trial=registered is not None,
+        )
     return LabExecution(
         result=result,
         registered_id=registered,
         benchmark=benchmark,
+        summary=summary,
         fitted_sha256=fitted,
         validation=_window_or_none(scoring_window(dataset, result.strategy)),
         window=dataset.full_window,
@@ -1299,16 +1349,28 @@ def _validation_report(result: LabRunResult, dataset: LabDataset) -> BacktestRep
 
 
 def _keep_outcome(
-    state: Any, result: LabRunResult, validation: BacktestReport, dataset: LabDataset
+    state: Any,
+    result: LabRunResult,
+    validation: BacktestReport,
+    dataset: LabDataset,
+    *,
+    judged: bool,
 ) -> None:
     """Store what the run found beside its ledger row, for the run compare
     (REQ-LAB-UI-7). The verdict is recorded already, so a failed write
-    costs the stored curves, never the run."""
+    costs the stored curves, never the run. A rule strategy with too few
+    trades to judge keeps no yearly or ratio figure (REQ-FLOW-HONEST-10)."""
     try:
         currency = price_currency(dataset.lake, dataset.universe)
-        save_outcome(
-            state, result.run_id, outcome_of(result.survival_reports, validation, currency)
-        )
+        outcome = outcome_of(result.survival_reports, validation, currency)
+        if not judged:
+            outcome = outcome.model_copy(
+                update={
+                    "validation_sharpe": None,
+                    "benchmark": unjudged_benchmark(outcome.benchmark),
+                }
+            )
+        save_outcome(state, result.run_id, outcome)
     except Exception as exc:
         _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
 
@@ -1447,6 +1509,8 @@ class CountedBacktest:
     interval: Interval
     request: Any
     check: TestCheck | None
+    #: What a rule strategy's result says (:mod:`stonks.app.flow_result`).
+    summary: FlowResultView | None = None
 
 
 def counted_backtest(
@@ -1474,12 +1538,24 @@ def counted_backtest(
         keep_open=(JobParked,),
     ) as watch:
         report, interval = backtest_report(settings, strategy, request, lake)
+        summary: FlowResultView | None = None
         if flow is not None:
             names = _requested_universe(request, lake)
-            watch.show(
+            holding = holding_curves(
+                lake, report, universe=names, interval=interval, market=DEFAULT_BENCHMARK
+            )
+            check = watch.show(
                 report=report, fingerprint=backtest_fingerprint(lake, strategy, request, names)
             )
-    return CountedBacktest(report, interval, request, watch.check)
+            assert check is not None  # a flow always counts
+            summary = flow_result(
+                report,
+                flow=flow,
+                check=check,
+                holding=holding,
+                costs_off=_backtest_costs_zero(settings, request),
+            )
+    return CountedBacktest(report, interval, request, watch.check, summary)
 
 
 def _as_day(value: date | datetime) -> date:
@@ -1778,7 +1854,11 @@ class LabService:
                 )
                 currency = price_currency(lake, _requested_universe(ran.request, lake))
         result = backtest_result(ran.report, ran.interval, ran.request)
-        return result.model_copy(update={"checks": ran.check, "currency": currency})
+        if ran.summary is not None and not ran.summary.judged:
+            result = unjudged(result)
+        return result.model_copy(
+            update={"checks": ran.check, "currency": currency, "summary": ran.summary}
+        )
 
     def cost_models(self) -> list[CostModelPreset]:
         return [

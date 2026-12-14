@@ -45,6 +45,7 @@ def test_lab_run_stops_at_the_practice_end_and_counts(lab_env):  # noqa: F811
     assert r.exit_code == 0, r.output
     assert f"The window ends on {END}, not 2026-04-01" in r.output
     assert "checks of this strategy so far: 1" in r.output
+    assert "Too few trades to judge." in r.output or "It never traded" in r.output
     assert _looks(lab_env) == [("lab_run", END)]
 
 

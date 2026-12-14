@@ -115,6 +115,7 @@ def test_a_studio_backtest(services, studio):
         "new_check": True,
         "data_changed": False,
         "n_checks": 1,
+        "n_tries": 1,
     }
     _only(services, "backtest")
     (row,) = studio.backtests(draft.id, limit=5, offset=0).items
@@ -216,6 +217,10 @@ def test_a_tear_sheet(services, studio):
     window = TearSheetWindow(start=date(2025, 10, 7), end=date(2026, 4, 1), universe=("UP.US",))
     page = render_backtest_tear_sheet(context, tear_sheet_request(context, sid, window), catalog)
     assert "2026-04-01" not in page
+    # the verdict leads, and yearly figures of a few trades stay out
+    assert page.index("Too few trades to judge.") < page.index("Strategy vs benchmark")
+    assert "Holding the same stocks" in page
+    assert "Sharpe" not in page
     _only(services, "backtest", "backtest")
 
 
@@ -508,3 +513,55 @@ def test_a_draft_tested_before_says_which_months_it_saw(services, studio):
     # the rules it had are known from the first test on
     copied = studio.create_draft(DraftCreate(name="copy", spec=TREND))
     assert studio.checks(copied.id).seen_until == date(2026, 12, 20)
+
+
+# ---- the honest summary (REQ-FLOW-HONEST-10 to -12, REQ-FLOW-TEST-8, -9) -----
+
+
+def test_a_result_has_its_summary_and_few_trades_hide_the_yearly_figures(services, studio):
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    request = DraftBacktestRequest(**WINDOW, benchmark="none")
+    result = _done(services, studio.submit_backtest(draft.id, request)).result
+    summary = result["summary"]
+    assert summary["verdict"]["code"] == "too_few"
+    assert summary["next"]["code"] == "longer"
+    # beside holding the same stocks, asked for or not
+    assert [c["kind"] for c in summary["comparisons"]] == ["names"]
+    assert summary["data_until"] <= str(PRACTICE_END)
+    assert summary["tunable_numbers"] == 3
+    for figure in ("cagr", "sharpe", "sortino", "calmar", "fitness"):
+        assert result[figure] is None
+    assert result["trade_stats"]["win_rate"] is None
+    assert result["final_return"] is not None
+    (row,) = studio.backtests(draft.id, limit=5, offset=0).items
+    assert row.sharpe is None
+
+
+def test_a_lab_run_has_the_same_summary(services, studio):
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    job = studio.submit_lab_run(draft.id, DraftLabRunRequest(**WINDOW, **LAB))
+    result = _done(services, job).result
+    assert result["summary"]["verdict"]["code"] in ("too_few", "no_trades")
+    assert result["summary"]["judged"] is False
+    assert result["benchmark"] is None or result["benchmark"]["benchmark_cagr"] is None
+    with services.context.state() as state:
+        (row,) = state.sql("SELECT result_json FROM lab_run_results")
+    assert json.loads(row["result_json"])["validation_sharpe"] is None
+
+
+def test_enough_trades_show_every_figure(services, studio, monkeypatch):
+    monkeypatch.setattr("stonks.app.flow_result.MIN_TRADES", 0)
+    monkeypatch.setattr("stonks.app.flow_result.MIN_DAYS", 1)
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    costs_off = DraftBacktestRequest(**WINDOW, cost_model="zero")
+    result = _done(services, studio.submit_backtest(draft.id, costs_off)).result
+    assert result["summary"]["judged"] is True
+    assert result["summary"]["verdict"]["code"] == "costs_off"
+    assert None not in (result["cagr"], result["sharpe"])
+
+
+def test_a_strategy_without_rules_has_no_summary(services, seeded):
+    ref = StrategyRef(strategy_id=seeded["active_id"])
+    result = _done(services, services.lab.submit_backtest(BacktestRequest(strategy=ref, **WINDOW)))
+    assert result.result["summary"] is None
+    assert result.result["sharpe"] is not None
