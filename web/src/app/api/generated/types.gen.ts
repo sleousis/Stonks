@@ -1490,6 +1490,7 @@ export type BacktestResult = {
      * Calmar
      */
     calmar?: number | null;
+    checks?: TestCheck | null;
     /**
      * Drawdown
      */
@@ -7865,6 +7866,56 @@ export type FillView = {
 };
 
 /**
+ * FlowChecksView
+ *
+ * How often a strategy was checked and which months are kept back.
+ */
+export type FlowChecksView = {
+    /**
+     * Clean From
+     *
+     * With seen_until: from this day on there are enough new months for a final check.
+     */
+    clean_from: string | null;
+    /**
+     * Moves
+     *
+     * Every move of the practice end, oldest first.
+     */
+    moves?: Array<PracticeMoveView>;
+    /**
+     * N Checks
+     *
+     * Results of this strategy seen so far, with its copies.
+     */
+    n_checks: number;
+    /**
+     * N Checks Person
+     *
+     * Results its maker saw in the last 12 months, over all strategies.
+     */
+    n_checks_person: number;
+    /**
+     * Practice End
+     *
+     * The last day its tests may read. Null when no months are kept back.
+     */
+    practice_end: string | null;
+    /**
+     * Practice End Latest
+     *
+     * The latest day the practice end can move to, null when it cannot move.
+     */
+    practice_end_latest: string | null;
+    /**
+     * Seen Until
+     *
+     * Set when an earlier test read past the practice end: the last day it saw.
+     */
+    seen_until: string | null;
+};
+
+/**
  * ForecastFanView
  */
 export type ForecastFanView = {
@@ -11096,6 +11147,7 @@ export type LabRunView = {
      * Best Score
      */
     best_score: number | null;
+    checks?: TestCheck | null;
     /**
      * Class Path
      */
@@ -19477,6 +19529,36 @@ export type PositionView = {
 };
 
 /**
+ * PracticeEndUpdate
+ */
+export type PracticeEndUpdate = {
+    /**
+     * Practice End
+     *
+     * The new last day tests may read. It only moves later.
+     */
+    practice_end: string;
+};
+
+/**
+ * PracticeMoveView
+ */
+export type PracticeMoveView = {
+    /**
+     * From Day
+     */
+    from_day: string | null;
+    /**
+     * Moved At
+     */
+    moved_at: string;
+    /**
+     * To Day
+     */
+    to_day: string;
+};
+
+/**
  * PreferenceItem
  */
 export type PreferenceItem = {
@@ -26197,6 +26279,10 @@ export type SurvivalReportView = {
         [key: string]: number | null;
     };
     /**
+     * Not Needed
+     */
+    not_needed?: boolean;
+    /**
      * Notes
      */
     notes: string;
@@ -27577,6 +27663,34 @@ export type TelegramLinkView = {
      * The linked chat's @username.
      */
     username?: string | null;
+};
+
+/**
+ * TestCheck
+ *
+ * What the count says of one result.
+ */
+export type TestCheck = {
+    /**
+     * Asked End
+     */
+    asked_end?: string | null;
+    /**
+     * Data Changed
+     */
+    data_changed?: boolean;
+    /**
+     * N Checks
+     */
+    n_checks?: number;
+    /**
+     * New Check
+     */
+    new_check?: boolean;
+    /**
+     * Practice End
+     */
+    practice_end?: string | null;
 };
 
 /**
@@ -56554,6 +56668,56 @@ export type StartDraftBacktestResponses = {
 
 export type StartDraftBacktestResponse = StartDraftBacktestResponses[keyof StartDraftBacktestResponses];
 
+export type GetDraftChecksData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/checks';
+};
+
+export type GetDraftChecksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDraftChecksError = GetDraftChecksErrors[keyof GetDraftChecksErrors];
+
+export type GetDraftChecksResponses = {
+    /**
+     * Successful Response
+     */
+    200: FlowChecksView;
+};
+
+export type GetDraftChecksResponse = GetDraftChecksResponses[keyof GetDraftChecksResponses];
+
 export type DisableDraftData = {
     body: StatusChangeRequest;
     path: {
@@ -56753,6 +56917,56 @@ export type StartDraftLabRunResponses = {
 };
 
 export type StartDraftLabRunResponse = StartDraftLabRunResponses[keyof StartDraftLabRunResponses];
+
+export type MoveDraftPracticeEndData = {
+    body: PracticeEndUpdate;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/practice-end';
+};
+
+export type MoveDraftPracticeEndErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type MoveDraftPracticeEndError = MoveDraftPracticeEndErrors[keyof MoveDraftPracticeEndErrors];
+
+export type MoveDraftPracticeEndResponses = {
+    /**
+     * Successful Response
+     */
+    200: FlowChecksView;
+};
+
+export type MoveDraftPracticeEndResponse = MoveDraftPracticeEndResponses[keyof MoveDraftPracticeEndResponses];
 
 export type RegisterDraftData = {
     body?: never;

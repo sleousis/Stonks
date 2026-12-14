@@ -545,11 +545,15 @@
             } @else {
               <ul class="reports">
                 @for (r of reports(); track r.test_id + $index) {
-                  <li class="report" [class.failed]="!r.passed">
+                  <li class="report" [class.failed]="!r.passed && !r.not_needed">
                     <div class="report-head">
-                      <span class="glyph" [class.pass]="r.passed" aria-hidden="true"></span>
+                      @if (!r.not_needed) {
+                        <span class="glyph" [class.pass]="r.passed" aria-hidden="true"></span>
+                      }
                       <h3>{{ r.label }} <app-help-tip [term]="r.test_id" /></h3>
-                      <app-status-pill [status]="r.passed ? 'pass' : 'fail'" />
+                      <app-status-pill
+                        [status]="r.not_needed ? 'not_needed' : r.passed ? 'pass' : 'fail'"
+                      />
                     </div>
                     @if (r.notes) {
                       <p class="notes">{{ r.notes }}</p>

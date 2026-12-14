@@ -109,6 +109,10 @@ async def test_backtest_and_lab_run_a_draft(mcp):
     tried = await call(mcp, "list_draft_backtests", {"draft_id": draft["id"]})
     assert [r["job_id"] for r in tried["items"]] == [job["id"]]
     assert tried["n_tries"] == 1
+    # the result carries its check, and the draft its count (REQ-FLOW-HONEST-14)
+    assert done["result"]["checks"]["n_checks"] == 1
+    checks = await call(mcp, "get_draft_checks", {"draft_id": draft["id"]})
+    assert (checks["n_checks"], checks["n_checks_person"]) == (1, 1)
 
     args = {"draft_id": draft["id"], **WINDOW, "budget": 1, "survival_tests": ["oos"]}
     assert "write a hypothesis" in await call_error(mcp, "lab_run_draft", args)
@@ -180,6 +184,7 @@ async def test_code_drafts_disabled_surface_the_403(mcp, settings):
         ("update_draft", {"name": "x"}),
         ("validate_draft", {}),
         ("list_draft_backtests", {}),
+        ("get_draft_checks", {}),
         ("backtest_draft", WINDOW),
         ("lab_run_draft", WINDOW),
         ("register_draft", {"confirm": True}),

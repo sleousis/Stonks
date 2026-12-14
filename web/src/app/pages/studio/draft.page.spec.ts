@@ -63,6 +63,7 @@ describe('DraftPage', () => {
       .forEach((r) => r.flush({ items: [], total: 0, limit: 500, offset: 0 }));
     // The compare section loads its list: draft-compare.spec.ts covers it.
     controller.match((r) => r.method === 'GET' && r.url.includes('/backtests?'));
+    controller.match((r) => r.method === 'GET' && r.url.endsWith('/checks'));
     controller.verify();
   });
 

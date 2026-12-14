@@ -777,6 +777,24 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["validate_draft", "list_draft_backtests", "run_draft_backtest", "run_draft_lab"]
 
 [[capability]]
+id = "studio.checks"
+domain = "studio"
+title = "How often a strategy was checked, and the last day its tests read"
+routes = ["GET /api/studio/drafts/{draft_id}/checks"]
+console = "getDraftChecks"
+cli = { limited = "stonks lab run prints both for the rules it ran" }
+mcp = "get_draft_checks"
+
+[[capability]]
+id = "studio.practice_end"
+domain = "studio"
+title = "Move a strategy's practice end forward"
+routes = ["POST /api/studio/drafts/{draft_id}/practice-end"]
+console = "moveDraftPracticeEnd"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "it can't be undone, so a person moves it in the Studio" }
+
+[[capability]]
 id = "studio.lifecycle"
 domain = "studio"
 title = "Register, enable and disable a draft"

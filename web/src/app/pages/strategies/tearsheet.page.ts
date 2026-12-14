@@ -36,7 +36,7 @@ import { StrategyVerdict } from '../../shared/ui/strategy-verdict';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
 import { goliveLabel } from './views/ranked-view';
 import { DAYS_FOR_RATIOS, TOO_EARLY, curveSeries, curveSummary } from './tearsheet-data';
-import { testLabel } from '../../shared/lab-results/survival-tests';
+import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
 import { strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
 
 const NA = MISSING;
@@ -133,6 +133,7 @@ export class TearsheetPage {
           id: r.test_id,
           label: testLabel(r.test_id),
           passed: r.passed,
+          notNeeded: !!r.not_needed,
           notes: r.notes,
           figures: splitMetrics(r.test_id, r.metrics).key,
         }))
@@ -149,7 +150,7 @@ export class TearsheetPage {
   protected readonly verdict = computed<Verdict | null>(() => {
     if (!this.sheet.hasValue()) return null;
     const s = this.sheet.value();
-    const reports = s.strategy.survival_reports;
+    const reports = neededReports(s.strategy.survival_reports);
     return strategyVerdict({
       status: s.strategy.status,
       golive: s.golive,

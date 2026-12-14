@@ -18,6 +18,7 @@ import {
   tradeFigures,
 } from './result-figures';
 import { noTradesText } from './no-trades';
+import { TestCheckNote } from './test-check-note';
 import { ResearchOnly } from '../ui/research-only';
 
 /** Drawdown from the running peak, as a fraction (0 at a new high, negative below). */
@@ -43,7 +44,7 @@ export function chartTime(timestamp: string, interval: string): string {
 @Component({
   selector: 'app-backtest-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ResearchOnly, StatTile, TimeSeriesChart, FigureGrid, TranslatePipe],
+  imports: [ResearchOnly, TestCheckNote, StatTile, TimeSeriesChart, FigureGrid, TranslatePipe],
   template: `
     @let r = result();
     <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
@@ -53,6 +54,9 @@ export function chartTime(timestamp: string, interval: string): string {
       {{ '{interval} bars' | t: { interval: r.interval } }} ·
       <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
     </p>
+    @if (r.checks; as c) {
+      <app-test-check-note [check]="c" />
+    }
     <div class="tiles" role="group" [attr.aria-label]="'Backtest metrics' | t">
       <app-stat-tile
         class="tile-return"

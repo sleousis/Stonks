@@ -55,7 +55,7 @@ import { LabLockboxState } from './lockbox-state.service';
 import { LabRunResultView, heldUp, verdictSentence } from '../../shared/lab-results/lab-run-result';
 import { robustnessWords } from '../../shared/lab-results/robustness';
 import { SignalIcResult } from '../../shared/lab-results/signal-ic-result';
-import { testLabel } from '../../shared/lab-results/survival-tests';
+import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
 import { type LabRunForm, SUITES, formFromRequest, strategyTitle } from './lab-requests';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { SweepResult } from '../../shared/lab-results/sweep-result';
@@ -99,8 +99,10 @@ export function nextStep(result: LabRunView): NextStep {
   if (heldUp(result)) return { kind: 'passed' };
   return {
     kind: 'failed',
-    failed: result.survival_reports.filter((r) => !r.passed).map((r) => testLabel(r.test_id)),
-    total: result.survival_reports.length,
+    failed: neededReports(result.survival_reports)
+      .filter((r) => !r.passed)
+      .map((r) => testLabel(r.test_id)),
+    total: neededReports(result.survival_reports).length,
   };
 }
 

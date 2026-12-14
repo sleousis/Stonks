@@ -14,7 +14,8 @@ import { StatTile } from '../ui/stat-tile';
 import { StatusPill } from '../ui/status-pill';
 import { ParamHeatmap } from './param-heatmap';
 import { PreflightIssues } from './preflight-issues';
-import { testHint, testLabel, testReason } from './survival-tests';
+import { TestCheckNote } from './test-check-note';
+import { neededReports, testHint, testLabel, testReason } from './survival-tests';
 import {
   type Figure,
   FigureGrid,
@@ -38,7 +39,8 @@ export { testLabel } from './survival-tests';
 export function verdictSentence(
   r: Pick<LabRunView, 'verdict' | 'survival_reports' | 'robustness'>,
 ): string {
-  const total = r.survival_reports.length;
+  const needed = neededReports(r.survival_reports);
+  const total = needed.length;
   if (heldUp(r)) {
     return total === 1
       ? t(
@@ -49,7 +51,7 @@ export function verdictSentence(
           { total },
         );
   }
-  const failed = r.survival_reports.filter((s) => !s.passed).map((s) => testLabel(s.test_id));
+  const failed = needed.filter((s) => !s.passed).map((s) => testLabel(s.test_id));
   if (!failed.length) {
     return t('The run stopped before its robustness tests could pass.');
   }
@@ -125,6 +127,7 @@ function paramText(v: unknown): string {
     RouterLink,
     StatTile,
     StatusPill,
+    TestCheckNote,
     TranslatePipe,
   ],
   template: `
@@ -164,6 +167,9 @@ function paramText(v: unknown): string {
       />
     </div>
     <!-- The tuned score is fitted to the past: muted detail, never the outcome. -->
+    @if (r.checks; as c) {
+      <app-test-check-note [check]="c" />
+    }
     <p class="best-score muted">
       {{ 'Best score on past data (tuned): {score}' | t: { score: score() } }}
     </p>
@@ -246,7 +252,9 @@ function paramText(v: unknown): string {
             <li class="test" [class.failed]="!t.passed">
               <div class="test-head">
                 <span class="test-name">{{ t.label }} <app-help-tip [term]="t.id" /></span>
-                <app-status-pill [status]="t.passed ? 'pass' : 'fail'" />
+                <app-status-pill
+                  [status]="t.notNeeded ? 'not_needed' : t.passed ? 'pass' : 'fail'"
+                />
               </div>
               <p class="reason">{{ t.reason }}</p>
               @if (t.hint) {
@@ -472,6 +480,7 @@ export class LabRunResultView {
         label: testLabel(r.test_id),
         hint: testHint(r.test_id),
         passed: r.passed,
+        notNeeded: !!r.not_needed,
         reason: testReason(r),
         ...splitMetrics(r.test_id, r.metrics),
       })),

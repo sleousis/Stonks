@@ -8,12 +8,14 @@ import {
   disableDraft,
   enableDraft,
   getDraft,
+  getDraftChecks,
   getDraftJobs,
   getStudioCapabilities,
   getRuleSpecSchema,
   listDraftBacktests,
   listDrafts,
   listStudioTemplates,
+  moveDraftPracticeEnd,
   registerDraft,
   startDraftBacktest,
   startDraftLabRun,
@@ -66,6 +68,17 @@ export class StudioService {
 
   delete(draftId: string) {
     return unwrap(deleteDraft({ path: { draft_id: draftId } }));
+  }
+
+  /** How often the strategy was checked and where its practice window ends (quiet on failure). */
+  checks(draftId: string) {
+    return unwrap(getDraftChecks({ path: { draft_id: draftId }, headers: SILENT_HEADERS }));
+  }
+
+  movePracticeEnd(draftId: string, practiceEnd: string) {
+    return unwrap(
+      moveDraftPracticeEnd({ path: { draft_id: draftId }, body: { practice_end: practiceEnd } }),
+    );
   }
 
   validate(draftId: string, body?: ValidateRequest | null) {

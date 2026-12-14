@@ -950,10 +950,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/studio/drafts/{draft_id}` | Delete Draft | `lab.run` |  | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/backtests` | List Draft Backtests | `lab.run` |  | [DraftBacktests](#draftbacktests) |
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
+| GET | `/api/studio/drafts/{draft_id}/checks` | Get Draft Checks | `lab.run` |  | [FlowChecksView](#flowchecksview) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
+| POST | `/api/studio/drafts/{draft_id}/practice-end` | Move Draft Practice End | `lab.run` | [PracticeEndUpdate](#practiceendupdate) | [FlowChecksView](#flowchecksview) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
@@ -1740,6 +1742,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `benchmark_equity` | list[[EquityPoint](#equitypoint)] | no |  |
 | `cagr` | number \| null | yes |  |
 | `calmar` | number \| null | no |  |
+| `checks` | [TestCheck](#testcheck) \| null | no |  |
 | `drawdown` | list[[EquityPoint](#equitypoint)] | no |  |
 | `end` | date | yes |  |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
@@ -4085,6 +4088,20 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `tick_id` | string \| null | yes |  |
 | `ticker` | string | yes |  |
 
+### FlowChecksView
+
+How often a strategy was checked and which months are kept back.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `clean_from` | date \| null | yes | With seen_until: from this day on there are enough new months for a final check. |
+| `moves` | list[[PracticeMoveView](#practicemoveview)] | no | Every move of the practice end, oldest first. |
+| `n_checks` | integer | yes | Results of this strategy seen so far, with its copies. |
+| `n_checks_person` | integer | yes | Results its maker saw in the last 12 months, over all strategies. |
+| `practice_end` | date \| null | yes | The last day its tests may read. Null when no months are kept back. |
+| `practice_end_latest` | date \| null | yes | The latest day the practice end can move to, null when it cannot move. |
+| `seen_until` | date \| null | yes | Set when an earlier test read past the practice end: the last day it saw. |
+
 ### ForecastFanView
 
 | Field | Type | Required | Description |
@@ -5161,6 +5178,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `benchmark` | [BenchmarkStatsView](#benchmarkstatsview) \| null | no |  |
 | `best_params` | object | yes |  |
 | `best_score` | number \| null | yes |  |
+| `checks` | [TestCheck](#testcheck) \| null | no |  |
 | `class_path` | string | yes |  |
 | `ensure_job_id` | string \| null | no |  |
 | `heatmap` | [HeatmapView](#heatmapview) \| null | no |  |
@@ -8131,6 +8149,20 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `unrealized_pnl_pct` | number \| null | no | unrealized_pnl / \|cost_basis\| (0.05 = +5%). |
 | `weight` | number \| null | yes |  |
 
+### PracticeEndUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `practice_end` | date | yes | The new last day tests may read. It only moves later. |
+
+### PracticeMoveView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `from_day` | date \| null | yes |  |
+| `moved_at` | date-time | yes |  |
+| `to_day` | date | yes |  |
+
 ### PreferenceItem
 
 | Field | Type | Required | Description |
@@ -10650,6 +10682,7 @@ Rewind's summaries; no body summarises the oldest half.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `metrics` | dict[str, number \| null] | yes |  |
+| `not_needed` | boolean | no |  |
 | `notes` | string | yes |  |
 | `options` | object | no |  |
 | `passed` | boolean | yes |  |
@@ -11081,6 +11114,18 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `linked` | boolean | yes |  |
 | `linked_at` | date-time \| null | no |  |
 | `username` | string \| null | no | The linked chat's @username. |
+
+### TestCheck
+
+What the count says of one result.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asked_end` | date \| null | no |  |
+| `data_changed` | boolean | no |  |
+| `n_checks` | integer | no |  |
+| `new_check` | boolean | no |  |
+| `practice_end` | date \| null | no |  |
 
 ### TestNotificationView
 

@@ -54,12 +54,21 @@
           (change)="initialCash.set(numberValue($any($event.target).value, 10000))"
         />
       </div>
+      @if (checks(); as c) {
+        <app-practice-note
+          class="span-all"
+          [draftId]="draft().id"
+          [checks]="c"
+          (moved)="checks.set($event)"
+        />
+      }
       @if (lockboxShown()) {
         <app-lockbox-note
           class="span-all"
           idPrefix="t"
           [end]="lockboxCapped() ? end() : labEnd()"
           [capped]="lockboxCapped()"
+          [practiceEnd]="practiceEnd()"
           [reason]="lockboxReason()"
           (fix)="end.set($event)"
           (reasonChange)="lockboxReason.set($event)"
@@ -68,8 +77,12 @@
       @if (labWindowError(); as e) {
         <div class="span-all lab-window-error">
           <p class="error">{{ e }}</p>
-          <button type="button" class="btn" (click)="useLabWindow()">
-            {{ 'Use two years before the lockbox' | t }}
+          <button type="button" class="btn" id="t-lockbox-fix" (click)="useLabWindow()">
+            {{
+              practiceEnd()
+                ? ('Use the two years before it' | t)
+                : ('Use two years before the lockbox' | t)
+            }}
           </button>
         </div>
       }
@@ -163,6 +176,9 @@
               | t
           }}
         </p>
+        @if (r.checks; as c) {
+          <app-test-check-note [check]="c" />
+        }
       } @else {
         <app-backtest-result [result]="r" />
       }

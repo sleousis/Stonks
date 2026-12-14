@@ -47,6 +47,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_coverage`](#get_coverage) | read | no |
 | [`get_covered_call_yields`](#get_covered_call_yields) | read | no |
 | [`get_draft`](#get_draft) | read | no |
+| [`get_draft_checks`](#get_draft_checks) | read | no |
 | [`get_earnings_warnings`](#get_earnings_warnings) | read | no |
 | [`get_execution_algo_settings`](#get_execution_algo_settings) | read | no |
 | [`get_factor`](#get_factor) | read | no |
@@ -422,6 +423,21 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 One Studio draft: spec, kind, status and its registered strategy's
 status. A code draft's Python is never returned: read it in the Studio.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+
+### `get_draft_checks`
+
+How often a rule draft's strategy was checked, with its copies, and
+its practice end: the last day a backtest or lab run of it reads.
+Later months are kept back for a final check, so a window past it is
+cut. The more checks, the likelier a good result is luck: say the
+count next to one. Only a person moves the practice end, in the
+Studio.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

@@ -2553,6 +2553,16 @@
             ],
             "title": "Calmar"
           },
+          "checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "drawdown": {
             "items": {
               "$ref": "#/components/schemas/EquityPoint"
@@ -14442,6 +14452,91 @@
         "title": "FillView",
         "type": "object"
       },
+      "FlowChecksView": {
+        "description": "How often a strategy was checked and which months are kept back.",
+        "properties": {
+          "clean_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With seen_until: from this day on there are enough new months for a final check.",
+            "title": "Clean From"
+          },
+          "moves": {
+            "description": "Every move of the practice end, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/PracticeMoveView"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "n_checks": {
+            "description": "Results of this strategy seen so far, with its copies.",
+            "title": "N Checks",
+            "type": "integer"
+          },
+          "n_checks_person": {
+            "description": "Results its maker saw in the last 12 months, over all strategies.",
+            "title": "N Checks Person",
+            "type": "integer"
+          },
+          "practice_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day its tests may read. Null when no months are kept back.",
+            "title": "Practice End"
+          },
+          "practice_end_latest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest day the practice end can move to, null when it cannot move.",
+            "title": "Practice End Latest"
+          },
+          "seen_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when an earlier test read past the practice end: the last day it saw.",
+            "title": "Seen Until"
+          }
+        },
+        "required": [
+          "n_checks",
+          "n_checks_person",
+          "practice_end",
+          "practice_end_latest",
+          "seen_until",
+          "clean_from"
+        ],
+        "title": "FlowChecksView",
+        "type": "object"
+      },
       "ForecastFanView": {
         "properties": {
           "cutoff": {
@@ -20670,6 +20765,16 @@
               }
             ],
             "title": "Best Score"
+          },
+          "checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "class_path": {
             "title": "Class Path",
@@ -35315,6 +35420,54 @@
         "title": "PositionView",
         "type": "object"
       },
+      "PracticeEndUpdate": {
+        "properties": {
+          "practice_end": {
+            "description": "The new last day tests may read. It only moves later.",
+            "format": "date",
+            "title": "Practice End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "practice_end"
+        ],
+        "title": "PracticeEndUpdate",
+        "type": "object"
+      },
+      "PracticeMoveView": {
+        "properties": {
+          "from_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Day"
+          },
+          "moved_at": {
+            "format": "date-time",
+            "title": "Moved At",
+            "type": "string"
+          },
+          "to_day": {
+            "format": "date",
+            "title": "To Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_day",
+          "to_day",
+          "moved_at"
+        ],
+        "title": "PracticeMoveView",
+        "type": "object"
+      },
       "PreferenceItem": {
         "properties": {
           "category": {
@@ -47888,6 +48041,11 @@
             "title": "Metrics",
             "type": "object"
           },
+          "not_needed": {
+            "default": false,
+            "title": "Not Needed",
+            "type": "boolean"
+          },
           "notes": {
             "title": "Notes",
             "type": "string"
@@ -50451,6 +50609,52 @@
           "linked"
         ],
         "title": "TelegramLinkView",
+        "type": "object"
+      },
+      "TestCheck": {
+        "description": "What the count says of one result.",
+        "properties": {
+          "asked_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked End"
+          },
+          "data_changed": {
+            "default": false,
+            "title": "Data Changed",
+            "type": "boolean"
+          },
+          "n_checks": {
+            "default": 1,
+            "title": "N Checks",
+            "type": "integer"
+          },
+          "new_check": {
+            "default": true,
+            "title": "New Check",
+            "type": "boolean"
+          },
+          "practice_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice End"
+          }
+        },
+        "title": "TestCheck",
         "type": "object"
       },
       "TestNotificationView": {
@@ -108810,6 +109014,105 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/studio/drafts/{draft_id}/checks": {
+      "get": {
+        "description": "How often the draft's strategy was checked, with its copies, and the\nlast day its tests may read (422 for a code draft, which keeps no such\ncount).",
+        "operationId": "getDraftChecks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowChecksView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Draft Checks",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
     "/api/studio/drafts/{draft_id}/disable": {
       "post": {
         "description": "Move the registered strategy back to ``shadow``: its author or an\nadmin. Needs a ``reason`` (422 without one).",
@@ -109229,6 +109532,115 @@
           }
         ],
         "summary": "Start Lab Run",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/studio/drafts/{draft_id}/practice-end": {
+      "post": {
+        "description": "Let the draft's tests read later months. The day only moves forward,\nto the day before the lab's lockbox at most, and the move cannot be\nundone: the months it releases count as seen.",
+        "operationId": "moveDraftPracticeEnd",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PracticeEndUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowChecksView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Move Draft Practice End",
         "tags": [
           "studio"
         ],

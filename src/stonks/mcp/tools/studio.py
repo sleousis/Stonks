@@ -146,6 +146,16 @@ def register(t: ToolContext) -> None:
         path = draft_path(draft_id, "backtests")
         return await t.get(path, {"limit": limit, "offset": offset}, hints=HINTS)
 
+    @server.tool(annotations=READ)
+    async def get_draft_checks(draft_id: str) -> dict[str, Any]:
+        """How often a rule draft's strategy was checked, with its copies, and
+        its practice end: the last day a backtest or lab run of it reads.
+        Later months are kept back for a final check, so a window past it is
+        cut. The more checks, the likelier a good result is luck: say the
+        count next to one. Only a person moves the practice end, in the
+        Studio."""
+        return await t.get(draft_path(draft_id, "checks"), hints=HINTS)
+
     @server.tool(annotations=JOB)
     async def create_draft(
         name: DraftName,

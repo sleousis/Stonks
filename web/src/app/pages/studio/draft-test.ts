@@ -20,6 +20,7 @@ import type {
   Draft,
   DraftBacktestRequest,
   DraftLabRunRequest,
+  FlowChecksView,
   Job,
   LabRunView,
 } from '../../api/models';
@@ -30,15 +31,17 @@ import { ToastService } from '../../core/notify/toast.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BacktestResultView } from '../../shared/lab-results/backtest-result';
+import { TestCheckNote } from '../../shared/lab-results/test-check-note';
 import { LabRunResultView } from '../../shared/lab-results/lab-run-result';
 import { AgoPipe } from '../../shared/format.pipes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
+import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { CostField } from '../lab/cost-field';
-import { labWindow } from '../lab/lockbox';
+import { dayAfter, labWindow } from '../lab/lockbox';
 import { LockboxNote } from '../lab/lockbox-note';
 import { LabLockboxState } from '../lab/lockbox-state.service';
 import {
@@ -58,6 +61,7 @@ import {
   suitesFromPresets,
 } from '../lab/lab-requests';
 import { DraftCompare } from './draft-compare';
+import { PracticeNote } from './practice-note';
 import { INTERVALS, intervalWord } from './rule-spec';
 
 /**
@@ -127,6 +131,8 @@ class DraftRun<T, B> {
     TickerInput,
     LockboxNote,
     DraftCompare,
+    PracticeNote,
+    TestCheckNote,
     TranslatePipe,
   ],
   templateUrl: './draft-test.html',
@@ -185,9 +191,10 @@ export class DraftTest {
     () => !(this.specTickers() ?? []).length && this.tickersText() === STARTER_TICKERS.join(', '),
   );
   /**
-   * One window for both. A backtest reads up to today. A lab run never
-   * reads the lockbox (REQ-LAB-DATA-12), so it ends the day before it
-   * (`labEnd`) unless an admin opens it with a reason. The window starts two
+   * One window for both. Tests of a rule draft end at its practice end
+   * (REQ-FLOW-HONEST-7). A code draft's backtest reads up to today. A lab
+   * run never reads the lockbox (REQ-LAB-DATA-12), so it ends the day before
+   * it (`labEnd`) unless an admin opens it with a reason. The window starts two
    * years before the lockbox, so the lab run has those two years to tune on
    * (with the lockbox off, a year before today).
    */
@@ -258,24 +265,47 @@ export class DraftTest {
       ? null
       : t('The start date must be before the end date.'),
   );
-  /** The lab run's last day: the window's end, else the day before the lockbox. */
+  /** Counts the runs that ended, so the checks are read again. */
+  private readonly ended = signal(0);
+  /** The checks of a rule draft: their count and its practice end. */
+  private readonly checksRead = resource({
+    params: () =>
+      this.draft().kind === 'rule' && this.canLab()
+        ? { id: this.draftId(), ended: this.ended() }
+        : undefined,
+    loader: ({ params }) => this.studio.checks(params.id),
+  });
+  private readonly checksNow = keepLatest(this.checksRead, this.draftId);
+  protected readonly checks = linkedSignal<FlowChecksView | null>(() => this.checksNow() ?? null);
+  protected readonly practiceEnd = computed(() => this.checks()?.practice_end ?? null);
+  /** The last day tests read: the practice end, else the day before the lockbox. */
+  private readonly lastDay = computed(() => this.practiceEnd() ?? this.lockbox.safeEnd());
+
+  /** The lab run's last day: the window's end, cut at `lastDay`. */
   protected readonly labEnd = computed(() => {
     const end = this.end();
-    const safe = this.lockbox.safeEnd();
-    const opened = this.lockbox.isAdmin() && !!this.lockboxReason().trim();
-    return !opened && safe && end > safe ? safe : end;
+    const last = this.lastDay();
+    const opened = !!this.lockbox.reason(end, this.lockboxReason());
+    return !opened && last && end > last ? last : end;
   });
   /** The lab run ends before the window starts: the whole window sits in the lockbox. */
   protected readonly labWindowError = computed(() =>
     !this.windowError() && this.start() >= this.labEnd()
-      ? t('Lab runs end on {date}, the day before the lockbox. Start the window before it.', {
-          date: this.labEnd(),
-        })
+      ? this.practiceEnd()
+        ? t('Tests of this strategy end on {date}. Start the window before it.', {
+            date: this.labEnd(),
+          })
+        : t('Lab runs end on {date}, the day before the lockbox. Start the window before it.', {
+            date: this.labEnd(),
+          })
       : null,
   );
   /** Said in the setup when the lab run does not read the window as typed. */
   protected readonly lockboxShown = computed(
-    () => this.lockbox.reaches(this.end()) || this.lockbox.reaches(this.labEnd()),
+    () =>
+      this.lockbox.reaches(this.end()) ||
+      this.lockbox.reaches(this.labEnd()) ||
+      this.end() > this.labEnd(),
   );
   /** A refused or opened lab end is said as such; otherwise the note says the run is cut short. */
   protected readonly lockboxCapped = computed(() => !this.lockbox.reaches(this.labEnd()));
@@ -292,9 +322,10 @@ export class DraftTest {
     this.costForm().cost === 'flat' ? t('Lab runs use the default costs.') : '',
   );
 
-  /** Two years that end the day before the lockbox, for a window that sits inside it. */
+  /** Two years that end on the last day tests read, for a window that starts after it. */
   protected useLabWindow(): void {
-    const w = labWindow(this.lockbox.start());
+    const last = this.lastDay();
+    const w = labWindow(last ? dayAfter(last) : null);
     this.start.set(w.start);
     this.end.set(w.end);
   }
@@ -338,6 +369,11 @@ export class DraftTest {
   async runBacktest(): Promise<void> {
     this.submitted.set(true);
     if (!this.formValid()) return;
+    // The server refuses a window with no practice day in it.
+    if (this.practiceEnd() && this.labWindowError()) {
+      document.getElementById('t-lockbox-fix')?.focus();
+      return;
+    }
     await this.sendBacktest({
       ...this.window(),
       initial_cash: this.initialCash(),
@@ -419,6 +455,7 @@ export class DraftTest {
     run.startedAt.set(job.created_at);
     run.handle.set(handle);
     const last = await handle.finished;
+    this.ended.update((n) => n + 1);
     if (run.handle() !== handle || last?.status !== 'succeeded') return false;
     const result = await run.result.load(async () => {
       const done = await this.jobsApi.get(job.id);

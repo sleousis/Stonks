@@ -23,7 +23,7 @@ export interface RankedSweepRow extends SweepRowView {
 const VERDICT_ORDER: Record<SweepRowView['verdict'], number> = { pass: 0, fail: 1, error: 2 };
 
 function testsPassed(row: SweepRowView): [number, number] {
-  const tests = Object.values(row.survival ?? {});
+  const tests = Object.values(row.survival ?? {}).filter((t) => !t['not_needed']);
   return [tests.filter((t) => t['passed'] === true).length, tests.length];
 }
 

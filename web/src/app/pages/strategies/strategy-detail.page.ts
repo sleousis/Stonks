@@ -55,7 +55,7 @@ import {
   STATUS_MEANING,
   STATUS_WORDS,
 } from '../../shared/governance-labels';
-import { testLabel } from '../../shared/lab-results/survival-tests';
+import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
 import { formatMetric, metricLabel } from '../../shared/metrics';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -499,7 +499,7 @@ export class StrategyDetailPage {
     const s = this.detail();
     const sheet = this.sheetValue();
     if (!s || !sheet) return null;
-    const reports = s.survival_reports;
+    const reports = neededReports(s.survival_reports);
     return strategyVerdict({
       status: s.status,
       golive: sheet.golive,
@@ -713,7 +713,7 @@ export class StrategyDetailPage {
   );
 
   protected readonly reportSummary = computed(() => {
-    const reports = this.detail()?.survival_reports ?? [];
+    const reports = neededReports(this.detail()?.survival_reports ?? []);
     if (!reports.length) return null;
     const passed = reports.filter((r) => r.passed).length;
     return {
