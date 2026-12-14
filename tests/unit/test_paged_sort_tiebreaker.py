@@ -36,6 +36,10 @@ COMPOSITE_KEYS: dict[tuple[str, str], str] = {
         "app/market.py",
         "{rank_sql}coalesce(is_delisted, false), id",
     ): "instruments.id is the primary key",
+    (
+        "ingest/backfill/state.py",
+        "phase, updated_at DESC, unit_key",
+    ): "backfill_units PRIMARY KEY (phase, unit_key)",
 }
 
 _ID_TAIL = re.compile(r"^(\w+\.)?(id|rowid)(\s+(ASC|DESC))?$", re.I)

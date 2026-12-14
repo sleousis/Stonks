@@ -10987,6 +10987,46 @@ export type LiquiditySettings = {
 };
 
 /**
+ * ListingView
+ *
+ * An instrument that was listed on the day asked about.
+ */
+export type ListingView = {
+    /**
+     * Asset Class
+     */
+    asset_class: string | null;
+    /**
+     * Currency
+     */
+    currency: string | null;
+    /**
+     * Exchange
+     */
+    exchange: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Listed From
+     */
+    listed_from: string | null;
+    /**
+     * Listed Until
+     */
+    listed_until: string | null;
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Security Type
+     */
+    security_type: string | null;
+};
+
+/**
  * LiveAllocationUpdate
  */
 export type LiveAllocationUpdate = {
@@ -14948,6 +14988,28 @@ export type PageLedgerRunView = {
      * Items
      */
     items: Array<LedgerRunView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[ListingView]
+ */
+export type PageListingView = {
+    /**
+     * Items
+     */
+    items: Array<ListingView>;
     /**
      * Limit
      */
@@ -44833,6 +44895,70 @@ export type GetInstrumentOverviewResponses = {
 };
 
 export type GetInstrumentOverviewResponse = GetInstrumentOverviewResponses[keyof GetInstrumentOverviewResponses];
+
+export type ListListingsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * As Of
+         *
+         * The day to answer for.
+         */
+        as_of: string;
+        /**
+         * Exchange
+         *
+         * Only this venue (NYSE) or ticker exchange code (US).
+         */
+        exchange?: string | null;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/market/listings';
+};
+
+export type ListListingsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListListingsError = ListListingsErrors[keyof ListListingsErrors];
+
+export type ListListingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageListingView;
+};
+
+export type ListListingsResponse = ListListingsResponses[keyof ListListingsResponses];
 
 export type ListModelCandidatesData = {
     body?: never;

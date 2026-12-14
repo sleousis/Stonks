@@ -149,7 +149,8 @@ def test_the_preview_section_times_a_paper_and_a_broker_book(tmp_path):
 
 
 def test_the_parser_knows_the_throughput_sections():
-    for section in ("ingest", "risk", "tickets", "registry", "imports", "preview"):
+    sections = ("ingest", "bars", "risk", "tickets", "registry", "imports", "preview")
+    for section in sections:
         assert benchmark.build_parser().parse_args([section]).section == section
 
 

@@ -17,6 +17,9 @@ manifest is stored in ``lab_runs.manifest_json`` and in the artifact's
   the window end, corporate actions and statement versions, plus every
   lake table the strategy declares in ``data_tables`` (see
   :func:`data_fingerprint`), and one sha256 over all of it;
+- ``data_sources``: the data sources behind those bars, and
+  ``quarantined_bars``: how many bars ingest rejected inside the window
+  (:mod:`stonks.lab.data_sources`, REQ-DATA-INT-2);
 - ``costs``: the cost-model settings in force;
 - ``shorting``: the margin model and borrow fees, only for a dataset that
   may short (roadmap 16.4);
@@ -40,7 +43,7 @@ import os
 import platform
 import re
 import subprocess
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from importlib import metadata
 from pathlib import Path
@@ -48,6 +51,7 @@ from typing import Any
 
 from stonks.code_identity import source_hash
 from stonks.features.price_adjustment import ADJUSTMENT_POLICY
+from stonks.lab.data_sources import data_sources, quarantined_bars
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
 from stonks.store.restore_marks import restore_of
@@ -100,6 +104,8 @@ def build_manifest(
         "libraries": library_versions(),
         "config_hash": config_hash(settings),
         "data_fingerprint": _safe_fingerprint(dataset, tables),
+        "data_sources": _safe_read("data_sources", data_sources, dataset),
+        "quarantined_bars": _safe_read("quarantined_bars", quarantined_bars, dataset),
         "costs": _costs(settings, dataset),
         "dataset": dataset_summary(dataset),
         "lake_restore": _lake_restore(dataset),
@@ -686,6 +692,20 @@ def _safe_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any
         return data_fingerprint(dataset, tables)
     except Exception as exc:  # never block a lab run on the manifest
         _log.warning("lab.manifest.fingerprint_failed", error=str(exc))
+        return None
+
+
+def _safe_read(
+    part: str, read: Callable[[Any], dict[str, Any]], dataset: Any
+) -> dict[str, Any] | None:
+    """One part of the manifest read from the dataset's lake, ``None``
+    without a lake or when the read fails."""
+    if getattr(dataset, "lake", None) is None:
+        return None
+    try:
+        return read(dataset)
+    except Exception as exc:  # never block a lab run on the manifest
+        _log.warning(f"lab.manifest.{part}_failed", error=str(exc))
         return None
 
 

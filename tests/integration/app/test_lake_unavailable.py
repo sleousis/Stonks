@@ -52,6 +52,7 @@ def test_the_hosted_scheduler_and_backfill_do_not_stop_the_start(damaged, monkey
     damaged.scheduler.backend = "in_process"
     damaged.ingest.backfill.run_in_app = True
     damaged.ingest.backfill.auto_start = True
+    damaged.api.allowed_hosts = ["testserver"]
     app = create_app(damaged)
     with TestClient(app, client=LOOPBACK, headers=AUTH, base_url="http://127.0.0.1") as client:
         assert client.get("/api/health").status_code == 200
@@ -102,6 +103,7 @@ def test_the_deployers_rehearsal_still_fails_on_it(damaged, monkeypatch):
     from stonks.autodeploy.contract import REHEARSAL_ENV
 
     monkeypatch.setenv(REHEARSAL_ENV, "1")
+    damaged.api.allowed_hosts = ["testserver"]
     app = create_app(damaged)
     with TestClient(app, client=LOOPBACK) as client:
         assert client.get("/api/health/report").json()["code"] == "start_failed"

@@ -5169,6 +5169,60 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "The instruments listed on a past day, names delisted since\nincluded and names listed later left out. listed_from null means the\nlisting day is unknown and the name counts as listed.",
+      "input_schema": {
+        "properties": {
+          "as_of": {
+            "description": "the day to answer for",
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "venue (NYSE) or ticker exchange code (US)",
+            "title": "Exchange"
+          },
+          "limit": {
+            "default": 50,
+            "description": "page size",
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "rows to skip",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of"
+        ],
+        "title": "list_listingsArguments",
+        "type": "object"
+      },
+      "name": "list_listings",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Every candidate model version running as a model book, across strategies.",
       "input_schema": {
         "properties": {

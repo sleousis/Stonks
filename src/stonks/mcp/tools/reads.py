@@ -173,6 +173,23 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
+    async def list_listings(
+        as_of: Annotated[IsoDate, Field(description="the day to answer for")],
+        exchange: Annotated[
+            str | None, Field(description="venue (NYSE) or ticker exchange code (US)")
+        ] = None,
+        limit: Limit = 50,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
+        """The instruments listed on a past day, names delisted since
+        included and names listed later left out. listed_from null means the
+        listing day is unknown and the name counts as listed."""
+        return await t.get(
+            "/api/market/listings",
+            {"as_of": iso(as_of), "exchange": exchange, "limit": limit, "offset": offset},
+        )
+
+    @server.tool(annotations=READ)
     async def list_indices() -> dict[str, Any]:
         """Market indices to take tickers from: every index stored in the
         lake with its member count today (stored true), then the indices a

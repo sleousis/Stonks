@@ -510,6 +510,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
+| GET | `/api/market/listings` | List Listings | sign-in |  | [Page_ListingView_](#page_listingview_) |
 
 ## model-versions endpoints
 
@@ -4941,6 +4942,21 @@ One recorded lab run: what was tested, why, and how it came out.
 | `max_pct_adv` | number \| null | no |  |
 | `min_median_dollar_volume` | number \| null | no |  |
 
+### ListingView
+
+An instrument that was listed on the day asked about.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | string \| null | yes |  |
+| `currency` | string \| null | yes |  |
+| `exchange` | string \| null | yes |  |
+| `id` | string | yes |  |
+| `listed_from` | date \| null | yes |  |
+| `listed_until` | date \| null | yes |  |
+| `name` | string \| null | yes |  |
+| `security_type` | string \| null | yes |  |
+
 ### LiveAllocationUpdate
 
 | Field | Type | Required | Description |
@@ -6374,6 +6390,15 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[LedgerRunView](#ledgerrunview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_ListingView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[ListingView](#listingview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |

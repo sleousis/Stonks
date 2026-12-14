@@ -396,6 +396,7 @@ CASES: dict[str, Case] = {
     "get_index_members": _c(
         "GET", "/api/market/indices/{index_id}/members", lambda i: {"index_id": "nope"}
     ),
+    "list_listings": _c("GET", "/api/market/listings", lambda i: {"as_of": "2026-01-05"}),
     "get_bars": _c("GET", "/api/market/bars", lambda i: {"ticker": "UP.US"}),
     "get_coverage": _c("GET", "/api/market/coverage"),
     "get_market_breadth": _c("GET", "/api/market/breadth"),

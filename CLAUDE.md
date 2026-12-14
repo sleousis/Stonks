@@ -47,6 +47,7 @@ uv run stonks ingest backfill start|pause|resume --reason "..." [--server URL]  
 # Universes and on-demand data (docs/universes.md)
 uv run stonks universe list | show ID | members ID --as-of YYYY-MM-DD
 uv run stonks universe create ID [--kind list|exchange|rule|index] [--tickers ...|--csv FILE|--spec JSON]
+uv run stonks universe listed [EXCHANGE] --as-of YYYY-MM-DD   # what was listed that day, delisted since included
 uv run stonks universe refresh ID | delete ID --yes | import-index INDEX FILE
 uv run stonks universe ensure ID --start ... --end ... [--interval 1d --source eodhd]
 # Index sources: prefer `eodhd`. `wikipedia_sp500` is only a fallback: Wikipedia dropped the S&P 500 changes table in Aug 2026, so it fails on today's page.
