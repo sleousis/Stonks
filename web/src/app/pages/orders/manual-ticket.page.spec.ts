@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { computed, signal } from '@angular/core';
+import { type WritableSignal, computed, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -267,6 +267,24 @@ describe('ManualTicketPage', () => {
     expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe(qtyBefore);
     expect(el.querySelector('#mo-plan-result')?.textContent).not.toContain('to 1');
     expect(el.querySelector('#mo-plan-result')?.textContent).toContain('whole shares');
+  });
+
+  it('drops a check made for another portfolio, and keeps what was typed (REQ-UX-SHELL-14)', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    const page = fixture.componentInstance as unknown as {
+      plan: WritableSignal<unknown>;
+      serverErrors: WritableSignal<unknown>;
+    };
+    page.plan.set({});
+    const ctx = TestBed.inject(PortfolioContextService) as unknown as {
+      current: WritableSignal<unknown>;
+    };
+    ctx.current.set(book({ id: 'pf_2', name: 'Other book' }));
+    TestBed.tick();
+    expect(page.plan()).toBeNull();
+    expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('10');
   });
 
   it('asks for the stop and the risk before sizing', async () => {

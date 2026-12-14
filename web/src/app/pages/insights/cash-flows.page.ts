@@ -19,6 +19,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ExportButton } from '../../shared/ui/export-button';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -69,6 +70,7 @@ function rateText(rate: number): string {
   selector: 'app-cash-flows-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     BookStamp,
     TranslatePipe,
     ExportButton,
@@ -103,7 +105,7 @@ function rateText(rate: number): string {
       />
     } @else {
       <div class="cols">
-        <section class="page-section section-flush" aria-labelledby="flows-title">
+        <section *appSection class="page-section section-flush" aria-labelledby="flows-title">
           <div class="section-head">
             <h2 id="flows-title">{{ 'Deposits and withdrawals' | t }}</h2>
           </div>
@@ -150,7 +152,7 @@ function rateText(rate: number): string {
           </div>
         </section>
 
-        <section class="page-section" aria-labelledby="record-title">
+        <section *appSection class="page-section" aria-labelledby="record-title">
           <div class="section-head">
             <h2 id="record-title">{{ 'Record a deposit or withdrawal' | t }}</h2>
           </div>

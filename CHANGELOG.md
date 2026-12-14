@@ -48,6 +48,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 
 ### Fixed
 
+- Adding a ticker to Compare on a chart no longer jumps to the top of the page, and the comparison loads at once.
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.
 
 ## [1.0.0] - 2026-12-05

@@ -16,6 +16,7 @@ import { LabService } from '../../api/lab.service';
 import { formatDateTime, formatNumber } from '../../core/format/format';
 import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { TRIED_WORDS } from '../../shared/lab-results/trial-settings';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -50,6 +51,7 @@ export function searchName(tuner: string): string {
   selector: 'app-ledger-run-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,
@@ -100,7 +102,7 @@ export function searchName(tuner: string): string {
       <app-loading-state [label]="'Loading the run' | t" [rows]="6" />
     } @else {
       @let r = run.value();
-      <section class="panel" aria-labelledby="run-title">
+      <section *appSection class="panel" aria-labelledby="run-title">
         <div class="panel-head">
           <h2 id="run-title">{{ 'Summary' | t }}</h2>
           @let w = robustness(r.robustness);
@@ -170,7 +172,7 @@ export function searchName(tuner: string): string {
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="trials-title">
+      <section *appSection class="panel" aria-labelledby="trials-title">
         <div class="panel-head">
           <h2 id="trials-title">{{ 'Settings tried' | t }}</h2>
         </div>

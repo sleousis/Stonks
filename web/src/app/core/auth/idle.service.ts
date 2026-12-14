@@ -1,5 +1,7 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, Injector, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 
+import { FormKeeperService } from '../forms/form-keeper.service';
 import { SessionService } from './session.service';
 
 /** The warning shows this long before the idle sign-out (Owner UX2, ACCT1). */
@@ -41,6 +43,7 @@ export function idlePhase(lastActivity: number, now: number, idleMs: number): Id
 @Injectable({ providedIn: 'root' })
 export class IdleService {
   private readonly session = inject(SessionService);
+  private readonly injector = inject(Injector);
   /** Replaced in tests. */
   clock: () => number = () => Date.now();
 
@@ -104,7 +107,12 @@ export class IdleService {
     this.state.set(next);
     if (next.phase === 'expired' && !this.signingOut) {
       this.signingOut = true;
-      await this.session.logout('/login?idle=1');
+      // The page is still there: put a half-filled form aside, and come
+      // back to this page after sign-in (REQ-ACCT-SESS-13).
+      this.injector.get(FormKeeperService).keep();
+      const here = this.injector.get(Router).url;
+      const next = here === '/' ? '' : `&next=${encodeURIComponent(here)}`;
+      await this.session.logout(`/login?idle=1${next}`);
     }
   }
 

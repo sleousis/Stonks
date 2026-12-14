@@ -23,6 +23,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -57,6 +58,7 @@ export function roleLine(help: string): string {
   selector: 'app-admin-users-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     ReactiveFormsModule,
     RouterLink,
     PageHeader,

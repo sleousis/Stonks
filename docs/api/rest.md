@@ -889,6 +889,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/status/components` | Every component's coarse health, for the status page | `status.read` |  | [StatusComponentsView](#statuscomponentsview) |
+| GET | `/api/status/outages` | What is down now, and since when | sign-in |  | [OutagesView](#outagesview) |
 | GET | `/api/status/page` | Where the public status page is | sign-in |  | [StatusPageView](#statuspageview) |
 
 ## strategies endpoints
@@ -6574,6 +6575,26 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `trade_id` | integer | yes |  |
 | `updated_at` | string | yes |  |
 | `updated_by` | string | yes |  |
+
+### OutageView
+
+One part that is down, in one line for the console.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `key` | string | yes | The component's stable key (`scheduler`, `broker`, ...). |
+| `message` | string | yes | A plain sentence on what is wrong. No figures. |
+| `name` | string | yes | The component's name for people. |
+| `since` | date-time | yes | Since when it is down, as far as Stonks knows. |
+
+### OutagesView
+
+What is down now that a signed-in person should know about.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked_at` | date-time | yes |  |
+| `outages` | list[[OutageView](#outageview)] | yes |  |
 
 ### OvertradingView
 

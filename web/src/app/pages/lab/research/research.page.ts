@@ -23,6 +23,7 @@ import { type JobHandle, JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../../shared/ui/data-table/keep-latest';
+import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { PermissionNote } from '../../../shared/ui/permission-note';
@@ -92,6 +93,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
   selector: 'app-research-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,
@@ -114,7 +116,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
     <app-lab-nav />
 
     <div class="layout">
-      <section class="panel" aria-labelledby="start-title">
+      <section *appSection class="panel" aria-labelledby="start-title">
         <div class="panel-head">
           <h2 id="start-title">{{ 'Start a session' | t }}</h2>
         </div>
@@ -299,7 +301,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
           }
         </div>
       </section>
-      <section class="panel" aria-labelledby="sessions-title">
+      <section *appSection class="panel" aria-labelledby="sessions-title">
         <div class="panel-head">
           <h2 id="sessions-title">
             {{ 'Research sessions' | t }}

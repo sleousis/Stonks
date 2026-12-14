@@ -27,6 +27,7 @@ import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -67,6 +68,7 @@ type Group = TicketRun;
   selector: 'app-tickets-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     PageTabs,
     RouterLink,
@@ -133,7 +135,11 @@ type Group = TicketRun;
             <app-help-tip term="Approve each trade" />
           </p>
           @if (groups().length) {
-            <section class="page-section source-group" aria-labelledby="from-strategies">
+            <section
+              *appSection
+              class="page-section source-group"
+              aria-labelledby="from-strategies"
+            >
               <header class="section-head">
                 <h2 id="from-strategies">
                   {{ 'From strategies you follow' | t }}
@@ -302,7 +308,7 @@ type Group = TicketRun;
             </section>
           }
           @if (pendingDrafts().length) {
-            <section class="page-section source-group" aria-labelledby="suggested">
+            <section *appSection class="page-section source-group" aria-labelledby="suggested">
               <header class="section-head">
                 <h2 id="suggested">
                   {{ 'Suggested orders' | t }}
@@ -321,7 +327,7 @@ type Group = TicketRun;
           <app-permission-note permission="orders.approve" />
         }
       } @else {
-        <section class="page-section source-group" aria-labelledby="history-strategies">
+        <section *appSection class="page-section source-group" aria-labelledby="history-strategies">
           <header class="section-head">
             <h2 id="history-strategies">{{ 'From strategies you follow' | t }}</h2>
           </header>
@@ -369,7 +375,11 @@ type Group = TicketRun;
           }
         </section>
         @if (pastDrafts().length) {
-          <section class="page-section source-group" aria-labelledby="history-suggested">
+          <section
+            *appSection
+            class="page-section source-group"
+            aria-labelledby="history-suggested"
+          >
             <header class="section-head">
               <h2 id="history-suggested">{{ 'Suggested orders' | t }}</h2>
             </header>

@@ -16,6 +16,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SignalIcResult } from '../../shared/lab-results/signal-ic-result';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { JobProgress } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -28,6 +29,7 @@ import { SignalIcFormView } from './signal-ic-form';
   selector: 'app-signal-ic-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     PageHeader,
     LabNav,
@@ -43,7 +45,7 @@ import { SignalIcFormView } from './signal-ic-form';
     <app-lab-nav />
 
     <div class="lab-layout">
-      <section class="panel" aria-labelledby="ic-form-title">
+      <section *appSection class="panel" aria-labelledby="ic-form-title">
         <div class="panel-head">
           <h2 id="ic-form-title">{{ 'Measure a signal' | t }}</h2>
         </div>
@@ -73,7 +75,7 @@ import { SignalIcFormView } from './signal-ic-form';
         </div>
       </section>
 
-      <section class="panel result-panel" aria-labelledby="ic-result-title">
+      <section *appSection class="panel result-panel" aria-labelledby="ic-result-title">
         <div class="panel-head">
           <h2 id="ic-result-title">{{ 'Result' | t }}</h2>
         </div>

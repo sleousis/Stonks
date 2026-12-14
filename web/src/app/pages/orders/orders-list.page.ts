@@ -328,7 +328,7 @@ export class OrdersListPage {
     loader: ({ params }) => this.ordersApi.list(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
-  protected readonly page = keepLatest(this.orders);
+  protected readonly page = keepLatest(this.orders, this.portfolioCtx.selectedId);
 
   /** How fresh the list is. Quiet: without it the orders still show. */
   private readonly syncRead = resource({
@@ -350,7 +350,12 @@ export class OrdersListPage {
       const p = this.page();
       const since = p ? oldestDay(p.items) : null;
       return since
-        ? { since, ticker: this.filters().ticker, strategy_id: this.filters().strategy_id }
+        ? {
+            since,
+            ticker: this.filters().ticker,
+            strategy_id: this.filters().strategy_id,
+            ...this.portfolioCtx.query(),
+          }
         : undefined;
     },
     loader: async ({ params }) => {

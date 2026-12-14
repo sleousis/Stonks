@@ -25,6 +25,7 @@ import { splitMetrics } from '../../shared/metrics';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { PrintService } from '../../shared/print.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SideTag } from '../../shared/ui/side-tag';
@@ -52,6 +53,7 @@ const NA = MISSING;
   selector: 'app-tearsheet-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     RouterLink,
     PageHeader,

@@ -18,6 +18,7 @@ import { formatMoney, formatNumber } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DateTimePipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -51,6 +52,7 @@ interface CostLine {
   selector: 'app-trade-order-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     ValueText,
     RouterLink,

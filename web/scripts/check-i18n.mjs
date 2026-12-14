@@ -143,7 +143,7 @@ export function needsWords(text) {
   });
 }
 
-const BLOCKS = /@(else if|if|else|for|switch|case|default|defer|let|placeholder|loading|empty)\b/g;
+const BLOCKS = /@(else if|if|else|for|switch|case|default|defer|let|placeholder|loading|empty|boundary|error)\b/g;
 
 /** Blank the control flow headers: `@if (a; as b) {`, `@let x = y;`, `@else {`. */
 function blankControlFlow(s) {

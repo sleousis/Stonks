@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { type ConsentItem, type LegalKind, dueConsents } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
 import type { MeView, MfaCodeRequest } from '../../api/models';
+import { forgetKeptForm } from '../forms/kept-form';
 import { ApiError } from '../http/api-error';
 import { AuthTokenService } from './auth-token.service';
 import { HARD_NAVIGATE, currentUrl } from './hard-navigate';
@@ -239,7 +240,8 @@ export class SessionService {
   /**
    * End the session, forget this tab's API token, and reload on the sign-in
    * page so nothing of this user stays in memory. Never throws. `to` is
-   * where the reload lands (`/login?idle=1` after an idle sign-out).
+   * where the reload lands (`/login?idle=1&next=...` after an idle sign-out).
+   * The person's own sign-out also drops a form kept for them.
    */
   async logout(to = '/login'): Promise<void> {
     try {
@@ -247,6 +249,7 @@ export class SessionService {
     } catch {
       // Already signed out on the server: nothing to undo.
     }
+    if (to === '/login') forgetKeptForm();
     this.tokens.clear();
     this.csrf.set(null);
     this.markSignedOut();

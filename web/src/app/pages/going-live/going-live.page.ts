@@ -17,6 +17,7 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -46,6 +47,7 @@ import { lastPreview } from './preview-memory';
   selector: 'app-going-live-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     RouterLink,
     PageHeader,
     ModeStamp,
@@ -107,7 +109,7 @@ import { lastPreview } from './preview-memory';
           }
           <!-- The stage ladder: four stages on one track. The current one in
                accent, the real-money stages in brass. -->
-          <section class="path" aria-labelledby="path-title">
+          <section *appSection class="path" aria-labelledby="path-title">
             <h2 id="path-title" class="visually-hidden">{{ 'Stage ladder' | t }}</h2>
             <ol class="stages">
               @for (st of stagePath(); track st.id) {
@@ -133,7 +135,7 @@ import { lastPreview } from './preview-memory';
         </div>
 
         <!-- The checklist ------------------------------------------------------>
-        <section class="page-section" aria-labelledby="steps-title">
+        <section *appSection class="page-section" aria-labelledby="steps-title">
           <header class="section-head">
             <h2 id="steps-title">{{ 'Steps' | t }}</h2>
             <div class="progress">

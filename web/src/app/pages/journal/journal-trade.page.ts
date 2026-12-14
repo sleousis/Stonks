@@ -20,6 +20,7 @@ import { formatMoney, toneClass } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DateTimePipe, DayPipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
@@ -64,6 +65,7 @@ const STOP_SOURCES: Record<string, string> = {
   selector: 'app-journal-trade-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     BookStamp,
     JournalScreenshots,
     JournalTradeChart,
@@ -110,7 +112,7 @@ const STOP_SOURCES: Record<string, string> = {
     } @else {
       @let t = trade.value();
       <div class="trade-layout">
-        <section class="panel" aria-labelledby="legs-title">
+        <section *appSection class="panel" aria-labelledby="legs-title">
           <div class="panel-head">
             <h2 id="legs-title">{{ 'Entry and exits' | t }}</h2>
             <span class="num" [class]="tone(t.pnl)">{{ money(t.pnl, t.legs[0].currency) }}</span>
@@ -218,7 +220,7 @@ const STOP_SOURCES: Record<string, string> = {
           </ul>
         </section>
 
-        <section class="panel review-panel" aria-labelledby="review-title">
+        <section *appSection class="panel review-panel" aria-labelledby="review-title">
           <div class="panel-head">
             <h2 id="review-title">{{ 'Review' | t }}</h2>
           </div>

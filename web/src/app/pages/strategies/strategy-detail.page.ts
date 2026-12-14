@@ -59,6 +59,7 @@ import { testLabel } from '../../shared/lab-results/survival-tests';
 import { formatMetric, metricLabel } from '../../shared/metrics';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
@@ -309,6 +310,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
   selector: 'app-strategy-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     TranslatePipe,
     HelpTip,
     ModeStamp,

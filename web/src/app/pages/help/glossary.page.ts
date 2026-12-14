@@ -15,6 +15,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { GLOSSARY, GLOSSARY_GROUPS } from '../../core/help/glossary';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 
 /** One "How do I" answer: the question, two lines and the page that does it. */
@@ -96,12 +97,12 @@ export const HELP_TASKS: readonly HelpTask[] = [
 @Component({
   selector: 'app-glossary-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, RouterLink, TranslatePipe],
+  imports: [GuardedSection, PageHeader, RouterLink, TranslatePipe],
   template: `
     <app-page-header [title]="'Help' | t" [description]="standfirst()" />
 
     <!-- Task help first (F23): the things people come here to do, each one tap into the console. -->
-    <section class="page-section tasks" aria-labelledby="tasks-title">
+    <section *appSection class="page-section tasks" aria-labelledby="tasks-title">
       <div class="section-head">
         <h2 id="tasks-title">{{ 'How do I' | t }}</h2>
       </div>
@@ -119,7 +120,7 @@ export const HELP_TASKS: readonly HelpTask[] = [
     </section>
 
     <!-- The product in five sentences (F21), in the words of docs/design/vocabulary.md. -->
-    <section class="page-section intro" aria-labelledby="how-title">
+    <section *appSection class="page-section intro" aria-labelledby="how-title">
       <div class="section-head">
         <h2 id="how-title">{{ 'Stonks in five steps' | t }}</h2>
       </div>
@@ -240,7 +241,11 @@ export const HELP_TASKS: readonly HelpTask[] = [
         </nav>
         <div #list class="groups">
           @for (g of groups(); track g.title) {
-            <section class="group page-section" [attr.aria-labelledby]="'glossary-' + $index">
+            <section
+              *appSection
+              class="group page-section"
+              [attr.aria-labelledby]="'glossary-' + $index"
+            >
               <div class="section-head">
                 <h2 [id]="'glossary-' + $index" tabindex="-1">
                   {{ g.title | t }} <span class="count num">{{ g.entries.length }}</span>

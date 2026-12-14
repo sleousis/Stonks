@@ -59,7 +59,9 @@ def halts(env: ProbeEnv) -> ProbeResult:
     return ProbeResult("up", "No safety halt is in force.")
 
 
-@status_probe("broker", name="Broker connection", group="trading", order=42)
+@status_probe(
+    "broker", name="Broker connection", group="trading", order=42, audience="broker_books"
+)
 def broker(env: ProbeEnv) -> ProbeResult:
     """The IB Gateways the broker health job checks. Down only while the
     market is open: outside it the broker's own resets are expected."""
@@ -71,9 +73,13 @@ def broker(env: ProbeEnv) -> ProbeResult:
             return ProbeResult("off", "Orders go to the simulated broker.")
         return ProbeResult("off", "No broker check has run yet.")
     limit = env.settings.brokers.ibkr.health.alert_after_failures
-    if any(g.fault or (not g.connected and g.consecutive_failures >= limit) for g in gateways):
+    broken = [
+        g for g in gateways if g.fault or (not g.connected and g.consecutive_failures >= limit)
+    ]
+    if broken:
         if in_session(env.now, env.config.calendar):
-            return ProbeResult("down", "The broker connection is down.")
+            since = min((t for g in broken if (t := parse_time(g.down_since))), default=None)
+            return ProbeResult("down", "The broker connection is down.", since)
         # the broker's nightly and weekend resets: no order is due now
         return ProbeResult("degraded", "The broker does not answer outside market hours.")
     if any(not g.connected for g in gateways):

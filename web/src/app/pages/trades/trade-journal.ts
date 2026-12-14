@@ -108,7 +108,7 @@ export class TradeJournal {
     loader: ({ params }) => this.tca.journal({ limit: JOURNAL_PAGE_SIZE, offset: params.offset }),
   });
   /** The last page stays on screen, dimmed, while the next loads (UX-35). */
-  protected readonly latest = keepLatest(this.journal);
+  protected readonly latest = keepLatest(this.journal, this.ctx.selectedId);
 
   protected readonly columns: TableColumn<JournalEntryView>[] = [
     { key: 'ticker', label: msg('Order'), mobile: 'title', priority: 1, hoist: 'never' },

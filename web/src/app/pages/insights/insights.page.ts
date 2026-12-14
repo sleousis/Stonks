@@ -10,6 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { InsightsService } from '../../api/insights.service';
+import { GuardedSection } from '../../shared/ui/guarded-section';
 import { LookThroughPanel } from './look-through';
 import type {
   AllocationSlice,
@@ -123,6 +124,7 @@ const SHADES = [
   selector: 'app-insights-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    GuardedSection,
     BookStamp,
     TranslatePipe,
     RouterLink,
@@ -198,7 +200,7 @@ export class InsightsPage {
     loader: ({ params }) =>
       this.portfolioApi.snapshots({ limit: params.limit, offset: params.offset }),
   });
-  protected readonly historyPage = keepLatest(this.history);
+  protected readonly historyPage = keepLatest(this.history, this.portfolioCtx.selectedId);
   protected readonly historyPageSize = HISTORY_PAGE;
 
   protected readonly auto = autoRefresh(() => [

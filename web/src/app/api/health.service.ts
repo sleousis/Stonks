@@ -1,10 +1,12 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   getHealth,
   getHealthReport,
   getPriceCheck,
+  getStatusOutages,
   getStatusPage,
   runHealthChecks,
 } from './generated/sdk.gen';
@@ -24,6 +26,11 @@ export class HealthService {
   /** Where the public status page is (`[status_board] page_url`), or a null url. */
   statusPage() {
     return unwrap(getStatusPage());
+  }
+
+  /** What is down now and since when (REQ-UX-RESIL-8). Quiet: a background read. */
+  outages() {
+    return unwrap(getStatusOutages({ headers: SILENT_HEADERS }));
   }
 
   /** The newest second-source price check, or null before the first (roadmap 23.6). */

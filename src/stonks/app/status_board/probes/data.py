@@ -40,7 +40,7 @@ def vendor_outage(error: str | None) -> bool:
     return bool(_OUTAGE.search(error))
 
 
-@status_probe("vendor", name="Market data vendor", group="data", order=20)
+@status_probe("vendor", name="Market data vendor", group="data", order=20, audience="everyone")
 def vendor(env: ProbeEnv) -> ProbeResult:
     """Today's allowance from the vendor's own count (the backfill reads it),
     then the vendor's ingest runs of the last hour, daily and backfill
@@ -131,7 +131,9 @@ def freshness(env: ProbeEnv) -> ProbeResult:
     return ProbeResult("degraded", "Some tracked markets are missing their latest daily prices.")
 
 
-@status_probe("lake", name="Data lake", group="data", order=23, on_error="down")
+@status_probe(
+    "lake", name="Data lake", group="data", order=23, on_error="down", audience="everyone"
+)
 def lake(env: ProbeEnv) -> ProbeResult:
     """One tiny read of the lake through the app's own read path."""
     started = time.monotonic()

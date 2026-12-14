@@ -27,7 +27,7 @@
 } @else {
   <div class="section-stack">
     @if (idle(); as none) {
-      <section class="panel page-section no-engine" aria-labelledby="no-engine-title">
+      <section *appSection class="panel page-section no-engine" aria-labelledby="no-engine-title">
         <header class="section-head">
           <h2 id="no-engine-title">{{ 'Engine' | t }}</h2>
         </header>
@@ -72,7 +72,10 @@
       <ul class="engines" [attr.aria-label]="'Intraday engines' | t">
         @for (e of engines(); track e.engine_id) {
           <li class="engine" [attr.data-tone]="state(e).tone" [class.live-frame]="e.real_money">
-            <section [attr.aria-labelledby]="'engine-' + e.engine_id + ' engine-id-' + e.engine_id">
+            <section
+              *appSection
+              [attr.aria-labelledby]="'engine-' + e.engine_id + ' engine-id-' + e.engine_id"
+            >
               <header class="section-head">
                 <!-- What the engine serves first, its id as a quiet line (F123). -->
                 <h2 [id]="'engine-' + e.engine_id">{{ serves(e) }}</h2>
@@ -233,7 +236,7 @@
     }
 
     @if (engines().length || status.value().intraday_pnl.available) {
-      <section class="panel page-section pnl" aria-labelledby="pnl-title">
+      <section *appSection class="panel page-section pnl" aria-labelledby="pnl-title">
         <header class="section-head">
           <h2 id="pnl-title">{{ 'Intraday P&L by portfolio' | t }}</h2>
         </header>

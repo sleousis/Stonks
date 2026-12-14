@@ -61,6 +61,7 @@
       </div>
       @if (selected(); as w) {
         <section
+          *appSection
           class="page-section section-flush list"
           role="tabpanel"
           [id]="tabBar.panelId(w.id)"
@@ -154,7 +155,7 @@
   </div>
 
   <aside class="side">
-    <section class="page-section create" aria-labelledby="new-title">
+    <section *appSection class="page-section create" aria-labelledby="new-title">
       <header class="section-head">
         <h2 id="new-title">{{ 'New list' | t }}</h2>
       </header>
@@ -194,7 +195,7 @@
       </form>
     </section>
     <!-- Price alerts are a market tool: reach them from the lists they watch (F37). -->
-    <section class="page-section alerts-link" aria-labelledby="alerts-title">
+    <section *appSection class="page-section alerts-link" aria-labelledby="alerts-title">
       <header class="section-head">
         <h2 id="alerts-title">{{ 'Price alerts' | t }}</h2>
       </header>

@@ -18,7 +18,7 @@
   <!-- No scheduler: a warning band at the top, with the way to start it (F93). -->
   @if (scheduler(); as s) {
     @if (!s.running) {
-      <section class="band-warn stopped" role="status" aria-labelledby="stopped-title">
+      <section *appSection class="band-warn stopped" role="status" aria-labelledby="stopped-title">
         <h2 id="stopped-title">{{ 'Scheduler stopped: no job starts on its own' | t }}</h2>
         <p>{{ s.text }}</p>
         @if (canRun()) {
@@ -58,7 +58,7 @@
   }
 
   <!-- Jobs ------------------------------------------------------------------>
-  <section class="page-section" aria-labelledby="jobs-title">
+  <section *appSection class="page-section" aria-labelledby="jobs-title">
     <div class="section-head">
       <h2 id="jobs-title">
         {{ 'Scheduled jobs' | t }}
@@ -192,7 +192,7 @@
   </section>
 
   <!-- Recent runs ----------------------------------------------------------->
-  <section class="page-section" aria-labelledby="runs-title">
+  <section *appSection class="page-section" aria-labelledby="runs-title">
     <div class="section-head">
       <h2 id="runs-title">
         {{ 'Recent runs' | t }}
@@ -244,7 +244,7 @@
   </section>
 
   <!-- Backups --------------------------------------------------------------->
-  <section class="page-section backups" aria-labelledby="backups-title">
+  <section *appSection class="page-section backups" aria-labelledby="backups-title">
     <div class="section-head">
       <h2 id="backups-title">
         {{ 'Backups' | t }}

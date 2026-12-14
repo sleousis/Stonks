@@ -28191,6 +28191,63 @@
         "title": "OrphanedReviewView",
         "type": "object"
       },
+      "OutageView": {
+        "description": "One part that is down, in one line for the console.",
+        "properties": {
+          "key": {
+            "description": "The component's stable key (`scheduler`, `broker`, ...).",
+            "title": "Key",
+            "type": "string"
+          },
+          "message": {
+            "description": "A plain sentence on what is wrong. No figures.",
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "description": "The component's name for people.",
+            "title": "Name",
+            "type": "string"
+          },
+          "since": {
+            "description": "Since when it is down, as far as Stonks knows.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "message",
+          "since"
+        ],
+        "title": "OutageView",
+        "type": "object"
+      },
+      "OutagesView": {
+        "description": "What is down now that a signed-in person should know about.",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "outages": {
+            "items": {
+              "$ref": "#/components/schemas/OutageView"
+            },
+            "title": "Outages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_at",
+          "outages"
+        ],
+        "title": "OutagesView",
+        "type": "object"
+      },
       "OvertradingView": {
         "properties": {
           "active_days": {
@@ -103331,6 +103388,83 @@
           "status"
         ],
         "x-permission": "status.read"
+      }
+    },
+    "/api/status/outages": {
+      "get": {
+        "description": "The scheduler, the market data vendor, the data lake, the assistant\nmodel and the broker: each one that is down, with a plain sentence and\nsince when, for the line the console shows. Empty while all is well. A\nbroker outage is listed for admins and for people with a broker\nportfolio only. It answers within about a second from the last readings.",
+        "operationId": "getStatusOutages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutagesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "What is down now, and since when",
+        "tags": [
+          "status"
+        ]
       }
     },
     "/api/status/page": {

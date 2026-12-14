@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 
 import type { MeView } from '../../api/models';
+import { FormKeeperService } from '../forms/form-keeper.service';
 import { HARD_NAVIGATE } from './hard-navigate';
 import { IDLE_WARN_MS, IdleService, idlePhase } from './idle.service';
 import { SessionService } from './session.service';
@@ -80,6 +82,17 @@ describe('IdleService', () => {
     now += IDLE_WARN_MS;
     await service.check();
     expect(logout).toHaveBeenCalledWith('/login?idle=1');
+  });
+
+  it('comes back to the same page after sign-in, with what was typed kept (REQ-ACCT-SESS-13)', async () => {
+    const service = setup();
+    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/orders/new?side=buy');
+    const keep = vi.spyOn(TestBed.inject(FormKeeperService), 'keep');
+    service.activity();
+    now += 12 * HOUR;
+    await service.check();
+    expect(keep).toHaveBeenCalledBefore(logout);
+    expect(logout).toHaveBeenCalledWith('/login?idle=1&next=%2Forders%2Fnew%3Fside%3Dbuy');
   });
 
   it('Stay signed in keeps the session and asks the server, so it is touched', async () => {

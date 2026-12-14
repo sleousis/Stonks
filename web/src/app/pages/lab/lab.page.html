@@ -8,7 +8,7 @@
 
 <div class="lab-layout">
   <!-- Forms ---------------------------------------------------------------->
-  <section #formPanel class="panel form-panel" aria-labelledby="lab-form-title">
+  <section *appSection #formPanel class="panel form-panel" aria-labelledby="lab-form-title">
     <div class="panel-head">
       <h2 id="lab-form-title">{{ 'Test a strategy' | t }}</h2>
     </div>
@@ -154,7 +154,7 @@
 
   <div class="side">
     <!-- Current job and result ------------------------------------------------>
-    <section #resultPanel class="panel result-panel" aria-labelledby="lab-result-title">
+    <section *appSection #resultPanel class="panel result-panel" aria-labelledby="lab-result-title">
       <div class="panel-head">
         <h2 id="lab-result-title">{{ 'Result' | t }}</h2>
         @if (followed(); as f) {
@@ -327,7 +327,7 @@
     </section>
 
     <!-- Your recent runs: the ledger keeps them all (F55) ------------------>
-    <section class="panel" aria-labelledby="lab-history-title">
+    <section *appSection class="panel" aria-labelledby="lab-history-title">
       <div class="panel-head">
         <h2 id="lab-history-title">{{ 'Your recent runs' | t }}</h2>
         <span class="head-tools">

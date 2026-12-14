@@ -25,7 +25,7 @@
 
   <div class="profile-body">
     <!-- Account --------------------------------------------------------------->
-    <section id="account" class="page-section" aria-labelledby="account-title">
+    <section *appSection id="account" class="page-section" aria-labelledby="account-title">
       <div class="section-head">
         <h2 id="account-title">{{ 'Account' | t }}</h2>
       </div>
@@ -105,7 +105,7 @@
 
     <!-- Security ---------------------------------------------------------------->
     @if (me(); as m) {
-      <section id="security" class="page-section" aria-labelledby="security-title">
+      <section *appSection id="security" class="page-section" aria-labelledby="security-title">
         <div class="section-head">
           <h2 id="security-title">{{ 'Security' | t }}</h2>
         </div>
@@ -270,21 +270,21 @@
 
     <!-- Signed-in devices (REQ-UX-SEC-3): security alerts link here. -->
     @if (me() && viaSession()) {
-      <section id="sessions" class="page-section" aria-labelledby="sessions-title">
+      <section *appSection id="sessions" class="page-section" aria-labelledby="sessions-title">
         <div class="section-head">
           <h2 id="sessions-title">{{ 'Signed-in devices' | t }}</h2>
         </div>
-        <app-profile-sessions />
+        <app-profile-sessions *appSection />
         <!-- Security history (REQ-ACCT-AUD-4): a browser-session read, like the devices. -->
-        <app-profile-security-history />
+        <app-profile-security-history *appSection />
       </section>
     }
 
     <!-- Display: theme, numbers and dates, shortcuts (moved from Settings, F24) -->
-    <app-profile-display />
+    <app-profile-display *appSection />
 
     <!-- API tokens ------------------------------------------------------------->
-    <section id="tokens" class="page-section" aria-labelledby="tokens-title">
+    <section *appSection id="tokens" class="page-section" aria-labelledby="tokens-title">
       <div class="section-head">
         <h2 id="tokens-title">
           {{ 'API tokens' | t }}
@@ -492,11 +492,11 @@
 
     <!-- Your data: limits, the export and deleting the account ------------------->
     @if (me() && viaSession()) {
-      <section id="data" class="page-section" aria-labelledby="data-title">
+      <section *appSection id="data" class="page-section" aria-labelledby="data-title">
         <div class="section-head">
           <h2 id="data-title">{{ 'Your data' | t }}</h2>
         </div>
-        <app-your-data />
+        <app-your-data *appSection />
       </section>
     }
   </div>

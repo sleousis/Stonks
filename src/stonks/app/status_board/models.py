@@ -42,6 +42,22 @@ class StatusComponentsView(BaseModel):
     components: dict[str, StatusComponentView]
 
 
+class OutageView(BaseModel):
+    """One part that is down, in one line for the console."""
+
+    key: str = Field(description="The component's stable key (`scheduler`, `broker`, ...).")
+    name: str = Field(description="The component's name for people.")
+    message: str = Field(description="A plain sentence on what is wrong. No figures.")
+    since: datetime = Field(description="Since when it is down, as far as Stonks knows.")
+
+
+class OutagesView(BaseModel):
+    """What is down now that a signed-in person should know about."""
+
+    checked_at: datetime
+    outages: list[OutageView]
+
+
 class StatusPageView(BaseModel):
     """Where the public status page lives (``[status_board] page_url``),
     for the console's link. ``None`` when not set."""

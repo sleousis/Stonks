@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 
 import { t } from '../core/i18n/translate';
+import { ConnectivityService } from '../core/pwa/connectivity.service';
 
 /** What `autoRefresh` needs from a resource. `resource()` refs fit. */
 export interface Reloadable {
@@ -68,7 +69,7 @@ export class RefreshStatus {
 /**
  * Reloads the given resources every minute while the tab is visible, pauses
  * while it is hidden, and reloads at once when the trader comes back to a
- * stale tab. `reload()` keeps the current values on screen, so nothing
+ * stale tab or when Stonks answers again after a loss. `reload()` keeps the current values on screen, so nothing
  * flashes. Call it in an injection context (a field initialiser).
  *
  *   protected readonly auto = autoRefresh(() => [this.portfolio, this.ticks]);
@@ -101,18 +102,17 @@ export function autoRefresh(
     doc.removeEventListener('visibilitychange', onVisibility);
   });
 
-  const triggers = options.triggers ?? [];
-  if (triggers.length) {
-    let first = true;
-    effect(() => {
-      for (const t of triggers) t();
-      if (first) {
-        first = false;
-        return;
-      }
-      untracked(reloadAll);
-    });
-  }
+  // Stonks answers again after a loss: what is on screen is old (REQ-QUAL-RES-12).
+  const triggers = [inject(ConnectivityService).restored, ...(options.triggers ?? [])];
+  let first = true;
+  effect(() => {
+    for (const t of triggers) t();
+    if (first) {
+      first = false;
+      return;
+    }
+    untracked(reloadAll);
+  });
 
   // A failed read keeps the last time: "Updated just now" over an error
   // would make a failure look like a fresh read.

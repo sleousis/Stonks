@@ -11,10 +11,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from stonks.api.deps import ServicesDep, needs
+from stonks.api.deps import ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.status_board import StatusComponentsView, StatusPageView
+from stonks.app.status_board import OutagesView, StatusComponentsView, StatusPageView
 from stonks.auth import Permission
 
 #: Mounted behind :func:`~stonks.api.deps.require_token`.
@@ -47,6 +47,21 @@ def status_components(services: ServicesDep) -> StatusComponentsView:
     served from its last reading with ``refreshing`` set, a failed one
     shows ``unknown``."""
     return services.status_board.components()
+
+
+@page_router.get(
+    "/outages",
+    response_model=OutagesView,
+    operation_id="getStatusOutages",
+    summary="What is down now, and since when",
+)
+def status_outages(services: ServicesDep, caller: SignedInDep) -> OutagesView:
+    """The scheduler, the market data vendor, the data lake, the assistant
+    model and the broker: each one that is down, with a plain sentence and
+    since when, for the line the console shows. Empty while all is well. A
+    broker outage is listed for admins and for people with a broker
+    portfolio only. It answers within about a second from the last readings."""
+    return services.status_board.outages(caller.scope if caller is not None else None)
 
 
 @page_router.get(

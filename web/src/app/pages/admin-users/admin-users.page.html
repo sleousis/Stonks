@@ -15,7 +15,7 @@
 </app-page-header>
 
 @if (showForm()) {
-  <section id="add-user" class="sheet-box add" aria-labelledby="add-title">
+  <section *appSection id="add-user" class="sheet-box add" aria-labelledby="add-title">
     <div class="add-head">
       <h2 id="add-title">{{ 'Add a person' | t }}</h2>
       <p class="muted">
@@ -138,6 +138,7 @@
   </div>
 } @else {
   <section
+    *appSection
     class="page-section"
     aria-labelledby="people-title"
     role="tabpanel"

@@ -1,5 +1,6 @@
-import { DestroyRef, Injectable, InjectionToken, inject } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, Injector, inject } from '@angular/core';
 
+import { FormKeeperService } from '../forms/form-keeper.service';
 import { HARD_NAVIGATE, currentUrl } from './hard-navigate';
 import { SessionService } from './session.service';
 
@@ -16,11 +17,12 @@ export const SESSION_PULSE_MS = new InjectionToken<number>('SESSION_PULSE_MS', {
  * Every 30 seconds, and when the tab comes back into view, it asks
  * `GET /api/auth/me` again. When the answer is "signed out", the tab loads
  * the sign-in page from scratch, so no store keeps the person's data on
- * screen. A network blip keeps the page: only the server's answer counts.
+ * screen. A half-filled form is put aside first (REQ-ACCT-SESS-13). A network blip keeps the page: only the server's answer counts.
  */
 @Injectable({ providedIn: 'root' })
 export class SessionPulseService {
   private readonly session = inject(SessionService);
+  private readonly injector = inject(Injector);
   private readonly hardNavigate = inject(HARD_NAVIGATE);
   private readonly pulseMs = inject(SESSION_PULSE_MS);
   private ended = false;
@@ -43,9 +45,12 @@ export class SessionPulseService {
   /** Ask once; a session that ended reloads on the sign-in page. */
   async check(): Promise<void> {
     if (this.ended || this.session.status() !== 'signed-in') return;
+    // The answer clears who was signed in, and the kept form needs to know.
+    const userId = this.session.me()?.user_id;
     const status = await this.session.load(true);
     if (status !== 'signed-out' || this.ended) return;
     this.ended = true;
+    this.injector.get(FormKeeperService).keep(userId);
     this.hardNavigate(`/login?next=${encodeURIComponent(currentUrl())}`);
   }
 }

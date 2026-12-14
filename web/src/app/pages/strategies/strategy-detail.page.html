@@ -60,7 +60,7 @@
     (retry)="strategy.reload()"
   />
 } @else if (detail(); as s) {
-  <section class="summary-strip" [attr.aria-label]="'Trial result' | t">
+  <section *appSection class="summary-strip" [attr.aria-label]="'Trial result' | t">
     <app-stat-tile
       [label]="'Trial return' | t"
       [loading]="!sheet.hasValue() && !sheet.error()"
@@ -141,13 +141,17 @@
                 'Printable tear sheet' | t
               }}</a>
             </div>
-            <section class="summary-strip strip-4 tiles" [attr.aria-label]="'Trial ratios' | t">
+            <section
+              *appSection
+              class="summary-strip strip-4 tiles"
+              [attr.aria-label]="'Trial ratios' | t"
+            >
               @for (t of tiles(); track t.label) {
                 <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
               }
             </section>
 
-            <section class="page-section" aria-labelledby="curve-title">
+            <section *appSection class="page-section" aria-labelledby="curve-title">
               <header class="section-head">
                 <h2 id="curve-title">{{ 'Test book value' | t }}</h2>
                 @if (r.paper.latest_day) {
@@ -172,7 +176,11 @@
             </section>
 
             <div class="cols">
-              <section class="page-section section-flush" aria-labelledby="trades-title">
+              <section
+                *appSection
+                class="page-section section-flush"
+                aria-labelledby="trades-title"
+              >
                 <header class="section-head">
                   <h2 id="trades-title">
                     {{ 'Recent test book trades' | t }}
@@ -198,7 +206,7 @@
                 </div>
               </section>
 
-              <section class="page-section" aria-labelledby="months-title">
+              <section *appSection class="page-section" aria-labelledby="months-title">
                 <header class="section-head">
                   <h2 id="months-title">{{ 'Monthly returns' | t }}</h2>
                 </header>
@@ -221,7 +229,7 @@
       <!-- Review: the approval check and status changes -------------------------->
       @case ('review') {
         <div class="cols">
-          <section class="page-section" aria-labelledby="check-title">
+          <section *appSection class="page-section" aria-labelledby="check-title">
             <header class="section-head">
               <h2 id="check-title">{{ 'Approval check' | t }}</h2>
               @if (goliveReport(); as g) {
@@ -261,7 +269,7 @@
 
           <div class="section-stack">
             @if (s.status === 'active') {
-              <section class="page-section" aria-labelledby="periodic-title">
+              <section *appSection class="page-section" aria-labelledby="periodic-title">
                 <header class="section-head">
                   <h2 id="periodic-title">{{ 'Periodic review' | t }}</h2>
                   @if (s.review?.due) {
@@ -293,7 +301,7 @@
               </section>
             }
             @if (backActions().length) {
-              <section class="page-section" aria-labelledby="status-title">
+              <section *appSection class="page-section" aria-labelledby="status-title">
                 <header class="section-head">
                   <h2 id="status-title">{{ 'Change its status' | t }}</h2>
                 </header>
@@ -325,7 +333,7 @@
               </section>
             }
 
-            <section class="page-section" aria-labelledby="history-title">
+            <section *appSection class="page-section" aria-labelledby="history-title">
               <header class="section-head">
                 <h2 id="history-title">
                   {{ 'Status history' | t }}
@@ -436,7 +444,7 @@
         <div class="section-stack">
           <div class="cols">
             @if (research(); as r) {
-              <section class="page-section" aria-labelledby="research-title">
+              <section *appSection class="page-section" aria-labelledby="research-title">
                 <header class="section-head">
                   <h2 id="research-title">{{ 'Why it should work' | t }}</h2>
                 </header>
@@ -478,7 +486,7 @@
               </section>
             }
 
-            <section class="page-section" aria-labelledby="params-title">
+            <section *appSection class="page-section" aria-labelledby="params-title">
               <header class="section-head">
                 <h2 id="params-title">
                   {{ 'Parameters' | t }} <span class="count num">{{ params().length }}</span>
@@ -510,7 +518,7 @@
             </section>
           </div>
 
-          <section class="page-section" aria-labelledby="survival-title">
+          <section *appSection class="page-section" aria-labelledby="survival-title">
             <header class="section-head">
               <h2 id="survival-title">{{ 'Robustness tests' | t }}</h2>
               @if (reportSummary(); as sum) {
@@ -578,7 +586,7 @@
       @default {
         <div class="section-stack overview-stack">
           @if (sheet.error(); as err) {
-            <section class="verdict-panel" [attr.aria-label]="'Verdict' | t">
+            <section *appSection class="verdict-panel" [attr.aria-label]="'Verdict' | t">
               <app-error-state
                 [title]="'Could not judge it yet' | t"
                 [error]="err"
@@ -588,7 +596,7 @@
           } @else if (verdict(); as v) {
             <!-- One line on the checks here; the full check is on Review (F12). No
                  coloured box: the pill carries the tone (F15). -->
-            <section class="verdict-panel" [attr.aria-label]="'Verdict' | t">
+            <section *appSection class="verdict-panel" [attr.aria-label]="'Verdict' | t">
               <app-strategy-verdict [verdict]="v" />
               @if (verdictChecks(); as vc) {
                 <p class="check-line">
@@ -603,7 +611,7 @@
               }
             </section>
           } @else {
-            <section class="verdict-panel" [attr.aria-label]="'Verdict' | t">
+            <section *appSection class="verdict-panel" [attr.aria-label]="'Verdict' | t">
               <app-loading-state [label]="'Judging it' | t" [rows]="2" />
             </section>
           }
@@ -624,7 +632,7 @@
             </div>
 
             <div class="section-stack main-col">
-              <section class="page-section" aria-labelledby="perf-title">
+              <section *appSection class="page-section" aria-labelledby="perf-title">
                 <header class="section-head">
                   <h2 id="perf-title">{{ 'Trial results' | t }}</h2>
                   <span class="head-note">{{ 'Its own test book. No real money.' | t }}</span>
@@ -663,7 +671,11 @@
                 }
               </section>
 
-              <section class="page-section section-flush" aria-labelledby="orders-title">
+              <section
+                *appSection
+                class="page-section section-flush"
+                aria-labelledby="orders-title"
+              >
                 <header class="section-head">
                   <h2 id="orders-title">{{ 'Orders in this portfolio' | t }}</h2>
                   <a routerLink="/orders" class="text-link touch-link">{{ 'All orders' | t }}</a>
@@ -714,7 +726,7 @@
             </div>
 
             <div class="about-slot">
-              <section class="page-section" aria-labelledby="about-title">
+              <section *appSection class="page-section" aria-labelledby="about-title">
                 <header class="section-head">
                   <h2 id="about-title">{{ 'About it' | t }}</h2>
                 </header>

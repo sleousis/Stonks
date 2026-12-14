@@ -256,3 +256,29 @@ def test_the_status_probe_scope_is_admin_only_confined_and_read_only():
     assert allowed(_principal(Role.ADMIN, via="token"), Permission.STATUS_READ)
     assert not allowed(_principal(Role.TRADER, via="token"), Permission.STATUS_READ)
     assert not allowed(_principal(Role.VIEWER), Permission.STATUS_READ)
+
+
+# ---- error codes (REQ-ACCT-UX-7) --------------------------------------------
+
+
+def test_every_auth_error_has_its_own_stable_code():
+    """The console maps the code to a sentence, so none may fall back to the
+    base class or share a code with another."""
+    from stonks.app.errors import ConfigurationError
+    from stonks.auth import errors
+
+    def subclasses(cls: type) -> set[type]:
+        return {cls}.union(*(subclasses(c) for c in cls.__subclasses__()))
+
+    # AccountNotReady carries one of two codes per instance.
+    base = {errors.AuthError, errors.AccountNotReady}
+    found = {c for c in subclasses(errors.AuthError) - base if c.__module__ == errors.__name__}
+    codes = {c.__name__: vars(c).get("code") for c in found}
+    assert all(codes.values()), codes
+    assert len(set(codes.values())) == len(codes), codes
+    assert {"mfa_required", "step_up_required", "too_many_attempts", "csrf_failed"} <= set(
+        codes.values()
+    )
+    assert errors.AuthNotConfigured.code == ConfigurationError.code == "not_configured"
+    wait = errors.TooManyAttempts(290)
+    assert wait.headers == {"Retry-After": "290"}

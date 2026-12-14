@@ -13,6 +13,7 @@ import { provideApi } from '../../api/provide-api';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PASSKEYS, type Passkeys } from '../../core/auth/webauthn';
+import { KEPT_FORM_KEY } from '../../core/forms/kept-form';
 import { DEVICE_INFO, NOTIFICATION_API } from '../../core/pwa/notification-permission.service';
 import { PUSH_SUBSCRIPTION_API } from '../../core/pwa/push-subscription-api';
 import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
@@ -189,6 +190,20 @@ describe('LoginPage', () => {
     });
     await settle();
     expect(el.querySelector('[data-testid="use-passkey"]')).toBeNull();
+  });
+
+  it('says that a half-filled form was not saved and comes back (REQ-ACCT-SESS-13)', () => {
+    expect(render().textContent).not.toContain('What you typed');
+    sessionStorage.setItem(
+      KEPT_FORM_KEY,
+      JSON.stringify({ userId: 'u1', path: '/x', at: Date.now(), fields: [] }),
+    );
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+    });
+    controller = TestBed.inject(HttpTestingController);
+    expect(render({ idle: '1' }).textContent).toContain('What you typed was not saved or sent');
   });
 
   it('says why after an idle sign-out (REQ-UX-A11Y-9)', () => {
