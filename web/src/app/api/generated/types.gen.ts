@@ -3715,6 +3715,18 @@ export type ConstructionView = {
 };
 
 /**
+ * ContactView
+ *
+ * Who to write to about this Stonks.
+ */
+export type ContactView = {
+    /**
+     * Email
+     */
+    email: string | null;
+};
+
+/**
  * ContextRef
  */
 export type ContextRef = {
@@ -35648,6 +35660,55 @@ export type AcceptConsentsResponses = {
 };
 
 export type AcceptConsentsResponse = AcceptConsentsResponses[keyof AcceptConsentsResponses];
+
+export type GetContactData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/contact';
+};
+
+export type GetContactErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetContactError = GetContactErrors[keyof GetContactErrors];
+
+export type GetContactResponses = {
+    /**
+     * Successful Response
+     */
+    200: ContactView;
+};
+
+export type GetContactResponse = GetContactResponses[keyof GetContactResponses];
 
 export type GetLegalDocumentData = {
     body?: never;

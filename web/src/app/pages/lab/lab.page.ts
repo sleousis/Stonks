@@ -44,6 +44,7 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
+import { ResearchOnly } from '../../shared/ui/research-only';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { BacktestFormView } from './backtest-form';
@@ -180,6 +181,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
     SignalIcResult,
     LabNav,
     RouterLink,
+    ResearchOnly,
   ],
   templateUrl: './lab.page.html',
   styleUrl: './lab.page.scss',

@@ -458,6 +458,8 @@ describe('StrategiesCard', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('.ret')?.textContent).toContain('+5.21%');
     expect(el.querySelector('.ret')?.classList).toContain('gain');
+    // The return says it is simulated (REQ-QUAL-COMP-2).
+    expect(el.querySelector('app-disclaimer')?.textContent).toContain('simulated');
     expect(el.querySelector('app-sparkline path.line')).not.toBeNull();
     expect(el.querySelector('h2')?.textContent).toContain('Strategies I follow');
   });

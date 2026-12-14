@@ -70,10 +70,14 @@ main.bare {
   }
 }
 
-// The version under every page (REQ-OPS-CD-26): small, muted, out of the way.
+// Under every page: the not-advice line (REQ-QUAL-COMP-1) and the version
+// (REQ-OPS-CD-26), small, muted, out of the way.
 .app-footer {
   display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: flex-end;
+  gap: var(--space-2) var(--space-6);
   // The gap is padding, so `auto` can take the rest of a short page. Taps go
   // through it: the assistant's pinned composer reaches over this space.
   pointer-events: none;
@@ -82,7 +86,11 @@ main.bare {
   background: linear-gradient(var(--rule), var(--rule)) 0 var(--space-8) / 100% 1px no-repeat;
   animation: none;
 
-  > * {
+  > app-version-stamp {
     pointer-events: auto;
+  }
+
+  > app-disclaimer {
+    flex: 1 1 24rem;
   }
 }

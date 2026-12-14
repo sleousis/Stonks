@@ -2,18 +2,11 @@ import { ChangeDetectionStrategy, Component, inject, input, output, resource } f
 
 import { AuthService } from '../../api/auth.service';
 import type { LegalKind } from '../../api/account.service';
-import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { Sheet } from '../../shared/ui/sheet';
 import { formMessage } from '../signup/signup-copy';
+import { LEGAL_TITLES } from './legal-links';
 import { LegalTextView } from './legal-text';
-
-/** The documents' names as titles, before the server's text arrives. */
-export const LEGAL_TITLES: Readonly<Record<LegalKind, string>> = {
-  terms: msg('Terms'),
-  privacy: msg('Privacy notice'),
-  risk: msg('Risk notice'),
-};
 
 /**
  * A legal text read without leaving the form (sign-up, consent): a sheet

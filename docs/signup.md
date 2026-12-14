@@ -100,6 +100,8 @@ The family install is reachable only over Tailscale, so the sign-up limits, the 
 
 New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). Raise one after changing the text: everyone accepts again at their next change. Until then, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work, and so does whatever only closes a position or stops trading: a sale, a cancel, rejecting a ticket, turning a follow off, disconnecting a broker and Stop trading. The Orders and Stop trading pages stay open in the console for that.
 
+The contact page (`/legal/contact`, `GET /api/auth/contact`) is public too. Set its address in System settings, Sign-up and quotas, Contact email (`accounts.signup.contact_email`). Never write it in `config/default.toml`: the repository is public. Until it is set, the page says that no address is set.
+
 ## Quotas and the vendor budget
 
 There are no per-person quotas by default (decision S6). `[accounts.quotas]` keeps each limit as a setting, empty (no limit) unless an admin sets one: lab runs a day, lab runs at once, data credits a day, price alerts on, screen alerts on, assistant messages a day and data exports a day. Admins are exempt from any limit set. An admin can set a limit for one person (`PATCH /api/auth/users/{id}/quotas`). Over a set limit: 429 `quota_exceeded` with what was used, the limit and when it resets. People see their use on their profile (`GET /api/account/quotas`).

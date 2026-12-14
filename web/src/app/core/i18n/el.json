@@ -1,4 +1,9 @@
 {
+  "Not financial advice. Past results do not predict future ones, and you can lose money. Backtest and paper results are simulated.": "Δεν είναι επενδυτική συμβουλή. Τα αποτελέσματα του παρελθόντος δεν προβλέπουν τα μελλοντικά και μπορεί να χάσετε χρήματα. Τα αποτελέσματα ιστορικών δοκιμών και εικονικών συναλλαγών είναι προσομοιωμένα.",
+  "Trial results are simulated with paper money, not real trades.": "Τα αποτελέσματα δοκιμής είναι προσομοίωση με εικονικά χρήματα, όχι πραγματικές συναλλαγές.",
+  "Contact": "Επικοινωνία",
+  "Write to us about your account, your personal data or these notices.": "Γράψτε μας για τον λογαριασμό σας, τα προσωπικά σας δεδομένα ή αυτές τις ανακοινώσεις.",
+  "No contact address is set yet. Ask the person who runs this Stonks, or the one who told you about it.": "Δεν έχει οριστεί ακόμη διεύθυνση επικοινωνίας. Ρωτήστε το άτομο που διαχειρίζεται αυτό το Stonks ή όποιον σας μίλησε γι' αυτό.",
   "Could not fetch {name}. Try again later.": "Η λήψη του {name} απέτυχε. Δοκιμάστε ξανά αργότερα.",
   "Factor values": "Τιμές παράγοντα",
   "Fetching an index": "Λήψη δείκτη",

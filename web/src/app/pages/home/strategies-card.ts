@@ -8,6 +8,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { FollowControl } from '../../shared/follow/follow-control';
 import { isGatedMode, lockedModesLine } from '../../shared/follow/follow-rules';
 import { modeLabel } from '../../shared/governance-labels';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { rowStrategyName, strategyDisplayName } from '../../shared/strategy-names';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { Sheet } from '../../shared/ui/sheet';
@@ -57,6 +58,7 @@ interface Row {
     PermissionNote,
     Sparkline,
     Sheet,
+    Disclaimer,
   ],
   template: `
     <section class="page-section" aria-labelledby="home-strategies">
@@ -146,6 +148,9 @@ interface Row {
           }
         </ul>
         <div class="foot">
+          @if (hasReturns()) {
+            <app-disclaimer kind="paper" />
+          }
           @if (rule(); as r) {
             <p class="rule">{{ r }} <app-help-tip term="Paper" /></p>
           } @else {
@@ -319,6 +324,8 @@ export class StrategiesCard {
     whenNear(() => this.store.need('paper'));
   }
 
+  /** A return shows on some row: say that it is simulated (REQ-QUAL-COMP-2). */
+  protected readonly hasReturns = computed(() => this.rows().some((r) => r.ret !== null));
   protected readonly rows = computed<Row[]>(() => {
     const books = this.portfolios.options();
     const follows = this.store.follows();
