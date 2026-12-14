@@ -11,7 +11,7 @@
         actions
         type="button"
         class="btn btn-primary"
-        [disabled]="refreshing() || !u || !canRefresh()"
+        [disabled]="refreshing() || !u || !canRefresh() || u.can_edit === false"
         [attr.aria-busy]="refreshing()"
         (click)="refresh()"
       >
@@ -26,7 +26,7 @@
         class="btn btn-ghost"
         aria-controls="edit-panel"
         [attr.aria-expanded]="editing()"
-        [disabled]="!u || !canRefresh()"
+        [disabled]="!u || !canRefresh() || u.can_edit === false"
         (click)="editing.set(!editing())"
       >
         {{ editing() ? ('Close form' | t) : ('Edit' | t) }}
@@ -35,7 +35,7 @@
         actions
         type="button"
         class="btn btn-danger"
-        [disabled]="deleting() || !u || !canDelete()"
+        [disabled]="deleting() || !u || !canDelete() || u.can_edit === false"
         [attr.aria-busy]="deleting()"
         (click)="remove()"
       >
@@ -52,7 +52,7 @@
           />
           {{ 'Shared with everyone' | t }}
         </label>
-      } @else if (!u.mine && u.owner_id) {
+      } @else if (u.can_edit === false) {
         <span actions class="muted">{{
           u.shared ? ('Shared with you, read only' | t) : ('Read only' | t)
         }}</span>
@@ -97,6 +97,21 @@
     <div class="fact">
       <dt>{{ 'Last refresh' | t }}</dt>
       <dd class="num">{{ u.refreshed_at ? (u.refreshed_at | dateTime) : ('Never' | t) }}</dd>
+    </div>
+    <div class="fact" data-testid="made-by">
+      <dt>{{ 'Made by' | t }}</dt>
+      <dd>{{ u.mine ? ('You' | t) : u.owner_name || ('Not recorded' | t) }}</dd>
+    </div>
+    <div class="fact" data-testid="changed-by">
+      <dt>{{ 'Last change' | t }}</dt>
+      <dd>
+        @if (u.changed_at) {
+          {{ u.changed_by || ('Not recorded' | t) }},
+          <span class="num">{{ u.changed_at | dateTime }}</span>
+        } @else {
+          {{ 'Not recorded' | t }}
+        }
+      </dd>
     </div>
     <div class="fact">
       <dt>{{ 'Id' | t }}</dt>
@@ -449,7 +464,7 @@
           <button
             type="submit"
             class="btn"
-            [disabled]="ensuring() || !u || !canRefresh()"
+            [disabled]="ensuring() || !u || !canRefresh() || u.can_edit === false"
             [attr.aria-busy]="ensuring()"
           >
             {{ ensuring() ? ('Fetching…' | t) : ('Fetch missing data' | t) }}

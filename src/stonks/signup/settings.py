@@ -82,7 +82,7 @@ class SignupSettings(BaseModel):
     #: everyone accept it again.
     terms_version: int = Field(default=1, ge=1)
     privacy_version: int = Field(default=1, ge=1)
-    risk_version: int = Field(default=1, ge=1)
+    risk_version: int = Field(default=2, ge=1)
     #: Also ask Have I Been Pwned's range API (k-anonymity, sends the first
     #: five characters of the SHA-1). Off: the bundled list only.
     password_screen_online: bool = False

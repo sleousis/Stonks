@@ -110,6 +110,36 @@ def real_money_books(state: SqliteState, strategy_id: str | None = None) -> int:
     return int(rows[0]["n"]) if rows else 0
 
 
+@dataclass(frozen=True)
+class OtherFollows:
+    """Other people's portfolios that trade a strategy, counted by follow
+    mode and by whether their orders are real money. Never whose they are."""
+
+    mode: str
+    live: bool
+    portfolios: int
+
+
+def other_follows(state: SqliteState, strategy_id: str, user_id: str) -> list[OtherFollows]:
+    """The active portfolios of everyone but ``user_id`` whose enabled follow
+    of ``strategy_id`` places orders (an alerts-only follow trades nothing),
+    real money first (REQ-STRAT-GATE-12). Counts only: nobody sees another
+    person's portfolios by name (REQ-API-AUTH-18)."""
+    stage = "p.live_stage" if stages_enabled(state) else "NULL"
+    marks = ", ".join("?" * len(REAL_MONEY))
+    rows = state.sql(
+        "SELECT s.mode AS mode,"
+        f" (s.mode != 'paper' AND COALESCE({stage}, '') IN ({marks})) AS live,"
+        " COUNT(DISTINCT p.id) AS n"
+        " FROM portfolios p JOIN subscriptions s ON s.portfolio_id = p.id"
+        " WHERE p.status = 'active' AND p.owner_id != ? AND s.strategy_id = ?"
+        " AND s.enabled = 1 AND s.mode != 'notify'"
+        " GROUP BY 1, 2 ORDER BY 2 DESC, 1",
+        [*sorted(REAL_MONEY), user_id, strategy_id],
+    )
+    return [OtherFollows(str(r["mode"]), bool(r["live"]), int(r["n"])) for r in rows]
+
+
 def get_stage(state: SqliteState, portfolio_id: str) -> LiveStage:
     """The portfolio's stage (``sim_paper`` for an unknown portfolio or a
     state DB before migration 037)."""

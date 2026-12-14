@@ -32,7 +32,7 @@ from stonks.app.errors import ValidationError
 from stonks.app.insights import DEFAULT_BENCHMARK, benchmark_closes, return_segments
 from stonks.connections.activity_match import matched_import_ids
 from stonks.connections.outside_trades import outside_trades
-from stonks.core.options import is_option_id
+from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
 from stonks.fx.units import price_scales, quote_scale
 from stonks.insights.benchmark import benchmark_return
@@ -144,9 +144,10 @@ class _Market:
     fx: FxRates
 
     def currency(self, ticker: str, base: str) -> str:
-        raw = self.raw.get(ticker)
+        contract = parse_contract_id(ticker) if is_option_id(ticker) else None
+        raw = self.raw.get(contract.underlying if contract else ticker)
         if not raw:
-            return base
+            return contract.currency if contract else base
         return raw.upper() if quote_scale(raw) == 1.0 else _major(raw)
 
 
@@ -197,8 +198,6 @@ class PeriodReportService:
                 "withdrawal is loaded."
             )
         trimmed = _until(ledger, last)
-        if any(is_option_id(f.ticker) and f.filled_at.date() >= first for f in trimmed.fills):
-            notes.append("Option trades are left out of realised and unrealised P&L.")
         tickers = {f.ticker for f in trimmed.fills} | {t for _, _, _, t in (*fees, *dividends) if t}
         currencies = {c for _, _, c, _ in (*fees, *dividends) if c} | {
             f.currency for f in trimmed.fills if f.currency
@@ -215,11 +214,7 @@ class PeriodReportService:
             return out
 
         trades, unpriced = self._trades(trimmed, market, base, last)
-        closed = [
-            _Amount(t.exit_at.date(), t.pnl - t.dividends, t.currency or base)
-            for t in trades
-            if t.exit_at is not None and first <= t.exit_at.date() <= last
-        ]
+        closed = _closed(trades, first, last, base)
         still = [
             _Amount(last, t.pnl - t.dividends, t.currency or base) for t in trades if t.is_open
         ]
@@ -273,6 +268,23 @@ class PeriodReportService:
             fx_missing=missing,
             notes=notes,
         )
+
+    def realised(self, portfolio_id: str, start: date, end: date) -> float | None:
+        """The realised P&L a report over ``[start, end]`` prints, in the
+        base currency, for the nightly agreement check (REQ-BOOKS-PNL-16)."""
+        with self._ctx.state() as state:
+            [book] = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
+            ledger = LEDGERS.ledger(state, str(self._ctx.settings.state.path), portfolio_id)
+        base = str(book["base_currency"] or "USD").upper()
+        trimmed = _until(ledger, end)
+        market = self._market(
+            {f.ticker for f in trimmed.fills},
+            {f.currency for f in trimmed.fills if f.currency},
+            base,
+            end,
+        )
+        trades, _ = self._trades(trimmed, market, base, end)
+        return _Converter(base, market.fx).total(_closed(trades, start, end, base))
 
     def csv(self, portfolio_id: str, period: str, *, benchmark: str | None = None) -> str:
         """The report as one row per figure: what it is, its value and unit,
@@ -338,7 +350,9 @@ class PeriodReportService:
         )
 
     def _market(self, tickers: set[str], currencies: set[str], base: str, end: date) -> _Market:
-        names = sorted(tickers)
+        # an option trades in its underlying's currency
+        under = {parse_contract_id(t).underlying for t in tickers if is_option_id(t)}
+        names = sorted(tickers | under)
         raw: dict[str, str] = {}
         closes: dict[str, tuple[date, float]] = {}
         fx = FxRates([])
@@ -400,6 +414,15 @@ class PeriodReportService:
 _Row = tuple[date, float, str | None, str | None]
 
 
+def _closed(trades: Iterable[JournalTrade], start: date, end: date, base: str) -> list[_Amount]:
+    """What the legs that closed in ``[start, end]`` made, dividends out."""
+    return [
+        _Amount(t.exit_at.date(), t.pnl - t.dividends, t.currency or base)
+        for t in trades
+        if t.exit_at is not None and start <= t.exit_at.date() <= end
+    ]
+
+
 def _major(raw: str) -> str:
     from stonks.fx import normalize_currency
 
@@ -412,6 +435,7 @@ def _until(ledger: Ledger, end: date) -> Ledger:
         fills=tuple(f for f in ledger.fills if f.filled_at.date() <= end),
         orders=ledger.orders,
         corporate_actions=tuple(a for a in ledger.corporate_actions if a.timestamp.date() <= end),
+        settlements=ledger.settlements,
     )
 
 

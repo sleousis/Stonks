@@ -16,9 +16,12 @@ import pytest
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.insights.pnl import period_pnl
 from stonks.insights.realised import (
+    Realised,
     RealisedAgreement,
     compare_realised,
+    in_base,
     journal_realised,
+    per_currency,
     tax_realised,
 )
 from stonks.insights.returns import Flow, mwr, mwr_is_annualized
@@ -164,8 +167,8 @@ def test_journal_and_tax_realised_agree_to_the_cent():
         (date(2026, 3, 1), date(2026, 3, 31)),
         (date(2026, 4, 1), date(2026, 4, 30)),
     ]:
-        journal = journal_realised(trades, start, end)
-        tax = tax_realised(disposals, start, end)
+        journal = per_currency(journal_realised(trades, start, end))
+        tax = per_currency(tax_realised(disposals, start, end))
         assert journal and journal == tax, (start, journal, tax)
         check = compare_realised(journal, tax)
         assert check.agrees and check.differences == {}
@@ -173,7 +176,7 @@ def test_journal_and_tax_realised_agree_to_the_cent():
 
 def test_journal_realised_leaves_dividends_out():
     trades = build_trades(_ledger(), bars=None, now=datetime(2026, 5, 1, tzinfo=UTC))
-    march = journal_realised(trades, date(2026, 3, 1), date(2026, 3, 31))
+    march = per_currency(journal_realised(trades, date(2026, 3, 1), date(2026, 3, 31)))
     # 4 of fill 2's 6 post-split shares (55 each, 0.40 of its fee) sold at 70;
     # the 3.00 dividend of 5 March is not realised trading P&L
     assert march == {"USD": pytest.approx(round(4 * 70.0 - 0.75 - (4 * 55.0 + 0.40), 2))}
@@ -184,6 +187,25 @@ def test_a_difference_of_a_cent_is_reported():
     assert isinstance(check, RealisedAgreement)
     assert not check.agrees
     assert check.differences == {"USD": pytest.approx(-0.01), "EUR": pytest.approx(-5.0)}
+
+
+def test_the_base_currency_figures_are_compared_too():
+    """The report is compared in the base currency. A figure with no rate is
+    left out, never read as zero."""
+    same = {"USD": 10.0}
+    ok = compare_realised(same, same, {"journal": 8.0, "tax": 8.004, "report": None})
+    assert ok.agrees and ok.base == {"journal": 8.0, "tax": 8.0}
+    off = compare_realised(same, same, {"journal": 8.0, "tax": 8.0, "report": 7.5})
+    assert not off.agrees and off.base_differences == {"report": pytest.approx(0.5)}
+
+
+def test_a_sum_with_a_missing_rate_is_no_figure():
+    rows = [
+        Realised(date(2026, 3, 2), "EUR", 10.0),
+        Realised(date(2026, 3, 3), "USD", 10.0),
+    ]
+    assert in_base(rows, "EUR", lambda a, s, t, d: a if s == t else a * 0.8) == pytest.approx(18.0)
+    assert in_base(rows, "EUR", lambda a, s, t, d: a if s == t else None) is None
 
 
 # ---- REQ-PORT-PNL-16 ---------------------------------------------------------

@@ -36,6 +36,7 @@ import {
   lowerStages,
   stageWords,
 } from '../../shared/live-stages';
+import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -211,6 +212,13 @@ export class LiveStageCard {
       confirmLabel: t('Move to {stage}', { stage: label }),
       tone: to.live ? 'danger' : 'default',
       typedConfirmation: label,
+      // The first step into real money says the risk notice again (REQ-ACCT-REG-7).
+      ...(to.live && !stageWords(report.from_stage).live
+        ? {
+            points: RISK_POINTS,
+            link: { label: t('Read the risk notice'), href: RISK_NOTICE },
+          }
+        : {}),
       ticket: {
         kind: t('Stage change'),
         live: to.live,

@@ -13,8 +13,10 @@ import pandas as pd
 import pytest
 
 from stonks.ingest.ensure import DataEnsurer, EnsureSettings
+from stonks.ingest.metadata_bundle import CompanyData
 from stonks.ingest.pipeline import IngestPipeline
 from stonks.ingest.schemas import RawPriceBar
+from stonks.ingest.sources.base import DataSourceError
 from tests.fixtures.universes import FakeListingSource, seed_daily_bars
 
 
@@ -73,6 +75,70 @@ def test_a_daily_run_with_a_matching_overlap_leaves_older_bars_alone(lake):
         ["A.US"], since=date(2025, 6, 11), until=date(2025, 6, 20)
     )
     assert set(_adj(lake).round(6)) == {100.0}
+
+
+class _DownActions(FakeListingSource):
+    """Prices answer, the splits and dividends do not."""
+
+    def fetch_company_data(self, ticker, parts):
+        raise DataSourceError("the vendor timed out")
+
+
+class _GoodActions(FakeListingSource):
+    def fetch_company_data(self, ticker, parts):
+        return CompanyData()
+
+
+def _day(n: int):
+    return lambda: datetime(2025, 6, n, 23, tzinfo=UTC)
+
+
+def _prices(lake, until: int):
+    return IngestPipeline(_dividend_source(), lake, clock=_day(until)).run_prices(
+        ["A.US"], since=date(2025, 6, 11), until=date(2025, 6, until)
+    )
+
+
+def test_the_rescale_waits_on_a_day_the_actions_fetch_failed(lake):
+    """REQ-DATA-ADJ-6: the stored bars keep their basis that day, the new
+    ones are stored on the same one, and the next day brings all over."""
+    seed_daily_bars(lake, "A.US", date(2025, 6, 2), date(2025, 6, 13), close=100.0)
+    down = IngestPipeline(_DownActions(), lake, clock=_day(19))
+    assert down.run_company_data(["A.US"], ("dividends", "splits")).status == "error"
+
+    held = _prices(lake, 19)
+    adj = _adj(lake)
+    assert adj[date(2025, 6, 2)] == pytest.approx(100.0)
+    assert adj[date(2025, 6, 13)] == pytest.approx(100.0)
+    # one basis: the dividend still shows as the same 2% step
+    assert adj[date(2025, 6, 13)] / adj[date(2025, 6, 16)] == pytest.approx(0.98)
+    assert held.quality is not None
+    assert held.quality["readjusted"] == {}
+    assert held.quality["adjustment_held"] == {"A.US": pytest.approx(0.98)}
+
+    moved = _prices(lake, 20)
+    adj = _adj(lake)
+    assert adj[date(2025, 6, 2)] == pytest.approx(98.0)
+    assert adj[date(2025, 6, 13)] == pytest.approx(98.0)
+    assert adj[date(2025, 6, 16)] == pytest.approx(100.0)
+    assert adj[date(2025, 6, 20)] == pytest.approx(100.0)
+    assert moved.quality is not None
+    assert moved.quality["readjusted"] == {"A.US": pytest.approx(0.98)}
+
+
+def test_a_good_actions_fetch_the_same_day_lets_the_rescale_run(lake):
+    seed_daily_bars(lake, "A.US", date(2025, 6, 2), date(2025, 6, 13), close=100.0)
+    for source in (_DownActions(), _GoodActions()):
+        IngestPipeline(source, lake, clock=_day(19)).run_company_data(["A.US"], ("splits",))
+    _prices(lake, 19)
+    assert _adj(lake)[date(2025, 6, 2)] == pytest.approx(98.0)
+
+
+def test_a_failed_fetch_of_other_parts_holds_nothing(lake):
+    seed_daily_bars(lake, "A.US", date(2025, 6, 2), date(2025, 6, 13), close=100.0)
+    IngestPipeline(_DownActions(), lake, clock=_day(19)).run_company_data(["A.US"], ("news",))
+    _prices(lake, 19)
+    assert _adj(lake)[date(2025, 6, 2)] == pytest.approx(98.0)
 
 
 def test_readjust_can_be_turned_off(lake):

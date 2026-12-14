@@ -46,3 +46,28 @@ def test_the_approval_preview_counts_followers_at_real_money(client, settings, p
     _live_book(settings, people["bob"]["id"], stages=("broker_paper", "live_small"),
                mode="approve")  # fmt: skip
     assert client.get(url, headers=headers).json()["real_money_books"] == 1
+
+
+def test_the_approval_preview_counts_other_peoples_follows_by_mode_and_stamp(
+    client, settings, people
+):
+    """REQ-STRAT-GATE-12: the ticket lists every portfolio that will trade
+    the strategy. Other people's are counted, never named, and the caller's
+    own are left to the caller's own list."""
+    url = "/api/strategies/bah_active/golive"
+    # the seeded default portfolio follows it on paper already
+    before = client.get(url, headers=people["ada"]["headers"]).json()["other_follows"]
+    assert before == [{"mode": "paper", "live": False, "portfolios": 1}]
+    _live_book(settings, people["bob"]["id"], stages=("broker_paper", "live_small"))
+    _live_book(settings, people["alice"]["id"], stages=("broker_paper",), mode="approve")
+    _live_book(settings, people["alice"]["id"], stages=(), mode="paper")
+    _live_book(settings, people["alice"]["id"], stages=(), mode="notify")
+
+    seen = client.get(url, headers=people["ada"]["headers"]).json()["other_follows"]
+    assert seen == [
+        {"mode": "auto", "live": True, "portfolios": 1},
+        {"mode": "approve", "live": False, "portfolios": 1},
+        {"mode": "paper", "live": False, "portfolios": 2},
+    ]
+    bob = client.get(url, headers=people["bob"]["headers"]).json()["other_follows"]
+    assert [(o["mode"], o["live"]) for o in bob] == [("approve", False), ("paper", False)]

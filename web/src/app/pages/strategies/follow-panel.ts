@@ -16,11 +16,13 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { StrategyStatus } from '../../api/models';
 import { type SubscriptionView, SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { FollowControl, RISK_NOTICE } from '../../shared/follow/follow-control';
+import { FollowControl } from '../../shared/follow/follow-control';
 import { MODES, type ModeOption, modeLabel } from '../../shared/governance-labels';
+import { RISK_NOTICE, RISK_POINTS } from '../../shared/risk-notice';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -337,6 +339,7 @@ export class FollowPanel {
   private readonly ctx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
 
   protected readonly modes = FOLLOW_MODES;
   protected readonly subs = resource({ loader: () => this.api.list() });
@@ -424,11 +427,30 @@ export class FollowPanel {
     this.items.update((list) => list.map((s) => (s.id === updated.id ? updated : s)));
   }
 
+  /**
+   * The very first follow says the risk notice again before it starts
+   * (REQ-ACCT-REG-7). Any later one starts at once: the notice stays linked
+   * in the form.
+   */
+  private confirmFirst(paper: boolean): Promise<boolean> {
+    if (!this.subs.hasValue() || this.items().length) return Promise.resolve(true);
+    return this.confirm.confirm({
+      title: t('Follow {name}?', { name: this.name() }),
+      message: paper
+        ? t('This is the first strategy you follow. It trades pretend money only.')
+        : t('This is the first strategy you follow. It sends you alerts and trades nothing.'),
+      points: RISK_POINTS,
+      link: { label: t('Read the risk notice'), href: RISK_NOTICE },
+      confirmLabel: t('Follow'),
+    });
+  }
+
   protected async follow(): Promise<void> {
     if (!this.canFollow()) return;
     const paper = this.mode() === 'paper';
     const name = this.name();
     const where = paper ? this.portfolioName(this.portfolioId()) : null;
+    if (!(await this.confirmFirst(paper))) return;
     this.busy.set(true);
     try {
       // Quiet: a refusal is said here in the panel's own words, never "Conflict".
