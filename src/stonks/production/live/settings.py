@@ -71,6 +71,11 @@ class StageGateSettings(BaseModel):
     #: Gates 2 and 3 need a passing kill switch drill (``stonks halts
     #: drill``) for the portfolio, or a global one, within this many days.
     drill_max_age_days: int = Field(default=30, ge=1)
+    #: Gates past the read-only stage need at least this share of the
+    #: stage's submit windows up: the gateway connected, logged in and on
+    #: the right account (REQ-EXEC-STAGE-6). No window checked yet does not
+    #: block.
+    min_window_uptime: float = Field(default=0.95, ge=0, le=1)
 
 
 class ReconcileSettings(BaseModel):

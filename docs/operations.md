@@ -1179,7 +1179,7 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 - Moving up also runs that preview once and keeps it with the gate report of the move, so the stage changes list shows what would have gone out at that moment. A preview that cannot run is kept as its reason and never blocks the move.
 
 ```
-uv run stonks live stage show|report PORTFOLIO
+uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order
 uv run stonks live stage promote PORTFOLIO --to broker_paper --reason "..."   # asks you to type the stage
 uv run stonks live stage demote PORTFOLIO --to sim_paper --reason "..."
 uv run stonks live preview PORTFOLIO

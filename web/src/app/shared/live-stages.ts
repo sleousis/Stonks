@@ -123,6 +123,8 @@ const CHECK_LABELS: Record<string, string> = {
   read_only_kept: msg('No order sent while read-only'),
   opening_auction: msg('Orders went in at the opening auction'),
   top_stage: msg('Top stage'),
+  uptime: msg('Broker link up in submit windows'),
+  algos_in_paper: msg('Algos tried in paper'),
 };
 
 export function checkLabel(name: string): string {

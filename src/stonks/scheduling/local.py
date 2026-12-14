@@ -659,6 +659,7 @@ def broker_health_action(ctx: RunContext) -> JobOutcome:
             probe,
             config.health,
             clock=FixedClock(ctx.now),
+            submit=ctx.settings.production.live.submit,
         )
         busy = check_order_efficiency(state, targets, config.efficiency, clock=FixedClock(ctx.now))
     finally:

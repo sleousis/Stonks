@@ -37,6 +37,12 @@ import numpy as np
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.logging import get_logger
+from stonks.production.live.paper_limits import (
+    PAPER_SIMULATOR_LIMITS,
+    PAPER_STAGE,
+    unexercised_algo_note,
+    unsupported_paper_algos,
+)
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import (
     STAGES,
@@ -46,6 +52,7 @@ from stonks.production.live.stages import (
     stage_history,
     stages_enabled,
 )
+from stonks.production.live.uptime import window_uptime
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -424,6 +431,9 @@ class GateReport:
     checks: tuple[GateCheck, ...]
     metrics: Mapping[str, Any] = field(default_factory=dict[str, Any])
     computed_at: str = ""
+    #: What the stage's broker does not model, read with the metrics
+    #: (IBKR paper, REQ-EXEC-STAGE-10). Empty away from ``broker_paper``.
+    notes: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -434,6 +444,7 @@ class GateReport:
             "checks": [asdict(c) for c in self.checks],
             "metrics": dict(self.metrics),
             "computed_at": self.computed_at,
+            "notes": list(self.notes),
         }
 
 
@@ -465,6 +476,7 @@ def stage_metrics(
     gaps = _tca_gaps(state, portfolio_id, start, days[-1].session_date) if days and start else []
     low, high = _mean_ci(gaps)
     drift_known = [g.drift_items for g in days if g.drift_items is not None]
+    uptime = window_uptime(state, portfolio_id, since=since)
     return {
         "stage": stage,
         "sessions": len(days),
@@ -488,6 +500,9 @@ def stage_metrics(
         "tracking_error": (
             float(np.std(diffs, ddof=1) * math.sqrt(_TRADING_DAYS)) if len(diffs) >= 2 else None
         ),
+        "submit_windows": uptime.windows,
+        "submit_windows_up": uptime.up,
+        "uptime": uptime.share,
         "first_session": days[0].session_date.isoformat() if days else None,
         "last_session": days[-1].session_date.isoformat() if days else None,
     }
@@ -520,6 +535,11 @@ def gate_report(
             GateInput(state, portfolio_id, metrics, facts, settings, clock.now().date())
         )
         checks += list(facts.extra_checks)
+        if current == PAPER_STAGE:
+            titles = unsupported_paper_algos(state, portfolio_id)
+            if titles:
+                checks.append(GateCheck("algos_in_paper", None, unexercised_algo_note(titles)))
+    notes = PAPER_SIMULATOR_LIMITS if PAPER_STAGE in (current, target) else ()
     return GateReport(
         portfolio_id=portfolio_id,
         from_stage=current,
@@ -528,6 +548,7 @@ def gate_report(
         checks=tuple(checks),
         metrics=metrics,
         computed_at=iso_now(clock),
+        notes=notes,
     )
 
 
@@ -617,6 +638,7 @@ def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
             value=sent,
             required=0,
         ),
+        _uptime(metrics, settings),
     ]
 
 
@@ -688,6 +710,7 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
             "the account profile is set" if facts.profile_set else "set the account profile first",
         ),
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
+        _uptime(metrics, settings),
         _tracking(metrics, settings),
     ]
 
@@ -720,6 +743,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
             required="interval low <= 0",
         ),
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
+        _uptime(metrics, settings),
         _tracking(metrics, settings),
     ]
 
@@ -814,6 +838,31 @@ def _drill(state: SqliteState, portfolio_id: str, today: date, max_age_days: int
         value=age,
         required=max_age_days,
     )
+
+
+def _uptime(metrics: Mapping[str, Any], settings: StageGateSettings) -> GateCheck:
+    """The share of the stage's submit windows with the gateway up
+    (REQ-EXEC-STAGE-6). No window checked yet does not block."""
+    windows = int(metrics["submit_windows"])
+    up = int(metrics["submit_windows_up"])
+    need = settings.min_window_uptime
+    if not windows:
+        return GateCheck(
+            "uptime", None, "no submit window checked by the broker health job yet", required=need
+        )
+    share = up / windows
+    return GateCheck(
+        "uptime",
+        share >= need,
+        f"the gateway was up in {up} of {windows} submit windows ({share:.0%})",
+        value=share,
+        required=need,
+    )
+
+
+def drill_check(state: SqliteState, portfolio_id: str, today: date, max_age_days: int) -> GateCheck:
+    """The kill switch drill check every gate past broker paper runs."""
+    return _drill(state, portfolio_id, today, max_age_days)
 
 
 def _tracking(metrics: Mapping[str, Any], settings: StageGateSettings) -> GateCheck:

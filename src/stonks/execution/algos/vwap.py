@@ -66,6 +66,8 @@ class Vwap(ExecutionAlgo):
     )
     params_model = VwapParams
     sliceable = True
+    #: IBKR's paper account lists VWAP as unsupported.
+    paper_simulated = False
 
     def cost_assumption(self, params: Mapping[str, Any]) -> AlgoCostAssumption:
         return COST

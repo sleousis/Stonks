@@ -334,6 +334,12 @@ export type AlgoInfo = {
      */
     name: string;
     /**
+     * Paper Simulated
+     *
+     * IBKR's paper account runs it. VWAP is not run there.
+     */
+    paper_simulated?: boolean;
+    /**
      * Params Schema
      */
     params_schema: {
@@ -6913,6 +6919,10 @@ export type GateReportView = {
         [key: string]: unknown;
     };
     /**
+     * Notes
+     */
+    notes?: Array<string>;
+    /**
      * Passed
      */
     passed: boolean;
@@ -10528,6 +10538,10 @@ export type LiveStageView = {
      * Stage
      */
     stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
+    /**
+     * Warnings
+     */
+    warnings?: Array<string>;
 };
 
 /**
@@ -13070,6 +13084,10 @@ export type OptionsLiveView = {
      */
     levels: Array<OptionsLevelView>;
     /**
+     * Markets
+     */
+    markets?: string;
+    /**
      * Portfolio Id
      */
     portfolio_id: string;
@@ -13083,6 +13101,10 @@ export type OptionsLiveView = {
      * Reasons
      */
     reasons: Array<string>;
+    /**
+     * Region Note
+     */
+    region_note?: string | null;
     /**
      * Stage
      */
@@ -15505,6 +15527,44 @@ export type PastSeriesView = {
      * Time-weighted return over the series.
      */
     twr: number | null;
+};
+
+/**
+ * PathItemView
+ */
+export type PathItemView = {
+    /**
+     * Action
+     */
+    action: string | null;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Place
+     */
+    place: 'follows' | 'strategies' | 'connections' | 'profile' | 'stage' | 'allocation' | 'admin' | null;
+    /**
+     * Required
+     */
+    required?: unknown;
+    /**
+     * State
+     */
+    state: 'done' | 'todo' | 'waiting' | 'later';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Value
+     */
+    value?: unknown;
 };
 
 /**
@@ -18760,6 +18820,34 @@ export type RealMoneyGrantRequest = {
      * Reason
      */
     reason: string;
+};
+
+/**
+ * RealMoneyPathView
+ *
+ * Every gate left between paper and live for one portfolio, in order.
+ */
+export type RealMoneyPathView = {
+    /**
+     * Items
+     */
+    items: Array<PathItemView>;
+    /**
+     * Next Key
+     */
+    next_key: string | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Ready
+     */
+    ready: boolean;
+    /**
+     * Stage
+     */
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -45856,6 +45944,52 @@ export type SetOptionsApprovalResponses = {
 };
 
 export type SetOptionsApprovalResponse = SetOptionsApprovalResponses[keyof SetOptionsApprovalResponses];
+
+export type GetLivePathData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/path';
+};
+
+export type GetLivePathErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLivePathError = GetLivePathErrors[keyof GetLivePathErrors];
+
+export type GetLivePathResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyPathView;
+};
+
+export type GetLivePathResponse = GetLivePathResponses[keyof GetLivePathResponses];
 
 export type PreviewLiveOrdersData = {
     body?: never;
