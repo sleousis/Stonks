@@ -55,6 +55,11 @@ def test_nothing_jumps_while_a_main_page_loads(
     browse: Callable[..., Visit], stack, name: str
 ) -> None:
     visit = browse(stack.trader)
+    # The stack's assistant model is a fake on a dead port, so every page
+    # here would gain the line that says a part is down. That line may push
+    # the page: this measures a console with nothing down.
+    nothing_down = {"checked_at": "2026-01-01T00:00:00Z", "outages": []}
+    visit.context.route("**/api/status/outages", lambda route: route.fulfill(json=nothing_down))
     page = _open(visit, MAIN_PAGES[name])
     expect(page.locator("main#main h1")).to_be_visible()
     page.wait_for_load_state("networkidle")
