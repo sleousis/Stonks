@@ -11,10 +11,11 @@ import {
   linkedSignal,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { Draft, DraftValidation } from '../../api/models';
+import type { Draft, DraftValidation, FlowEditRequest } from '../../api/models';
 import { StudioService } from '../../api/studio.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -31,39 +32,20 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { DraftShip } from './draft-ship';
 import { DraftTest } from './draft-test';
-import { RuleBuilder } from './rule-builder';
-import {
-  type RuleSpecDoc,
-  type SpecIssue,
-  assetClassesFromSchema,
-  describePath,
-  indicatorKindsFromSchema,
-  localIssues,
-  mergeIssues,
-  toDoc,
-  toIssueMap,
-} from './rule-spec';
+import { FlowBuild } from './flow/flow-build';
+import { FlowEditor } from './flow/flow-editor';
+import { type RuleSpecDoc, toDoc } from './rule-spec';
 import { SpecJson } from './spec-json';
 
 export type DraftTab = 'build' | 'test' | 'ship';
-const VALIDATE_DEBOUNCE_MS = 400;
 /** Edits save on their own once typing pauses this long. */
 export const AUTOSAVE_MS = 1000;
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
-      clearTimeout(t);
-      reject(signal.reason);
-    });
-  });
-}
-
 /**
- * One draft: build the rules (visual builder + JSON), test them (backtest,
- * lab run) and ship them (register, enable / disable). Code drafts get a
- * plain source editor instead of the builder, when the API allows them.
+ * One draft: build it (the step list of its blocks), test it (backtest, lab
+ * run) and ship it (register, enable / disable). A rule draft is edited as
+ * blocks through one editor with undo (REQ-FLOW-STEP-1, REQ-FLOW-MAP-6).
+ * Code drafts get a plain source editor instead, when the API allows them.
  */
 @Component({
   selector: 'app-draft-page',
@@ -78,7 +60,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     LoadingState,
     ErrorState,
     EmptyState,
-    RuleBuilder,
+    FlowBuild,
     SpecJson,
     DraftTest,
     DraftShip,
@@ -88,6 +70,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   templateUrl: './draft.page.html',
   styleUrl: './draft.page.scss',
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
+  providers: [FlowEditor],
 })
 export class DraftPage {
   private readonly studio = inject(StudioService);
@@ -96,6 +79,8 @@ export class DraftPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly session = inject(SessionService);
+  /** The one editor of the draft's blocks, shared by every view of them. */
+  protected readonly flow = inject(FlowEditor);
 
   /** Saving, renaming, checking and testing need `lab.run`. */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
@@ -110,28 +95,31 @@ export class DraftPage {
     params: () => ({ id: this.id() }),
     loader: ({ params }) => this.studio.draft(params.id),
   });
-  protected readonly schema = resource({ loader: () => this.studio.schema() });
-  protected readonly kinds = computed(() =>
-    indicatorKindsFromSchema(this.schema.hasValue() ? this.schema.value() : null),
-  );
-  protected readonly assetClasses = computed(() =>
-    assetClassesFromSchema(this.schema.hasValue() ? this.schema.value() : null),
-  );
 
   /** The draft as last returned by the API (load, save, register, enable…). */
   protected readonly draft = linkedSignal<Draft | null>(() =>
     this.draftRes.hasValue() ? this.draftRes.value() : null,
   );
   protected readonly isCode = computed(() => this.draft()?.kind === 'code');
+  protected readonly isRule = computed(() => this.draft()?.kind === 'rule');
 
   // ---- rule drafts -----------------------------------------------------------
-  /** Working copy the builder edits; reset only when the draft (re)loads. */
-  protected readonly spec = linkedSignal<RuleSpecDoc | null>(() =>
-    this.draftRes.hasValue() ? toDoc(this.draftRes.value().spec) : null,
+  /**
+   * The rules the blocks compile to, for the Test tab: the server's check
+   * gives them once the blocks are finished, the stored spec until then.
+   */
+  protected readonly spec = computed<RuleSpecDoc | null>(() => {
+    const rules = this.flow.check()?.rules;
+    if (rules) return toDoc(rules);
+    return this.draftRes.hasValue() ? toDoc(this.draftRes.value().spec) : null;
+  });
+  /** The hypothesis as typed, before it is sent. */
+  private readonly hypothesisTyped = signal<string | null>(null);
+  protected readonly hypothesis = computed(
+    () =>
+      this.hypothesisTyped() ?? this.flow.document()?.hypothesis ?? this.spec()?.hypothesis ?? '',
   );
-  private readonly savedJson = linkedSignal(() =>
-    this.draftRes.hasValue() ? JSON.stringify(toDoc(this.draftRes.value().spec)) : '',
-  );
+  private hypothesisTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ---- code drafts -----------------------------------------------------------
   protected readonly source = linkedSignal(() =>
@@ -157,80 +145,40 @@ export class DraftPage {
     }
   });
 
+  /** Unsaved edits: code typed and not stored yet, or a hypothesis not yet sent. */
   protected readonly dirty = computed(() => {
     const d = this.draft();
     if (!d) return false;
     if (d.kind === 'code') {
       return this.source() !== this.savedSource() || this.paramsText() !== this.savedParams();
     }
-    const s = this.spec();
-    return !!s && JSON.stringify(s) !== this.savedJson();
+    return this.hypothesisTyped() !== null;
   });
 
   protected readonly saving = signal(false);
   /** Everything a save sends, to tell one version of the edits from the next. */
-  private readonly edits = computed(() =>
-    this.isCode()
-      ? JSON.stringify([this.source(), this.paramsText()])
-      : JSON.stringify(this.spec()),
-  );
+  private readonly edits = computed(() => JSON.stringify([this.source(), this.paramsText()]));
   /** The edits the last save could not store, and why. They stay on the page. */
   private readonly failed = signal<{ edits: string; why: string } | null>(null);
   protected readonly saveError = computed(() =>
-    this.dirty() ? (this.failed()?.why ?? null) : null,
+    this.dirty() && this.isCode() ? (this.failed()?.why ?? null) : null,
   );
   protected readonly activeTab = signal<DraftTab>('build');
   protected readonly renaming = signal(false);
   protected readonly nameDraft = signal('');
 
-  // ---- validation --------------------------------------------------------------
-  /** Validates the working spec against the API as you type (debounced, silent). */
-  protected readonly validation = resource({
-    params: () => (this.isCode() || !this.canLab() ? undefined : (this.spec() ?? undefined)),
-    loader: async ({ params, abortSignal }) => {
-      await sleep(VALIDATE_DEBOUNCE_MS, abortSignal);
-      return this.studio.validateSpec({ spec: params as Record<string, unknown> }, true);
-    },
-  });
-  protected readonly apiIssues = computed<SpecIssue[]>(() =>
-    this.validation.hasValue() ? this.validation.value().issues : [],
-  );
-  protected readonly issues = computed<SpecIssue[]>(() => {
-    const s = this.spec();
-    if (!s) return [];
-    // The API is the validator of record: where it has spoken about a field,
-    // its message replaces the local one.
-    const api = this.apiIssues();
-    const covered = new Set(api.map((i) => i.path));
-    const local = localIssues(s, this.kinds()).filter((i) => !covered.has(i.path));
-    return mergeIssues(api, local);
-  });
-  protected readonly issueMap = computed(() => toIssueMap(this.issues()));
-  protected readonly validationState = computed<'checking' | 'valid' | 'invalid' | 'unknown'>(
-    () => {
-      if (this.issues().length) return 'invalid';
-      if (this.validation.isLoading()) return 'checking';
-      if (this.validation.hasValue()) return this.validation.value().valid ? 'valid' : 'invalid';
-      return 'unknown';
-    },
+  /** Problems that stop a test of the blocks. */
+  protected readonly problemCount = computed(() =>
+    this.isRule() ? this.flow.blocking().length : 0,
   );
   /** The draft is gone (deleted, or a wrong link): a retry cannot bring it back. */
   protected readonly notFound = computed(() => {
     const err = this.draftRes.error();
     return err instanceof ApiError && err.status === 404;
   });
-  protected readonly validationHint = computed(() => {
-    const err = this.validation.error();
-    if (!err) return null;
-    return err instanceof ApiError && err.isAuth
-      ? t('Sign in again to check the rules on the server. The checks in this page still run.')
-      : t('Could not reach the server to check the rules. The checks in this page still run.');
-  });
 
   protected readonly smoke = signal<DraftValidation | null>(null);
   protected readonly checking = signal(false);
-
-  protected readonly describePath = describePath;
 
   /** Handed to the test and ship panels so they run on the saved draft. */
   protected readonly ensureSaved = (): Promise<boolean> => this.saveAll();
@@ -244,30 +192,60 @@ export class DraftPage {
       this.activeTab.set(start === 'test' || start === 'ship' ? start : 'build');
       this.smoke.set(null);
       this.failed.set(null);
+      this.hypothesisTyped.set(null);
+    });
+    // A rule draft opens as blocks, through the one editor.
+    effect(() => {
+      const d = this.draft();
+      if (d?.kind !== 'rule') return;
+      const id = d.id;
+      untracked(() => {
+        if (this.flow.draftId() !== id) void this.flow.open(id);
+      });
     });
     // Edits save on their own (REQ-STRAT-STUDIO-14). A version that could not
     // be saved waits for Retry or the next edit instead of trying forever.
     effect((onCleanup) => {
-      if (!this.dirty() || this.saving() || !this.canLab()) return;
-      if (this.isCode() && this.paramsError()) return;
+      if (!this.isCode() || !this.dirty() || this.saving() || !this.canLab()) return;
+      if (this.paramsError()) return;
       if (this.edits() === this.failed()?.edits) return;
       const timer = setTimeout(() => void this.save(), AUTOSAVE_MS);
       onCleanup(() => clearTimeout(timer));
     });
   }
 
+  /** Typing the hypothesis sends it once typing pauses, as one undo step. */
   protected setHypothesis(hypothesis: string): void {
-    const s = this.spec();
-    if (s) this.spec.set({ ...s, hypothesis });
+    this.hypothesisTyped.set(hypothesis);
+    if (this.hypothesisTimer) clearTimeout(this.hypothesisTimer);
+    this.hypothesisTimer = setTimeout(() => void this.sendHypothesis(), AUTOSAVE_MS);
   }
 
-  protected setSpec(doc: RuleSpecDoc): void {
-    this.spec.set(doc);
+  private async sendHypothesis(): Promise<boolean> {
+    if (this.hypothesisTimer) clearTimeout(this.hypothesisTimer);
+    this.hypothesisTimer = null;
+    const text = this.hypothesisTyped();
+    if (text === null) return true;
+    const edit: FlowEditRequest['edits'][number] = { op: 'set_text', hypothesis: text };
+    const ok = await this.flow.apply([edit], {
+      label: t('why it should work'),
+      join: 'hypothesis',
+    });
+    if (ok && this.hypothesisTyped() === text) this.hypothesisTyped.set(null);
+    return ok;
   }
 
-  protected applyJson(raw: Record<string, unknown>): void {
-    this.spec.set(toDoc(raw));
-    this.toasts.info(t('Loaded the JSON into the builder.'));
+  /** An admin pastes version 1 rules: the server turns them into edits of the blocks. */
+  protected async applyJson(raw: Record<string, unknown>): Promise<void> {
+    const d = this.draft();
+    if (!d) return;
+    try {
+      this.draft.set(await this.studio.update(d.id, { spec: raw }));
+      await this.flow.open(d.id);
+      this.toasts.info(t('Loaded the JSON into the steps.'));
+    } catch {
+      // The error interceptor already showed the API's message.
+    }
   }
 
   protected onDraftChanged(next: Draft): void {
@@ -319,6 +297,11 @@ export class DraftPage {
 
   /** Saves until nothing is pending: edits typed during a save go out too. */
   async saveAll(): Promise<boolean> {
+    if (this.isRule()) {
+      if (!(await this.sendHypothesis())) return false;
+      await this.flow.settled();
+      return !!this.draft() && !!this.flow.flow();
+    }
     while (this.dirty()) {
       if (!(await this.save())) return false;
     }
@@ -330,32 +313,28 @@ export class DraftPage {
     if (!d) return false;
     if (!this.dirty()) return true;
     if (!this.canLab()) return false;
-    if (d.kind === 'code' && this.paramsError()) {
+    if (d.kind !== 'code') return this.saveAll();
+    if (this.paramsError()) {
       this.toasts.error(this.paramsError() ?? '', t('Cannot save'));
       return false;
     }
     // Snapshot what is sent: edits typed during the request stay unsaved.
     const sourceSent = this.source();
     const paramsSent = this.paramsText();
-    const specSent = JSON.stringify(this.spec());
     const editsSent = this.edits();
     this.saving.set(true);
     try {
-      const body =
-        d.kind === 'code'
-          ? { source_code: sourceSent, spec: JSON.parse(paramsSent) as Record<string, unknown> }
-          : { spec: JSON.parse(specSent) as Record<string, unknown> };
+      const body = {
+        source_code: sourceSent,
+        spec: JSON.parse(paramsSent) as Record<string, unknown>,
+      };
       const next = await this.studio.update(d.id, body, true);
       // Another draft opened while this one saved: its page is not touched.
       if (this.draft()?.id !== d.id) return true;
       this.draft.set(next);
       this.failed.set(null);
-      if (d.kind === 'code') {
-        this.savedSource.set(sourceSent);
-        this.savedParams.set(paramsSent);
-      } else {
-        this.savedJson.set(specSent);
-      }
+      this.savedSource.set(sourceSent);
+      this.savedParams.set(paramsSent);
       return true;
     } catch (err) {
       if (this.draft()?.id === d.id) this.failed.set({ edits: editsSent, why: errorMessage(err) });
@@ -422,32 +401,12 @@ export class DraftPage {
     try {
       const next = await this.studio.update(d.id, { name });
       this.draft.set(next);
+      // The name is part of the blocks: read their new revision.
+      if (next.kind === 'rule') await this.flow.open(next.id);
       this.closeRename();
       this.toasts.success(t('Renamed to {name}.', { name: next.name }));
     } catch {
       // The error interceptor already showed the API's message.
-    }
-  }
-
-  // ---- issues summary --------------------------------------------------------
-  /** Focus the control for an issue path, or the closest enclosing one. */
-  protected focusIssue(path: string): void {
-    const root = this.host.nativeElement;
-    let p = path;
-    for (;;) {
-      const el = root.querySelector<HTMLElement>(`[data-path="${CSS.escape(p)}"]`);
-      if (el) {
-        const target =
-          el.matches('input, select, textarea, button') || el.tabIndex >= 0
-            ? el
-            : (el.querySelector<HTMLElement>('input, select, textarea, button') ?? el);
-        target.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-        target.focus({ preventScroll: true });
-        return;
-      }
-      const cut = Math.max(p.lastIndexOf('.'), p.lastIndexOf('['));
-      if (cut <= 0) return;
-      p = p.slice(0, cut);
     }
   }
 

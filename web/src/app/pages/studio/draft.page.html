@@ -33,7 +33,7 @@
     [description]="
       isCode()
         ? ('Python code strategy, edited {when}.' | t: { when: (d.updated_at | ago) })
-        : ('Rule strategy, edited {when}.' | t: { when: (d.updated_at | ago) })
+        : ('Strategy made of steps, edited {when}.' | t: { when: (d.updated_at | ago) })
     "
   >
     <div class="meta">
@@ -56,17 +56,61 @@
     >
       {{ 'Rename' | t }}
     </button>
-    <button
-      actions
-      type="button"
-      class="btn save-btn"
-      [class.btn-primary]="dirty()"
-      [disabled]="!dirty() || saving() || !canLab()"
-      [attr.aria-busy]="saving()"
-      (click)="save()"
-    >
-      {{ saving() ? ('Saving…' | t) : dirty() ? ('Save' | t) : ('Saved' | t) }}
-    </button>
+    @if (isRule()) {
+      <div actions class="undo-bar" role="group" [attr.aria-label]="'Undo and redo' | t">
+        <button
+          type="button"
+          class="btn btn-ghost btn-compact undo"
+          [disabled]="!flow.canUndo() || !canLab()"
+          [attr.aria-label]="
+            flow.undoLabel() ? ('Undo: {what}' | t: { what: flow.undoLabel() }) : ('Undo' | t)
+          "
+          [title]="'Undo (Ctrl+Z)' | t"
+          (click)="flow.undo()"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M6 4 2.5 7.5 6 11M3 7.5h6.5a4 4 0 0 1 0 8H8" />
+          </svg>
+          <span class="undo-word">{{ 'Undo' | t }}</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-compact redo"
+          [disabled]="!flow.canRedo() || !canLab()"
+          [attr.aria-label]="
+            flow.redoLabel() ? ('Redo: {what}' | t: { what: flow.redoLabel() }) : ('Redo' | t)
+          "
+          [title]="'Redo (Ctrl+Shift+Z)' | t"
+          (click)="flow.redo()"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M10 4l3.5 3.5L10 11M13 7.5H6.5a4 4 0 0 0 0 8H8" />
+          </svg>
+          <span class="undo-word">{{ 'Redo' | t }}</span>
+        </button>
+        <span class="save-state" role="status">
+          {{
+            flow.saving() || dirty()
+              ? ('Saving…' | t)
+              : flow.refusal()
+                ? ('Not saved' | t)
+                : ('Saved' | t)
+          }}
+        </span>
+      </div>
+    } @else {
+      <button
+        actions
+        type="button"
+        class="btn save-btn"
+        [class.btn-primary]="dirty()"
+        [disabled]="!dirty() || saving() || !canLab()"
+        [attr.aria-busy]="saving()"
+        (click)="save()"
+      >
+        {{ saving() ? ('Saving…' | t) : dirty() ? ('Save' | t) : ('Saved' | t) }}
+      </button>
+    }
     @if (!canLab()) {
       <span actions><app-permission-note permission="lab.run" /></span>
     }
@@ -110,16 +154,16 @@
       >
         <span class="tab-step" aria-hidden="true">{{ i + 1 }}</span>
         {{ t.label | t }}
-        @if (t.id === 'build' && !isCode() && issues().length) {
+        @if (t.id === 'build' && problemCount()) {
           <span
             class="tab-badge"
             [attr.aria-label]="
-              issues().length === 1
-                ? ('1 problem' | t)
-                : ('{n} problems' | t: { n: issues().length })
+              problemCount() === 1
+                ? ('1 thing to fix' | t)
+                : ('{n} things to fix' | t: { n: problemCount() })
             "
           >
-            {{ issues().length }}
+            {{ problemCount() }}
           </span>
         }
       </button>
@@ -199,147 +243,105 @@
           </div>
         </section>
       }
-    } @else if (spec(); as s) {
-      <div class="build-grid">
-        <section *appSection class="page-section builder" aria-labelledby="rules-title">
-          <header class="section-head">
-            <h2 id="rules-title">{{ 'Rules' | t }}</h2>
-          </header>
-          <div class="section-body">
-            <app-rule-builder
-              [spec]="s"
-              (specChange)="setSpec($event)"
-              [kinds]="kinds()"
-              [assetClasses]="assetClasses()"
-              [issues]="issueMap()"
-            />
-          </div>
-        </section>
+    } @else {
+      <app-flow-build [readonly]="!canLab()" />
 
-        <aside class="preview" aria-labelledby="check-title">
-          <section *appSection class="page-section">
-            <header class="section-head">
-              <h2 id="check-title">{{ 'Check' | t }}</h2>
-              @switch (validationState()) {
-                @case ('valid') {
-                  <app-status-pill status="pass" [label]="'Valid' | t" />
+      <section *appSection class="page-section try" aria-labelledby="try-title">
+        <header class="section-head">
+          <h2 id="try-title">{{ 'Try it on sample data' | t }}</h2>
+          <button
+            type="button"
+            class="btn"
+            [disabled]="checking() || !canLab() || problemCount() > 0"
+            [attr.aria-busy]="checking()"
+            (click)="check()"
+          >
+            {{ checking() ? ('Checking…' | t) : ('Check on sample data' | t) }}
+          </button>
+        </header>
+        <div class="section-body check-body">
+          <p class="hint">
+            {{
+              'Runs the steps on sample data and shows how many signals they give. Nothing is saved or traded.'
+                | t
+            }}
+          </p>
+          @if (smoke(); as sm) {
+            <div class="smoke" role="status">
+              <app-status-pill
+                [status]="sm.valid && sm.smoke?.ok ? 'pass' : 'fail'"
+                [label]="sm.valid && sm.smoke?.ok ? ('Runs' | t) : ('Fails' | t)"
+              />
+              @if (sm.smoke; as run) {
+                <span class="smoke-line">
+                  {{
+                    run.signals === 1
+                      ? ('{n} evaluations on {data}, 1 signal.'
+                        | t
+                          : {
+                              n: run.evaluations,
+                              data:
+                                run.data === 'sample'
+                                  ? ('synthetic sample data' | t)
+                                  : run.tickers.join(', '),
+                            })
+                      : ('{n} evaluations on {data}, {signals} signals.'
+                        | t
+                          : {
+                              n: run.evaluations,
+                              data:
+                                run.data === 'sample'
+                                  ? ('synthetic sample data' | t)
+                                  : run.tickers.join(', '),
+                              signals: run.signals,
+                            })
+                  }}
+                </span>
+                @for (e of run.errors; track $index) {
+                  <p class="error">{{ e }}</p>
                 }
-                @case ('invalid') {
-                  <app-status-pill
-                    status="fail"
-                    [label]="
-                      issues().length === 1
-                        ? ('1 problem' | t)
-                        : ('{n} problems' | t: { n: issues().length })
-                    "
-                  />
-                }
-                @case ('checking') {
-                  <app-status-pill status="running" [label]="'Checking…' | t" />
-                }
+              } @else {
+                <span>{{ 'Fix the steps above, then check again.' | t }}</span>
               }
-            </header>
-            <div class="section-body check-body">
-              <p class="hint">
-                {{
-                  'Runs the rules on sample data and shows how many signals they give. Nothing is saved or traded.'
-                    | t
-                }}
-              </p>
-              <button
-                type="button"
-                class="btn check-btn"
-                [disabled]="checking() || !canLab()"
-                [attr.aria-busy]="checking()"
-                (click)="check()"
-              >
-                {{ checking() ? ('Checking…' | t) : ('Check on sample data' | t) }}
-              </button>
-              @if (validationHint(); as h) {
-                <p class="notice callout" data-tone="warn">{{ h }}</p>
-              }
-              @if (issues().length) {
-                <div
-                  class="issues callout"
-                  data-tone="loss"
-                  role="region"
-                  [attr.aria-label]="'Problems to fix' | t"
-                >
-                  <p class="issues-title">{{ 'Fix these before testing:' | t }}</p>
-                  <ul>
-                    @for (issue of issues(); track $index) {
-                      <li>
-                        <button type="button" class="issue-link" (click)="focusIssue(issue.path)">
-                          <span class="issue-path">{{ describePath(issue.path) }}</span>
-                          <span>{{ issue.message }}</span>
-                        </button>
-                      </li>
-                    }
-                  </ul>
-                </div>
-              }
-              @if (smoke(); as sm) {
-                <div class="smoke" role="status">
-                  <app-status-pill
-                    [status]="sm.valid && sm.smoke?.ok ? 'pass' : 'fail'"
-                    [label]="sm.valid && sm.smoke?.ok ? ('Runs' | t) : ('Fails' | t)"
-                  />
-                  @if (sm.smoke; as run) {
-                    <span class="smoke-line">
-                      {{
-                        run.signals === 1
-                          ? ('{n} evaluations on {data}, 1 signal.'
-                            | t
-                              : {
-                                  n: run.evaluations,
-                                  data:
-                                    run.data === 'sample'
-                                      ? ('synthetic sample data' | t)
-                                      : run.tickers.join(', '),
-                                })
-                          : ('{n} evaluations on {data}, {signals} signals.'
-                            | t
-                              : {
-                                  n: run.evaluations,
-                                  data:
-                                    run.data === 'sample'
-                                      ? ('synthetic sample data' | t)
-                                      : run.tickers.join(', '),
-                                  signals: run.signals,
-                                })
-                      }}
-                    </span>
-                    @for (e of run.errors; track $index) {
-                      <p class="error">{{ e }}</p>
-                    }
-                  } @else {
-                    <span>{{ 'Fix the problems above, then check again.' | t }}</span>
-                  }
-                  @if (sm.error_detail) {
-                    <app-job-failure
-                      [text]="'The check failed.' | t"
-                      [detail]="sm.error_detail"
-                      [live]="false"
-                    />
-                  }
-                </div>
+              @if (sm.error_detail) {
+                <app-job-failure
+                  [text]="'The check failed.' | t"
+                  [detail]="sm.error_detail"
+                  [live]="false"
+                />
               }
             </div>
-          </section>
-
-          @if (canSeeJson()) {
-            <details class="json">
-              <summary class="json-head">
-                <span class="disclosure-chev" aria-hidden="true"></span>
-                <h2 id="json-title">{{ 'Show JSON' | t }}</h2>
-                <span class="muted">{{ 'What the API stores' | t }}</span>
-              </summary>
-              <div class="json-body">
-                <app-spec-json [spec]="s" (apply)="applyJson($event)" />
-              </div>
-            </details>
           }
-        </aside>
+        </div>
+      </section>
+
+      @if (canSeeJson() && flow.check()?.rules; as rules) {
+        <details class="json">
+          <summary class="json-head">
+            <span class="disclosure-chev" aria-hidden="true"></span>
+            <h2 id="json-title">{{ 'Show JSON' | t }}</h2>
+            <span class="muted">{{ 'The rules it runs as' | t }}</span>
+          </summary>
+          <div class="json-body">
+            <app-spec-json [spec]="rules" (apply)="applyJson($event)" />
+          </div>
+        </details>
+      }
+
+      <!-- Phones and tablets: the test is one tap away, always at the bottom. -->
+      <div class="test-bar">
+        <p class="test-bar-words">
+          {{
+            problemCount() === 0
+              ? ('Ready to test.' | t)
+              : problemCount() === 1
+                ? ('1 thing to fix before a test.' | t)
+                : ('{n} things to fix before a test.' | t: { n: problemCount() })
+          }}
+        </p>
+        <button type="button" class="btn btn-primary" (click)="activeTab.set('test')">
+          {{ 'See how it did' | t }}
+        </button>
       </div>
     }
   </div>
@@ -352,13 +354,13 @@
         <p>{{ 'Code strategies are turned off on this server. Ask your admin.' | t }}</p>
       </div>
     } @else {
-      @if (!isCode() && issues().length) {
+      @if (problemCount()) {
         <p class="notice callout" data-tone="warn">
           {{
-            issues().length === 1
-              ? ('The rules have a problem. Fix them on the Build tab before testing.' | t)
-              : ('The rules have {n} problems. Fix them on the Build tab before testing.'
-                | t: { n: issues().length })
+            problemCount() === 1
+              ? ('One step needs setting up. Fix it on the Build tab before testing.' | t)
+              : ('{n} steps need setting up. Fix them on the Build tab before testing.'
+                | t: { n: problemCount() })
           }}
         </p>
       }
@@ -367,7 +369,7 @@
         [specInterval]="spec()?.interval ?? '1d'"
         [specTickers]="spec()?.universe?.tickers ?? null"
         [assetClass]="spec()?.universe?.asset_classes?.[0] ?? 'equity'"
-        [hypothesis]="spec()?.hypothesis ?? ''"
+        [hypothesis]="hypothesis()"
         (hypothesisChange)="setHypothesis($event)"
         [ensureSaved]="ensureSaved"
       />

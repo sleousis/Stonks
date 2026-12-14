@@ -1,0 +1,267 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef, Component, inject } from '@angular/core';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+
+import { provideApi } from '../../../api/provide-api';
+import { CATALOGUE, dipFlow, saved } from '../../../../testing/block-fixtures';
+import { MEANING_OPS, type MeaningOp } from '../../../../testing/edit-walk';
+import { nextRequest, tick } from '../../../../testing/http';
+import { FlowBuild } from './flow-build';
+import { FlowEditor } from './flow-editor';
+import type { FlowEdit } from './flow-model';
+
+const DRAFT = 'draft_abc123';
+const EDIT_URL = `/api/studio/drafts/${DRAFT}/flow/edits`;
+
+@Component({
+  selector: 'app-host',
+  imports: [FlowBuild],
+  providers: [FlowEditor],
+  template: `<app-flow-build />`,
+})
+class Host {
+  readonly editor = inject(FlowEditor);
+}
+
+function stubWidth(wide: boolean): void {
+  (globalThis as { matchMedia?: unknown }).matchMedia = () => ({
+    matches: wide,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  });
+}
+
+describe('FlowBuild, the step list', () => {
+  let fixture: ComponentFixture<Host>;
+  let controller: HttpTestingController;
+  let el: HTMLElement;
+
+  async function setup(wide = true): Promise<void> {
+    stubWidth(wide);
+    TestBed.configureTestingModule({
+      imports: [Host],
+      providers: [...provideApi(), provideHttpClientTesting()],
+    });
+    controller = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(Host);
+    el = fixture.nativeElement;
+    const opening = fixture.componentInstance.editor.open(DRAFT);
+    (await nextRequest(controller, `/api/studio/drafts/${DRAFT}/flow`)).flush(dipFlow());
+    (await nextRequest(controller, '/api/studio/blocks')).flush(CATALOGUE);
+    await opening;
+    await settle();
+  }
+
+  afterEach(() => {
+    delete (globalThis as { matchMedia?: unknown }).matchMedia;
+    controller.verify();
+  });
+
+  async function settle(): Promise<void> {
+    for (let i = 0; i < 3; i++) {
+      await tick(2);
+      fixture.detectChanges();
+      TestBed.inject(ApplicationRef).tick();
+    }
+  }
+
+  /** The next edit sent, answered with no undo. */
+  async function sent(): Promise<FlowEdit[]> {
+    const req = await nextRequest(controller, EDIT_URL, 'POST');
+    const body = req.request.body as { edits: FlowEdit[] };
+    req.flush(saved(fixture.componentInstance.editor.flow()!, [{ op: 'set_text', name: 'x' }]));
+    await settle();
+    return body.edits;
+  }
+
+  function row(name: string): HTMLButtonElement {
+    const rows = [...el.querySelectorAll<HTMLButtonElement>('.step-main')];
+    const found = rows.find((r) => r.querySelector('.step-name')?.textContent?.trim() === name);
+    if (!found) throw new Error(`no row ${name}: ${rows.map((r) => r.textContent).join(' | ')}`);
+    return found;
+  }
+
+  function button(name: string, root: ParentNode = el): HTMLButtonElement {
+    const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === name,
+    );
+    if (!found) throw new Error(`no button ${name}`);
+    return found;
+  }
+
+  function change(
+    control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+    value: string,
+  ) {
+    control.value = value;
+    control.dispatchEvent(new Event('change'));
+  }
+
+  async function open(name: string): Promise<HTMLElement> {
+    row(name).click();
+    await settle();
+    return el.querySelector<HTMLElement>('app-block-form')!;
+  }
+
+  it('lists the blocks as ordered steps with name, sentence and state (REQ-FLOW-STEP-2, REQ-FLOW-A11Y-3)', async () => {
+    await setup();
+    const lanes = [...el.querySelectorAll('ol.lanes > li .lane-name')].map((h) =>
+      h.textContent?.trim(),
+    );
+    expect(lanes).toEqual(['Choose from', 'Measure', 'Decide', 'How much', 'Holdings']);
+    const buy = row('Buy when');
+    expect(buy.textContent).toContain('How hard it fell or rose is under 30');
+    expect(buy.textContent).toContain('Ready');
+    // A screen reader hears what it reads, too.
+    expect(buy.querySelector('.visually-hidden')!.textContent).toContain(
+      'Reads Price, How hard it fell or rose, Average price.',
+    );
+    expect(el.querySelector('.sells')!.textContent).toContain('Sells when the sell rule says yes');
+  });
+
+  it('walks every change the map allows through the step list (REQ-FLOW-STEP-1)', async () => {
+    await setup();
+    const seen = new Set<MeaningOp>();
+    const note = (edits: FlowEdit[]) => edits.forEach((e) => seen.add(e.op as MeaningOp));
+
+    // add_block: the Add list of a lane.
+    button('Add a measure').click();
+    await settle();
+    const choice = [...document.querySelectorAll<HTMLButtonElement>('.choice')].find((b) =>
+      b.textContent?.includes('Usual move'),
+    )!;
+    choice.click();
+    note(await sent());
+
+    // set_fields: a setting.
+    let form = await open('How hard it fell or rose');
+    change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
+    const fields = await sent();
+    expect(fields).toEqual([{ op: 'set_fields', id: 'rsi14', set: { period: 10 } }]);
+    note(fields);
+
+    // connect and disconnect: what a block reads.
+    form = await open('Hold');
+    change(form.querySelector<HTMLSelectElement>('#in-rank')!, 'sma50');
+    note(await sent());
+    change(form.querySelector<HTMLSelectElement>('#in-sell')!, '');
+    note(await sent());
+
+    // set_text and set_interval: the head of the list.
+    change(el.querySelector<HTMLTextAreaElement>('#flow-description')!, 'Buys a dip.');
+    note(await sent());
+    change(el.querySelector<HTMLSelectElement>('#flow-interval')!, '1w');
+    note(await sent());
+
+    // remove_block.
+    form = await open('Price');
+    button('Remove this block', form).click();
+    note(await sent());
+
+    expect([...seen].sort()).toEqual([...MEANING_OPS].sort());
+  });
+
+  it('edits nested conditions in the same form as the map (REQ-FLOW-MAP-4)', async () => {
+    await setup();
+    const form = await open('Buy when');
+    change(form.querySelector<HTMLSelectElement>('#rule-form')!, 'any');
+    const edits = await sent();
+    expect(edits[0]).toEqual({
+      op: 'set_fields',
+      id: 'buy',
+      set: {
+        all: null,
+        any: [
+          ['rsi14', '<', 30],
+          ['close', '>', 'sma50'],
+        ],
+        not: null,
+        is: null,
+      },
+    });
+    // The answer kept "all": a group goes on the end of it.
+    button('+ Add a group', form).click();
+    const group = await sent();
+    expect((group[0] as unknown as { set: { all: unknown[] } }).set.all.at(-1)).toEqual({
+      any: [['rsi14', '>', 0]],
+    });
+  });
+
+  it('opens the settings beside the list on a wide screen and in a sheet on a narrow one', async () => {
+    await setup(true);
+    await open('Buy when');
+    expect(el.querySelector('aside.panel app-block-form')).not.toBeNull();
+    expect(el.querySelector('app-sheet')).toBeNull();
+    controller.verify();
+    TestBed.resetTestingModule();
+
+    await setup(false);
+    await open('Buy when');
+    expect(el.querySelector('aside.panel')).toBeNull();
+    expect(el.querySelector('app-sheet app-block-form')).not.toBeNull();
+  });
+
+  it('undoes and redoes from the keyboard, but leaves a text field its own undo (REQ-FLOW-A11Y-1)', async () => {
+    await setup();
+    const form = await open('How hard it fell or rose');
+    change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
+    await sent();
+    const host = el.querySelector('app-flow-build')!;
+    // In a number field Ctrl+Z is the field's.
+    form
+      .querySelector('#set-period')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    expect(controller.match(EDIT_URL)).toHaveLength(0);
+    row('Price').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+    );
+    expect((await sent())[0].op).toBe('set_text');
+    host.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true }),
+    );
+    await sent();
+  });
+
+  it('says "Never sells by its own rule" when nothing sells (REQ-FLOW-STEP-5)', async () => {
+    await setup();
+    const form = await open('Hold');
+    change(form.querySelector<HTMLSelectElement>('#in-sell')!, '');
+    const req = await nextRequest(controller, EDIT_URL, 'POST');
+    const flow = dipFlow();
+    const hold = flow.document.blocks!.find((b) => b.id === 'hold')!;
+    delete hold.in!['sell'];
+    delete hold.set!['stop_loss'];
+    req.flush(saved(flow, []));
+    await settle();
+    expect(el.querySelector('.sells')!.textContent).toContain('Never sells by its own rule.');
+  });
+
+  it('shows each block’s problem with its one-tap fix in the same place (REQ-FLOW-START-4)', async () => {
+    await setup();
+    const editor = fixture.componentInstance.editor;
+    const flow = dipFlow();
+    flow.check = {
+      ...flow.check,
+      ready: false,
+      problems: [
+        {
+          code: 'no_rank',
+          blocks: ['hold'],
+          field: 'rank',
+          weight: 'unfinished',
+          message: { en: 'Hold needs a measure to pick the best by.', el: 'x' },
+          fix: {
+            text: { en: 'Use How hard it fell or rose.', el: 'y' },
+            edits: [{ op: 'connect', to: 'hold', input: 'rank', from: 'rsi14' }],
+          },
+        },
+      ],
+    };
+    editor.flow.set(flow);
+    await settle();
+    expect(row('Hold').textContent).toContain('Needs setup');
+    const form = await open('Hold');
+    button('Use How hard it fell or rose.', form).click();
+    expect(await sent()).toEqual([{ op: 'connect', to: 'hold', input: 'rank', from: 'rsi14' }]);
+  });
+});

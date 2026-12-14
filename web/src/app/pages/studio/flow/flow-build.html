@@ -1,0 +1,96 @@
+<p class="visually-hidden" aria-live="polite">{{ editor.announcement() }}</p>
+
+@if (!editor.flow()) {
+  @if (editor.loadError(); as err) {
+    <app-error-state
+      [title]="'Could not open the steps of this strategy' | t"
+      [error]="err"
+      (retry)="retry()"
+    />
+  } @else {
+    <app-loading-state [label]="'Loading the steps' | t" [rows]="6" />
+  }
+} @else {
+  @if (editor.refusal(); as r) {
+    <div class="callout refusal" data-tone="warn" role="alert">
+      <p class="callout-title">{{ 'That change was not saved. Change it and try again.' | t }}</p>
+      @if (r.problems.length) {
+        <ul>
+          @for (p of r.problems; track $index) {
+            <li>{{ say(p.message) }} {{ say(p.fix.text) }}</li>
+          }
+        </ul>
+      } @else {
+        <p>{{ r.message }}</p>
+      }
+    </div>
+  }
+  @if (leftOut().length) {
+    <div class="callout" role="note">
+      <p class="callout-title">{{ 'Some parts of the old rules have no block yet' | t }}</p>
+      <p>
+        {{
+          'They stay in the draft until your first change here: {parts}.'
+            | t: { parts: leftOut().join(', ') }
+        }}
+      </p>
+    </div>
+  }
+
+  <div class="build" [class.wide]="wide()">
+    <app-flow-steps [selected]="open()" [readonly]="readonly()" (opened)="openBlock($event)" />
+
+    @if (wide()) {
+      <aside class="panel" [attr.aria-label]="'Settings of the step' | t">
+        @if (open(); as id) {
+          <fieldset class="lock" [disabled]="readonly()">
+            <app-block-form [blockId]="id" (removed)="removed()" />
+          </fieldset>
+        } @else {
+          <div class="panel-empty">
+            <p class="panel-lead">{{ 'Pick a step to change it.' | t }}</p>
+            @if (editor.blocking().length) {
+              <p class="panel-sub">
+                {{
+                  editor.blocking().length === 1
+                    ? ('1 thing to fix before a test:' | t)
+                    : ('{n} things to fix before a test:' | t: { n: editor.blocking().length })
+                }}
+              </p>
+              <ul class="to-fix">
+                @for (p of editor.blocking(); track $index) {
+                  <li>
+                    @if (p.blocks[0]; as b) {
+                      <button type="button" class="fix-link" (click)="openBlock(b)">
+                        {{ say(p.message) }}
+                      </button>
+                    } @else {
+                      {{ say(p.message) }}
+                    }
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="panel-sub ready">{{ 'Every step is set. It is ready to test.' | t }}</p>
+            }
+          </div>
+        }
+      </aside>
+    } @else {
+      <app-sheet [open]="!!open()" labelledBy="block-form-title" (dismiss)="closeBlock()">
+        <div class="sheet-form">
+          @if (open(); as id) {
+            <fieldset class="lock" [disabled]="readonly()">
+              <app-block-form
+                [blockId]="id"
+                [closable]="true"
+                (closed)="closeBlock()"
+                (removed)="removed()"
+              />
+            </fieldset>
+          }
+        </div>
+      </app-sheet>
+    }
+  </div>
+}

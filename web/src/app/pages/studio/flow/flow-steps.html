@@ -1,0 +1,110 @@
+<div class="flow-head">
+  <div class="field">
+    <label for="flow-interval">{{ 'Each candle is' | t }}</label>
+    <select
+      id="flow-interval"
+      class="input"
+      [disabled]="readonly()"
+      (change)="setInterval($any($event.target).value)"
+    >
+      @for (iv of intervals; track iv) {
+        <option [value]="iv" [selected]="iv === interval()">{{ intervalWord(iv) }}</option>
+      }
+      @if (!intervals.includes($any(interval()))) {
+        <option [value]="interval()" selected>{{ intervalWord(interval()) }}</option>
+      }
+    </select>
+  </div>
+  <div class="field">
+    <label for="flow-description">
+      {{ 'What it does, in your words' | t }}
+      <span class="optional">{{ 'optional' | t }}</span>
+    </label>
+    <textarea
+      id="flow-description"
+      class="input"
+      rows="2"
+      maxlength="2000"
+      [readonly]="readonly()"
+      [value]="doc()?.description ?? ''"
+      (change)="setDescription($any($event.target).value)"
+    ></textarea>
+  </div>
+</div>
+
+<ol class="lanes" [attr.aria-label]="'Your strategy, step by step' | t">
+  @for (l of lanes(); track l.lane; let n = $index) {
+    <li class="lane" [attr.data-lane]="l.lane" [attr.aria-labelledby]="'lane-' + l.lane">
+      <div class="lane-head">
+        <span class="lane-number" aria-hidden="true">{{ n + 1 }}</span>
+        <div class="lane-words">
+          <h3 class="lane-name" [id]="'lane-' + l.lane">{{ l.name }}</h3>
+          <p class="lane-hint">{{ hints[l.lane] | t }}</p>
+        </div>
+      </div>
+
+      @if (l.rows.length) {
+        <ol class="steps">
+          @for (row of l.rows; track row.block.id) {
+            @let st = state(row);
+            <li class="step" [class.selected]="selected() === row.block.id" [attr.data-state]="st">
+              <button
+                type="button"
+                class="step-main"
+                [attr.data-block]="row.block.id"
+                [attr.aria-current]="selected() === row.block.id ? 'true' : null"
+                (click)="opened.emit(row.block.id)"
+              >
+                <span class="step-top">
+                  <span class="step-name">{{ name(row) }}</span>
+                  <app-block-state [state]="st" [label]="stateWords(row)" />
+                </span>
+                <span class="step-sentence">{{ sentence(row) }}</span>
+                <span class="visually-hidden">{{ reads(row) }}</span>
+                @for (note of notes().get(row.block.id) ?? []; track $index) {
+                  <span class="step-note">{{ note }}</span>
+                }
+              </button>
+            </li>
+          }
+        </ol>
+      }
+
+      @if (l.lane === 'decide') {
+        <p class="sells" [class.never]="neverSells()">
+          @if (neverSells()) {
+            <svg class="sells-mark" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 1.5 10.8 10H1.2Z" />
+            </svg>
+          }
+          {{ sells() }}
+        </p>
+      }
+
+      @if (!readonly()) {
+        @let adds = addOptions(l.lane, l.offered);
+        @if (adds.length) {
+          <div class="lane-add">
+            @for (a of adds; track a.label) {
+              <button type="button" class="btn btn-compact add-btn" (click)="a.run()">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+                {{ a.label }}
+              </button>
+            }
+          </div>
+        }
+      }
+    </li>
+  }
+</ol>
+
+@if (adding(); as lane) {
+  <app-add-block
+    [open]="true"
+    [lane]="lane"
+    [catalogue]="catalogue()"
+    [title]="addTitle()"
+    (picked)="pick($event)"
+    (cancelled)="adding.set(null)"
+  />
+}

@@ -1,0 +1,131 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.rows {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part {
+  min-width: 0;
+  border-bottom: 1px solid var(--rule);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+// One comparison: left, the comparison, right, then its actions. It stacks
+// in a narrow panel and sits on one line once there is room.
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+
+  // Narrow: the left side on its own line, then the comparison and the right.
+  > .side:first-child,
+  > .row-actions {
+    grid-column: 1 / -1;
+  }
+
+  @container (min-width: 520px) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(7rem, 0.8fr) minmax(0, 1.2fr);
+
+    > .side:first-child {
+      grid-column: auto;
+    }
+  }
+}
+
+.side {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+
+  select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .num {
+    flex: 0 1 7rem;
+    min-width: 5rem;
+    font-family: var(--font-figure);
+  }
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.remove {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  color: var(--muted);
+
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+
+  &:hover:not(:disabled) {
+    color: var(--down);
+  }
+}
+
+// A group is a hairline rule on its left and an indent, never a box in a box.
+.nest {
+  margin: var(--space-2) 0;
+  padding: var(--space-1) 0 var(--space-1) var(--space-4);
+  border-left: 2px solid var(--accent-line);
+
+  @include bp.phone {
+    padding-left: var(--space-3);
+  }
+
+  &.not {
+    border-left-color: var(--warn);
+  }
+}
+
+.nest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.nest-word {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-2);
+}
+
+.form {
+  max-width: 18rem;
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}

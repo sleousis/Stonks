@@ -1,0 +1,546 @@
+// What the step list and the map draw from a strategy made of blocks, as pure
+// functions over the server's document and catalogue (visual-studio.md
+// sections 6, 7 and 15). Nothing here keeps a block list of its own: kinds,
+// inputs, settings and words all come from GET /api/studio/blocks.
+
+import type {
+  BlockCatalogue,
+  CatalogueBlock,
+  CatalogueSetting,
+  FlowBlock,
+  FlowCheck,
+  FlowDocument,
+  FlowEditRequest,
+  FlowProblem,
+  Text,
+} from '../../../api/models';
+import { activeLanguage } from '../../../core/i18n/language';
+import { msg, t } from '../../../core/i18n/translate';
+
+export type FlowEdit = FlowEditRequest['edits'][number];
+export type Lane = CatalogueBlock['lane'];
+export type FlowType = CatalogueBlock['outputs'][number];
+export type BlockState =
+  'off' | 'not_used' | 'needs_setup' | 'failed' | 'check_this' | 'updating' | 'ready';
+/** What a rule feeds: Buy when, Sell when, or nothing yet. */
+export type RuleRole = 'buy' | 'sell' | null;
+
+/** The order the strategy works in, top to bottom (REQ-FLOW-STEP-2). */
+export const LANES: readonly Lane[] = ['choose_from', 'measure', 'decide', 'how_much', 'holdings'];
+
+/** The same pattern as the server's block id. */
+const ID = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
+
+/** A text from the server in the console language. */
+export function say(text: Text | null | undefined): string {
+  if (!text) return '';
+  return activeLanguage() === 'el' ? text.el || text.en : text.en;
+}
+
+/** The catalogue by kind. */
+export function kinds(catalogue: BlockCatalogue | null): ReadonlyMap<string, CatalogueBlock> {
+  return new Map((catalogue?.blocks ?? []).map((b) => [b.kind, b]));
+}
+
+export function blocksOf(doc: FlowDocument | null): FlowBlock[] {
+  return doc?.blocks ?? [];
+}
+
+/** The id of the block feeding `input` of `block`, or null. */
+export function source(block: FlowBlock, input: string): string | null {
+  const v = block.in?.[input];
+  return typeof v === 'string' ? v : null;
+}
+
+/** The connections into a block, as `[input, from]`. */
+export function inputsOf(block: FlowBlock): [string, string][] {
+  return Object.entries(block.in ?? {}).filter((e): e is [string, string] => {
+    return typeof e[1] === 'string';
+  });
+}
+
+/** Whether a rule feeds Buy when or Sell when of a Hold block. */
+export function roleOf(doc: FlowDocument | null, id: string): RuleRole {
+  for (const b of blocksOf(doc)) {
+    if (source(b, 'buy') === id) return 'buy';
+    if (source(b, 'sell') === id) return 'sell';
+  }
+  return null;
+}
+
+export interface StepRow {
+  block: FlowBlock;
+  /** Null for a kind this server does not know. */
+  kind: CatalogueBlock | null;
+  role: RuleRole;
+}
+
+export interface StepLane {
+  lane: Lane;
+  rows: StepRow[];
+}
+
+/**
+ * The blocks lane by lane in the order the strategy works. In Decide the buy
+ * rules come first, then the sell rules, then the rest, so the list reads
+ * like the strategy is said.
+ */
+export function stepLanes(doc: FlowDocument | null, catalogue: BlockCatalogue | null): StepLane[] {
+  const byKind = kinds(catalogue);
+  const rank: Record<string, number> = { buy: 0, sell: 1 };
+  return LANES.map((lane) => {
+    const rows = blocksOf(doc)
+      .map((block) => ({
+        block,
+        kind: byKind.get(block.kind) ?? null,
+        role: roleOf(doc, block.id),
+      }))
+      .filter((r) => (r.kind?.lane ?? 'measure') === lane);
+    if (lane === 'decide') {
+      rows.sort((a, b) => (rank[a.role ?? ''] ?? 2) - (rank[b.role ?? ''] ?? 2));
+    }
+    return { lane, rows };
+  });
+}
+
+/** Problems that name this block, the worst first. */
+export function problemsOf(check: FlowCheck | null, id: string): FlowProblem[] {
+  const order = { refused: 0, unfinished: 1, warning: 2 } as const;
+  return (check?.problems ?? [])
+    .filter((p) => p.blocks.includes(id))
+    .sort((a, b) => order[a.weight] - order[b.weight]);
+}
+
+/**
+ * The one state a block shows, the first that applies (design section 15).
+ * Off, Failed and Updating join with the stages that can cause them.
+ */
+export function stateOf(check: FlowCheck | null, id: string): BlockState {
+  if (check?.unused.includes(id)) return 'not_used';
+  const problems = problemsOf(check, id);
+  if (problems.some((p) => p.weight !== 'warning')) return 'needs_setup';
+  if (problems.length) return 'check_this';
+  return 'ready';
+}
+
+/** The words of a state, from the catalogue. */
+export function stateName(catalogue: BlockCatalogue | null, state: BlockState): string {
+  return say(catalogue?.states.find((s) => s.id === state)?.name) || state;
+}
+
+// ---- names -------------------------------------------------------------------
+
+/** The name a person reads for a block: a rule says what it feeds. */
+export function nameOf(row: Pick<StepRow, 'block' | 'kind' | 'role'>): string {
+  if (row.block.kind === 'decide.when') {
+    if (row.role === 'buy') return t('Buy when');
+    if (row.role === 'sell') return t('Sell when');
+  }
+  return say(row.kind?.name) || row.block.kind;
+}
+
+/** A short name of a block, to pick it as one side of a condition. */
+export function shortName(
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+  id: string,
+): string {
+  const block = blocksOf(doc).find((b) => b.id === id);
+  if (!block) return id;
+  const kind = kinds(catalogue).get(block.kind) ?? null;
+  const name = say(kind?.name) || block.kind;
+  const period = block.set?.['period'];
+  // Two averages read apart by their length: "Average price, 50 days".
+  const same = blocksOf(doc).filter((b) => b.kind === block.kind).length > 1;
+  if (same && typeof period === 'number') return `${name}, ${lengthWords(period, doc)}`;
+  if (same) return `${name} (${id})`;
+  return name;
+}
+
+function interval(doc: FlowDocument | null): string {
+  return doc?.decides?.interval ?? '1d';
+}
+
+/** "14 days" on a daily strategy, "14 candles" on any other. */
+export function lengthWords(n: number, doc: FlowDocument | null): string {
+  if (interval(doc) === '1d') return n === 1 ? t('1 day') : t('{n} days', { n });
+  return n === 1 ? t('1 candle') : t('{n} candles', { n });
+}
+
+/** A share such as 0.08 as "8%". */
+export function percent(value: number): string {
+  const n = Math.round(value * 10000) / 100;
+  return `${n}%`;
+}
+
+/** A setting's value as a person reads it. */
+export function valueWords(
+  setting: CatalogueSetting,
+  value: unknown,
+  doc: FlowDocument | null,
+): string {
+  if (value === null || value === undefined || value === '') return t('not set');
+  if (setting.choices) {
+    const ids = Array.isArray(value) ? value : [value];
+    return ids
+      .map((v) => say(setting.choices?.find((c) => c.id === v)?.name) || String(v))
+      .join(', ');
+  }
+  if (typeof value === 'boolean') return value ? t('yes') : t('no');
+  if (typeof value === 'number') {
+    if (setting.unit === 'candles') return lengthWords(value, doc);
+    if (setting.unit === 'share') return percent(value);
+    if (setting.unit === 'times') return value === 1 ? t('1 time') : t('{n} times', { n: value });
+    if (setting.unit === 'names') return value === 1 ? t('1 name') : t('{n} names', { n: value });
+    return String(value);
+  }
+  if (Array.isArray(value)) return listWords(value.map(String));
+  return String(value);
+}
+
+/** "AAPL.US, MSFT.US and 3 more". */
+export function listWords(items: string[], shown = 3): string {
+  if (items.length <= shown) return items.join(', ');
+  return t('{names} and {n} more', {
+    names: items.slice(0, shown).join(', '),
+    n: items.length - shown,
+  });
+}
+
+// ---- conditions ----------------------------------------------------------------
+
+/** A comparison row: an input or a number on each side. */
+export type Row = [string | number, string, string | number];
+/** A row, or a nested group. */
+export type Part = Row | { all: Part[] } | { any: Part[] } | { not: Part };
+export type Form = 'all' | 'any' | 'not' | 'is';
+
+export const OPS: readonly { id: string; words: string }[] = [
+  { id: '<', words: msg('is under') },
+  { id: '<=', words: msg('is at most') },
+  { id: '>', words: msg('is over') },
+  { id: '>=', words: msg('is at least') },
+  { id: 'crosses_above', words: msg('rises above') },
+  { id: 'crosses_below', words: msg('falls under') },
+];
+
+export function isRow(part: unknown): part is Row {
+  return Array.isArray(part) && part.length === 3;
+}
+
+/**
+ * The conditions of a rule as one group the editor can show: a bare `is`
+ * row becomes a group of one, so a person always adds to a list.
+ */
+export function rulePart(set: Record<string, unknown> | undefined): {
+  form: 'all' | 'any' | 'not';
+  rows: Part[];
+} {
+  const s = set ?? {};
+  if (Array.isArray(s['any'])) return { form: 'any', rows: s['any'] as Part[] };
+  if (s['not'] !== undefined && s['not'] !== null) return { form: 'not', rows: [s['not'] as Part] };
+  if (Array.isArray(s['is'])) return { form: 'all', rows: [s['is'] as Row] };
+  return { form: 'all', rows: Array.isArray(s['all']) ? (s['all'] as Part[]) : [] };
+}
+
+/** Settings that hold `rows` under `form`, with every other form cleared. */
+export function ruleSettings(form: 'all' | 'any' | 'not', rows: Part[]): Record<string, unknown> {
+  const out: Record<string, unknown> = { all: null, any: null, not: null, is: null };
+  if (form === 'not') out['not'] = rows[0] ?? null;
+  else out[form] = rows;
+  return out;
+}
+
+/** Every input name a group of rows reads. */
+export function namesRead(rows: readonly Part[]): Set<string> {
+  const found = new Set<string>();
+  const stack: unknown[] = [...rows];
+  while (stack.length) {
+    const part = stack.pop();
+    if (isRow(part)) {
+      for (const side of [part[0], part[2]]) if (typeof side === 'string') found.add(side);
+    } else if (part && typeof part === 'object') {
+      for (const v of Object.values(part as Record<string, unknown>)) {
+        if (Array.isArray(v)) stack.push(...(v as unknown[]));
+        else stack.push(v);
+      }
+    }
+  }
+  return found;
+}
+
+/** A row in words: "How hard it fell or rose is under 30". */
+export function rowWords(
+  row: Row,
+  rule: FlowBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+): string {
+  const side = (v: string | number): string => {
+    if (typeof v === 'number') return String(v);
+    const from = source(rule, v);
+    return from ? shortName(doc, catalogue, from) : t('(not connected)');
+  };
+  const op = OPS.find((o) => o.id === row[1]);
+  return `${side(row[0])} ${op ? t(op.words) : row[1]} ${side(row[2])}`;
+}
+
+function partWords(
+  part: Part,
+  rule: FlowBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+): string {
+  if (isRow(part)) return rowWords(part, rule, doc, catalogue);
+  if ('not' in part)
+    return t('not ({inner})', { inner: partWords(part.not, rule, doc, catalogue) });
+  const [form, rows] = 'all' in part ? ['all', part.all] : ['any', part.any];
+  return groupWords(form as 'all' | 'any', rows, rule, doc, catalogue, true);
+}
+
+function groupWords(
+  form: 'all' | 'any',
+  rows: readonly Part[],
+  rule: FlowBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+  nested: boolean,
+): string {
+  const parts = rows.map((r) => partWords(r, rule, doc, catalogue));
+  const joined = parts.join(form === 'all' ? t(' and ') : t(' or '));
+  return nested && parts.length > 1 ? `(${joined})` : joined;
+}
+
+// ---- one sentence per block -----------------------------------------------------
+
+/** What a block does with its settings, in one plain sentence (REQ-FLOW-STEP-2). */
+export function sentenceOf(
+  block: FlowBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+): string {
+  const kind = kinds(catalogue).get(block.kind);
+  if (!kind) return t('A block this version of Stonks does not know.');
+  const set = block.set ?? {};
+  const value = (name: string): unknown => {
+    const s = kind.settings.find((x) => x.name === name);
+    return name in set ? set[name] : s?.default;
+  };
+  switch (kind.lane) {
+    case 'choose_from': {
+      const classes = kind.settings.find((s) => s.name === 'asset_classes');
+      const tickers = value('tickers');
+      const what = classes ? valueWords(classes, value('asset_classes'), doc) : '';
+      if (Array.isArray(tickers)) {
+        return tickers.length
+          ? t('{names}, of {what}.', { names: listWords(tickers.map(String)), what })
+          : t('No names typed yet.');
+      }
+      return t('Everything the daily trading run trades: {what}.', { what });
+    }
+    case 'measure': {
+      // "Over the last 14 days", then any setting changed from its default.
+      const parts: string[] = [];
+      for (const st of kind.settings.filter((x) => !x.stamped)) {
+        const v = value(st.name);
+        if (st.unit === 'candles' && typeof v === 'number' && st.name === 'period') {
+          parts.push(t('over the last {length}', { length: lengthWords(v, doc) }));
+        } else if (v !== st.default) {
+          parts.push(`${say(st.label).toLowerCase()} ${valueWords(st, v, doc).toLowerCase()}`);
+        }
+      }
+      return parts.length ? `${capital(parts.join(', '))}.` : say(kind.sentence);
+    }
+    case 'decide': {
+      if (block.kind === 'decide.when') {
+        const { form, rows } = rulePart(set);
+        if (!rows.length) return t('No condition yet.');
+        if (form === 'not') {
+          return t('When this is not true: {words}.', {
+            words: partWords(rows[0], block, doc, catalogue),
+          });
+        }
+        return `${capital(groupWords(form, rows, block, doc, catalogue, false))}.`;
+      }
+      if (block.kind === 'decide.hold') return holdWords(block, kind, doc, catalogue);
+      return say(kind.sentence);
+    }
+    case 'how_much': {
+      const share = value('share');
+      if (block.kind === 'size.equal' && typeof share === 'number') {
+        return t('{share} of the money, split equally between the names it holds.', {
+          share: percent(share),
+        });
+      }
+      return say(kind.sentence);
+    }
+    default:
+      return say(kind.sentence);
+  }
+}
+
+function capital(s: string): string {
+  return s.replace(/^./, (c) => c.toUpperCase());
+}
+
+function holdWords(
+  block: FlowBlock,
+  kind: CatalogueBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+): string {
+  const set = block.set ?? {};
+  const fallback = kind.settings.find((s) => s.name === 'most')?.default;
+  const most = typeof set['most'] === 'number' ? set['most'] : Number(fallback ?? 5);
+  const rank = source(block, 'rank');
+  const head = most === 1 ? t('Holds 1 name at most') : t('Holds {n} names at most', { n: most });
+  if (!rank) return `${head}.`;
+  const by = shortName(doc, catalogue, rank);
+  const order =
+    set['prefer'] === 'low'
+      ? t('When more say buy, it takes the lowest “{by}” first.', { by })
+      : t('When more say buy, it takes the highest “{by}” first.', { by });
+  return `${head}. ${order}`;
+}
+
+/**
+ * How the strategy sells, said in every view (REQ-FLOW-STEP-5). With no sell
+ * rule and no stop it says so, so nobody thinks a stop is there.
+ */
+export function sellsWords(doc: FlowDocument | null): string {
+  const hold = blocksOf(doc).find((b) => b.kind === 'decide.hold');
+  if (!hold) return t('Never sells by its own rule.');
+  const set = hold.set ?? {};
+  const ways: string[] = [];
+  if (source(hold, 'sell')) ways.push(t('when the sell rule says yes'));
+  if (set['sell_when_buy_stops'] === true) ways.push(t('when the buy rule stops being true'));
+  if (typeof set['stop_loss'] === 'number') {
+    ways.push(t('after a fall of {p}', { p: percent(set['stop_loss']) }));
+  }
+  if (typeof set['take_profit'] === 'number') {
+    ways.push(t('after a gain of {p}', { p: percent(set['take_profit']) }));
+  }
+  if (typeof set['trail_by_volatility'] === 'number' || typeof set['trail_by_moves'] === 'number') {
+    ways.push(t('with a stop that follows the price'));
+  }
+  if (!ways.length) return t('Never sells by its own rule.');
+  return t('Sells {ways}.', { ways: ways.join(t(', or ')) });
+}
+
+/** True when nothing in the strategy ever sells. */
+export function neverSells(doc: FlowDocument | null): boolean {
+  return sellsWords(doc) === t('Never sells by its own rule.');
+}
+
+// ---- edits a person makes --------------------------------------------------------
+
+/** A free block id, like the server picks: `rsi`, `rsi_2`, ... */
+export function freeId(wanted: string, taken: ReadonlySet<string>): string {
+  let base = wanted.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 32);
+  if (!ID.test(base)) base = `b_${base}`.slice(0, 32);
+  let candidate = base;
+  for (let n = 2; taken.has(candidate); n++) {
+    const suffix = `_${n}`;
+    candidate = base.slice(0, 32 - suffix.length) + suffix;
+  }
+  return candidate;
+}
+
+/** The blocks that give `type`, in the order the strategy works. */
+export function givers(
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+  type: FlowType,
+  except?: string,
+): FlowBlock[] {
+  const byKind = kinds(catalogue);
+  return stepLanes(doc, catalogue)
+    .flatMap((l) => l.rows.map((r) => r.block))
+    .filter((b) => b.id !== except && (byKind.get(b.kind)?.outputs ?? []).includes(type));
+}
+
+export interface AddOptions {
+  /** A rule added for Buy when or Sell when connects there. */
+  role?: RuleRole;
+  /** Settings to start with, such as a first condition. */
+  set?: Record<string, unknown>;
+}
+
+/**
+ * The edits that add a block and connect it where it obviously belongs, in
+ * one step: each input it needs from the first block that gives that type,
+ * and its output to the first free input that takes it.
+ */
+export function addEdits(
+  kind: CatalogueBlock,
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+  options: AddOptions = {},
+): { id: string; edits: FlowEdit[] } {
+  const taken = new Set(blocksOf(doc).map((b) => b.id));
+  const id = freeId(kind.kind.split('.').pop() ?? 'block', taken);
+  const inputs: Record<string, string> = {};
+  for (const input of kind.inputs) {
+    const from = givers(doc, catalogue, input.takes)[0];
+    if (from) inputs[input.name] = from.id;
+  }
+  const edits: FlowEdit[] = [
+    {
+      op: 'add_block',
+      block: {
+        id,
+        kind: kind.kind,
+        ...(options.set ? { set: options.set } : {}),
+        ...(Object.keys(inputs).length ? { in: inputs } : {}),
+      },
+    },
+  ];
+  const byKind = kinds(catalogue);
+  const wanted = options.role ?? null;
+  for (const out of kind.outputs) {
+    const target = blocksOf(doc)
+      .flatMap((b) =>
+        (byKind.get(b.kind)?.inputs ?? [])
+          .filter((i) => i.takes === out && !source(b, i.name))
+          .filter((i) => !wanted || i.name === wanted)
+          .map((i) => ({ to: b.id, input: i.name })),
+      )
+      .at(0);
+    if (target) {
+      edits.push({ op: 'connect', to: target.to, input: target.input, from: id });
+      break;
+    }
+  }
+  return { id, edits };
+}
+
+/**
+ * The edits that write a rule's conditions and keep its connections in step
+ * with them: an input each side reads is connected, and one nothing reads
+ * any more is taken off.
+ */
+export function ruleEdits(rule: FlowBlock, form: 'all' | 'any' | 'not', rows: Part[]): FlowEdit[] {
+  const read = namesRead(rows);
+  const edits: FlowEdit[] = [{ op: 'set_fields', id: rule.id, set: ruleSettings(form, rows) }];
+  for (const name of read) {
+    // A side names a block by its id: the input takes the same name.
+    if (!source(rule, name)) edits.push({ op: 'connect', to: rule.id, input: name, from: name });
+  }
+  for (const [name] of inputsOf(rule)) {
+    if (!read.has(name)) edits.push({ op: 'disconnect', to: rule.id, input: name });
+  }
+  return edits;
+}
+
+/** The block a side of a row names, through the rule's connections. */
+export function sideBlock(rule: FlowBlock, side: string | number): string | null {
+  return typeof side === 'string' ? source(rule, side) : null;
+}
+
+/**
+ * A side picked as a block: the input name already connected to that block,
+ * or the block's own id as a new input name.
+ */
+export function sideFor(rule: FlowBlock, blockId: string): string {
+  return inputsOf(rule).find(([, from]) => from === blockId)?.[0] ?? blockId;
+}

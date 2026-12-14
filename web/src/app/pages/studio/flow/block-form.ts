@@ -1,0 +1,251 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
+
+import type { CatalogueSetting, FlowProblem } from '../../../api/models';
+import { t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { BlockStateMark } from './block-state';
+import { FlowEditor } from './flow-editor';
+import {
+  type FlowEdit,
+  type Part,
+  givers,
+  kinds,
+  nameOf,
+  problemsOf,
+  roleOf,
+  ruleEdits,
+  rulePart,
+  say,
+  sentenceOf,
+  shortName,
+  source,
+  stateName,
+  stateOf,
+  valueWords,
+} from './flow-model';
+import { FlowRows, type SideOption } from './flow-rows';
+
+/**
+ * The settings of one block: what it reads, its settings and, for a rule,
+ * its conditions (REQ-FLOW-MAP-4). It sits beside the list on a wide screen
+ * and in a sheet on a narrow one, and the map opens the same form.
+ */
+@Component({
+  selector: 'app-block-form',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe, FlowRows, BlockStateMark],
+  templateUrl: './block-form.html',
+  styleUrl: './block-form.scss',
+})
+export class BlockForm {
+  protected readonly editor = inject(FlowEditor);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  readonly blockId = input.required<string>();
+  /** The block is gone: the parent moves focus on. */
+  readonly removed = output<string>();
+  readonly closed = output<void>();
+  /** Shows a Done button, for the sheet on a narrow screen. */
+  readonly closable = input(false);
+
+  protected readonly say = say;
+  protected readonly doc = this.editor.document;
+  protected readonly catalogue = this.editor.catalogue;
+  protected readonly block = computed(
+    () => this.doc()?.blocks?.find((b) => b.id === this.blockId()) ?? null,
+  );
+  protected readonly kind = computed(() => {
+    const b = this.block();
+    return b ? (kinds(this.catalogue()).get(b.kind) ?? null) : null;
+  });
+  protected readonly role = computed(() => roleOf(this.doc(), this.blockId()));
+  protected readonly name = computed(() => {
+    const block = this.block();
+    return block ? nameOf({ block, kind: this.kind(), role: this.role() }) : '';
+  });
+  protected readonly sentence = computed(() => {
+    const block = this.block();
+    return block ? sentenceOf(block, this.doc(), this.catalogue()) : '';
+  });
+  protected readonly state = computed(() => stateOf(this.editor.check(), this.blockId()));
+  protected readonly stateWords = computed(() => stateName(this.catalogue(), this.state()));
+  /** The unit of a length: days on a daily strategy, candles on any other. */
+  protected readonly unit = computed(() =>
+    (this.doc()?.decides?.interval ?? '1d') === '1d' ? t('days') : t('candles'),
+  );
+  protected readonly problems = computed(() => problemsOf(this.editor.check(), this.blockId()));
+  protected readonly isRule = computed(() => this.block()?.kind === 'decide.when');
+  protected readonly rule = computed(() => rulePart(this.block()?.set));
+  /** Settings a person edits here: conditions have their own editor. */
+  protected readonly settings = computed(() =>
+    (this.kind()?.settings ?? []).filter((s) => s.type !== 'rows' && s.type !== 'row'),
+  );
+  protected readonly inputs = computed(() =>
+    (this.kind()?.inputs ?? []).map((i) => ({
+      input: i,
+      from: this.block() ? source(this.block()!, i.name) : null,
+      options: givers(this.doc(), this.catalogue(), i.takes, this.blockId()).map((b) => ({
+        id: b.id,
+        label: shortName(this.doc(), this.catalogue(), b.id),
+      })),
+    })),
+  );
+  /** Every number a condition can compare, by the name the rule reads it under. */
+  protected readonly sides = computed<SideOption[]>(() => {
+    const block = this.block();
+    if (!block) return [];
+    const options = givers(this.doc(), this.catalogue(), 'number', block.id).map((b) => {
+      const named = Object.entries(block.in ?? {}).find(([, from]) => from === b.id)?.[0];
+      return { side: named ?? b.id, label: shortName(this.doc(), this.catalogue(), b.id) };
+    });
+    // An input the rule reads that no longer reaches a block still shows.
+    for (const name of Object.keys(block.in ?? {})) {
+      if (!options.some((o) => o.side === name)) {
+        options.push({ side: name, label: t('{name} (not connected)', { name }) });
+      }
+    }
+    return options;
+  });
+
+  /** Focus the heading, so a keyboard user starts at the top of the settings. */
+  focus(): void {
+    this.host.nativeElement.querySelector<HTMLElement>('.form-title')?.focus();
+  }
+
+  private apply(edits: FlowEdit[], what: string, join?: string): void {
+    void this.editor.apply(edits, { label: what, join });
+  }
+
+  // ---- conditions ------------------------------------------------------------
+  protected setRuleForm(form: string): void {
+    const block = this.block();
+    if (!block) return;
+    const next = form === 'any' ? 'any' : form === 'not' ? 'not' : 'all';
+    const { rows } = this.rule();
+    const kept = next === 'not' ? rows.slice(0, 1) : rows;
+    this.apply(ruleEdits(block, next, kept), t('how {name} decides', { name: this.name() }));
+  }
+
+  protected setRows(rows: Part[]): void {
+    const block = this.block();
+    if (!block) return;
+    this.apply(
+      ruleEdits(block, this.rule().form, rows),
+      t('the conditions of {name}', {
+        name: this.name(),
+      }),
+    );
+  }
+
+  // ---- connections -----------------------------------------------------------
+  protected connect(input: string, from: string, label: string): void {
+    const block = this.block();
+    if (!block) return;
+    const edit: FlowEdit = from
+      ? { op: 'connect', to: block.id, input, from }
+      : { op: 'disconnect', to: block.id, input };
+    this.apply([edit], t('what {what} reads', { what: label }));
+  }
+
+  // ---- settings --------------------------------------------------------------
+  protected current(s: CatalogueSetting): unknown {
+    const set = this.block()?.set ?? {};
+    return s.name in set ? set[s.name] : s.default;
+  }
+
+  protected isShare(s: CatalogueSetting): boolean {
+    return s.unit === 'share';
+  }
+
+  /** A number as the field shows it: a share as a percent. */
+  protected shown(s: CatalogueSetting): string {
+    const v = this.current(s);
+    if (typeof v !== 'number') return '';
+    return this.isShare(s) ? String(Math.round(v * 10000) / 100) : String(v);
+  }
+
+  protected setNumber(s: CatalogueSetting, raw: string): void {
+    const text = raw.trim();
+    let value: number | null = null;
+    if (text !== '') {
+      const n = Number(text);
+      if (!Number.isFinite(n)) return;
+      value = this.isShare(s) ? n / 100 : s.type === 'whole' ? Math.round(n) : n;
+    }
+    this.set(s, value);
+  }
+
+  protected setChoices(s: CatalogueSetting, id: string, on: boolean): void {
+    const now = this.current(s);
+    const list = Array.isArray(now) ? (now as string[]) : [];
+    const next = on ? [...new Set([...list, id])] : list.filter((x) => x !== id);
+    this.set(s, next);
+  }
+
+  protected has(s: CatalogueSetting, id: string): boolean {
+    const now = this.current(s);
+    return Array.isArray(now) && now.includes(id);
+  }
+
+  protected setTexts(s: CatalogueSetting, raw: string): void {
+    const items = raw
+      .split(/[\s,;]+/)
+      .map((x) => x.trim().toUpperCase())
+      .filter(Boolean);
+    this.set(s, items.length ? [...new Set(items)] : null);
+  }
+
+  protected textsShown(s: CatalogueSetting): string {
+    const v = this.current(s);
+    return Array.isArray(v) ? v.join(', ') : '';
+  }
+
+  protected set(s: CatalogueSetting, value: unknown): void {
+    const block = this.block();
+    if (!block) return;
+    this.apply(
+      [{ op: 'set_fields', id: block.id, set: { [s.name]: value } }],
+      t('{what} of {name}', { what: say(s.label).toLowerCase(), name: this.name() }),
+    );
+  }
+
+  protected words(s: CatalogueSetting): string {
+    return valueWords(s, this.current(s), this.doc());
+  }
+
+  protected bounds(s: CatalogueSetting): string {
+    const pct = this.isShare(s);
+    const show = (n: number): string => (pct ? `${Math.round(n * 10000) / 100}%` : String(n));
+    const low = s.minimum ?? s.above;
+    const high = s.maximum ?? s.below;
+    if (low !== null && high !== null)
+      return t('From {low} to {high}.', { low: show(low), high: show(high) });
+    if (low !== null) return t('More than {low}.', { low: show(low) });
+    if (high !== null) return t('Less than {high}.', { high: show(high) });
+    return '';
+  }
+
+  // ---- problems and removing -------------------------------------------------
+  protected fix(p: FlowProblem): void {
+    this.apply(p.fix.edits as FlowEdit[], say(p.fix.text));
+  }
+
+  protected remove(): void {
+    const block = this.block();
+    if (!block) return;
+    const name = this.name();
+    void this.editor
+      .apply([{ op: 'remove_block', id: block.id }], { label: t('remove {name}', { name }) })
+      .then((ok) => {
+        if (ok) this.removed.emit(block.id);
+      });
+  }
+}
