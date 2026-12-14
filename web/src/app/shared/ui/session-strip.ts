@@ -378,17 +378,17 @@ function runTime(iso: string, now: number): string {
       border: 1.5px solid var(--chrome-muted);
     }
     .phase[data-phase='open'] .glyph {
-      border-color: #3fd29a;
-      background: #3fd29a;
+      border-color: var(--chrome-up);
+      background: var(--chrome-up);
     }
     .phase[data-phase='pre'] .glyph,
     .phase[data-phase='post'] .glyph {
-      border-color: #3fd29a;
-      background: linear-gradient(90deg, #3fd29a 50%, transparent 50%);
+      border-color: var(--chrome-up);
+      background: linear-gradient(90deg, var(--chrome-up) 50%, transparent 50%);
     }
     .phase[data-phase='halted'] {
       border-color: var(--halt-rule);
-      background: #5a1418;
+      background: var(--chrome-halted);
     }
     .phase[data-phase='halted'] .glyph {
       border-color: var(--on-halt);
@@ -549,14 +549,14 @@ function runTime(iso: string, now: number): string {
       background: none;
       color: var(--chrome-stop);
       font: inherit;
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       font-weight: var(--weight-semibold);
       white-space: nowrap;
       text-decoration: none;
       cursor: pointer;
     }
     .stop:hover {
-      background: #2a1416;
+      background: var(--chrome-stop-hover);
     }
     .stop.live {
       box-shadow:
@@ -664,7 +664,7 @@ function runTime(iso: string, now: number): string {
       }
       .stop {
         border-color: var(--chrome-stop-line);
-        background: #a6242b;
+        background: var(--chrome-stop-fill);
         color: var(--on-halt);
       }
       .stop-long {

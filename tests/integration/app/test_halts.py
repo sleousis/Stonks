@@ -493,7 +493,7 @@ def test_a_failed_check_refuses_the_resume_unless_overridden(services, people, s
     halt = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="r"))
     assert not halts.resume_checks(people["owner"], halt.id).passed
     body = ResumeRequest(confirmation=RESUME_PHRASE, reason="back")
-    with pytest.raises(ConflictError, match="gateway_up"):
+    with pytest.raises(ConflictError, match=r"gateway up.*Fix them"):
         halts.resume_kill(people["owner"], halt.id, body)
     forced = ResumeRequest(confirmation=RESUME_PHRASE, reason="back", override_checks=True)
     assert halts.resume_kill(people["owner"], halt.id, forced).active is False

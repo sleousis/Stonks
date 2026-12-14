@@ -20,6 +20,7 @@ from stonks import cli_app_writes as app_writes
 from stonks import cli_common
 from stonks.cli_common import call, confirm
 from stonks.cli_forward import through_app
+from stonks.core.progress import counted
 
 algos_app = typer.Typer(
     help="Execution algos: how a portfolio's orders are worked", no_args_is_help=True
@@ -269,11 +270,11 @@ def plan_confirm(
     if not trades:
         console.print("nothing to trade")
         return
-    confirm(f"Write {len(trades)} ticket(s) for approval?", yes=yes)
+    confirm(f"Write {counted(len(trades), 'ticket')} for approval?", yes=yes)
     body = call(lambda: PlanConfirm(**fields, reason=reason))
     done = call(lambda: service.confirm(who, body))
     console.print(
-        f"[green]{done.written} ticket(s) written[/green] (key {done.key}):"
+        f"[green]{counted(done.written, 'ticket')} written[/green] (key {done.key}):"
         " approve them with stonks tickets approve"
     )
     for tid in done.ticket_ids:

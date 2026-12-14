@@ -38,6 +38,7 @@ AREAS = {
     "univ": "UNIV",
     "lab": "LAB",
     "strat": "STRAT",
+    "flow": "FLOW",
     "port": "PORT",
     "exec": "EXEC",
     "acct": "ACCT",

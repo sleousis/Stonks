@@ -142,7 +142,9 @@ export class FailedDeliveries {
       if (err instanceof ApiError && err.status === 429) {
         this.toasts.error(t('You can send one again each minute. Try again shortly.'));
       } else {
-        this.toasts.error(err instanceof Error ? err.message : t('Could not send it again.'));
+        this.toasts.error(
+          err instanceof Error ? err.message : t('Could not send it again. Try again in a minute.'),
+        );
       }
     } finally {
       this.sending.set(null);

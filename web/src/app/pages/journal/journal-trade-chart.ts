@@ -81,11 +81,12 @@ export function tradeChartData(view: ChartView, trade: JournalTradeDetailView): 
         color: 'loss',
         dashed: true,
         format: 'money',
+        currency: stop.currency,
         points,
       });
     }
   }
-  return { candles, overlays, markers, showVolume: false };
+  return { candles, overlays, markers, showVolume: false, currency: trade.legs[0]?.currency };
 }
 
 /** "Long AAPL.US from 2026-03-02 to 2026-03-05, first stop 95.00 USD." */
@@ -172,7 +173,7 @@ export class JournalTradeChart {
     const view = this.chart.hasValue() ? this.chart.value() : undefined;
     return view?.bars
       ? tradeChartData(view, this.trade())
-      : { candles: [], overlays: [], markers: [], showVolume: false };
+      : { candles: [], overlays: [], markers: [], showVolume: false, currency: null };
   });
   protected readonly summary = computed(() => tradeChartSummary(this.trade()));
 }

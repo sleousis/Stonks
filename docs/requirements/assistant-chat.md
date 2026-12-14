@@ -490,7 +490,7 @@ Note on CHAT-PERF-1: only qwen3.5:9b-q4_K_M is pulled on this PC, and no gemma4:
 | CHAT-A11Y-9 | Sideways-scrolling code blocks and tables are keyboard focusable with a label. | should | W4-54 (axe scrollable-region-focusable) |
 | CHAT-A11Y-10 | The sticky composer and the jump pill never cover the focused element, and the page reflows at 320x568 and 200% zoom with no sideways page scroll. | should | W4-55 (WCAG 2.4.11, 1.4.10), critic (aligned with CHAT-PHONE-1) |
 | CHAT-A11Y-11 | Messages and the composer use dir="auto", code blocks stay dir="ltr", and long URLs, hashes and tickers wrap instead of widening the page. | should | W4-56 |
-| CHAT-A11Y-12 | Numbers, money and times in cards and timestamps use Intl with the user's locale and time zone, defaulting to Europe/Berlin. | should | W4-57 |
+| CHAT-A11Y-12 | Numbers, money and times in cards and timestamps use Intl with the user's locale and time zone, the one on their account. | should | W4-57 |
 | CHAT-A11Y-13 | Every message starts with a visually hidden heading ("You said", "Assistant said, 14:02"), so screen reader users can move between messages by heading. | must | VR (WCAG 2.4.6, 1.3.1) |
 | CHAT-A11Y-14 | Source markers and "unverified" marks use text and shape as well as colour, meet 4.5:1 contrast, and are buttons whose accessible names read, for example, "Source: prices, AAPL.US, as of 5 Dec 22:00" or "Unverified number". | must | VR (WCAG 1.4.1, 1.4.3, 4.1.2) |
 | CHAT-A11Y-15 | Elapsed timers and expiry times sit outside every live region, and the status region announces a turn phase once, when it starts. | must | VR (WCAG 2.2.2, 4.1.3) |

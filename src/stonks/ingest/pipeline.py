@@ -933,7 +933,7 @@ class IngestPipeline:
         self._notifier.notify(
             Notification(
                 level="warning",
-                title=f"Ingest data quality: {result.kind}",
+                title=f"Data quality problem: {result.kind}",
                 message="; ".join(breaches),
                 fields={
                     "run_id": result.run_id,
@@ -1165,7 +1165,7 @@ class IngestPipeline:
             self._notifier.notify(
                 Notification(
                     level="error",
-                    title=f"Ingest {kind}: unexpected error on {len(errors)} of its units",
+                    title=f"Data update {kind}: unexpected error on {len(errors)} of its parts",
                     message=f"{first_unit}: {first_error}",
                     fields={
                         "run_id": run_id,

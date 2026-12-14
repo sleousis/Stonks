@@ -30,6 +30,7 @@ from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.price_currency import quoted_currencies
 from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -56,6 +57,9 @@ class PriceAlertView(BaseModel):
     watchlist_id: str | None
     condition: Condition
     level: float | None
+    #: The currency of ``level``, as the lake quotes the ticker. Null for a
+    #: watchlist, whose tickers can differ, and when unknown.
+    currency: str | None = None
     pct: float | None
     window_days: int | None
     enabled: bool
@@ -148,6 +152,8 @@ class PriceAlertEventView(BaseModel):
     ticker: str
     observed_at: UtcText
     price: float
+    #: The currency of ``price``, as the lake quotes the instrument.
+    currency: str | None = None
     detail: str
     created_at: UtcDatetime
 
@@ -217,6 +223,14 @@ def _view(
     )
 
 
+def _priced(context: AppContext, views: list[PriceAlertView]) -> list[PriceAlertView]:
+    """Each alert on one ticker with the currency of its level."""
+    units = quoted_currencies(context, [v.ticker for v in views if v.ticker])
+    for view in views:
+        view.currency = units.get(view.ticker) if view.ticker else None
+    return views
+
+
 class PriceAlertService:
     def __init__(
         self,
@@ -243,10 +257,13 @@ class PriceAlertService:
             seen = self._seen(state, ids)
             fired = self._fired(state, ids)
         after = self.check_after()
-        return [
-            _view(r, seen.get(r["id"], {}), fired.get(r["id"], (None, 0)), check_after=after)
-            for r in rows
-        ]
+        return _priced(
+            self._ctx,
+            [
+                _view(r, seen.get(r["id"], {}), fired.get(r["id"], (None, 0)), check_after=after)
+                for r in rows
+            ],
+        )
 
     def get(self, principal: Principal, alert_id: str) -> PriceAlertView:
         require(principal, Permission.READ)
@@ -254,7 +271,8 @@ class PriceAlertService:
             row = self._owned(state, principal, alert_id)
             seen = self._seen(state, [alert_id]).get(alert_id, {})
             fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
-            return _view(row, seen, fired, check_after=self.check_after())
+            view = _view(row, seen, fired, check_after=self.check_after())
+        return _priced(self._ctx, [view])[0]
 
     def create(self, principal: Principal, body: PriceAlertCreate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -305,7 +323,8 @@ class PriceAlertService:
                     body.expires_on.isoformat() if body.expires_on else None,
                 ],
             )
-            return _view(self._owned(state, principal, rid), {}, check_after=after)
+            view = _view(self._owned(state, principal, rid), {}, check_after=after)
+        return _priced(self._ctx, [view])[0]
 
     def update(self, principal: Principal, alert_id: str, body: PriceAlertUpdate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -352,7 +371,8 @@ class PriceAlertService:
             seen = self._seen(state, [alert_id]).get(alert_id, {})
             fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
             row = self._owned(state, principal, alert_id)
-            return _view(row, seen, fired, check_after=after)
+            view = _view(row, seen, fired, check_after=after)
+        return _priced(self._ctx, [view])[0]
 
     def delete(self, principal: Principal, alert_id: str) -> None:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -390,6 +410,9 @@ class PriceAlertService:
             )
             for r in rows
         ]
+        units = quoted_currencies(self._ctx, [i.ticker for i in items])
+        for item in items:
+            item.currency = units.get(item.ticker)
         return Page[PriceAlertEventView](items=items, total=total, limit=limit, offset=offset)
 
     # ---- the check ---------------------------------------------------------------------

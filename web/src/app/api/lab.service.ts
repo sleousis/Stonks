@@ -6,6 +6,7 @@ import {
   getBacktestResult,
   getLabEnsureResult,
   getLabLockbox,
+  getLabRunPartial,
   getLabRunResult,
   getLabRunTrials,
   getLedgerRun,
@@ -16,6 +17,7 @@ import {
   listLedgerRuns,
   listSurvivalPresets,
   listSurvivalTests,
+  registerLabRun,
   startBacktest,
   startLabRun,
   startSweep,
@@ -64,6 +66,16 @@ export class LabService {
     return unwrap(getLabRunResult({ path: { job_id: jobId } }));
   }
 
+  /** What a stopped lab run had finished: its stages and trials, never a verdict. */
+  labRunPartial(jobId: string) {
+    return unwrap(getLabRunPartial({ path: { job_id: jobId } }));
+  }
+
+  /** Put the strategy of a finished, passing run on trial, with no new run. */
+  registerLabRun(jobId: string) {
+    return unwrap(registerLabRun({ path: { job_id: jobId } }));
+  }
+
   /** The trials a lab run job finished so far, in trial order; read while it runs. */
   async labRunTrials(jobId: string): Promise<LabRunTrialsView> {
     const view = await unwrap(getLabRunTrials({ path: { job_id: jobId } }));
@@ -80,6 +92,7 @@ export class LabService {
     return unwrap(startSweep({ body, headers: silent ? SILENT_HEADERS : undefined }));
   }
 
+  /** A sweep's rows; a cancelled one keeps the rows that finished. */
   sweepResult(jobId: string) {
     return unwrap(getSweepResult({ path: { job_id: jobId } }));
   }

@@ -2,9 +2,7 @@
 // Pure functions: the data table and the row detail both call them.
 
 import {
-  DEFAULT_CURRENCY,
   MISSING,
-  MONEY_MASK,
   columnDigits,
   formatAgoFull,
   formatDate,
@@ -13,10 +11,10 @@ import {
   formatMs,
   formatNumber,
   formatPercent,
+  formatQuantity,
   formatRatio,
   formatTime,
   humanizeTag,
-  moneyHidden,
   toneClass,
 } from '../../../core/format/format';
 import { t } from '../../../core/i18n/translate';
@@ -30,7 +28,7 @@ export interface CellText {
   aria?: string;
   /** Hover text: the full value behind a short one. */
   title?: string;
-  /** Gain or loss colour; the sign is always in the text too. */
+  /** Gain or loss colour; the sign is always in the text too (REQ-UX-DS-8). */
   tone?: 'gain' | 'loss' | '';
   /** ISO instant for `<time datetime>` (ago cells). */
   datetime?: string;
@@ -54,6 +52,8 @@ const NUMERIC: ReadonlySet<CellFormat> = new Set([
   'integer',
   'money',
   'signedMoney',
+  'price',
+  'quantity',
   'percent',
   'signedPercent',
   'ratio',
@@ -122,14 +122,19 @@ export function columnDigitsFor<T>(rows: readonly T[], col: TableColumn<T>): num
   }
 }
 
-/** The currency every row of a money column shares, or null when they differ. */
+/**
+ * The currency every row of a money column shares, or null when they differ
+ * or a row's currency is unknown: the header then claims nothing.
+ */
 export function headerCurrency<T>(rows: readonly T[], col: TableColumn<T>): string | null {
-  if (col.format !== 'money' && col.format !== 'signedMoney') return null;
+  if (col.format !== 'money' && col.format !== 'signedMoney' && col.format !== 'price') return null;
   if (!rows.length) return null;
   const seen = new Set<string>();
   for (const r of rows) {
     if (isMissing(rawValue(r, col))) continue;
-    seen.add((col.currency?.(r) || DEFAULT_CURRENCY).toUpperCase());
+    const code = col.currency(r);
+    if (!code) return null;
+    seen.add(code === 'GBp' ? 'GBX' : code.toUpperCase());
   }
   return seen.size === 1 ? [...seen][0] : null;
 }
@@ -172,23 +177,27 @@ export function formatCell<T>(
     case 'score':
       return { text: formatNumber(num, { digits: digits ?? 2, fixed: true }), tone };
     case 'money':
-    case 'signedMoney': {
-      const signed = col.format === 'signedMoney';
-      if (ctx.headerCurrency) {
-        const text = moneyHidden()
-          ? MONEY_MASK
-          : formatNumber(num, { digits: digits ?? 2, fixed: true, signed });
-        return { text, tone };
-      }
+    case 'signedMoney':
+    case 'price':
       return {
-        text: formatMoney(num, { signed, digits, currency: col.currency?.(row) }),
+        text: formatMoney(num, {
+          signed: col.format === 'signedMoney' || col.tone,
+          digits,
+          price: col.format === 'price',
+          currency: col.currency(row),
+          bare: !!ctx.headerCurrency,
+        }),
         tone,
       };
-    }
+    case 'quantity':
+      return { text: formatQuantity(num), tone };
     case 'percent':
     case 'signedPercent':
       return {
-        text: formatPercent(num, { digits: digits ?? 2, signed: col.format === 'signedPercent' }),
+        text: formatPercent(num, {
+          digits: digits ?? 2,
+          signed: col.format === 'signedPercent' || col.tone,
+        }),
         tone,
       };
     case 'date':

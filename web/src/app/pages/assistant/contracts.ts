@@ -2,6 +2,7 @@
 // SHELL provides implementations on assistant.page.ts; CORE injects them.
 // Every port has an inert default so stk-chat-view works without SHELL.
 import { InjectionToken, Signal, signal } from '@angular/core';
+import { personZone } from '../../core/format/format';
 
 export type ChipKind = 'text' | 'image' | 'video';
 export type ChipState = 'reading' | 'uploading' | 'ready' | 'failed' | 'refused' | 'waiting_online';
@@ -43,7 +44,7 @@ export interface SendBlock {
 
 export interface ChatPrefs {
   singleKeyShortcuts: boolean;
-  timeZone: string; // default Europe/Berlin
+  timeZone: string; // the person's zone
   locale: string;
 }
 
@@ -106,7 +107,7 @@ export const STATUS_PORT = new InjectionToken<StatusPort>('STATUS_PORT', {
     thinkingAvailable: signal(true),
     maxSteps: signal(8),
     envelopeResearchOnly: signal(true),
-    prefs: signal({ singleKeyShortcuts: true, timeZone: 'Europe/Berlin', locale: 'en-GB' }),
+    prefs: signal({ singleKeyShortcuts: true, timeZone: personZone(), locale: 'en-GB' }),
     isAdmin: signal(false),
   }),
 });
