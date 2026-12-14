@@ -209,9 +209,9 @@ Note on DEP-15: the owner runs this path every day, but only the Docker path has
 
 | ID | Requirement | Priority | Status | Evidence / source |
 |---|---|---|---|---|
-| REQ-OPS-PERF-1 | Capacity is measured and published for 1, 5 and 20 traders: tick seconds, lab seconds per preset, memory and API latency. | should | existing | `docs/capacity.md:26-90` |
-| REQ-OPS-PERF-2 | A tick with 20 strategies and 1 portfolio, or 5 strategies and 20 portfolios, finishes within 5 seconds on the reference machine. | must | partial: measured once on synthetic data (2.13 s and 1.33 s, `docs/capacity.md:42-48`); the CI gate (PERF-7) now holds the 5-strategy tick to 1.25x its baseline, but not the 20-strategy case itself | `docs/capacity.md` |
-| REQ-OPS-PERF-3 | API p95 latency stays under 100 ms with 4 clients while a lab run is active. | should | partial: measured once (50 ms, `docs/capacity.md:75-79`); no gate | `docs/capacity.md` |
+| REQ-OPS-PERF-1 | Capacity is measured and published for 1, 5 and 20 traders: tick seconds, lab seconds per preset, memory and API latency. | should | existing | `docs/capacity.md:29-93` |
+| REQ-OPS-PERF-2 | A tick with 20 strategies and 1 portfolio, or 5 strategies and 20 portfolios, finishes within 5 seconds on the reference machine. | must | existing: `tools/benchmark_gate.py` (`tick_20_strategies`, `tick_20_portfolios`: CI fails past 1.25x the baseline and warns past 5 s), `tools/benchmark_baseline.json`; `tests/unit/test_tools_benchmark_gate.py`. Measured 2.13 s and 1.33 s on the owner PC | `docs/capacity.md` |
+| REQ-OPS-PERF-3 | API p95 latency stays under 100 ms with 4 clients while a lab run is active. | should | partial: measured once (50 ms, `docs/capacity.md:83-87`); no gate | `docs/capacity.md` |
 | REQ-OPS-PERF-4 | Heavy lab work can run on a separate worker with its own CPU and memory limits and a quarter of the API's CPU weight. | should | existing | `docs/deploy.md` section 10; `tests/unit/test_deploy_lab_worker.py` |
 | REQ-OPS-PERF-5 | Lab pools are capped by `max_workers` and by `worker_memory_gb`, so a wide universe never runs the machine out of memory. | must | existing | `docs/operations.md:306-307`; P45 |
 | REQ-OPS-PERF-6 | Written SLOs exist for: tick finished by its deadline on 99% of sessions per quarter, price ingest by its deadline on 99%, and API availability 99.5% in market hours, each measured on the owner's home PC; a spent error budget warns admins and does not block a release. | should | new | SRE-SLO; SRE-EBP; Owner OPS5, PERF (2026-12-06) |

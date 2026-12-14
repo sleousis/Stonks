@@ -140,7 +140,7 @@ jobs:
           # The gate's own files. Main runs the gate on every push.
           bench_input() {
             case "$1" in
-              tools/benchmark.py | tools/benchmark_gate.py | tools/benchmark_baseline.json) return 0 ;;
+              tools/benchmark.py | tools/benchmark_gate.py | tools/benchmark_baseline.json | tools/bench_api.py | tools/api_load.py) return 0 ;;
               *) return 1 ;;
             esac
           }

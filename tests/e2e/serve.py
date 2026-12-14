@@ -89,11 +89,55 @@ def _install_fake_mailer() -> None:
     services.mailer_from_env = fake  # type: ignore[assignment]
 
 
+BROKER_ENV = "STONKS_E2E_BROKER_SECONDS"
+#: The ``fake_trading`` account that starts empty, for the live preview benchmark.
+EMPTY_BROKER_TOKEN = "e2e-empty-book"
+
+
+def _install_broker_with_what_if() -> None:
+    """With ``STONKS_E2E_BROKER_SECONDS`` set, the ``fake_trading`` broker
+    answers what-if requests too, and every call to it takes that long
+    (``tools/bench_api.py`` times the live order preview with it)."""
+    raw = os.environ.get(BROKER_ENV)
+    if raw is None:
+        return
+    import time
+
+    import stonks.connections.providers.fake as fake
+    from stonks.core.types import Order
+    from stonks.execution.brokers.base import MarginPreview
+
+    seconds = float(raw)
+    book = fake.demo_book()
+    book.positions = {account.id: [] for account in book.accounts}
+    fake.FAKE_BOOKS[EMPTY_BROKER_TOKEN] = book
+    plain_call = fake.FakeTradingConnection.call
+
+    def slow_call(self: fake.FakeTradingConnection, op: str) -> None:
+        time.sleep(seconds)
+        plain_call(self, op)
+
+    def what_if(self: fake.FakeTrader, order: Order) -> MarginPreview:
+        self._conn.call("what_if")
+        return MarginPreview(
+            client_id=order.client_id or "",
+            initial_margin_change=0.0,
+            maintenance_margin_change=0.0,
+            equity_with_loan_after=10_000.0,
+            commission=1.0,
+            commission_currency="USD",
+        )
+
+    fake.FakeTradingConnection.call = slow_call  # type: ignore[method-assign]
+    fake.FakeTrader.what_if = what_if  # type: ignore[attr-defined]
+
+
 def main(argv: list[str] | None = None) -> None:
     _install_canned_source()
     _install_fake_assistant()
     _install_fake_telegram()
     _install_fake_mailer()
+    _install_broker_with_what_if()
     from stonks.cli import app
 
     app(["serve", *(argv if argv is not None else sys.argv[1:])])
