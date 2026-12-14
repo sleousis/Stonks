@@ -9970,6 +9970,7 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `checks` | [TestCheck](#testcheck) \| null | no |  |
 | `every_bars` | integer | yes |  |
 | `horizons` | list[[HorizonICView](#horizonicview)] | no |  |
 | `ic_estimate` | number \| null | no |  |

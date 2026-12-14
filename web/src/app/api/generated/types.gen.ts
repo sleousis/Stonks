@@ -24347,6 +24347,7 @@ export type SignalIcRequest = {
  * :class:`stonks.lab.signal_eval.SignalICResult`; NaN is null.
  */
 export type SignalIcView = {
+    checks?: TestCheck | null;
     /**
      * Every Bars
      */

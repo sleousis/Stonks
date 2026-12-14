@@ -232,12 +232,13 @@ class LineageStore:
                 "UPDATE flow_practice_moves SET lineage_id = ? WHERE lineage_id = ?",
                 [older.id, newer.id],
             )
-            tested = newer.practice_end is not None and newer.seen_until is not None
-            if tested and older.practice_end and newer.practice_end > older.practice_end:
-                self._log_move(older.id, older.practice_end, newer.practice_end, None)
+            was, end = older.practice_end, newer.practice_end
+            # an end no test ever used opened nothing
+            if was and end and newer.seen_until is not None and end > was:
+                self._log_move(older.id, was, end, None)
                 self.state.execute(
                     "UPDATE flow_lineages SET practice_end = ? WHERE id = ?",
-                    [newer.practice_end.isoformat(), older.id],
+                    [end.isoformat(), older.id],
                 )
             if newer.seen_until is not None:
                 self.saw_until(older.id, newer.seen_until)

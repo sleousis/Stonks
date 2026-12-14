@@ -206,7 +206,7 @@ def rule_inside(strategy: Any, params: Mapping[str, Any] | None = None) -> RuleI
         declared = getattr(cls, "parameter_spec", None)
         if not callable(declared):
             return None
-        settings = {s.name: s.default for s in declared()} | given
+        settings = {s.name: s.default for s in cls.parameter_spec()} | given
         path = settings.pop("inner_class_path", None)
         if not path:
             return None

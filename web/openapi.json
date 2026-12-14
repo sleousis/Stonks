@@ -44580,6 +44580,16 @@
       "SignalICView": {
         "description": ":class:`stonks.lab.signal_eval.SignalICResult`; NaN is null.",
         "properties": {
+          "checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "every_bars": {
             "title": "Every Bars",
             "type": "integer"
