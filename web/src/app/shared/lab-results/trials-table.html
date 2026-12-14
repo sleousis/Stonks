@@ -20,7 +20,9 @@
         <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" />
       </svg>
       <span>{{
-        'Same for {every}: {n} settings' | t: { every: words().every, n: fixedCount() }
+        fixedCount() === 1
+          ? ('Same for {every}: 1 setting' | t: { every: words().every })
+          : ('Same for {every}: {n} settings' | t: { every: words().every, n: fixedCount() })
       }}</span>
     </summary>
     <div class="groups">

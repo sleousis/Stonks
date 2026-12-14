@@ -150,7 +150,10 @@ export interface PageTab {
     }
     .tab {
       display: inline-flex;
+      flex: none;
       align-items: center;
+      justify-content: center;
+      min-width: 24px;
       min-height: 40px;
       margin-bottom: -1px;
       padding: 0;
@@ -205,7 +208,7 @@ export interface PageTab {
       border: 1px solid var(--rule);
       border-radius: var(--r-pill);
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
     }
     :host([data-variant='sub']) .tab.active {
       border-color: var(--ink);
@@ -218,12 +221,14 @@ export interface PageTab {
       }
       .tab,
       :host([data-variant='sub']) .tab {
+        min-width: var(--touch-min);
         min-height: var(--touch-min);
       }
     }
     @include bp.coarse {
       .tab,
       :host([data-variant='sub']) .tab {
+        min-width: var(--touch-min);
         min-height: var(--touch-min);
       }
     }

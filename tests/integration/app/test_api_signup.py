@@ -140,6 +140,20 @@ def test_the_public_config_needs_no_sign_in(client):
     assert legal["kind"] == "terms" and legal["version"] == 1 and legal["text"]
 
 
+def test_the_contact_address_is_public_and_comes_from_the_setting(client, cfg):
+    """REQ-QUAL-COMP-7: no sign-in, and never an address from the repository."""
+    resp = client.get("/api/auth/contact")
+    assert resp.status_code == 200 and resp.json() == {"email": None}
+    cfg.contact_email = "help@example.com"
+    assert client.get("/api/auth/contact").json() == {"email": "help@example.com"}
+
+
+@pytest.mark.parametrize("kind", ["terms", "privacy", "risk"])
+def test_every_notice_is_readable_without_signing_in(client, kind):
+    resp = client.get(f"/api/auth/legal/{kind}")
+    assert resp.status_code == 200 and resp.json()["text"]
+
+
 def test_sign_up_confirm_then_sign_in(client, mailer):
     resp = client.post("/api/auth/signup", json=_body())
     assert resp.status_code == 202 and resp.json() == {"status": "check_email"}

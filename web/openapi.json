@@ -3171,6 +3171,20 @@
             "title": "Trades",
             "type": "integer"
           },
+          "unmatched_symbols": {
+            "description": "The broker's symbols of the trades left out.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unmatched Symbols",
+            "type": "array"
+          },
+          "unmatched_trades": {
+            "default": 0,
+            "description": "Broker trades left out: Stonks knows no ticker for them, so they pair with nothing.",
+            "title": "Unmatched Trades",
+            "type": "integer"
+          },
           "versus_strategies": {
             "description": "Trades with, against or without a view of the signals of the strategies that were active on the entry day.",
             "items": {
@@ -4064,6 +4078,19 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "groups": {
             "items": {
@@ -6871,6 +6898,27 @@
           "recorded"
         ],
         "title": "ConstructionView",
+        "type": "object"
+      },
+      "ContactView": {
+        "description": "Who to write to about this Stonks.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "ContactView",
         "type": "object"
       },
       "ContextRef": {
@@ -10163,6 +10211,19 @@
             ],
             "description": "The newest one.",
             "title": "Fx Last Day"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "gross": {
             "title": "Gross",
@@ -17731,6 +17792,19 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
+          },
           "monthly_returns": {
             "description": "Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.",
             "items": {
@@ -17844,6 +17918,19 @@
             ],
             "description": "tick (the Stonks ledger) or sync (a broker).",
             "title": "Source"
+          },
+          "stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the figures are as of when the last trading run, broker sync or price behind them is older than one trading day; null when they are fresh (REQ-BOOKS-ST-3).",
+            "title": "Stale Day"
           },
           "taken_at": {
             "anyOf": [
@@ -20224,6 +20311,87 @@
         "title": "LabRunOutcome",
         "type": "object"
       },
+      "LabRunPartial": {
+        "properties": {
+          "has_verdict": {
+            "description": "The run was judged before it ended. Its verdict is in the ledger.",
+            "title": "Has Verdict",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "n_trials_class": {
+            "default": 0,
+            "description": "Trials of the strategy across every recorded run (P2).",
+            "title": "N Trials Class",
+            "type": "integer"
+          },
+          "n_trials_run": {
+            "default": 0,
+            "description": "Trials this run recorded.",
+            "title": "N Trials Run",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it ended, in plain words; null for a plain cancel.",
+            "title": "Reason"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ledger run; null when it stopped before the search began.",
+            "title": "Run Id"
+          },
+          "stages": {
+            "default": [],
+            "description": "The run's stages, in order.",
+            "items": {
+              "$ref": "#/components/schemas/LabStageView"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trials": {
+            "$ref": "#/components/schemas/LabRunTrials"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "has_verdict",
+          "trials"
+        ],
+        "title": "LabRunPartial",
+        "type": "object"
+      },
       "LabRunRequest": {
         "description": "Tunes the class the ``strategy`` ref points at over its parameter\nspace. The ref's ``params`` stay fixed for the whole search, such as\nthe ``factor`` of the ``factor`` strategy.\n\nGive ``universe`` (tickers), ``universe_id`` (a stored universe: every\nmember on any day of the window, delisted names included), or both\n(the preflight then reports members missing from the list).",
         "properties": {
@@ -20791,6 +20959,18 @@
             "title": "Class Path",
             "type": "string"
           },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
           "ensure_job_id": {
             "anyOf": [
               {
@@ -20801,6 +20981,17 @@
               }
             ],
             "title": "Ensure Job Id"
+          },
+          "fitted_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitted Sha256"
           },
           "heatmap": {
             "anyOf": [
@@ -20862,12 +21053,48 @@
             "title": "Run Id",
             "type": "string"
           },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
           "survival_reports": {
             "items": {
               "$ref": "#/components/schemas/SurvivalReportView"
             },
             "title": "Survival Reports",
             "type": "array"
+          },
+          "validation_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation End"
+          },
+          "validation_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Start"
           },
           "verdict": {
             "enum": [
@@ -20887,6 +21114,62 @@
           "registered_strategy_id"
         ],
         "title": "LabRunView",
+        "type": "object"
+      },
+      "LabStageView": {
+        "description": "One stage of the run, as far as it got.",
+        "properties": {
+          "done": {
+            "default": 0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "stopped",
+              "not_reached"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "state"
+        ],
+        "title": "LabStageView",
         "type": "object"
       },
       "LabTrialView": {
@@ -21234,6 +21517,11 @@
               }
             ],
             "title": "Live Since"
+          },
+          "n_trials": {
+            "default": 0,
+            "title": "N Trials",
+            "type": "integer"
           },
           "paper": {
             "$ref": "#/components/schemas/PaperFigures"
@@ -21665,13 +21953,13 @@
           "finished_at",
           "verdict",
           "n_trials",
+          "n_trials_class",
           "n_failed",
           "robustness",
           "trials_ran",
           "trials_errored",
           "best_score",
-          "trials",
-          "n_trials_class"
+          "trials"
         ],
         "title": "LedgerRunDetail",
         "type": "object"
@@ -21783,6 +22071,11 @@
           "n_trials": {
             "description": "Trials this run evaluated.",
             "title": "N Trials",
+            "type": "integer"
+          },
+          "n_trials_class": {
+            "description": "Trials of this strategy class across every recorded run (what P2 counts).",
+            "title": "N Trials Class",
             "type": "integer"
           },
           "objective": {
@@ -21918,6 +22211,7 @@
           "finished_at",
           "verdict",
           "n_trials",
+          "n_trials_class",
           "n_failed",
           "robustness",
           "trials_ran",
@@ -23237,6 +23531,14 @@
           "total_value": {
             "title": "Total Value",
             "type": "number"
+          },
+          "unpriced": {
+            "description": "Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unpriced",
+            "type": "array"
           }
         },
         "required": [
@@ -32383,6 +32685,19 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
+          },
           "kind": {
             "enum": [
               "month",
@@ -32507,6 +32822,14 @@
               }
             ],
             "title": "Start Value"
+          },
+          "unpriced": {
+            "description": "Open positions with no close in their currency, left out of unrealised P&L (REQ-BOOKS-ST-2).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unpriced",
+            "type": "array"
           },
           "unrealised": {
             "anyOf": [
@@ -34163,6 +34486,19 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "months": {
             "items": {
@@ -47003,6 +47339,11 @@
           "metadata": {
             "$ref": "#/components/schemas/StrategyMetadataView"
           },
+          "n_trials": {
+            "default": 0,
+            "title": "N Trials",
+            "type": "integer"
+          },
           "name": {
             "default": "",
             "title": "Name",
@@ -49052,6 +49393,23 @@
       },
       "SweepResultView": {
         "properties": {
+          "cancelled": {
+            "default": 0,
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
           "errors": {
             "title": "Errors",
             "type": "integer"
@@ -49070,6 +49428,23 @@
             },
             "title": "Rows",
             "type": "array"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "stopped": {
+            "default": false,
+            "title": "Stopped",
+            "type": "boolean"
           },
           "universe": {
             "items": {
@@ -49134,6 +49509,11 @@
             "title": "N Trials",
             "type": "integer"
           },
+          "n_trials_class": {
+            "default": 0,
+            "title": "N Trials Class",
+            "type": "integer"
+          },
           "run_id": {
             "default": "",
             "title": "Run Id",
@@ -49166,7 +49546,8 @@
             "enum": [
               "pass",
               "fail",
-              "error"
+              "error",
+              "cancelled"
             ],
             "title": "Verdict",
             "type": "string"
@@ -50493,6 +50874,19 @@
             "description": "The newest one.",
             "title": "Fx Last Day"
           },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
+          },
           "jurisdiction": {
             "enum": [
               "us",
@@ -50774,6 +51168,19 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the base amounts that is more than 7 days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "title": "Fx Stale Day"
           },
           "groups": {
             "items": {
@@ -65861,6 +66268,98 @@
           "auth"
         ],
         "x-permission": "account.self"
+      }
+    },
+    "/api/auth/contact": {
+      "get": {
+        "description": "The contact address of this server, for questions about Stonks or\npersonal data. Null when the admin has not set one.",
+        "operationId": "getContact",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Contact",
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/api/auth/legal/{kind}": {
@@ -87076,9 +87575,187 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/lab/runs/{job_id}/partial": {
+      "get": {
+        "description": "What a cancelled, timed-out or failed lab run had finished: its\nstages, its trials and their counts, never a verdict. A 409 while it\nruns, and once it has a result.",
+        "operationId": "getLabRunPartial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabRunPartial"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Lab Run Partial",
+        "tags": [
+          "lab"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/lab/runs/{job_id}/register": {
+      "post": {
+        "description": "Put the strategy a finished, passing run fitted on trial, with no new\nrun. A 409 for a run that did not pass, or that kept no strategy\n(``fitted_sha256`` is null): it had no hypothesis and premortem before it\nstarted (P1). Asking again returns the same strategy.",
+        "operationId": "registerLabRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register Lab Run",
+        "tags": [
+          "lab"
+        ],
+        "x-permission": "strategy.trial"
+      }
+    },
     "/api/lab/runs/{job_id}/result": {
       "get": {
-        "description": "The result of a succeeded lab-run job (409 until it has succeeded).",
+        "description": "The result of a succeeded lab-run job (409 until it has succeeded).\n``registered_strategy_id`` names the strategy it put on trial, at its end\nor later.",
         "operationId": "getLabRunResult",
         "parameters": [
           {
@@ -87681,7 +88358,7 @@
     },
     "/api/lab/sweeps/{job_id}/result": {
       "get": {
-        "description": "The rows of a succeeded sweep job (409 until it has succeeded).",
+        "description": "The rows of a finished sweep job (409 until it has ended). A sweep\nthat was cancelled or stopped part way keeps the rows that finished, with\n``stopped`` set and the rest marked ``cancelled``.",
         "operationId": "getSweepResult",
         "parameters": [
           {
@@ -116473,7 +117150,7 @@
       "status": 409
     },
     {
-      "action": "Tick the box and send the form again.",
+      "action": "Check the box and send the form again.",
       "code": "consent_missing",
       "generic": false,
       "meaning": "A required agreement box is not ticked.",
@@ -116649,7 +117326,7 @@
       "status": 429
     },
     {
-      "action": "Nothing was registered. Try the run again.",
+      "action": "Nothing was put on trial. Try the run again.",
       "code": "lab_register_failed",
       "generic": false,
       "meaning": "The lab run finished but its strategy could not be saved.",

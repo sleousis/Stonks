@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from stonks.core.progress import counted
 from stonks.lab.offload.queue import QueueStats, queue_stats
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.scheduling.metrics import MetricFamily, Sample, render_prometheus
@@ -21,11 +22,9 @@ DEFAULT_LEASE_SECONDS = LabOffloadSettings().lease_seconds
 
 def assess(stats: QueueStats, *, stuck_minutes: float) -> tuple[bool, str]:
     """``(ok, detail)`` for ``stats``."""
-    summary = (
-        f"{stats.queued} queued, {stats.running} running, {stats.workers_alive} worker(s) alive"
-    )
+    summary = f"{stats.queued} queued, {stats.running} running, {counted(stats.workers_alive, 'worker')} alive"
     if stats.stale_running:
-        return False, f"{stats.stale_running} running job(s) lost their worker; {summary}"
+        return False, f"{counted(stats.stale_running, 'running job')} without a worker; {summary}"
     waiting = stats.oldest_queued_seconds
     if waiting is not None and waiting > stuck_minutes * 60 and stats.workers_alive == 0:
         return False, f"oldest job waited {waiting / 60:.0f} min with no live worker; {summary}"

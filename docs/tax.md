@@ -16,7 +16,7 @@ The tax settings hold the jurisdiction and whether wash sales apply. The portfol
 
 ## FX rates
 
-Rates live in the lake table `fx_rates`. One row per pair and day: how many units of the quote currency one unit of the base currency buys at the close.
+Rates are in the lake table `fx_rates`. One row per pair and day: how many units of the quote currency one unit of the base currency buys at the close.
 
 ```bash
 uv run stonks ingest fx --pairs EURUSD,GBPUSD --since 2024-01-01

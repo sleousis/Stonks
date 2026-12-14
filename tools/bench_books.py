@@ -89,7 +89,7 @@ class _Reader:
         self._thread.join(120)
 
 
-def bench_books(
+def bench_books_tick(
     count: int = FILLS,
     *,
     ticks: int = 6,

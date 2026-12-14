@@ -308,21 +308,157 @@ describe('HomePage', () => {
     expect(el.querySelector('.banner a')?.getAttribute('href')).toBe('/login');
   });
 
-  it('tells a trader with no portfolio how to get one, and asks for no holdings (BUG-3)', async () => {
-    await signIn(TRADER);
-    const fixture = TestBed.createComponent(HomePage);
-    fixture.detectChanges();
-    (await nextRequest(controller, '/api/portfolios')).flush(page([]));
-    await flushCommon();
-    await flushPersonal();
-    await tick();
-    fixture.detectChanges();
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('No portfolio yet');
-    expect(el.textContent).not.toContain('Could not load');
-    controller.expectNone('/api/portfolio');
-    controller.expectNone('/api/pnl');
-    controller.expectNone('/api/orders/fills');
+  describe('first use and failures (REQ-UX-TODAY-10, REQ-UX-TODAY-11, REQ-UX-PAGE-10)', () => {
+    const VIEWER_ONLY = { ...TRADER, role: 'viewer', scopes: ['read'] } as typeof TRADER;
+
+    async function firstVisit(me: typeof TRADER, prices: number | null) {
+      await signIn(me);
+      const fixture = TestBed.createComponent(HomePage);
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/portfolios')).flush(page([]));
+      if (me.role === 'admin') {
+        (await nextRequest(controller, '/api/portfolio/totals')).flush({
+          portfolios: 0,
+          owners: 0,
+          currency: 'EUR',
+        });
+      }
+      await flushCommon();
+      (await nextRequest(controller, '/api/retirement-choices')).flush(page([]));
+      await tick(5);
+      fixture.detectChanges();
+      if (prices !== null) {
+        (await nextRequest(controller, '/api/market/coverage')).flush({
+          items: [],
+          total: prices,
+          limit: 1,
+          offset: 0,
+        });
+      }
+      controller
+        .match((r) => /watchlists|onboarding/.test(r.url))
+        .forEach((r) => r.flush(page([])));
+      await tick(5);
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('shows a new trader one next step with one action, and no empty cards (BUG-3)', async () => {
+      const el = await firstVisit(TRADER, null);
+      const step = el.querySelector('app-first-use')!;
+      expect(step.textContent).toContain('Follow a strategy and its signals show up here.');
+      const actions = [...step.querySelectorAll('a, button')];
+      expect(actions).toHaveLength(1);
+      expect(actions[0].getAttribute('href')).toBe('/welcome');
+      for (const card of [
+        'app-portfolio-card',
+        'app-signals-card',
+        'app-strategies-card',
+        'app-holdings-section',
+        'app-setup-card',
+        'app-breadth-card',
+      ]) {
+        expect(el.querySelector(card), card).toBeNull();
+      }
+      expect(el.textContent).not.toContain('Could not load');
+      expect(el.textContent).not.toMatch(/\b0\.00/);
+      controller.expectNone('/api/portfolio');
+      controller.expectNone('/api/pnl');
+      controller.expectNone('/api/orders/fills');
+    });
+
+    it('sends an admin of an empty install to load prices first', async () => {
+      const el = await firstVisit(ADMIN, 0);
+      const step = el.querySelector('app-first-use')!;
+      expect(step.textContent).toContain('There are no prices yet');
+      expect(step.querySelector('a')?.getAttribute('href')).toBe('/data');
+    });
+
+    it('sends an admin with prices to follow a strategy', async () => {
+      const el = await firstVisit(ADMIN, 1200);
+      expect(el.querySelector('app-first-use a')?.getAttribute('href')).toBe('/welcome');
+    });
+
+    it('never offers a reader something they cannot do', async () => {
+      const el = await firstVisit(VIEWER_ONLY, null);
+      const step = el.querySelector('app-first-use')!;
+      expect(step.textContent).not.toContain('Follow a strategy');
+      expect(step.querySelector('a')?.getAttribute('href')).toBe('/strategies');
+    });
+
+    async function withRun(run: object, failTickets = false) {
+      await signIn(TRADER);
+      const fixture = TestBed.createComponent(HomePage);
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/portfolios')).flush(
+        page([book({ id: 'pf_1', name: 'Main' })]),
+      );
+      (await nextRequest(controller, '/api/portfolio')).flush(PORTFOLIO);
+      (await nextRequest(controller, '/api/pnl')).flush(PNL);
+      (await nextRequest(controller, '/api/notifications')).flush({ items: [], unread_count: 0 });
+      (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
+      (await nextRequest(controller, '/api/ticks')).flush(
+        page([
+          {
+            id: 'tick_9',
+            started_at: '2026-09-25T20:15:00Z',
+            finished_at: '2026-09-25T20:16:00Z',
+            summary: null,
+            ...run,
+          },
+        ]),
+      );
+      const tickets = await nextRequest(controller, '/api/tickets');
+      if (failTickets) {
+        tickets.flush(problem(500, 'boom'), { status: 500, statusText: 'Server error' });
+      } else {
+        tickets.flush(page([]));
+      }
+      (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
+      (await nextRequest(controller, '/api/health/price-check')).flush(null);
+      (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
+      await flushPersonal();
+      await flushTape();
+      await tick(5);
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement };
+    }
+
+    it('names a failed last run, its plain reason and a link to it', async () => {
+      const { el } = await withRun({
+        status: 'error',
+        summary: { error: "KeyError: 'AAA'", error_type: 'Interrupted' },
+      });
+      const line = el.querySelector('app-last-run-note')!;
+      expect(line.textContent).toMatch(/Last trading run Fri \d\d:15: Failed\./);
+      expect(line.textContent).toContain('Stonks stopped while it was working.');
+      expect(line.querySelector('a')?.getAttribute('href')).toBe('/orders/ticks/tick_9');
+      expect(el.textContent).not.toContain('KeyError');
+      // Said once: not in the standfirst too.
+      expect(el.querySelector('.standfirst')?.textContent).not.toContain('Last trading run');
+    });
+
+    it('says a partly done run left your portfolio alone', async () => {
+      const { el } = await withRun({
+        status: 'partial',
+        summary: { portfolios: { pf_1: { status: 'ok' } } },
+      });
+      const line = el.querySelector('app-last-run-note')!;
+      expect(line.textContent).toContain('Partly done.');
+      expect(line.textContent).toContain('Your portfolio was not affected.');
+    });
+
+    it('names a read that failed instead of showing nothing waiting, and retries it', async () => {
+      const { fixture, el } = await withRun({ status: 'ok' }, true);
+      const note = el.querySelector('app-partial-note [role="status"]')!;
+      expect(note.textContent).toMatch(/1 of \d did not load: Orders waiting for you\./);
+      note.querySelector('button')!.click();
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/tickets')).flush(page([]));
+      await tick(5);
+      fixture.detectChanges();
+      expect(el.textContent).not.toContain('did not load');
+    });
   });
 
   describe('during the session (UX-12)', () => {

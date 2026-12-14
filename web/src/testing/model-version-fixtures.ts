@@ -61,7 +61,7 @@ export function swapReport(passed: boolean, over: Partial<SwapReportView> = {}):
         passed,
         value: passed ? 24 : 3,
         limit: 20,
-        detail: passed ? '24 model book day(s), need >= 20' : '3 model book day(s), need >= 20',
+        detail: passed ? '24 model book days, need >= 20' : '3 model book days, need >= 20',
       },
       {
         name: 'max_drawdown',
@@ -119,7 +119,7 @@ export const RETRAIN_RESULT: RetrainResultView = {
       strategy_id: 'rsi_pca_9f8e7d6c',
       status: 'skipped',
       version: null,
-      detail: 'fitted 2 day(s) ago',
+      detail: 'fitted 2 days ago',
       train_start: null,
       train_end: null,
     },

@@ -101,7 +101,17 @@ class PeriodReportView(BaseModel):
         description="The oldest exchange rate day used, null when none was needed."
     )
     fx_last_day: date | None = Field(description="The newest one.")
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts that is more than 7 days "
+        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+    )
     fx_missing: list[str] = Field(default_factory=list)
+    unpriced: list[str] = Field(
+        default_factory=list,
+        description="Open positions with no close in their currency, left out of unrealised P&L "
+        "(REQ-BOOKS-ST-2).",
+    )
     notes: list[str] = Field(default_factory=list)
 
 
@@ -265,7 +275,9 @@ class PeriodReportService:
             prices_as_of=min(marked) if marked else None,
             fx_first_day=convert.rates.first,
             fx_last_day=convert.rates.last,
+            fx_stale_day=convert.rates.stale,
             fx_missing=missing,
+            unpriced=unpriced,
             notes=notes,
         )
 

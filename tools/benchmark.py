@@ -14,11 +14,12 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
+    uv run python -m tools.benchmark books [--count 5000]
     uv run python -m tools.benchmark preview [--positions 100]
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
-    uv run python -m tools.benchmark books [--count 50000 --ticks 4]
+    uv run python -m tools.benchmark books-tick [--count 50000 --ticks 4]
 
 Sections:
 
@@ -46,6 +47,9 @@ Sections:
 - ``imports``: seconds to preview and to commit one CSV statement of N rows,
   and to undo it, against a 10 s and a 30 s budget (REQ-BOOKS-IMP-17). Over
   budget prints a warning and still exits 0.
+- ``books``: seconds of every read behind the journal, insights, tax and
+  trade cost pages for one portfolio with N fills, against a 2 s budget
+  (REQ-BOOKS-X-4). Over budget prints a warning and still exits 0.
 - ``preview``: p50 and p95 seconds of a manual order preview, on a paper
   book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
 - ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
@@ -54,7 +58,7 @@ Sections:
   (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
-- ``books``: the production tick alone and beside a journal read of a book
+- ``books-tick``: the production tick alone and beside a journal read of a book
   with N fills (REQ-BOOKS-PERF-4, ``tools/bench_books.py``). Over the 10%
   bar prints a warning and still exits 0.
 
@@ -1010,6 +1014,123 @@ def bench_imports(rows: int = 20_000, *, keep: Path | None = None) -> dict[str, 
     }
 
 
+# ---- books reads ------------------------------------------------------------------------
+
+#: The budget of REQ-BOOKS-X-4 for one read of the books, in seconds.
+BOOKS_READ_BUDGET = 2.0
+#: Tickers the fills of the books section are spread over.
+BOOKS_TICKERS = 100
+BOOKS_YEARS = 3
+
+
+def seed_books(settings: Any, fills: int, *, end: date) -> None:
+    """The default portfolio with ``fills`` filled manual orders up to
+    ``end`` (each ticker bought, then mostly sold, again and again), a daily
+    snapshot and a deposit a month."""
+    from stonks.accounts import DEFAULT_PORTFOLIO_ID
+    from stonks.store.state import SqliteState
+
+    names = tickers(BOOKS_TICKERS)
+    days = [d.date() for d in pd.bdate_range(end=end, periods=BOOKS_YEARS * TRADING_DAYS)]
+    orders, filled = [], []
+    held: dict[str, float] = {}
+    for i in range(fills):
+        ticker, buy = names[i % BOOKS_TICKERS], (i // BOOKS_TICKERS) % 2 == 0
+        at = f"{days[i * (len(days) - 1) // fills]}T15:{i % 60:02d}:00+00:00"
+        price, qty = 50.0 + (i * 7 % 40), 10.0 if buy else 8.0
+        side = "buy" if buy else "sell"
+        held[ticker] = held.get(ticker, 0.0) + (qty if buy else -qty)
+        cid = f"manual:bench:{i}"
+        orders.append((cid, ticker, side, qty, at, at, DEFAULT_PORTFOLIO_ID, price))
+        filled.append((cid, ticker, qty, price, 1.0, at, DEFAULT_PORTFOLIO_ID))
+    positions = json.dumps(held)
+    with SqliteState(settings.state.path) as state:
+        state.migrate()
+        state.con.executemany(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+            " created_at, updated_at, portfolio_id, origin, decision_price)"
+            " VALUES (?, ?, ?, ?, 'market', 'filled', ?, ?, ?, 'manual', ?)",
+            orders,
+        )
+        state.con.executemany(
+            "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+            " portfolio_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            filled,
+        )
+        state.con.executemany(
+            "INSERT INTO portfolio_snapshots (taken_at, as_of, cash, positions_json, total_value,"
+            " portfolio_id, source) VALUES (?, ?, 10000, ?, ?, ?, 'tick')",
+            [
+                (f"{d}T21:00:00+00:00", f"{d}", positions, 100_000.0 + i, DEFAULT_PORTFOLIO_ID)
+                for i, d in enumerate(days)
+            ],
+        )
+        state.con.commit()
+
+
+def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any]:
+    """Seconds of each read the books pages make, through the services the
+    API calls (REQ-BOOKS-X-4). The journal's first read pairs every fill and
+    is timed cold; the ones after it read the same pairs from memory."""
+    from stonks.accounts import DEFAULT_PORTFOLIO_ID as PF
+    from stonks.app.books_history import BooksHistoryService
+    from stonks.app.context import AppContext
+    from stonks.app.insights import InsightsService
+    from stonks.app.journal import JournalService
+    from stonks.app.operations import OperationsService
+    from stonks.app.period_report import PeriodReportService
+    from stonks.app.portfolio import PortfolioService
+    from stonks.app.tax import TaxService
+    from stonks.app.tca import TcaService
+
+    end = datetime.now(UTC).date()
+    names = tickers(BOOKS_TICKERS)
+    with workdir(keep) as root:
+        settings = settings_for(root, names)
+        seed_lake(root / "lake.duckdb", names, (BOOKS_YEARS + 1) * TRADING_DAYS, end=end)
+        seed_books(settings, fills, end=end)
+        ctx = AppContext(settings)
+        insights = InsightsService(ctx, PortfolioService(ctx))
+        journal, tax, tca = JournalService(ctx), TaxService(ctx), TcaService(ctx)
+        reads: dict[str, Any] = {
+            "journal_trades": lambda: journal.trades(PF),
+            "journal_calendar": lambda: journal.calendar(PF),
+            "journal_results": lambda: journal.breakdown(PF, by="plan"),
+            "journal_mistakes": lambda: journal.mistake_flags(PF),
+            "journal_orphans": lambda: journal.orphaned_reviews(PF),
+            "insights": lambda: insights.insights(PF),
+            "agreement": lambda: insights.agreement(PF),
+            "look_through": lambda: insights.look_through(PF),
+            "behaviour": lambda: insights.behaviour(PF),
+            "pnl": lambda: OperationsService(ctx).pnl(portfolio_id=PF),
+            "period_report": lambda: PeriodReportService(ctx).report(PF, str(end.year)),
+            "tax_year": lambda: tax.year(PF),
+            "dividend_year": lambda: tax.dividend_year(PF),
+            "trade_costs": lambda: tca.summary(PF),
+            "trade_journal": lambda: tca.journal(PF),
+            "books_history": lambda: BooksHistoryService(ctx).list(PF, limit=50, offset=0),
+        }
+        seconds: dict[str, float] = {}
+        results: dict[str, Any] = {}
+        for name, read in reads.items():
+            started = time.perf_counter()
+            results[name] = read()
+            seconds[name] = round(time.perf_counter() - started, 3)
+        closed = results["behaviour"].trades
+    over = [
+        f"{name} took {took:g} s, over {BOOKS_READ_BUDGET:g} s"
+        for name, took in seconds.items()
+        if took > BOOKS_READ_BUDGET
+    ]
+    return {
+        "fills": fills,
+        "orders_costed": results["trade_costs"].groups[0].orders,
+        "trades_closed": closed,
+        "seconds": seconds,
+        "over_budget": over,
+    }
+
+
 # ---- registry scale -------------------------------------------------------------------
 
 
@@ -1329,11 +1450,12 @@ SECTIONS = (
     "tickets",
     "registry",
     "imports",
+    "books",
     "preview",
     "tick-full",
     "reads",
     "actions",
-    "books",
+    "books-tick",
 )
 
 
@@ -1369,7 +1491,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (50000)",
+        "imports: rows (20000); books: fills (5000); books-tick: fills (50000)",
     )
     return parser
 
@@ -1409,6 +1531,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["imports"] = bench_imports(args.count or 20_000)
         for warning in report["imports"]["over_budget"]:
             print(f"warning: {warning}", file=sys.stderr)
+    if "books" in wanted:
+        report["books"] = bench_books(args.count or 5000)
+        for warning in report["books"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "preview" in wanted:
         report["preview"] = bench_preview(args.positions)
     if "tick-full" in wanted:
@@ -1423,14 +1549,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
-    if "books" in wanted:
-        from tools.bench_books import FILLS, bench_books
+    if "books-tick" in wanted:
+        from tools.bench_books import FILLS, bench_books_tick
 
-        report["books"] = bench_books(args.count or FILLS, ticks=args.ticks)
-        if report["books"]["over_bar"]:
+        report["books_tick"] = bench_books_tick(args.count or FILLS, ticks=args.ticks)
+        if report["books_tick"]["over_bar"]:
             print(
-                f"warning: a books read slowed the tick by {report['books']['slowdown']:.0%}, "
-                f"over the {report['books']['bar']:.0%} bar",
+                f"warning: a books read slowed the tick by {report['books_tick']['slowdown']:.0%}, "
+                f"over the {report['books_tick']['bar']:.0%} bar",
                 file=sys.stderr,
             )
     text = json.dumps(report, indent=2)

@@ -27,6 +27,7 @@ import { type SubscriptionView, SubscriptionsService } from '../../api/subscript
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { isoDay } from '../../core/format/format';
+import { msg } from '../../core/i18n/translate';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 
 const ORDERS_LIMIT = 50;
@@ -139,8 +140,8 @@ export class HomeStore {
   );
 
   /**
-   * Paper records of the followed strategies, from their model books. Silent:
-   * a strategy without one just shows no return and no line.
+   * Paper records of the followed strategies, from their model books. A
+   * strategy without one just shows no return and no line.
    */
   readonly paper = resource({
     params: () => {
@@ -150,29 +151,25 @@ export class HomeStore {
     },
     loader: async ({ params }): Promise<Map<string, PaperRecord>> => {
       const out = new Map<string, PaperRecord>();
-      try {
-        const summaries = (await this.shadowApi.pnlSummaries()).items;
-        const wanted = summaries.filter((s) => params.ids.includes(s.strategy_id));
-        const since = isoDay(new Date(Date.now() - SPARK_DAYS * DAY_MS));
-        await Promise.all(
-          wanted.map(async (s) => {
-            let points: number[] = [];
-            try {
-              const series = await this.shadowApi.pnl(s.strategy_id, { since });
-              points = series.rows.map((r) => r.total_value);
-            } catch {
-              // The return still shows without its line.
-            }
-            out.set(s.strategy_id, {
-              cumulativeReturn: s.cumulative_return,
-              figures: s.figures ?? null,
-              points,
-            });
-          }),
-        );
-      } catch {
-        // No paper records: the rows show without them.
-      }
+      const summaries = (await this.shadowApi.pnlSummaries()).items;
+      const wanted = summaries.filter((s) => params.ids.includes(s.strategy_id));
+      const since = isoDay(new Date(Date.now() - SPARK_DAYS * DAY_MS));
+      await Promise.all(
+        wanted.map(async (s) => {
+          let points: number[] = [];
+          try {
+            const series = await this.shadowApi.pnl(s.strategy_id, { since });
+            points = series.rows.map((r) => r.total_value);
+          } catch {
+            // The return still shows without its line.
+          }
+          out.set(s.strategy_id, {
+            cumulativeReturn: s.cumulative_return,
+            figures: s.figures ?? null,
+            points,
+          });
+        }),
+      );
       return out;
     },
   });
@@ -180,44 +177,27 @@ export class HomeStore {
   /**
    * The order tickets that wait for the person's OK, and how many suggested
    * orders wait too: the Waiting for you block and the tape read them.
-   * A failed read shows nothing waiting.
+   * A failed read is named in `missing`, never taken for nothing waiting.
    */
   readonly tickets = resource({
     params: () => (this.wants('waiting') ? {} : undefined),
-    loader: async (): Promise<TicketView[]> => {
-      try {
-        return (await this.ticketsApi.list('awaiting_approval')).filter(
-          (t) => t.status === 'awaiting_approval',
-        );
-      } catch {
-        return [];
-      }
-    },
+    loader: async (): Promise<TicketView[]> =>
+      (await this.ticketsApi.list('awaiting_approval')).filter(
+        (t) => t.status === 'awaiting_approval',
+      ),
   });
   readonly suggested = resource({
     params: () => (this.wants('waiting') ? {} : undefined),
-    loader: async (): Promise<number> => {
-      try {
-        return await this.draftsApi.pendingCount();
-      } catch {
-        return 0;
-      }
-    },
+    loader: (): Promise<number> => this.draftsApi.pendingCount(),
   });
 
   /**
    * The latest trading runs, newest first: the tape lists them and the
-   * standfirst names the last one. A failed read shows no runs.
+   * standfirst names the last one. A failed read is named in `missing`.
    */
   readonly runs = resource({
     params: () => (this.wants('runs') ? { done: this.ticksApi.finished() } : undefined),
-    loader: async (): Promise<TickRun[]> => {
-      try {
-        return (await this.ticksApi.list({ limit: RUNS_LIMIT })).items;
-      } catch {
-        return [];
-      }
-    },
+    loader: async (): Promise<TickRun[]> => (await this.ticksApi.list({ limit: RUNS_LIMIT })).items,
   });
 
   /**
@@ -237,6 +217,49 @@ export class HomeStore {
       }
     },
   });
+
+  /**
+   * The reads that have no place of their own to say they failed: without
+   * one, Today would look like nothing waits, filled or ran. The portfolio
+   * and the follows show their own error state.
+   */
+  private readonly quietReads = [
+    { name: msg('Orders waiting for you'), read: this.tickets },
+    { name: msg('Suggested orders'), read: this.suggested },
+    { name: msg('Trading runs'), read: this.runs },
+    { name: msg('Fills'), read: this.fills },
+    { name: msg('Open orders'), read: this.orders },
+    { name: msg('Profit and loss'), read: this.pnl },
+    { name: msg('Paper returns'), read: this.paper },
+  ];
+  /** The parts of Today that did not load, by name (REQ-UX-PAGE-10). */
+  readonly missing = computed(() =>
+    this.quietReads.filter((r) => r.read.error()).map((r) => r.name),
+  );
+  /** How many such parts Today asked for. */
+  readonly askedFor = computed(
+    () => this.quietReads.filter((r) => r.read.status() !== 'idle').length,
+  );
+  retryMissing(): void {
+    for (const r of this.quietReads) if (r.read.error()) r.read.reload();
+  }
+
+  /**
+   * Nobody's first visit looks broken (REQ-UX-TODAY-10): no portfolio, no
+   * follow and nothing waiting, all of it known. Then Today shows the next
+   * step in place of empty cards.
+   */
+  readonly firstUse = computed(
+    () =>
+      this.session.signedIn() &&
+      this.ctx.noBook() &&
+      this.subs.hasValue() &&
+      this.follows().length === 0 &&
+      this.tickets.hasValue() &&
+      this.tickets.value().length === 0 &&
+      this.suggested.hasValue() &&
+      this.suggested.value() === 0,
+  );
 
   /** True once the person is known to have at least one portfolio (or still loading). */
   readonly hasPortfolios = computed(

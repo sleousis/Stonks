@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 
 import { unwrap } from './api-call';
@@ -29,11 +30,16 @@ export class TcaService {
     return unwrap(getOrderTca({ path: { client_id: clientId } }));
   }
 
+  // The writes are silent: the page shows the message itself (REQ-BOOKS-ST-5).
   addNote(clientId: string, note: string) {
-    return unwrap(addJournalNote({ path: { client_id: clientId }, body: { note } }));
+    return unwrap(
+      addJournalNote({ path: { client_id: clientId }, body: { note }, headers: SILENT_HEADERS }),
+    );
   }
 
   editNote(noteId: number, note: string) {
-    return unwrap(updateJournalNote({ path: { note_id: noteId }, body: { note } }));
+    return unwrap(
+      updateJournalNote({ path: { note_id: noteId }, body: { note }, headers: SILENT_HEADERS }),
+    );
   }
 }

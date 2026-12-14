@@ -39,15 +39,18 @@ export class StatementImportsService {
 
   /** What an undo changes besides the import's own rows (REQ-BOOKS-IMP-16). */
   undoCheck(importId: string) {
-    return unwrap(checkStatementImportUndo({ path: { import_id: importId } }));
+    return unwrap(
+      checkStatementImportUndo({ path: { import_id: importId }, headers: SILENT_HEADERS }),
+    );
   }
 
-  /** `confirm` undoes even when the undo check named effects. */
+  /** `confirm` undoes even when the undo check named effects. Silent like the rest. */
   undo(importId: string, confirm = false) {
     return unwrap(
       undoStatementImport({
         path: { import_id: importId },
         query: confirm ? { confirm: true } : undefined,
+        headers: SILENT_HEADERS,
       }),
     );
   }
@@ -63,6 +66,8 @@ export class StatementImportsService {
   }
 
   deleteMapping(mappingId: string) {
-    return unwrap(deleteStatementMapping({ path: { mapping_id: mappingId } }));
+    return unwrap(
+      deleteStatementMapping({ path: { mapping_id: mappingId }, headers: SILENT_HEADERS }),
+    );
   }
 }

@@ -201,7 +201,7 @@ export function recallScroll(key: string): number | null {
       color: var(--ink);
       font: inherit;
       font-size: var(--text-sm);
-      box-shadow: var(--shadow-2, 0 2px 8px rgb(0 0 0 / 0.12));
+      box-shadow: var(--shadow-overlay);
       transform: translateX(-50%);
       cursor: pointer;
     }

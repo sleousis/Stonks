@@ -220,9 +220,9 @@ class CommandHandler:
             zone = user_zone_name(state, principal.user_id)
         if ticks:
             at = datetime.fromisoformat(ticks[0]["started_at"])
-            lines.append(f"Last tick: {ticks[0]['status']} at {moment_text(at, zone)}")
+            lines.append(f"Last trading run: {ticks[0]['status']} at {moment_text(at, zone)}")
         else:
-            lines.append("No tick has run yet.")
+            lines.append("No trading run yet.")
         try:
             pid = self._book(principal)
         except AppError:

@@ -28,6 +28,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { STATUS_WORDS, modeLabel } from '../../shared/governance-labels';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -245,6 +246,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
     LoadingState,
     EmptyState,
     ErrorState,
+    Disclaimer,
   ],
   templateUrl: './strategies.page.html',
   styleUrl: './strategies.page.scss',
