@@ -156,6 +156,20 @@ The Elder 2% and 6%: notes from 7 Nov call them attributions, later standing sec
 
 Not built, because the playbook rules them out: 5% or 3-day confirmation filters, a source percentage as a personal risk budget, ADX or $6 or HV50 filters, the under-$30 screen, an RSI over 70 exit, an exit on every gap up, a star score, the 20-condition composite as a gate, a fixed correlation cap.
 
+## Event evidence
+
+With `event_evidence` on, each candidate's `decision_context` carries an `events` block. The playbook asks for these facts and says they decide nothing alone, so no gate and no score reads them.
+
+| Key | What it says |
+|---|---|
+| `gap` | The open after the last report against the close before it, how much of the gap the close kept, and `held` (at least half, an assumption) or `sold_off`. Daily bars cannot show the first intraday trigger, so it is `unknown`. |
+| `drop_cause` | Rebounds only. `documented_adverse_news` when an earnings miss or a clearly negative article (sentiment at or under -0.5, an assumption) came out during the fall. Otherwise `unknown`. |
+| `peers` | Names of the same sector that reported in the last 5 sessions, with the surprise and the price change since. No direction is assumed for the candidate. |
+| `put_call` | The put to call volume ratio of the last option day next to the stock's own median (at least 10 days). |
+| `funds` | Funds whose last two known holdings lists changed the stock's weight, with both dates. A weight also moves with prices, so it is never called a purchase or a sale. |
+
+Every fact counts only from the time it was known. A missing table or row shows as `unavailable`.
+
 ## Data on the live lake
 
 The live lake has daily bars, SPY, VIX, the 11 SPDR sector ETFs, TLT, UUP, HYG, GLD, RSP, QQQ, S&P 500 members and part of the insider and 13F data. It has no statements, earnings calendar, news or options yet. So fundamentals, earnings and catalyst rules run but stay `unavailable` until the backfill loads those tables. Sector mapping uses the correlation proxy while sector labels are empty.
@@ -293,6 +307,7 @@ Every parameter, its playbook default and its classic value. "same" means the cl
 | `max_per_sector` | `0` | same |  | Most positions per sector ETF; 0 disables it. |
 | `rank_mode` | `playbook` | `classic` |  | playbook: capped evidence families; classic: RS rank plus two bonuses. |
 | `report_evidence` | `True` | `False` |  | Put verdicts, statuses and evidence in each order's decision context. |
+| `event_evidence` | `True` | `False` |  | Report the gap, drop cause, peer reports, put/call ratio and fund changes. |
 | `minervini_mode` | `separate` | `combined` |  | separate: Minervini is its own assessment and only ranks; combined: the Trend Template and the RS rank gate breakouts (classic). |
 | `minervini_edition` | `2017` | same |  | Trend Template edition: 2017 (25% over the low) or 2013 (30%). |
 | `rule_preset` | `playbook` | `classic` |  | playbook runs every playbook rule; classic switches the full playbook rules off and behaves as before the extension. |
@@ -346,6 +361,7 @@ Each rule id of the playbook appears once: under the code that implements it, or
 | `C/_swing_fundamentals.py` | on (rank; runway gate watch-only) / off | data (statements, shares, earnings EPS) | R-28-1, R-190-1, R-212-1, R-213-1, R-214-1, R-215-1, R-218-1, R-658-1, R-1246-1, R-1548-1, R-1565-1, R-1607-1, R-1615-1, R-1616-1, R-1618-1, R-1623-1, R-1920-1, R-2051-1, R-2055-1, R-2061-1, R-2063-1, R-2101-1, R-2243-1, R-2246-1, R-2757-1, R-2780-1, R-2781-1 (estimate part left out: no estimate history), R-2782-1 (IBD ratings left out), R-2787-1, R-3124-1, R-3249-1, R-3255-1, R-3256-1, R-3257-1, R-3258-1 (peer median by sector proxy), R-3259-1, R-3260-1, R-3261-1, R-3262-1, R-3263-1, R-3267-1, R-3296-1, R-3312-1, R-3357-1, R-3358-1, R-3366-1, R-3401-1, R-3422-1, R-3704-1, R-4433-1 |
 | `C/_swing_ownership.py` | on (rank) / classic insider bonus only | data (EDGAR Form 4 and 13F, partly loaded) | R-27-1, R-33-1, R-146-1, R-1044-1 (Form 144 left out: not ingested), R-1050-1 (10b5-1 flag left out), R-1052-1, R-1391-1, R-1449-1, R-1478-1, R-1620-1, R-1673-1, R-1919-1, R-1936-1, R-1937-1, R-1938-1, R-1939-1, R-1940-1, R-1941-1, R-2083-1, R-2091-1, R-3203-1, R-3294-1, R-3833-1, R-4359-1 |
 | `C/_swing_events.py` | on (`earnings_hold=exit`, `earnings_wait`, `catalyst_mode=rank`) / blackout only | data (earnings calendar); early closes now; index inclusion now | R-19-1, R-229-1 (macro event flag stays unavailable until `economic_events` loads), R-320-1, R-1100-1, R-1102-1, R-1106-1, R-1240-1, R-1617-1, R-1636-1, R-1725-1, R-1768-1, R-1854-1, R-1921-1, R-2028-1, R-2043-1, R-2045-1, R-2119-1, R-3236-1, R-3459-1, R-3460-1, R-3504-1, R-3585-1, R-3709-1, R-3763-1, R-4004-9, R-4032-1 |
+| `C/_swing_evidence.py` | on (`event_evidence`, report only, never ranks) / off | data (earnings calendar, news, option quotes, fund holdings) | R-53-1 (cause `unknown` unless a report or an article documents it), R-54-1 (first intraday trigger stays `unknown`), R-100-1 and R-140-1 (fund weights, not share counts), R-1363-1, R-3476-1 |
 | `C/_swing_universe.py` | on (`universe_gates`) / off | now (EU FX turnover: data) | R-95-1, R-326-1, R-328-1, R-714-1, R-781-1, R-971-1, R-974-1, R-1096-1, R-1160-1, R-1756-1, R-1769-1, R-2776-1, R-3233-1, R-3400-1, R-3949-1, R-4128-1, R-4128-2, R-4128-3, R-4128-7 |
 | `C/_swing_sizing.py` | on (`equity_ref=current`, costs, `liquidity_cap`) / `position_shares` | now | R-111-1, R-554-1, R-558-1, R-677-1, R-795-1, R-816-1, R-843-1, R-876-1, R-896-1, R-958-1, R-1144-1, R-1310-1, R-1634-1, R-1637-1, R-1721-1, R-1767-1, R-1808-1, R-1849-1, R-1895-1, R-2481-1, R-2922-1, R-2926-1, R-2998-1, R-3003-1, R-3006-1 (in-run ledger), R-3204-1, R-3402-1, R-3418-1, R-3424-1, R-3654-1, R-3680-1, R-3781-1, R-3911-1, R-3948-1 (in-run ledger), R-3970-1, R-4411-1, R-4455-1 |
 | `C/_swing_portfolio.py` | on (`monthly_risk_cap` 0.06 on open and new risk; the loss pause and realised losses need `risk_memory=run`, backtests only; sector count off) / off | now | R-9-1, R-17-1 (proxy: return correlation, no real-yield factor), R-116-1, R-557-1, R-816-2, R-1067-1, R-1585-1, R-1596-1, R-1601-1, R-2815-1, R-2894-1, R-3000-1, R-3162-1, R-3184-1, R-3202-1, R-3427-1, R-4395-1, R-4421-1 |
@@ -366,8 +382,7 @@ Each rule id of the playbook appears once: under the code that implements it, or
 |---|---|
 | **Reference or precedence only**: no testable rule, or the source says it is not adopted. The precedence itself is applied in design section 1 | R-21-1, R-36-1, R-49-1, R-70-1, R-78-1, R-106-1, R-112-2, R-200-1, R-266-1, R-344-1, R-615-1, R-630-1, R-703-1, R-835-1, R-841-1, R-848-1, R-940-1, R-954-1, R-989-1, R-1010-1, R-1029-1, R-1148-1, R-1515-1, R-1627-1, R-1663-1, R-1680-1, R-1727-1, R-1735-1, R-1753-1, R-1901-1, R-1907-1, R-2163-1, R-2197-1, R-2214-1, R-2245-1, R-2465-1, R-2469-2, R-2479-1, R-2483-1, R-2494-1, R-2810-1, R-2859-1, R-2873-1, R-2928-1, R-2990-1, R-3012-1, R-3037-1, R-3085-1, R-3151-1, R-3166-1, R-3186-1, R-3205-1, R-3275-1, R-3331-1, R-3394-1, R-3436-1, R-3438-1, R-3472-1, R-3482-1, R-3500-1, R-3537-1, R-3849-1, R-3873-1, R-3889-1, R-3977-1, R-4034-1, R-4142-1, R-4427-1, R-4455-2 |
 | **Day-trading or intraday only** (the source says not for swing, or it needs intraday bars) | R-686-1, R-742-1, R-1696-1, R-1698-1, R-1724-1, R-2502-1 |
-| **Needs data the lake lacks** (news, themes, ETF daily rosters, DJUS, macro cycle, estimate history, options, proprietary ratings, shorts) | R-18-2, R-133-1, R-178-1, R-276-1, R-377-1, R-926-1, R-1340-1, R-1408-1, R-2191-1, R-2277-1, R-2459-1, R-3302-1, R-3387-1, R-3388-1, R-3391-1, R-3393-1, R-3432-1, R-1703-1 (a gap play needs a fresh dated catalyst) |
-| **Data in the lake, not built yet** (a reviewer found the tables: ETF holdings snapshots for holding changes, option volume for a put/call ratio, news for the cause of a drop, daily bars for gap retention, the earnings calendar for peer sympathy) | R-53-1, R-54-1, R-100-1, R-140-1, R-152-1, R-1363-1, R-3476-1, R-4681-1 |
+| **Needs data the lake lacks** (news, themes, ETF daily rosters, DJUS, macro cycle, estimate history, options, proprietary ratings, shorts) | R-18-2, R-133-1, R-178-1, R-276-1, R-377-1, R-926-1, R-1340-1, R-1408-1, R-2191-1, R-2277-1, R-2459-1, R-3302-1, R-3387-1, R-3388-1, R-3391-1, R-3393-1, R-3432-1, R-152-1 (daily issuer holdings files of a fixed ETF group), R-4681-1 (a third-party ETF list), R-1703-1 (a gap play needs a fresh dated catalyst) |
 | **Live only, needs a versions table** (analyst estimate revisions are stored without `known_at` history, so a backtest would leak) | R-1108-1, R-3385-1, R-3392-1 |
 | **Discretionary judgement** (thesis text, four-question answers, owner declines, research routines) | R-342-1, R-836-1, R-844-1, R-900-1, R-1068-1, R-1218-1, R-1236-1, R-1665-1, R-1695-1 (ambush: the source says use sparingly, prefer confirmation), R-1754-1, R-1771-1, R-2741-1, R-2862-1 (no neckline definition), R-3203-2, R-3614-1, R-3956-1, R-4317-1, R-4348-2, R-4384-1, R-2069-1 (an unverified starting pool; the lab run picks the universe, and no ticker list from the playbook goes into the repo) |
 | **Not reproducible faithfully** (inputs undefined in the source) | R-812-1 (Trade Apgar questions not listed), R-1697-1 (PEMA input undefined), R-1699-1, R-1700-1 (pivot-range construction unverified), R-925-1 and R-934-1 (KAMA branch: the source requires a tested turn filter it never defines; a bare price/KAMA cross is ruled out) |
@@ -375,6 +390,6 @@ Each rule id of the playbook appears once: under the code that implements it, or
 | **Pending source content** | R-225-1, R-2528-1, R-2615-1, R-3569-1, R-3927-1 |
 | **Separate framework** (long-term 12-18 months) | R-220-1, R-4704-1 |
 
-Count check: 742 distinct ids appear in the tables above, each once. That equals the 746 extracted entries minus the 4 ids the source list repeats. Checked by script .
+Count check: 742 distinct ids appear in the tables above, each once. That equals the 746 extracted entries minus the 4 ids the source list repeats. `tests/unit/test_swing_traceability.py` checks the count, that no id is listed twice and that every id the code cites is here.
 
 The lab's survival suite is the judge. The playbook itself says none of these rules has a verified edge after costs.

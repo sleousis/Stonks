@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import date, timedelta
 
 import pandas as pd
 import pytest
 
+from stonks.lifecycle.locks import claim_retrains
 from stonks.lifecycle.retrain import retrain_models
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.registry.store import StrategyRegistry
@@ -15,7 +17,7 @@ from stonks.registry.versions import ModelVersionRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
 from tests.fixtures.governance import seed_status
-from tests.fixtures.lifecycle import FailingFit, MeanFit
+from tests.fixtures.lifecycle import FailingFit, HangingFit, MeanFit, ReferenceFit
 
 AS_OF = date(2026, 3, 20)
 SETTINGS = ModelLifecycleSettings(lookback_days=60)
@@ -151,3 +153,81 @@ def test_a_stored_universe_is_resolved_over_the_new_window(env):
     version = ModelVersionRegistry.on(registry).get(sid, 2)
     stored = json.loads((version.artifact_path / "meta.json").read_text())
     assert stored["universe"] == ["UP.US"] and stored["universe_id"] == "u_live"
+
+
+# ---- bounded, one at a time, on complete data (P49) ------------------------------
+
+
+def test_a_fit_past_its_limit_is_stopped_and_recorded_as_timed_out(env, monkeypatch):
+    """REQ-STRAT-MODEL-17."""
+    lake, state, registry = env
+    stuck = registry.register(HangingFit({"ticker": "UP.US"}), reports=[])
+    good = registry.register(MeanFit({"ticker": "UP.US"}), reports=[])
+    monkeypatch.setattr("stonks.lifecycle.retrain._KILL_GRACE_SECONDS", 0.0)
+    began = time.monotonic()
+    summary = retrain_models(
+        state, lake, registry, SETTINGS.model_copy(update={"fit_timeout_seconds": 3.0}),
+        as_of=AS_OF, universe=["UP.US"], actor="test", max_workers=2,
+    )  # fmt: skip
+    assert time.monotonic() - began < 120
+    by_sid = {o.strategy_id: o for o in summary.outcomes}
+    assert by_sid[good].status == "candidate"
+    assert by_sid[stuck].status == "failed"
+    version = ModelVersionRegistry.on(registry).get(stuck, 2)
+    assert version.status == "failed"
+    assert "timed out" in (version.error or "") and "3 seconds" in (version.error or "")
+
+
+def test_the_default_fit_limit_is_thirty_minutes():
+    assert ModelLifecycleSettings().fit_timeout_seconds == 30 * 60
+
+
+def test_a_strategy_already_being_retrained_is_left_alone(env):
+    """REQ-STRAT-LIM-5."""
+    _, state, registry = env
+    busy = registry.register(MeanFit({"ticker": "UP.US"}), reports=[])
+    free = registry.register(MeanFit({"ticker": "DOWN.US"}), reports=[])
+    with claim_retrains(str(state._path), [busy]) as mine:
+        assert mine == {busy}
+        summary = _run(env, universe=["UP.US", "DOWN.US"])
+    by_sid = {o.strategy_id: o for o in summary.outcomes}
+    assert (by_sid[busy].status, by_sid[busy].detail) == ("skipped", "already being retrained")
+    assert by_sid[free].status == "candidate"
+    # released: the next one runs
+    again = _run(env, strategy_ids=[busy])
+    assert [o.status for o in again.outcomes] == ["candidate"]
+
+
+def test_missing_data_fails_the_version_with_the_preflight_message(env):
+    """REQ-STRAT-XA-8."""
+    lake, state, registry = env
+    sid = registry.register(MeanFit({"ticker": "UP.US"}), reports=[])
+    summary = _run(env, universe=["UP.US", "GONE.US"])
+    (outcome,) = summary.outcomes
+    assert outcome.status == "failed"
+    assert "[missing_data] 1 of 2 tickers have no 1d bars" in (outcome.detail or "")
+    version = ModelVersionRegistry.on(registry).get(sid, 2)
+    assert "GONE.US" in (version.error or "")
+
+    # an admin may allow a share, and the version then names what it lacked
+    allowed = retrain_models(
+        state, lake, registry, SETTINGS.model_copy(update={"max_missing_share": 0.5}),
+        as_of=AS_OF, universe=["UP.US", "GONE.US"], actor="test", max_workers=1,
+    )  # fmt: skip
+    assert [o.status for o in allowed.outcomes] == ["candidate"]
+    stored = ModelVersionRegistry.on(registry).get(sid, 3)
+    meta = json.loads((stored.artifact_path / "meta.json").read_text())
+    codes = {i["code"]: i for i in meta["preflight"]["issues"]}
+    assert codes["missing_data"]["details"]["tickers"] == ["GONE.US"]
+
+
+def test_no_data_and_missing_references_fail_the_version(env):
+    _, _, registry = env
+    sid = registry.register(MeanFit({"ticker": "UP.US"}), reports=[])
+    (empty,) = _run(env, universe=["GONE.US"]).outcomes
+    assert empty.status == "failed" and "[no_data]" in (empty.detail or "")
+    ref = registry.register(ReferenceFit({"ticker": "UP.US"}), reports=[])
+    (blind,) = _run(env, strategy_ids=[ref]).outcomes
+    assert blind.status == "failed" and "[missing_reference_data]" in (blind.detail or "")
+    assert "REF.US" in (blind.detail or "")
+    assert ModelVersionRegistry.on(registry).get(sid, 1).status == "live"

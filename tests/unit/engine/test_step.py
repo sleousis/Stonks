@@ -43,11 +43,11 @@ def lake():
     lk.close()
 
 
-def make_step(lake, books, portfolios=None, **kw):
+def make_step(lake, books, portfolios=None, strategy=None, **kw):
     portfolios = portfolios or {b.id: Portfolio(cash=10_000.0) for b in books}
     decisions: list[StepDecision] = []
     step = DecisionStep(
-        {"mom": MinuteMomentum({"lookback": 5})},
+        {"mom": strategy or MinuteMomentum({"lookback": 5})},
         books,
         lake,
         universe=TICKERS,
@@ -313,3 +313,27 @@ def test_flatten_orders_on_a_delayed_price_carry_the_mark(lake) -> None:
     assert all(
         o.decision_context and o.decision_context.get("delayed_price") is True for o in orders
     )
+
+
+class _FailsOnOne(MinuteMomentum):
+    broken = frozenset({"AAA.US"})
+
+    def estimate_return(self, ticker, as_of, lake):
+        if ticker in self.broken:
+            raise RuntimeError("no volume")
+        return 0.01
+
+
+class _FailsOnAll(_FailsOnOne):
+    broken = frozenset(TICKERS)
+
+
+def test_a_ticker_that_raises_is_skipped_and_the_bar_goes_on(lake):
+    """REQ-STRAT-XC-1, and a strategy that cannot score anything still fails."""
+    book = StepBook(id="a")
+    step, decisions, _ = make_step(lake, [book], strategy=_FailsOnOne({"lookback": 5}))
+    step.on_bar_close(close_event(30))
+    assert {o.ticker for d in decisions for o in d.orders} == {"BBB.US"}
+    step, _, _ = make_step(lake, [book], strategy=_FailsOnAll({"lookback": 5}))
+    with pytest.raises(RuntimeError, match="no volume"):
+        step.on_bar_close(close_event(30))

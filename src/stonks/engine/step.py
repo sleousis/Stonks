@@ -57,6 +57,7 @@ from stonks.execution.orders import SideToken
 from stonks.logging import get_logger
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.store.pit import PitSession, PointInTimeLake
+from stonks.strategies.soft_fail import TickerScorer
 
 if TYPE_CHECKING:
     # The pipeline imports ``stonks.config``, which reaches the lab and the
@@ -146,6 +147,10 @@ class DecisionStep:
         if len(set(ids)) != len(ids):
             raise ValueError(f"book ids must be unique, got {ids}")
         self.strategies = dict(strategies)
+        #: A ticker a strategy raises on is logged and skipped.
+        self._scorers = {
+            sid: TickerScorer(s, strategy_id=sid) for sid, s in self.strategies.items()
+        }
         self.books = list(books)
         self.lake = lake
         self.universe = list(dict.fromkeys(universe))
@@ -238,12 +243,15 @@ class DecisionStep:
         for sid, strategy in self.strategies.items():
             shorts = bool(getattr(strategy, "supports_short", False))
             scores: dict[str, float] = {}
+            scorer = self._scorers[sid]
+            scorer.start_pass()
             for ticker in self.universe:
-                r = strategy.estimate_return(ticker, as_of, view)  # type: ignore[arg-type]
+                r = scorer.estimate(ticker, as_of, view)
                 if r is None or not math.isfinite(r):
                     continue
                 if r > self.threshold or (shorts and r < -self.threshold):
                     scores[ticker] = float(r)
+            scorer.raise_if_all_failed()
             out[sid] = scores
         return out
 

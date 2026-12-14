@@ -85,6 +85,7 @@ from stonks.core.params import validate_params
 from stonks.core.types import Order, Portfolio
 from stonks.logging import get_logger
 from stonks.sandbox import SandboxError
+from stonks.sandbox.limits import deadline_passed, run_deadline
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
@@ -383,7 +384,7 @@ class StudioService:
                 return DraftValidation(
                     valid=False, issues=[ValidationIssue(path="source_code", message=str(exc))]
                 )
-            smoke = _smoke_sample(lambda: loaded.cls(dict(draft.spec)))
+            smoke = self._smoke_code(loaded, draft)
             issues = [ValidationIssue(path="source_code", message=e) for e in smoke.errors]
             return DraftValidation(valid=smoke.ok, issues=issues, smoke=smoke)
 
@@ -719,10 +720,23 @@ class StudioService:
         """Load a code draft and run its smoke check; ValidationError on
         any failure."""
         loaded = self._load_code(draft)
-        smoke = _smoke_sample(lambda: loaded.cls(dict(draft.spec)))
+        smoke = self._smoke_code(loaded, draft)
         if not smoke.ok:
             raise ValidationError(f"code draft failed its smoke check: {'; '.join(smoke.errors)}")
         return loaded
+
+    def _smoke_code(self, loaded: _LoadedCode, draft: Draft) -> SmokeCheck:
+        """The smoke check of a code draft, stopped and reported past
+        ``[sandbox] smoke_timeout_seconds`` (REQ-STRAT-CODE-6)."""
+        limit = self._ctx.settings.sandbox.smoke_timeout_seconds
+        with run_deadline(limit):
+            smoke = _smoke_sample(lambda: loaded.cls(dict(draft.spec)))
+            if smoke.ok or not deadline_passed():
+                return smoke
+        _log.warning("studio.smoke_timed_out", draft_id=draft.id, seconds=limit)
+        return smoke.model_copy(
+            update={"errors": [f"the smoke run passed its time limit of {limit:g} s: stopped"]}
+        )
 
     def _load_code(self, draft: Draft) -> _LoadedCode:
         self._require_code_enabled()

@@ -5,7 +5,8 @@ environment in its own temp directory, sends its process id, then loads the
 user module behind the guard of :mod:`stonks.sandbox.guard`. Calls go over
 its stdin and stdout; a reader thread lets every wait have a deadline, so a
 runaway loop costs one call's timeout and the worker, never the server
-(REQ-STRAT-CODE-6, P49).
+(REQ-STRAT-CODE-6, P49). A whole run's limit (:mod:`stonks.sandbox.limits`)
+shortens the calls inside it.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from stonks.sandbox.base import (
     SandboxSession,
     SandboxTimeout,
 )
+from stonks.sandbox.limits import time_left
 from stonks.sandbox.settings import SandboxSettings
 
 __all__ = ["SubprocessSandbox", "SubprocessSession", "clean_environment"]
@@ -230,6 +232,11 @@ class SubprocessSession(SandboxSession):
             if not self.alive:
                 raise SandboxCrashed("the sandbox worker is not running")
             limit = self._settings.call_timeout_seconds if timeout is None else timeout
+            left = time_left()
+            if left is not None:  # the whole run's deadline (sandbox/limits.py)
+                if left <= 0:
+                    raise SandboxTimeout("the run passed its time limit")
+                limit = min(limit, left)
             deadline = time.monotonic() + limit
             self._send({"op": op, **payload})
             while True:

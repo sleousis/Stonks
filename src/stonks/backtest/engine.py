@@ -227,6 +227,7 @@ from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
+from stonks.strategies.soft_fail import TickerScorer
 
 if TYPE_CHECKING:
     # The pipeline imports ``stonks.config``, which imports the lab and so
@@ -362,6 +363,8 @@ class Backtester:
         corporate_actions: CorporateActionsProvider | None = None,
     ) -> None:
         self._strategies = list(strategies)
+        #: One per strategy: a ticker it raises on is logged and skipped.
+        self._scorers = [TickerScorer(s) for s in self._strategies]
         self._broker = broker
         self._lake = lake
         self._config = config
@@ -411,6 +414,7 @@ class Backtester:
     def run(self) -> BacktestReport:
         self._decided_at, self._roots, self._parts = {}, {}, {}
         self.activity = Activity()
+        self._scorers = [TickerScorer(s) for s in self._strategies]
         self._equity, self._attribution, self._fill_owner, self._fill_seq = [], {}, {}, 0
         self._pit = PitSession(self._lake, listed=self._config.listed_tickers)
         self.target_books = {}
@@ -441,6 +445,8 @@ class Backtester:
             weight=8,
         ) as simulating:
             loop = self._simulate(bars_by_ts, accrue, simulating)
+        for scorer in self._scorers:
+            scorer.log_summary()
         with step("metrics", "Computing metrics", weight=1):
             return self._report(loop, asset_classes)
 
@@ -1034,11 +1040,13 @@ class Backtester:
         picks_by_strategy: list[list[tuple[float, str]]] = [[] for _ in self._strategies]
         threshold = self._config.threshold
         for index, strategy in enumerate(self._strategies):
+            scorer = self._scorers[index]
             shorts = self._config.allow_short and getattr(strategy, "supports_short", False)
             for ticker in tradable:
-                r = strategy.estimate_return(ticker, as_of, self._view)
+                r = scorer.estimate(ticker, as_of, self._view)
                 if r is not None and (r > threshold or (shorts and r < -threshold)):
                     picks_by_strategy[index].append((r, ticker))
+            scorer.raise_if_never_scored()
         self._count_signals(sum(len(picks) for picks in picks_by_strategy))
 
         portfolio = self._broker.fetch_portfolio()
@@ -1088,15 +1096,16 @@ class Backtester:
         assert construction is not None
         keys = [str(i) for i in range(len(self._strategies))]
         signals: dict[str, dict[str, float]] = {}
-        for key, strategy in zip(keys, self._strategies, strict=True):
+        for key, strategy, scorer in zip(keys, self._strategies, self._scorers, strict=True):
             scores: dict[str, float] = {}
             shorts = self._config.allow_short and getattr(strategy, "supports_short", False)
             for ticker in tradable:
-                r = strategy.estimate_return(ticker, as_of, self._view)
+                r = scorer.estimate(ticker, as_of, self._view)
                 if r is not None and (
                     r > self._config.threshold or (shorts and r < -self._config.threshold)
                 ):
                     scores[ticker] = r
+            scorer.raise_if_never_scored()
             signals[key] = scores
         self._count_signals(sum(len(scores) for scores in signals.values()))
         portfolio = self._broker.fetch_portfolio()

@@ -144,5 +144,6 @@ def decision_context(
                 "business": evidence.business,
                 "catalyst": evidence.catalyst,
                 "minervini": evidence.minervini,
+                "events": evidence.events,
             }
     return json_safe(ctx)

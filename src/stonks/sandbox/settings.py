@@ -26,6 +26,13 @@ class SandboxSettings(BaseModel):
     call_timeout_seconds: float = Field(default=60.0, ge=1.0, le=3600.0)
     #: Wall seconds a ``fit`` call may take.
     fit_timeout_seconds: float = Field(default=600.0, ge=1.0, le=86_400.0)
+    #: Wall seconds a whole smoke run may take. Past it the run is stopped
+    #: and reported (REQ-STRAT-CODE-6).
+    smoke_timeout_seconds: float = Field(default=60.0, ge=1.0, le=3600.0)
+    #: Wall seconds a whole backtest of a code strategy may take.
+    backtest_timeout_seconds: float = Field(default=3600.0, ge=1.0, le=604_800.0)
+    #: Wall seconds a whole lab run of a code strategy may take.
+    lab_run_timeout_seconds: float = Field(default=21_600.0, ge=1.0, le=604_800.0)
     #: Wall seconds the worker may take to start and load the module.
     start_timeout_seconds: float = Field(default=60.0, ge=1.0, le=600.0)
     #: The largest message the worker may send back, in MB.

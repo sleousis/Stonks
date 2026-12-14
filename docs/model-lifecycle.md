@@ -39,10 +39,16 @@ A strategy retrains when its `retrainable` flag is true. By default that means t
 The `model_retrain` job runs every Saturday at 06:00 UTC on all three scheduler backends (`api`, `in_process`, `local`). For each retrainable strategy of `[lifecycle].statuses` it:
 
 1. takes the lab universe and interval from the artifact, else the production universe. A lab run on a stored universe is refit on that universe's members over the new window, names that left included;
-2. fits on the last `lookback_days` up to the day before the fire date, through the lab process pool. The version's `train_end` is that last day;
+2. fits on the last `lookback_days` up to the day before the fire date, in a process of its own. The version's `train_end` is that last day;
 3. saves the fit as a candidate. An older candidate is replaced.
 
 A strategy fitted within `min_days_between_fits` days is skipped, so a re-run does nothing. `force` refits anyway. Nothing trades yet.
+
+Three rules keep a retrain bounded:
+
+- **Time limit.** A fit past `fit_timeout_seconds` (30 minutes) is stopped, and its version is recorded as failed with "timed out". The other fits go on.
+- **Data check first.** The window goes through the lab's preflight. When bars are missing, names have no reference data or a check fails, the version is recorded as failed with the preflight message and nothing is fitted. `max_missing_share` allows a share of tickers without bars (0 by default). The report is stored in the version's `meta.json`.
+- **One at a time.** A strategy has at most one retrain running. A second request, from the job or a person, returns the job that is already queued or running. When that job belongs to someone else, a trader gets a 409 that says so.
 
 ```bash
 uv run stonks registry retrain                   # every retrainable strategy
@@ -112,6 +118,8 @@ uv run stonks registry candidates
 lookback_days = 730
 statuses = ["active", "shadow"]
 min_days_between_fits = 5
+fit_timeout_seconds = 1800  # a fit past this is stopped and fails with "timed out"
+max_missing_share = 0.0     # share of tickers without bars a refit may go on with
 
 [lifecycle.swap]
 min_days = 20

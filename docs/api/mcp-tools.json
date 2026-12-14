@@ -7287,7 +7287,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Queue a retrain. Each fit becomes a candidate version that runs as\na model book; nothing trades until a swap. Without confirm=true\nreturns a preview and queues nothing.",
+      "description": "Queue a retrain. Each fit becomes a candidate version that runs as\na model book; nothing trades until a swap. When a pending\njob already covers the request, that job is returned. Without\nconfirm=true returns a preview and queues nothing.",
       "input_schema": {
         "properties": {
           "as_of": {

@@ -192,3 +192,5 @@ class Evidence:
     business: Mapping[str, Any]
     catalyst: str  # status label
     minervini: Mapping[str, GateResult]
+    #: Report-only facts: gap, drop cause, peers, options, funds.
+    events: Mapping[str, Any] = field(default_factory=dict)

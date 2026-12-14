@@ -539,6 +539,7 @@ def context_tickers(index_ticker: str, vix_ticker: str) -> tuple[str, ...]:
 def _context_modules() -> tuple[Any, ...]:
     from stonks.strategies.examples import (
         _swing_events,
+        _swing_evidence,
         _swing_fundamentals,
         _swing_market,
         _swing_minervini,
@@ -562,6 +563,7 @@ def _context_modules() -> tuple[Any, ...]:
         (_swing_sizing.sizing_params, _swing_sizing.sizing_classic_values),
         (_swing_portfolio.portfolio_params, _swing_portfolio.portfolio_classic_values),
         (_swing_rank.rank_params, _swing_rank.rank_classic_values),
+        (_swing_evidence.evidence_params, _swing_evidence.evidence_classic_values),
         (_swing_minervini.minervini_params, _swing_minervini.minervini_classic_values),
     )
 

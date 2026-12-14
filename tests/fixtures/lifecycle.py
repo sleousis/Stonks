@@ -2,12 +2,14 @@
 
 Module scope so the registry and spawned workers re-import them by class
 path. ``MeanFit`` learns the mean close of its ticker over the training
-window and saves it; ``FailingFit`` always raises in ``fit``.
+window and saves it; ``FailingFit`` always raises in ``fit`` and
+``HangingFit`` never returns from it.
 """
 
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -83,3 +85,22 @@ class ForecastingMeanFit(MeanFit):
             [ticker, as_of],
         )
         return bool(float(df["close"].iloc[0]) > (self.mean_close or 0.0))
+
+
+class HangingFit(MeanFit):
+    """A fit that never ends, after it wrote half an artifact."""
+
+    id = "hanging_fit"
+
+    def fit(self, dataset: Any) -> None:
+        while True:
+            time.sleep(0.05)
+
+
+class ReferenceFit(MeanFit):
+    """``MeanFit`` that also reads ``REF.US``, which it never trades."""
+
+    id = "reference_fit"
+
+    def data_tickers(self) -> tuple[str, ...]:
+        return ("REF.US",)

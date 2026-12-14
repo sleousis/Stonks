@@ -100,8 +100,9 @@ def register(t: ToolContext) -> None:
         ] = None,
     ) -> dict[str, Any]:
         """Queue a retrain. Each fit becomes a candidate version that runs as
-        a model book; nothing trades until a swap. Without confirm=true
-        returns a preview and queues nothing."""
+        a model book; nothing trades until a swap. When a pending
+        job already covers the request, that job is returned. Without
+        confirm=true returns a preview and queues nothing."""
         body = drop_none(
             {
                 "strategy_ids": strategy_ids,
