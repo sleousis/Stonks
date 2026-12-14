@@ -15,6 +15,8 @@ cd web && npm ci                  # Node 22+
 - **Lint and format.** `uv run ruff check . && uv run ruff format .`, `cd web && npm run lint && npm run format`. To run ruff on every commit, `uvx pre-commit install` once (`.pre-commit-config.yaml`).
 - **Generated files.** After changing API routes or MCP tools, regenerate them (see [CLAUDE.md](CLAUDE.md), Commands) and commit the result.
 - **No secrets.** Keys and tokens live in `.env`, never in code, config or tests. Push protection blocks known secret formats.
+- **A stall or crash fix ships with its test.** The test breaks the same part again (a held lock, a full disk, a vendor or model that does not answer) and proves the app still serves. Reuse the faults in `tests/faults/harness.py` ([docs/testing.md](docs/testing.md#breaking-one-part-on-purpose)). A route over a slow source goes through `bounded` in `src/stonks/api/slow_reads.py`, and `tests/faults/test_slow_sources.py` stalls every one of them.
+- **No slow work inside a transaction.** Make network calls and write files before `with state.transaction():` or after it. `uv run python -m tools.transaction_check` finds the ones that do not, and CI runs it as `tests/unit/test_transaction_check.py`. A call that must stay says why on its own line: `# transaction-io: <reason>`.
 - **Principles.** Changes respect [docs/principles.md](docs/principles.md).
 - **Guide commands.** `uv run python -m tools.cli_snippets` checks every `stonks` command in the guides against the real CLI. CI runs it when a guide or the code changes, so a renamed option fails the build until the guide follows.
 

@@ -85,6 +85,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
     _E("not_ready", 503, "The service is still starting.",
        "Wait a moment and try again."),
     # ---- busy, slow and upstream (REQ-API-ERR-9, -12, REQ-API-JOBS-9) -------------
+    _E("still_reading", 503, "The answer is still being worked out and no earlier one is known.",
+       "Wait for the time in Retry-After and try again."),
     _E("lake_busy", 503, "The market data store is busy with another write.",
        "Wait for the time in Retry-After and try again."),
     _E("state_busy", 503, "The database is busy with another write.",

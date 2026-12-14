@@ -682,6 +682,10 @@ class ApiConfig(BaseModel):
     # A broker or vendor call inside a request gives up after this and
     # answers 503 ``upstream_unavailable`` (REQ-API-ERR-12).
     upstream_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    # A read of a slow source (coverage, health report, broker account) waits
+    # this long for a fresh answer, then serves the last known one with its
+    # age, or 503 ``still_reading`` (REQ-QUAL-RES-2).
+    slow_read_wait_seconds: float = Field(default=3.0, gt=0, le=30)
     # A request that has not started its answer after this answers 503
     # ``timeout`` instead of holding the connection (REQ-API-JOBS-9). Long
     # work belongs in a job. 0 turns the budget off.

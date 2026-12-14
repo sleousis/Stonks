@@ -32,6 +32,10 @@ Everything lives in the data folder (`STONKS_DATA_DIR`, `/data` in the container
 | `~/stonks-cron.log` | Host cron output. | Trimmed to 5000 lines every Sunday. | Yes. |
 | Your own log files | Output a service, cron line or scheduled task appends to, such as a long backfill's log. | A full backfill log can reach 1 GB. | Yes, rotate them (below). |
 
+## What Stonks does by itself
+
+The job at work fails with "The disk is full" and what to do next. Both stores stay readable. An update stops at the first write the disk refuses. A job or scheduled run whose last write was refused too is closed as soon as there is room, so nothing stays marked as running.
+
 ## Confirm
 
 1. Which disk and how full:

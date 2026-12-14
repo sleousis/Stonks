@@ -415,12 +415,20 @@ describe('degradedTitle', () => {
       'state_queries',
       'assistant_model',
       'lab_job',
+      'backfill',
+      'lab',
+      'notifications',
+      'streaming',
     ];
     expect(blocks.map(degradedTitle)).toEqual([
       'Backfill status',
       'State database',
       'Assistant model',
       'Lab job',
+      'Backfill',
+      'Lab',
+      'Notifications',
+      'Live engine',
     ]);
   });
 });

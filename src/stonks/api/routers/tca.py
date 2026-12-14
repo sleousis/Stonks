@@ -10,11 +10,12 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Response
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded
 from stonks.app.pagination import Page
 from stonks.app.tca import (
     JournalEntryView,
@@ -42,6 +43,8 @@ Since = Annotated[date | None, Query(description="orders decided on or after thi
 
 @router.get("/summary", response_model=TcaSummaryView, operation_id="getTcaSummary")
 def tca_summary(
+    services: ServicesDep,
+    response: Response,
     tca: TcaDep,
     portfolio_id: PortfolioIdDep,
     by: Annotated[
@@ -54,8 +57,15 @@ def tca_summary(
 ) -> TcaSummaryView:
     """Implementation shortfall (delay, impact, fees, opportunity) against
     the cost model's estimate, weighted by notional, in bps."""
-    return tca.summary(
-        portfolio_id, by=by, since=since, until=until, strategy_id=strategy_id, ticker=ticker
+    return bounded(
+        services,
+        response,
+        "tca-summary",
+        lambda: tca.summary(
+            portfolio_id, by=by, since=since, until=until, strategy_id=strategy_id, ticker=ticker
+        ),
+        key=(portfolio_id, by, since, until, strategy_id, ticker),
+        what="the trading costs",
     )
 
 

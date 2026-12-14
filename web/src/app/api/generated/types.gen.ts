@@ -502,6 +502,10 @@ export type AllocationView = {
  */
 export type AlpacaStatus = {
     account?: StonksAppBrokersBrokerAccountView | null;
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number;
     clock?: MarketClockView | null;
     /**
      * Connected
@@ -515,6 +519,10 @@ export type AlpacaStatus = {
      * Paper
      */
     paper: boolean;
+    /**
+     * Refreshing
+     */
+    refreshing?: boolean;
 };
 
 /**
@@ -4105,7 +4113,7 @@ export type DegradedBlockView = {
      *
      * Which part of the app is degraded.
      */
-    block: 'backfill_status' | 'state_queries' | 'assistant_model' | 'lab_job';
+    block: 'backfill' | 'backfill_status' | 'state_queries' | 'assistant_model' | 'lab' | 'lab_job' | 'notifications' | 'streaming';
     /**
      * Message
      *

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -22,11 +24,15 @@ NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 
 
 class _Backfill:
-    def __init__(self, reading: Reading[Any]) -> None:
+    def __init__(self, reading: Reading[Any], failure: str | None = None) -> None:
         self.reading = reading
+        self._failure = failure
 
     def status_reading(self) -> Reading[Any]:
         return self.reading
+
+    def failure(self) -> str | None:
+        return self._failure
 
 
 class _Jobs:
@@ -34,6 +40,10 @@ class _Jobs:
         self._stalled = stalled or []
         self._error = error
         self.calls: list[tuple[list[str], datetime]] = []
+        self.streak = 0
+
+    def crash_streak(self, kinds: Any, *, since: datetime) -> int:
+        return self.streak
 
     def stalled(self, kinds: Any, *, since: datetime) -> list[StalledJob]:
         self.calls.append((sorted(kinds), since))
@@ -61,9 +71,29 @@ def _idle() -> Reading[Any]:
     return Reading(value=object(), age_seconds=3.0, refreshing=False)
 
 
+class _State:
+    """A state connection holding only the given delivery rows."""
+
+    def __init__(self, deliveries: list[dict[str, Any]]) -> None:
+        self._rows = deliveries
+
+    def sql(self, _query: str, params: list[Any]) -> list[dict[str, Any]]:
+        return [r for r in self._rows if r["channel"] == params[0]]
+
+
+def _context(settings: Settings, deliveries: list[dict[str, Any]] | None = None) -> SimpleNamespace:
+    @contextmanager
+    def state() -> Iterator[_State]:
+        yield _State(deliveries or [])
+
+    return SimpleNamespace(settings=settings, base_settings=settings, state=state)
+
+
 def _service(
     *,
     backfill: Reading[Any] | None = None,
+    backfill_failure: str | None = None,
+    deliveries: list[dict[str, Any]] | None = None,
     jobs: _Jobs | None = None,
     model: FakeChatModel | None = None,
     base_url: str | None = None,
@@ -72,9 +102,9 @@ def _service(
     settings.assistant.base_url = base_url
     assistant = _Assistant(settings, model or FakeChatModel())
     service = DegradedService(
-        SimpleNamespace(settings=settings, base_settings=settings),  # type: ignore[arg-type]
+        _context(settings, deliveries),  # type: ignore[arg-type]
         jobs=jobs or _Jobs(),
-        backfill=_Backfill(backfill or _idle()),
+        backfill=_Backfill(backfill or _idle(), backfill_failure),
         assistant=assistant,
         clock=lambda: NOW,
     )
@@ -254,6 +284,8 @@ def test_cached_only_never_reads_the_console_overrides():
             type(self).reads += 1
             return base
 
+        state = staticmethod(_context(base).state)
+
     service = DegradedService(
         _Context(),  # type: ignore[arg-type]
         jobs=_Jobs(),
@@ -306,3 +338,56 @@ def test_assistant_reachable_is_none_while_the_assistant_is_off():
     service, assistant = _service()
     assert service.assistant_reachable() is None
     assert assistant.built == 0
+
+
+# ---- a broken block is named (REQ-QUAL-RES-8) -----------------------------------
+
+
+def test_a_backfill_that_stopped_with_an_error_is_named():
+    service, _ = _service(backfill_failure="The disk is full.")
+    [block] = service.blocks()
+    assert block.block == "backfill"
+    assert block.message == "The backfill stopped. The disk is full. What it stored is kept."
+
+
+@pytest.mark.parametrize(("streak", "named"), [(2, False), (3, True)])
+def test_a_lab_whose_jobs_keep_crashing_is_named(streak, named):
+    jobs = _Jobs()
+    jobs.streak = streak
+    service, _ = _service(jobs=jobs)
+    assert [b.block for b in service.blocks()] == (["lab"] if named else [])
+
+
+def _delivery(channel: str, status: str) -> dict[str, Any]:
+    at = (NOW - timedelta(minutes=5)).isoformat()
+    return {
+        "channel": channel,
+        "status": status,
+        "deferred": 0,
+        "created_at": at,
+        "updated_at": at,
+    }
+
+
+def test_a_channel_whose_messages_all_fail_is_named():
+    service, _ = _service(deliveries=[_delivery("telegram", "dead"), _delivery("email", "sent")])
+    [block] = service.blocks()
+    assert (block.block, block.subject) == ("notifications", "telegram")
+    assert block.message == "Telegram messages: Every recent delivery failed."
+
+
+def test_a_dead_stream_is_named_only_while_streaming_is_on(tmp_path):
+    from stonks.engine.status import EngineStatusStore
+
+    path = tmp_path / "state.sqlite"
+    with state_mod.SqliteState(path) as state:
+        state.migrate()
+    EngineStatusStore(path).start("eng-1", calendar="XNYS", now=NOW - timedelta(minutes=20))
+    service, assistant = _service()
+    settings = assistant._settings
+    settings.state.path = path
+    assert service.blocks() == []
+    settings.streaming.enabled = True
+    [block] = service.blocks()
+    assert (block.block, block.subject) == ("streaming", "eng-1")
+    assert block.message.startswith("The live engine has not reported for 20 min.")

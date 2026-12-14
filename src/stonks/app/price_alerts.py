@@ -264,6 +264,7 @@ class PriceAlertService:
         self._check_end(body.expires_on)
         now = iso_now()
         rid = f"pal_{secrets.token_hex(6)}"
+        after = self.check_after()  # may read a settings file: not inside the write
         with self._ctx.state() as state, state.transaction():
             count = int(
                 state.sql(
@@ -304,10 +305,11 @@ class PriceAlertService:
                     body.expires_on.isoformat() if body.expires_on else None,
                 ],
             )
-            return _view(self._owned(state, principal, rid), {}, check_after=self.check_after())
+            return _view(self._owned(state, principal, rid), {}, check_after=after)
 
     def update(self, principal: Principal, alert_id: str, body: PriceAlertUpdate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
+        after = self.check_after()
         with self._ctx.state() as state, state.transaction():
             row = dict(self._owned(state, principal, alert_id))
             fields = body.model_fields_set
@@ -350,7 +352,7 @@ class PriceAlertService:
             seen = self._seen(state, [alert_id]).get(alert_id, {})
             fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
             row = self._owned(state, principal, alert_id)
-            return _view(row, seen, fired, check_after=self.check_after())
+            return _view(row, seen, fired, check_after=after)
 
     def delete(self, principal: Principal, alert_id: str) -> None:
         require(principal, Permission.NOTIFICATIONS_MANAGE)

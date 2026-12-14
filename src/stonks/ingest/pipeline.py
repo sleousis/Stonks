@@ -55,6 +55,8 @@ from stonks.ingest.sources.base import DataSource, DataSourceError, KeyRefusedEr
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
 from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
+from stonks.store.failures import storage_failure
+from stonks.store.ingest_runs import recover_interrupted_ingest_runs
 from stonks.store.lake import DuckDBLake
 
 # Narrow per-ticker soft-fail surface (I1): vendor-class errors and
@@ -955,6 +957,7 @@ class IngestPipeline:
         detail the unit at work and how many failed so far.
         """
         units = list(units)
+        self._close_orphans()
         run_id = self._lake.open_ingest_run(source=self._source.source_id, kind=kind)
         if on_open is not None:
             on_open(run_id)
@@ -1011,6 +1014,10 @@ class IngestPipeline:
                         fetching.advance()
                         continue
                     except Exception as exc:
+                        if storage_failure(exc) is not None:
+                            # a full disk or a lost lake fails every later
+                            # unit the same way: end the run (REQ-OPS-XC-13)
+                            raise
                         # REQ-DATA-ING-7 (Owner DATA8): an unexpected error
                         # fails only this unit; the run ends partial and the
                         # admins get an alert naming it, so a code bug never
@@ -1035,14 +1042,19 @@ class IngestPipeline:
             # BaseException on purpose: SystemExit / KeyboardInterrupt must
             # also close the row to a terminal status before propagating.
             last_error = format_exception(exc)
-            self._lake.close_ingest_run(
-                run_id,
-                tickers_ok=ok,
-                tickers_failed=failed,
-                status="error",
-                error=ABORTED_MESSAGE,
-                error_detail=_traceback_text(exc),
-            )
+            try:
+                self._lake.close_ingest_run(
+                    run_id,
+                    tickers_ok=ok,
+                    tickers_failed=failed,
+                    status="error",
+                    error=storage_failure(exc) or ABORTED_MESSAGE,
+                    error_detail=_traceback_text(exc),
+                )
+            except Exception as close_exc:
+                # the first error is the one to report; the next update or
+                # health check closes the row (_close_orphans)
+                log.error("run.close_failed", error=format_exception(close_exc))
             log.error("run.aborted", status="error", error=last_error)
             raise
 
@@ -1079,6 +1091,15 @@ class IngestPipeline:
             unexpected_errors=dict(unexpected),
             left=tuple(left),
         )
+
+    def _close_orphans(self) -> None:
+        """Close rows an earlier update could not close itself (its disk was
+        full, its process died), so none stays ``running`` (REQ-OPS-XC-13).
+        Never stops the update about to start."""
+        try:
+            recover_interrupted_ingest_runs(self._lake)
+        except Exception as exc:
+            self._log.warning("run.orphans_not_closed", error=format_exception(exc))
 
     def _alert_unexpected(self, run_id: int, kind: str, errors: list[tuple[str, str]]) -> None:
         """Tell the admins an ingest run hit errors no vendor explains

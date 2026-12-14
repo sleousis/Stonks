@@ -754,6 +754,11 @@
               }
             ]
           },
+          "age_seconds": {
+            "default": 0.0,
+            "title": "Age Seconds",
+            "type": "number"
+          },
           "clock": {
             "anyOf": [
               {
@@ -781,6 +786,11 @@
           },
           "paper": {
             "title": "Paper",
+            "type": "boolean"
+          },
+          "refreshing": {
+            "default": false,
+            "title": "Refreshing",
             "type": "boolean"
           }
         },
@@ -7584,10 +7594,14 @@
           "block": {
             "description": "Which part of the app is degraded.",
             "enum": [
+              "backfill",
               "backfill_status",
               "state_queries",
               "assistant_model",
-              "lab_job"
+              "lab",
+              "lab_job",
+              "notifications",
+              "streaming"
             ],
             "title": "Block",
             "type": "string"
@@ -107582,6 +107596,14 @@
       "meaning": "This needs a fresh code from your authenticator app.",
       "refusal": true,
       "status": 403
+    },
+    {
+      "action": "Wait for the time in Retry-After and try again.",
+      "code": "still_reading",
+      "generic": false,
+      "meaning": "The answer is still being worked out and no earlier one is known.",
+      "refusal": false,
+      "status": 503
     },
     {
       "action": "Reload in a moment to see whether it went through before you try again.",

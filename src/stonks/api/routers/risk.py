@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded
 from stonks.app.intraday_pnl import IntradayPnlService, IntradaySnapshotView
 from stonks.app.pagination import Page
 from stonks.app.risk_limits import RiskLimitsService, RiskLimitsUpdate, RiskLimitsView
@@ -57,11 +58,23 @@ def set_my_risk_limits(
 
 
 @router.get("/live", response_model=RiskSummaryView, operation_id="getLiveRisk")
-def get_live_risk(monitor: RiskMonitorDep, portfolio_id: PortfolioIdDep) -> RiskSummaryView:
+def get_live_risk(
+    services: ServicesDep,
+    response: Response,
+    monitor: RiskMonitorDep,
+    portfolio_id: PortfolioIdDep,
+) -> RiskSummaryView:
     """One of your portfolios on its latest tick day: one-day 95% and 99%
     VaR and expected shortfall, the rolling violation ratio and Kupiec test,
     and per strategy sleeve the same plus the alpha-decay check (BL-47)."""
-    return monitor.latest(portfolio_id)
+    return bounded(
+        services,
+        response,
+        "live-risk",
+        lambda: monitor.latest(portfolio_id),
+        key=portfolio_id,
+        what="the portfolio risk",
+    )
 
 
 @router.get(

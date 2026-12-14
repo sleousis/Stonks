@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded
 from stonks.app.indices import IndexMembersView, IndexView
 from stonks.app.instrument import InstrumentOverview
 from stonks.app.market import (
@@ -126,15 +127,22 @@ def get_bars(
 
 
 @router.get("/data-coverage", response_model=DataCoverage, operation_id="getDataCoverage")
-def get_data_coverage(services: ServicesDep) -> DataCoverage:
+def get_data_coverage(services: ServicesDep, response: Response) -> DataCoverage:
     """Which kinds of data are stored at all: fundamentals, calendars, news
     and option chains (each needs a data plan that includes it)."""
-    return services.market.data_coverage()
+    return bounded(
+        services,
+        response,
+        "data-coverage",
+        services.market.data_coverage,
+        what="the data coverage",
+    )
 
 
 @router.get("/coverage", response_model=Page[CoverageRow], operation_id="listCoverage")
 def list_coverage(
     services: ServicesDep,
+    response: Response,
     page: PageDep,
     ticker: str | None = None,
     interval: str | None = None,
@@ -147,15 +155,22 @@ def list_coverage(
 ) -> Page[CoverageRow]:
     """First/last bar and row count per (ticker, interval), times in UTC.
     Filter by part of the ticker and by freshness; sort on any column."""
-    return services.market.coverage(
-        ticker=ticker,
-        interval=interval,
-        q=q,
-        freshness=freshness,
-        sort=sort,
-        dir=dir,
-        limit=page.limit,
-        offset=page.offset,
+    return bounded(
+        services,
+        response,
+        "coverage",
+        lambda: services.market.coverage(
+            ticker=ticker,
+            interval=interval,
+            q=q,
+            freshness=freshness,
+            sort=sort,
+            dir=dir,
+            limit=page.limit,
+            offset=page.offset,
+        ),
+        key=(ticker, interval, q, freshness, sort, dir, page.limit, page.offset),
+        what="the price coverage",
     )
 
 

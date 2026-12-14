@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded, person
 from stonks.app.live import (
     AccountProfileBody,
     AccountProfileView,
@@ -131,13 +132,23 @@ def get_live_rules(
     dependencies=needs(Permission.READ),
 )
 def get_live_margin(
-    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+    portfolio_id: PortfolioId,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
 ) -> MarginView:
     """Buying power and margin use, read from the broker now, with the
     margin cushion, the safety buffer, the pattern day trader state and the
     latest margin check. ``account`` is ``null`` when the broker cannot be
     read (``read_error`` says why). Read only."""
-    return _service(services).margin(principal, portfolio_id)
+    return bounded(
+        services,
+        response,
+        "live-margin",
+        lambda: _service(services).margin(principal, portfolio_id),
+        key=(person(principal), portfolio_id),
+        what="the broker account",
+    )
 
 
 @router.get(

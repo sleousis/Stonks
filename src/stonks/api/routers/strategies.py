@@ -14,6 +14,7 @@ from stonks.api.deps import (
 )
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.slow_reads import bounded
 from stonks.app.leaderboard import LeaderboardService, LeaderboardView, SortKey, TearSheetView
 from stonks.app.pagination import Page, page_of
 from stonks.app.strategies import (
@@ -89,9 +90,15 @@ def list_strategies(
 
 
 @router.get("/summary", response_model=StrategyStatusCounts, operation_id="getStrategySummary")
-def strategy_summary(services: ServicesDep) -> StrategyStatusCounts:
+def strategy_summary(services: ServicesDep, response: Response) -> StrategyStatusCounts:
     """Registered strategies counted by lifecycle status, in one call."""
-    return services.strategies.counts()
+    return bounded(
+        services,
+        response,
+        "strategy-summary",
+        services.strategies.counts,
+        what="the strategy summary",
+    )
 
 
 @router.get("/leaderboard", response_model=LeaderboardView, operation_id="getLeaderboard")
