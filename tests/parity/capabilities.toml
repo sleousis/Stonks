@@ -1291,6 +1291,7 @@ domain = "ops"
 title = "The deployer's machine routes: deploy notices to admins and the admin Telegram roster"
 routes = [
   "POST /api/deploy/notice",
+  "POST /api/deploy/audit",
   "GET /api/deploy/roster",
   "GET /api/deploy/readiness",
   "POST /api/deploy/banner",

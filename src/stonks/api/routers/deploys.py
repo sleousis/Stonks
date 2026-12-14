@@ -5,7 +5,8 @@ back into the deployer's inbox; each writes an audit row. Roll back
 restarts the app on the previous release, so it needs a fresh second
 factor. Every signed-in person can read the running version (the console
 footer and the Health page). The deployer's machine token (``deploy.agent``)
-posts notices and reads the admin roster for app-down alerts."""
+reads the readiness, posts notices and audit records, and reads the admin
+roster for app-down alerts. No person holds that permission."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backups import VerifyView
 from stonks.app.deploys import (
+    AuditResult,
     BannerView,
     DeployCommand,
     DeployCommandBody,
@@ -27,7 +29,13 @@ from stonks.app.deploys import (
 )
 from stonks.app.errors import ValidationError
 from stonks.auth import Permission
-from stonks.autodeploy.contract import BannerRequest, DeployNotice, Readiness, Roster
+from stonks.autodeploy.contract import (
+    BannerRequest,
+    DeployAuditRecord,
+    DeployNotice,
+    Readiness,
+    Roster,
+)
 
 router = APIRouter(
     route_class=SafeJSONRoute,
@@ -120,6 +128,20 @@ def post_deploy_notice(
     return services.deploys.notice(principal, body)
 
 
+@agent_router.post(
+    "/audit",
+    response_model=AuditResult,
+    operation_id="postDeployAudit",
+    dependencies=needs(Permission.DEPLOY_AGENT),
+)
+def post_deploy_audit(
+    body: DeployAuditRecord, services: ServicesDep, principal: PrincipalDep
+) -> AuditResult:
+    """Write an admin command run on the PC while the app was down (restore
+    and roll back) to the audit log, once per record."""
+    return services.deploys.record_audit(principal, body)
+
+
 @agent_router.get(
     "/roster",
     response_model=Roster,
@@ -148,10 +170,10 @@ def get_deploy_banner(services: ServicesDep) -> BannerView | None:
     "/readiness",
     response_model=Readiness,
     operation_id="getDeployReadiness",
-    dependencies=needs(Permission.APP_RESTART),
+    dependencies=needs(Permission.DEPLOY_AGENT),
 )
 def get_deploy_readiness(services: ServicesDep) -> Readiness:
-    """Whether the app can restart now: the running sha, what blocks (a
+    """For the deploy machine token only. Whether the app can restart now: the running sha, what blocks (a
     trading run due, long jobs), the next trading fire, the migrations both
     stores applied and the drain."""
     return services.drain.readiness()

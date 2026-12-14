@@ -92,6 +92,22 @@ class Rollback:
         swapper.start_if_needed()
         return self.gate.run(previous, None, baseline_starts=before.start_count if before else None)
 
+    def again(self, failed: ReleasePointer, previous: ReleasePointer, deploy_id: str) -> GateResult:
+        """Another try after a rollback whose previous release failed its
+        gate too. When the launcher already runs the previous release, only
+        the gate runs; otherwise the whole rollback does."""
+        swapper = self.swapper
+        launcher, current = swapper.launcher(), swapper.pointers.current()
+        if (
+            launcher is not None
+            and current is not None
+            and launcher.sha == current.sha == previous.sha
+            and launcher.phase in ("db_init", "serving")
+        ):
+            swapper.start_if_needed()  # a status file from before a reboot
+            return self.gate.run(previous, None, baseline_starts=launcher.start_count - 1)
+        return self.to_previous(failed, previous, deploy_id)
+
     def fail_down(self, reason: str, deploy_id: str, *, stable_s: float = 60.0) -> StopOutcome:
         """After a migration nothing older may start. A release that keeps
         answering health for ``stable_s`` is kept running: stopping it would

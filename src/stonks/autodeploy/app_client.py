@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from stonks.autodeploy.contract import (
     BannerRequest,
+    DeployAuditRecord,
     DeployNotice,
     DrainRequest,
     DrainStatus,
@@ -127,6 +128,9 @@ class AppClient:
 
     def notice(self, notice: DeployNotice) -> None:
         self._post("/api/deploy/notice", notice.model_dump(mode="json"))
+
+    def audit(self, record: DeployAuditRecord) -> None:
+        self._post("/api/deploy/audit", record.model_dump(mode="json"))
 
     def banner(self, eta_seconds: int, text: str | None = None) -> None:
         self._post(

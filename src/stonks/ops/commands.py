@@ -26,6 +26,7 @@ from stonks.ops.backup import (
     verify_backup,
 )
 from stonks.ops.restore import RestoreError, restore_backup
+from stonks.ops.upgrade_hold import held_for_upgrades
 
 app = typer.Typer(help="Backups of the lake, state DB and artifacts.", no_args_is_help=True)
 
@@ -266,12 +267,15 @@ def restore(
 @app.command("list")
 def list_backups(dest: Path | None = _DEST, config: Path | None = _CONFIG) -> None:
     """List backups, newest first."""
-    target = _target(_settings(config), dest)
+    settings = _settings(config)
+    target = _target(settings, dest)
     refs = target.list()
+    held = held_for_upgrades(settings)
     if not refs:
         typer.echo(f"no backups under {target.root}")
     for ref in refs:
-        typer.echo(f"{ref.id}  {ref.created_at.isoformat()}")
+        note = "  kept: from before an upgrade still on trial" if ref.id in held else ""
+        typer.echo(f"{ref.id}  {ref.created_at.isoformat()}{note}")
 
 
 @app.command()
@@ -279,7 +283,8 @@ def prune(dest: Path | None = _DEST, config: Path | None = _CONFIG) -> None:
     """Delete backups the retention policy no longer keeps."""
     settings = _settings(config)
     target = _target(settings, dest)
-    for old in expired_backups(target.list(), settings.backup.retention):
+    held = held_for_upgrades(settings)
+    for old in expired_backups(target.list(), settings.backup.retention, held=held):
         try:
             target.delete(old.id)
         except Exception as exc:

@@ -475,7 +475,7 @@ uv run stonks backup prune
 
 `python -m stonks.ops <command>` is the same tool without the rest of the CLI. It also has `restore-snapshot` and `check-restore`, which the off-server restore scripts use.
 
-A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
+A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. It also keeps the backup a deploy took until the new version has passed one full trading day ([deploy.md](deploy.md#5-upgrade)). A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
 Parquet bars are millions of small files, so a backup never opens them. They are hard-linked, and `lake/bars.index.tsv.gz` lists each one with its size. The manifest holds the SHA-256 of that index and of every other file. Verify compares the bar files' sizes against the index in one folder walk. Writers never change a bar file in place, so a size check is enough for them. The Parquet bar row count is not in the manifest, because counting would read every file.
 

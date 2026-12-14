@@ -116,15 +116,16 @@ class Permission(StrEnum):
     #: Delete your own account (typed phrase plus a fresh second factor).
     ACCOUNT_DELETE = "account.delete"
     #: The deployer's machine token (REQ-OPS-CD, docs/design/auto-deploy.md
-    #: section 8): deploy notices and the admin roster, nothing else.
+    #: section 8): the readiness answer, deploy notices, audit records and
+    #: the admin roster. Only an API token with that scope, never a person.
     DEPLOY_AGENT = "deploy.agent"
     #: Read the Deploys view and pause, resume or start a deploy (admins).
     DEPLOY_MANAGE = "deploy.manage"
     #: Roll back to the previous release. It restarts the app, so it needs a
     #: fresh second factor like a restore.
     DEPLOY_ROLLBACK = "deploy.rollback"
-    #: Prepare the app for a restart (the drain), read its readiness and
-    #: let it exit by itself: admins and the deployer's machine token.
+    #: Prepare the app for a restart (the drain) and let it exit by
+    #: itself: admins and the deployer's machine token.
     APP_RESTART = "app.restart"
     #: Read the platform monitor's detail in the console's Platform tab:
     #: host, GPU, containers and redacted log tails (containers plan
@@ -138,6 +139,9 @@ class Rule:
     scopes: frozenset[ApiScope]  # any one of them grants it
     step_up: bool = False
     session_only: bool = False
+    #: For machines: an API token with the scope, never a browser session or
+    #: the shared API token, whatever their role may do.
+    token_only: bool = False
 
 
 #: Permissions a route declares without needing a principal.
@@ -211,7 +215,7 @@ POLICY: dict[Permission, Rule] = {
         _ALL, frozenset({ApiScope.READ}), step_up=True, session_only=True
     ),
     # Its own confined scope, like the lab worker: only an admin mints one.
-    Permission.DEPLOY_AGENT: Rule(_ADMINS, frozenset({ApiScope.DEPLOY_AGENT})),
+    Permission.DEPLOY_AGENT: Rule(_ADMINS, frozenset({ApiScope.DEPLOY_AGENT}), token_only=True),
     Permission.DEPLOY_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.DEPLOY_ROLLBACK: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.APP_RESTART: Rule(_ADMINS, frozenset({ApiScope.ADMIN, ApiScope.DEPLOY_AGENT})),
@@ -242,6 +246,8 @@ def require(principal: Principal, permission: Permission) -> None:
         raise PermissionDenied(f"{permission.value} is not allowed for this principal")
     if rule.session_only and principal.via != "session":
         raise PermissionDenied(f"{permission.value} needs a signed-in browser session")
+    if rule.token_only and principal.via != "token":
+        raise PermissionDenied(f"{permission.value} needs its own API token")
     if rule.step_up and not (principal.via == "session" and principal.mfa_fresh):
         raise StepUpRequired(
             f"{permission.value} needs a fresh second factor; confirm it in the web app"
