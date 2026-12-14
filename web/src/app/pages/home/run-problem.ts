@@ -13,7 +13,7 @@ const REASONS: Readonly<Record<string, string>> = {
   StateLockTimeout: msg('Stonks was busy saving something else.'),
 };
 const UNKNOWN_REASON = msg('Something went wrong inside Stonks.');
-const ORDER_REASON = msg('At least one order could not be sent.');
+const ORDER_REASON = msg('At least one order could not be sent. Open the run to see which.');
 
 interface BookResult {
   status?: string;

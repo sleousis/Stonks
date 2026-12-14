@@ -17,7 +17,6 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { PnlRowView, ShadowDecisionView, ShadowPnlSummary } from '../../../api/models';
 import { PortfolioService } from '../../../api/portfolio.service';
 import { ShadowService } from '../../../api/shadow.service';
-import { oldestDay } from '../../../core/format/data-day';
 import { formatDate, formatNumber, formatPercent } from '../../../core/format/format';
 import { CATEGORICAL_LINES, type ChartSeries } from '../../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../../shared/chart/time-series-chart';

@@ -9420,7 +9420,7 @@
   "The price data was busy.": "Τα δεδομένα τιμών ήταν απασχολημένα.",
   "Stonks was busy saving something else.": "Το Stonks ήταν απασχολημένο με άλλη αποθήκευση.",
   "Something went wrong inside Stonks.": "Κάτι πήγε στραβά μέσα στο Stonks.",
-  "At least one order could not be sent.": "Τουλάχιστον μία εντολή δεν μπόρεσε να σταλεί.",
+  "At least one order could not be sent. Open the run to see which.": "Τουλάχιστον μία εντολή δεν μπόρεσε να σταλεί. Ανοίξτε τον κύκλο για να δείτε ποια.",
   "Your portfolio was not affected.": "Το χαρτοφυλάκιό σας δεν επηρεάστηκε.",
   "They have no price yet, so the numbers leave them out.": "Δεν έχουν τιμή ακόμη, οπότε τα νούμερα δεν τα περιλαμβάνουν.",
   "Last broker sync {age}. Fills since then are not shown yet.": "Τελευταίος συγχρονισμός με τον χρηματιστή {age}. Οι εκτελέσεις από τότε δεν εμφανίζονται ακόμη.",

@@ -31,10 +31,10 @@ describe('runProblem (REQ-UX-TODAY-11)', () => {
     };
     expect(runProblem(run('partial', own))).toBe('It took too long and was stopped.');
     expect(runProblem(run('partial', { portfolios: { pf_1: { status: 'partial' } } }))).toBe(
-      'At least one order could not be sent.',
+      'At least one order could not be sent. Open the run to see which.',
     );
     expect(runProblem(run('partial', { orders_placed: 2, fills: 1 }))).toBe(
-      'At least one order could not be sent.',
+      'At least one order could not be sent. Open the run to see which.',
     );
   });
 
