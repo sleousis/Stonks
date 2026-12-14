@@ -14,7 +14,10 @@ the day's live quotes:
   tighter of its own limits and ``[production.options]``'s, so every live
   option group has a defined max loss. Greek limits follow the policy;
 - :func:`check_combos` runs the rules and keeps or drops each combo as
-  one unit. Closing combos are never dropped (P28).
+  one unit. Closing combos are never dropped (P28);
+- :func:`combo_decisions` turns what was dropped into decision rows, with
+  the rule and its reason, for the "Why did a ticker trade or not?" view
+  (REQ-ADV-OPTRISK-7).
 """
 
 from __future__ import annotations
@@ -31,8 +34,9 @@ from stonks.options.live.approval import ApprovalLevel, guard_level
 from stonks.options.live.settings import OptionsLiveSettings
 from stonks.options.pricing.base import Greeks
 from stonks.options.risk import OptionRiskView
+from stonks.portfolio.explain import TickerDecision
 from stonks.production.rules import RiskAdjustment, RiskContext, registered_rules
-from stonks.production.rules._options import OptionRiskRule
+from stonks.production.rules._options import OptionRiskRule, units
 
 
 def _greeks(q: OptionQuote) -> Greeks | None:
@@ -103,11 +107,34 @@ def live_policy(policy: Any, level: ApprovalLevel, settings: OptionsLiveSettings
     return policy.model_copy(update={"rules": new_rules})
 
 
+NO_REASON = "dropped by the option rules"
+
+
+@dataclass(frozen=True)
+class ComboRefusal:
+    """One combo an option rule dropped, and why."""
+
+    combo: ComboOrder
+    rule: str
+    reason: str
+
+    def as_context(self) -> dict[str, Any]:
+        """What the decision context keeps (P41, P42)."""
+        return {
+            "combo_id": self.combo.client_id,
+            "structure": self.combo.structure,
+            "legs": [leg.instrument for leg in self.combo.legs],
+            "rule": self.rule,
+            "reason": self.reason,
+        }
+
+
 @dataclass(frozen=True)
 class RiskOutcome:
     kept: tuple[ComboOrder, ...] = ()
     #: Combo client id -> why it was dropped.
     dropped: Mapping[str, str] = field(default_factory=dict[str, str])
+    refusals: tuple[ComboRefusal, ...] = ()
     adjustments: tuple[RiskAdjustment, ...] = ()
 
 
@@ -177,22 +204,64 @@ def check_combos(
         options=view,
     )
     adjustments: list[RiskAdjustment] = []
+    #: Leg client id -> the rule that dropped it and its reason.
+    why: dict[str, tuple[str, str]] = {}
     for rule in option_rules():
+        before = [o for unit in units(orders) for o in unit]
         orders, adj = rule.apply(orders, ctx)
+        left = {o.client_id for o in orders}
+        # a rule reports the legs it drops unit by unit, in this order. The
+        # reason is for the reader: a rule that reports otherwise never
+        # stops the run, its drop just has no words of its own
+        gone = [o for o in before if o.client_id not in left]
+        why |= dict.fromkeys((o.client_id for o in gone), (rule.name, NO_REASON))
+        if len(gone) == len(adj):
+            why |= {o.client_id: (a.rule, a.reason) for o, a in zip(gone, adj, strict=True)}
         adjustments.extend(adj)
     kept_ids = {o.client_id for o in orders}
     kept: list[ComboOrder] = []
-    dropped: dict[str, str] = {}
+    refusals: list[ComboRefusal] = []
     for combo in combos:
         legs = [f"{combo.client_id}:{i}" for i in range(len(combo.legs))]
         if all(leg in kept_ids for leg in legs):
             kept.append(combo)
             continue
-        reasons = [
-            a.reason for a in adjustments if a.ticker in {leg.instrument for leg in combo.legs}
-        ]
-        dropped[combo.client_id] = reasons[0] if reasons else "dropped by the option rules"
-    return RiskOutcome(kept=tuple(kept), dropped=dropped, adjustments=tuple(adjustments))
+        rule_name, reason = next((why[leg] for leg in legs if leg in why), ("options", NO_REASON))
+        refusals.append(ComboRefusal(combo, rule_name, reason))
+    return RiskOutcome(
+        kept=tuple(kept),
+        dropped={r.combo.client_id: r.reason for r in refusals},
+        refusals=tuple(refusals),
+        adjustments=tuple(adjustments),
+    )
+
+
+def combo_decisions(refusals: Sequence[ComboRefusal]) -> list[TickerDecision]:
+    """One decision row per underlying with a dropped combo. The row names
+    the first rule and reason, and ``combos`` lists every one."""
+    by_ticker: dict[str, list[ComboRefusal]] = {}
+    for refusal in refusals:
+        for underlying in sorted(refusal.combo.underlyings):
+            by_ticker.setdefault(underlying, []).append(refusal)
+    out: list[TickerDecision] = []
+    for ticker, found in sorted(by_ticker.items()):
+        strategies = tuple(sorted({r.combo.strategy_id for r in found if r.combo.strategy_id}))
+        out.append(
+            TickerDecision(
+                ticker=ticker,
+                step="risk_rule",
+                outcome="kept_out",
+                strategy_id=strategies[0] if strategies else None,
+                strategies=strategies,
+                detail={
+                    "rule": found[0].rule,
+                    "reason": found[0].reason,
+                    "rules": list(dict.fromkeys(r.rule for r in found)),
+                    "combos": [r.as_context() for r in found],
+                },
+            )
+        )
+    return out
 
 
 def contract_prices(

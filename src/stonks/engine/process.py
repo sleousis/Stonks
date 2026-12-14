@@ -71,6 +71,7 @@ from stonks.engine.crash_guard import CrashLimit, check_crash_limit
 from stonks.engine.driver import BarClose, EventDriver
 from stonks.engine.history import ENGINE_ACTOR, EngineHistory
 from stonks.engine.monitor import EngineMonitor
+from stonks.engine.price_collar import PriceCollar, band_is_on
 from stonks.engine.recovery import (
     EngineMode,
     EngineRun,
@@ -450,6 +451,7 @@ class EngineProcess:
                 clock=self.clock,
                 hold_working=not book.simulated,
                 on_reject=self._on_reject(book),
+                collar=self._collar(book),
             )
             for fill in ledger_fills(self.state, book.portfolio_id):
                 self.step.record_fill(book.id, fill.ticker, fill.strategy_id)
@@ -992,6 +994,18 @@ class EngineProcess:
             clock=self.clock,
         )
         self.stats.orders_ended += len(out.ended)
+
+    def _collar(self, book: EngineBook) -> PriceCollar | None:
+        """The price band of ``book``'s risk policy, at the engine's last
+        bar closes (``None``: no policy, or the band is off)."""
+        if book.spec.risk is None or not band_is_on(book.spec.risk):
+            return None
+        return PriceCollar(
+            book.spec.risk,
+            portfolio=lambda: self.book_portfolio(book.id),
+            marks=lambda: self.step.marks,
+            portfolio_id=book.portfolio_id,
+        )
 
     def _on_reject(self, book: EngineBook) -> Callable[[RejectedOrder], None] | None:
         """Tells the book's owner about a refused order (live runs only: a

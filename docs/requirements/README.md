@@ -31,18 +31,18 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 127 | 18 | 25 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 154 | 20 | 18 | 0 |
 | [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 0 | 13 | 131 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 141 | 11 | 5 | 0 |
-| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 152 | 21 | 7 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 144 | 11 | 2 | 0 |
+| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 153 | 21 | 6 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 174 | 14 | 3 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 118 | 15 | 30 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 158 | 26 | 7 | 0 |
-| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 159 | 17 | 16 | 0 |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 161 | 16 | 15 | 0 |
 | [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 144 | 37 | 14 | 0 |
 | [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 189 | 15 | 35 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 109 | 32 | 15 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **2017** | **291** | **345** | **483** |
+| **Total** | | **3136** | **2147** | **869** | **120** | **2023** | **290** | **340** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

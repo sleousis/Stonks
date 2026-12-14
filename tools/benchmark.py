@@ -11,6 +11,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark ingest [--count 5000]
     uv run python -m tools.benchmark bars [--count 50]
     uv run python -m tools.benchmark risk [--positions 100]
+    uv run python -m tools.benchmark construction [--count 500 --strategy-count 10]
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
@@ -38,6 +39,9 @@ Sections:
   REQ-DATA-PERF-3).
 - ``risk``: seconds for the whole risk step of one book with every optional
   rule on, and its slowest rule (REQ-PORT-RULE-23).
+- ``construction``: seconds of ``build_orders`` for one book over 500
+  tickers with 10 strategies, per constructor, against a 2 s budget
+  (REQ-PORT-CON-20). Over budget prints a warning and still exits 0.
 - ``tickets``: p50 and p95 seconds to approve a batch of tickets, broker
   time excluded (REQ-EXEC-TKT-17).
 - ``registry``: read times and row checks of the registry with N strategies
@@ -65,6 +69,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import os
 import platform
 import shutil
@@ -658,7 +663,7 @@ def risk_book(n_positions: int = 100, *, bars: int = 260, seed: int = 11) -> dic
         )
         prices[ticker] = float(close[-1])
     positions = {t: round(1_500.0 / prices[t], 2) for t in held}
-    portfolio = Portfolio(cash=50_000.0, positions=positions)
+    portfolio = Portfolio(cash=200_000.0, positions=positions)
     equity = portfolio.total_value(prices)
     curve = [(d.date(), equity * (1.0 + 0.0002 * i)) for i, d in enumerate(days)]
     orders: list[Order] = []
@@ -730,6 +735,106 @@ def bench_risk(n_positions: int = 100, *, repeats: int = 5) -> dict[str, Any]:
         "seconds_max": round(max(seconds), 4),
         "slowest_rule": slowest,
         "slowest_rule_seconds": round(timings[slowest], 4) if slowest else 0.0,
+    }
+
+
+# ---- construction ---------------------------------------------------------------------
+
+#: The budget of REQ-PORT-CON-20, in seconds, on the reference PC.
+CONSTRUCTION_BUDGET = 2.0
+_SHIPPED_CONFIG = Path(__file__).resolve().parents[1] / "config" / "default.toml"
+#: The constructors timed: the shipped default, a plain one and the two
+#: that work out a covariance matrix of every name.
+CONSTRUCTION_METHODS = ("single_winner", "equal_weight_top_n", "erc", "hrp")
+
+
+class _BenchDecider:
+    """Buys its best picks in equal parts (the ``single_winner`` route)."""
+
+    def decide(
+        self, my_picks: Sequence[tuple[float, str]], portfolio: Any, prices: Any, as_of: Any
+    ) -> list[Any]:
+        top = my_picks[:20]
+        return [_order(t, "buy", portfolio.cash / len(top) / prices[t]) for _, t in top]
+
+
+def bench_construction(
+    n_tickers: int = 500,
+    n_strategies: int = 10,
+    *,
+    methods: Sequence[str] = CONSTRUCTION_METHODS,
+    repeats: int = 3,
+) -> dict[str, Any]:
+    """Seconds of ``build_orders`` for one book with every ticker scored by
+    every strategy and the shipped risk rules on (REQ-PORT-CON-20): best of
+    ``repeats`` per constructor, and the slowest of them."""
+    from stonks.config import load_settings
+    from stonks.portfolio.pipeline import BookInput, MarketView, build_orders, vols_from_history
+    from stonks.portfolio.settings import ConstructionSettings
+
+    held = max(1, n_tickers // 50)
+    # names and bars for every ticker
+    book = risk_book(n_tickers)
+    names = tickers(n_tickers)
+    history = {t: book["context"].history[t] for t in names}
+    prices = {t: book["prices"][t] for t in names}
+    positions = {t: book["portfolio"].positions[t] for t in names[:held]}
+    portfolio = type(book["portfolio"])(cash=200_000.0, positions=positions)
+    rng = np.random.default_rng(5)
+    signals = {
+        f"s{i:02d}": dict(zip(names, rng.normal(0.01, 0.02, n_tickers).tolist(), strict=True))
+        for i in range(n_strategies)
+    }
+    closes = pd.DataFrame({t: frame["close"] for t, frame in history.items()})
+    market = MarketView(
+        as_of=book["context"].as_of,
+        prices=prices,
+        volumes=dict.fromkeys(names, 1_000_000.0),
+        asset_classes=dict.fromkeys(names, "equity"),
+        vols_annual=vols_from_history(history),
+        returns_history=closes.pct_change().iloc[1:],
+    )
+    policy = load_settings(_SHIPPED_CONFIG).production.risk
+    equity = portfolio.total_value(prices)
+    context = replace(
+        book["context"],
+        # flat at this book's value, so the drawdown rules let it open
+        equity_curve=[(day, equity) for day, _ in book["context"].equity_curve],
+        portfolio=portfolio,
+        prices=prices,
+        policy=policy,
+        history=history,
+    )
+    seconds: dict[str, float] = {}
+    orders: dict[str, int] = {}
+    for method in methods:
+        inputs = BookInput(
+            portfolio=portfolio,
+            construction=ConstructionSettings(method=method),
+            risk=policy,
+            risk_context=context,
+        )
+        best = math.inf
+        for _ in range(max(1, repeats)):
+            started = time.perf_counter()
+            result = build_orders(signals, inputs, market, strategies=lambda _sid: _BenchDecider())
+            best = min(best, time.perf_counter() - started)
+            orders[method] = len(result.orders)
+        seconds[method] = round(best, 4)
+    slowest = max(seconds, key=seconds.__getitem__)
+    over = [
+        f"build_orders with {m} took {s:.2f} s, over the {CONSTRUCTION_BUDGET:g} s budget"
+        for m, s in seconds.items()
+        if s > CONSTRUCTION_BUDGET
+    ]
+    return {
+        "tickers": n_tickers,
+        "strategies": n_strategies,
+        "seconds_by_constructor": seconds,
+        "orders_by_constructor": orders,
+        "slowest": slowest,
+        "seconds": seconds[slowest],
+        "over_budget": over,
     }
 
 
@@ -1322,6 +1427,7 @@ SECTIONS = (
     "ingest",
     "bars",
     "risk",
+    "construction",
     "tickets",
     "registry",
     "imports",
@@ -1353,6 +1459,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
     )
     parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
+    parser.add_argument(
+        "--strategy-count", type=int, default=10, help="construction: strategies of the book"
+    )
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
     parser.add_argument("--samples", type=int, default=40, help="actions: calls timed of each")
@@ -1363,7 +1472,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--count",
         type=int,
         default=None,
-        help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
+        help="ingest: tickers (5000); bars: tickers (50); construction: tickers (500); "
+        "registry: strategies (10000); "
         "imports: rows (20000)",
     )
     return parser
@@ -1396,6 +1506,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["bars"] = bench_bars(args.count or 50)
     if "risk" in wanted:
         report["risk"] = bench_risk(args.positions)
+    if "construction" in wanted:
+        report["construction"] = bench_construction(args.count or 500, args.strategy_count)
+        for warning in report["construction"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "tickets" in wanted:
         report["tickets"] = bench_tickets(args.batch)
     if "registry" in wanted:

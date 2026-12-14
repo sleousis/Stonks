@@ -87,3 +87,40 @@ def test_the_snapshot_values_a_broker_book_in_its_own_currency(tmp_path, lake):
     _, _, eur = _tick(tmp_path, lake, "eur", "EUR", positions=held)
     assert plain is not None and eur is not None and plain > 10_000.0
     assert eur - 10_000.0 == pytest.approx((plain - 10_000.0) * 0.8)
+
+
+def test_safe14_a_rate_two_trading_days_old_opens_nothing_and_names_the_pair(tmp_path, lake):
+    """REQ-EXEC-SAFE-14: Wednesday's rate is too old on Friday."""
+    lake.con.execute("INSERT INTO fx_rates VALUES ('EUR', 'USD', '2026-03-18', 1.25, 'test')")
+    bought, summary, _ = _tick(tmp_path, lake, "stale", "EUR")
+    assert bought == 0
+    assert "from USD to EUR is from 2026-03-18" in json.dumps(summary)
+
+
+def test_pre9_a_paper_tick_runs_the_order_caps_and_the_price_band(tmp_path, lake_trending):
+    """REQ-PORT-PRE-9: the same order, with and without the live controls."""
+    plain = TickSettings(universe=["UP.US"], initial_cash=100_000.0)
+
+    def order(name: str, settings: TickSettings):
+        state = SqliteState(tmp_path / f"{name}.sqlite")
+        state.migrate()
+        registry = StrategyRegistry(state=state, artifacts_dir=tmp_path / f"{name}-artifacts")
+        sid = registry.register(
+            BuyAndHold({"ticker": "UP.US", "allocation": 0.2}),
+            reports=[SurvivalReport(test_id="oos", passed=True, metrics={})],
+        )
+        seed_status(registry, sid, "active")
+        run_tick(state, lake_trending, registry, settings, as_of=AS_OF)
+        row = dict(
+            state.sql("SELECT quantity, order_type, limit_price, decision_price FROM orders")[0]
+        )
+        state.close()
+        return row
+
+    off = order("off", plain)
+    on = order("on", replace(plain, paper_controls=True))
+    assert off["order_type"] == "market"
+    assert off["quantity"] * off["decision_price"] > 5_100.0
+    assert on["quantity"] * on["decision_price"] <= 5_000.0
+    assert on["order_type"] == "limit"
+    assert on["limit_price"] == pytest.approx(on["decision_price"] * 1.01)

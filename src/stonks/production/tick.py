@@ -167,6 +167,7 @@ from stonks.production.hooks import (
 from stonks.production.hooks.attribution import load_attribution
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.production.live.context import LiveContext
+from stonks.production.live.paper_controls import paper_controls
 from stonks.production.live.runaway import runaway_reason
 from stonks.production.live.settings import LiveSettings
 from stonks.production.live.stops import (
@@ -357,6 +358,11 @@ class TickSettings:
     #: passes ``[production] paper_fills`` (``next_open`` by default); a
     #: direct construction keeps ``close``.
     paper_fills: PaperFillMode = "close"
+    #: ``[production] paper_controls`` (REQ-PORT-PRE-9): a paper book runs
+    #: the notional caps, the share cap and the price band as a live book
+    #: does. ``build_tick_settings`` passes it (on by default); a direct
+    #: construction leaves it off.
+    paper_controls: bool = False
     #: ``[backtest.execution]``: the fill model paper books fill through
     #: at the next open, the one backtests use.
     execution: ExecutionSettings = _IMMEDIATE_FILLS
@@ -1643,10 +1649,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             )
     #: The broker's own borrow source (19.14), read once per book.
     located: BorrowSource | None = None
-    if external:
-        # 19.8: a book at a real broker gives the live safeguards and the
-        # account rules its live context (the account, quotes, the owner's
-        # allocation, today's sent notional). They do nothing without it.
+    if external or settings.paper_controls:
         base = risk_context or RiskContext(
             portfolio=portfolio,
             prices=prices,
@@ -1656,9 +1659,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             as_of=as_of,
             allow_short=book.spec.allow_short,
         )
+        if not external:
+            # REQ-PORT-PRE-9: the paper soak tests the order controls that
+            # will guard real money
+            base = replace(base, paper=paper_controls(state, portfolio_id, as_of))
+        risk_context = base
+    if external:
+        # 19.8: a book at a real broker gives the live safeguards and the
+        # account rules its live context (the account, quotes, the owner's
+        # allocation, today's sent notional). They do nothing without it.
+        assert risk_context is not None
         live_tickers = {t for scores in signals.values() for t in scores} | set(held)
         risk_context = replace(
-            base,
+            risk_context,
             live=_live_context(run, book, broker, sorted(live_tickers), external_holdings),
         )
         if book.spec.allow_short:

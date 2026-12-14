@@ -68,8 +68,10 @@ from stonks.execution.order_state import mark_unknown, unknown_orders, write_sta
 from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
 from stonks.fx import load_fx_rates
+from stonks.fx.book import BookFx, load_book_fx
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotRule
+from stonks.portfolio.pipeline import orders_to_book, orders_to_native
 from stonks.production.fat_finger import (
     FatFingerSettings,
     LargeOrder,
@@ -81,6 +83,7 @@ from stonks.production.fat_finger import (
 from stonks.production.financing import short_account
 from stonks.production.hooks import GateContext, run_gates
 from stonks.production.live.context import LiveContext
+from stonks.production.live.paper_controls import paper_controls
 from stonks.production.manual_history import manual_context
 from stonks.production.manual_stops import sync_manual_stops, working_manual_stop
 from stonks.production.order_overrides import (
@@ -220,6 +223,9 @@ class ManualBook:
     broker: Broker | None = None
     #: The book trades real money (the manual discipline rule's stop check).
     live: bool = False
+    #: The portfolio's currency, for a book at a broker (its cash is in it).
+    #: ``None``: one unit, nothing converted, as in a simulated book.
+    currency: str | None = None
     #: The fat-finger confirmation (REQ-PORT-PRE-14); ``None`` is off.
     fat_finger: FatFingerSettings | None = None
 
@@ -452,7 +458,8 @@ def place_manual_order(
             adjustments=adjustments,
         )
 
-    large = _large_order(state, order, book, allowed, float(price), portfolio, prices)
+    fx = context.fx if context is not None else None
+    large = _large_order(state, order, book, allowed, float(price), portfolio, prices, fx)
     if (
         large is not None
         and (not preview or order.replaces is not None)
@@ -643,7 +650,9 @@ def book_risk_context(
     """The risk context for orders a person places in ``book`` (a manual
     order or a confirmed rebalance plan): the policy's context when a rule
     needs one, and at a real broker the live context the live safeguards
-    and the account rules read, as the tick builds them (19.8)."""
+    and the account rules read, as the tick builds them (19.8), with the
+    book's FX rates when a ticker is in another currency (REQ-EXEC-SAFE-14).
+    A simulated book gets the paper order controls (REQ-PORT-PRE-9)."""
     context = None
     if needs_risk_context(book.risk):
         context = build_risk_context(
@@ -658,22 +667,26 @@ def book_risk_context(
             volumes=dict(volumes) if volumes is not None else None,
             portfolio_id=book.portfolio_id,
         )
-    if book.broker is not None:
-        held = [t for t, q in portfolio.positions.items() if abs(q) > _QTY_EPS]
-        context = replace(
-            context
-            or RiskContext(
-                portfolio=portfolio,
-                prices=dict(prices),
-                asset_classes=dict(asset_classes),
-                policy=book.risk,
-                portfolio_id=book.portfolio_id,
-                as_of=as_of,
-                allow_short=book.allow_short,
-            ),
-            live=_live_context(state, lake, book, as_of, sorted({*universe, *held})),
-        )
-    return context
+    if book.broker is None and not tick.paper_controls:
+        return context
+    context = context or RiskContext(
+        portfolio=portfolio,
+        prices=dict(prices),
+        asset_classes=dict(asset_classes),
+        policy=book.risk,
+        portfolio_id=book.portfolio_id,
+        as_of=as_of,
+        allow_short=book.allow_short,
+    )
+    if book.broker is None:
+        return replace(context, paper=paper_controls(state, book.portfolio_id, as_of))
+    held = [t for t, q in portfolio.positions.items() if abs(q) > _QTY_EPS]
+    tickers = sorted({*universe, *held})
+    return replace(
+        context,
+        live=_live_context(state, lake, book, as_of, tickers),
+        fx=load_book_fx(lake, tickers, book.currency, as_of) if book.currency else None,
+    )
 
 
 def apply_book_risk(
@@ -689,13 +702,18 @@ def apply_book_risk(
 ) -> RiskResult:
     """Every risk rule of ``book``'s policy over ``orders``, with the tick's
     cost model (``apply_risk``). ``waive``: rules a one-time override leaves
-    out of this one run (REQ-PORT-PRE-11)."""
+    out of this one run (REQ-PORT-PRE-11). ``orders`` and ``prices`` are in
+    each instrument's currency, and so are the orders that come back: with
+    the context's FX view the rules work in the book's currency in between."""
     costs: dict[str, Any] = (
         {"cost_model": tick.costs}
         if tick.costs is not None
         else {"slippage_bps": tick.slippage_bps, "fee_per_trade": tick.fee_per_trade}
     )
-    return apply_risk(
+    fx = context.fx if context is not None else None
+    if fx is not None:
+        orders, prices = orders_to_book(orders, fx), fx.convert_prices(prices)
+    result = apply_risk(
         list(orders),
         portfolio,
         dict(prices),
@@ -707,6 +725,7 @@ def apply_book_risk(
         waive=waive,
         **costs,
     )
+    return result if fx is None else replace(result, orders=orders_to_native(result.orders, fx))
 
 
 def _fill_simulated(
@@ -850,6 +869,7 @@ def _live_context(
             tickers=tickers,
             lake=lake,
             account_settings=settings_of(book.risk, "account_rules"),
+            currency=book.currency,
         )
     except Exception as exc:
         _log.error(
@@ -1074,12 +1094,19 @@ def _large_order(
     price: float,
     portfolio: Portfolio,
     prices: Mapping[str, float],
+    fx: BookFx | None = None,
 ) -> LargeOrder | None:
-    """The fat-finger test (REQ-PORT-PRE-14) on an opening order."""
+    """The fat-finger test (REQ-PORT-PRE-14) on an opening order. With
+    ``fx`` the amount and the equity are in the portfolio's currency."""
     settings = book.fat_finger
     if settings is None or _reduces(allowed, portfolio):
         return None
-    value = allowed.quantity * (allowed.limit_price or allowed.stop_price or price)
+    # a market order is worth its price: the limit on it is the price band's
+    own = None if order.order_type == "market" else allowed.limit_price or allowed.stop_price
+    value = allowed.quantity * (own or price)
+    if fx is not None:
+        value *= fx.rate(allowed.ticker) or 1.0
+        prices = fx.convert_prices(prices)
     equity = portfolio.total_value(dict(prices))
     history = manual_order_history(state, order.actor, settings.history_orders)
     return large_order(
@@ -1176,13 +1203,17 @@ def _order_row(state: SqliteState, portfolio_id: str, client_id: str) -> Any:
     return rows[0]
 
 
+#: What an order type is stored as once the price band has put a limit on it.
+_SENT_AS = {"market": ("market", "limit")}
+
+
 def _duplicate(row: Any, order: ManualOrder, portfolio_id: str) -> ManualResult:
     same = (
         row["portfolio_id"] == portfolio_id
         and row["origin"] == MANUAL_ORIGIN
         and row["ticker"] == order.ticker
         and row["side"] == order.side
-        and row["order_type"] == order.order_type
+        and row["order_type"] in _SENT_AS.get(order.order_type, (order.order_type,))
     )
     if not same:
         raise ManualOrderRefused(

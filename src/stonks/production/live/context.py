@@ -38,7 +38,7 @@ _log = get_logger("stonks.production.live.context")
 class LiveContext:
     portfolio_id: str
     #: The amount the owner lets Stonks trade in this portfolio, in the
-    #: account's base currency. ``None``: no allocation set, nothing opens.
+    #: portfolio's currency when built with one. ``None``: no allocation set, nothing opens.
     allocation: float | None = None
     #: The portfolio's live stage (roadmap 19.9). The safeguards run at
     #: every stage, so the broker paper soak exercises them.
@@ -62,6 +62,15 @@ class LiveContext:
     account_rules: AccountRuleInputs | None = None
     #: The book's recently closed trades, for the protections.
     closed_trades: Sequence[ClosedTrade] = ()
+    #: Why today's sent notional has no value in the portfolio's currency
+    #: (a missing or old FX rate, the pair named). The day caps then leave
+    #: no room (REQ-EXEC-SAFE-14).
+    sent_problem: str | None = None
+    #: Why the allocation or the account's value has no value in the
+    #: portfolio's currency. Nothing opens then (REQ-EXEC-SAFE-14).
+    allocation_problem: str | None = None
+    #: The portfolio's currency per unit of the account's.
+    account_rate: float = 1.0
     #: The broker rests no limit or stop order (``MarketOrdersOnly``): the
     #: price band keeps orders market (REQ-PORT-PRE-4).
     market_orders_only: bool = False
@@ -187,16 +196,24 @@ def sent_notional_today(
 
 
 def book_converter(
-    state: SqliteState, lake: Any, day: date, currency: str | None
+    state: SqliteState,
+    lake: Any,
+    day: date,
+    currency: str | None,
+    problems: list[str] | None = None,
 ) -> Callable[[str, float], float | None] | None:
     """``to_book`` for :func:`sent_notional_today`: a ticker's notional in
     ``currency`` at the rate known on ``day`` (P12), ``None`` when no rate
-    gives it. ``None`` without a currency or a lake (nothing converted)."""
+    gives it or the rate is too old for a cap (REQ-EXEC-SAFE-14). Each pair
+    that failed is named in ``problems``. ``None`` without a currency or a
+    lake (nothing converted)."""
     if not currency or lake is None:
         return None
     from stonks.fx import load_fx_rates
+    from stonks.fx.freshness import pair_problem
     from stonks.fx.units import instrument_currencies
 
+    named = problems if problems is not None else []
     target = currency.upper()
     rows = state.sql(
         "SELECT DISTINCT ticker FROM orders WHERE substr(created_at, 1, 10) = ?",
@@ -208,18 +225,46 @@ def book_converter(
         fx = load_fx_rates(lake, {*foreign, target}, end=day) if foreign else FxRates([])
     except Exception as exc:  # unreadable: nothing can be valued, so nothing opens
         _log.warning("live.book_fx_unreadable", currency=target, error=str(exc))
+        named.append(f"the FX rates to {target} could not be read")
         return lambda _ticker, _amount: None
 
     def convert(ticker: str, amount: float) -> float | None:
         source = currencies.get(ticker)
         if source is None or source == target:
             return amount
+        problem = pair_problem(fx, source, target, day)
+        if problem is not None:
+            if problem not in named:
+                named.append(problem)
+            return None
         return fx.convert(amount, source, target, day)
 
     return convert
 
 
-def _owner_portfolios(state: SqliteState, portfolio_id: str) -> list[str]:
+def _into_book(
+    lake: Any, amount: float, source: str, currency: str | None, day: date
+) -> tuple[float, str | None]:
+    """``(amount in the book's currency, why it has none)``. Without a book
+    currency the amount stays as it is."""
+    target = (currency or "").upper()
+    if not target or not source or source.upper() == target:
+        return amount, None
+    from stonks.fx import load_fx_rates
+    from stonks.fx.freshness import pair_problem
+
+    try:
+        fx = load_fx_rates(lake, {source, target}, end=day) if lake is not None else FxRates([])
+    except Exception as exc:  # unreadable: the amount cannot be compared
+        _log.warning("live.allocation_fx_unreadable", currency=target, error=str(exc))
+        fx = FxRates([])
+    problem = pair_problem(fx, source, target, day)
+    value = fx.convert(amount, source, target, day) if problem is None else None
+    return (amount, problem) if value is None else (value, None)
+
+
+def owner_portfolios(state: SqliteState, portfolio_id: str) -> list[str]:
+    """Every portfolio of ``portfolio_id``'s owner (itself when unknown)."""
     rows = state.sql(
         "SELECT id FROM portfolios WHERE owner_id = (SELECT owner_id FROM portfolios WHERE id = ?)",
         [portfolio_id],
@@ -286,8 +331,9 @@ def build_live_context(
     optional capabilities (``AccountReader``, ``QuoteSource``). A read that
     fails leaves the field empty: the rules then refuse to open. ``stage``
     defaults to the portfolio's stored stage. ``currency``: the
-    portfolio's, which today's sent notional is stated in
-    (REQ-PORT-PRE-15); ``None`` sums each order in its own currency."""
+    portfolio's, which today's sent notional, the allocation and the
+    account's value are stated in (REQ-PORT-PRE-15, REQ-EXEC-SAFE-14);
+    ``None`` converts nothing."""
     from stonks.accounts.rules.inputs import load_account_inputs
     from stonks.accounts.rules.profiles import get_profile
     from stonks.production.live.allocation import get_allocation
@@ -325,18 +371,31 @@ def build_live_context(
         fx=fx,
         margin_preview=margin_preview,
     )
-    to_book = book_converter(state, lake, as_of, currency)
+    sent_problems: list[str] = []
+    to_book = book_converter(state, lake, as_of, currency, sent_problems)
+    amount: float | None = None
+    account_rate, problem = 1.0, None
+    if allocation is not None:
+        amount, problem = _into_book(lake, allocation.amount, allocation.currency, currency, as_of)
+    if account is not None:
+        account_rate, account_problem = _into_book(
+            lake, 1.0, getattr(account, "currency", None) or "", currency, as_of
+        )
+        problem = problem or account_problem
     return LiveContext(
         portfolio_id=portfolio_id,
-        allocation=None if allocation is None else allocation.amount,
+        allocation=amount,
+        allocation_problem=problem,
+        account_rate=account_rate,
         stage=stage or get_stage(state, portfolio_id),
         account=account,
         quotes=quotes,
         sent_today=sent_notional_today(state, as_of, portfolio_ids=[portfolio_id], to_book=to_book),
         sent_today_user=sent_notional_today(
-            state, as_of, portfolio_ids=_owner_portfolios(state, portfolio_id), to_book=to_book
+            state, as_of, portfolio_ids=owner_portfolios(state, portfolio_id), to_book=to_book
         ),
         sent_today_global=sent_notional_today(state, as_of, to_book=to_book),
+        sent_problem=sent_problems[0] if sent_problems else None,
         external_positions=dict(external_positions or {}),
         account_rules=inputs,
         closed_trades=tuple(closed_trades(state, portfolio_id, as_of)),

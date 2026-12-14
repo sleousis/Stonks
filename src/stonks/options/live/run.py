@@ -57,7 +57,9 @@ from stonks.options.live.notices import tell_events, tell_tickets
 from stonks.options.live.orders import to_leg_orders
 from stonks.options.live.pricing import price_combo
 from stonks.options.live.risk import (
+    ComboRefusal,
     check_combos,
+    combo_decisions,
     contract_prices,
     live_policy,
     live_view,
@@ -75,6 +77,9 @@ BrokerOpener = Callable[[str], Broker]
 
 #: Why a ticket of a live option order waits for a person.
 OPTIONS_HOLD = "options"
+
+#: The run id of an options run's decision rows: ``options:<day>``.
+OPTIONS_RUN_PREFIX = "options:"
 
 
 @dataclass(frozen=True)
@@ -348,6 +353,7 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         portfolio_id=pid,
     )
     dropped.update(outcome.dropped)
+    _record_refusals(run, pid, outcome.refusals)
     tickets, awaiting = _write_tickets(run, pid, broker, list(outcome.kept), positions, leg_limits)
     if warnings:
         _tell(
@@ -362,6 +368,23 @@ def _plan(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
         dropped=dropped,
         warnings=tuple(warnings),
     )
+
+
+def _record_refusals(run: _Run, pid: str, refusals: Sequence[ComboRefusal]) -> None:
+    """The combos the option rules dropped, as decision rows of this
+    portfolio (REQ-ADV-OPTRISK-7). A second run of the day replaces them."""
+    from stonks.production.decisions import record_decisions
+
+    try:
+        record_decisions(
+            run.state,
+            tick_id=f"{OPTIONS_RUN_PREFIX}{run.as_of.isoformat()}",
+            portfolio_id=pid,
+            as_of=run.as_of,
+            decisions=combo_decisions(refusals),
+        )
+    except Exception as exc:  # the explanation is a nicety, the orders are not
+        _log.warning("options.live.decisions_failed", portfolio_id=pid, error=str(exc))
 
 
 def _halt_refusal(state: SqliteState, pid: str, as_of: date) -> str | None:
