@@ -60,7 +60,7 @@ class SecurityEventView(BaseModel):
     """One row of your own security history."""
 
     id: int
-    created_at: str
+    created_at: UtcText
     #: The recorded action, such as ``auth.login.password``.
     action: str
     #: ``you``, ``an admin``, ``the system`` or ``someone signed out``.

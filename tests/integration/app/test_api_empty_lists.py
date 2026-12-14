@@ -28,6 +28,7 @@ NOT_EMPTY_WHEN_FRESH: dict[str, str] = {
 #: empty case is read in their own tests.
 NOT_READ_HERE: dict[str, str] = {
     "/api/account/exports": "needs a signed-in browser session",
+    "/api/audit/me": "needs a signed-in browser session",
     "/api/auth/passkeys": "needs a signed-in browser session",
     "/api/auth/sessions": "needs a signed-in browser session",
     "/api/assistant/model/switches": "needs a configured assistant model",
