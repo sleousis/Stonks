@@ -49,6 +49,7 @@ A person sees what they still miss with `GET /api/auth/me/real-money`. An admin 
 Confirmation and password reset links go by email. Set:
 
 - `STONKS_SMTP_HOST`, `STONKS_SMTP_FROM` (and user, password, port as for notifications).
+- SPF, DKIM and DMARC records on the sender's domain, as your mail provider describes. Check them with `uv run python -m stonks.notify mail-check`. The Health page warns while one is missing. Put your provider's DKIM selector in `STONKS_SMTP_DKIM_SELECTOR`, else the common ones are tried.
 - `STONKS_NOTIFY_PUBLIC_BASE_URL`, the console's public address. Links are built from it, never from a request's host.
 - `STONKS_SECRET_KEYS`: queued emails are sealed because they hold a link.
 
@@ -98,7 +99,7 @@ The family install is reachable only over Tailscale, so the sign-up limits, the 
 
 ## Terms and notices
 
-New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). Raise one after changing the text: everyone accepts again at their next change. Until then, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work, and so does whatever only closes a position or stops trading: a sale, a cancel, rejecting a ticket, turning a follow off, disconnecting a broker and Stop trading. The Orders and Stop trading pages stay open in the console for that.
+New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). `{contact}` in a text becomes the address in `accounts.signup.contact_email`. Raise the version after changing a text: everyone accepts again at their next change. Until then, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work, and so does whatever only closes a position or stops trading: a sale, a cancel, rejecting a ticket, turning a follow off, disconnecting a broker and Stop trading. The Orders and Stop trading pages stay open in the console for that.
 
 The contact page (`/legal/contact`, `GET /api/auth/contact`) is public too. Set its address in System settings, Sign-up and quotas, Contact email (`accounts.signup.contact_email`). Never write it in `config/default.toml`: the repository is public. Until it is set, the page says that no address is set.
 

@@ -223,6 +223,8 @@ describe('IngestPanel', () => {
     const request = confirm.request()!;
     expect(request.title).toBe('Update daily prices?');
     expect(request.confirmLabel).toBe('Update data');
+    // REQ-QUAL-LIFT-2: a data change says why.
+    expect(request.reason).toBeTruthy();
     request.resolve(false);
     await tick();
     http.verify();
@@ -240,7 +242,7 @@ describe('IngestPanel', () => {
     expect(request.message).toBe(
       'Fetches daily prices for 2 tickers (AAPL.US, MSFT.US) from Yahoo Finance since 2026-01-02 and saves them.',
     );
-    request.resolve(true);
+    request.resolve(true, 'new holdings');
 
     const post = await nextRequest(http, '/api/ingest/runs', 'POST');
     expect(post.request.body).toEqual({
@@ -248,6 +250,7 @@ describe('IngestPanel', () => {
       kind: 'prices',
       tickers: ['AAPL.US', 'MSFT.US'],
       since: '2026-01-02',
+      reason: 'new holdings',
     });
     post.flush(job('queued'), { status: 202, statusText: 'Accepted' });
     await tick();

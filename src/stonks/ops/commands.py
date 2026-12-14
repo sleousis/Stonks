@@ -127,7 +127,7 @@ def _server_client(url: str, token: str | None):
     return SchedulerApiClient(url, token=token)
 
 
-def _server_backup(url: str) -> None:
+def _server_backup(url: str, reason: str) -> None:
     from stonks.auth.client_token import client_token
     from stonks.ops.server_backup import request_server_backup
 
@@ -139,7 +139,7 @@ def _server_backup(url: str) -> None:
     except ValueError as exc:
         _fail(f"backup failed: {exc}")
     try:
-        result = request_server_backup(client)
+        result = request_server_backup(client, reason=reason)
     except BackupError as exc:
         _fail(f"backup failed: {exc}")
     finally:
@@ -154,6 +154,7 @@ def backup(
     dest: Path | None = _DEST,
     no_prune: bool = typer.Option(False, "--no-prune", help="keep every older backup"),
     server: str | None = _SERVER,
+    reason: str | None = typer.Option(None, "--reason", help="why, kept in the audit log"),
     config: Path | None = _CONFIG,
 ) -> None:
     """Take a consistent backup, verify it, then apply the retention policy.
@@ -161,19 +162,29 @@ def backup(
     With ``--server`` the running API takes it through its own lake
     connection (``[backup]`` settings of the server apply), so nothing has
     to stop."""
+    from stonks.cli_common import NO_REASON
+
+    why = (reason or "").strip() or NO_REASON
     if server:
         if dest is not None or no_prune:
             _fail("--dest and --no-prune apply to a local backup only, not with --server")
-        _server_backup(server)
+        _server_backup(server, why)
         return
     settings = _settings(config)
     target = _target(settings, dest)
     try:
         result = run_configured_backup(settings, dest=dest, prune=not no_prune)
     except BackupError as exc:
-        _audit(settings, "backup.create", None, "failed", error=str(exc))
+        _audit(settings, "backup.create", None, "failed", error=str(exc), reason=why)
         _fail(f"backup failed: {exc}")
-    _audit(settings, "backup.create", result.ref.id, "succeeded", pruned=result.pruned)
+    _audit(
+        settings,
+        "backup.create",
+        result.ref.id,
+        "succeeded",
+        pruned=result.pruned,
+        reason=why,
+    )
     typer.echo(f"backup {result.ref.id} written to {target.root / result.ref.id}")
     for old in result.pruned:
         _audit(settings, "backup.prune", old, "succeeded", kept=result.ref.id, reason=PRUNE_REASON)

@@ -209,7 +209,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/backups` | List Backups | `operations.run` |  | [Page_BackupView_](#page_backupview_) |
-| POST | `/api/backups` | Start Backup | `operations.run` |  | [Job](#job) |
+| POST | `/api/backups` | Start Backup | `operations.run` | [BackupStart](#backupstart) \| null | [Job](#job) |
 | GET | `/api/backups/jobs/{job_id}/result` | Get Backup Result | `operations.run` |  | [BackupResultView](#backupresultview) |
 | GET | `/api/backups/restores/{job_id}/result` | Get Restore Result | `operations.run` |  | [RestoreResultView](#restoreresultview) |
 | POST | `/api/backups/{backup_id}/restore` | Restore Backup | `backups.restore` | [RestoreRequest](#restorerequest) | [Job](#job) |
@@ -444,12 +444,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/ingest/backfill/retry` | Retry Backfill | `operations.run` | [BackfillRetryBody](#backfillretrybody) | [BackfillRetryView](#backfillretryview) |
 | POST | `/api/ingest/backfill/start` | Start Backfill | `operations.run` | [BackfillStartBody](#backfillstartbody) | [BackfillStatusView](#backfillstatusview) |
 | GET | `/api/ingest/backfill/status` | Get Backfill Status | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
-| POST | `/api/ingest/backfill/topup` | Start Backfill Topup | `operations.run` | [BackfillTopupRequest](#backfilltopuprequest) | [Job](#job) |
+| POST | `/api/ingest/backfill/topup` | Start Backfill Topup | `operations.run` | [BackfillTopupStart](#backfilltopupstart) | [Job](#job) |
 | GET | `/api/ingest/backfill/topup/{job_id}/result` | Get Backfill Topup Result | sign-in |  | [BackfillTopupView](#backfilltopupview) |
 | POST | `/api/ingest/jobs/{job_id}/cancel` | Cancel Ingest | `operations.run` |  | [Job](#job) |
 | GET | `/api/ingest/jobs/{job_id}/result` | Get Ingest Result | sign-in |  | [IngestResultView](#ingestresultview) |
 | GET | `/api/ingest/runs` | List Runs | sign-in |  | [Page_IngestRunView_](#page_ingestrunview_) |
-| POST | `/api/ingest/runs` | Start Ingest | `operations.run` | [IngestRequest](#ingestrequest) | [Job](#job) |
+| POST | `/api/ingest/runs` | Start Ingest | `operations.run` | [IngestStart](#ingeststart) | [Job](#job) |
 
 ## insights endpoints
 
@@ -1693,13 +1693,16 @@ What ``stonks ingest backfill status --json`` prints, plus the job.
 | `units_done` | integer | no |  |
 | `units_failed` | integer | no |  |
 
-### BackfillTopupRequest
+### BackfillTopupStart
+
+``POST /api/ingest/backfill/topup``: what to top up, and why.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `exchanges` | list[string] \| null | no |  |
 | `max_calls` | integer \| null | no |  |
 | `phases` | list[string] \| null | no |  |
+| `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
 
 ### BackfillTopupView
 
@@ -1771,6 +1774,14 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 |-------|------|----------|-------------|
 | `backup_id` | string | yes |  |
 | `pruned` | list[string] | yes |  |
+
+### BackupStart
+
+``POST /api/backups``: why. A signed-in browser session has to say.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
 
 ### BackupView
 
@@ -4359,6 +4370,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `delivery_waiting_minutes` | integer | no |  |
+| `expect_power_backup` | boolean | no |  |
 | `failed_signin_warn_per_day` | integer | no |  |
 | `ingest_failure_lookback_hours` | integer | no |  |
 | `late_fire_lookback_hours` | integer | no |  |
@@ -4636,26 +4648,6 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `warned_tickers` | list[string] | no |  |
 | `warnings` | dict[str, integer] | no |  |
 
-### IngestRequest
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `chains` | list[string] | no |  |
-| `countries` | list[string] | no |  |
-| `exchange` | string \| null | no |  |
-| `filers` | list[string] | no |  |
-| `indicators` | list[string] | no |  |
-| `interval` | string \| null | no |  |
-| `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
-| `markets` | list[string] | no |  |
-| `pairs` | list[string] | no |  |
-| `since` | date \| null | no |  |
-| `source` | "eodhd" \| "yahoo" \| "defillama" | no |  |
-| `target_interval` | string \| null | no |  |
-| `tickers` | list[string] | no |  |
-| `until` | date \| null | no |  |
-
 ### IngestResultView
 
 | Field | Type | Required | Description |
@@ -4682,6 +4674,29 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `status` | string \| null | yes |  |
 | `tickers_failed` | integer \| null | yes |  |
 | `tickers_ok` | integer \| null | yes |  |
+
+### IngestStart
+
+``POST /api/ingest/runs``: what to load, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `chains` | list[string] | no |  |
+| `countries` | list[string] | no |  |
+| `exchange` | string \| null | no |  |
+| `filers` | list[string] | no |  |
+| `indicators` | list[string] | no |  |
+| `interval` | string \| null | no |  |
+| `intraday_since` | date \| null | no |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
+| `markets` | list[string] | no |  |
+| `pairs` | list[string] | no |  |
+| `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
+| `since` | date \| null | no |  |
+| `source` | "eodhd" \| "yahoo" \| "defillama" | no |  |
+| `target_interval` | string \| null | no |  |
+| `tickers` | list[string] | no |  |
+| `until` | date \| null | no |  |
 
 ### InsightsTotalsView
 
@@ -9058,6 +9073,7 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `dry_run` | boolean | no |  |
+| `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
 
 ### RetentionRuleView
 

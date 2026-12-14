@@ -28,7 +28,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 151 | 11 | 8 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 103 | 20 | 25 | 0 |
-| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 127 | 18 | 25 | 0 |
+| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 128 | 18 | 24 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 146 | 28 | 18 | 0 |
 | [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 0 | 13 | 131 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 139 | 13 | 5 | 0 |
@@ -38,11 +38,11 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 158 | 26 | 7 | 0 |
 | [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 158 | 18 | 16 | 0 |
 | [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 136 | 45 | 14 | 0 |
-| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 189 | 15 | 35 | 0 |
+| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 189 | 16 | 34 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 111 | 30 | 15 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 116 | 25 | 15 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **1994** | **314** | **345** | **483** |
+| **Total** | | **3136** | **2147** | **869** | **120** | **2003** | **307** | **343** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

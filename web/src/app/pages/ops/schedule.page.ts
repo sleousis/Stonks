@@ -681,18 +681,19 @@ export class SchedulePage {
 
   async backUpNow(): Promise<void> {
     if (this.backingUp() || !this.canBackUp()) return;
-    const ok = await this.confirm.confirm({
+    const reason = await this.confirm.confirmWithReason({
       title: t('Back up now?'),
       message: t(
         'Copies the trading records, our price data and saved strategies to the backup folder, then checks the copy and removes old backups. Data updates wait while it runs.',
       ),
       confirmLabel: t('Back up now'),
+      reason: { hint: t('Kept in the audit log.') },
     });
-    if (!ok) return;
+    if (reason === null) return;
     this.backingUp.set(true);
     this.backedUp.reset();
     try {
-      const job = await this.ops.startBackup();
+      const job = await this.ops.startBackup(reason);
       this.backupRun()?.stop();
       const handle = this.jobs.track(job.id, this.destroyRef);
       this.backupRun.set(handle);

@@ -55,7 +55,7 @@ flowchart LR
 | `Dockerfile`, `.dockerignore` | Multi-stage build: Node builds the console, uv installs the package, slim runtime with a healthcheck on `/api/health/live`. Compose waits for `/api/health/ready` before Caddy and the scheduler start. |
 | `deploy/compose.yaml` | `api` and `caddy`, plus profiles for `scheduler`, `lab-worker`, `restic` (backup), the IB Gateways, the model server, `migrate`, `monitoring` and `dozzle`. |
 | `deploy/compose.pc.yaml` | The owner's PC overlay: loopback port 8001, Berlin time, init, limits, no Caddy and no scheduler service, the GPU for the model server. [Home PC with Compose](#home-pc-with-compose). |
-| `deploy/pc/` | The PC's `.wslconfig` and Compose settings examples, and the systemd timers for the nightly backup and the monthly restore test. |
+| `deploy/pc/` | The PC's `.wslconfig` and Compose settings examples, and the systemd timers for the nightly backup, the monthly restore test and the daily log pruning. |
 | `deploy/ibkr/` | The IB Gateway guide and the folder for its secret files (never committed). |
 | `deploy/compose.tailscale.yaml` | Lets Caddy get its `*.ts.net` certificate from Tailscale. |
 | `deploy/Caddyfile` | HTTPS, security headers (the Content-Security-Policy too, see [security.md](security.md#content-security-policy)), reverse proxy to the API. It passes the real `Host`, and the API answers only `STONKS_DOMAIN` (Compose sets `STONKS_API_ALLOWED_HOSTS`, see [security.md](security.md#allowed-hosts)). |
@@ -670,7 +670,7 @@ flowchart LR
 | Memory and CPU | api 14 GB and 12 CPUs, lab worker 6 GB and 8 CPUs | Start values. The rehearsal measures the peak; set `STONKS_API_MEMORY` to it plus 25 %. |
 | DuckDB | `STONKS_DUCKDB_MEMORY_LIMIT` (6 GB), temp files under `/data/tmp/duckdb` | DuckDB stays well under the container limit. |
 | `TMPDIR` | `/data/tmp` | `/tmp` is in memory and counts against the limit. |
-| Docker logs | api 50 MB x 5 | More history than the 10 MB default. |
+| Docker logs | api 50 MB x 10, no line older than 90 days | Docker cuts by size. `stonks-log-prune.timer` clears old lines daily. |
 | model-server | `gpus: all`, `127.0.0.1:11434`, one model loaded | Only after native Ollama is stopped. |
 | restic | repository at `/mnt/e/stonks-restic` | The second disk. Not off-site. |
 
@@ -690,7 +690,7 @@ The owner approved this `%UserProfile%\.wslconfig` (copy `deploy/pc/wslconfig.ex
 
 There is no `sparseVhd`. WSL 2.7.3 turns sparse disks off because they can corrupt data, and the lake lives on this disk.
 
-The PC never sleeps (power plan "Never"), and Windows Update has active hours set, so it does not restart during the trading day. A Windows restart stops the distro without a drain. Before a planned restart, stop the api first: `docker compose stop api` sends SIGTERM, and the app drains (finishes or parks running work) within the 12 minute grace. The backfill crash guard is the net when that is skipped.
+The PC never sleeps (power plan "Never"), and Windows Update has active hours set, so it does not restart during the trading day. Use a UPS, connect it by USB and set `STONKS_EXPECT_POWER_BACKUP=true`: the Health page then warns when the system sees no UPS, or when the PC runs on it. Windows shows a USB UPS as a battery. A Windows restart stops the distro without a drain. Before a planned restart, stop the api first: `docker compose stop api` sends SIGTERM, and the app drains (finishes or parks running work) within the 12 minute grace. The backfill crash guard is the net when that is skipped.
 
 There is no pre-logon start and no shutdown script: the stack starts after the owner signs in, as the native app does today. A hidden keep-alive task holds the distro up.
 
@@ -831,7 +831,7 @@ uv run stonks serve --host 127.0.0.1 --port 8001 *>> C:\Git\Stonks\data\eodhd\ap
 
 - `STONKS_DATA_DIR` moves the lake, the state database and the artifacts together.
 - `STONKS_SCHEDULER_BACKEND = 'in_process'` makes `stonks serve` run the scheduler (trading run, health, backup and the other daily jobs). Without it nothing runs the jobs: the default `auto` expects a separate scheduler process, and the app logs `scheduler.none` at start.
-- `STONKS_LOG_FILE` makes the app write its own log and rotate it by size: 10 files of 50 MB at most (`[logging] max_mb` and `files`, REQ-OPS-OBS-7). Only what the app prints outside its log, such as a crash trace, lands in `app.log.console`.
+- `STONKS_LOG_FILE` makes the app write its own log and rotate it by size: 10 files of 50 MB at most (`[logging] max_mb` and `files`, REQ-OPS-OBS-7). No line is kept longer than 90 days (`max_age_days`). Only what the app prints outside its log, such as a crash trace, lands in `app.log.console`.
 - While the app runs the scheduler it keeps the PC awake from an hour before the open to two hours after the close of every exchange the scheduled jobs use (`[wake]`, REQ-OPS-DEP-20). It never stops the screen from turning off. The health report's `missed_fires` check warns when a scheduled run still started more than 30 minutes late.
 - Port 8001 leaves 8000 free for a development server.
 - The app is the lake's only writer. The backfill runs on its own thread and writes through the app's `lake_write` lane, so the console and the lab work while it runs. See [backfill.md](backfill.md#running-it-inside-the-app). Never run `stonks ingest backfill run` against the same folder while the app runs.

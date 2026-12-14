@@ -441,6 +441,8 @@ describe('how the install runs', () => {
       access_rates: 'Sign-ups and failed sign-ins',
       vendor_budget: 'Data calls left today',
       deploys: 'Automatic updates',
+      mail_domain: 'Mail address setup',
+      power: 'Power',
     };
     for (const [id, title] of Object.entries(titles)) {
       expect(checkTitle(id)).toBe(title);

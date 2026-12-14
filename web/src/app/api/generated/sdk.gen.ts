@@ -1973,11 +1973,16 @@ export const listBackups = <ThrowOnError extends boolean = false>(options?: Opti
  *
  * Queue a backup of the lake, state DB and artifacts to ``[backup]``'s
  * target, pruned by its retention. Runs beside no ingest (lake lock).
+ * Audited with the ``reason``, which a browser session has to give.
  */
 export const startBackup = <ThrowOnError extends boolean = false>(options?: Options<StartBackupData, ThrowOnError>): RequestResult<StartBackupResponses, StartBackupErrors, ThrowOnError> => (options?.client ?? client).post<StartBackupResponses, StartBackupErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/backups',
-    ...options
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
 });
 
 /**
@@ -3409,7 +3414,8 @@ export const getBackfillStatus = <ThrowOnError extends boolean = false>(options?
  * Start Backfill Topup
  *
  * Queue the backfill's daily top-up on the lake writer (the scheduler's
- * ``backfill_topup`` job); poll ``/api/jobs/{id}``.
+ * ``backfill_topup`` job); poll ``/api/jobs/{id}``. Audited with the
+ * ``reason``, which a person has to give.
  */
 export const startBackfillTopup = <ThrowOnError extends boolean = false>(options: Options<StartBackfillTopupData, ThrowOnError>): RequestResult<StartBackfillTopupResponses, StartBackfillTopupErrors, ThrowOnError> => (options.client ?? client).post<StartBackfillTopupResponses, StartBackfillTopupErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -3474,7 +3480,8 @@ export const listIngestRuns = <ThrowOnError extends boolean = false>(options?: O
  *
  * Queue an ingest run; poll ``/api/jobs/{id}`` or stream its events.
  * At most ``[ingest.requests] max_tickers`` tickers, and no date in the
- * future (422 otherwise). Writes an ``ingest.start`` audit row.
+ * future (422 otherwise). Writes an ``ingest.start`` audit row with the
+ * ``reason``, which a person has to give.
  */
 export const startIngest = <ThrowOnError extends boolean = false>(options: Options<StartIngestData, ThrowOnError>): RequestResult<StartIngestResponses, StartIngestErrors, ThrowOnError> => (options.client ?? client).post<StartIngestResponses, StartIngestErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

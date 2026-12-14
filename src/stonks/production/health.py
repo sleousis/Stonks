@@ -180,6 +180,7 @@ def _ops_checks(
             )
         )
     checks.extend(_guard("missed_fires", lambda: [ops.missed_fires_check(state, config, now)]))
+    checks.extend(_guard("power", lambda: [c for c in [ops.power_check(config)] if c]))
     checks.extend(_guard("access_rates", lambda: [ops.access_rates_check(state, config, now)]))
     if settings is not None:
         checks.extend(

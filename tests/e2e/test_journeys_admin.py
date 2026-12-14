@@ -359,6 +359,7 @@ def test_data_shows_price_freshness_and_updates_prices_from_the_canned_source(
     panel.get_by_role("button", name="Update data").click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("AAA.US")
+    dialog.get_by_label("Reason").fill("e2e update")
     dialog.get_by_role("button", name="Update data").click()
     expect(panel.locator("app-job-progress")).to_be_visible()
     expect(panel.locator(".job-result")).to_be_visible(timeout=120_000)
