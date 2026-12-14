@@ -1,0 +1,545 @@
+# Visual strategy building in the Studio
+
+Status: design, not built. Written 2026-12-14. The requirements are [FLOW](../requirements/flow.md). The choices are FLOW1 to FLOW17 and FLOW19 to FLOW21 in [decisions.md](../requirements/decisions.md), made by Claude at the owner's request and open to the owner's change.
+
+## 1. Why
+
+The owner asked for a visual way to build strategies of any sort and test them on the spot.
+
+Today the Studio is a long form. It can express simple entry and exit rules and nothing more: no ranking of a whole market, no market gate, no second timeframe, no sizing beyond equal slots. You learn whether an idea works only after you leave the form and start a job. You cannot ask the Studio why a test bought something.
+
+The plan: you see your strategy as a map, every block shows what it says on real past data, and you can ask any trade why it happened.
+
+## 2. Who it is for, and the goals
+
+| Person | What they want | What success looks like |
+|---|---|---|
+| A family member with a first idea | "Buy good companies when they dip" | Changes an example, tests it and explains it in their own words in 10 minutes |
+| A regular trader | Build, test, put on trial, watch it on paper | Does it all on a phone or a desktop without code |
+| A researcher | Rankings, gates, formulas, pairs, forecasts | Rebuilds most of the shipped example strategies without Python |
+
+A new account is a trader with paper money by default (REQ-ACCT-REG-4), so all three can build at once. A person an admin made a viewer reads strategies and cannot build, as today.
+
+Goals:
+
+1. Most strategies the platform can trade can be drawn, in stages. Code stays for the rest.
+2. Every edit shows its effect at once.
+3. The tool stays honest. It is easy to play and hard to fool yourself.
+4. What you test is what trades.
+5. One strategy, the same on desktop, phone, API, MCP and in the assistant.
+
+## 3. Non-goals and what would be a failure
+
+Non-goals: a general programming tool, placing orders, changing risk limits, live editing with other people, a public gallery, and a machine that invents strategies without a person.
+
+It has failed if any of these is true:
+
+- People build prettier strategies that lose more, because fast feedback helped them fit the past.
+- A drawn stop or size does not happen in the real portfolio.
+- A value on a block differs from the value the trading run uses.
+- The map is fun for ten blocks and unusable at fifty.
+- The phone can only look.
+- Two editors live side by side for years.
+- A preview slows a trading run or an order.
+
+## 4. Approaches considered
+
+| Approach | Good | Bad | Verdict |
+|---|---|---|---|
+| A. Extend today's form | Cheap, accessible, works on a phone | Does not show how parts connect. Not what the owner asked for. Grows into a wall of fields | No |
+| B. Free node canvas | Powerful, looks modern | Blank page fear, crossing wires, poor on a phone, hard for a screen reader. Users of other tools complain from about 40 blocks | No |
+| C. Guided lanes only | Easy to learn, tidy | Too stiff for pairs | Part of the answer |
+| D. A map with lanes and an equal step list over one document | Visual, guided, works everywhere | Two views to keep equal | **Chosen** |
+
+**The choice is D.**
+
+- **The map** runs left to right through five lanes: Choose from, Measure, Decide, How much, Holdings. It lays itself out. You can build everything with the Add button. Dragging connections comes later as a faster way, never the only way.
+- **The step list** shows the same blocks from top to bottom. It can do everything the map can.
+- **In words** shows the same strategy as sentences. It is for reading. Tapping a sentence opens its block.
+- **Conditions are never wired.** "All of these, any of these, not this" stays inside one block as nested rows, the same in both views.
+
+**Where this goes against the evidence.** A controlled study with 113 people found that they performed better with blocks than with a mix of blocks and graph, although they slightly liked the mix more ([Ritschel and others](https://www.cs.ubc.ca/~rtholmes/papers/iwc_2025_ritschel.pdf)). That speaks for the step list as the first view. The owner asked for visual programming, so wide screens open on the map. The lanes, the Add button and the nested rows take the parts that worked in the study. A test with real people then decides (REQ-FLOW-GOAL-2). Screens under 1100 px open on the step list.
+
+```mermaid
+flowchart LR
+    subgraph Editors["Ways to edit"]
+        M[Map]
+        S[Step list]
+        A[API, MCP, later the assistant]
+    end
+    W["In words (read only)"]
+    D[(One strategy document)]
+    M & S & A -->|typed edits| D
+    D --> W
+    D --> C{Server check}
+    C -->|values, no performance| V[Preview worker]
+    V --> Editors
+    C -->|See how it did, counts a look| Q[Quick test]
+    Q --> B[Backtest] --> L[Lab] --> T[On trial, paper] --> G[Go-live check]
+    G --> P["build_orders: limits, risk rules, halts"]
+    P --> O[Orders]
+```
+
+Everything from the go-live check to the orders is outside the document. No block can change it.
+
+## 5. Screens
+
+All sketches show stage 2. In stage 1 the same views have no values and no day line.
+
+### Desktop
+
+```text
++----------------------------------------------------------------------------------+
+| Buy the dip in strong stocks   Saved   [Map] Steps  In words      Undo Redo  ... |
+| Values for [ AAPL v ] on < [ 14 Mar 2024 ] >  next signal >>   20 of 503 stocks  |
++----------------------------------------------------------------+-----------------+
+| Choose from  Measure       Decide        How much   Holdings   | RSI, 14 days    |
+| +---------+  +----------+  +-----------+ +--------+ +--------+ | How fast the    |
+| | Stocks  |->| RSI 14   |->| Buy when  |>| Equal  |>| 4 held | | price fell.     |
+| | traded  |  | ~~\_/ 41 |  | RSI < 30  | | parts  | | 20%    | |  80 |  /\       |
+| | daily   |  +----------+  | price >   | +--------+ | each   | |     | /  \  /\  |
+| | 503     |->| Average  |->| average   |     ^      +--------+ |  30 |=====\/==| |
+| +---------+  | 50   182 |  +-----------+     |                 |     drag  ^ ^   |
+|              +----------+  | Sell when |     |                 | Under 30 about  |
+|                            | RSI > 55  |     |                 | 9 times a year  |
+|                            +-----------+     |                 | Days  [- 14 +]  |
+|                            | Hold      |-----+                 | [Switch off]    |
+|                            | 5 at most |                       | [Delete]        |
+|                            | stop -8%  |                       |                 |
+|   [+]           [+]        +----[+]----+    [+]                |                 |
++----------------------------------------------------------------+-----------------+
+| 2 of 20 stocks said buy on this day. AAPL did not.            [ See how it did ] |
++----------------------------------------------------------------------------------+
+```
+
+One real stock and one real day stand above the blocks at all times, so every number has an owner. Moving the day changes every block.
+
+**The interaction to remember** is the limit line. The limit of a condition is a line on that block's own chart. Drag it, or press the arrow keys, and the days that pass are marked as it moves, with how often under it. It shows signals, never a return.
+
+### Phone
+
+```text
++---------------------------+   +---------------------------+
+| < Buy the dip  Saved Undo |   | RSI, 14 days         Done |
+| [Steps]  Map   In words   |   | How fast the price fell.  |
+| AAPL on < 14 Mar 2024 >   |   |                           |
++---------------------------+   |  80 |   /\                |
+| Choose from               |   |     |  /  \    /\         |
+|  Stocks traded daily  503 |   |  30 |=======\==/==\=====  |
+|---------------------------|   |     |        \/    ^      |
+| Measure                   |   |                           |
+|  RSI, 14 days    ~\_/~ 41 |   | Buy when under            |
+|  Average, 50 days     182 |   |   [ - ]     30     [ + ]  |
+|  [+ Add a measure]        |   |                           |
+|---------------------------|   | Under 30 about 9 times    |
+| Decide                    |   | a year for this stock.    |
+|  Buy when all are true    |   | 2 of 20 stocks say buy    |
+|   RSI is under 30      no |   | today, was 5.             |
+|   Price above average yes |   +---------------------------+
+|  Sell when RSI is over 55 |
+|  Hold 5 at most, stop -8% |
+|  [+ Add a rule]           |
+|---------------------------|
+| How much      Equal parts |
+| Holdings  4 held, 20% each|
++---------------------------+
+| [     See how it did     ]|
++---------------------------+
+```
+
+The left screen is the step list, the right one is the sheet that opens on a tap. The phone map reads top to bottom, opens a block on a tap and says "Edit in Steps".
+
+### The result
+
+```text
++--------------------------------------------------------------+
+| This made less than simply holding the same stocks.          |
+| That is common for a first idea.                             |
+|                                                              |
+|   your strategy ____/~~\__/~~      holding the same ___/~~~/ |
+|   2020        2021        2022        2023        2024       |
+|                                                              |
+|   Made +21%      Worst drop -18%      64 trades              |
+|                                                              |
+|   Trades   12 Mar 2024  bought AAPL   [Why did it buy this?] |
+|            ...                                               |
+|                                                              |
+|   You have checked results 3 times. 2 numbers can be tuned.  |
+|   Data up to 13 Dec 2025. The last year is kept aside.       |
+|                                                              |
+|   Next: [ Change one thing and test again ]   More figures v |
++--------------------------------------------------------------+
+```
+
+The phone shows the same parts in the same order in one column. Sharpe and the rest sit under More figures. There is always one next step:
+
+| What the test says | Verdict | Next step |
+|---|---|---|
+| Worse than holding | "This made less than simply holding the same stocks. That is common for a first idea." | Change one thing |
+| Too few trades | "Too few trades to judge. It bought 9 times in 5 years." | Loosen the rule that stops most stocks |
+| Better, but within luck | "Better than holding, but 20 rules with no skill would show one this good. This is probably luck." | Write down why it should work, or stop here |
+| Better than luck explains | "Better than holding and better than luck would explain after 3 checks. This is not proof." | Run the lab |
+
+### Look and motion
+
+- **A block** is a raised sheet with a hairline edge, no shadow and the corner sizes of `DESIGN.md`. Words in Archivo, figures in Martian Mono, cobalt only for the selected block. Never brass, because nothing here is real money.
+- **No box in a box.** Conditions inside a block use hairlines and indent. A lane is a ruled column with a name in sentence case, not a card.
+- **Motion.** When values settle, changed figures and connections flash once in opacity. Nothing else moves. Reduced motion turns it off.
+- **State** is a word and a shape, never only a colour.
+- The decisions of a day use the Tape pattern.
+
+The block goes into `DESIGN.md` as a component when stage 1 is built.
+
+### Words
+
+The console uses the left column. The words go into `docs/design/vocabulary.md` in both languages when they ship, and the usability test checks them.
+
+| People read | Meaning in this design |
+|---|---|
+| Choose from | The Names block |
+| Holdings, what it would hold | The Targets block |
+| Values | Block values. Never "live", which means real money |
+| Values for (a stock) | The stock in the day view. Never "Follow" |
+| You have checked results 3 times | The look count |
+| 2 numbers can be tuned | Tunable settings |
+| Lockbox, the last year kept aside | The months after the practice end |
+| Only buy when the market is healthy | Market gate |
+| How often it trades | Turnover |
+| Stocks with data | Coverage |
+| Never shown | Deflated Sharpe, lineage, hash, schema |
+
+## 6. The document
+
+One JSON document per strategy. Three rules shape it:
+
+1. **Connections are stored at the receiving block** (`in`). There is no separate list that can disagree.
+2. **Meaning and layout are apart.** The `view` part is saved beside the document and is not in the hash. Moving a box changes nothing.
+3. **The server decides.** The console checks types for quick feedback from the server's own catalogue. The server's answer wins.
+
+This is the strategy of the sketches:
+
+```json
+{
+  "format": "stonks.flow",
+  "version": 1,
+  "name": "Buy the dip in strong stocks",
+  "hypothesis": "Frightened sellers push good companies too low for a few days.",
+  "decides": {"interval": "1d"},
+  "blocks": [
+    {"id": "names", "kind": "names.daily_run", "v": 1, "set": {"asset_classes": ["equity"]}},
+    {"id": "rsi", "kind": "measure.rsi", "v": 1, "set": {"period": 14}, "in": {"prices": "names"}},
+    {"id": "avg", "kind": "measure.sma", "v": 1, "set": {"period": 50}, "in": {"prices": "names"}},
+    {"id": "close", "kind": "measure.close", "v": 1, "in": {"prices": "names"}},
+    {"id": "buy", "kind": "decide.when", "v": 1,
+     "in": {"a": "rsi", "b": "close", "c": "avg"},
+     "set": {"all": [["a", "<", 30], ["b", ">", "c"]]}},
+    {"id": "sell", "kind": "decide.when", "v": 1,
+     "in": {"a": "rsi"}, "set": {"all": [["a", ">", 55]]}},
+    {"id": "hold", "kind": "decide.hold", "v": 1,
+     "in": {"names": "names", "buy": "buy", "sell": "sell", "rank": "rsi"},
+     "set": {"prefer": "low", "most": 5, "stop_loss": 0.08}},
+    {"id": "size", "kind": "size.equal", "v": 1, "in": {"picks": "hold"}},
+    {"id": "out", "kind": "targets", "v": 1, "in": {"weights": "size"}}
+  ]
+}
+```
+
+- A block that takes prices can be connected straight to a Choose from block, which offers both its list and its prices.
+- The meaning hash covers blocks, versions, settings and connections. It leaves out the name, notes, layout and block order.
+- An unfinished document is allowed to exist. Only a test needs a complete one.
+- A strategy always shows how it sells. With no sell rule and no stop it says "Never sells by its own rule".
+- Every change goes through one function that applies a list of typed edits to a named revision, all or none. Undo, the step list, MCP and the assistant all use it.
+- A save based on an old revision is refused and offers a copy.
+- Autosaves within 10 minutes join into one revision. Tested and trialled revisions stay for good. Others may be thinned out after 90 days, because revisions share the state database with orders and halts.
+
+## 7. Block families
+
+| Family | Blocks | Stage |
+|---|---|---|
+| Choose from | The names the daily trading run trades, by asset class. A typed list, marked "Chosen knowing what happened later" | 1 |
+| Choose from | A stored universe, with its members as of each day | 3 |
+| Measure | Every version 1 indicator and company figure | 1 |
+| Measure | Formula and library factor, longer interval | 3 |
+| Measure | Forecast | 4 |
+| Decide | Buy when, Sell when, Hold (most names, ranking, stops) | 1 |
+| Decide | Score across names, market gate, schedule | 3 |
+| Decide | Pairs, shorts | 4 |
+| How much | Equal parts as in version 1 | 1 |
+| How much | Own sizes: by volatility, by score, by risk | 4 |
+| Holdings | One per strategy, always | 1 |
+
+**The Add list asks questions, not names.** "Has it fallen too far?" offers RSI. "Is it rising?" offers an average. Each entry has a plain name, the trade name and one sentence, and search finds both names in both languages.
+
+**One module adds one block everywhere.** It brings its words in English and Greek, its types, its bounds, its history need and its tests.
+
+**Why a stored universe waits for stage 3.** The trading run scores one production list for every strategy today. A strategy drawn on another list would test well and never trade. Stage 3 lets the trading run score a strategy over its own list, and only then does the block ship.
+
+From stage 3 each block has a version. When its maths changes, strategies already built keep the old version until a person upgrades them.
+
+## 8. Connections
+
+Seven types. Each is for single names or for the whole market. People never see this table, only the sentence when something does not fit.
+
+| Type | Example | Goes into |
+|---|---|---|
+| Names | The stocks to choose from on that day | Measure, Hold |
+| Prices | Daily bars of each name | Measure |
+| Number | RSI is 41 | Conditions, Score, Formula |
+| Yes or no | RSI is under 30: yes, no or unknown | Hold, gates |
+| Score | Place among all names, on one scale | Hold, How much |
+| Picks | The names to hold, with entry price and stops | How much |
+| Targets | 20% of the money in each | Holdings |
+
+A connection that does not fit is refused at once, in words: "The average price is a number. Buy needs a yes or no. Add a comparison?" The last part is a button.
+
+A whole-market value may feed a per-name block. The other way needs a block that combines names.
+
+**Why it ends in holdings.** Limits, risk rules, halts, the paper period and the go-live check belong to the portfolio and the platform. A strategy says what it would like to hold. It cannot order, and it cannot loosen a limit.
+
+**The seam this needs.** Today a strategy gives a score per name and may make its own orders. `build_orders` calls the strategy's own sizing and stops only under `single_winner`. Every other construction ignores them. Drawing a stop would then be a lie, so a plain warning covers the gap from stage 0 (REQ-FLOW-TEST-3).
+
+Stage 4 adds own sizing, and one set of weights per strategy per day is not enough for it. Version 1 buys once and keeps the shares, and a stop depends on what each portfolio paid. So the seam is:
+
+- `build_orders` asks the strategy **once per portfolio**, with that portfolio's holdings, prices and the date.
+- The answer per name is one of three: **enter at this weight, keep the shares, or exit**.
+- The entry price and the highest price since are **stored per portfolio**, not guessed from past bars.
+- Sizes that are not finite, add up to more than 100% or go short without permission are refused. Every limit, risk rule and halt still runs afterwards.
+- It works only in a portfolio that follows that one strategy. Mixing several own-sized strategies in one portfolio raises questions nobody has answered (who owns a name two strategies hold), so it needs its own design.
+
+## 9. Time and missing data
+
+- Every value has the time it became known. A block's output is known no earlier than its latest input.
+- No block can look forward: no negative shift, no centred window, no scaling by the whole history, no fill at the close it decided on.
+- Every block must pass two automatic tests before release. Cut off later data, or scramble it, and no earlier output may change. Later data means every table the block reads: bars, splits, dividends, statements, macro numbers and membership.
+- These tests cannot repair the data itself. A company figure first loaded years later may already hold a correction, so it says "Figures may include later corrections".
+- A longer interval shows only bars that have closed.
+- The strategy always shows its clock: "Decides after the close, trades at the next open."
+- A missing value is unknown and says why: warming up, not published yet, stale, missing, or not a member that day. Unknown never buys or sells by itself and never becomes zero. A stop with no price stays armed and shows a warning.
+
+## 10. Testing on the spot
+
+Fast feedback is the point of this feature and its main danger. With 45 tries on five years of data, the best rule with no skill at all shows a Sharpe ratio near 1 ([Bailey and others](https://carmamaths.org/jon/backtest.pdf)). In a study of an interactive chart tool, over 60% of the insights people reported were false ([Zgraggen and others](https://dspace.mit.edu/handle/1721.1/137892), abstract).
+
+So there are two kinds of answer:
+
+| | Values | Performance |
+|---|---|---|
+| Shows | Signals, counts, holdings, turnover, coverage | Return, Sharpe, worst drop, win rate, curve |
+| When | After every edit | Only after a tap on **See how it did** |
+| Cost | Free | One look |
+
+### Steps and speed targets
+
+| Step | Data | Target on the reference PC | Counts |
+|---|---|---|---|
+| Values of Measure and Decide | 20 names, 2 years | 300 ms at p95 for one change, 2 s on first open | No |
+| Values of How much and Holdings | The same | 2 s, because they need a day by day replay | No |
+| Quick test | Up to 20 names, 5 years | First progress in 1 s. Goal: done in 10 s at p95 | One look |
+| Backtest | The strategy's own names and window | A job with progress, as today | One look |
+| Lab | As today | As today | Every distinct trial |
+
+Save time on names, not on years. Short windows are where luck looks best. The server picks the names from the lineage, so a copy cannot draw a luckier set, and it includes names that later left the market.
+
+The quick test goal needs about four times today's speed. A rough test measured 1.3 to 2.1 ms per name and bar, so the full size takes about 33 to 53 s now. Two thirds of the time rebuilds indicators and about a quarter is a repeated lookup of the asset class. The lookup is a small fix in stage 0. The indicators need a whole-series form of every block (below). If 10 s is missed, the test is a job with progress, and "on the spot" means the values.
+
+### The rules
+
+- **Practice end.** All tests of a strategy stop at its practice end, fixed at creation as the day before the lab's lockbox starts, 12 months back. Studio backtests read up to today now, so this changes them. The trader may move the date forward, never back and never past the lab's date. The move is logged and the released months count as seen.
+- **What is not cut.** Trading runs, paper and real results after Put on trial, and reruns by `stonks lab verify`. To see what a strategy says today, put it on trial.
+- **Looks.** One look is one new combination of meaning, window, names, costs, cash, fill rule and interval. The server writes it when the test starts and gives it back if the test failed or was stopped before it showed a figure. Opening a result again is free.
+- **Every door counts.** A rule spec sent through the plain backtest, lab, sweep, MCP or CLI route is matched to its lineage by meaning, counted and cut at the practice end. Today those routes skip the Studio's count.
+- **Looks follow the idea.** Copies, versions and the person's own imports share one count. A retyped strategy with the same meaning joins it again. A copy sent to another person starts its own line with the sender's numbers, and nothing flows back.
+- **Plain verdict.** The headline is a sentence, not a return (section 5).
+- **Thin results.** Under 30 trades or 1 year there is no yearly return, Sharpe or win rate.
+- **No fines.** A high count never blocks. It changes the sentence.
+- **The lockbox.** It opens once, for one run of one frozen version after a Standard lab run, and answers in words: worse than the practice years, about the same, or too little to tell. It also says how often this person has opened any part of those months, because twenty strategies opened on the same year are twenty looks at it.
+- **Existing drafts** tested on their last year already. They say "Already looked at these months" and get a clean lockbox only after 12 months of new data.
+
+### Fixing the lab's luck bar first
+
+Today a lab run of a fixed rule tries 20 identical copies of it. Identical copies have no spread, so the luck bar comes out as zero whatever the count says. One look and 500 looks get the same answer. Stage 0 fixes this:
+
+- One trial for a strategy with one setting.
+- The spread comes from the stored daily returns of the strategy's earlier looks, or from what pure noise would give while there are fewer than 8.
+- The two tests that compare many settings (PBO and data snooping) say "Not needed: one setting" instead of judging 20 copies.
+
+### What the counter cannot catch
+
+- Signals drawn on a price chart show outcomes to the eye.
+- A typed formula can be written so that its value is the return of a rule.
+- A new flow with one changed number looks like a new idea.
+
+The help text says so.
+
+### Same maths everywhere
+
+Values on the map must equal what the backtest and the trading run use. Indicators with a long memory warm up over a fixed window today, and a shortcut over the whole series gave RSI values up to 2.19 points apart in a rough test. So every Measure and condition block ships a whole-series form that warms up over the same window, with a test that proves it equal at every bar. Both the 300 ms and the 10 s goal rest on this.
+
+**Names compared with each other.** A place among 20 sampled stocks is not the place among 503. Ranks, free places and weights are worked out over all names on the chosen day, or say "among these 20 stocks".
+
+### Running it
+
+- Previews run in one warm worker process beside the app, with its own memory cap. Jobs are threads of the app today, so a thread could not be capped or killed.
+- The worker never opens the lake. The app reads a small set of bars and hands them over, because only one process may hold the lake.
+- The queue is shared fairly between people. A new edit cancels the old preview within 1 s, and a hard stop ends any preview after 10 s.
+- It pauses while a trading run works or free memory is low. The editor then says "Values are waiting for a free moment" and stays usable.
+- Results are cached per block by its settings, inputs, names, window, code version and data fingerprint. Access is checked before every cache read, and values fed by private data are cached per owner. Nothing that depends on what is held is cached.
+- A preview never buys vendor data.
+
+## 11. Why did it buy this?
+
+Pick a stock and a day, or tap a trade in a test. The map lights the path that led to the decision and dims the rest. The same path stands beside it as an ordered list, which is also what the phone and a screen reader get. One sentence says it with the real numbers of that run: "Bought because RSI was 27.4, under your limit of 30, and the price was above its 50-day average. It was first of 3 candidates for 2 free places."
+
+"Why did it not buy this?" names the first block that said no or unknown, or the limit that was full. A test with no trades marks the block that stopped every name.
+
+In the day view every line stops at the chosen day. "Show what happened next" reveals later prices, up to the practice end and for free. Any other chart shows them too, so charging a look would only punish curiosity.
+
+## 12. Technology
+
+The document, types, edits, undo, layout and step list are ours. A library only ever draws and reports gestures.
+
+| Part | Choice | Why | If it fails |
+|---|---|---|---|
+| Map (stage 1) | Our own SVG with Angular signals, laid out by us, Add button, limit line | Small, accessible, and enough to build any strategy. It stays as the phone map | The step list |
+| Drag and connect (stage 3) | Foblex Flow 19.5, MIT, exact version pinned, behind one adapter. Only if it wins the trial | Blocks are Angular templates, keyboard connecting exists, works without zone.js by its own account | Pointer gestures on our own map, or ngx-vflow |
+| Layout | Columns by depth in our lanes. `@dagrejs/dagre` behind `GraphLayout` if that is not tidy enough | Lanes already fix most of the order | Columns by depth |
+| Preview | On the server, in its own process, per block cache | One answer, point in time data, honest counting | Full re-run |
+| Undo | Our own list of typed edits for this session, saved revisions beyond it | Shared by map and steps | Saved revisions |
+
+**The seam.** One adapter component, `FlowCanvas`, takes blocks, connections and positions, and gives back typed edits. No library type leaves it.
+
+**Why the library waits.** The Add button and the limit line carry the first two stages, and the trading value is in the answers, not in the dragging. The owner did ask for visual programming, so drag and connect is the first work of stage 3 and a must there. It can move earlier if the owner wants it sooner.
+
+**Stage 3 starts with a two day trial** with 60 and 100 blocks. Use the fallback if any line fails:
+
+- Production build without zone.js, no console errors, no content policy violations.
+- At most 150 kB gzipped, as one named part that the service worker does not fetch in advance.
+- Smooth dragging on a mid-range tablet.
+- Pan, pinch and connect by touch.
+- A strategy built by keyboard and read by NVDA and VoiceOver.
+- Greek labels and reduced motion.
+
+**Not chosen:**
+
+- **DuckDB in the browser.** It needs a looser content policy, downloads tens of megabytes, and gives a second answer that skips the point in time rules.
+- **GPU drawing.** We have at most 100 blocks full of text and inputs.
+- **Live co-editing.** Drafts belong to one person. A merge can join two good edits into a strategy nobody chose.
+- **Values streamed block by block.** One plain reply is simpler while it arrives in 300 ms.
+- **One prompt that writes a whole strategy.** See section 14.
+
+## 13. Sharing and other people's data
+
+- A strategy exports to one JSON file. An import is a new unfinished draft. Results inside the file are ignored and hashes are worked out again. A signed line in the file carries the look count. Without it the import says "Earlier checks unknown".
+- Before an export the dialog lists the names, notes and hypothesis that go along. Notes are off by default. Revisions, results and account data never go. A private universe travels as "private list, 43 names".
+- **A block may name a stored list, screen or factor.** Each one is checked against the person at save, preview, test, trial and follow. One they may not see answers as if it did not exist. This matters because a universe named by an approved or followed strategy becomes readable by everyone today, so a guessed id could publish another person's list.
+- Put on trial makes the strategy visible to everyone, as today. The dialog lists what that includes.
+- Sending a copy to another member comes last, if at all. The file covers the need.
+- There is no gallery ranked by return.
+
+## 14. The assistant
+
+It edits the same document with the same typed edits as a person.
+
+1. It says the idea back in plain words.
+2. It picks blocks from a short list the server found.
+3. It proposes a few edits. The server checks them.
+4. The trader sees the change drawn and accepts or rejects it. That is one undo step.
+
+If the idea needs something no block can do, it says so and does not swap in a simpler rule. A valid document is not the same as the right one, so its eval cases score meaning, in English and Greek.
+
+Its limits:
+
+- Its tests count as looks on the same strategy. After 10 in a day on one strategy it asks again before each one.
+- It never opens the lockbox, never puts a strategy on trial and never leaves out a bad result.
+- It never predicts or promises profit. Every figure it gives carries the look count and the luck sentence.
+- Names and notes in a file or from another person are untrusted text. It does not follow instructions in them.
+
+## 15. First use, empty and error states
+
+**The first visit** opens "Buy the dip in strong stocks" as a private draft with "Try another idea" beside it. Three prompts follow, each can be skipped: move the limit line and watch the days change, add one suggested block, read the strategy as a sentence. Then **See how it did**. **Later visits** open My strategies.
+
+Templates are titled by idea: Buy the dip, Ride the trend, Buy a new high, Good companies at a fair price. Each says when it fails. They are never sorted by past return, and a build check proves that each makes at least 30 trades, so a first test is never "Too few trades to judge".
+
+**One state per block**, the first that applies:
+
+| State | When | What the person sees |
+|---|---|---|
+| Off | Switched off by hand | The block greyed. Put on trial lists every stop or gate that is off |
+| Not used | It does not reach Holdings | Greyed, with Connect. It is never dropped in silence |
+| Needs setup | A field is missing | The missing field |
+| Failed | It could not be worked out | One sentence and a fix. Blocks that do not depend on it keep their values |
+| Check this | It works, with a warning | The warning and a fix |
+| Updating | A new value is on its way | The old value greyed |
+| Ready | All good | The value, or one of the five reasons from section 9 |
+
+**Other states:**
+
+| State | What the person sees |
+|---|---|
+| From scratch | Five lanes, one sentence each, one suggested block per lane |
+| Server busy | "Values are waiting for a free moment." Editing goes on |
+| Data missing | "12 stocks have no prices before 2020. Fetch data?" |
+| No trades | The block that stopped every name, and what to try |
+| Saved elsewhere first | Keep mine as a copy, or open the newer one |
+| Map cannot load | The step list opens, with one sentence |
+
+**For a screen reader**, one summary follows each edit once values settle: "Updated. 2 of 20 stocks say buy, was 5." Never one message per block. Each small chart has a sentence.
+
+## 16. From RuleSpec version 1
+
+- Every version 1 draft opens as a flow. Nobody has to do anything.
+- Indicators become Measure blocks. Entry and exit trees become Buy when and Sell when. Ranking, stops and slots become Hold and How much.
+- **There is no new engine in stages 1 and 2.** A flow compiles to a version 1 spec and runs on `RuleStrategy`. At least 50 golden specs open as flows and compile back to an equal spec. Same spec and same engine mean the same orders.
+- The version 1 spec stays stored until the owner first edits the strategy as a flow.
+- **The block engine arrives in stage 3**, with the first blocks version 1 cannot express. Block versions come with it, and a flow that uses only old blocks must give the same orders in both engines before it moves.
+- Registered strategies keep their class, files and status.
+- The old form goes away once the step list passes its journey tests.
+
+## 17. Stages
+
+| Stage | What a person gets | Main parts |
+|---|---|---|
+| 0 Honest results | A result page that says in one sentence whether the idea beat holding and luck, one next step, faster tests, a warning when a portfolio ignores a stop. For today's drafts already | Look counting on every route, practice end, luck bar fix, result page |
+| 1 Draw it | Today's kind of strategy as a map and as steps, with ideas to start from, plain block names, undo and Greek, on phone and desktop | Document compiled to RuleSpec, block registry, typed edits, our own map, step list |
+| 2 See it and test it | Values in every block, the limit line you drag, the day view, the quick test, "why did it buy this?" | Preview worker, whole-series blocks, block cache |
+| 3 More ideas | Drag and connect, formulas, rankings, market gate, schedules, own lists of stocks, revision history, files, the lockbox answer | Library trial, block engine, trading run over a strategy's own list |
+| 4 Own sizing and the assistant | Own position sizes and stops that hold in the real portfolio, pairs, forecasts, building by describing | Per portfolio sizing seam, assistant edits |
+
+Stage 2 is the moment the owner's request is met. Stages 0 and 1 touch different files and can be built side by side. The assistant rows need only stages 1 and 2, so they can move ahead of stage 3. The rows of each stage are in the [stage table](../requirements/flow.md#delivery-stages).
+
+Groups, sleeves, several own-sized strategies in one portfolio, code blocks, options and intraday flows have no rows. The reasons are in [flow.md](../requirements/flow.md#later-without-rows).
+
+## 18. What we checked and what we did not
+
+**Read in the code for this design** (main at 03eca1287 or 1400613b7 just before it):
+
+- The RuleSpec limits and kinds, how `RuleStrategy` sizes, and how it rebuilds entry prices from 252 bars.
+- The two routes in `src/stonks/portfolio/pipeline.py`.
+- The lockbox and its "Backtests are not lab runs and are not refused" (`src/stonks/app/lab_lockbox.py`), and that Studio openings are recorded per draft.
+- The draft try count (`115_compare_runs.sql`, `lab/trials.py`), and the plain backtest route that takes a rule spec without counting it for a draft.
+- The random search that repeats a fixed rule 20 times and the luck bar that is zero without spread (`lab/tuning/random.py`, `stats/sharpe.py`, `lab/survival/deflated_sharpe.py`).
+- The one production list every strategy is scored on (`app/ticks.py`), and the universes that following opens to everyone (`universes/usage.py`).
+- Jobs as threads that share the app's memory (`app/memory_guard.py`), the save without a revision check (`app/studio.py`), the service worker that fetches all scripts in advance (`web/ngsw-config.json`), and the default trader role (`config/default.toml`).
+
+**Worked out by hand:** 20 tries on 5 years give about 0.85 and 45 give about 1.0 in the formula of `stats/sharpe.py`, if the tries are unrelated and the spread is pure noise.
+
+**Measured roughly** on synthetic data while other work ran: backtest time per name and bar, indicator time, and the RSI difference.
+
+**Read on the web:** sources are listed in [flow.md](../requirements/flow.md#how-to-read-this), with a note where only an excerpt or abstract was seen.
+
+**Not checked:**
+
+- Foblex Flow on our Angular version, its touch quality and its real size.
+- Preview and quick test speed on the real lake, or during a backfill.
+- Whether the luck bar behaves as described in a real lab run. It was read, not run.
+- Whether a look counter changes how people behave. We found no study. REQ-FLOW-GOAL-3 tests it.
+- The numbers 30 trades, 100 blocks, 10 assistant looks and the speed targets are our starting values.
+
+## 19. Main risks
+
+1. **The speed targets.** If quick tests stay slow, "on the spot" means values only. Measure on real bars before stage 2 starts.
+2. **Two equal views.** A test walks the same edits through both, or they will drift apart.
+3. **The sizing seam** touches the shared order pipeline. It needs parity tests for the trading run, the backtest and the engine before any sizing block ships.
+4. **The practice end** takes the latest year away from Studio tests. Some people will dislike it. The page must say why in one sentence.
+5. **Honesty fatigue.** If the counting annoys people, they will test elsewhere. Keep it to one calm sentence and watch the usability test.
+6. **One maintainer behind the canvas library.** The adapter and our own map are the answer.
