@@ -43144,6 +43144,11 @@
             "title": "Notes",
             "type": "string"
           },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
           "passed": {
             "title": "Passed",
             "type": "boolean"
@@ -104555,6 +104560,14 @@
       "meaning": "You have too many lab runs waiting.",
       "refusal": false,
       "status": 429
+    },
+    {
+      "action": "Nothing was registered. Try the run again.",
+      "code": "lab_register_failed",
+      "generic": false,
+      "meaning": "The lab run finished but its strategy could not be saved.",
+      "refusal": false,
+      "status": 500
     },
     {
       "action": "Wait for the time in Retry-After and try again.",

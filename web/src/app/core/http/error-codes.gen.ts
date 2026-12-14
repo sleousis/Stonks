@@ -244,6 +244,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  lab_register_failed: {
+    status: 500,
+    meaning: 'The lab run finished but its strategy could not be saved.',
+    action: 'Nothing was registered. Try the run again.',
+    refusal: false,
+    generic: false,
+  },
   lake_busy: {
     status: 503,
     meaning: 'The market data store is busy with another write.',

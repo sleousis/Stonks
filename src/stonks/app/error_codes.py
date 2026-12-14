@@ -130,6 +130,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Wait until it resets, shown in the detail."),
     _E("lab_queue_full", 429, "You have too many lab runs waiting.",
        "Wait for one to finish, or cancel one."),
+    _E("lab_register_failed", 500, "The lab run finished but its strategy could not be saved.",
+       "Nothing was registered. Try the run again."),
     _E("too_many_streams", 429, "Too many open live streams for your account.",
        "Close another tab or chat and try again."),
     # ---- sign-up links and accounts ---------------------------------------------

@@ -925,6 +925,7 @@ it leaves a `request.refused` row in the audit log.
 | `invalid_request` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
 | `job_expired` | 404 | The job finished long ago and its record was removed. | Start it again if you still need it. |
 | `lab_queue_full` | 429 | You have too many lab runs waiting. | Wait for one to finish, or cancel one. |
+| `lab_register_failed` | 500 | The lab run finished but its strategy could not be saved. | Nothing was registered. Try the run again. |
 | `lake_busy` | 503 | The market data store is busy with another write. | Wait for the time in Retry-After and try again. |
 | `large_order_unconfirmed` | 409 | A large order needs its amount typed to confirm. | Type the amount shown and send it again. |
 | `last_admin` | 409 | You are the last admin, so this account cannot be deleted. | Make another person an admin first. |
@@ -9500,6 +9501,7 @@ Rewind's summaries; no body summarises the oldest half.
 |-------|------|----------|-------------|
 | `metrics` | dict[str, number \| null] | yes |  |
 | `notes` | string | yes |  |
+| `options` | object | no |  |
 | `passed` | boolean | yes |  |
 | `test_id` | string | yes |  |
 
