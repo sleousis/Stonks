@@ -37,6 +37,11 @@ const CONSOLE_ACTIONS: Readonly<Record<string, string>> = {
 const API_WORDS =
   /Retry-After|Idempotency|\bblockers\b|\bused_by\b|\bthe detail\b|\bfields? listed\b|_/;
 
+/** True for a sentence about the API's own headers, which no page shows. */
+export function speaksApi(text: string): boolean {
+  return /Retry-After|Idempotency/i.test(text);
+}
+
 /** The step for a problem code, or null for an unknown or a generic one. */
 export function codeAction(code: string | null | undefined): string | null {
   const info = code ? ERROR_CODES[code] : undefined;

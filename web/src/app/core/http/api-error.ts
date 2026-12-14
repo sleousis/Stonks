@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import type { ProblemDetails } from '../../api/generated/types.gen';
 import { msg, t } from '../i18n/translate';
 import { ERROR_CODES } from './error-codes.gen';
-import { codeAction, nextStep, withNextStep } from './next-step';
+import { codeAction, nextStep, speaksApi, withNextStep } from './next-step';
 
 export interface FieldError {
   field: string;
@@ -319,7 +319,9 @@ export function stripIds(text: string): string {
 export function codeCopy(code: string | null | undefined): string | null {
   const info = code ? ERROR_CODES[code] : undefined;
   if (!info || info.generic) return null;
-  return `${t(info.meaning)} ${codeAction(code) ?? nextStep(info.status, null)}`;
+  // A meaning about request headers says nothing on a screen.
+  const meaning = speaksApi(info.meaning) ? t('Nothing was changed.') : t(info.meaning);
+  return `${meaning} ${codeAction(code) ?? nextStep(info.status, null)}`;
 }
 
 /**
@@ -330,7 +332,7 @@ export function codeCopy(code: string | null | undefined): string | null {
 function plainMessage(raw: string, status: number, code: string | null, wait: number): string {
   const text = stripIds(raw);
   const bare = text.toLowerCase().replace(/[.!]+$/, '');
-  if (!text || BARE_STATUS.has(bare) || /^[a-z]+(?:_[a-z]+)+$/.test(bare)) {
+  if (!text || speaksApi(text) || BARE_STATUS.has(bare) || /^[a-z]+(?:_[a-z]+)+$/.test(bare)) {
     return codeCopy(code ?? bare) ?? statusHint(status);
   }
   return withNextStep(text, nextStep(status, code, wait));

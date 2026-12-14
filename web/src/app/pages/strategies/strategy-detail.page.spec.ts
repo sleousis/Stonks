@@ -639,7 +639,7 @@ describe('StrategyDetailPage', () => {
     (await nextRequest(controller, '/api/orders')).flush(page([]));
     await settle();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain(
-      'no strategy with id momentum-v3',
+      'No strategy with id momentum-v3. Reload the page to see what is there now.',
     );
   });
 

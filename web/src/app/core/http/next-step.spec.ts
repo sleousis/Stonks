@@ -29,6 +29,13 @@ describe('every failure says what to do next (REQ-UX-COPY-11)', () => {
     }
   });
 
+  it('never speaks of request headers', () => {
+    const detail = 'the Idempotency-Key header is missing';
+    expect(failed(400, { code: 'idempotency_key_required', detail }).message).toBe(
+      'Nothing was changed. Reload the page and try again.',
+    );
+  });
+
   it('for every status, also when the code is not known', () => {
     for (const status of STATUSES) {
       for (const body of [{}, { detail: 'the book is closed' }, { code: 'brand_new' }]) {
