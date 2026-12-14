@@ -66,8 +66,11 @@ describe('WhatsNewDot (REQ-UX-NEWS-4)', () => {
     await expect(dot.markSeen(['a'])).resolves.toBeUndefined();
   });
 
-  it('saves nothing when every note was seen', async () => {
-    await dot.markSeen([]);
+  it('clears without saving when every note was already seen on another device', async () => {
+    await dot.refresh();
+    expect(dot.show()).toBe(true);
+    await dot.markSeen([]); // the page's list said so, read after the dot
+    expect(dot.show()).toBe(false);
     expect(api.markSeen).not.toHaveBeenCalled();
   });
 });

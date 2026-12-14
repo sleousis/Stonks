@@ -6,5 +6,5 @@ en = "See the cost before you confirm"
 el = "Δείτε το κόστος πριν επιβεβαιώσετε"
 
 [body]
-en = "Each order now shows about how much it will cost you in fees and price differences before you confirm it. When Stonks can't work out the cost, it says so."
-el = "Κάθε εντολή δείχνει πλέον περίπου πόσο θα σας κοστίσει σε προμήθειες και διαφορές τιμής, πριν την επιβεβαιώσετε. Όταν το Stonks δεν μπορεί να υπολογίσει το κόστος, σας το λέει."
+en = "Before you confirm an order, you now see about how much it will cost you on top of the price. When Stonks can't work that out, it says so."
+el = "Πριν επιβεβαιώσετε μια εντολή, βλέπετε πλέον περίπου πόσο θα σας κοστίσει πέρα από την τιμή. Όταν το Stonks δεν μπορεί να το υπολογίσει, σας το λέει."

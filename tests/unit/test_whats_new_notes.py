@@ -111,8 +111,9 @@ def test_newest_first_with_the_release_on_top_of_its_day(tmp_path):
     ]
 
 
-def test_an_empty_folder_gives_no_notes(tmp_path):
+def test_an_empty_or_missing_folder_gives_no_notes(tmp_path):
     assert load_notes(tmp_path) == ()
+    assert load_notes(tmp_path / "gone") == ()
 
 
 # ---- the writing rules ---------------------------------------------------------------

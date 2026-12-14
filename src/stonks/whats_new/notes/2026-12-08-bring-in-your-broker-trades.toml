@@ -2,9 +2,9 @@ kind = "new"
 link = "/going-live"
 
 [title]
-en = "Bring in trades from IBKR and eToro"
-el = "Φέρτε συναλλαγές από IBKR και eToro"
+en = "Bring in trades from Interactive Brokers and eToro"
+el = "Φέρτε συναλλαγές από Interactive Brokers και eToro"
 
 [body]
-en = "If you have an account at Interactive Brokers or eToro, download your statement there and import it to see those trades in Stonks. Nothing changes at your broker, and you can undo an import. You find it under Broker connections."
-el = "Αν έχετε λογαριασμό στην Interactive Brokers ή στο eToro, κατεβάστε από εκεί την κατάστασή σας και εισαγάγετέ την, για να βλέπετε αυτές τις συναλλαγές στο Stonks. Τίποτα δεν αλλάζει στον χρηματιστή σας και μπορείτε να αναιρέσετε μια εισαγωγή. Θα το βρείτε στις Συνδέσεις χρηματιστή."
+en = "A broker is the company that buys and sells shares for you. If yours is Interactive Brokers or eToro, download your statement there and add it under Going live, Broker connections. Nothing changes at your broker, and you can undo it."
+el = "Χρηματιστής είναι η εταιρεία που αγοράζει και πουλά μετοχές για εσάς. Αν έχετε Interactive Brokers ή eToro, κατεβάστε από εκεί την κατάστασή σας και προσθέστε την από το Προς πραγματικά χρήματα, στις Συνδέσεις χρηματιστή. Τίποτα δεν αλλάζει στον χρηματιστή σας και μπορείτε να το αναιρέσετε."

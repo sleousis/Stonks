@@ -1,9 +1,9 @@
 kind = "better"
 
 [title]
-en = "Stonks waits for you"
-el = "Το Stonks σας περιμένει"
+en = "Stonks won't interrupt your typing"
+el = "Το Stonks δεν σας διακόπτει όταν γράφετε"
 
 [body]
-en = "When a new version is ready, your page reloads by itself after a short notice, but not while you are typing. If you step away, Stonks asks whether you are still there two minutes before it signs you out."
-el = "Όταν υπάρχει νέα έκδοση, η σελίδα ανανεώνεται μόνη της μετά από μια σύντομη ειδοποίηση, αλλά όχι την ώρα που γράφετε. Αν απομακρυνθείτε, το Stonks ρωτά αν είστε ακόμη εκεί δύο λεπτά πριν σας αποσυνδέσει."
+en = "When there is a new version, the page reloads by itself after a short notice, but never while you are typing. If you step away for a long time, Stonks asks if you are still there before it signs you out."
+el = "Όταν υπάρχει νέα έκδοση, η σελίδα ανανεώνεται μόνη της μετά από σύντομη ειδοποίηση, αλλά ποτέ την ώρα που γράφετε. Αν λείψετε για πολλή ώρα, το Stonks ρωτά αν είστε ακόμη εκεί πριν σας αποσυνδέσει."

@@ -5,5 +5,5 @@ en = "Two new safety nets"
 el = "Δύο νέα δίχτυα ασφαλείας"
 
 [body]
-en = "If a portfolio loses 3 percent in a day, Stonks stops new buys for the rest of that day, unless an admin has changed the limit. Selling is still allowed. If you place an order much larger than usual, you type the amount again first, which helps catch an extra zero."
-el = "Αν ένα χαρτοφυλάκιο χάσει 3 τοις εκατό σε μία μέρα, το Stonks σταματά τις νέες αγορές ως το τέλος της, εκτός αν ένας διαχειριστής άλλαξε το όριο. Οι πωλήσεις επιτρέπονται. Αν η εντολή σας είναι πολύ μεγαλύτερη από το συνηθισμένο, γράφετε ξανά το ποσό, ώστε να φανεί ένα μηδενικό που περισσεύει."
+en = "If a portfolio loses more than 3 percent in a day, Stonks stops new buys until the next day. You can still sell, and an admin can change the limit. If you place an order much larger than usual, you type the amount again, which helps catch an extra zero."
+el = "Αν ένα χαρτοφυλάκιο χάσει πάνω από 3 τοις εκατό σε μία μέρα, το Stonks σταματά τις νέες αγορές ως την επόμενη. Μπορείτε ακόμη να πουλήσετε, και το όριο το αλλάζει ένας διαχειριστής. Αν δώσετε εντολή πολύ μεγαλύτερη από το συνηθισμένο, γράφετε ξανά το ποσό, μήπως μπήκε ένα μηδενικό παραπάνω."

@@ -52,11 +52,15 @@ export class WhatsNewDot {
     }
   }
 
-  /** The page showed these notes: the dot clears at once, here and on every device. */
+  /**
+   * The page showed these notes: the dot clears at once, here and on every
+   * device. None to save means they were all read on another device since the
+   * dot was last read, so it clears here too.
+   */
   async markSeen(ids: readonly string[]): Promise<void> {
-    if (!ids.length) return;
     const mine = ++this.sequence;
     this.unseen.set(0);
+    if (!ids.length) return;
     try {
       const left = await this.api.markSeen(ids);
       if (mine === this.sequence) this.unseen.set(left);

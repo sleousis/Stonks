@@ -2,8 +2,8 @@ kind = "new"
 
 [title]
 en = "Family and friends can sign up"
-el = "Οικογένεια και φίλοι κάνουν μόνοι τους εγγραφή"
+el = "Οικογένεια και φίλοι μπορούν να γραφτούν"
 
 [body]
-en = "Anyone who can open your Stonks can create their own account from the sign-in page. Everyone starts with paper money. An admin decides who may use real money, and may need to approve new accounts first."
-el = "Όποιος μπορεί να ανοίξει το Stonks σας φτιάχνει δικό του λογαριασμό από τη σελίδα σύνδεσης. Όλοι ξεκινούν με εικονικά χρήματα. Ένας διαχειριστής αποφασίζει ποιος χρησιμοποιεί πραγματικά χρήματα και ίσως χρειαστεί να εγκρίνει πρώτα τους νέους λογαριασμούς."
+en = "Anyone who can open your Stonks can create their own account from the sign-in page. Everyone starts with paper money, which is pretend money. Your Stonks may ask new people to confirm their email or wait for an admin, the person who looks after it."
+el = "Όποιος μπορεί να ανοίξει το Stonks σας φτιάχνει δικό του λογαριασμό από τη σελίδα σύνδεσης. Όλοι ξεκινούν με εικονικά χρήματα. Ίσως χρειαστεί να επιβεβαιώσουν το email τους ή να περιμένουν έγκριση από τον διαχειριστή, δηλαδή το άτομο που φροντίζει το Stonks."

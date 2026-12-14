@@ -4,8 +4,8 @@ audience = "admins"
 
 [title]
 en = "Keep an eye on the home computer"
-el = "Έχετε τον νου σας στον υπολογιστή του σπιτιού"
+el = "Παρακολουθήστε τον υπολογιστή του σπιτιού"
 
 [body]
-en = "A new Platform tab on the Dashboard shows memory, disk space and each part of Stonks, with trouble first. Stonks can also install its own updates and make a backup before each one. Both need a one-time setup on the computer that runs Stonks."
-el = "Μια νέα καρτέλα Πλατφόρμα στον Πίνακα ελέγχου δείχνει τη μνήμη, τον χώρο στον δίσκο και κάθε μέρος του Stonks, με τα προβλήματα πρώτα. Το Stonks μπορεί επίσης να εγκαθιστά μόνο του τις ενημερώσεις, με αντίγραφο ασφαλείας πριν από καθεμία. Και τα δύο θέλουν μία αρχική ρύθμιση στον υπολογιστή που το τρέχει."
+en = "The Dashboard has a new Platform tab. It shows how full the memory and disk are and whether each part of Stonks works. Stonks can also update itself, and both need a one-time setup on the computer that runs it."
+el = "Ο Πίνακας ελέγχου έχει νέα καρτέλα, την Πλατφόρμα. Δείχνει πόσο γεμάτοι είναι η μνήμη και ο δίσκος και αν λειτουργεί κάθε μέρος του Stonks. Το Stonks μπορεί επίσης να ενημερώνεται μόνο του, και τα δύο θέλουν μία αρχική ρύθμιση στον υπολογιστή που το τρέχει."

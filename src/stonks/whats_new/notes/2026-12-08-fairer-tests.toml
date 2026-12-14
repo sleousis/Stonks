@@ -6,5 +6,5 @@ en = "Fairer tests of your ideas"
 el = "Πιο δίκαιες δοκιμές για τις ιδέες σας"
 
 [body]
-en = "The Lab now keeps the last 12 months out of your tests. That leaves a stretch of prices your idea has never seen, which helps show whether a good result was only luck. Only an admin can open those months."
-el = "Το Εργαστήριο κρατά πλέον τους τελευταίους 12 μήνες έξω από τις δοκιμές σας. Έτσι μένει ένα διάστημα τιμών που η ιδέα σας δεν έχει δει ποτέ, και φαίνεται πιο εύκολα αν ένα καλό αποτέλεσμα ήταν απλώς τύχη. Μόνο ένας διαχειριστής μπορεί να ανοίξει αυτούς τους μήνες."
+en = "Tests in the Lab no longer use the last 12 months of prices. You can keep those months for a final check, to see if a good result was only luck. Only an admin can open them."
+el = "Οι δοκιμές στο Εργαστήριο δεν χρησιμοποιούν πια τις τιμές των τελευταίων 12 μηνών. Οι μήνες αυτοί μένουν για έναν τελικό έλεγχο, για να φανεί αν ένα καλό αποτέλεσμα ήταν απλώς τύχη. Μόνο ένας διαχειριστής μπορεί να τους ανοίξει."

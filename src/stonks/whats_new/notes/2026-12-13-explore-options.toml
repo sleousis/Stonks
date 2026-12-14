@@ -2,9 +2,9 @@ kind = "better"
 link = "/options"
 
 [title]
-en = "A closer look at options"
-el = "Μια πιο προσεκτική ματιά στα δικαιώματα"
+en = "See what an option could gain or lose"
+el = "Δείτε τι μπορεί να κερδίσει ή να χάσει ένα δικαίωμα"
 
 [body]
-en = "An option lets you buy or sell a share later at a price fixed today. Stonks can now estimate what one could gain or lose if prices move. It is for learning only, nothing is traded, and an admin has to add the option prices first."
-el = "Ένα δικαίωμα σάς επιτρέπει να αγοράσετε ή να πουλήσετε μια μετοχή αργότερα, σε τιμή που ορίζεται σήμερα. Το Stonks εκτιμά πλέον τι θα κερδίζατε ή θα χάνατε αν αλλάξουν οι τιμές. Είναι μόνο για εκμάθηση, δεν γίνονται συναλλαγές, και οι τιμές πρέπει πρώτα να προστεθούν από διαχειριστή."
+en = "An option gives you the right to buy or sell a share later at a price set today. Stonks can now estimate what one could gain or lose if prices move. This page is for learning and trades nothing, and an admin has to add the option prices first."
+el = "Ένα δικαίωμα σάς επιτρέπει να αγοράσετε ή να πουλήσετε μια μετοχή αργότερα, σε τιμή που ορίζεται σήμερα. Το Stonks εκτιμά πλέον πόσο μπορεί να κερδίσει ή να χάσει αν αλλάξουν οι τιμές. Η σελίδα είναι για εκμάθηση και δεν κάνει συναλλαγές, και πρέπει πρώτα ένας διαχειριστής να προσθέσει τις τιμές."

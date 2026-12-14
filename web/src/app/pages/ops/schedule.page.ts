@@ -436,26 +436,29 @@ export class SchedulePage {
     // One timer, set to the next moment a countdown's text changes, and
     // stopped while the tab is hidden. New jobs from a reload re-arm it.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const arm = () => {
+    const stop = () => {
       clearTimeout(timer);
       timer = undefined;
-      if (this.document.hidden) return;
-      const jobs = this.schedule.hasValue() ? this.schedule.value().jobs : [];
-      timer = setTimeout(tick, nextTickDelay(jobs, Date.now()));
     };
     const tick = () => {
-      this.now.set(Date.now());
-      this.reloadIfDue();
-      arm();
+      stop();
+      // One clock read for both: with two, the grace could run out between
+      // them, and the page would sleep a minute instead of reloading.
+      const now = Date.now();
+      this.now.set(now);
+      this.reloadIfDue(now);
+      if (this.document.hidden) return;
+      const jobs = this.schedule.hasValue() ? this.schedule.value().jobs : [];
+      timer = setTimeout(tick, nextTickDelay(jobs, now));
     };
-    const onVisibility = () => (this.document.hidden ? arm() : tick());
+    const onVisibility = () => (this.document.hidden ? stop() : tick());
     this.document.addEventListener('visibilitychange', onVisibility);
     effect(() => {
       if (this.schedule.hasValue()) this.schedule.value();
       untracked(tick);
     });
     this.destroyRef.onDestroy(() => {
-      clearTimeout(timer);
+      stop();
       this.document.removeEventListener('visibilitychange', onVisibility);
     });
   }
@@ -525,9 +528,9 @@ export class SchedulePage {
   ];
 
   /** A job's next run passed: reload once so the list moves on from "due now". */
-  private reloadIfDue(): void {
+  private reloadIfDue(now: number): void {
     if (!this.schedule.hasValue() || this.schedule.isLoading()) return;
-    const passed = passedRun(this.schedule.value().jobs, Date.now());
+    const passed = passedRun(this.schedule.value().jobs, now);
     if (passed && passed !== this.reloadedFor) {
       this.reloadedFor = passed;
       this.schedule.reload();

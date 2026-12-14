@@ -6,5 +6,5 @@ en = "Orders that wait for a price"
 el = "Εντολές που περιμένουν μια τιμή"
 
 [body]
-en = "You can now place a stop order, which waits until the price reaches a level you choose. People often use one to limit a loss, but the sale can still happen at a worse price. It works only in portfolios connected to a broker."
-el = "Μπορείτε πλέον να δώσετε μια εντολή stop, που περιμένει μέχρι η τιμή να φτάσει στο επίπεδο που διαλέγετε. Πολλοί τη χρησιμοποιούν για να περιορίσουν μια ζημιά, αλλά η πώληση μπορεί να γίνει και σε χειρότερη τιμή. Λειτουργεί μόνο σε χαρτοφυλάκια συνδεδεμένα με χρηματιστή."
+en = "You can now place an order that waits until the price reaches a level you choose. It is called a stop order, and people often use it to limit a loss, though the sale can still happen at a worse price. It works only in portfolios connected to a broker."
+el = "Μπορείτε πλέον να δώσετε μια εντολή που περιμένει μέχρι η τιμή να φτάσει εκεί που θέλετε. Λέγεται εντολή stop και πολλοί τη χρησιμοποιούν για να περιορίσουν μια ζημιά, αν και η πώληση μπορεί να γίνει σε χειρότερη τιμή. Λειτουργεί μόνο σε χαρτοφυλάκια συνδεδεμένα με χρηματιστή."

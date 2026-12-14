@@ -3,8 +3,8 @@ link = "/lab"
 
 [title]
 en = "Follow your tests as they run"
-el = "Παρακολουθήστε τις δοκιμές σας την ώρα που τρέχουν"
+el = "Δείτε πώς προχωρούν οι δοκιμές σας"
 
 [body]
-en = "When you test a strategy, you see each step, how far along it is and about how long is left. You can leave the page, watch it from the top of any screen or cancel it. The results now show only the settings that changed, with the best one on top."
-el = "Όταν δοκιμάζετε μια στρατηγική, βλέπετε κάθε βήμα, πόσο έχει προχωρήσει και περίπου πόση ώρα μένει. Μπορείτε να φύγετε από τη σελίδα, να τη βλέπετε στο πάνω μέρος κάθε οθόνης ή να την ακυρώσετε. Τα αποτελέσματα δείχνουν μόνο τις ρυθμίσεις που άλλαξαν, με την καλύτερη πρώτη."
+en = "When you test a strategy, you see each step and about how long is left. You can leave the page while it runs, or cancel it. The results now show the settings that were tried, with the best one on top."
+el = "Όταν δοκιμάζετε μια στρατηγική, βλέπετε κάθε βήμα και περίπου πόση ώρα μένει. Μπορείτε να φύγετε από τη σελίδα όσο τρέχει ή να την ακυρώσετε. Τα αποτελέσματα δείχνουν τις ρυθμίσεις που δοκιμάστηκαν, με την καλύτερη πρώτη."

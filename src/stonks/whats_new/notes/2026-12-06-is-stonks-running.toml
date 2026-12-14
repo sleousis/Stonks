@@ -5,5 +5,5 @@ en = "Check whether Stonks is running"
 el = "Δείτε αν το Stonks λειτουργεί"
 
 [body]
-en = "If a page will not open, a separate status page can tell you whether Stonks is down or just updating. You don't need to sign in to see it. If your admin has set it up, you find it in your profile menu as Platform status."
-el = "Αν μια σελίδα δεν ανοίγει, μια ξεχωριστή σελίδα κατάστασης σας λέει αν το Stonks είναι εκτός λειτουργίας ή απλώς ενημερώνεται. Δεν χρειάζεται σύνδεση για να τη δείτε. Αν την έχει στήσει ο διαχειριστής σας, θα τη βρείτε στο μενού του προφίλ σας, στην Κατάσταση πλατφόρμας."
+en = "If a page will not open, a separate status page shows whether Stonks is working. You don't need to sign in to see it. If your admin has set it up, it is in your profile menu as Platform status, so save the address for later."
+el = "Αν μια σελίδα δεν ανοίγει, μια ξεχωριστή σελίδα σας δείχνει αν το Stonks λειτουργεί. Δεν χρειάζεται σύνδεση για να τη δείτε. Αν την έχει ρυθμίσει ο διαχειριστής σας, θα τη βρείτε στο μενού του προφίλ σας ως Κατάσταση πλατφόρμας, οπότε κρατήστε τη διεύθυνση."

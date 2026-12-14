@@ -5,5 +5,5 @@ en = "If your connection drops"
 el = "Αν χαθεί η σύνδεσή σας"
 
 [body]
-en = "If your connection drops while you place an order, Stonks won't send it twice. It checks what happened and tells you whether the order arrived, or that it can't be sure."
-el = "Αν χαθεί η σύνδεσή σας την ώρα που δίνετε μια εντολή, το Stonks δεν τη στέλνει δεύτερη φορά. Ελέγχει τι έγινε και σας λέει αν η εντολή έφτασε ή ότι δεν μπορεί να είναι σίγουρο."
+en = "If your internet drops while you place an order, Stonks won't send the order twice. It checks and tells you whether the order arrived, or that it can't be sure."
+el = "Αν χαθεί το ίντερνετ την ώρα που δίνετε μια εντολή, το Stonks δεν τη στέλνει δεύτερη φορά. Ελέγχει και σας λέει αν η εντολή έφτασε ή ότι δεν μπορεί να είναι σίγουρο."

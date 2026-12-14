@@ -3,8 +3,8 @@ link = "/notifications"
 
 [title]
 en = "Fewer, calmer alerts"
-el = "Λιγότερες και πιο ήρεμες ειδοποιήσεις"
+el = "Λιγότερες, πιο ήρεμες ειδοποιήσεις"
 
 [body]
-en = "You hear about each real-money order that goes through, while paper orders stay quiet. During your quiet hours only urgent things reach you, such as a problem with real money. A new price alert tells you once, unless you ask for more."
-el = "Μαθαίνετε για κάθε εντολή με πραγματικά χρήματα που εκτελείται, ενώ οι εικονικές μένουν αθόρυβες. Στις ώρες ησυχίας σας φτάνουν μόνο τα επείγοντα, όπως ένα πρόβλημα με πραγματικά χρήματα. Μια νέα ειδοποίηση τιμής έρχεται μία φορά, εκτός αν ζητήσετε περισσότερες."
+en = "You get an alert when a real-money order goes through, but not for paper orders. If you set quiet hours, only serious things come through then, such as a problem with real money. A new price alert tells you once, unless you ask for more."
+el = "Παίρνετε ειδοποίηση όταν εκτελείται μια εντολή με πραγματικά χρήματα, όχι για τις εικονικές. Αν ορίσετε ώρες ησυχίας, τότε σας βρίσκουν μόνο τα σοβαρά, όπως ένα πρόβλημα με πραγματικά χρήματα. Μια νέα ειδοποίηση τιμής έρχεται μία φορά, εκτός αν ζητήσετε περισσότερες."

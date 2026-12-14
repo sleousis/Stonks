@@ -6,5 +6,5 @@ en = "See where you are signed in"
 el = "Δείτε πού είστε συνδεδεμένοι"
 
 [body]
-en = "Stonks tells you when your account is opened from somewhere new or your password changes. Your profile lists every device that is signed in, and you can sign out any you don't recognise."
-el = "Το Stonks σας ειδοποιεί όταν ο λογαριασμός σας ανοίγει από νέο σημείο ή όταν αλλάζει ο κωδικός πρόσβασης. Στο προφίλ σας βλέπετε κάθε συνδεδεμένη συσκευή και αποσυνδέετε όποια δεν αναγνωρίζετε."
+en = "Stonks tells you when someone signs in to your account from a new place or your password changes. Your profile lists every device that is signed in, and you can sign out any you don't recognise."
+el = "Το Stonks σας ειδοποιεί όταν κάποιος συνδέεται στον λογαριασμό σας από νέο σημείο ή όταν αλλάζει ο κωδικός πρόσβασης. Στο προφίλ σας βλέπετε κάθε συνδεδεμένη συσκευή και μπορείτε να αποσυνδέσετε όποια δεν αναγνωρίζετε."

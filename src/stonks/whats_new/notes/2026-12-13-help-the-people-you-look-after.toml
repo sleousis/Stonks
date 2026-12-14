@@ -7,5 +7,5 @@ en = "Help someone who is stuck"
 el = "Βοηθήστε όποιον έχει κολλήσει"
 
 [body]
-en = "Open a person on the People page to see what keeps Stonks from working for them, with the fix next to it. You can unlock their account or send the confirmation email again. You never see their positions, orders or profits there."
-el = "Ανοίξτε ένα άτομο στη σελίδα Άτομα για να δείτε τι δεν λειτουργεί σωστά για αυτό και πώς διορθώνεται. Μπορείτε να ξεκλειδώσετε τον λογαριασμό του ή να στείλετε ξανά το email επιβεβαίωσης. Δεν βλέπετε ποτέ εκεί τις θέσεις, τις εντολές ή τα κέρδη του."
+en = "Open a person on the People page to see what stops Stonks from working for them and how to fix it. You can unlock their account or send the confirmation email again. You never see their investments, orders or profits there."
+el = "Ανοίξτε ένα άτομο στη σελίδα Άτομα για να δείτε τι δεν του λειτουργεί και πώς διορθώνεται. Μπορείτε να ξεκλειδώσετε τον λογαριασμό του ή να στείλετε ξανά το email επιβεβαίωσης. Δεν βλέπετε ποτέ εκεί τις επενδύσεις, τις εντολές ή τα κέρδη του."

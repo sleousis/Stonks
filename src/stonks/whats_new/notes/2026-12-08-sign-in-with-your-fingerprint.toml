@@ -6,5 +6,5 @@ en = "Use your fingerprint to sign in"
 el = "Σύνδεση με το δακτυλικό σας αποτύπωμα"
 
 [body]
-en = "After your password, you can confirm it is you with your fingerprint, your face or your phone instead of typing a code. Add it in your profile, under Security. Keep your recovery codes safe, because they still help if you lose your phone."
-el = "Μετά τον κωδικό πρόσβασης, μπορείτε να επιβεβαιώσετε ότι είστε εσείς με το δακτυλικό σας αποτύπωμα, το πρόσωπο ή το κινητό, αντί να γράφετε έναν κωδικό μιας χρήσης. Το προσθέτετε στο προφίλ σας, στην Ασφάλεια. Φυλάξτε τους κωδικούς ανάκτησης, γιατί βοηθούν αν χάσετε το κινητό σας."
+en = "After your password, you can use your fingerprint or face instead of typing a code. Add it in your profile, under Security. Keep your recovery codes safe, because you need one if you lose your phone."
+el = "Μετά τον κωδικό πρόσβασης, μπορείτε να χρησιμοποιήσετε το δακτυλικό σας αποτύπωμα ή το πρόσωπό σας, αντί να γράφετε κωδικό μίας χρήσης. Το προσθέτετε στο προφίλ σας, στην Ασφάλεια. Φυλάξτε τους κωδικούς ανάκτησης, γιατί θα τους χρειαστείτε αν χάσετε το κινητό σας."
