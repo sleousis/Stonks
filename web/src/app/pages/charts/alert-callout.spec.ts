@@ -43,14 +43,14 @@ describe('AlertCallout (REQ-UX-XAREA-5)', () => {
     const el = await render({});
     expect(el.querySelector('h2')?.textContent).toBe('UP.US rose above 250 (breakout)');
     expect(el.textContent).toContain('It closed at 251.5 on the close of 2026-04-01.');
-    expect(el.querySelector('mark')?.textContent?.trim()).toBe('breakout: Rises above US$250.00');
+    expect(el.querySelector('mark')?.textContent?.trim()).toBe('breakout: Rises above $250.00');
     // The alert's price and the latest close, each with its own day.
     const then = el.querySelector('[data-fact="alert"]')!.textContent!;
     const now = el.querySelector('[data-fact="last"]')!.textContent!;
-    expect(then).toContain('US$251.50');
+    expect(then).toContain('$251.50');
     expect(then).toContain('close of 2026-04-01');
     expect(then).toContain('alert sent');
-    expect(now).toContain('US$260.25');
+    expect(now).toContain('$260.25');
   });
 
   it('opens an order ticket with the ticker and the alert, nothing else', async () => {

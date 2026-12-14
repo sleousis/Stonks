@@ -363,7 +363,7 @@ describe('ChartPage', () => {
     http.match((r) => r.url.startsWith('/api/charts/compare'));
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('app-alert-callout')?.textContent).toContain('Rises above 250');
+    expect(el.querySelector('app-alert-callout')?.textContent).toContain('Rises above $250.00');
     fixture.componentRef.setInput('alert', undefined);
     fixture.detectChanges();
     expect(el.querySelector('app-alert-callout')).toBeNull();
