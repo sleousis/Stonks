@@ -243,7 +243,9 @@ Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can 
 
 ## Admins
 
-Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled. Admins see names, roles and status here, never anyone's holdings.
+Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled.
+
+A disable also unlinks the person's Telegram chat and turns off their push devices, in the same step. Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens and turn push and Telegram on again. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings.
 
 ## Sign-up
 

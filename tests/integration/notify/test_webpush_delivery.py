@@ -121,8 +121,8 @@ def test_consecutive_failures_disable_the_device_and_tell_the_user(
     assert row["revoked_reason"] == "failures" and row["failure_count"] == 3
     feed = service.list_notifications(state, alice_scope)
     assert any("stopped" in n.title for n in feed)
-    # The queued delivery is skipped now that its device is gone.
-    assert worker.run_once().skipped == 1
+    # The queued delivery is cancelled now that its device is gone.
+    assert worker.run_once().cancelled == 1
 
 
 def test_a_queued_delivery_never_follows_a_device_to_another_user(
@@ -135,7 +135,7 @@ def test_a_queued_delivery_never_follows_a_device_to_another_user(
     service.register_push_subscription(
         state, bob_scope, endpoint=ENDPOINT, p256dh=row["p256dh"], auth=row["auth"]
     )
-    assert worker.run_once().skipped == 1
+    assert worker.run_once().cancelled == 1
     assert session.posts == []
 
 
