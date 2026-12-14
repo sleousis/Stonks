@@ -475,6 +475,28 @@ class SignupService:
             with state.transaction():
                 self._send_verify(state, s, user.id, address, user.display_name)
 
+    def resend_for(self, principal: Principal, user_id: str, *, ip: str | None = None) -> None:
+        """An admin sends a person a new confirmation link (REQ-ACCT-PPL-10).
+        The same limit per address as the person's own requests, said
+        plainly here: an admin already sees the account."""
+        require(principal, Permission.USERS_SUPPORT)
+        s = self._settings()
+        if not self.mailer.available:
+            raise EmailUnavailable("this server can't send email; set up SMTP and the public URL")
+        with self._state() as state:
+            user = self._get(state, user_id)
+            if not user.needs_email_confirm or user.email is None or user.status != "active":
+                raise ConflictError("this account has no email waiting to be confirmed")
+            if not self._limits(state, s).address_allows(user.email):
+                raise RateLimitedError(
+                    "this address got several emails already; try again later", retry_after=3600
+                )
+            with state.transaction():
+                self._send_verify(state, s, user.id, user.email, user.display_name)
+                AuditLog(state).record(
+                    principal.actor, "people.confirmation_email", "user", user.id, ip=ip
+                )
+
     # ---- password reset ----------------------------------------------------------
 
     def forgot_password(self, email: str, *, ip: str | None = None) -> None:
