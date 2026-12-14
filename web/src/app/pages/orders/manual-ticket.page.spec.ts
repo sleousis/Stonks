@@ -31,6 +31,7 @@ function result(over: Partial<ManualOrderResult> = {}): ManualOrderResult {
     order_type: 'market',
     limit_price: null,
     reference_price: 25,
+    currency: 'USD',
     status: 'preview',
     live: false,
     adjustments: [],

@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import {
   MISSING,
   formatMoney,
-  formatQuantity,
+  formatNumber,
   formatPercent,
   toneClass,
   formatPrice,
@@ -201,7 +201,7 @@ export class HoldingsSection {
       .slice(0, TOP_HOLDINGS)
       .map((p) => ({
         ticker: p.ticker,
-        quantity: `${formatQuantity(p.quantity)} shares`,
+        quantity: `${formatNumber(p.quantity)} shares`,
         price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
         value:
           p.market_value == null

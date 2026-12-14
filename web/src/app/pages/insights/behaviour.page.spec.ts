@@ -66,7 +66,7 @@ describe('BehaviourPage', () => {
           provide: PortfolioContextService,
           useValue: {
             selectedId: () => 'pf_1',
-            current: () => null,
+            current: () => ({ id: 'pf_1', base_currency: 'USD' }),
             live: () => false,
             state: () => 'ready',
             noBook: () => false,

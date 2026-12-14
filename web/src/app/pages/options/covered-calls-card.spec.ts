@@ -9,6 +9,7 @@ import { CoveredCallsCard, callText } from './covered-calls-card';
 
 const OK: CoveredCallRowView = {
   underlying: 'AAPL.US',
+  currency: 'USD',
   shares: 250,
   status: 'ok',
   as_of: '2026-03-31',

@@ -42,6 +42,8 @@ can differ from its total by the last digit.
 The server rounds every order to the instrument's lot before it is stored
 (`portfolio/lots.py`), so the console shows the size it was given and never
 rounds it to another one.
+The short holdings list on Today is the one exception: it rounds to 2 places,
+and the Holdings table has the full figure.
 
 A dense view may show percents with 1 place (the monthly returns grid, shares
 and win rates). It never shows more places than the value has.

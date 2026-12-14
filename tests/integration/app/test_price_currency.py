@@ -8,8 +8,10 @@ from datetime import date
 
 import pytest
 
+from stonks.app.charts import ChartService
 from stonks.app.lab import BacktestRequest, StrategyRef
 from stonks.app.price_currency import model_book_currencies
+from stonks.app.tca import TcaService
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
@@ -49,7 +51,7 @@ def test_orders_fills_and_costs_are_in_the_instruments_currency(settings, seeded
     _quote_in(settings, "UP.US", "EUR")
     _book_in(settings, "USD")
     orders, fills = _orders(services), _fills(services)
-    journal = services.tca.journal("pf_default").items
+    journal = TcaService(services.context).journal("pf_default").items
     assert orders and fills and journal
     assert {o.currency for o in orders} == {"EUR"}
     assert {f.currency for f in fills} == {"EUR"}
@@ -78,7 +80,7 @@ def test_a_lake_that_does_not_open_leaves_the_currency_unknown(services, seeded,
 
 def test_a_chart_names_the_unit_of_its_bars_and_fills(settings, seeded, services):
     _quote_in(settings, "UP.US", "GBX")
-    chart = services.charts.chart("UP.US", portfolio_id="pf_default")
+    chart = ChartService(services.context).chart("UP.US", portfolio_id="pf_default")
     assert chart.currency == "GBX"  # bars as the lake keeps them
     assert chart.fills and {f.currency for f in chart.fills} == {"GBP"}
 
