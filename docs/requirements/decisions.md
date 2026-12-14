@@ -192,10 +192,11 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 | EXEC12 | A real-money portfolio needs protective stops, or its owner accepts the risk in writing. | 2026-12-13 | REQ-EXEC-DOWN-2 |
 | DATA11 | Yahoo does not stand in for EODHD on real-money portfolios. They open nothing new until EODHD is back. | 2026-12-13 | REQ-DATA-LOSS-2 |
 | S10 | Real money is the full responsibility of each trader alone, who has been warned and accepted the risk notice. Admins have no part in it. Replaces S2 and ACCT13. | 2026-12-13 | REQ-ACCT-REG-20, REQ-OPS-ABS-5 |
+| FLOW18 | A trader opens the lockbox of their own strategy once, without an admin, and always sees how often they have opened those months. Replaces LAB2 for a person's own strategies. | 2026-12-14 | REQ-FLOW-HONEST-8, REQ-LAB-DATA-12 |
 
 ## Visual strategy building: decided by Claude
 
-On 2026-12-14 the owner asked for visual strategy building in the Studio and asked Claude to decide. These are Claude's choices, not the owner's answers, and the owner can change any of them. The reasons in full are in [visual-studio.md](../design/visual-studio.md).
+On 2026-12-14 the owner asked for visual strategy building in the Studio and asked Claude to decide. These are Claude's choices, not the owner's answers, and the owner can change any of them. The owner approved the plan on 2026-12-14. The reasons in full are in [visual-studio.md](../design/visual-studio.md).
 
 | ID | Decision | Reason | Date | Changes |
 |---|---|---|---|---|
@@ -208,7 +209,7 @@ On 2026-12-14 the owner asked for visual strategy building in the Studio and ask
 | FLOW7 | Values on blocks show signals and counts only, free of charge, and are never called live. Performance needs a tap and counts as a look. | Play stays instant and each look at a result is deliberate (P2). | 2026-12-14 | REQ-FLOW-LIVE-3, REQ-FLOW-HONEST-1, -2, REQ-FLOW-LANG-3 |
 | FLOW8 | Looks belong to a strategy with all its copies and versions, on every route that can run its rules, and the lab judges it by that count. A copy sent to another person starts its own count. | All rule drafts share one class count today, and the plain backtest route skips the Studio's count. | 2026-12-14 | REQ-FLOW-HONEST-3, -4, -14, -15, REQ-FLOW-SHARE-2 |
 | FLOW9 | All tests of a Studio strategy stop at its practice end, 12 months back at creation. This changes Studio backtests, which read up to today now. | A lockbox that backtests can read is not locked (P7). | 2026-12-14 | REQ-FLOW-HONEST-7, -16, REQ-FLOW-MIG-5 |
-| FLOW10 | The lockbox opens once per strategy, for one frozen version, answers in words, and says how often the person has opened the same months. LAB2 still says who may open it (question FLOW18). | A reused final check wears out, also when twenty strategies share it. | 2026-12-14 | REQ-FLOW-HONEST-8, -9 |
+| FLOW10 | The lockbox opens once per strategy, for one frozen version, answers in words, and says how often the person has opened the same months. The trader opens it without an admin (FLOW18). | A reused final check wears out, also when twenty strategies share it. | 2026-12-14 | REQ-FLOW-HONEST-8, -9 |
 | FLOW11 | A quick test uses up to 20 names and 5 years with the real engine and costs on. | Saving on years makes luck look best, so it saves on names. | 2026-12-14 | REQ-FLOW-TEST-1, REQ-FLOW-SPEED-3 |
 | FLOW12 | Previews run on the server in one worker process of their own, never in the browser and never as a thread of the app. | One answer, point in time data, honest counting, and work that can be capped and stopped. | 2026-12-14 | REQ-FLOW-LIVE-4, -6, -7, -13 |
 | FLOW13 | The first map is our own drawing with an Add button and a limit line to drag. Drag and connect opens stage 3, with Foblex Flow behind one adapter if it wins a two day trial. | The Add button builds every strategy, so the values come first. One person maintains the library. | 2026-12-14 | REQ-FLOW-LIVE-12, REQ-FLOW-MAP-3, REQ-FLOW-SPEED-4, -5 |
