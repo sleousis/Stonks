@@ -56,8 +56,9 @@ import { COPY } from '../signup/signup-copy';
 const DEFAULT_PAPER_CASH = 100000;
 
 /**
- * The first-run guide: five plain steps, each can be skipped, progress kept
- * on the server for this person. The no-broker path comes first (follow a
+ * The first-run guide: up to five plain steps, each can be skipped, progress
+ * kept on the server for this person. The server leaves out a step the role
+ * cannot do (REQ-ACCT-ID-14). The no-broker path comes first (follow a
  * strategy, turn on alerts), and the portfolio and watchlist steps are
  * optional (FR-01). Admins also see whether the install is
  * ready. Steps the data already shows done (a portfolio, a watchlist, a

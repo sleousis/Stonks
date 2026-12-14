@@ -152,6 +152,48 @@ describe('StepUpDialog', () => {
     expect(service.cancel).toHaveBeenCalled();
   });
 
+  it('REQ-ACCT-UX-8: the code field opens the number keyboard and takes the offered code', () => {
+    const fixture = render();
+    request.set({ reason: 'x' });
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('#step-up-code')!;
+    expect(input.getAttribute('inputmode')).toBe('numeric');
+    expect(input.getAttribute('autocomplete')).toBe('one-time-code');
+  });
+
+  it('REQ-ACCT-UX-10: a wrong code is announced and the cursor is back in the code', async () => {
+    service.submit.mockImplementation(async () => {
+      // A round trip to the server, as in the browser.
+      await new Promise((done) => setTimeout(done, 20));
+      throw new ApiError(401, 'x', 'That did not match. Try again.', [], 'invalid_credentials');
+    });
+    const fixture = render();
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.append(el);
+    const dialog = el.querySelector('dialog')!;
+    Object.assign(dialog, { showModal: () => dialog.setAttribute('open', '') });
+    request.set({ reason: 'x' });
+    await fixture.whenStable();
+    type(el, '#step-up-code', '000000');
+    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.focus();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const before = el.querySelector('#step-up-error');
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      // A new alert element each time, so the same message is read out again.
+      await vi.waitFor(() => {
+        expect(el.querySelector('#step-up-error')).not.toBeNull();
+        expect(el.querySelector('#step-up-error') === before).toBe(false);
+      });
+      const alert = el.querySelector('#step-up-error')!;
+      expect(alert.getAttribute('role')).toBe('alert');
+      const input = el.querySelector<HTMLInputElement>('#step-up-code')!;
+      expect(input.getAttribute('aria-describedby')).toBe('step-up-error');
+      expect(document.activeElement).toBe(input);
+      expect(input.selectionEnd).toBe(6);
+    }
+    el.remove();
+  });
+
   it('CHAT-A11Y-18: the code field takes one-time codes and a pasted code with spaces or a dash', async () => {
     const fixture = render();
     request.set({ reason: 'Approve the order for AAPL.US.' });

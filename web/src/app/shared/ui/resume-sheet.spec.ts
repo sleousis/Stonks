@@ -103,7 +103,10 @@ describe('ResumeSheet', () => {
     const { el, submit, answer, fixture } = openSheet(true);
     fixture.componentInstance.setChecks({ halt_id: 1, passed: true, checks: [] });
     fixture.detectChanges();
-    expect(el.querySelector('.ticket #resume-code')).not.toBeNull();
+    const code = el.querySelector('.ticket #resume-code')!;
+    // REQ-ACCT-UX-8: the number keyboard, and the code the phone offers.
+    expect(code.getAttribute('inputmode')).toBe('numeric');
+    expect(code.getAttribute('autocomplete')).toBe('one-time-code');
     type(el, '#resume-reason', 'Broker back');
     type(el, '#resume-typed', 'RESUME TRADING');
     fixture.detectChanges();

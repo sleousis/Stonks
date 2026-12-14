@@ -1402,6 +1402,8 @@ flowchart LR
   factor, a portfolio, a watchlist, a subscription, a push device).
   `PUT /api/onboarding/steps/{step}` stores a skip or a done mark
   (`todo` clears it), `PUT /api/onboarding` closes or reopens the guide.
+  A step the role cannot do is left out: a viewer gets no watchlist step
+  (`STEP_PERMISSIONS` in `app/onboarding.py`).
   The portfolio and watchlist steps are optional: `complete` and the
   progress ("2 of 3 done") count only the other three (FR-01).
   `<app-setup-card>` shows on Today while `show` is true. Admins read

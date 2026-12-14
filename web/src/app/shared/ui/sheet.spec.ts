@@ -91,9 +91,9 @@ describe('Sheet', () => {
       const opener = document.createElement('button');
       opener.textContent = 'Opener';
       document.body.append(opener);
-      opener.focus();
       const fixture = TestBed.createComponent(Host);
       document.body.append(fixture.nativeElement);
+      opener.focus();
       const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
       const showModal = vi.fn(() => dialog.setAttribute('open', ''));
       const close = vi.fn(() => dialog.removeAttribute('open'));
@@ -129,6 +129,51 @@ describe('Sheet', () => {
       fixture.componentInstance.open.set(true);
       await fixture.whenStable();
       dialog.querySelector<HTMLInputElement>('#typed')!.focus();
+      fixture.componentInstance.open.set(false);
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(opener);
+      opener.remove();
+    });
+
+    it('finds a busy opener the browser took focus from, and waits for it (REQ-ACCT-UX-10)', async () => {
+      const { fixture, opener } = mount();
+      // The button starts its request: disabled, and a browser drops its focus.
+      opener.blur();
+      opener.disabled = true;
+      fixture.componentInstance.open.set(true);
+      await fixture.whenStable();
+      fixture.componentInstance.open.set(false);
+      await fixture.whenStable();
+      expect(document.activeElement).not.toBe(opener);
+      opener.disabled = false;
+      await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+      opener.remove();
+    });
+
+    it('never takes focus back once the person moved on', async () => {
+      const { fixture, opener } = mount();
+      const other = document.createElement('input');
+      document.body.append(other);
+      opener.blur();
+      opener.disabled = true;
+      fixture.componentInstance.open.set(true);
+      await fixture.whenStable();
+      fixture.componentInstance.open.set(false);
+      await fixture.whenStable();
+      other.focus();
+      opener.disabled = false;
+      await new Promise((r) => setTimeout(r));
+      expect(document.activeElement).toBe(other);
+      opener.remove();
+      other.remove();
+    });
+
+    it('returns to a clicked button that never had focus, as in Safari', async () => {
+      const { fixture, opener } = mount();
+      opener.blur();
+      opener.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      fixture.componentInstance.open.set(true);
+      await fixture.whenStable();
       fixture.componentInstance.open.set(false);
       await fixture.whenStable();
       expect(document.activeElement).toBe(opener);

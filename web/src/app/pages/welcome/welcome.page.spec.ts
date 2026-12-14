@@ -343,6 +343,38 @@ describe('WelcomePage', () => {
     expect(el.textContent).toContain('Get a link code');
   });
 
+  it('REQ-ACCT-ID-14: shows only the steps the server offers the role', async () => {
+    const view = guide({ account: 'done' });
+    const viewer = { ...view, steps: view.steps.filter((s) => s.id !== 'data') };
+    // A link to a step this person does not have opens the next one to do.
+    const fixture = await render(VIEWER, viewer, 'data');
+    const el: HTMLElement = fixture.nativeElement;
+    const titles = [...el.querySelectorAll('.step-title')].map((t) => t.textContent?.trim());
+    expect(titles).toEqual([
+      'Protect your account',
+      'Follow a strategy',
+      'Turn on alerts',
+      'Open a paper portfolio',
+    ]);
+    expect(el.querySelector('.step.open .step-title')?.textContent).toContain('Follow a strategy');
+  });
+
+  it('offers a retry when the strategies to follow cannot load', async () => {
+    const fixture = await render(TRADER, guide({ account: 'done' }), 'follow');
+    const strategies = fixture.componentInstance['strategies'];
+    strategies.reload();
+    await tick(5);
+    for (const r of http.match((x) => x.url.split('?')[0] === '/api/strategies')) {
+      r.flush({ title: 'x', status: 500 }, { status: 500, statusText: 'Server Error' });
+    }
+    await tick(5);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-error-state')?.textContent).toContain(
+      'Could not load the strategies',
+    );
+  });
+
   it('is done once follow and alerts are, the optional steps may wait', async () => {
     const fixture = await render(
       TRADER,

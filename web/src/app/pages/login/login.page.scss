@@ -271,6 +271,14 @@ h1 {
   font-size: var(--text-md);
 }
 
+// Where the app can live: phone, computer or password manager.
+.app-kinds {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+}
+
 .enrol-form {
   grid-area: form;
 }

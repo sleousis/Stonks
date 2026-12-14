@@ -142,12 +142,26 @@ def test_profile_changes_the_password_and_makes_recovery_codes_after_a_fresh_cod
     ).click()
     dialog = step_up_dialog(page)
     expect(dialog).to_be_visible()
+    code = dialog.get_by_label("Code from your authenticator app")
+    expect(code).to_be_focused()
     v.check_page("profile-step-up")
+    # REQ-ACCT-UX-10: Esc cancels, nothing is made, and focus goes back to the
+    # button that asked, although it was busy while the prompt was open.
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(security.get_by_role("button", name="Make new codes")).to_be_focused()
+    expect(security.locator("app-one-time-secret")).to_have_count(0)
+    page.keyboard.press("Enter")
+    page.get_by_role("dialog", name="Make new recovery codes?").get_by_role(
+        "button", name="Make new codes"
+    ).click()
+    expect(dialog).to_be_visible()
     # A wrong code keeps the prompt open with the reason.
     v.guard.expect_refusal(401, r"/api/auth/mfa/verify$", "a wrong code is refused")
     dialog.get_by_label("Code from your authenticator app").fill("000000")
     dialog.get_by_role("button", name="Confirm").click()
     expect(dialog.get_by_role("alert")).to_be_visible()
+    expect(code).to_be_focused()
     dialog.get_by_label("Code from your authenticator app").fill(person.code())
     dialog.get_by_role("button", name="Confirm").click()
     expect(dialog).to_be_hidden()
@@ -230,7 +244,7 @@ def test_profile_creates_and_revokes_an_api_token(browse, stack, viewport):
     v = sign_in(browse, person)
     page = v.go("/profile#tokens")
     tokens = page.locator("#tokens")
-    expect(tokens).to_contain_text("No tokens")
+    expect(tokens).to_contain_text("No API tokens")
     tokens.get_by_role("button", name="New token…").click()
     form = page.locator("#token-form")
     # Read and Trade up front, the rest under More permissions (F44).
