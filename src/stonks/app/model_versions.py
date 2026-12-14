@@ -29,6 +29,7 @@ from stonks.registry.store import GovernanceError
 from stonks.registry.versions import (
     ModelVersion,
     ModelVersionRegistry,
+    SwapBusy,
     SwapRefused,
     VersionEvent,
 )
@@ -238,7 +239,11 @@ class ModelVersionService:
         reason: str | None = None,
         override: bool = False,
     ) -> ModelVersionView:
-        """Make candidate ``version`` live after the swap check (or an override)."""
+        """Make candidate ``version`` live after the swap check (or an
+        override). Refused while a real tick runs or the intraday engine
+        runs a session that trades the strategy: the swap takes effect at
+        the next tick or session, never inside one (REQ-STRAT-XA-6)."""
+        self._refuse_in_engine_session(strategy_id)
         with self._ctx.state() as state:
             versions = self._on(state)
             report = _found(
@@ -266,6 +271,8 @@ class ModelVersionService:
                         for c in failing
                     ],
                 ) from None
+            except SwapBusy as exc:
+                raise ConflictError(str(exc)) from None
             except GovernanceError as exc:
                 raise ValidationError(str(exc)) from None
             _log.info(
@@ -277,6 +284,23 @@ class ModelVersionService:
                 check_passed=event.check_passed,
             )
             return _view(versions.get(strategy_id, version))
+
+    def _refuse_in_engine_session(self, strategy_id: str) -> None:
+        """``ConflictError`` while the intraday engine runs a session with
+        ``strategy_id`` in one of its books: the engine loads its strategies
+        once per session, and a restart inside it would load the new one."""
+        from stonks.engine.control import EngineControl
+        from stonks.engine.settings import control_dir_for
+
+        settings = self._ctx.settings
+        if not any(strategy_id in b.strategies for b in settings.engine.books):
+            return
+        control = EngineControl(control_dir_for(settings.engine, settings.state.path))
+        if control.running():
+            raise ConflictError(
+                f"a model swap cannot start: the intraday engine is running a session that"
+                f" trades {strategy_id}; swap after the session ends"
+            )
 
     def reject(
         self, strategy_id: str, version: int, *, actor: str, reason: str | None

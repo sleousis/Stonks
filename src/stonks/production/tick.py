@@ -60,7 +60,8 @@ import json
 import os
 import socket
 import uuid
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal, cast, get_args
@@ -193,6 +194,7 @@ from stonks.production.paper_fills import (
 )
 from stonks.production.portfolio_runs import PortfolioRun, record_run, runs_recorded
 from stonks.production.prices import PriceBook, held_tickers, load_history, load_prices
+from stonks.production.prices_job import prices_job_note
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.ranker import Ranker, SignalSet, StrategyPool
 from stonks.production.risk import RiskPolicy, build_risk_context, needs_risk_context
@@ -206,6 +208,8 @@ from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
 from stonks.production.tca import annotate_orders, decision_values, tca_recorded
+from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
+from stonks.production.tick_lock import tick_lock
 from stonks.production.tickets import (
     hard_to_borrow_orders,
     submit_window,
@@ -284,6 +288,10 @@ class TickSettings:
     # Closes older than this many calendar days before ``as_of`` are ignored,
     # so delisted / failed-ingest tickers never fill at months-old prices.
     max_price_staleness_days: int = 7
+    #: REQ-PORT-TICK-10: the longest the scoring phase and one book may take
+    #: (``production.tick_deadline``).
+    signal_timeout_seconds: float = 3600.0
+    book_timeout_seconds: float = 900.0
     risk: RiskPolicy = field(default_factory=RiskPolicy)
     # Evaluate shadow strategies against virtual portfolios (never traded).
     shadow_enabled: bool = True
@@ -522,7 +530,10 @@ def run_tick(
     (REQ-PORT-CC-5)."""
     as_of = as_of or utc_today()
     tick_id = _new_tick_id(as_of)
-    with log_context(tick_id=tick_id):
+    # REQ-PORT-TICK-9: one real tick at a time per install, whichever
+    # process starts it (API, schedulers, CLI). A dry run writes no orders.
+    guard = nullcontext() if dry_run else tick_lock(state)
+    with guard, log_context(tick_id=tick_id):
         return _run_tick(
             state, lake, registry, settings, as_of, dry_run, notifier, broker_factory, plan,
             order_sink, tick_id=tick_id,
@@ -657,6 +668,10 @@ def _partial_notification(result: TickResult, as_of: date) -> Notification:
 # ---- the tick ----------------------------------------------------------------
 
 
+_SIGNAL_LIMIT = "signal_timeout_seconds"
+_BOOK_LIMIT = "book_timeout_seconds"
+
+
 @dataclass
 class _TickRun:
     """What every book of one tick shares."""
@@ -685,10 +700,27 @@ class _TickRun:
     #: Tickers the second-source price check held on this day (roadmap
     #: 23.6): not buyable, closes still go out.
     price_holds: frozenset[str] = frozenset()
+    #: The time limit of the phase running now (REQ-PORT-TICK-10).
+    deadline: TickDeadline | None = None
     _shadow: SignalSet | None = None
     _shadow_error: Exception | None = None
     _vols: dict[str, float] | None = None
     _pit: PitSession | None = None
+
+    def check_time(self) -> None:
+        """Raise ``TickTimeoutError`` when the running phase is past its limit."""
+        if self.deadline is not None:
+            self.deadline.check()
+
+    @contextmanager
+    def limited(self, seconds: float, what: str, setting: str) -> Iterator[None]:
+        """Bound the lake reads and the decisions of the block."""
+        with TickDeadline(self.lake, seconds, what, setting) as deadline:
+            self.deadline = deadline
+            try:
+                yield
+            finally:
+                self.deadline = None
 
     def shadow_signals(self) -> SignalSet:
         """Shadow strategies scored once per tick (raises what the scoring
@@ -705,6 +737,7 @@ class _TickRun:
                     min_parallel_estimates=self.settings.parallel_min_estimates,
                     universe_id=self.settings.universe_id,
                     costs=self.settings.costs,
+                    check=self.check_time,
                 ).score(as_of=self.as_of)
             except Exception as exc:
                 self._shadow_error = exc
@@ -722,6 +755,16 @@ class _TickRun:
         except Exception as exc:
             self.log.error("tick.shadow_signals_failed", error=str(exc))
             return self.signals
+
+    def require_scoring(self, strategy_ids: Sequence[str]) -> None:
+        """Raise the timeout that stopped the trial scoring when one of
+        ``strategy_ids`` depends on it: a stopped scoring must never read
+        as "no opinion", which would sell the holdings."""
+        error = self._shadow_error
+        if isinstance(error, TickTimeoutError) and any(
+            self.statuses.get(s) == "shadow" for s in strategy_ids
+        ):
+            raise error
 
     def vols(self, tickers: Sequence[str]) -> dict[str, float]:
         """Annual volatilities from daily history up to ``as_of``."""
@@ -766,18 +809,21 @@ def _run_tick_body(
         raise ValueError("portfolio books need the accounts schema; run `stonks db init`")
 
     # 1. signal phase: every active strategy scored once.
-    ranker = Ranker(
-        registry=registry,
-        lake=lake,
-        universe=settings.universe,
-        threshold=settings.threshold,
-        workers=settings.scoring_workers,
-        min_parallel_estimates=settings.parallel_min_estimates,
-        allow_short=any(b.spec.allow_short for b in plan.books),
-        universe_id=settings.universe_id,
-        costs=settings.costs,
-    )
-    signals = ranker.score(as_of=as_of)
+    with TickDeadline(
+        lake, settings.signal_timeout_seconds, "scoring the strategies", _SIGNAL_LIMIT
+    ) as deadline:
+        signals = Ranker(
+            registry=registry,
+            lake=lake,
+            universe=settings.universe,
+            threshold=settings.threshold,
+            workers=settings.scoring_workers,
+            min_parallel_estimates=settings.parallel_min_estimates,
+            allow_short=any(b.spec.allow_short for b in plan.books),
+            universe_id=settings.universe_id,
+            costs=settings.costs,
+            check=deadline.check,
+        ).score(as_of=as_of)
     pool = StrategyPool(registry, lake, costs=settings.costs)
     pool.add(signals)
     run = _TickRun(
@@ -801,6 +847,12 @@ def _run_tick_body(
         price_holds=_price_holds(state, as_of),
     )
     _expect_consumers(run)
+    if _needs_shadow_signals(run):
+        # scored here, so a book's time limit covers the book alone
+        with run.limited(
+            settings.signal_timeout_seconds, "scoring the strategies on trial", _SIGNAL_LIMIT
+        ):
+            run.all_signals()
 
     # 2. portfolio phase: one book at a time, each in its own transactions.
     results: list[BookResult] = []
@@ -808,7 +860,8 @@ def _run_tick_body(
     for book in plan.books:
         started_at = _iso_now()
         try:
-            outcome = _run_book(run, book)
+            with run.limited(settings.book_timeout_seconds, "the portfolio run", _BOOK_LIMIT):
+                outcome = _run_book(run, book)
         except Exception as exc:
             # The default book alone fails the tick as the old single book
             # did (the entrypoint reports the error), other books are
@@ -843,24 +896,26 @@ def _run_tick_body(
         _record_portfolio_run(run, book, outcome, started_at)
 
     # 3. model books, strictly after the real ledgers committed, then hooks.
-    shadow_summary = _shadow_phase(run)
-    _record_signal_phase(run)
-    notify_signals = _notify_signals(run)
-    hook_summary = run_tick_hooks(
-        TickHookContext(
-            state=state,
-            lake=lake,
-            tick_id=tick_id,
-            as_of=as_of,
-            dry_run=dry_run,
-            signals=signals,
-            portfolios={r.portfolio_id: r.summary for r in results},
-            notify_signals=notify_signals,
-            settings=settings,
-            registry=registry,
-        ),
-        log,
-    )
+    with run.limited(settings.signal_timeout_seconds, "the test books", _SIGNAL_LIMIT):
+        shadow_summary = _shadow_phase(run)
+    with run.limited(settings.book_timeout_seconds, "the daily checks", _BOOK_LIMIT):
+        _record_signal_phase(run)
+        notify_signals = _notify_signals(run)
+        hook_summary = run_tick_hooks(
+            TickHookContext(
+                state=state,
+                lake=lake,
+                tick_id=tick_id,
+                as_of=as_of,
+                dry_run=dry_run,
+                signals=signals,
+                portfolios={r.portfolio_id: r.summary for r in results},
+                notify_signals=notify_signals,
+                settings=settings,
+                registry=registry,
+            ),
+            log,
+        )
 
     status = _tick_status(results)
     if single:
@@ -879,6 +934,13 @@ def _run_tick_body(
     summary.update(shadow_summary)
     summary.update(hook_summary)
     summary.update(_run_facts(settings, dry_run, lake))
+    if status == "noop":
+        # REQ-PORT-CON-18: a first-time user's empty book is a calm day
+        summary.setdefault("decision", NOTHING_TO_TRADE)
+    note = prices_job_note(state, as_of)
+    if note is not None:
+        summary["prices_job"] = note
+        log.warning("tick.prices_job_late", note=note)
     _close_tick(state, tick_id, status=status, summary=summary)
     if status == "noop":
         log.info("tick.noop", reason=summary.get("reason"))
@@ -1356,6 +1418,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         return {"halted": {"halt": verdict.halt, "gate": verdict.gate, "reason": verdict.reason}}
 
     def noop(reason: str) -> BookResult:
+        run.check_time()  # an interrupted read must not pass for a calm day
         halt_summary: dict[str, Any] = {}
         stop_summary: dict[str, Any] = {}
         if not dry_run:
@@ -1387,6 +1450,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             len(stop_fills) + paper.fills if not dry_run else 0,
             {
                 "reason": reason,
+                "decision": NOTHING_TO_TRADE,
+                **_bar_sessions(book_prices),
                 **halt_summary,
                 **corporate_summary,
                 **paper_summary,
@@ -1398,6 +1463,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     #    (decide or targets, stale buys dropped, then the risk layer).
     strategy_ids = _book_strategies(run, book)
     signal_set = run.all_signals() if _needs_shadow_signals(run) else run.signals
+    run.require_scoring(strategy_ids)
     book_scores = signal_set.for_book(book.spec.allow_short)
     signals = {
         sid: without_sleeve(_in_universe(book_scores[sid], book.spec.universe), engine_sleeve)
@@ -1605,6 +1671,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")
         decisions = mark_decisions(decisions, external_skipped, "external")
+    run.check_time()  # past its limit the book records and sends nothing
     _record_decisions(run, portfolio_id, decisions)
 
     if broker is None:
@@ -1717,6 +1784,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                     status=existing,
                 )
                 continue
+            # orders already sent stay in the ledger and are synced next run
+            run.check_time()
             if external:
                 place_external(order)
                 continue
@@ -1777,6 +1846,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         )
         if hard_to_borrow:
             log.info("tick.hard_to_borrow_held", client_ids=sorted(hard_to_borrow))
+    run.check_time()
     if external and not dry_run and _writes_tickets(run, book, runaway):
         if buys:  # checked against the pre-sell cash, as at the broker
             second = apply_book_risk(buys, book_input, market, slice_policy)
@@ -1941,6 +2011,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 else {}
             ),
             "stale_buys_dropped": pipeline.stale_buys,
+            **_bar_sessions(book_prices),
             **({"fx_missing": pipeline.fx_missing} if pipeline.fx_missing else {}),
             **(pipeline.lots.summary() if pipeline.lots is not None else {}),
             **({"price_check_held": sorted(run.price_holds)} if run.price_holds else {}),
@@ -2471,6 +2542,8 @@ def _pause_on_broker_error(
     through the broker health job and the reconciliation checks."""
     if book.mode != "auto" or run.dry_run or not run.scoped:
         return outcome
+    if isinstance(error, TickTimeoutError):
+        return outcome  # a slow day skips the book, it is no broker failure
     if is_short_outage(error):
         run.log.warning("tick.broker_outage", portfolio_id=book.portfolio_id, error=str(error))
         return replace(outcome, summary={**outcome.summary, "broker_outage": True})
@@ -2776,6 +2849,19 @@ def _price_holds(state: SqliteState, as_of: date) -> frozenset[str]:
     return held
 
 
+#: ``summary.decision`` of a book (or a tick) that had nothing to trade.
+NOTHING_TO_TRADE = "nothing to trade"
+
+
+def _bar_sessions(book: PriceBook) -> dict[str, Any]:
+    """REQ-DATA-ING-13: the session date of the bar each price came from,
+    as ``{"bar_sessions": {date: [tickers]}}`` (empty when no price)."""
+    by_day: dict[str, list[str]] = {}
+    for ticker, day in sorted(book.bar_dates.items()):
+        by_day.setdefault(day.isoformat(), []).append(ticker)
+    return {"bar_sessions": by_day} if by_day else {}
+
+
 def _buyable(book: PriceBook, due: Mapping[str, date] | None) -> frozenset[str]:
     """Fresh tickers, less those whose due session bar is missing."""
     if not due:
@@ -2863,6 +2949,11 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
     settings, lake, state, log = run.settings, run.lake, run.state, run.log
     if run.dry_run or not settings.shadow_enabled:
         return {}
+
+    def checkout(strategy_id: str) -> Strategy:
+        run.check_time()  # past the phase's limit the remaining books wait a day
+        return run.pool.checkout(strategy_id)
+
     try:
         shadow = run.shadow_signals()
         statuses: tuple[str, ...] = ("shadow",)
@@ -2908,7 +2999,7 @@ def _shadow_phase(run: _TickRun) -> dict[str, Any]:
             buyable=book.fresh,
             volumes=book.volumes,
             corporate_actions=shadow_actions,
-            strategies=run.pool.checkout,
+            strategies=checkout,
             statuses=statuses,
             risk_context=base_context,
             lake=lake,
@@ -2945,9 +3036,11 @@ def _version_book_phase(
             universe_id=settings.universe_id,
             loaders=loaders,
             costs=settings.costs,
+            check=run.check_time,
         ).score(as_of=run.as_of)
 
         def strategy(bid: str) -> Strategy:
+            run.check_time()
             found = signals.instances.get(bid)
             return found if found is not None else loaders[bid]()
 

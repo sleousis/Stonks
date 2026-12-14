@@ -192,3 +192,18 @@ def test_raw_writes_are_refused(env):
         )
     with pytest.raises(sqlite3.DatabaseError, match="append-only"):
         state.execute("DELETE FROM model_version_events")
+
+
+def test_a_swap_never_lands_inside_a_running_tick(env):
+    """REQ-STRAT-XA-6: the tick holds the install's tick lock, so a swap
+    is refused while it runs and the next tick trades the new version."""
+    from stonks.production.tick_lock import tick_lock
+    from stonks.registry.versions import SwapBusy
+
+    reg, versions, state, sid = env
+    v2 = _candidate(versions, sid)
+    with tick_lock(state), pytest.raises(SwapBusy, match="a model swap cannot start"):
+        versions.swap(sid, v2, actor="cli", override=True, reason=LONG_REASON)
+    assert versions.live(sid).version == 1  # nothing changed inside the tick
+    versions.swap(sid, v2, actor="cli", override=True, reason=LONG_REASON)
+    assert versions.live(sid).version == v2

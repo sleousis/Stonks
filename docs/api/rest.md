@@ -476,6 +476,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/live/margin` | Get Live Margin | `data.read` |  | [MarginView](#marginview) |
 | GET | `/api/portfolios/{portfolio_id}/live/options` | Get Options Live | `data.read` |  | [OptionsLiveView](#optionsliveview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/options/approval` | Set Options Approval | `live.manage` | [OptionsApprovalUpdate](#optionsapprovalupdate) | [OptionsLiveView](#optionsliveview) |
+| GET | `/api/portfolios/{portfolio_id}/live/path` | Get Live Path | `data.read` |  | [RealMoneyPathView](#realmoneypathview) |
 | POST | `/api/portfolios/{portfolio_id}/live/preview` | Preview Live Orders | `portfolio.trade` |  | [LivePreviewView](#livepreviewview) |
 | GET | `/api/portfolios/{portfolio_id}/live/rules` | Get Live Rules | `data.read` |  | [LiveRulesView](#liverulesview) |
 | GET | `/api/portfolios/{portfolio_id}/live/stage` | Get Live Stage | `data.read` |  | [LiveStageView](#livestageview) |
@@ -925,6 +926,7 @@ it leaves a `request.refused` row in the audit log.
 | `invalid_request` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
 | `job_expired` | 404 | The job finished long ago and its record was removed. | Start it again if you still need it. |
 | `lab_queue_full` | 429 | You have too many lab runs waiting. | Wait for one to finish, or cancel one. |
+| `lab_register_failed` | 500 | The lab run finished but its strategy could not be saved. | Nothing was registered. Try the run again. |
 | `lake_busy` | 503 | The market data store is busy with another write. | Wait for the time in Retry-After and try again. |
 | `large_order_unconfirmed` | 409 | A large order needs its amount typed to confirm. | Type the amount shown and send it again. |
 | `last_admin` | 409 | You are the last admin, so this account cannot be deleted. | Make another person an admin first. |
@@ -946,6 +948,7 @@ it leaves a `request.refused` row in the audit log.
 | `not_managed` | 409 | This model server loads models by itself. | Switch models on the model server. |
 | `not_ready` | 503 | The service is still starting. | Wait a moment and try again. |
 | `ocr_failed` | 422 | Reading the text from a scanned page failed. | Try again, or attach a text copy. |
+| `order_held` | 409 | Stonks is updating, so the order was not sent. | Confirm it again in Approvals after the update. |
 | `order_refused` | 409 | The order was refused by a halt, a risk rule or the live stage. | Read the detail and the halt or risk_adjustments fields, then change the order. Audited. |
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
@@ -1096,6 +1099,7 @@ it leaves a `request.refused` row in the audit log.
 | `defaults` | object | yes |  |
 | `description` | string | yes |  |
 | `name` | string | yes |  |
+| `paper_simulated` | boolean | no | IBKR's paper account runs it. VWAP is not run there. |
 | `params_schema` | object | yes |  |
 | `sliceable` | boolean | yes | Stonks can send it as child orders at other brokers. |
 | `title` | string | yes |  |
@@ -2846,6 +2850,7 @@ One thing the drain waits for, holds or parked (CD-59).
 | `expiry_s` | integer | no |  |
 | `long_jobs` | "wait" \| "checkpoint" \| null | no |  |
 | `origin` | "deploy" \| "console" \| "cli" \| "script" \| "windows" \| "cutover" \| "restore" \| "signal" | yes |  |
+| `override_reason` | string \| null | no |  |
 | `reason` | string | yes |  |
 
 ### DrainStatus
@@ -3519,6 +3524,7 @@ How a conversion before a buy is sized and costed.
 | `computed_at` | date-time | yes |  |
 | `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `metrics` | object | yes |  |
+| `notes` | list[string] | no |  |
 | `passed` | boolean | yes |  |
 | `portfolio_id` | string | yes |  |
 | `target` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
@@ -3910,6 +3916,19 @@ One index the picker can offer.
 | `source` | string \| null | yes |  |
 | `stored` | boolean | yes |  |
 
+### IngestQualityView
+
+A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was checked, set aside and warned about, and which tickers a fallback supplier served.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bars_checked` | integer | no |  |
+| `bars_quarantined` | integer | no |  |
+| `reasons` | dict[str, integer] | no |  |
+| `supplied_by` | dict[str, string] | no |  |
+| `warned_tickers` | list[string] | no |  |
+| `warnings` | dict[str, integer] | no |  |
+
 ### IngestRequest
 
 | Field | Type | Required | Description |
@@ -3928,6 +3947,7 @@ One index the picker can offer.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `kind` | string | yes |  |
+| `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
 | `run_id` | integer | yes |  |
 | `status` | string | yes |  |
 | `tickers_failed` | integer | yes |  |
@@ -3938,9 +3958,11 @@ One index the picker can offer.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `error` | string \| null | yes |  |
+| `error_detail` | string \| null | no |  |
 | `finished_at` | date-time \| null | yes |  |
 | `id` | integer | yes |  |
 | `kind` | string | yes |  |
+| `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
 | `source` | string | yes |  |
 | `started_at` | date-time | yes |  |
 | `status` | string \| null | yes |  |
@@ -4726,6 +4748,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `portfolio_id` | string | yes |  |
 | `real_money` | boolean | yes |  |
 | `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `warnings` | list[string] | no |  |
 
 ### LockboxOpeningView
 
@@ -5642,9 +5665,11 @@ A portfolio's live options state. ``allowed`` is true only when the switch is on
 | `expiry_action` | string | yes |  |
 | `level` | "none" \| "covered" \| "spreads" \| "naked" | yes |  |
 | `levels` | list[[OptionsLevelView](#optionslevelview)] | yes |  |
+| `markets` | string | no |  |
 | `portfolio_id` | string | yes |  |
 | `reason` | string \| null | no | why the level was set |
 | `reasons` | list[string] | yes |  |
+| `region_note` | string \| null | no |  |
 | `stage` | string \| null | yes |  |
 | `updated_at` | date-time \| null | no |  |
 | `updated_by` | string \| null | no |  |
@@ -5732,7 +5757,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `reference_price` | number | yes | The latest close, computed by the server. |
 | `side` | "buy" \| "sell" | yes |  |
 | `source` | "assistant" \| "console" \| "mcp" | yes |  |
-| `status` | "pending" \| "placed" \| "rejected" \| "expired" \| "cancelled" | yes |  |
+| `status` | "pending" \| "placed" \| "rejected" \| "expired" \| "cancelled" \| "withdrawn" \| "voided" \| "needs_recheck" | yes |  |
 | `ticker` | string | yes |  |
 | `user_message_at` | date-time \| null | no |  |
 | `user_quote` | string \| null | no |  |
@@ -6569,6 +6594,19 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `start` | date \| null | yes | First day; null from the start of the history. |
 | `start_value` | number \| null | yes |  |
 | `twr` | number \| null | yes | Time-weighted return over the series. |
+
+### PathItemView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string \| null | yes |  |
+| `detail` | string | yes |  |
+| `key` | string | yes |  |
+| `place` | "follows" \| "strategies" \| "connections" \| "profile" \| "stage" \| "allocation" \| "admin" \| null | yes |  |
+| `required` | any | no |  |
+| `state` | "done" \| "todo" \| "waiting" \| "later" | yes |  |
+| `title` | string | yes |  |
+| `value` | any | no |  |
 
 ### PauseInfo
 
@@ -7726,6 +7764,18 @@ Per-person quota overrides. A kind left out uses the default; null means no limi
 |-------|------|----------|-------------|
 | `granted` | boolean | yes |  |
 | `reason` | string | yes |  |
+
+### RealMoneyPathView
+
+Every gate left between paper and live for one portfolio, in order.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PathItemView](#pathitemview)] | yes |  |
+| `next_key` | string \| null | yes |  |
+| `portfolio_id` | string | yes |  |
+| `ready` | boolean | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### RealMoneyView
 
@@ -9500,6 +9550,7 @@ Rewind's summaries; no body summarises the oldest half.
 |-------|------|----------|-------------|
 | `metrics` | dict[str, number \| null] | yes |  |
 | `notes` | string | yes |  |
+| `options` | object | no |  |
 | `passed` | boolean | yes |  |
 | `test_id` | string | yes |  |
 

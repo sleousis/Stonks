@@ -81,7 +81,7 @@ def test_an_unreadable_partition_fails_only_its_ticker(parquet_lake):
     assert result.failed == ("AAPL.US",)
     assert result.tickers_ok == 1
     assert part.exists()  # never deleted or moved
-    assert "unreadable" in (_last_run(parquet_lake)["error"] or "")
+    assert "unreadable" in (_last_run(parquet_lake)["error_detail"] or "")
 
 
 def test_a_ticker_differing_only_by_case_fails_only_itself(parquet_lake):

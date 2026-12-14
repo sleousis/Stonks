@@ -55,7 +55,31 @@ export function gateFigures(report: GateReportView): { label: string; value: str
         m['tca_gap_bps'] == null ? t('None yet') : t('{n} bps', { n: num(m['tca_gap_bps'], 1) }),
     },
     { label: msg('Tracking error'), value: pct(m['tracking_error']) },
+    { label: msg('Broker link up'), value: pct(m['uptime']) },
   ];
+}
+
+/** One check of a gate report a stage change kept. */
+export interface KeptCheck {
+  name: string;
+  passed: boolean | null;
+  detail: string;
+}
+
+/**
+ * The checks of the gate report a promotion passed (REQ-EXEC-STAGE-13),
+ * read from the stored report. Empty for a demotion or an older row.
+ */
+export function keptChecks(report: Record<string, unknown> | null | undefined): KeptCheck[] {
+  const checks = report?.['checks'];
+  if (!Array.isArray(checks)) return [];
+  return checks
+    .filter((c): c is Record<string, unknown> => typeof c === 'object' && c !== null)
+    .map((c) => ({
+      name: String(c['name'] ?? ''),
+      passed: typeof c['passed'] === 'boolean' ? c['passed'] : null,
+      detail: String(c['detail'] ?? ''),
+    }));
 }
 
 /** The order preview kept with a move up, in one line (REQ-EXEC-STAGE-9). */
@@ -106,6 +130,7 @@ export class LiveStageCard {
   protected readonly checkWords = CHECK_STATE_WORDS;
   protected readonly date = formatDate;
   protected readonly dateTime = formatDateTime;
+  protected readonly keptChecks = keptChecks;
   protected readonly quantity = (n: number) => formatNumber(n);
   protected readonly keptPreview = keptPreviewText;
 

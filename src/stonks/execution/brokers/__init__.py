@@ -130,6 +130,7 @@ def make_broker(
                 allow_short=cfg.allow_short,
                 max_retries=cfg.max_retries,
                 retry_backoff_seconds=cfg.retry_backoff_seconds,
+                timeout_seconds=cfg.timeout_seconds,
             ),
             state_stage_lookup(settings.state.path, DEFAULT_PORTFOLIO_ID),
         )

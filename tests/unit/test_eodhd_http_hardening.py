@@ -141,10 +141,21 @@ def test_redact_secrets_masks_explicit_secret_and_token_params():
 # ---------------------------------------------------------------- retry policy
 
 
-@pytest.mark.parametrize("code", [400, 401, 404, 422])
+@pytest.mark.parametrize("code", [400, 404, 422])
 def test_4xx_raises_immediately_without_retry(no_sleep, code):
     session = _ScriptedSession([_status(code)])
     with pytest.raises(requests.HTTPError):
+        _source(session).fetch_prices("AAPL.US")
+    assert session.calls == 1
+    assert no_sleep == []
+
+
+def test_401_is_a_refused_key_without_retry(no_sleep):
+    """REQ-DATA-SRC-13: a refused key ends the run instead of soft failing."""
+    from stonks.ingest.sources.base import KeyRefusedError
+
+    session = _ScriptedSession([_status(401)])
+    with pytest.raises(KeyRefusedError):
         _source(session).fetch_prices("AAPL.US")
     assert session.calls == 1
     assert no_sleep == []

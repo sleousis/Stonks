@@ -9,6 +9,51 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 
+class EodhdCallCosts(BaseModel):
+    """``[sources.eodhd.call_costs]``: what one EODHD request costs in API
+    calls, by request kind, as EODHD counts them against the daily allowance
+    (REQ-DATA-PERF-4). The defaults are the costs measured on an All-in-one
+    account (CLAUDE.md, ``docs/backfill.md``). A request kind not named here
+    costs ``other``."""
+
+    #: End-of-day prices, splits, dividends, symbol lists and calendars.
+    other: int = Field(default=1, ge=0)
+    #: ``/intraday``, ``/news`` and ``/sentiments``.
+    intraday: int = Field(default=5, ge=0)
+    news: int = Field(default=5, ge=0)
+    sentiment: int = Field(default=5, ge=0)
+    #: ``/fundamentals``, market cap, insiders and macro indicators.
+    fundamentals: int = Field(default=10, ge=0)
+    market_cap: int = Field(default=10, ge=0)
+    insiders: int = Field(default=10, ge=0)
+    macro: int = Field(default=10, ge=0)
+    #: One whole exchange's bars for one day (``/eod-bulk-last-day``).
+    bulk_day: int = Field(default=100, ge=0)
+    #: The account's own usage (``/user``), which EODHD does not count.
+    user: int = Field(default=0, ge=0)
+
+    def by_prefix(self) -> tuple[tuple[str, int], ...]:
+        """``(path prefix, cost)`` pairs, the first match wins."""
+        return (
+            ("/eod-bulk-last-day/", self.bulk_day),
+            ("/fundamentals/", self.fundamentals),
+            ("/historical-market-cap/", self.market_cap),
+            ("/insider-transactions", self.insiders),
+            ("/macro-indicator/", self.macro),
+            ("/intraday/", self.intraday),
+            ("/news", self.news),
+            ("/sentiments", self.sentiment),
+            ("/user", self.user),
+        )
+
+    def cost(self, path: str) -> int:
+        """API calls one request to ``path`` (the part after ``/api``) costs."""
+        for prefix, cost in self.by_prefix():
+            if path.startswith(prefix):
+                return cost
+        return self.other
+
+
 class VendorBudgetSettings(BaseModel):
     """``[ensure.vendor_budget]``: on-demand fetches people start (a
     universe or lab ensure) draw from the vendor's one daily allowance and
@@ -41,6 +86,11 @@ class EnsureSettings(BaseModel):
     #: Data plan per source id (see :func:`stonks.ingest.ensure.vendor_limits`).
     #: EODHD defaults to the free tier, the safe assumption.
     plans: dict[str, str] = Field(default_factory=lambda: {"eodhd": "free"})
+    #: Days of daily history each data plan serves, by source id and plan
+    #: (``0``: no limit). EODHD's free tier serves one year (REQ-DATA-PERF-4).
+    history_days: dict[str, dict[str, int]] = Field(
+        default_factory=lambda: {"eodhd": {"free": 365, "all_in_one": 0}}
+    )
     #: Use one ``fetch_bulk_eod`` call per exchange and day when the plan allows.
     bulk: bool = False
     #: Bulk only when an exchange misses at most this many business days...

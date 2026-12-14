@@ -19,6 +19,7 @@ import dataclasses
 import importlib
 import json
 import math
+import shutil
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -122,7 +123,18 @@ class StrategyRegistry:
         strategy: Strategy,
         reports: Sequence[SurvivalReport],
         strategy_id: str | None = None,
+        *,
+        meta: Mapping[str, Any] | None = None,
+        actor: str | None = None,
+        reason: str | None = None,
     ) -> str:
+        """Write the artifact bundle, then the strategy (``shadow``) and its
+        reports in one transaction. ``meta`` joins ``meta.json`` (lab
+        provenance). With a ``reason`` the registration is also logged in
+        ``status_changes`` (from none to ``shadow``, by ``actor``) in the same
+        transaction (REQ-LAB-XAREA-1). All or nothing (REQ-LAB-RUN-16): when
+        any step fails, the rows roll back and a bundle folder this call
+        created is removed."""
         sid = strategy_id or self._generate_id(strategy)
         # Check before writing any artifact file: a failed INSERT after the
         # write would otherwise overwrite the existing strategy's artifact.
@@ -137,6 +149,37 @@ class StrategyRegistry:
         # as ``fitted_state.json``); the bundle then adds reports and merges
         # its registry metadata into ``meta.json`` without dropping the
         # strategy's own keys.
+        log_actor = _require_actor(actor or "system") if reason is not None else None
+        log_reason = _require_reason(reason, what="registration") if reason is not None else None
+        created = not artifact_path.exists()
+        try:
+            self._write_bundle(strategy, artifact_path, class_path, params, reports, now, meta)
+            self._insert(
+                sid,
+                class_path,
+                params,
+                reports,
+                now,
+                log_actor,
+                log_reason,
+                artifact_sha256=bundle_sha256(artifact_path),
+            )
+        except BaseException:
+            if created:
+                shutil.rmtree(artifact_path, ignore_errors=True)
+            raise
+        return sid
+
+    def _write_bundle(
+        self,
+        strategy: Strategy,
+        artifact_path: Path,
+        class_path: str,
+        params: dict[str, Any],
+        reports: Sequence[SurvivalReport],
+        now: str,
+        meta: Mapping[str, Any] | None,
+    ) -> None:
         save = getattr(strategy, "save", None)
         if callable(save):
             artifact_path.mkdir(parents=True, exist_ok=True)
@@ -147,8 +190,21 @@ class StrategyRegistry:
             params=params,
             reports=list(reports),
             created_at=now,
+            meta=dict(meta or {}),
         ).save()
 
+    def _insert(
+        self,
+        sid: str,
+        class_path: str,
+        params: dict[str, Any],
+        reports: Sequence[SurvivalReport],
+        now: str,
+        actor: str | None,
+        reason: str | None,
+        *,
+        artifact_sha256: str | None,
+    ) -> None:
         with self._state.transaction():
             self._state.execute(
                 """
@@ -164,7 +220,7 @@ class StrategyRegistry:
                     class_path,
                     json.dumps(params, sort_keys=True),
                     sid,
-                    bundle_sha256(artifact_path),
+                    artifact_sha256,
                     now,
                     now,
                 ],
@@ -185,7 +241,19 @@ class StrategyRegistry:
                         now,
                     ],
                 )
-        return sid
+            if actor is not None and reason is not None:
+                self._log(
+                    strategy_id=sid,
+                    kind="status",
+                    from_status=None,
+                    to_status="shadow",
+                    actor=actor,
+                    reason=reason,
+                    override=False,
+                    golive_passed=None,
+                    golive_report=None,
+                    created_at=now,
+                )
 
     def set_status(
         self,

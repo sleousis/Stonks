@@ -262,10 +262,15 @@ def test_an_unexpected_error_fails_only_its_ticker_and_alerts_the_admins(lake):
     result = pipe.run_fundamentals(["AAPL.US", "MSFT.US"])
     assert (result.status, result.tickers_ok, result.tickers_failed) == ("partial", 1, 1)
     assert result.unexpected == ("AAPL.US",)
-    runs = lake.sql("SELECT status, finished_at, error FROM ingest_runs ORDER BY id DESC LIMIT 1")
+    runs = lake.sql(
+        "SELECT status, finished_at, error, error_detail FROM ingest_runs ORDER BY id DESC LIMIT 1"
+    )
     assert runs.iloc[0]["status"] == "partial"
     assert runs.iloc[0]["finished_at"] is not None
-    assert "synthetic programmer bug" in runs.iloc[0]["error"]
+    # REQ-DATA-ING-10: a plain sentence for everyone, the raw error for admins
+    assert "problem on our side" in runs.iloc[0]["error"]
+    assert "synthetic programmer bug" not in runs.iloc[0]["error"]
+    assert "synthetic programmer bug" in runs.iloc[0]["error_detail"]
     assert lake.count_rows("income_statement") == 1
     [alert] = notifier.sent
     assert alert.level == "error"
@@ -328,10 +333,13 @@ def test_every_run_type_closes_run_row_on_ctrl_c(lake, kind):
     pipe = IngestPipeline(source=_AlwaysRaisingSource(KeyboardInterrupt()), lake=lake)
     with pytest.raises(KeyboardInterrupt):
         _invoke(pipe, kind)
-    runs = lake.sql("SELECT status, finished_at, error FROM ingest_runs ORDER BY id DESC LIMIT 1")
+    runs = lake.sql(
+        "SELECT status, finished_at, error, error_detail FROM ingest_runs ORDER BY id DESC LIMIT 1"
+    )
     assert runs.iloc[0]["status"] == "error"
     assert runs.iloc[0]["finished_at"] is not None
-    assert "KeyboardInterrupt" in runs.iloc[0]["error"]
+    assert "problem on our side" in runs.iloc[0]["error"]
+    assert "KeyboardInterrupt" in runs.iloc[0]["error_detail"]
 
 
 @pytest.mark.parametrize("kind", _RUN_KINDS)
@@ -342,10 +350,13 @@ def test_every_run_type_records_an_unexpected_error_and_alerts(lake, kind):
     )
     result = _invoke(pipe, kind)
     assert result.status == "error" and result.unexpected
-    runs = lake.sql("SELECT status, finished_at, error FROM ingest_runs ORDER BY id DESC LIMIT 1")
+    runs = lake.sql(
+        "SELECT status, finished_at, error, error_detail FROM ingest_runs ORDER BY id DESC LIMIT 1"
+    )
     assert runs.iloc[0]["status"] == "error"
     assert runs.iloc[0]["finished_at"] is not None
-    assert "KeyError" in runs.iloc[0]["error"]
+    assert "problem on our side" in runs.iloc[0]["error"]
+    assert "KeyError" in runs.iloc[0]["error_detail"]
     assert len(notifier.sent) == 1
 
 
@@ -356,8 +367,9 @@ def test_every_run_type_redacts_credentials_from_stored_and_logged_errors(lake, 
     pipe = IngestPipeline(source=_AlwaysRaisingSource(exc), lake=lake)
     result = _invoke(pipe, kind)
     assert result.status == "error"
-    runs = lake.sql("SELECT error FROM ingest_runs ORDER BY id DESC LIMIT 1")
-    assert "api_token=***" in runs.iloc[0]["error"]
+    runs = lake.sql("SELECT error, error_detail FROM ingest_runs ORDER BY id DESC LIMIT 1")
+    assert "api_token=***" in runs.iloc[0]["error_detail"]
+    assert secret not in runs.iloc[0]["error_detail"]
     assert secret not in runs.iloc[0]["error"]
     assert secret not in capsys.readouterr().out
 
@@ -388,6 +400,133 @@ def test_eodhd_http_error_never_reaches_ingest_runs_with_api_key(lake, monkeypat
     source = eodhd.EodhdDataSource(api_key=secret, session=_Session())  # type: ignore[arg-type]
     result = IngestPipeline(source=source, lake=lake).run_prices(["AAPL.US"])
     assert result.status == "error"
-    error = lake.sql("SELECT error FROM ingest_runs ORDER BY id DESC LIMIT 1").iloc[0]["error"]
-    assert "HTTPError" in error
-    assert secret not in error
+    row = lake.sql("SELECT error, error_detail FROM ingest_runs ORDER BY id DESC LIMIT 1").iloc[0]
+    assert "HTTPError" in row["error_detail"]
+    assert secret not in row["error_detail"]
+    assert (
+        row["error"]
+        == "The data provider could not supply 1 of 1 item. An admin can see the details."
+    )
+
+
+# ---- a refused data key (REQ-DATA-SRC-13) ------------------------------------
+
+
+class _RefusingSource(FakeDataSource):
+    source_id = "eodhd"
+
+    def __init__(self, fingerprint: str) -> None:
+        super().__init__()
+        self.fingerprint = fingerprint
+
+    def fetch_prices(self, ticker, since=None, until=None):
+        from stonks.ingest.sources.base import KeyRefusedError
+
+        self.price_calls.append(ticker)
+        raise KeyRefusedError(
+            "HTTP 401: Unauthenticated", source_id="eodhd", key_fingerprint=self.fingerprint
+        )
+
+
+def test_a_refused_key_ends_the_run_error_with_the_plain_sentence(lake):
+    from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, clear_refusals, is_refused
+
+    clear_refusals()
+    source = _RefusingSource("fp-1")
+    try:
+        result = IngestPipeline(source=source, lake=lake).run_prices(
+            ["AAPL.US", "MSFT.US", "IBM.US"]
+        )
+        # the first refusal stops the run: no other ticker is asked
+        assert source.price_calls == ["AAPL.US"]
+        assert (result.status, result.tickers_ok, result.tickers_failed) == ("error", 0, 3)
+        assert result.failed == ("AAPL.US", "MSFT.US", "IBM.US")  # none reads as done
+        row = lake.sql(
+            "SELECT status, error, error_detail FROM ingest_runs WHERE id = ?", [result.run_id]
+        ).iloc[0]
+        assert row["status"] == "error"
+        assert row["error"] == KEY_REFUSED_MESSAGE
+        assert "401" in row["error_detail"]
+        assert is_refused("eodhd", "fp-1")
+        assert not is_refused("eodhd", "fp-2")  # a new key is not refused
+    finally:
+        clear_refusals()
+
+
+def test_a_refused_key_is_not_handed_to_the_fallback(lake):
+    from stonks.ingest.key_refusals import clear_refusals
+
+    clear_refusals()
+    fallback = FakeDataSource(prices={"AAPL.US": [_bar("AAPL.US", date(2026, 4, 1))]})
+    try:
+        result = IngestPipeline(
+            source=_RefusingSource("fp-1"), lake=lake, fallback=fallback
+        ).run_prices(["AAPL.US"])
+        assert result.status == "error"
+        assert fallback.price_calls == []
+    finally:
+        clear_refusals()
+
+
+def test_a_run_that_stores_data_forgets_an_old_refusal(lake):
+    from stonks.ingest.key_refusals import clear_refusals, is_refused, record_refusal
+
+    clear_refusals()
+    record_refusal("fake", None)
+    source = FakeDataSource(prices={"AAPL.US": [_bar("AAPL.US", date(2026, 4, 1))]})
+    try:
+        assert IngestPipeline(source=source, lake=lake).run_prices(["AAPL.US"]).status == "ok"
+        assert not is_refused("fake", None)
+    finally:
+        clear_refusals()
+
+
+# ---- corporate actions survive a failed fetch (REQ-DATA-ADJ-6) ------------------
+
+
+class _ActionsSource(FakeDataSource):
+    """Answers dividends and splits from ``data``; raises when ``fail``."""
+
+    def __init__(self, data, *, fail: bool = False) -> None:
+        super().__init__()
+        self.data = data
+        self.fail = fail
+
+    def fetch_company_data(self, ticker, parts):
+        if self.fail:
+            raise DataSourceError(f"HTTP 503 for {ticker}")
+        return self.data[ticker]
+
+
+def _actions(lake) -> tuple[list, list]:
+    divs = lake.sql("SELECT ticker, ex_date, amount FROM dividends ORDER BY ex_date")
+    splits = lake.sql("SELECT ticker, date, ratio FROM stock_splits ORDER BY date")
+    return divs.values.tolist(), splits.values.tolist()
+
+
+def test_a_failed_actions_fetch_leaves_stored_splits_and_dividends_untouched(lake):
+    from stonks.ingest.metadata_bundle import CompanyData, MetadataBundle
+    from stonks.ingest.schemas import DividendRow, StockSplitRow
+
+    stored = CompanyData(
+        metadata=MetadataBundle(
+            dividends=(DividendRow(ticker="AAPL.US", ex_date=date(2026, 2, 9), amount=0.26),),
+            splits=(StockSplitRow(ticker="AAPL.US", date=date(2020, 8, 31), ratio=4.0),),
+        )
+    )
+    parts = ("dividends", "splits")
+    ok = IngestPipeline(source=_ActionsSource({"AAPL.US": stored}), lake=lake)
+    assert ok.run_company_data(["AAPL.US"], parts).status == "ok"
+    before = _actions(lake)
+    assert len(before[0]) == 1 and len(before[1]) == 1
+
+    # the vendor fails: the ticker fails and nothing stored changes
+    failing = IngestPipeline(source=_ActionsSource({}, fail=True), lake=lake)
+    result = failing.run_company_data(["AAPL.US"], parts)
+    assert (result.status, result.tickers_failed) == ("error", 1)
+    assert _actions(lake) == before
+
+    # the vendor answers with nothing: an upsert never erases
+    empty = IngestPipeline(source=_ActionsSource({"AAPL.US": CompanyData()}), lake=lake)
+    assert empty.run_company_data(["AAPL.US"], parts).status == "ok"
+    assert _actions(lake) == before

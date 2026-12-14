@@ -86,3 +86,21 @@ def test_no_option_quotes_is_a_plain_reason_not_an_error(client, settings, peopl
     assert got.status_code == 200, got.text
     reasons = got.json()["reasons"]
     assert len(reasons) == 4 and reasons[0].startswith("no option quotes")
+
+
+def test_an_eu_account_sees_that_live_options_are_us_only(app, client, settings, people):
+    """REQ-ADV-OPTLIVE-14: every card states the US-only limit, and an EU
+    or UK account gets it said for its own region."""
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    url = f"/api/portfolios/{pid}/live/options"
+    view = client.get(url, headers=alice).json()
+    assert "US listed options" in view["markets"]
+    assert view["region_note"] is None  # no account profile yet
+    allow_step_up(app)
+    profile = f"/api/portfolios/{pid}/live/account-profile"
+    assert client.put(profile, json={"jurisdiction": "eu"}, headers=alice).status_code == 200
+    note = client.get(url, headers=alice).json()["region_note"]
+    assert "EU" in note and "US listed options" in note
+    assert client.put(profile, json={"jurisdiction": "us"}, headers=alice).status_code == 200
+    assert client.get(url, headers=alice).json()["region_note"] is None

@@ -119,6 +119,10 @@ class SignalSet:
         )
 
 
+def _no_check() -> None:
+    """No time limit."""
+
+
 class Ranker:
     def __init__(
         self,
@@ -133,6 +137,7 @@ class Ranker:
         universe_id: str | None = None,
         loaders: Mapping[str, Callable[[], Strategy]] | None = None,
         costs: CostModelSettings | None = None,
+        check: Callable[[], None] | None = None,
     ) -> None:
         """``universe_id``: the stored universe the tick trades; names that
         are not members on the tick date are not scored. ``workers`` > 1 scores the strategies that opt in with
@@ -143,7 +148,11 @@ class Ranker:
         ``loaders`` scores these ``id -> loader`` instead of the registry's
         strategies of ``status`` (the model version books, roadmap 22.6).
         ``costs`` is bound to every strategy loaded (22.10,
-        :mod:`stonks.strategies.costs`)."""
+        :mod:`stonks.strategies.costs`). ``check`` runs before every
+        strategy and estimate and raises to stop the whole ranking (the
+        tick's time limit): a failed estimate only drops its ticker, a
+        stopped ranking must never read as "no opinion"."""
+        self._check = check or _no_check
         self._loaders = None if loaders is None else dict(loaders)
         self._costs = costs
         self._allow_short = allow_short
@@ -195,6 +204,7 @@ class Ranker:
         shorts: dict[str, dict[str, float]] = {}
         instances: dict[str, Strategy] = {}
         for sid, load, class_path in sources:
+            self._check()
             # One broken strategy (renamed class path, corrupt artifact, …)
             # must not take down the whole tick; skip it and keep ranking.
             try:
@@ -218,6 +228,7 @@ class Ranker:
                 )
                 if short:
                     shorts[sid] = short
+        self._check()  # the last estimates may have been cut short
         self.signals = SignalSet(
             as_of=as_of,
             scores=scores,
@@ -272,9 +283,10 @@ class Ranker:
         try:
             return score_in_workers(
                 self._lake, safe, tickers, as_of=as_of, threshold=self._threshold,
-                workers=self._workers,
+                workers=self._workers, check=self._check,
             )  # fmt: skip
         except Exception as exc:
+            self._check()
             _log.warning("ranker.parallel_scoring.failed", error=str(exc),
                          error_type=type(exc).__name__)  # fmt: skip
             return {}
@@ -298,6 +310,7 @@ class Ranker:
             ticker_class = asset_classes.get(ticker)
             if ticker_class is None or ticker_class not in allowed:
                 continue
+            self._check()
             try:
                 r = strategy.estimate_return(ticker, as_of, lake)
             except Exception as exc:
