@@ -102,6 +102,7 @@ from stonks.execution.brokers.ibkr.errors import (
     to_broker_error,
 )
 from stonks.execution.brokers.ibkr.orders import broker_ref, to_ib_order
+from stonks.execution.brokers.ibkr.session import priority_lane
 from stonks.execution.brokers.ibkr.settings import GatewayMode, IbkrOrderSettings
 from stonks.execution.brokers.ibkr.status import ibkr_state
 from stonks.execution.fx_conversion import FxFunding
@@ -391,6 +392,11 @@ class IbkrBroker:
         return broker_ref(client_id, self.order_settings.order_ref_max_length)
 
     def place_order(self, order: Order) -> None:
+        # the lookups a submit needs never wait behind other reads
+        with priority_lane():
+            self._place(order)
+
+    def _place(self, order: Order) -> None:
         account = self._ensure_may_trade()
         self._ensure_not_read_only()
         if is_option_id(order.ticker):
@@ -565,6 +571,12 @@ class IbkrBroker:
         )
 
     def cancel_order(self, client_id: str) -> bool:
+        """Cancel our order. No throttle delays it, its own reads of the
+        open orders included (REQ-EXEC-BRK-14)."""
+        with priority_lane():
+            return self._cancel(client_id)
+
+    def _cancel(self, client_id: str) -> bool:
         self._ensure_may_trade()
         ref = self.broker_ref(client_id)
         open_trades = self._open_trades()
@@ -645,9 +657,10 @@ class IbkrBroker:
         """Cancel every working order in the account, hand-placed ones and
         other clients' too (the kill switch in stop-all mode). Works from
         any client id. Returns how many were open."""
-        self.ensure_ready()
-        count = len(self._open_trades())
-        self._guard("global cancel", self.client.global_cancel)
+        with priority_lane():
+            self.ensure_ready()
+            count = len(self._open_trades())
+            self._guard("global cancel", self.client.global_cancel)
         _log.warning("ibkr.orders.global_cancel", open_orders=count)
         return count
 
