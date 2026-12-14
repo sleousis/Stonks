@@ -27,7 +27,7 @@ from stonks.app.serialize import FiniteFloat, to_jsonable
 from stonks.app.strategies import SurvivalReportView
 from stonks.core.options import OptionContract
 from stonks.core.progress import current, plan, step
-from stonks.options.analytics import analyze
+from stonks.options.analytics import IvReason, analyze, shown_iv
 from stonks.options.chain import ChainSnapshot, OptionQuote
 from stonks.options.covered_calls import covered_call_yield
 from stonks.options.payoff import MAX_DTE, PayoffLeg, payoff_structures, structure_payoff
@@ -76,6 +76,10 @@ class OptionQuoteView(BaseModel):
     open_interest: FiniteFloat = None
     #: Our implied vol: the vendor's when it sent one, else solved from the mark.
     iv: FiniteFloat = None
+    #: Why ``iv`` is ``null``: ``no_two_sided_quote``, ``below_intrinsic``
+    #: (the price is at or below what exercise is worth), ``no_spot``,
+    #: ``expired`` or ``no_solution``. ``null`` when there is a vol.
+    iv_reason: IvReason | None = None
     delta: FiniteFloat = None
     gamma: FiniteFloat = None
     #: Money per share per calendar day.
@@ -312,6 +316,7 @@ def _underlying_view(s: UnderlyingSummary) -> OptionUnderlyingView:
 def _quote_view(quote: OptionQuote, spot: float | None) -> OptionQuoteView:
     a = analyze(quote, spot)
     g = a.greeks
+    iv, iv_reason = shown_iv(a)
     return OptionQuoteView(
         contract_id=quote.contract_id,
         bid=quote.bid,
@@ -319,7 +324,8 @@ def _quote_view(quote: OptionQuote, spot: float | None) -> OptionQuoteView:
         mark=a.mark,
         volume=quote.volume,
         open_interest=quote.open_interest,
-        iv=a.iv,
+        iv=iv,
+        iv_reason=iv_reason,
         delta=g.delta if g else None,
         gamma=g.gamma if g else None,
         theta=g.theta_per_day if g else None,

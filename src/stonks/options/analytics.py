@@ -3,7 +3,8 @@
 Vendors send Greeks in different units and some send none, so risk uses
 Greeks we compute: the vendor's implied vol when it sent one, else the vol
 implied by the quote's mark, then the pricing model's Greeks at that vol.
-A quote whose vol cannot be found has no Greeks (never a guess).
+A quote whose vol cannot be found has no Greeks (never a guess) and says
+why in ``iv_reason`` (REQ-ADV-OPTVIEW-12).
 
 Every function takes a :class:`~stonks.options.market.PricingMarket`
 (Treasury rates to each expiry and the dividends known on the day,
@@ -12,9 +13,11 @@ roadmap 17.7). Without one it prices in a flat market of ``rate``.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 from stonks.core.options import OptionContract
 from stonks.options.chain import ChainSnapshot, OptionQuote
@@ -22,10 +25,30 @@ from stonks.options.market import PricingMarket, market_or_flat
 from stonks.options.pricing import (
     Greeks,
     PricingInputs,
+    PricingModel,
     default_model_for,
     pricing_model,
 )
+from stonks.options.pricing.base import MIN_VOL
 from stonks.options.risk import OptionRiskView
+
+#: Why a quote has no implied vol:
+#: ``no_spot`` the underlying has no price that day, ``expired`` no time is
+#: left, ``no_two_sided_quote`` no bid and ask to price from,
+#: ``below_intrinsic`` the price is at or below what exercise is worth, so
+#: no vol explains it, ``no_solution`` no vol in the model's range does.
+IvReason = Literal["no_spot", "expired", "no_two_sided_quote", "below_intrinsic", "no_solution"]
+
+#: The reasons in words, for a terminal.
+IV_REASON_TEXT: dict[IvReason, str] = {
+    "no_spot": "no underlying price",
+    "expired": "expired",
+    "no_two_sided_quote": "no two-sided quote",
+    "below_intrinsic": "at or below intrinsic",
+    "no_solution": "no vol fits the price",
+}
+
+_MARK_TOLERANCE = 1e-6
 
 
 @dataclass(frozen=True)
@@ -33,6 +56,20 @@ class QuoteAnalytics:
     iv: float | None
     greeks: Greeks | None
     mark: float | None
+    #: Set exactly when ``iv`` is ``None``.
+    iv_reason: IvReason | None = None
+
+
+def _unsolved_reason(
+    quote: OptionQuote, spot: float, model: PricingModel, base: PricingInputs
+) -> IvReason:
+    """Why no vol was found. A last trade may stand in for a missing market,
+    but when it solves to nothing the missing market is the reason."""
+    mark = quote.mark
+    if mark is None or not quote.two_sided:
+        return "no_two_sided_quote"
+    floor = max(quote.contract.intrinsic(spot), model.price(base.with_vol(MIN_VOL)))
+    return "below_intrinsic" if mark <= floor + _MARK_TOLERANCE else "no_solution"
 
 
 def analyze(
@@ -47,18 +84,31 @@ def analyze(
     mark = quote.mark
     spot = spot or quote.underlying_price
     contract = quote.contract
-    if spot is None or contract.year_fraction(quote.as_of) <= 0:
-        return QuoteAnalytics(None, None, mark)
+    if not spot:
+        return QuoteAnalytics(None, None, mark, "no_spot")
+    if contract.year_fraction(quote.as_of) <= 0:
+        return QuoteAnalytics(None, None, mark, "expired")
     model = pricing_model(model_name) if model_name else default_model_for(contract)
     base = market_or_flat(market, rate, dividend_yield).inputs(
         contract, quote.as_of, spot=spot, vol=0.2
     )
-    iv = quote.iv
+    # some vendors send 0 for a vol they could not work out: that is no vol
+    iv = quote.iv if quote.iv is not None and math.isfinite(quote.iv) and quote.iv > 0 else None
     if iv is None and mark is not None:
         iv = model.implied_vol(base, mark)
     if iv is None:
-        return QuoteAnalytics(None, None, mark)
+        return QuoteAnalytics(None, None, mark, _unsolved_reason(quote, spot, model, base))
     return QuoteAnalytics(iv, model.greeks(base.with_vol(iv)), mark)
+
+
+def shown_iv(a: QuoteAnalytics) -> tuple[float | None, IvReason | None]:
+    """The vol a person sees, and why there is none. A price at exactly
+    intrinsic solves to the bottom of the model's range, which would read as
+    0 percent: it shows as no vol. The Greeks keep it, since risk needs the
+    delta of a contract that moves like the stock."""
+    if a.iv is not None and a.iv <= MIN_VOL:
+        return None, "below_intrinsic"
+    return a.iv, a.iv_reason
 
 
 def model_mark(

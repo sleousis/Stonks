@@ -65,7 +65,7 @@ from stonks.lab.preflight import (
     PreflightError,
     PreflightReport,
     ensure_issue,
-    forecast_cutoff_issues,
+    forecast_issues,
     run_preflight,
 )
 from stonks.lab.survival.base import SurvivalSuite, TuningSetup
@@ -318,12 +318,15 @@ class LabRunner:
         class_path = f"{strategy_cls.__module__}:{strategy_cls.__name__}"
         if self._heatmap is not None:  # a bad axis name fails before any work
             pick_axes(strategy_cls.parameter_spec(), self._heatmap, set(fixed_params or {}))
-        # the pretraining cutoff rule (roadmap 23.11) holds even with the
-        # preflight off, and before any data is fetched
-        cutoff_issues = forecast_cutoff_issues(dataset, strategy_cls, fixed_params)
-        if cutoff_issues:
-            _log.error("lab.forecast_cutoff", strategy=class_path)
-            raise PreflightError(PreflightReport(cutoff_issues))
+        # the pretraining cutoff rule (roadmap 23.11) and the check that the
+        # model is installed (REQ-ADV-FCAST-8) hold even with the preflight
+        # off, and before any data is fetched
+        blocking = forecast_issues(dataset, strategy_cls, fixed_params)
+        if blocking:
+            _log.error(
+                "lab.forecast_refused", strategy=class_path, codes=[i.code for i in blocking]
+            )
+            raise PreflightError(PreflightReport(blocking))
         plan(lab_run_stages(heatmap=self._heatmap is not None))
         with step("data", "Loading data", weight=2):
             dataset, ensured, missed = prepare_or_warn(

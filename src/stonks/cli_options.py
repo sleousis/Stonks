@@ -73,7 +73,7 @@ def chain(
 ) -> None:
     """One day's chain with our implied vol and Greeks."""
     from stonks.cli import _open_lake, _settings
-    from stonks.options.analytics import analyze
+    from stonks.options.analytics import IV_REASON_TEXT, analyze, shown_iv
     from stonks.options.store import OptionStore
 
     day = require_day(as_of, "--as-of")
@@ -93,11 +93,13 @@ def chain(
         def f(x: Any, fmt: str = ".2f") -> str:
             return "" if x is None else format(x, fmt)
 
+        iv, why = shown_iv(a)
+
         table.add_row(
             q.contract_id,
             f(q.bid),
             f(q.ask),
-            f(a.iv, ".3f"),
+            f(iv, ".3f") if why is None else f"- ({IV_REASON_TEXT[why]})",
             f(g.delta if g else None, ".3f"),
             f(g.gamma if g else None, ".4f"),
             f(g.vega_per_point if g else None, ".3f"),

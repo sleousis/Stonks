@@ -31,6 +31,16 @@ STREAM_STATES: tuple[StreamState, ...] = (
     "failed",
 )
 GapReason = Literal["startup", "disconnect", "stale", "delayed"]
+#: What went wrong last, as a closed set a person's sentence is picked from
+#: (``app/stream.py``). ``login``: the vendor refused the credentials.
+StreamProblem = Literal["login", "disconnect", "stale", "bar_write", "backfill"]
+STREAM_PROBLEMS: tuple[StreamProblem, ...] = (
+    "login",
+    "disconnect",
+    "stale",
+    "bar_write",
+    "backfill",
+)
 GAP_REASONS: tuple[GapReason, ...] = ("startup", "disconnect", "stale", "delayed")
 RecordingState = Literal["off", "on", "stopped"]
 RECORDING_STATES: tuple[RecordingState, ...] = ("off", "on", "stopped")
@@ -79,7 +89,9 @@ class StreamHealth:
     backfills_failed: int = 0
     gaps: deque[Gap] = field(default_factory=lambda: deque[Gap](maxlen=50))
     gaps_total: dict[str, int] = field(default_factory=lambda: dict.fromkeys(GAP_REASONS, 0))
+    #: The last error's raw text (logs and admins) and its kind.
     last_error: str | None = None
+    last_problem: StreamProblem | None = None
     #: Delayed quotes and bars received.
     delayed_events: int = 0
     #: Trades, live quotes and live bars received.
@@ -95,6 +107,11 @@ class StreamHealth:
     #: (a full disk), with the reason (REQ-ADV-STREAM-18).
     recording: RecordingState = "off"
     recording_error: str | None = None
+
+    def note_error(self, problem: StreamProblem, text: str) -> None:
+        """Keep the last error: its kind and its raw text."""
+        self.last_problem = problem
+        self.last_error = text
 
     def count(self, event: StreamEvent, now: datetime) -> None:
         self.events[event.kind] = self.events.get(event.kind, 0) + 1
@@ -139,6 +156,7 @@ class StreamHealth:
             "gaps": [g.as_dict() for g in self.gaps],
             "gaps_total": dict(self.gaps_total),
             "last_error": self.last_error,
+            "last_problem": self.last_problem,
             "delayed_events": self.delayed_events,
             "live_events": self.live_events,
             "delayed_only": self.delayed_only,
@@ -168,6 +186,7 @@ class StreamHealth:
         recording = data.get("recording") or {}
         rec_state = recording.get("state")
         limit = symbols.get("limit")
+        problem = data.get("last_problem")
         health = cls(
             source=str(data.get("source") or "unknown"),
             state=state if state in STREAM_STATES else "idle",
@@ -185,6 +204,7 @@ class StreamHealth:
             backfills_ok=int(backfills.get("ok") or 0),
             backfills_failed=int(backfills.get("failed") or 0),
             last_error=data.get("last_error"),
+            last_problem=problem if problem in STREAM_PROBLEMS else None,
             delayed_events=int(data.get("delayed_events") or 0),
             live_events=int(data.get("live_events") or 0),
             tickers=[str(t) for t in data.get("tickers") or []],

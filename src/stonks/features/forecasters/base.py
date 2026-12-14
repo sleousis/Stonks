@@ -163,8 +163,26 @@ class Forecaster(ABC):
 
     @classmethod
     def is_available(cls) -> bool:
-        """True when every package in :attr:`requires` can be imported."""
-        return all(importlib.util.find_spec(m) is not None for m in cls.requires)
+        """True when the model can run on this machine."""
+        return cls.unavailable_reason() is None
+
+    @classmethod
+    def missing(cls) -> list[str]:
+        """The packages in :attr:`requires` that cannot be imported."""
+        return [m for m in cls.requires if importlib.util.find_spec(m) is None]
+
+    @classmethod
+    def unavailable_reason(cls) -> str | None:
+        """Why the model cannot run here, with the install hint, or ``None``
+        when it can. Looks only: no import, no download. The lab preflight
+        asks before a run starts (REQ-ADV-FCAST-8)."""
+        gone = cls.missing()
+        if not gone:
+            return None
+        hint = (
+            f": install the optional group with `uv sync --extra {cls.extra}`" if cls.extra else ""
+        )
+        return f"forecaster {cls.name!r} needs {', '.join(gone)}{hint}"
 
     @abstractmethod
     def predict_batch(

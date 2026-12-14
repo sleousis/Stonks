@@ -10,6 +10,7 @@ import { TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
 import { tickerChips } from '../../../testing/ticker-field';
+import type { OptionChainView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
@@ -33,6 +34,7 @@ describe('OptionsPage', () => {
   let chainQueries: string[];
   let underlyings: unknown[];
   let payoffFails: boolean;
+  let chain: OptionChainView;
 
   async function open(): Promise<void> {
     TestBed.configureTestingModule({
@@ -62,6 +64,7 @@ describe('OptionsPage', () => {
     chainQueries = [];
     underlyings = [UNDERLYING];
     payoffFails = false;
+    chain = CHAIN;
   });
 
   afterEach(() => controller.verify());
@@ -96,7 +99,7 @@ describe('OptionsPage', () => {
         return req.flush(STRUCTURES);
       case '/api/options/chains/AAPL.US':
         chainQueries.push(url.search);
-        return req.flush(CHAIN);
+        return req.flush(chain);
       case '/api/options/covered-calls':
         return req.flush({ portfolio_id: 'pf_default', delta: 0.3, dte: 30, rows: [], income: 0 });
       case '/api/jobs/ob-1':
@@ -181,6 +184,26 @@ describe('OptionsPage', () => {
     expect(chain.querySelector('.spot-row')).toBeNull();
     expect(chain.textContent).toContain('Barone-Adesi Whaley (American)');
     expect(chainQueries).toEqual(['']);
+  });
+
+  it('shows a dash with a reason to tap where the IV could not be solved', async () => {
+    const row = CHAIN.rows[0];
+    chain = {
+      ...CHAIN,
+      rows: [{ ...row, call: { ...row.call!, iv: null, iv_reason: 'below_intrinsic' } }],
+    };
+    await open();
+    const tips = [...el.querySelectorAll('.chain tbody app-help-tip')];
+    expect(tips.length).toBe(1);
+    const cell = tips[0].closest('td')!;
+    expect(cell.textContent!.trim()).toBe('–');
+    expect(tips[0].querySelector('button')!.getAttribute('aria-label')).toBe(
+      'Why is there no implied volatility?',
+    );
+    const panel = tips[0].querySelector<HTMLElement>('[popover]')!;
+    panel.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' }));
+    fixture.detectChanges();
+    expect(panel.textContent).toContain('at or below what using the option now is worth');
   });
 
   it('asks for another date and expiry, and switches to puts only', async () => {

@@ -26492,6 +26492,24 @@
             ],
             "title": "Iv"
           },
+          "iv_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_spot",
+                  "expired",
+                  "no_two_sided_quote",
+                  "below_intrinsic",
+                  "no_solution"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iv Reason"
+          },
           "mark": {
             "anyOf": [
               {
@@ -46380,6 +46398,17 @@
               }
             ],
             "title": "Last Error"
+          },
+          "last_error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error Detail"
           },
           "last_event_age_seconds": {
             "anyOf": [
@@ -99259,7 +99288,7 @@
     },
     "/api/schedule": {
       "get": {
-        "description": "Scheduled jobs with their next fire, and the most recent runs.",
+        "description": "Scheduled jobs with their next fire, and the most recent runs. A raw\nerror in a run's ``detail`` (``error_detail``) is for admins only.",
         "operationId": "getSchedule",
         "parameters": [
           {

@@ -25,9 +25,8 @@ ABORTED_MESSAGE = (
 )
 
 
-def plain_run_error(exc: BaseException, *, failed: int, total: int) -> str:
-    """The sentence everyone reads for a run whose last failure was ``exc``,
-    with ``failed`` of ``total`` units failed."""
+def known_cause(exc: BaseException) -> str | None:
+    """The sentence for a failure whose cause a person can act on, else ``None``."""
     if isinstance(exc, KeyRefusedError):
         return KEY_REFUSED_MESSAGE
     if isinstance(exc, QuotaExceededError):
@@ -36,6 +35,15 @@ def plain_run_error(exc: BaseException, *, failed: int, total: int) -> str:
         return RATE_MESSAGE
     if isinstance(exc, UnsupportedCapabilityError):
         return UNSUPPORTED_MESSAGE
+    return None
+
+
+def plain_run_error(exc: BaseException, *, failed: int, total: int) -> str:
+    """The sentence everyone reads for a run whose last failure was ``exc``,
+    with ``failed`` of ``total`` units failed."""
+    cause = known_cause(exc)
+    if cause is not None:
+        return cause
     count = f"{failed} of {total}" if total else str(failed)
     count += " item" if (total or failed) == 1 else " items"
     if isinstance(exc, DataSourceError | OSError | ValueError):

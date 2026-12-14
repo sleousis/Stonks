@@ -152,6 +152,18 @@ class ScheduledJobView(BaseModel):
 RunOrigin = Literal["schedule", "run_now", "outside"]
 
 
+#: The key a job keeps a raw error under, at any depth of its detail.
+RAW_ERROR_KEY = "error_detail"
+
+
+def _without_raw_errors(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_raw_errors(v) for k, v in value.items() if k != RAW_ERROR_KEY}
+    if isinstance(value, list):
+        return [_without_raw_errors(v) for v in value]
+    return value
+
+
 class ScheduledRunView(BaseModel):
     id: str
     job_name: str
@@ -170,8 +182,11 @@ class ScheduledRunView(BaseModel):
     origin: RunOrigin = "schedule"
 
     @classmethod
-    def of(cls, r: RunRecord) -> ScheduledRunView:
+    def of(cls, r: RunRecord, *, admin: bool = False) -> ScheduledRunView:
+        """``admin`` keeps the raw errors a job left in its detail."""
         fields = {f: getattr(r, f) for f in cls.model_fields if f != "origin"}
+        if not admin:
+            fields["detail"] = _without_raw_errors(fields["detail"])
         origin: RunOrigin = "run_now" if r.run_key.startswith(MANUAL_PREFIX) else "schedule"
         return cls(**fields, origin=origin)
 
@@ -451,7 +466,8 @@ class ScheduleService:
         facts = self._install_facts({action})
         return self._off_reason(action, facts) is None
 
-    def overview(self, *, limit: int = 50) -> ScheduleView:
+    def overview(self, *, limit: int = 50, admin: bool = False) -> ScheduleView:
+        """Every scheduled job and its recent runs. ``admin`` keeps raw errors."""
         now = self._clock()
         jobs = []
         specs = self._specs()
@@ -473,7 +489,7 @@ class ScheduleService:
             )
         limit = min(limit, RECENT_RUNS_MAX)
         store = self._store()
-        recent = [ScheduledRunView.of(r) for r in store.recent(limit=limit)]
+        recent = [ScheduledRunView.of(r, admin=admin) for r in store.recent(limit=limit)]
         recent = sorted(
             recent + self._outside_runs(jobs, limit), key=lambda r: r.started_at, reverse=True
         )[:limit]
