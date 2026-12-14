@@ -37,7 +37,7 @@
       } @else {
         <app-status-pill status="draft" />
       }
-      @if (dirty()) {
+      @if (saveError()) {
         <app-status-pill status="pending" [label]="'Unsaved changes' | t" />
       }
     </div>
@@ -355,6 +355,8 @@
         [specInterval]="spec()?.interval ?? '1d'"
         [specTickers]="spec()?.universe?.tickers ?? null"
         [assetClass]="spec()?.universe?.asset_classes?.[0] ?? 'equity'"
+        [hypothesis]="spec()?.hypothesis ?? ''"
+        (hypothesisChange)="setHypothesis($event)"
         [ensureSaved]="ensureSaved"
       />
     }
@@ -365,10 +367,16 @@
     <app-draft-ship [draft]="d" [ensureSaved]="ensureSaved" (changed)="onDraftChanged($event)" />
   </div>
 
-  @if (dirty()) {
-    <div class="save-bar" role="region" [attr.aria-label]="'Unsaved changes' | t">
-      <span>{{ 'Unsaved changes' | t }}</span>
-      <button type="button" class="btn" (click)="discard()">{{ 'Discard' | t }}</button>
+  <!-- Edits save on their own. This shows only when a save failed. -->
+  @if (saveError(); as why) {
+    <div class="save-bar" role="region" [attr.aria-label]="'Changes not saved' | t">
+      <p role="alert">
+        <strong>{{ 'Your changes are not saved yet. They are still on this page.' | t }}</strong>
+        {{ why }}
+      </p>
+      <button type="button" class="btn" [disabled]="saving()" (click)="discard()">
+        {{ 'Discard' | t }}
+      </button>
       <button
         type="button"
         class="btn btn-primary"
@@ -376,7 +384,7 @@
         [attr.aria-busy]="saving()"
         (click)="save()"
       >
-        {{ saving() ? ('Saving…' | t) : ('Save' | t) }}
+        {{ saving() ? ('Saving…' | t) : ('Retry' | t) }}
       </button>
     </div>
   }

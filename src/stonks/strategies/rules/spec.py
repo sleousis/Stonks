@@ -299,6 +299,9 @@ class RuleSpec(_Strict):
     version: Literal[1]
     name: str = Field(default="", max_length=100)
     description: str = Field(default="", max_length=2000)
+    #: Why the rules should work: the edge and who pays for it (P1). The
+    #: registered strategy shows it on its card.
+    hypothesis: str = Field(default="", max_length=4000)
     interval: str = "1d"
     universe: UniverseFilter = Field(default_factory=UniverseFilter)
     indicators: list[Indicator] = Field(min_length=1, max_length=32)

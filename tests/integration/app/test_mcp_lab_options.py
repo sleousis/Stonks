@@ -180,6 +180,7 @@ async def test_lab_run_draft_takes_test_options(mcp):
             "survival_tests": ["oos"],
             "test_options": {"oos": {"min_trades": 0}},
             "benchmark": "none",
+            "hypothesis": "Slow money keeps buying what already rises.",
         },
     )
     assert job["params"]["request"]["test_options"] == {"oos": {"min_trades": 0}}

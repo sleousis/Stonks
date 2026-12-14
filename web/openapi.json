@@ -9401,6 +9401,52 @@
         "title": "DraftCreate",
         "type": "object"
       },
+      "DraftJob": {
+        "description": "A draft's background job and the request it ran, so a client can\nshow the job again and send the same request once more.",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          },
+          "request": {
+            "additionalProperties": true,
+            "title": "Request",
+            "type": "object"
+          }
+        },
+        "required": [
+          "job",
+          "request"
+        ],
+        "title": "DraftJob",
+        "type": "object"
+      },
+      "DraftJobs": {
+        "description": "The newest backtest and lab run of a draft, in whatever state they\nare. The same on every device and after a reload.",
+        "properties": {
+          "backtest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lab_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "DraftJobs",
+        "type": "object"
+      },
       "DraftLabRunRequest": {
         "description": "A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A\nrule draft's spec is fixed (it has no tunable parameters); a code\ndraft's class is tuned over its parameter space. Registering\n(``register_strategy`` always, ``register_if_passes`` only on a pass)\nlinks the new strategy to the draft.",
         "properties": {
@@ -103667,6 +103713,104 @@
           "studio"
         ],
         "x-permission": "strategy.go_live"
+      }
+    },
+    "/api/studio/drafts/{draft_id}/jobs": {
+      "get": {
+        "description": "The draft's newest backtest and lab run with the request each ran, in\nwhatever state they are, so a reload or another device shows the same.",
+        "operationId": "getDraftJobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftJobs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Draft Jobs",
+        "tags": [
+          "studio"
+        ]
       }
     },
     "/api/studio/drafts/{draft_id}/lab-runs": {

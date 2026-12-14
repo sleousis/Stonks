@@ -608,7 +608,7 @@
               }
             ],
             "default": null,
-            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
+            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
             "title": "Source Code"
           },
           "spec": {
@@ -4246,7 +4246,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Deprecated alias of run_draft_lab. Queue tune -> fit -> survival suite for a draft (a rule draft's spec\nis fixed; a code draft is tuned). Returns the job; wait_for_job gives\nthe verdict and survival reports. Registering (register_strategy, or\nregister_if_passes for a passing run only) needs confirm=true\n(preview otherwise), like register_draft.",
+      "description": "Deprecated alias of run_draft_lab. Queue tune -> fit -> survival suite for a draft (a rule draft's spec\nis fixed; a code draft is tuned). It needs a hypothesis of at least 20\ncharacters first: pass one, or keep it in the spec (a code draft's\nclass declares it). Returns the job; wait_for_job gives\nthe verdict and survival reports. Registering (register_strategy, or\nregister_if_passes for a passing run only) needs confirm=true\n(preview otherwise), like register_draft.",
       "input_schema": {
         "properties": {
           "benchmark": {
@@ -7843,7 +7843,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Queue tune -> fit -> survival suite for a draft (a rule draft's spec\nis fixed; a code draft is tuned). Returns the job; wait_for_job gives\nthe verdict and survival reports. Registering (register_strategy, or\nregister_if_passes for a passing run only) needs confirm=true\n(preview otherwise), like register_draft.",
+      "description": "Queue tune -> fit -> survival suite for a draft (a rule draft's spec\nis fixed; a code draft is tuned). It needs a hypothesis of at least 20\ncharacters first: pass one, or keep it in the spec (a code draft's\nclass declares it). Returns the job; wait_for_job gives\nthe verdict and survival reports. Registering (register_strategy, or\nregister_if_passes for a passing run only) needs confirm=true\n(preview otherwise), like register_draft.",
       "input_schema": {
         "properties": {
           "benchmark": {
@@ -10585,7 +10585,7 @@
               }
             ],
             "default": null,
-            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
+            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
             "title": "Source Code"
           },
           "spec": {

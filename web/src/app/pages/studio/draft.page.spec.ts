@@ -11,7 +11,7 @@ import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
 import { lockboxView } from '../../../testing/lab-fixtures';
 import { RSI_TEMPLATE_SPEC, SCHEMA, makeDraft } from '../../../testing/studio-fixtures';
-import { DraftPage } from './draft.page';
+import { AUTOSAVE_MS, DraftPage } from './draft.page';
 
 const VALID: DraftValidation = { valid: true, issues: [] };
 const allowed = signal(true);
@@ -52,6 +52,9 @@ describe('DraftPage', () => {
   afterEach(() => {
     allowed.set(true);
     // The test and ship tabs load reference data in the background.
+    controller
+      .match((r) => r.url.endsWith('/jobs'))
+      .forEach((r) => r.flush({ backtest: null, lab_run: null }));
     controller.match('/api/lab/cost-models').forEach((r) => r.flush([]));
     controller.match('/api/lab/survival-presets').forEach((r) => r.flush([]));
     controller.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));
@@ -132,23 +135,25 @@ describe('DraftPage', () => {
     expect(document.activeElement).toBe(maxPos);
   });
 
-  it('saves the edited spec with PATCH and clears the unsaved state', async () => {
+  it('saves an edit on its own, without a click or a toast (REQ-STRAT-STUDIO-14)', async () => {
     await answerValidation(VALID);
     const period = el.querySelector('#rb-ind-period-0') as HTMLInputElement;
     period.value = '10';
     period.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(el.textContent).toContain('Unsaved changes');
-    await answerValidation(VALID);
-
-    const save = el.querySelector('.save-bar .btn-primary') as HTMLButtonElement;
-    save.click();
-    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+    const req = await nextRequest(
+      controller,
+      '/api/studio/drafts/draft_abc123',
+      'PATCH',
+      AUTOSAVE_MS + 2000,
+    );
     const sent = req.request.body as { spec: { indicators: { period?: number }[] } };
     expect(sent.spec.indicators[0].period).toBe(10);
     req.flush(makeDraft({ spec: sent.spec }));
     await settle();
     expect(el.querySelector('.save-bar')).toBeNull();
+    expect(el.querySelector('.save-btn')?.textContent).toContain('Saved');
+    controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
   });
 
   describe('saving while typing (UX-05)', () => {
@@ -177,7 +182,63 @@ describe('DraftPage', () => {
       expect(await saving).toBe(true);
       await settle();
       expect(page().dirty()).toBe(true);
-      expect(el.textContent).toContain('Unsaved changes');
+      // The rest saves on its own.
+      const rest = await nextRequest(
+        controller,
+        '/api/studio/drafts/draft_abc123',
+        'PATCH',
+        AUTOSAVE_MS + 2000,
+      );
+      const spec = (rest.request.body as { spec: Record<string, unknown> }).spec;
+      expect(spec['name']).toBe('Second');
+      rest.flush(makeDraft({ spec }));
+      await settle();
+      expect(page().dirty()).toBe(false);
+      controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
+    });
+
+    it('keeps the edit and says so when a save fails, and saves it on Retry', async () => {
+      await answerValidation(VALID);
+      await editName('Offline edit');
+      const saving = page().save();
+      (await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH')).flush(
+        { title: 'Server error', status: 500, detail: 'the disk is full' },
+        { status: 500, statusText: 'Server Error' },
+      );
+      expect(await saving).toBe(false);
+      await settle();
+      const bar = el.querySelector('.save-bar')!;
+      expect(bar.querySelector('[role=alert]')!.textContent).toContain('still on this page');
+      expect((el.querySelector('#rb-name') as HTMLInputElement).value).toBe('Offline edit');
+      // It does not keep sending the version that failed.
+      await tick(AUTOSAVE_MS + 200);
+      expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
+
+      bar.querySelector<HTMLButtonElement>('.btn-primary')!.click();
+      const again = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      const spec = (again.request.body as { spec: Record<string, unknown> }).spec;
+      expect(spec['name']).toBe('Offline edit');
+      again.flush(makeDraft({ spec }));
+      await settle();
+      expect(el.querySelector('.save-bar')).toBeNull();
+      controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
+    });
+
+    it('keeps the hypothesis typed on the Test tab with the rules (REQ-STRAT-STUDIO-23)', async () => {
+      await answerValidation(VALID);
+      fixture.componentRef.setInput('tab', 'test');
+      fixture.detectChanges();
+      await settle();
+      const box = el.querySelector('#t-hypothesis') as HTMLTextAreaElement;
+      box.value = 'Forced sellers overshoot, then the price comes back.';
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      const saving = page().save();
+      const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      const spec = (req.request.body as { spec: Record<string, unknown> }).spec;
+      expect(spec['hypothesis']).toBe('Forced sellers overshoot, then the price comes back.');
+      req.flush(makeDraft({ spec }));
+      expect(await saving).toBe(true);
       controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
     });
 
@@ -235,18 +296,33 @@ describe('DraftPage', () => {
     expect(text).toContain('Sign in again to check the rules');
   });
 
-  it('asks before leaving with unsaved changes', async () => {
+  it('saves before leaving, and asks only when that fails', async () => {
     await answerValidation(VALID);
     expect(await fixture.componentInstance.canLeave()).toBe(true);
+    const name = el.querySelector('#rb-name') as HTMLInputElement;
+    const type = (value: string) => {
+      name.value = value;
+      name.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type('Kept');
+    const leaving = fixture.componentInstance.canLeave();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+    req.flush(makeDraft({ spec: (req.request.body as { spec: Record<string, unknown> }).spec }));
+    expect(await leaving).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
 
-    const name = el.querySelector('#rb-name') as HTMLInputElement;
-    name.value = 'Changed';
-    name.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    type('Lost');
     confirm.mockResolvedValueOnce(false);
-    expect(await fixture.componentInstance.canLeave()).toBe(false);
-    await answerValidation(VALID);
+    const staying = fixture.componentInstance.canLeave();
+    (await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH')).flush(
+      { title: 'Server error', status: 500, detail: 'down' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    expect(await staying).toBe(false);
+    expect(confirm).toHaveBeenCalled();
+    await settle();
+    controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
   });
 
   describe('rename focus (UI-21)', () => {
@@ -317,6 +393,8 @@ describe('DraftPage', () => {
     await settle();
     await tick(500);
     expect(controller.match('/api/studio/spec/validate')).toEqual([]);
-    expect((el.querySelector('.save-bar .btn-primary') as HTMLButtonElement).disabled).toBe(true);
+    expect((el.querySelector('.save-btn') as HTMLButtonElement).disabled).toBe(true);
+    await tick(AUTOSAVE_MS + 200);
+    expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
   });
 });

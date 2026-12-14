@@ -60,6 +60,7 @@ from stonks.strategies.base import BaseStrategy
 
 class AlwaysUp(BaseStrategy):
     id = "always_up"
+    hypothesis = "Stocks rise over years because holders are paid for the risk"
 
     @classmethod
     def parameter_spec(cls):
@@ -279,6 +280,85 @@ def test_lab_run_uses_the_draft_spec_and_can_register(svc, studio):
     assert refreshed.status == "registered"
     assert refreshed.registered_strategy_id == sid
     assert refreshed.strategy_status == "shadow"
+
+
+# ---- the hypothesis before the first lab run (P1) ---------------------------
+
+WHY = "Slow investors chase a trend for weeks and pay the early ones"
+
+
+def test_a_rule_lab_run_needs_a_hypothesis_first(svc, studio):
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    for sent in (None, "it goes up"):
+        with pytest.raises(ValidationError, match="write a hypothesis of at least 20"):
+            studio.submit_lab_run(draft.id, _lab(hypothesis=sent))
+    assert svc.jobs.list(limit=10, offset=0).total == 0
+
+
+def test_the_drafts_hypothesis_is_recorded_and_lands_on_the_card(svc, studio):
+    draft = studio.create_draft(DraftCreate(name="t", spec={**TREND, "hypothesis": WHY}))
+    job = studio.submit_lab_run(draft.id, _lab(hypothesis=None))
+    assert job.params["request"]["hypothesis"] == WHY  # the trial ledger's copy
+    svc.jobs.wait(job.id, timeout=120)
+    sid = studio.register_draft(draft.id).registered_strategy_id
+    assert svc.strategies.get(sid).metadata.hypothesis == WHY
+    assert svc.strategies.promotion_warnings(sid) == []
+    with svc.context.registry() as registry, svc.context.state() as state:
+        from stonks.production.golive import load_paper_period
+
+        assert load_paper_period(state, registry, sid).hypothesis == WHY
+
+
+def test_a_hypothesis_sent_with_the_run_is_kept_on_the_draft(svc, studio):
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    job = studio.submit_lab_run(draft.id, _lab(hypothesis=f"  {WHY} "))
+    svc.jobs.wait(job.id, timeout=120)
+    assert studio.get_draft(draft.id).spec == {**TREND, "hypothesis": WHY}
+
+
+def test_a_code_lab_run_needs_the_class_to_say_why(svc, studio, code_on):
+    silent = "\n".join(line for line in GOOD_CODE.splitlines() if "hypothesis =" not in line)
+    draft = studio.create_draft(DraftCreate(name="Up", kind="code", source_code=silent))
+    with pytest.raises(ValidationError, match="give the strategy class a hypothesis"):
+        studio.submit_lab_run(draft.id, _lab())
+    assert svc.jobs.list(limit=10, offset=0).total == 0
+
+
+# ---- the draft's jobs after a reload (REQ-STRAT-STATE-8) --------------------
+
+
+def test_latest_jobs_finds_the_drafts_runs_again(svc, studio):
+    draft = studio.create_draft(DraftCreate(name="t", spec={**TREND, "hypothesis": WHY}))
+    other = studio.create_draft(DraftCreate(name="other", spec=TREND))
+    none = studio.latest_jobs(draft.id)
+    assert none.backtest is None and none.lab_run is None
+
+    first = studio.submit_backtest(draft.id, _bt())
+    second = studio.submit_backtest(draft.id, _bt(initial_cash=5_000))
+    lab = studio.submit_lab_run(draft.id, _lab())
+    for job in (first, second, lab):
+        svc.jobs.wait(job.id, timeout=120)
+
+    found = studio.latest_jobs(draft.id)
+    assert found.backtest is not None and found.lab_run is not None
+    assert found.backtest.job.id == second.id
+    assert found.backtest.job.status == "succeeded"
+    assert found.backtest.job.result is None  # read it on the job
+    assert found.lab_run.job.id == lab.id
+    # the request can be sent again as it is
+    again = DraftBacktestRequest.model_validate(found.backtest.request)
+    assert again == _bt(initial_cash=5_000)
+    assert DraftLabRunRequest.model_validate(found.lab_run.request).budget == 1
+    assert studio.latest_jobs(other.id).backtest is None
+
+
+def test_latest_jobs_finds_a_code_drafts_backtest(svc, studio, code_on):
+    draft = studio.create_draft(DraftCreate(name="Up", kind="code", source_code=GOOD_CODE))
+    job = studio.submit_backtest(draft.id, _bt())
+    svc.jobs.wait(job.id, timeout=120)
+    found = studio.latest_jobs(draft.id).backtest
+    assert found is not None and found.job.id == job.id
+    assert DraftBacktestRequest.model_validate(found.request) == _bt()
 
 
 # ---- register / enable / disable --------------------------------------------

@@ -67,6 +67,7 @@ from __future__ import annotations
 import importlib
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -288,7 +289,7 @@ def load_paper_period(
         trades=trades,
         reports=reports,
         meta=_artifact_meta(handle.artifact_path),
-        strategy_hypothesis=_class_hypothesis(handle.class_path),
+        strategy_hypothesis=_strategy_hypothesis(handle.class_path, handle.params),
         params=_artifact_json(handle.artifact_path, "params.json"),
     )
 
@@ -848,14 +849,20 @@ def _artifact_json(artifact_path: Path, name: str) -> dict[str, Any]:
     return loaded if isinstance(loaded, dict) else {}
 
 
-def _class_hypothesis(class_path: str) -> str:
-    """The strategy class's ``hypothesis``; "" when it can't be imported."""
+def _strategy_hypothesis(class_path: str, params: Mapping[str, Any]) -> str:
+    """The strategy class's ``hypothesis``, else the one its params carry (a
+    Studio rule set writes it in its spec); "" when it can't be imported."""
     module_name, _, cls_name = class_path.partition(":")
     try:
         cls = getattr(importlib.import_module(module_name), cls_name)
     except (ImportError, AttributeError, ValueError):
         return ""
     text = getattr(cls, "hypothesis", "")
+    if not text:
+        try:
+            text = getattr(cls(dict(params)), "hypothesis", "")
+        except Exception:  # params this version can't build
+            return ""
     return text if isinstance(text, str) else ""
 
 

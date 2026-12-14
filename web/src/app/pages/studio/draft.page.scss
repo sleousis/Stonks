@@ -350,9 +350,14 @@
     padding-bottom: var(--space-3);
   }
 
-  span {
-    margin-right: auto;
+  p {
+    flex: 1 1 16rem;
+    margin: 0 auto 0 0;
     font-size: var(--text-sm);
     color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+  strong {
+    color: var(--ink);
   }
 }

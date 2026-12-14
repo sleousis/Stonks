@@ -3,11 +3,14 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
+  output,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { JobsApiService } from '../../api/jobs-api.service';
@@ -17,22 +20,21 @@ import type {
   Draft,
   DraftBacktestRequest,
   DraftLabRunRequest,
+  Job,
   LabRunView,
 } from '../../api/models';
 import { StudioService } from '../../api/studio.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatPercent } from '../../core/format/format';
-import { errorMessage } from '../../core/http/api-error';
-import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
+import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BacktestResultView } from '../../shared/lab-results/backtest-result';
 import { LabRunResultView } from '../../shared/lab-results/lab-run-result';
+import { AgoPipe } from '../../shared/format.pipes';
 import { HelpTip } from '../../shared/ui/help-tip';
-import { JobFailure } from '../../shared/ui/job-failure';
+import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { StatusPill } from '../../shared/ui/status-pill';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { CostField } from '../lab/cost-field';
 import { labWindow } from '../lab/lockbox';
@@ -40,6 +42,7 @@ import { LockboxNote } from '../lab/lockbox-note';
 import { LabLockboxState } from '../lab/lockbox-state.service';
 import {
   type CostForm,
+  MIN_HYPOTHESIS_CHARS,
   PICKABLE_TESTS,
   SUITES,
   SURVIVAL_TESTS,
@@ -78,6 +81,30 @@ export function noTrades(r: BacktestResult): boolean {
   return r.trade_count === 0 || (r.trade_count == null && r.trades?.length === 0);
 }
 
+/** One of the draft's runs: its job, its result and the request to send again. */
+class DraftRun<T, B> {
+  readonly handle = signal<JobHandle | null>(null);
+  readonly result = new JobResult<T | null>();
+  readonly startedAt = signal<string | null>(null);
+  /** From the click until the job ended. */
+  readonly busy = signal(false);
+  request: B | null = null;
+  /** It ended without a result: failed, cancelled, or lost by the server. */
+  readonly canRetry = computed(() => {
+    const h = this.handle();
+    return !!h && !this.busy() && h.done() && h.status() !== 'succeeded';
+  });
+
+  /** Forget the run (another draft opened). */
+  clear(): void {
+    this.handle()?.stop();
+    this.handle.set(null);
+    this.result.reset();
+    this.startedAt.set(null);
+    this.request = null;
+  }
+}
+
 /**
  * Test a draft: a backtest (equity, drawdown, metrics) and a lab run
  * (survival verdicts), each a background job followed live. Unsaved builder
@@ -89,11 +116,11 @@ export function noTrades(r: BacktestResult): boolean {
   imports: [
     BacktestResultView,
     LabRunResultView,
-    StatusPill,
     PermissionNote,
     CostField,
     HelpTip,
-    JobFailure,
+    JobProgress,
+    AgoPipe,
     TickerInput,
     LockboxNote,
     TranslatePipe,
@@ -119,8 +146,25 @@ export class DraftTest {
   readonly specInterval = input('1d');
   readonly specTickers = input<readonly string[] | null>(null);
   readonly assetClass = input('equity');
+  /** Why a rule draft should work: it belongs to the spec, so the page keeps it. */
+  readonly hypothesis = input('');
+  readonly hypothesisChange = output<string>();
   /** Saves pending edits; resolves false when the draft could not be saved. */
   readonly ensureSaved = input<() => Promise<boolean>>(() => Promise.resolve(true));
+
+  private readonly draftId = computed(() => this.draft().id);
+
+  constructor() {
+    effect(() => {
+      const id = this.draftId();
+      const canLab = this.canLab();
+      untracked(() => {
+        this.backtest.clear();
+        this.labRun.clear();
+        if (canLab) void this.restore(id);
+      });
+    });
+  }
 
   protected readonly intervals = INTERVALS;
   protected readonly intervalWord = intervalWord;
@@ -164,6 +208,16 @@ export class DraftTest {
   protected readonly tests = signal<SurvivalTestName[]>(['oos', 'period_stability']);
   protected readonly objective = signal<'sharpe' | 'cagr' | 'final_return'>('sharpe');
   protected readonly submitted = signal(false);
+  /** A lab run was asked for: from then on a missing hypothesis shows as an error. */
+  protected readonly labTried = signal(false);
+  /** P1: say why it should work before the first lab run (a code draft says it in its class). */
+  protected readonly hypothesisError = computed(() =>
+    this.draft().kind === 'rule' && this.hypothesis().trim().length < MIN_HYPOTHESIS_CHARS
+      ? t('Write at least {count} characters: what edge it exploits and who pays.', {
+          count: MIN_HYPOTHESIS_CHARS,
+        })
+      : null,
+  );
 
   protected readonly costModels = resource({ loader: () => this.lab.costModels() });
   protected readonly presets = computed(() =>
@@ -253,39 +307,9 @@ export class DraftTest {
     this.suite.set(suite);
   }
 
-  protected jobText(h: JobHandle): string {
-    const msg = h.message();
-    switch (h.status()) {
-      case 'running':
-        return msg || t('Running…');
-      case 'succeeded':
-        return t('Finished.');
-      case 'failed':
-        return h.error() ? t('Failed.') : msg || t('Failed.');
-      case 'cancelled':
-        return t('Cancelled.');
-      case 'interrupted':
-        return t('Interrupted when Stonks restarted.');
-      default:
-        return t('Waiting for a worker…');
-    }
-  }
-
-  // ---- backtest --------------------------------------------------------------
-  protected readonly btRun = signal<JobHandle | null>(null);
-  protected readonly btResult = signal<BacktestResult | null>(null);
-  protected readonly btBusy = signal(false);
-
-  // ---- lab run ---------------------------------------------------------------
-  protected readonly labRun = signal<JobHandle | null>(null);
-  protected readonly labResult = signal<LabRunView | null>(null);
-  protected readonly labBusy = signal(false);
-
-  protected readonly percent = formatPercent;
-
-  protected isRunning(h: JobHandle | null): boolean {
-    return !!h && !h.done();
-  }
+  // ---- runs ------------------------------------------------------------------
+  protected readonly backtest = new DraftRun<BacktestResult, DraftBacktestRequest>();
+  protected readonly labRun = new DraftRun<LabRunView, DraftLabRunRequest>();
 
   protected toggleTest(id: SurvivalTestName, on: boolean): void {
     this.tests.update((t) => (on ? [...t.filter((x) => x !== id), id] : t.filter((x) => x !== id)));
@@ -307,84 +331,127 @@ export class DraftTest {
 
   async runBacktest(): Promise<void> {
     this.submitted.set(true);
-    if (!this.formValid() || this.btBusy() || !this.canLab()) return;
-    this.btBusy.set(true);
+    if (!this.formValid()) return;
+    await this.sendBacktest({
+      ...this.window(),
+      initial_cash: this.initialCash(),
+      rebalance_every_bars: this.rebalanceEvery(),
+      ...costFields(this.costForm()),
+    });
+  }
+
+  /** Queue a backtest with this request (the form's, or a failed run's again). */
+  private async sendBacktest(body: DraftBacktestRequest): Promise<void> {
+    const run = this.backtest;
+    if (run.busy() || !this.canLab()) return;
+    run.busy.set(true);
     try {
       if (!(await this.ensureSaved()())) return;
-      const body: DraftBacktestRequest = {
-        ...this.window(),
-        initial_cash: this.initialCash(),
-        rebalance_every_bars: this.rebalanceEvery(),
-        ...costFields(this.costForm()),
-      };
-      this.btResult.set(null);
-      this.btRun()?.stop();
+      run.request = body;
       const job = await this.studio.startBacktest(this.draft().id, body);
-      const handle = this.jobs.track(job.id, this.destroyRef);
-      this.btRun.set(handle);
-      const last = await handle.finished;
-      if (last?.status === 'succeeded') {
-        // A failed read is not toasted by the interceptor (it is a GET): say so here.
-        const done = await this.jobsApi.get(job.id).catch((err: unknown) => {
-          this.toasts.error(errorMessage(err), t('Could not load the result'));
-          return null;
-        });
-        if (!done) return;
-        this.btResult.set((done.result as BacktestResult | null) ?? null);
-        this.toasts.success(t('Backtest finished.'));
-      }
+      if (await this.follow(run, job)) this.toasts.success(t('Backtest finished.'));
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
-      this.btBusy.set(false);
+      run.busy.set(false);
     }
   }
 
   async runLab(): Promise<void> {
     this.submitted.set(true);
-    if (!this.formValid() || this.labBusy() || !this.runTests().length || !this.canLab()) return;
+    this.labTried.set(true);
+    if (!this.formValid() || !this.runTests().length || !this.canLab()) return;
+    if (this.hypothesisError()) {
+      document.getElementById('t-hypothesis')?.focus();
+      return;
+    }
     const end = this.labEnd();
     if (this.labWindowError() || this.lockbox.blocks(end, this.lockboxReason())) {
       document.getElementById('t-lockbox-fix')?.focus();
       return;
     }
-    this.labBusy.set(true);
+    const suite = this.suite();
+    const cost = this.costForm().cost;
+    const reason = this.lockbox.reason(end, this.lockboxReason());
+    await this.sendLab({
+      ...this.window(),
+      end,
+      ...(reason ? { open_lockbox_reason: reason } : {}),
+      objective: this.objective(),
+      ...(suite === 'custom'
+        ? { survival_tests: this.runTests().map((t) => t.id) }
+        : { preset: suite }),
+      ...(cost === 'zero' || cost === 'realistic' ? { cost_model: cost } : {}),
+    });
+  }
+
+  /** Queue a lab run. The server reads the hypothesis from the saved draft. */
+  private async sendLab(body: DraftLabRunRequest): Promise<void> {
+    const run = this.labRun;
+    if (run.busy() || !this.canLab()) return;
+    run.busy.set(true);
     try {
       if (!(await this.ensureSaved()())) return;
-      const suite = this.suite();
-      const cost = this.costForm().cost;
-      const reason = this.lockbox.reason(end, this.lockboxReason());
-      const body: DraftLabRunRequest = {
-        ...this.window(),
-        end,
-        ...(reason ? { open_lockbox_reason: reason } : {}),
-        objective: this.objective(),
-        ...(suite === 'custom'
-          ? { survival_tests: this.runTests().map((t) => t.id) }
-          : { preset: suite }),
-        ...(cost === 'zero' || cost === 'realistic' ? { cost_model: cost } : {}),
-      };
-      this.labResult.set(null);
-      this.labRun()?.stop();
+      run.request = body;
       const id = this.draft().id;
-      const job = await this.lockbox.send(end, () => this.studio.startLabRun(id, body, true));
-      const handle = this.jobs.track(job.id, this.destroyRef);
-      this.labRun.set(handle);
-      const last = await handle.finished;
-      if (last?.status === 'succeeded') {
-        // A failed read is not toasted by the interceptor (it is a GET): say so here.
-        const done = await this.jobsApi.get(job.id).catch((err: unknown) => {
-          this.toasts.error(errorMessage(err), t('Could not load the result'));
-          return null;
-        });
-        if (!done) return;
-        this.labResult.set((done.result as LabRunView | null) ?? null);
-        this.toasts.success(t('Lab run finished.'));
-      }
+      const job = await this.lockbox.send(body.end, () => this.studio.startLabRun(id, body, true));
+      if (await this.follow(run, job)) this.toasts.success(t('Lab run finished.'));
     } catch {
       // Shown already: a lockbox refusal by the window, anything else as a toast.
     } finally {
-      this.labBusy.set(false);
+      run.busy.set(false);
+    }
+  }
+
+  /** Follow the job to its end; true when it finished and its result is shown. */
+  private async follow<T>(run: DraftRun<T, unknown>, job: Job): Promise<boolean> {
+    run.handle()?.stop();
+    run.result.reset();
+    const handle = this.jobs.track(job.id, this.destroyRef);
+    run.startedAt.set(job.created_at);
+    run.handle.set(handle);
+    const last = await handle.finished;
+    if (run.handle() !== handle || last?.status !== 'succeeded') return false;
+    const result = await run.result.load(async () => {
+      const done = await this.jobsApi.get(job.id);
+      return (done.result as T | null) ?? null;
+    });
+    return result !== null;
+  }
+
+  /** Send the request of a failed or cancelled run again, on the rules as they are now. */
+  protected retryBacktest(): void {
+    if (this.backtest.request) void this.sendBacktest(this.backtest.request);
+  }
+
+  protected retryLab(): void {
+    const body = this.labRun.request;
+    if (body) void this.sendLab({ ...body, hypothesis: undefined });
+  }
+
+  /**
+   * Show the draft's last runs as the server has them, so a reload or another
+   * device reads the same state (REQ-STRAT-STATE-8). A run started here
+   * meanwhile wins.
+   */
+  private async restore(draftId: string): Promise<void> {
+    const found = await this.studio.jobs(draftId).catch(() => null);
+    if (!found || this.draftId() !== draftId) return;
+    void this.resume(this.backtest, found.backtest);
+    void this.resume(this.labRun, found.lab_run);
+  }
+
+  private async resume<T, B>(
+    run: DraftRun<T, B>,
+    found: { job: Job; request: Record<string, unknown> } | null | undefined,
+  ): Promise<void> {
+    if (!found || run.busy() || run.handle()) return;
+    run.request = found.request as B;
+    run.busy.set(!isTerminal(found.job.status));
+    try {
+      await this.follow(run, found.job);
+    } finally {
+      run.busy.set(false);
     }
   }
 

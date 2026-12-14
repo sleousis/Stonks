@@ -32,6 +32,8 @@ export interface ConfirmOptions {
   title: string;
   /** What will happen, in plain words. */
   message: string;
+  /** What else to know before confirming, one plain sentence each, as a list. */
+  points?: readonly string[];
   /** The action's verb, e.g. "Promote", "Run tick". Never "OK". */
   confirmLabel: string;
   cancelLabel?: string;
@@ -98,11 +100,12 @@ export class ConfirmService {
  * The typed confirmation stays as it is: the server checks those words.
  */
 function translated(options: ConfirmOptions): ConfirmOptions {
-  const { ticket, reason } = options;
+  const { ticket, reason, points } = options;
   return {
     ...options,
     title: t(options.title),
     message: t(options.message),
+    ...(points ? { points: points.map((point) => t(point)) } : {}),
     confirmLabel: t(options.confirmLabel),
     ...(options.cancelLabel ? { cancelLabel: t(options.cancelLabel) } : {}),
     ...(ticket

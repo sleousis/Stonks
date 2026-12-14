@@ -717,7 +717,7 @@ mcp = ["list_studio_templates", "get_rule_schema", "validate_rule_spec"]
 id = "studio.drafts"
 domain = "studio"
 title = "Drafts: list, get, create, update"
-routes = ["GET /api/studio/drafts", "POST /api/studio/drafts", "GET /api/studio/drafts/{draft_id}", "PATCH /api/studio/drafts/{draft_id}"]
+routes = ["GET /api/studio/drafts", "POST /api/studio/drafts", "GET /api/studio/drafts/{draft_id}", "GET /api/studio/drafts/{draft_id}/jobs", "PATCH /api/studio/drafts/{draft_id}"]
 console = ["listDrafts", "createDraft", "getDraft", "updateDraft"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["list_drafts", "create_draft", "get_draft", "update_draft"]

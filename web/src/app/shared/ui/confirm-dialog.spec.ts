@@ -30,6 +30,24 @@ describe('ConfirmDialog', () => {
     await expect(no).resolves.toBe(false);
   });
 
+  it('lists what else to know, and reads it out with the message', async () => {
+    const { fixture, confirm, el, button } = await setup();
+    const answer = confirm.confirm({
+      title: 'Put x on trial?',
+      message: 'm',
+      points: ['Everyone sees it.', 'Approval needs a lab run.'],
+      confirmLabel: 'Go',
+    });
+    await fixture.whenStable();
+    const points = [...el.querySelectorAll('#confirm-points li')].map((li) => li.textContent);
+    expect(points).toEqual(['Everyone sees it.', 'Approval needs a lab run.']);
+    expect(el.querySelector('dialog')!.getAttribute('aria-describedby')).toBe(
+      'confirm-message confirm-points',
+    );
+    button('Cancel').click();
+    await answer;
+  });
+
   it('requires the exact typed confirmation', async () => {
     const { fixture, confirm, el, button } = await setup();
     const answer = confirm.confirm({

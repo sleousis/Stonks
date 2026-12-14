@@ -68,6 +68,8 @@ export interface StatusChangeOptions {
   goliveNote?: string | null;
   /** Show the change as an order ticket (approving). */
   ticket?: StatusChangeTicket | null;
+  /** Gets focus back on close, when it is not the focused control any more. */
+  returnTo?: HTMLElement | null;
 }
 
 interface Open extends StatusChangeOptions {
@@ -96,6 +98,7 @@ let nextId = 0;
       [wide]="true"
       [labelledBy]="id + '-title'"
       [describedBy]="id + '-message'"
+      [returnTo]="current()?.returnTo ?? null"
       (dismiss)="answer(false)"
     >
       @if (current(); as req) {
