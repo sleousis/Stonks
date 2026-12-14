@@ -37,7 +37,10 @@
         <div class="preset panel-body" role="status">
           @if (sourceStrategy.error()) {
             <p class="preset-warn callout" data-tone="warn">
-              {{ 'Could not load that strategy, so the forms start empty.' | t }}
+              {{
+                'Could not load that strategy, so the forms start empty. Pick it in the form, or reload the page.'
+                  | t
+              }}
             </p>
           } @else if (strategyPreset(); as p) {
             @if (presetUncatalogued()) {

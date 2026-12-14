@@ -357,7 +357,9 @@ export class SchedulePage {
     const next = this.nextJob();
     const head =
       state.running === null
-        ? t('Could not check the scheduler. {jobs} are set up.', { jobs })
+        ? t('Could not check the scheduler. {jobs} are set up. Reload the page to try again.', {
+            jobs,
+          })
         : state.running
           ? t('The scheduler is running {jobs}.', { jobs })
           : t('No scheduler is running. {jobs} wait.', { jobs });

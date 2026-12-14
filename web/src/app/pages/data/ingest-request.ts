@@ -89,6 +89,16 @@ export function ingestProblems(v: IngestFormValue): string[] {
   return problems;
 }
 
+/** The id of the control the first of `ingestProblems` is about. */
+export function failingField(v: IngestFormValue): string {
+  const request = buildIngestRequest(v);
+  if (request.tickers?.length === 0 && !request.exchange) return 'ingest-tickers-input';
+  if (v.kind === 'intraday' && !v.interval) return 'ingest-interval';
+  const latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const untilOnly = !!v.until && v.until > latest && !(v.since && v.since > latest);
+  return untilOnly ? 'ingest-until' : 'ingest-since';
+}
+
 const MAX_LISTED = 5;
 
 /** One sentence for the confirm dialog: what, for which tickers, from where and when. */

@@ -384,7 +384,8 @@
             @if (agreement.value().skipped.length) {
               <p class="hint">
                 {{
-                  'Could not load: {names}.' | t: { names: agreement.value().skipped.join(', ') }
+                  'Could not load: {names}. Reload the page to try again.'
+                    | t: { names: agreement.value().skipped.join(', ') }
                 }}
               </p>
             }

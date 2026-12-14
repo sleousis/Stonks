@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { WatchlistView } from '../../api/models';
@@ -113,6 +114,7 @@ export class WatchlistsPage {
   private readonly ctx = inject(WatchlistContextService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
+  private readonly formFocus = inject(FormFocusService);
   protected readonly session = inject(SessionService);
 
   protected readonly lists = resource({ loader: () => this.api.list() });
@@ -265,9 +267,15 @@ export class WatchlistsPage {
     await settleTickerFields(this.tickerFields());
     const name = this.newName().trim();
     const tickers = this.newTickers();
-    if (!name) return this.newError.set(t('Give the list a name.'));
+    if (!name) {
+      this.formFocus.fail('wl-name');
+      return this.newError.set(t('Give the list a name.'));
+    }
     const unknown = unknownProblem(this.newUnknown());
-    if (unknown) return this.newError.set(unknown);
+    if (unknown) {
+      this.formFocus.fail('wl-tickers-input');
+      return this.newError.set(unknown);
+    }
     this.creating.set(true);
     this.newError.set(null);
     try {
@@ -299,9 +307,15 @@ export class WatchlistsPage {
     const e = this.editing();
     if (!e) return;
     const name = e.name.trim();
-    if (!name) return this.editError.set(t('Give the list a name.'));
+    if (!name) {
+      this.formFocus.fail(`wl-edit-name-${e.id}`);
+      return this.editError.set(t('Give the list a name.'));
+    }
     const unknown = unknownProblem(this.editUnknown());
-    if (unknown) return this.editError.set(unknown);
+    if (unknown) {
+      this.formFocus.fail(`wl-edit-tickers-${e.id}-input`);
+      return this.editError.set(unknown);
+    }
     this.saving.set(true);
     this.editError.set(null);
     try {

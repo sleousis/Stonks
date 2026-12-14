@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import type { ProblemDetails } from '../../api/generated/types.gen';
 import { msg, t } from '../i18n/translate';
 import { ERROR_CODES } from './error-codes.gen';
+import { codeAction, nextStep, withNextStep } from './next-step';
 
 export interface FieldError {
   field: string;
@@ -28,7 +29,7 @@ const AUTH_CODE_MESSAGES: Readonly<Record<string, string>> = {
   step_up_required: msg('Confirm it is you with a code from your authenticator app.'),
   too_many_attempts: msg('Too many tries. Wait a few minutes, then try again.'),
   csrf_failed: msg('Your session is out of date. Reload the page.'),
-  forbidden: msg('Your role cannot do this.'),
+  forbidden: msg('Your role cannot do this. Ask an admin if you need it.'),
   not_configured: msg(
     'This server is missing a setting or key that this needs. Ask your admin to set it up.',
   ),
@@ -132,6 +133,7 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
     problem?.detail || (typeof body === 'string' && body.trim()) || problem?.title || '',
     status,
     code,
+    retryAfter(response),
   );
 
   if (code && code in AUTH_CODE_MESSAGES) {
@@ -167,14 +169,19 @@ function bodyCode(body: unknown): string | null {
  * `Retry-After` seconds (REQ-ACCT-UX-7), or null when it names no wait.
  */
 function waitSentence(response: unknown): string | null {
-  const headers = (response as { headers?: { get?: (name: string) => string | null } } | null)
-    ?.headers;
-  const seconds = Number(headers?.get?.('Retry-After') ?? NaN);
+  const seconds = retryAfter(response);
   if (!(seconds > 0)) return null;
   const n = Math.ceil(seconds / 60);
   return n === 1
     ? t('Too many tries. Wait a minute, then try again.')
     : t('Too many tries. Wait {n} minutes, then try again.', { n });
+}
+
+/** The answer's `Retry-After` in seconds, or NaN. */
+function retryAfter(response: unknown): number {
+  const headers = (response as { headers?: { get?: (name: string) => string | null } } | null)
+    ?.headers;
+  return Number(headers?.get?.('Retry-After') ?? NaN);
 }
 
 /** `next_step` on a 401 `mfa_required` problem (`enrol` or `verify`), else null. */
@@ -193,8 +200,10 @@ function authCode(detail: string | null | undefined): AuthCode | null {
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof HttpErrorResponse) return toApiError(error).message;
-  if (error instanceof Error && error.message) return error.message;
-  return t('Something went wrong.');
+  // A fault in the page's own code: its text is for the log.
+  const fault = error instanceof TypeError || error instanceof ReferenceError;
+  if (error instanceof Error && error.message && !fault) return error.message;
+  return t('Something went wrong. Reload the page and try again.');
 }
 
 function isProblem(body: unknown): body is ProblemDetails {
@@ -271,13 +280,15 @@ const BARE_STATUS = new Set([
 /** What to do, for a status whose server message was only its name (or nothing). */
 function statusHint(status: number): string {
   if (status === 400 || status === 422) return t('Check the form and try again.');
-  if (status === 401) return t('Your session ended.');
+  if (status === 401) return t('Your session ended. Sign in again.');
   if (status === 403) return t('Ask an admin if you need it.');
   if (status === 404) {
     return t('It may have been removed. Reload the page to see what is there now.');
   }
-  if (status === 503) return t('Nothing was changed.');
-  if (status >= 500) return t('Nothing was changed. If it keeps happening, tell your admin.');
+  if (status === 503) return t('Nothing was changed. Wait a moment, then try again.');
+  if (status >= 500) {
+    return t('Nothing was changed. Try again. If it keeps happening, tell your admin.');
+  }
   return t('Nothing was changed. Reload the page and try again.');
 }
 
@@ -307,17 +318,22 @@ export function stripIds(text: string): string {
  */
 export function codeCopy(code: string | null | undefined): string | null {
   const info = code ? ERROR_CODES[code] : undefined;
-  return info && !info.generic ? `${t(info.meaning)} ${t(info.action)}` : null;
+  if (!info || info.generic) return null;
+  return `${t(info.meaning)} ${codeAction(code) ?? nextStep(info.status, null)}`;
 }
 
 /**
- * The server's message without ids. When it was only a status name: the
- * copy for its code, else what to do for its status.
+ * The server's message without ids, and what to do next when it does not say
+ * (REQ-UX-COPY-11). When it was only a status name or a code
+ * (`order_refused`): the copy for its code, else what to do for its status.
  */
-function plainMessage(raw: string, status: number, code: string | null): string {
+function plainMessage(raw: string, status: number, code: string | null, wait: number): string {
   const text = stripIds(raw);
   const bare = text.toLowerCase().replace(/[.!]+$/, '');
-  return !text || BARE_STATUS.has(bare) ? (codeCopy(code) ?? statusHint(status)) : text;
+  if (!text || BARE_STATUS.has(bare) || /^[a-z]+(?:_[a-z]+)+$/.test(bare)) {
+    return codeCopy(code ?? bare) ?? statusHint(status);
+  }
+  return withNextStep(text, nextStep(status, code, wait));
 }
 
 /** "start_date" and "tickers.0" read "Start date" and "Tickers". */

@@ -642,7 +642,8 @@ export class TaxPage {
     try {
       saveFile(this.doc, { blob: await fetch(), filename });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : t('The file could not be made.');
+      const message =
+        err instanceof ApiError ? err.message : t('The file could not be made. Try again.');
       this.toasts.error(message, t('Download failed'));
     } finally {
       this.downloading.set(null);

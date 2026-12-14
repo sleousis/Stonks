@@ -59,6 +59,8 @@ interface Open {
               min="0"
               step="any"
               [value]="quantity()"
+              [attr.aria-invalid]="tried() && !(+quantity() > 0) ? true : null"
+              aria-describedby="co-reason-hint"
               (input)="quantity.set($any($event.target).value); refusal.set(null)"
             />
           </div>
@@ -73,6 +75,8 @@ interface Open {
                 min="0"
                 step="any"
                 [value]="limit()"
+                [attr.aria-invalid]="tried() && !(+limit() > 0) ? true : null"
+                aria-describedby="co-reason-hint"
                 (input)="limit.set($any($event.target).value); refusal.set(null)"
               />
             </div>
@@ -86,6 +90,7 @@ interface Open {
               maxlength="500"
               aria-describedby="co-reason-hint"
               [value]="reason()"
+              [attr.aria-invalid]="tried() && !reason().trim() ? true : null"
               (input)="reason.set($any($event.target).value)"
             ></textarea>
             <span id="co-reason-hint" class="hint" [class.error]="tried() && !valid()">

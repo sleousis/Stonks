@@ -62,7 +62,7 @@ export function tidyMessage(raw: string): string {
     .replace(/\s*\((?:portfolio|user)\s+[^)]*\)/gi, '')
     .replace(/\b(\d+)\.0\b/g, '$1')
     .trim();
-  if (!text) return t('The order was not placed.');
+  if (!text) return t('The order was not placed. Check it and try again.');
   text = text[0].toUpperCase() + text.slice(1);
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
@@ -97,15 +97,22 @@ export function plainRefusal(
         ),
       );
     }
-    return plain(t('The risk limits refuse this order. Each limit is listed below.'));
+    return plain(
+      t(
+        'The risk limits refuse this order. Each limit is listed below. Change the order to fit them.',
+      ),
+    );
   }
   const allow = /^the risk rules allow ([\d.,]+) of the ([\d.,]+) asked for/i.exec(m);
   if (allow) {
     return plain(
-      t('The risk limits allow {allowed} of the {asked} you asked for.', {
-        allowed: plainNumber(allow[1]),
-        asked: plainNumber(allow[2]),
-      }),
+      t(
+        'The risk limits allow {allowed} of the {asked} you asked for. Accept the smaller order, or change yours.',
+        {
+          allowed: plainNumber(allow[1]),
+          asked: plainNumber(allow[2]),
+        },
+      ),
     );
   }
   const side = /^the (stop|target) of a (buy|short sale) must be (below|above)/i.exec(m);

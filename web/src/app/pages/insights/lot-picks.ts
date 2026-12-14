@@ -137,13 +137,15 @@ export function picksError(
                       [id]="'lot-' + lot.id"
                       [disabled]="!canManage()"
                       [value]="picked()[lot.id] ?? ''"
+                      [attr.aria-invalid]="wrongPick(lot) ? true : null"
+                      aria-describedby="lot-picks-total"
                       (input)="setQty(lot.id, $any($event.target).value)"
                     />
                   </li>
                 }
               </ul>
             </fieldset>
-            <p class="total" [class.error]="!!error()" role="status">
+            <p id="lot-picks-total" class="total" [class.error]="!!error()" role="status">
               {{ error() ?? totalText() }}
             </p>
             <div class="actions">
@@ -276,6 +278,11 @@ export class LotPicks {
     const s = this.sale();
     return s ? picksError(s, this.lots(), this.picked()) : null;
   });
+  /** This amount alone cannot be saved. */
+  protected wrongPick(lot: FillView): boolean {
+    const raw = (this.picked()[lot.id] ?? '').trim();
+    return raw !== '' && !(Number(raw) >= 0 && Number(raw) <= lot.quantity);
+  }
   protected readonly totalText = computed(() => {
     const s = this.sale();
     if (!s) return '';
