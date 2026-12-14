@@ -70,6 +70,7 @@ import pandas as pd
 from stonks.backtest import metrics
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.delisting import DelistingRecord
+from stonks.core.give_way import give_way
 from stonks.core.types import Fill
 
 if TYPE_CHECKING:
@@ -224,6 +225,7 @@ def build_round_trips(
     last_price: dict[str, float] = {}
     trades: list[RoundTrip] = []
     for ts, _, event in events:
+        give_way()
         if isinstance(event, CorporateActionRecord):
             _apply_corporate_action(lots, event)
             continue

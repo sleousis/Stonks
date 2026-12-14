@@ -34,6 +34,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Literal
 
+from stonks.core.give_way import give_way
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.tax.regimes import Domicile, regime
 
@@ -343,6 +344,7 @@ def _replay(
             due_splits.setdefault(sp.ticker, []).append(sp)
 
     for f in ordered:
+        give_way()
         book = books.setdefault(f.ticker, _Book())
         waiting = due_splits.get(f.ticker)
         while waiting and waiting[0].ex_date <= f.day:

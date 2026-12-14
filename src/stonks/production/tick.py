@@ -77,6 +77,7 @@ from stonks.backtest.fills import ExecutionSettings
 from stonks.backtest.simulated_broker import FinancingEvent, SimulatedBroker
 from stonks.config_overrides.fingerprint import settings_fingerprint
 from stonks.config_overrides.store import OverrideStore
+from stonks.core.give_way import comes_first
 from stonks.core.interval import Interval
 from stonks.core.protocols import Broker, Strategy
 from stonks.core.types import Fill, Order, OrderStatus, Portfolio
@@ -550,7 +551,7 @@ def run_tick(
     # REQ-PORT-TICK-9: one real tick at a time per install, whichever
     # process starts it (API, schedulers, CLI). A dry run writes no orders.
     guard = nullcontext() if dry_run else tick_lock(state)
-    with guard, log_context(tick_id=tick_id):
+    with guard, comes_first(), log_context(tick_id=tick_id):
         return _run_tick(
             state, lake, registry, settings, as_of, dry_run, notifier, broker_factory, plan,
             order_sink, tick_id=tick_id,

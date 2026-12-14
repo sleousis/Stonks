@@ -15,6 +15,7 @@ a benchmark warns and never blocks a release).
 from __future__ import annotations
 
 import statistics
+import sys
 import threading
 import time
 from collections.abc import Sequence
@@ -140,6 +141,8 @@ def bench_books(
             reads.extend(reader.seconds)
             return seconds
 
+        before = sys.getswitchinterval()
+        sys.setswitchinterval(settings.api.switch_interval_ms / 1000)  # as `stonks serve` does
         try:
             journal.trades(big)  # warm-up: imports, caches
             services.ticks.run(TickRequest(as_of=days[0]))
@@ -152,6 +155,7 @@ def bench_books(
                     beside.append(tick_beside(first))
                     alone.append(tick(second))
         finally:
+            sys.setswitchinterval(before)
             services.shutdown()
         slowdown = statistics.median(beside) / statistics.median(alone) - 1.0
         return {

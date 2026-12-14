@@ -60,6 +60,7 @@ import pandas as pd
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.trades import Excursions, RoundTrip, TradeSide, build_round_trips
 from stonks.connections.outside_trades import outside_trades
+from stonks.core.give_way import give_way
 from stonks.core.instruments import InstrumentBook
 from stonks.core.types import Fill, OrderSide
 from stonks.journal.stops import FoundStop, StopSource, find_stop
@@ -212,6 +213,7 @@ def build_trades(
     rows: dict[int, LedgerFill] = {}
     core: list[Fill] = []
     for row in fills:
+        give_way()
         # an option leaves with the contracts the book held, never more
         quantity = premiums[row.fill_id][0] if row.fill_id in premiums else row.quantity
         if quantity <= 0:
@@ -252,6 +254,7 @@ def build_trades(
     legs: dict[int, int] = {}
     out: list[JournalTrade] = []
     for trip in trips:
+        give_way()
         entry = by_id[int(trip.entry_ref)]
         exit_row = by_id[int(trip.exit_ref)] if trip.exit_ref else None
         legs[entry.fill_id] = legs.get(entry.fill_id, 0) + 1
