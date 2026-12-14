@@ -15,7 +15,7 @@ def _live_book(settings, user_id: str, *, stages: tuple[str, ...], mode: str = "
     with SqliteState(settings.state.path) as state:
         pid = (
             PortfolioRepository(state)
-            .create(Scope(user_id=user_id, role=Role.TRADER), name="Live", kind="broker")
+            .create(Scope(user_id=user_id, role=Role.TRADER), name=f"Live {mode}", kind="broker")
             .id
         )
         state.execute(
