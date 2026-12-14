@@ -252,7 +252,8 @@ def _view(
         decided_by=t.decided_by,
         decided_at=t.decided_at,
         decision_reason=t.decision_reason,
-        decided_with=(confirmed or {}).get(t.id),
+        # From the owner's own audit trail, so a reader they share with gets none.
+        decided_with=None if shared else (confirmed or {}).get(t.id),
         submitted_at=t.submitted_at,
         status_reason=t.status_reason,
         created_at=t.created_at,

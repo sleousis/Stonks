@@ -4,12 +4,15 @@ order tickets (REQ-EXEC-TKT-18), over the API."""
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 import pytest
 
 from stonks.accounts import Role
+from stonks.accounts.credential import acting_through
 from stonks.accounts.hooks.base import EraseContext, account_hooks
 from stonks.accounts.shares import move_shares
+from stonks.production.tickets import decide_tickets
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_manual_orders_api import _body
 from tests.integration.app.multiuser.test_manual_orders_api import _book as _paper_book
@@ -132,6 +135,21 @@ def test_a_viewer_reads_the_tickets_of_a_shared_portfolio_and_decides_none(
         "/api/tickets", params={"shared": True}, headers=people["alice"]["headers"]
     ).json()
     assert mine["total"] == 2 and all(t["shared_by"] is None for t in mine["items"])
+
+
+def test_a_reader_is_not_told_how_the_owner_confirmed(client, settings, people):
+    pf, ids = _book_with_tickets(settings, people["alice"])
+    actor = f"user:{people['alice']['id']}"
+    with SqliteState(settings.state.path) as state, acting_through("session"):
+        decide_tickets(
+            state, ids[:1], approve=True, actor=actor, now=datetime.now(UTC), reason="ok"
+        )
+    assert _share(client, people, pf).status_code == 201
+    url = f"/api/tickets/{ids[0]}"
+    mine = client.get(url, headers=people["alice"]["headers"]).json()
+    seen = client.get(url, headers=people["vic"]["headers"]).json()
+    assert mine["decided_with"] == "code"
+    assert seen["status"] == "approved" and seen["decided_with"] is None
 
 
 def test_an_admin_or_trader_it_is_shared_with_still_decides_nothing(app, client, settings, people):
