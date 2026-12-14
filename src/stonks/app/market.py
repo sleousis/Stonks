@@ -24,6 +24,7 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
+from stonks.fx.units import quote_units
 from stonks.logging import get_logger
 from stonks.scheduling.calendar import exchange_zone
 from stonks.store.bars import bars_relation
@@ -547,18 +548,9 @@ def _last_price_day(lake: Any) -> date | None:
 
 
 def _instrument_facts(lake: Any, ticker: str) -> tuple[str | None, str | None]:
-    """The instrument's currency, upper case, and its asset class; None for
+    """The unit the instrument's prices are in and its asset class; None for
     each the lake does not say."""
     try:
-        df = lake.sql(
-            "SELECT max(currency) AS currency, max(asset_class) AS asset_class"
-            " FROM instruments WHERE id = ?",
-            [ticker],
-        )
+        return quote_units(lake, [ticker]).get(ticker), lake.get_asset_classes([ticker]).get(ticker)
     except Exception:  # bars still load without the instruments table
         return None, None
-    currency, asset_class = df["currency"].iloc[0], df["asset_class"].iloc[0]
-    return (
-        currency.upper() if isinstance(currency, str) else None,
-        asset_class if isinstance(asset_class, str) else None,
-    )

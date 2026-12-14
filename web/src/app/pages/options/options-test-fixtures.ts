@@ -22,6 +22,7 @@ export const UNDERLYING: OptionUnderlyingView = {
 
 export const CHAIN: OptionChainView = {
   underlying: 'AAPL.US',
+  currency: 'USD',
   as_of: '2026-03-31',
   spot: 101.25,
   expiries: ['2026-04-17', '2026-05-15'],
@@ -108,6 +109,7 @@ export const STRATEGIES: OptionStrategyView[] = [
 
 export const PAYOFF: OptionPayoffView = {
   underlying: 'AAPL.US',
+  currency: 'USD',
   as_of: '2026-03-31',
   spot: 100,
   structure: 'bull_call_spread',

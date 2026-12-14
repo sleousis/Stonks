@@ -9,7 +9,7 @@ import {
 
 import type { PortfolioGreeksView, UnderlyingGreeksView } from '../../api/models';
 import { RiskService } from '../../api/risk.service';
-import { formatDate, formatMoney, formatNumber } from '../../core/format/format';
+import { formatDate, formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -180,7 +180,7 @@ export class GreeksCard {
       label: msg('Holdings'),
       value: (r) =>
         t('{shares} shares, {options} option positions', {
-          shares: formatNumber(r.shares),
+          shares: formatQuantity(r.shares),
           options: formatNumber(r.option_positions, { digits: 0 }),
         }),
     },

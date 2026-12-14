@@ -14,10 +14,10 @@ import { rowStrategyName } from '../../shared/strategy-names';
 import { TcaService } from '../../api/tca.service';
 import { ApiError } from '../../core/http/api-error';
 import { SessionService } from '../../core/auth/session.service';
-import { formatMoney, formatNumber } from '../../core/format/format';
+import { formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { DateTimePipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
+import { DateTimePipe, MoneyPipe, QtyPipe } from '../../shared/format.pipes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
@@ -65,7 +65,7 @@ interface CostLine {
     ErrorState,
     LoadingState,
     MoneyPipe,
-    NumPipe,
+    QtyPipe,
     DateTimePipe,
     WhyNotPanel,
   ],
@@ -104,7 +104,7 @@ export class TradeOrderPage {
   protected readonly heading = computed(() => {
     const e = this.entry();
     if (!e) return t('Order');
-    const values = { qty: formatNumber(e.quantity), ticker: e.ticker };
+    const values = { qty: formatQuantity(e.quantity), ticker: e.ticker };
     return e.side.toLowerCase() === 'sell'
       ? t('Sell {qty} {ticker}', values)
       : t('Buy {qty} {ticker}', values);
@@ -120,6 +120,7 @@ export class TradeOrderPage {
 
   protected readonly costLines = computed<CostLine[]>(() => {
     const s = this.entry()?.shortfall;
+    const currency = this.entry()?.currency;
     if (!s) return [];
     return [
       {
@@ -137,14 +138,14 @@ export class TradeOrderPage {
         label: msg('Shortfall'),
         hint: msg('All of the above'),
         bps: formatBps(s.is_bps),
-        money: formatMoney(s.is_cost),
+        money: formatMoney(s.is_cost, { currency }),
         total: true,
       },
       {
         label: msg('Missed fills'),
         hint: msg('What the unfilled part would have made or lost by the next close'),
         bps: formatBps(s.opportunity_bps),
-        money: formatMoney(s.opportunity_cost),
+        money: formatMoney(s.opportunity_cost, { currency }),
       },
       {
         label: msg('Total cost'),

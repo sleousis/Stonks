@@ -33,6 +33,7 @@ function draft(over: Partial<OrderDraftView> = {}): OrderDraftView {
     id: 'od_1',
     portfolio_id: 'pf_1',
     ticker: 'AAA.US',
+    currency: 'USD',
     side: 'buy',
     quantity: 5,
     order_type: 'market',

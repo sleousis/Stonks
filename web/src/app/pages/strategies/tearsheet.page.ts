@@ -99,7 +99,7 @@ export class TearsheetPage {
   /** Where and when the robustness tests ran (REQ-UX-DATA-5). */
   protected readonly testedOver = computed(() => testedOver(this.shown()?.strategy.provenance));
   protected readonly series = computed(() =>
-    this.shown() ? curveSeries(this.shown()!.curve) : [],
+    this.shown() ? curveSeries(this.shown()!.curve, this.shown()!.currency) : [],
   );
   protected readonly summary = computed(() =>
     this.shown() ? curveSummary(this.shown()!.curve, !quotable(this.shown()!.figures)) : null,
@@ -154,8 +154,8 @@ export class TearsheetPage {
     { key: 'as_of', label: msg('Date'), format: 'date', mobile: 'title' },
     { key: 'side', label: msg('Side'), sortable: false },
     { key: 'ticker', label: msg('Ticker') },
-    { key: 'quantity', label: msg('Qty'), format: 'number' },
-    { key: 'price', label: msg('Price'), format: 'money' },
+    { key: 'quantity', label: msg('Qty'), format: 'quantity' },
+    { key: 'price', label: msg('Price'), format: 'price', currency: (d) => d.currency },
     { key: 'status', label: msg('Status'), mobile: 'hide' },
   ];
   protected readonly tradeKey = (d: ShadowDecisionView) => String(d.id);

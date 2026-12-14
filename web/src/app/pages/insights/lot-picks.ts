@@ -12,7 +12,12 @@ import {
 import type { FillView, LotPickView } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
 import { TaxService } from '../../api/tax.service';
-import { formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import {
+  formatDateTime,
+  formatPrice,
+  formatNumber,
+  formatQuantity,
+} from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -48,12 +53,12 @@ export function picksError(
     const qty = Number(raw);
     if (!Number.isFinite(qty) || qty < 0) return t('Each amount must be 0 or more.');
     if (qty > lot.quantity)
-      return t('A lot has only {n} shares.', { n: formatNumber(lot.quantity) });
+      return t('A lot has only {n} shares.', { n: formatQuantity(lot.quantity) });
     total += qty;
   }
   if (total > sale.quantity + 1e-9) {
     return t('The sale sold {sold} shares, and the picks add up to {total}.', {
-      sold: formatNumber(sale.quantity),
+      sold: formatQuantity(sale.quantity),
       total: formatNumber(total),
     });
   }
@@ -293,12 +298,12 @@ export class LotPicks {
   protected readonly busy = signal(false);
 
   protected readonly when = (at: string) => formatDateTime(at);
-  protected readonly num = (v: number) => formatNumber(v);
-  protected readonly money = (v: number) => formatMoney(v);
+  protected readonly num = formatQuantity;
+  protected readonly money = (v: number) => formatPrice(v, this.sale()?.currency);
   protected readonly saleLabel = (s: FillView) =>
     t('{ticker}: sold {n} on {date}', {
       ticker: s.ticker,
-      n: formatNumber(s.quantity),
+      n: formatQuantity(s.quantity),
       date: formatDateTime(s.filled_at),
     });
 

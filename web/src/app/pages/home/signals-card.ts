@@ -17,8 +17,8 @@ import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
 import {
   formatDate,
-  formatMoney,
-  formatNumber,
+  formatPrice,
+  formatQuantity,
   formatTime,
   formatWeekday,
   isoDay,
@@ -668,8 +668,8 @@ export class SignalsCard {
           link: `/orders/${f.order_client_id}`,
           side: f.side ?? null,
           ticker: f.ticker,
-          qty: formatNumber(Math.abs(f.quantity)),
-          price: formatMoney(f.price),
+          qty: formatQuantity(Math.abs(f.quantity)),
+          price: formatPrice(f.price, f.currency),
         }),
       );
     }

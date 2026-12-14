@@ -123,7 +123,7 @@ const ROW_COLUMNS: TableColumn<StatementRowView>[] = [
     value: (r) => r.ticker ?? r.symbol ?? null,
     help: false,
   },
-  { key: 'quantity', label: msg('Quantity'), format: 'number', help: false },
+  { key: 'quantity', label: msg('Quantity'), format: 'quantity', help: false },
   {
     key: 'amount',
     label: msg('Amount'),

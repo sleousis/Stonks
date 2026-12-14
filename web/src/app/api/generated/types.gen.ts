@@ -1491,6 +1491,10 @@ export type BacktestResult = {
      */
     calmar?: number | null;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Drawdown
      */
     drawdown?: Array<EquityPoint>;
@@ -3067,6 +3071,12 @@ export type ChannelStateView = {
  */
 export type ChartFillView = {
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Filled At
      */
     filled_at: string;
@@ -3096,6 +3106,10 @@ export type ChartFillView = {
      * The strategy's plain title (a starter's), or null: the console names it from the id.
      */
     strategy_name?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
 };
 
 /**
@@ -3148,6 +3162,10 @@ export type ChartView = {
      * Bars
      */
     bars: Array<BarView>;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Data As Of
      *
@@ -4323,6 +4341,10 @@ export type CoveredCallRowView = {
      * Contracts
      */
     contracts?: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Days
      */
@@ -7819,6 +7841,12 @@ export type FilingEvent = {
  */
 export type FillView = {
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Fee
      */
     fee: number;
@@ -10391,6 +10419,12 @@ export type JournalEntryView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Decided At
      */
     decided_at: string | null;
@@ -12797,6 +12831,12 @@ export type ManualOrderResult = {
      */
     client_id: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Duplicate
      *
      * The client id was placed before.
@@ -14388,7 +14428,7 @@ export type OptionChainView = {
     /**
      * Currency
      */
-    currency?: string;
+    currency?: string | null;
     /**
      * Days To Expiry
      */
@@ -14539,6 +14579,10 @@ export type OptionPayoffView = {
      * Cost
      */
     cost: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Legs
      */
@@ -14772,6 +14816,10 @@ export type OptionsBacktestView = {
      * Cagr
      */
     cagr?: number | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Days
      */
@@ -15088,6 +15136,12 @@ export type OrderDraftView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Decided At
      */
     decided_at: string | null;
@@ -15392,6 +15446,12 @@ export type OrderView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Filled Quantity
      */
@@ -18109,6 +18169,12 @@ export type PlanLineView = {
      */
     cost_bps: number | null;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Current Quantity
      */
     current_quantity: number;
@@ -19917,6 +19983,10 @@ export type PriceAlertEventView = {
      */
     created_at: string;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Detail
      */
     detail: string;
@@ -20062,6 +20132,10 @@ export type PriceAlertView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Enabled
      */
@@ -20602,6 +20676,10 @@ export type ProgressStep = {
  */
 export type PromotionChecklistView = {
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Dsr
      */
     dsr?: number | null;
@@ -20926,6 +21004,12 @@ export type QuarantinedBarView = {
      * Close
      */
     close: number | null;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * High
      */
@@ -23926,6 +24010,12 @@ export type ShadowDecisionView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Id
      */
     id: number;
@@ -23972,6 +24062,10 @@ export type ShadowDecisionView = {
  */
 export type ShadowOutcomeView = {
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Decisions
      */
     decisions?: number;
@@ -24011,6 +24105,10 @@ export type ShadowPnlSummary = {
      * Cumulative Return
      */
     cumulative_return: number | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Days
      */
@@ -27637,6 +27735,10 @@ export type TearSheetView = {
      */
     book_trades: number;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Curve
      */
     curve: Array<PnlRowView>;
@@ -28127,6 +28229,12 @@ export type TicketView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Decided At
      */
@@ -28734,6 +28842,12 @@ export type TradePlanView = {
      * Cash
      */
     cash: number;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Entry Is Close
      *
@@ -30756,6 +30870,10 @@ export type ChartViewWritable = {
      * Bars
      */
     bars: Array<BarView>;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Fills
      */

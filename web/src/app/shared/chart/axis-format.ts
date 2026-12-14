@@ -44,6 +44,7 @@ const NO_CENTS_FROM = 1_000;
 export function axisFormatter(
   format: ChartValueFormat | undefined,
   values: readonly number[],
+  currency?: string | null,
 ): (v: number) => string {
   let top = 0;
   let lo = Infinity;
@@ -57,9 +58,9 @@ export function axisFormatter(
   const compact = top >= COMPACT_FROM;
   switch (format) {
     case 'money':
-      if (compact) return (v) => formatMoney(v, { compact: true });
-      if (top >= NO_CENTS_FROM) return (v) => formatMoney(v, { digits: 0 });
-      return (v) => formatMoney(v);
+      if (compact) return (v) => formatMoney(v, { currency, compact: true });
+      if (top >= NO_CENTS_FROM) return (v) => formatMoney(v, { currency, digits: 0 });
+      return (v) => formatMoney(v, { currency, price: top < 1 });
     case 'percent': {
       const digits = percentDigits(hi - lo);
       return (v) => formatPercent(v, { digits });

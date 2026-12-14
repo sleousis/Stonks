@@ -365,7 +365,13 @@ export class OnTrialView {
       format: 'percent',
       value: (r) => r.comparison?.maxDrawdown ?? r.max_drawdown,
     },
-    { key: 'total_value', label: msg('Value'), format: 'money', mobile: 'hide' },
+    {
+      key: 'total_value',
+      label: msg('Value'),
+      format: 'money',
+      currency: (r) => r.currency,
+      mobile: 'hide',
+    },
     {
       key: 'status',
       label: msg('Status'),
@@ -414,8 +420,14 @@ export class OnTrialView {
     { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
     { key: 'strategy_id', label: msg('Strategy'), value: (d) => rowStrategyName(d) },
     { key: 'side', label: msg('Side'), format: 'side', mobile: 'inline' },
-    { key: 'quantity', label: msg('Qty'), format: 'number' },
-    { key: 'price', label: msg('Price'), format: 'money', mobile: 'figure' },
+    { key: 'quantity', label: msg('Qty'), format: 'quantity' },
+    {
+      key: 'price',
+      label: msg('Price'),
+      format: 'price',
+      currency: (d) => d.currency,
+      mobile: 'figure',
+    },
     {
       key: 'status',
       label: msg('Status'),

@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 
 import type { OrderView } from '../../api/models';
-import { formatMoney } from '../../core/format/format';
+import { formatPrice } from '../../core/format/format';
+import { QtyPipe } from '../../shared/format.pipes';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
@@ -36,6 +37,7 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
   selector: 'app-orders-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    QtyPipe,
     RouterLink,
     DataTable,
     TableCell,
@@ -63,7 +65,7 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
           class="cell-link ticker"
           [routerLink]="['/orders', o.client_id]"
           [attr.aria-label]="
-            ('Order details:' | t) + ' ' + o.side + ' ' + o.quantity + ' ' + o.ticker
+            ('Order details:' | t) + ' ' + o.side + ' ' + (o.quantity | qty) + ' ' + o.ticker
           "
           >{{ o.ticker }}</a
         >
@@ -78,9 +80,9 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
       </ng-template>
       <ng-template appCell="limit_price" [appCellOf]="rows()" let-o>
         @if (o.stop_price !== null && o.stop_price !== undefined) {
-          <span class="num-text">{{ 'Stop {price}' | t: { price: money(o.stop_price) } }}</span>
+          <span class="num-text">{{ 'Stop {price}' | t: { price: money(o.stop_price, o) } }}</span>
         } @else if (o.limit_price !== null && o.limit_price !== undefined) {
-          <span class="num">{{ money(o.limit_price) }}</span>
+          <span class="num">{{ money(o.limit_price, o) }}</span>
         } @else {
           <span class="muted">{{ 'Market' | t }}</span>
         }
@@ -164,7 +166,7 @@ export class OrdersTable {
       hoist: 'never',
       facet: true,
     },
-    { key: 'quantity', label: msg('Qty'), format: 'number', mobile: 'figure', priority: 1 },
+    { key: 'quantity', label: msg('Qty'), format: 'quantity', mobile: 'figure', priority: 1 },
     // Wraps: a Working or refused order explains itself on a second line.
     {
       key: 'status',
@@ -204,6 +206,7 @@ export class OrdersTable {
           key: 'cost',
           label: msg('Cost'),
           format: 'money',
+          currency: (o) => o.currency,
           // Against the price when it was decided; filled orders only.
           value: (o) => costs.get(o.client_id) ?? null,
         },
@@ -221,8 +224,8 @@ export class OrdersTable {
   protected readonly key = (o: OrderView) => o.client_id;
   protected readonly detail = (o: OrderView) => orderDetail(o, this.costs()?.get(o.client_id));
   protected readonly reason = orderReason;
-  protected readonly money = (value: number) => formatMoney(value);
-  protected readonly stop = (o: OrderView) => stopWords(o, this.money);
+  protected readonly money = (value: number, o: OrderView) => formatPrice(value, o.currency);
+  protected readonly stop = (o: OrderView) => stopWords(o, (v) => this.money(v, o));
   protected readonly changeable = (o: OrderView) => this.canTrade() && canChange(o);
 }
 

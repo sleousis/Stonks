@@ -12,10 +12,10 @@ import {
 import type { BarView } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import {
-  formatMoney,
   formatNumber,
   formatPercent,
   formatPoint,
+  formatPrice,
   toneClass,
 } from '../../core/format/format';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
@@ -231,6 +231,11 @@ export class PricePanel {
     loader: ({ params }) => this.market.bars(params),
   });
 
+  /** What the prices are in, as the server names it. */
+  private readonly currency = computed(() =>
+    this.bars.hasValue() ? this.bars.value().currency : null,
+  );
+
   private readonly closes = computed(() => {
     if (!this.bars.hasValue()) return [];
     const interval = this.bars.value().interval;
@@ -249,6 +254,7 @@ export class PricePanel {
         kind: 'line',
         color: 'primary',
         format: 'money',
+        currency: this.currency(),
         points: rows.map((r) => ({ time: r.time, value: r.close })),
       },
     ];
@@ -284,10 +290,17 @@ export class PricePanel {
       mobile: 'title',
       hoist: 'never',
     },
-    { key: 'close', label: msg('Close'), format: 'number', mobile: 'figure', hoist: 'never' },
-    { key: 'open', label: msg('Open'), format: 'number' },
-    { key: 'high', label: msg('High'), format: 'number' },
-    { key: 'low', label: msg('Low'), format: 'number' },
+    {
+      key: 'close',
+      label: msg('Close'),
+      format: 'price',
+      currency: () => this.currency(),
+      mobile: 'figure',
+      hoist: 'never',
+    },
+    { key: 'open', label: msg('Open'), format: 'price', currency: () => this.currency() },
+    { key: 'high', label: msg('High'), format: 'price', currency: () => this.currency() },
+    { key: 'low', label: msg('Low'), format: 'price', currency: () => this.currency() },
     { key: 'volume', label: msg('Volume'), format: 'integer' },
   ];
 
@@ -299,11 +312,11 @@ export class PricePanel {
     const closes = rows.map((r) => r.close);
     const change = first.close ? last.close / first.close - 1 : null;
     return {
-      last: formatMoney(last.close),
+      last: formatPrice(last.close, this.currency()),
       change: formatPercent(change, { signed: true }),
       changeTone: toneClass(change),
-      high: formatMoney(Math.max(...closes)),
-      low: formatMoney(Math.min(...closes)),
+      high: formatPrice(Math.max(...closes), this.currency()),
+      low: formatPrice(Math.min(...closes), this.currency()),
       count: formatNumber(rows.length),
     };
   });
@@ -322,7 +335,7 @@ export class PricePanel {
         to: formatPoint(last.time),
       }) +
       t('{first} to {last} ({change}), high {high}, low {low}, {count} prices.', {
-        first: formatMoney(first.close),
+        first: formatPrice(first.close, this.currency()),
         last: s.last,
         change: s.change,
         high: s.high,

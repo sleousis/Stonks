@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderResult, OrderView } from '../../api/models';
-import { formatNumber } from '../../core/format/format';
+import { formatQuantity } from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -151,7 +151,7 @@ export class OrderChangeSheet {
     return null;
   });
   protected readonly valid = computed(() => this.problem() === null);
-  protected readonly num = (v: number) => formatNumber(v);
+  protected readonly num = formatQuantity;
 
   open(order: OrderView, live: boolean): Promise<ManualOrderResult | null> {
     this.current()?.resolve(null);

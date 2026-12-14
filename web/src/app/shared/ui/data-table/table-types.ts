@@ -10,6 +10,10 @@ export type CellFormat =
   | 'integer'
   | 'money'
   | 'signedMoney'
+  /** A price per share or coin: small ones keep their figures. */
+  | 'price'
+  /** Shares, coins or contracts, as the order was sized. */
+  | 'quantity'
   | 'percent'
   | 'signedPercent'
   | 'ratio'
@@ -29,7 +33,7 @@ export type CellFormat =
 
 export type CellValue = string | number | boolean | null | undefined;
 
-export interface TableColumn<T> {
+interface ColumnBase<T> {
   /** Unique id; also the row property read when `value` is omitted. */
   key: string;
   label: string;
@@ -37,7 +41,6 @@ export interface TableColumn<T> {
   sub?: string;
   /** Accessor used for display and sorting. */
   value?: (row: T) => CellValue;
-  format?: CellFormat;
   /**
    * Text for the cell when the formats do not fit (a unit per column, say).
    * Sorting still uses `value`. Empty values show a dash without calling it.
@@ -58,10 +61,8 @@ export interface TableColumn<T> {
   ticker?: boolean;
   /** Defaults to true. */
   sortable?: boolean;
-  /** Colour numbers by sign (gain/loss). The sign stays in the text. */
+  /** Colour numbers by sign (gain/loss). Money and percents then always show their sign. */
   tone?: boolean;
-  /** Money columns: the row's currency (ISO 4217); USD when missing. */
-  currency?: (row: T) => string | null | undefined;
   /**
    * Phone list layout: `title` is the item's name (the key column, a ticker
    * or a strategy), `figure` sits on the right of the name at 15px (a second
@@ -119,6 +120,20 @@ export interface TableColumn<T> {
   /** Mode format: true for a live book. */
   live?: (row: T) => boolean;
 }
+
+type MoneyFormat = 'money' | 'signedMoney' | 'price';
+type RowCurrency<T> = (row: T) => string | null | undefined;
+
+/**
+ * One column. A money column names the currency of each row (ISO 4217), so a
+ * table cannot show an amount without one (REQ-UX-MONEY-10). Null means the
+ * currency is unknown, and the amount then has no symbol.
+ */
+export type TableColumn<T> = ColumnBase<T> &
+  (
+    | { format: MoneyFormat; currency: RowCurrency<T> }
+    | { format?: Exclude<CellFormat, MoneyFormat>; currency?: RowCurrency<T> }
+  );
 
 export interface SortState {
   key: string;

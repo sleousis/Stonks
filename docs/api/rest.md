@@ -1742,6 +1742,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `benchmark_equity` | list[[EquityPoint](#equitypoint)] | no |  |
 | `cagr` | number \| null | yes |  |
 | `calmar` | number \| null | no |  |
+| `currency` | string \| null | no |  |
 | `drawdown` | list[[EquityPoint](#equitypoint)] | no |  |
 | `end` | date | yes |  |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
@@ -2312,6 +2313,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `filled_at` | date-time | yes |  |
 | `order_client_id` | string | yes |  |
 | `price` | number | yes |  |
@@ -2319,6 +2321,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `side` | string \| null | yes |  |
 | `strategy_id` | string \| null | yes |  |
 | `strategy_name` | string \| null | no | The strategy's plain title (a starter's), or null: the console names it from the id. |
+| `ticker` | string | yes |  |
 
 ### ChartSignalView
 
@@ -2338,6 +2341,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 |-------|------|----------|-------------|
 | `adjusted` | boolean | no | Always false: chart bars are prices as traded, so fills and signals line up with them. adj_close on each bar is adjusted. |
 | `bars` | list[[BarView](#barview)] | yes |  |
+| `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar shown; null with no bars (REQ-API-CORE-18). |
 | `fills` | list[[ChartFillView](#chartfillview)] | yes |  |
 | `interval` | string | yes |  |
@@ -2769,6 +2773,7 @@ One held underlying and the call it could be written against.
 | `as_of` | date \| null | no |  |
 | `contract_id` | string \| null | no |  |
 | `contracts` | integer | no |  |
+| `currency` | string \| null | no |  |
 | `days` | integer \| null | no |  |
 | `delta` | number \| null | no |  |
 | `expiry` | date \| null | no |  |
@@ -4076,6 +4081,7 @@ A current report (8-K) a company filed (roadmap 23.13).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `fee` | number | yes |  |
 | `fee_currency` | string \| null | no |  |
 | `fee_fx_rate` | number \| null | no |  |
@@ -4963,6 +4969,7 @@ One order: why it was placed, the signal context, the outcome and the notes peop
 | `client_id` | string | yes |  |
 | `context` | object \| null | yes |  |
 | `created_at` | string | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `decided_at` | string \| null | yes |  |
 | `decision_price` | number \| null | yes |  |
 | `next_session_move_bps` | number \| null | yes |  |
@@ -5741,6 +5748,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `adjustments` | list[[RiskAdjustmentView](#riskadjustmentview)] | no |  |
 | `broker` | [BrokerPreviewView](#brokerpreviewview) \| null | no | A preview of a book at a broker: its commission, margin, buying power and latest quote (REQ-EXEC-MAN-11, REQ-EXEC-MAN-12). |
 | `client_id` | string | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `duplicate` | boolean | no | The client id was placed before. |
 | `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
 | `fill_price` | number \| null | no | The average fill price so far. |
@@ -6328,7 +6336,7 @@ An objective a lab request can name in ``objective``.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
-| `currency` | string | no |  |
+| `currency` | string \| null | no |  |
 | `days_to_expiry` | integer \| null | no |  |
 | `expiries` | list[date] | yes |  |
 | `expiry` | date \| null | no |  |
@@ -6384,6 +6392,7 @@ An objective a lab request can name in ``objective``.
 | `as_of` | date | yes |  |
 | `breakevens` | list[number] | yes |  |
 | `cost` | number | yes |  |
+| `currency` | string \| null | no |  |
 | `legs` | list[[PayoffLegView](#payofflegview)] | yes |  |
 | `max_gain` | number \| null | no |  |
 | `max_loss` | number \| null | no |  |
@@ -6467,6 +6476,7 @@ An objective a lab request can name in ``objective``.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cagr` | number \| null | no |  |
+| `currency` | string \| null | no |  |
 | `days` | integer | yes |  |
 | `end` | date | yes |  |
 | `equity` | list[[EquityPointView](#equitypointview)] | yes |  |
@@ -6577,6 +6587,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `conversation_deleted` | boolean \| null | no |  |
 | `conversation_id` | string \| null | yes |  |
 | `created_at` | date-time | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
 | `decision_note` | string \| null | yes |  |
@@ -6668,6 +6679,7 @@ Whether the orders shown are what the broker has now.
 | `broker_order_id` | string \| null | yes |  |
 | `client_id` | string | yes |  |
 | `created_at` | string | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `filled_quantity` | number | no |  |
 | `limit_price` | number \| null | yes |  |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
@@ -7682,6 +7694,7 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 |-------|------|----------|-------------|
 | `cost` | number | yes |  |
 | `cost_bps` | number \| null | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `current_quantity` | number | yes |  |
 | `current_weight` | number | yes |  |
 | `price` | number \| null | yes |  |
@@ -8286,6 +8299,7 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `created_at` | date-time | yes |  |
+| `currency` | string \| null | no |  |
 | `detail` | string | yes |  |
 | `id` | integer | yes |  |
 | `observed_at` | string | yes |  |
@@ -8335,6 +8349,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
 | `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |
+| `currency` | string \| null | no |  |
 | `enabled` | boolean | yes |  |
 | `expires_on` | date \| null | no |  |
 | `id` | string | yes |  |
@@ -8522,6 +8537,7 @@ What a reviewer reads before promoting; it doesn't change the verdict. ``None`` 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
 | `dsr` | number \| null | no |  |
 | `excess_cagr` | number \| null | no |  |
 | `hypothesis` | string \| null | no |  |
@@ -8661,6 +8677,7 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 |-------|------|----------|-------------|
 | `adj_close` | number \| null | yes |  |
 | `close` | number \| null | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `high` | number \| null | yes |  |
 | `id` | integer | yes |  |
 | `interval` | string | yes |  |
@@ -9817,6 +9834,7 @@ One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the dep
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
 | `created_at` | date-time | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `id` | integer | yes |  |
 | `price` | number \| null | yes |  |
 | `quantity` | number | yes |  |
@@ -9833,6 +9851,7 @@ How one shadow strategy was evaluated during the tick.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
 | `decisions` | integer | no |  |
 | `error` | string \| null | no |  |
 | `fills` | integer | no |  |
@@ -9846,6 +9865,7 @@ How one shadow strategy was evaluated during the tick.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cumulative_return` | number \| null | yes |  |
+| `currency` | string \| null | no |  |
 | `days` | integer | yes |  |
 | `first_day` | date \| null | yes |  |
 | `latest_day` | date \| null | yes |  |
@@ -11061,6 +11081,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `book_trades` | integer | yes |  |
+| `currency` | string \| null | no |  |
 | `curve` | list[[PnlRowView](#pnlrowview)] | yes |  |
 | `golive` | [GoLiveReport](#golivereport) \| null | yes |  |
 | `live_since` | date-time \| null | yes |  |
@@ -11237,6 +11258,7 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `as_of` | date | yes | The day the book decided. |
 | `client_id` | string | yes | The order the ticket becomes at the broker. |
 | `created_at` | date-time | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
 | `decision_reason` | string \| null | yes |  |
@@ -11452,6 +11474,7 @@ Size an entry from the risk you choose and the distance to the stop.
 |-------|------|----------|-------------|
 | `capped_by` | "cash" \| null | yes | cash: the cash cut the size. |
 | `cash` | number | yes |  |
+| `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
 | `entry_is_close` | boolean | yes | The entry is the latest close. |
 | `entry_price` | number | yes |  |
 | `equity` | number | yes | The book's value at the latest closes. |
