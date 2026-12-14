@@ -16,7 +16,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import AGE_HEADER
 from stonks.app.console_events import read_versions
-from stonks.app.first_screen import FirstScreenEvent, answers, first_screen_paths
+from stonks.app.first_screen import READ_SECONDS, FirstScreenEvent, answers, first_screen_paths
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -63,7 +63,10 @@ async def stream_first_screen(
     peer = (request.client.host, request.client.port) if request.client else ("", 0)
     transport = httpx2.ASGITransport(app=request.app, client=peer, raise_app_exceptions=False)
     async with httpx2.AsyncClient(
-        transport=transport, base_url=str(request.base_url), headers=headers
+        transport=transport,
+        base_url=str(request.base_url),
+        headers=headers,
+        timeout=READ_SECONDS,
     ) as client:
 
         async def fetch(path: str) -> str | None:
