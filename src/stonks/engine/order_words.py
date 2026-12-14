@@ -122,7 +122,7 @@ def notify_engine_reject(
             dedupe_key=(
                 f"engine-rejected:{portfolio_id}:{on.isoformat()}:{order.ticker}:{order.side}"
             ),
-            deep_link="/orders",
+            deep_link="/help/runbooks#refused-order",
             portfolio_id=portfolio_id,
         )
         (publish or configured_router(state).publish)(event)

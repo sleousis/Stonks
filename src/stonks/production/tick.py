@@ -2109,7 +2109,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 body=f"The broker rejected {counted(len(rejected), 'order')}: {name_some(rejected)}",
                 # the run, so a second batch on one day still notifies
                 key=f"rejected:{portfolio_id}:{tick_id}",
-                deep_link="/orders",
+                deep_link="/help/runbooks#refused-order",
                 urgency="high",
             )
 
@@ -2286,7 +2286,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             key=(
                 f"unreconciled:{book.portfolio_id}:{run.as_of.isoformat()}:{batch_key(unresolved)}"
             ),
-            deep_link="/orders",
+            deep_link="/help/runbooks#stuck-order",
             urgency="high",
         )
     return BookResult(

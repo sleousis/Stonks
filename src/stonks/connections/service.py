@@ -62,6 +62,7 @@ from stonks.connections.base import (
     ProviderError,
     RateLimited,
 )
+from stonks.connections.gateway_claims import with_claims
 from stonks.connections.models import (
     BrokerAccountRow,
     ConnectionRecord,
@@ -75,6 +76,7 @@ from stonks.connections.models import (
 from stonks.connections.ratelimit import limiter_for
 from stonks.connections.registry import enabled_provider, provider_classes
 from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.sync_state import SyncFreshness, sync_freshness
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
@@ -169,6 +171,9 @@ class ConnectionService:
         such as :meth:`list` never need it). ``transports`` maps a provider
         name to a vendor transport (tests only)."""
         self._state = state
+        ibkr = with_claims(config.ibkr, state)
+        if ibkr is not config.ibkr:
+            config = config.model_copy(update={"ibkr": ibkr})
         self.config = config
         self._box = box
         self._clock = clock
@@ -277,6 +282,7 @@ class ConnectionService:
         if cls.auth_flow != "api_key":
             raise ConnectionsError(f"{provider} connects through its hosted portal, not API keys")
         credentials = _key_credentials(cls, fields)
+        cls.check_access(credentials, self.config, scope.user_id)
         connection_id = _new_id()
         accounts = self._with_provider(cls, credentials, connection_id, lambda c: c.accounts())
         box = self._secret_box()
@@ -596,6 +602,7 @@ class ConnectionService:
             raise ConnectionsError("finish connecting before syncing")
         cls = enabled_provider(self.config, record.provider)
         job = self._job(record, cls)
+        self._mark_syncing([record.id])
         return self._apply(scope, _fetch(job, self._context(cls, record.id)))
 
     def sync_due(self, scope: Scope, *, max_workers: int | None = None) -> list[SyncResult]:
@@ -622,6 +629,7 @@ class ConnectionService:
             jobs.append((self._job(record, cls), self._context(cls, record.id)))
         if not jobs:
             return []
+        self._mark_syncing([job.record.id for job, _ in jobs])
         workers = max(1, min(max_workers or self.config.sync_workers, len(jobs)))
         if workers == 1:
             fetched = [_fetch(job, ctx) for job, ctx in jobs]
@@ -629,6 +637,17 @@ class ConnectionService:
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="sync") as pool:
                 fetched = list(pool.map(lambda jc: _fetch(*jc), jobs))
         return [self._apply(scope, f) for f in fetched]
+
+    def freshness(self, record: ConnectionRecord) -> SyncFreshness:
+        """How fresh the connection's figures are now (REQ-EXEC-CONN-12)."""
+        return sync_freshness(record, self.config, self._clock())
+
+    def _mark_syncing(self, connection_ids: list[str]) -> None:
+        marks = ",".join("?" for _ in connection_ids)
+        self._state.execute(
+            f"UPDATE broker_connections SET sync_started_at = ? WHERE id IN ({marks})",
+            [_iso(self._clock()), *connection_ids],
+        )
 
     def _job(self, record: ConnectionRecord, cls: type[BrokerConnection]) -> _Job:
         targets = [
@@ -643,6 +662,10 @@ class ConnectionService:
             credentials = self._open_credentials(self._secret_box(), record.id)
         except (ConnectionsError, SecretBoxError) as exc:
             return _Job(record, cls, None, targets, ConnectionsError(f"credentials: {exc}"))
+        try:
+            cls.check_access(credentials, self.config, record.user_id)
+        except ProviderError as exc:
+            return _Job(record, cls, None, targets, exc)
         return _Job(record, cls, credentials, targets)
 
     def _activity_since(self, connection_id: str, portfolio_id: str) -> date:
@@ -680,7 +703,7 @@ class ConnectionService:
             self._state.execute(
                 "UPDATE broker_connections SET status = 'active', last_sync_at = ?,"
                 " last_sync_status = ?, last_error = ?, consecutive_failures = 0,"
-                " next_sync_at = ?, updated_at = ? WHERE id = ?",
+                " next_sync_at = ?, updated_at = ?, sync_started_at = NULL WHERE id = ?",
                 [_iso(now), status, partial_error, _iso(next_at), _iso(now), record.id],
             )
             self._audit.record(
@@ -810,8 +833,8 @@ class ConnectionService:
         with self._state.transaction():
             self._state.execute(
                 "UPDATE broker_connections SET status = ?, last_sync_status = 'error',"
-                " last_error = ?, consecutive_failures = ?, next_sync_at = ?, updated_at = ?"
-                " WHERE id = ?",
+                " last_error = ?, consecutive_failures = ?, next_sync_at = ?, updated_at = ?,"
+                " sync_started_at = NULL WHERE id = ?",
                 ["error" if auth else record.status, message, failures, next_at, _iso(now),
                  record.id],
             )  # fmt: skip
@@ -874,6 +897,7 @@ class ConnectionService:
         if Capability.TRADE not in cls.capabilities_for(self.config):
             raise CapabilityMissing(f"{record.provider} does not place orders here")
         credentials = self._open_credentials(self._secret_box(), record.id)
+        cls.check_access(credentials, self.config, record.user_id)
         try:
             # the trader runs in the caller's thread, so it may use the state
             # DB (the IBKR contract cache and orderRef lookup, roadmap 19.3)

@@ -515,6 +515,11 @@ def _sentence(text: str) -> str:
     return text if text[-1] in ".!?" else f"{text}."
 
 
+#: The console's runbook sections (``/help/runbooks``, REQ-EXEC-OPS-6).
+DRIFT_LINK = "/help/runbooks#drift"
+STOPPED_LINK = "/help/runbooks#stop-trading"
+
+
 def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) -> None:
     """Send the ``risk`` notification (high urgency) for a trip: to the
     portfolio's owner, the user, or the admins for a global halt. The admins
@@ -545,7 +550,8 @@ def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) 
         ),
         audience=audience,
         dedupe_key=f"halt:{halt.id}",
-        deep_link="/ops/halts",
+        # the runbook section for it, whose button opens Stop and resume
+        deep_link=DRIFT_LINK if halt.kind == "broker_drift" else STOPPED_LINK,
         portfolio_id=halt.portfolio_id,
     )
     events = [event]
@@ -564,7 +570,7 @@ def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) 
                 audience=Audience.admins(),
                 # the owner's key: an admin who owns the book hears once
                 dedupe_key=f"halt:{halt.id}",
-                deep_link="/ops/halts",
+                deep_link=STOPPED_LINK,
             )
         )
     for item in events:

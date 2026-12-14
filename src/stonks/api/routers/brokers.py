@@ -43,9 +43,11 @@ def get_alpaca_status(services: ServicesDep, principal: PrincipalDep) -> AlpacaS
 def get_broker_gateways(
     services: ServicesDep, principal: PrincipalDep, response: Response
 ) -> GatewayHealthView:
-    """Each IB Gateway the broker health check watches: connected or not,
-    the last good check, and the auto subscriptions it paused. Portfolio
-    names and paused books show for your own portfolios only."""
+    """``portfolios``: each of your portfolios that trades through an IB
+    Gateway, with the broker connected or unavailable since when, and the
+    auto subscriptions the outage paused. ``gateways`` is for admins and
+    empty for everyone else: connected, logged in, on the right account, the
+    last good check and the next weekly login of each gateway."""
     return bounded(
         services,
         response,

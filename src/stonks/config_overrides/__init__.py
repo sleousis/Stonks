@@ -20,6 +20,7 @@ from stonks.config_overrides.apply import (
     apply_overrides,
     read_value,
     with_overrides,
+    with_stored_gateways,
 )
 from stonks.config_overrides.catalog import (
     Applies,
@@ -44,4 +45,5 @@ __all__ = [
     "load_override_values",
     "read_value",
     "with_overrides",
+    "with_stored_gateways",
 ]

@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -28,6 +28,14 @@ from stonks.connections.base import (
     ProviderAuthError,
     ProviderError,
     ProviderNotConfigured,
+    mask_number,
+)
+from stonks.connections.gateway_claims import (
+    claim_gateway,
+    claims,
+    release_gateway,
+    spare_gateways,
+    usable_gateways,
 )
 from stonks.connections.models import (
     BrokerAccountRow,
@@ -38,6 +46,7 @@ from stonks.connections.models import (
 )
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
+from stonks.connections.sync_state import SyncFreshness, SyncState
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 
@@ -108,7 +117,8 @@ class ProviderView(BaseModel):
     #: Trading needs a gateway an admin runs on the server (IBKR). eToro
     #: and the other API providers need none.
     needs_gateway: bool
-    #: For a gateway provider, the gateways an admin set up, to pick from.
+    #: For a gateway provider, the gateways you may use: the ones an admin
+    #: set up for everyone and your own (``GET /api/connections/gateways``).
     gateways: list[str] = Field(default_factory=list)
 
 
@@ -142,12 +152,18 @@ class ConnectionView(BaseModel):
     next_sync_at: UtcDatetime | None
     created_at: UtcDatetime
     updated_at: UtcDatetime
+    #: How fresh its figures are: ``stale`` after two missed intervals.
+    #: ``last_error`` says why for ``error``, ``next_sync_at`` the next try.
+    sync_state: SyncState
     #: Broker accounts this connection has seen.
     accounts_count: int = 0
 
     @classmethod
-    def of(cls, r: ConnectionRecord, accounts_count: int = 0) -> ConnectionView:
+    def of(
+        cls, r: ConnectionRecord, accounts_count: int = 0, *, freshness: SyncFreshness
+    ) -> ConnectionView:
         return cls(
+            sync_state=freshness.state,
             accounts_count=accounts_count,
             id=r.id,
             provider=r.provider,
@@ -161,6 +177,27 @@ class ConnectionView(BaseModel):
             created_at=r.created_at,  # type: ignore[arg-type]
             updated_at=r.updated_at,  # type: ignore[arg-type]
         )
+
+
+class IbkrGatewayChoice(BaseModel):
+    """An IB Gateway for a person's own IBKR login (REQ-EXEC-CONN-10)."""
+
+    name: str
+    mode: Literal["paper", "live"]
+    #: Yours already, else free to take.
+    yours: bool
+    #: The last characters of the account you named.
+    account_mask: str | None = None
+    claimed_at: UtcDatetime | None = None
+
+
+class ClaimGatewayRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gateway: str = Field(min_length=1, max_length=64)
+    #: Your IBKR account number. Every connect checks the gateway is logged
+    #: in to it. Never a username or a password.
+    account_id: str = Field(min_length=1, max_length=16)
 
 
 class BrokerAccountView(BaseModel):
@@ -308,14 +345,14 @@ class ConnectionsAppService:
                 )
                 for p in svc.providers(scope)
             ]
-        gateways = list(self._ctx.settings.brokers.ibkr.gateways)
+        gateways = usable_gateways(self._ctx.settings.brokers.ibkr, scope.user_id)
         return visible_providers(views, admin=scope.role == Role.ADMIN, gateways=gateways)
 
     def list(self, scope: Scope) -> list[ConnectionView]:
         with self._service() as svc:
             records = svc.list(scope)
             counts = svc.account_counts([r.id for r in records])
-            return [ConnectionView.of(r, counts[r.id]) for r in records]
+            return [ConnectionView.of(r, counts[r.id], freshness=svc.freshness(r)) for r in records]
 
     def get(self, scope: Scope, connection_id: str) -> ConnectionView:
         with self._service() as svc:
@@ -324,6 +361,50 @@ class ConnectionsAppService:
     def accounts(self, scope: Scope, connection_id: str) -> list[BrokerAccountView]:
         with self._service() as svc:
             return [BrokerAccountView.of(a) for a in svc.accounts(scope, connection_id)]
+
+    # ---- a gateway for your own IBKR login (REQ-EXEC-CONN-10) ------------------
+
+    def gateways(self, scope: Scope) -> list[IbkrGatewayChoice]:
+        """Your own gateways, then the ones free to take."""
+        config = self._ctx.settings.brokers.ibkr
+        with self._ctx.state() as state:
+            mine = [
+                IbkrGatewayChoice(
+                    name=c.gateway,
+                    mode=config.gateways[c.gateway].mode,
+                    yours=True,
+                    account_mask=mask_number(c.account_id),
+                    claimed_at=c.claimed_at,  # type: ignore[arg-type]
+                )
+                for c in claims(state).values()
+                if c.user_id == scope.user_id
+                and c.released_at is None
+                and c.gateway in config.gateways
+            ]
+            free = [
+                IbkrGatewayChoice(name=name, mode=gw.mode, yours=False)
+                for name, gw in spare_gateways(config, state).items()
+            ]
+        return [*sorted(mine, key=lambda g: g.name), *sorted(free, key=lambda g: g.name)]
+
+    def claim_gateway(self, scope: Scope, request: ClaimGatewayRequest) -> IbkrGatewayChoice:
+        self._require_real_money(scope)
+        with self._ctx.state() as state, translate_errors():
+            claim = claim_gateway(
+                state,
+                scope,
+                self._ctx.settings.brokers.ibkr,
+                request.gateway,
+                request.account_id,
+            )
+        self._ctx.invalidate_settings()
+        return next(g for g in self.gateways(scope) if g.name == claim.gateway)
+
+    def release_gateway(self, scope: Scope, name: str) -> None:
+        with self._ctx.state() as state, translate_errors():
+            if not release_gateway(state, scope, name):
+                raise NotFoundError(f"you have no gateway named {name!r}")
+        self._ctx.invalidate_settings()
 
     # ---- writes (audited by ConnectionService) --------------------------------
 
@@ -440,4 +521,5 @@ class ConnectionsAppService:
 
 
 def _view(svc: Any, record: ConnectionRecord) -> ConnectionView:
-    return ConnectionView.of(record, svc.account_counts([record.id])[record.id])
+    count = svc.account_counts([record.id])[record.id]
+    return ConnectionView.of(record, count, freshness=svc.freshness(record))

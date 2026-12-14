@@ -409,7 +409,7 @@ def _alert_gaps(
         "only if they pass. Otherwise they expire and the next trading run decides afresh.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"preopen_gap:{portfolio_id}:{today(clock).isoformat()}",
-        deep_link="/orders/approvals",
+        deep_link="/help/runbooks#refused-order",
         portfolio_id=portfolio_id,
     )
     try:

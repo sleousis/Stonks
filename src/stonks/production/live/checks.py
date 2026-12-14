@@ -117,7 +117,9 @@ _log = get_logger("stonks.production.live.checks")
 
 TABLE = "reconcile_reports"
 ACTOR = "service:reconcile"
-RUNBOOK_LINK = "/health"
+#: The console's runbook sections (``/help/runbooks``, REQ-EXEC-OPS-6).
+OUTAGE_LINK = "/help/runbooks#broker-outage"
+STUCK_LINK = "/help/runbooks#stuck-order"
 
 CheckKind = Literal["sod", "submit", "eod", "adhoc"]
 CheckStatus = Literal["clean", "warn", "drift", "outage", "fault"]
@@ -1140,10 +1142,10 @@ def _alert_outage(
         urgency="high",
         title="Broker unreachable at reconciliation",
         body=f"The {kind} check could not reach the broker ({detail}). No orders go out for "
-        "this portfolio today. The next day decides afresh. See the broker outage runbook.",
+        "this portfolio today. The next day decides afresh.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_outage:{portfolio_id}:{day.isoformat()}",
-        deep_link=RUNBOOK_LINK,
+        deep_link=OUTAGE_LINK,
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)
@@ -1170,7 +1172,7 @@ def _alert_warnings(
         "Nothing is halted. See the reconcile report.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_warn:{portfolio_id}:{kind}:{day.isoformat()}",
-        deep_link=RUNBOOK_LINK,
+        deep_link=STUCK_LINK if stuck else "/health",
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)
