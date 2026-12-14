@@ -286,6 +286,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Scheduled runs start on time. A late one usually means the computer slept or the app was down.',
     ),
   },
+  outside_watch: {
+    title: msg('Outside check'),
+    meaning: msg(
+      'Another service watches this computer from outside and tells you when it goes silent. Without it nobody notices when the computer is off.',
+    ),
+  },
   access_rates: {
     title: msg('Sign-ups and failed sign-ins'),
     meaning: msg(

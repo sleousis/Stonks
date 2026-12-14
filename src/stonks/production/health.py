@@ -167,7 +167,7 @@ def check_health(
 def _ops_checks(
     state: SqliteState, config: HealthConfig, now: datetime, settings: Any | None
 ) -> list[HealthCheck]:
-    """The scheduler heartbeat, late fires, sign-in rates and the vendor
+    """The scheduler heartbeat, the outside check, late fires, sign-in rates and the vendor
     budget (:mod:`stonks.production.ops_checks`)."""
     from stonks.production import ops_checks as ops
 
@@ -179,6 +179,8 @@ def _ops_checks(
                 "scheduler_heartbeat", lambda: [ops.scheduler_heartbeat_check(state, config, now)]
             )
         )
+    if scheduler is not None and scheduler.enabled:
+        checks.extend(_guard("outside_watch", lambda: [ops.outside_watch_check(state, scheduler)]))
     checks.extend(_guard("missed_fires", lambda: [ops.missed_fires_check(state, config, now)]))
     checks.extend(_guard("access_rates", lambda: [ops.access_rates_check(state, config, now)]))
     if settings is not None:

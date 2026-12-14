@@ -292,10 +292,21 @@ def metadata_tickers(
 # ---- db ---------------------------------------------------------------------
 
 
+def _refuse_retired(settings: Settings) -> None:
+    """Stop on a data folder that moved to Docker Compose (REQ-OPS-DEP-28)."""
+    from stonks.ops.retired import refusal, retired_marker
+
+    marker = retired_marker(settings.state.path)
+    if marker is not None:
+        console.print(f"[red]refusing:[/red] {refusal(marker)}")
+        raise typer.Exit(code=2)
+
+
 @db_app.command("init")
 def db_init() -> None:
     """Create the lake + state files and apply pending migrations to each."""
     settings = _settings()
+    _refuse_retired(settings)
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
         lake_versions = lake.applied_migrations()
@@ -1466,6 +1477,7 @@ def serve(
 
     _require_config()
     settings = _settings()
+    _refuse_retired(settings)
     bind_host = host or settings.api.host
     bind_port = port or settings.api.port
     loopback = _is_loopback_bind(bind_host)
