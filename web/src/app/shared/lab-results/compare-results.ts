@@ -12,6 +12,7 @@ import { ResearchOnly } from '../ui/research-only';
 import { ValueText } from '../ui/value-text';
 import { chartTime } from './backtest-result';
 import { numOrNa, rebase } from './result-figures';
+import { scoreWithTries } from './tries';
 
 /** One of the two results side by side. */
 export interface CompareSide {
@@ -46,10 +47,7 @@ export function sharpeWithTries(
 ): string {
   const value = numOrNa(sharpe);
   if (value === NA) return NA;
-  if (tries == null) return t('{value} (tries not known)', { value });
-  return tries === 1
-    ? t('{value} (1 try)', { value })
-    : t('{value} ({n} tries)', { value, n: formatNumber(tries, { digits: 0 }) });
+  return scoreWithTries(value, tries);
 }
 
 function sameLine(a: readonly EquityPoint[], b: readonly EquityPoint[]): boolean {
@@ -118,7 +116,7 @@ export function compareSeries(a: CompareSide, b: CompareSide): ChartSeries[] {
   imports: [HelpTip, ResearchOnly, TimeSeriesChart, TranslatePipe, ValueText],
   template: `
     <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
-    <app-research-only kind="simulated" />
+    <app-research-only kind="hypothetical" />
     @if (note(); as n) {
       <p class="callout note" data-tone="warn" role="note">{{ n }}</p>
     }

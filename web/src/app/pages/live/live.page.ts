@@ -127,13 +127,20 @@ export class LivePage {
   protected readonly stale = staleMarksText;
   protected readonly tone = toneClass;
   protected readonly count = (n: number) => formatNumber(n, { digits: 0 });
-  protected readonly money = (n: number) => formatMoney(n, { signed: true });
-  protected readonly plainMoney = (n: number) => formatMoney(n);
+  protected readonly money = (n: number, portfolioId: string) =>
+    formatMoney(n, { currency: this.currencyOf(portfolioId), signed: true });
+  protected readonly plainMoney = (n: number, portfolioId: string) =>
+    formatMoney(n, { currency: this.currencyOf(portfolioId) });
   protected readonly percent = (n: number | null | undefined) =>
     formatPercent(n ?? null, { signed: true });
 
   /** Engines lead with what they serve: paper or real-money books, and the market (F123). */
   protected readonly serves = engineServes;
+
+  /** A book's currency. The line of a server without a portfolio list has none. */
+  private currencyOf(id: string): string | null {
+    return this.portfolios.options().find((p) => p.id === id)?.base_currency ?? null;
+  }
 
   /** A portfolio trades real money: its line gets the LIVE stamp and brass (F9). */
   protected isLive(id: string): boolean {
@@ -173,21 +180,35 @@ export class LivePage {
       : `${lead} ${t('No minute has been processed yet.')}`;
   });
 
-  /** P&L today per portfolio as bars either side of zero, scaled to the largest. */
+  /**
+   * P&L today per portfolio as bars either side of zero, each scaled to the
+   * largest in its own currency: 100 euros and 100 yen never share a length.
+   */
   protected readonly chart = computed(() => {
     if (!this.pnl.hasValue()) return [];
     const rows = this.pnl
       .value()
       .filter((l) => l.row)
-      .map((l) => ({ id: l.id, name: l.name, value: l.row!.pnl }));
-    const top = Math.max(0, ...rows.map((r) => Math.abs(r.value)));
-    return rows.map((r) => ({ ...r, width: top > 0 ? (Math.abs(r.value) / top) * 100 : 0 }));
+      .map((l) => ({
+        id: l.id,
+        name: l.name,
+        value: l.row!.pnl,
+        currency: this.currencyOf(l.id),
+      }));
+    const top = new Map<string | null, number>();
+    for (const r of rows) {
+      top.set(r.currency, Math.max(top.get(r.currency) ?? 0, Math.abs(r.value)));
+    }
+    return rows.map((r) => {
+      const most = top.get(r.currency) ?? 0;
+      return { ...r, width: most > 0 ? (Math.abs(r.value) / most) * 100 : 0 };
+    });
   });
   protected readonly chartSummary = computed(
     () =>
       `${t('P&L today by portfolio:')} ` +
       this.chart()
-        .map((b) => `${b.name} ${this.money(b.value)}`)
+        .map((b) => `${b.name} ${this.money(b.value, b.id)}`)
         .join(', '),
   );
 

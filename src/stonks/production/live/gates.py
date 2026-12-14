@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import numpy as np
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
+from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.production.live.paper_limits import (
     PAPER_SIMULATOR_LIMITS,
@@ -171,11 +172,11 @@ class GateDay:
         """Why the session is not clean (empty: clean)."""
         out: list[str] = []
         if self.drift_items:
-            out.append(f"{self.drift_items} unexplained drift item(s)")
+            out.append(f"{counted(self.drift_items, 'unexplained drift item')}")
         if self.stuck_orders:
-            out.append(f"{self.stuck_orders} stuck order(s)")
+            out.append(f"{counted(self.stuck_orders, 'stuck order')}")
         if self.fills_missing_commission:
-            out.append(f"{self.fills_missing_commission} fill(s) with no commission")
+            out.append(f"{counted(self.fills_missing_commission, 'fill')} with no commission")
         if self.orders_sent and self.reject_rate >= settings.max_reject_rate:
             out.append(f"rejection rate {self.reject_rate:.1%}")
         return out
@@ -369,7 +370,7 @@ def owner_alert(state: SqliteState) -> Callable[[str, Sequence[GateDay]], None]:
                     category="risk",
                     level="warning",
                     urgency="normal",
-                    title="Live week not clean",
+                    title="Real-money week not clean",
                     body=f"{dirty} of the last {len(week)} sessions in {name} were not clean",
                     audience=Audience.owner_of(portfolio_id),
                     dedupe_key=f"live_week:{portfolio_id}:{last}",
@@ -580,7 +581,7 @@ def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
         GateCheck(
             "subscriptions",
             bool(subs),
-            f"{len(subs)} subscription(s)" if subs else "no subscription to trade",
+            f"{counted(len(subs), 'subscription')}" if subs else "no subscription to trade",
             value=len(subs),
             required=1,
         ),
@@ -625,7 +626,7 @@ def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
         GateCheck(
             "reconciliation",
             sessions > 0 and known >= sessions,
-            f"reconciled {known} of {sessions} session(s) against the gateway"
+            f"reconciled {known} of {counted(sessions, 'session')} against the gateway"
             if sessions
             else "no session reconciled against the gateway yet",
             value=known,
@@ -636,7 +637,7 @@ def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
             sent == 0,
             "no order was sent at the read-only stage"
             if sent == 0
-            else f"{sent} order(s) were sent at the read-only stage",
+            else f"{counted(sent, 'order')} sent at the read-only stage",
             value=sent,
             required=0,
         ),
@@ -667,8 +668,8 @@ def _auction_path(g: GateInput) -> GateCheck:
         return GateCheck(
             "opening_auction",
             None,
-            f"IBKR paper could not prove the opening-auction path: {fallbacks} opening"
-            " order(s) went out as day orders instead",
+            f"IBKR paper could not prove the opening-auction path: "
+            f"{counted(fallbacks, 'opening order')} went out as day orders instead",
             value=fallbacks,
         )
     # tick orders carry no time in force; the IBKR adapter sends them at the
@@ -687,7 +688,7 @@ def _auction_path(g: GateInput) -> GateCheck:
     return GateCheck(
         "opening_auction",
         True,
-        f"{filled} opening-auction order(s) filled at the broker",
+        f"{counted(filled, 'opening-auction order')} filled at the broker",
         value=filled,
     )
 
@@ -759,7 +760,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
         GateCheck(
             "filled_orders",
             fills >= settings.min_live_fills,
-            f"{fills} filled live order(s)",
+            f"{counted(fills, 'filled live order')}",
             value=fills,
             required=settings.min_live_fills,
         ),
@@ -796,7 +797,7 @@ def _sessions(metrics: Mapping[str, Any], need: int) -> GateCheck:
     return GateCheck(
         "sessions",
         n >= need,
-        f"{n} session(s) recorded in {metrics['stage']}",
+        f"{counted(n, 'session')} recorded in {metrics['stage']}",
         value=n,
         required=need,
     )
@@ -807,7 +808,7 @@ def _clean(metrics: Mapping[str, Any], need: int) -> GateCheck:
     return GateCheck(
         "clean_sessions",
         streak >= need,
-        f"the last {streak} session(s) were clean",
+        f"clean for the last {counted(streak, 'session')}",
         value=streak,
         required=need,
     )
@@ -824,7 +825,7 @@ def _drift_known(metrics: Mapping[str, Any]) -> GateCheck:
     return GateCheck(
         "reconciliation",
         known >= int(metrics["sessions"]),
-        f"reconciled {known} of {metrics['sessions']} session(s)",
+        f"reconciled {known} of {counted(metrics['sessions'], 'session')}",
         value=known,
         required=metrics["sessions"],
     )
@@ -850,7 +851,7 @@ def _drill(state: SqliteState, portfolio_id: str, today: date, max_age_days: int
         return GateCheck(
             "kill_switch_drill",
             False,
-            f"no passing kill switch drill yet: {run}",
+            f"no passing Stop trading drill yet: {run}",
             required=max_age_days,
         )
     age = (today - latest.ran_at.astimezone(UTC).date()).days
@@ -858,7 +859,7 @@ def _drill(state: SqliteState, portfolio_id: str, today: date, max_age_days: int
         return GateCheck(
             "kill_switch_drill",
             False,
-            f"last kill switch drill failed {age} day(s) ago: fix it and {run}",
+            f"last Stop trading drill failed {counted(age, 'day')} ago: fix it and {run}",
             value=age,
             required=max_age_days,
         )
@@ -866,9 +867,9 @@ def _drill(state: SqliteState, portfolio_id: str, today: date, max_age_days: int
     return GateCheck(
         "kill_switch_drill",
         ok,
-        f"last passing drill {age} day(s) ago"
+        f"last passing drill {counted(age, 'day')} ago"
         if ok
-        else f"last passing drill {age} day(s) ago, older than {max_age_days} days: {run}",
+        else f"last passing drill {counted(age, 'day')} ago, older than {max_age_days} days: {run}",
         value=age,
         required=max_age_days,
     )
@@ -904,7 +905,7 @@ def _tracking(metrics: Mapping[str, Any], settings: StageGateSettings) -> GateCh
     limit = settings.max_tracking_error
     if te is None:
         return GateCheck(
-            "tracking_error", None, "no model book returns to compare yet", required=limit
+            "tracking_error", None, "no test book returns to compare yet", required=limit
         )
     if limit is None:
         return GateCheck("tracking_error", None, f"{te:.2%} a year (reported only)", value=te)

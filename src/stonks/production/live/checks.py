@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.corporate_actions import CorporateActions
+from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import (
     AccountReader,
@@ -974,9 +975,7 @@ def _open_drift_halt(
     material = [i for i in items if i.material]
     named = "; ".join(f"{i.kind} {i.key}" for i in material[:5])
     more = f" and {len(material) - 5} more" if len(material) > 5 else ""
-    reason = (
-        f"reconcile {kind} report {report_id}: {len(material)} unexplained item(s): {named}{more}"
-    )
+    reason = f"reconcile {kind} report {report_id}: {counted(len(material), 'unexplained item')}: {named}{more}"
     halt, created = trip_halt(
         state, "broker_drift", reason=reason, actor=ACTOR, portfolio_id=portfolio_id, on=day
     )
@@ -1036,7 +1035,7 @@ def _alert_warnings(
         level="warning",
         urgency="high" if stuck else "normal",
         title="Stuck order at the close" if stuck else "Reconciliation warning",
-        body=f"The {kind} check found {len(items)} item(s) to look at: {names}. "
+        body=f"The {kind} check found {counted(len(items), 'item')} to look at: {names}. "
         "Nothing is halted. See the reconcile report.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"reconcile_warn:{portfolio_id}:{kind}:{day.isoformat()}",

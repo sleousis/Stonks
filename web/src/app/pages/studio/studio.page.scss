@@ -233,7 +233,7 @@
 .draft-status,
 .draft-actions {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
 }
 
 .draft-actions {

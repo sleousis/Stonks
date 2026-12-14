@@ -88,7 +88,7 @@ describe('plainRefusal (PO-03)', () => {
 
   it('writes a smaller allowed order and a wrong-side stop in words', () => {
     expect(plainRefusal('the risk rules allow 4.0 of the 10.0 asked for: x', [], ctx).message).toBe(
-      'The risk limits allow 4 of the 10 you asked for.',
+      'The risk limits allow 4 of the 10 you asked for. Accept the smaller order, or change yours.',
     );
     expect(plainRefusal('the stop of a buy must be below the entry 187', [], ctx).message).toBe(
       'For a buy, the stop goes below the price.',

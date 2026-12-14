@@ -1,0 +1,11 @@
+kind = "new"
+link = "/strategies"
+audience = "admins"
+
+[title]
+en = "A closer look at newly approved strategies"
+el = "Πιο στενή παρακολούθηση στις νέες στρατηγικές"
+
+[body]
+en = "For 10 trading days after a strategy is approved, the admin who approved it gets an alert when it trades with real money or when a safety limit changes its orders. If a trader approved it, every admin gets the alert. It never says whose portfolio it was or how much."
+el = "Για 10 ημέρες συναλλαγών μετά την έγκριση μιας στρατηγικής, ο διαχειριστής που την ενέκρινε παίρνει ειδοποίηση όταν κάνει συναλλαγή με πραγματικά χρήματα ή όταν ένα όριο ασφαλείας αλλάζει τις εντολές της. Αν την ενέκρινε επενδυτής, την παίρνουν όλοι οι διαχειριστές. Δεν λέει ποτέ τίνος ήταν το χαρτοφυλάκιο ούτε το ποσό."

@@ -41,7 +41,11 @@ from stonks.calendars.models import (
     SentimentDay,
 )
 from stonks.calendars.store import CalendarStore
-from stonks.calendars.timing import EarningsWarning, earnings_before_next_open
+from stonks.calendars.timing import (
+    EarningsWarning,
+    earnings_before_next_open,
+    with_session_times,
+)
 from stonks.calendars.tracking import held_tickers, owned_portfolio_ids, watchlist_tickers
 from stonks.core.progress import current, plan, step
 from stonks.ingest.pipeline import CALENDAR_KINDS, CalendarKind
@@ -228,6 +232,11 @@ class CalendarService:
         with self._ctx.lake() as lake:
             store = CalendarStore(lake)
             earnings = store.earnings(start, end, tickers=tickers)
+            classes = (
+                lake.get_asset_classes([e.ticker for e in earnings[:MAX_EVENTS]])
+                if earnings
+                else {}
+            )
             dividends = store.dividends(start, end, tickers=tickers)
             economic = store.economic(start, end, countries=countries or None)
             filings = store.filings(start, end, tickers=tickers) if tickers is not None else []
@@ -237,7 +246,10 @@ class CalendarService:
             end=end,
             scope=flt.scope,
             tickers=tickers,
-            earnings=earnings[:MAX_EVENTS],
+            earnings=with_session_times(
+                earnings[:MAX_EVENTS],
+                calendar_for=lambda t: calendar_for_ticker(t, classes.get(t)),
+            ),
             dividends=dividends[:MAX_EVENTS],
             economic=economic[:MAX_EVENTS],
             filings=filings[:MAX_EVENTS],

@@ -372,7 +372,7 @@ def test_the_partial_alert_names_the_failed_book(env, monkeypatch):
         notifier=rec,
     )
 
-    [alert] = [n for n in rec.sent if n.title == "tick partially failed"]
+    [alert] = [n for n in rec.sent if n.title == "trading run partially failed"]
     assert alert.fields["failed_portfolios"] == {pf_b: "RuntimeError: bob's book is corrupt"}
     assert pf_b in alert.message
 

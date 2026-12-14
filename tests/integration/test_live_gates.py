@@ -111,8 +111,8 @@ def test_a_session_counts_orders_fills_and_stuck_orders(state):
     assert (gate.fills, gate.fills_missing_commission) == (2, 1)
     assert not gate.clean
     assert set(gate.dirty_reasons(StageGateSettings())) == {
-        "1 stuck order(s)",
-        "1 fill(s) with no commission",
+        "1 stuck order",
+        "1 fill with no commission",
         "rejection rate 25.0%",
     }
 

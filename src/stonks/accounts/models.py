@@ -126,6 +126,8 @@ class User:
     deleted_at: str | None = None
     #: The console language this person picked; None follows the browser.
     language: UiLanguage | None = None
+    #: When ``timezone`` was set; None: never, so it is only the default.
+    timezone_set_at: str | None = None
 
     @property
     def deleted(self) -> bool:
@@ -156,6 +158,7 @@ class User:
                 "approved_at",
                 "deleted_at",
                 "language",
+                "timezone_set_at",
             )
             if name in keys
         }

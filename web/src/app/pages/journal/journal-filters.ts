@@ -16,6 +16,7 @@ import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
+import { ErrorState } from '../../shared/ui/states';
 import { planLabel, sleeveLabel } from './journal-format';
 
 export type TradeStatus = 'all' | 'open' | 'closed';
@@ -169,7 +170,7 @@ const STATUSES: readonly SegmentOption<TradeStatus>[] = [
 @Component({
   selector: 'app-journal-filters',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, Segmented],
+  imports: [TranslatePipe, Segmented, ErrorState],
   styleUrl: './journal.scss',
   template: `
     <div class="journal-filters" role="group" [attr.aria-label]="'Filter trades' | t">
@@ -312,6 +313,13 @@ const STATUSES: readonly SegmentOption<TradeStatus>[] = [
             </select>
           </label>
         </div>
+        @if (labels.error() || playbooks.error(); as err) {
+          <app-error-state
+            [title]="'Could not load your playbooks and labels' | t"
+            [error]="err"
+            (retry)="reloadChoices()"
+          />
+        }
       </details>
       @if (f().sleeve) {
         <p class="filter-note">
@@ -341,14 +349,19 @@ export class JournalFilterBar {
   protected readonly f = computed(() => this.state().filters());
   protected readonly more = signal(false);
 
-  private readonly labels = resource({
+  protected readonly labels = resource({
     params: () => (this.more() ? { portfolio: this.ctx.selectedId() } : undefined),
     loader: () => this.journal.labels(),
   });
-  private readonly playbooks = resource({
+  protected readonly playbooks = resource({
     params: () => (this.more() ? {} : undefined),
     loader: () => this.journal.playbooks(true),
   });
+
+  protected reloadChoices(): void {
+    if (this.labels.error()) this.labels.reload();
+    if (this.playbooks.error()) this.playbooks.reload();
+  }
 
   /** The stored choice stays listed even before (or without) the lists loading. */
   protected readonly tagOptions = computed(() =>

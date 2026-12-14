@@ -1,0 +1,10 @@
+kind = "better"
+link = "/portfolios"
+
+[title]
+en = "Foreign shares, counted in your currency"
+el = "Ξένες μετοχές, υπολογισμένες στο νόμισμά σας"
+
+[body]
+en = "If your portfolio is at a broker, the daily trading run now works out how many foreign shares to buy in the portfolio's own currency. If it has no exchange rate, it leaves that buy out. Paper portfolios inside Stonks do not do this yet."
+el = "Αν το χαρτοφυλάκιό σας είναι σε χρηματιστή, ο καθημερινός κύκλος συναλλαγών υπολογίζει πλέον πόσες ξένες μετοχές θα αγοράσει στο νόμισμα του χαρτοφυλακίου. Αν δεν έχει ισοτιμία, αφήνει έξω αυτή την αγορά. Τα εικονικά χαρτοφυλάκια μέσα στο Stonks δεν το κάνουν ακόμη."

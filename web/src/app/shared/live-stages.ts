@@ -157,10 +157,13 @@ export const CHECK_STATE_WORDS: Record<CheckState, string> = {
 /** Why a session was not clean, in plain words (empty: clean). */
 export function dirtyReasons(day: GateDayView, maxRejectRate = 0.02): string[] {
   const out: string[] = [];
-  if (day.drift_items) out.push(t('{n} broker difference(s)', { n: day.drift_items }));
-  if (day.stuck_orders) out.push(t('{n} order(s) still open', { n: day.stuck_orders }));
+  const count = (n: number, one: string, many: string) => out.push(t(n === 1 ? one : many, { n }));
+  if (day.drift_items)
+    count(day.drift_items, msg('1 broker difference'), msg('{n} broker differences'));
+  if (day.stuck_orders)
+    count(day.stuck_orders, msg('1 order still open'), msg('{n} orders still open'));
   if (day.fills_missing_commission) {
-    out.push(t('{n} fill(s) with no fee', { n: day.fills_missing_commission }));
+    count(day.fills_missing_commission, msg('1 fill with no fee'), msg('{n} fills with no fee'));
   }
   if (day.orders_sent && day.reject_rate >= maxRejectRate) {
     out.push(t('{pct}% rejected', { pct: Math.round(day.reject_rate * 1000) / 10 }));

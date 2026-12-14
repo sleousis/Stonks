@@ -9,6 +9,7 @@ import { COPY, copy, hhmm } from './copy';
 import type { AssistantStatus, ChatSummary } from './models';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { msg, t } from '../../../core/i18n/translate';
+import { personZone } from '../../../core/format/format';
 
 export type ChipSheet = 'envelope' | 'skill' | 'portfolio' | 'model' | 'tools' | 'more';
 
@@ -276,7 +277,7 @@ export class HeaderChips {
   readonly chat = input<ChatSummary | null>(null);
   readonly researchOnly = input(true);
   readonly contextPct = input<number | null>(null);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   readonly compact = input(false);
   /** The phone header's one row (F17): what the assistant may do, then More. */
   readonly phoneRow = input(false);

@@ -63,7 +63,7 @@ function idle(check: HealthCheckView): boolean {
   if (check.name !== 'lab_queue' || !check.ok) return false;
   return (
     check.detail === 'no lab queue table' ||
-    /^0 queued, 0 running, 0 worker\(s\) alive$/.test(check.detail)
+    /^0 queued, 0 running, 0 workers? alive$/.test(check.detail)
   );
 }
 
@@ -497,7 +497,7 @@ export function plainDetail(check: HealthCheckView): string {
       break;
     case 'lab_queue': {
       if (d === 'no lab queue table') return t('Lab workers are not in use.');
-      const q = /(\d+) queued, (\d+) running, (\d+) worker\(s\) alive/.exec(d);
+      const q = /(\d+) queued, (\d+) running, (\d+) workers? alive/.exec(d);
       const summary = q
         ? plural(
             Number(q[3]),
@@ -506,7 +506,7 @@ export function plainDetail(check: HealthCheckView): string {
             { waiting: q[1], running: q[2] },
           )
         : '';
-      if ((m = /^(\d+) running job\(s\) lost their worker/.exec(d))) {
+      if ((m = /^(\d+) running jobs? without a worker/.exec(d))) {
         const lost = plural(
           Number(m[1]),
           '{n} running job lost the worker.',
@@ -522,7 +522,7 @@ export function plainDetail(check: HealthCheckView): string {
       break;
     }
     case 'notification_backlog':
-      if ((m = /^(\d+) notification\(s\) waiting over (\d+) min$/.exec(d))) {
+      if ((m = /^(\d+) notifications? waiting over (\d+) min$/.exec(d))) {
         if (Number(m[1]) === 0) return t('None.');
         return plural(
           Number(m[1]),
@@ -592,7 +592,7 @@ export function schedulerCheck(
       state: 'not_run',
       level: 'good',
       label: t('Not checked'),
-      detail: t('Could not read the schedule.'),
+      detail: t('Could not read the schedule. Reload the page to try again.'),
       headline: null,
     };
   }
@@ -693,7 +693,7 @@ const DEGRADED: Readonly<Record<DegradedBlock, { title: string; link: string | n
   backfill: { title: msg('Backfill'), link: '/data/backfill' },
   lab: { title: msg('Lab'), link: '/lab' },
   notifications: { title: msg('Notifications'), link: null },
-  streaming: { title: msg('Live engine'), link: null },
+  streaming: { title: msg('Intraday engine'), link: null },
 };
 
 /** A degraded block's name in plain words. */

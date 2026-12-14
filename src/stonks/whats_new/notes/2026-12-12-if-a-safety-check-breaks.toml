@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "If a safety check breaks, nothing new is bought"
+el = "Αν χαλάσει ένας έλεγχος ασφαλείας, δεν γίνονται νέες αγορές"
+
+[body]
+en = "Stonks checks every order against your limits. If one of these checks stops working, that portfolio buys nothing new, while it can still sell. The details of each trading run also show the limit that cut an order and the number it measured."
+el = "Το Stonks ελέγχει κάθε εντολή με βάση τα όριά σας. Αν ένας από αυτούς τους ελέγχους σταματήσει να λειτουργεί, το χαρτοφυλάκιο δεν κάνει νέες αγορές, αλλά μπορεί ακόμη να πουλήσει. Οι λεπτομέρειες κάθε κύκλου συναλλαγών δείχνουν επίσης το όριο που έκοψε μια εντολή και τον αριθμό που μετρήθηκε."

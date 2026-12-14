@@ -17,6 +17,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks.core.progress import counted
 from stonks.execution.drift import DriftItem
 
 app = typer.Typer(help="Reconcile live portfolios against their broker", no_args_is_help=True)
@@ -170,7 +171,7 @@ def run_cmd(
     finally:
         state.close()
     report = result.report
-    console.print(f"{report.id}: {_styled(report.status)} ({len(report.items)} item(s))")
+    console.print(f"{report.id}: {_styled(report.status)} ({counted(len(report.items), 'item')})")
     if report.items:
         console.print(_items_table("unexplained", report.items))
     if report.detail:

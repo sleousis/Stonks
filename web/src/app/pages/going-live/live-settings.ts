@@ -245,9 +245,7 @@ export class LiveSettings {
   );
 
   protected allocationText(a: LiveAllocationView): string {
-    return a.amount == null
-      ? t('Not set')
-      : formatMoney(a.amount, { currency: a.currency ?? 'USD' });
+    return a.amount == null ? t('Not set') : formatMoney(a.amount, { currency: a.currency });
   }
 
   /** The set amount as board cells: whole part and smaller cents. */

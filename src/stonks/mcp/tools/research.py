@@ -42,7 +42,7 @@ def register(t: ToolContext) -> None:
         proposal is recorded with its hypothesis first, every trial is counted
         in the trial ledger, validation windows start after the model's
         training cutoff, and every window ends before the lab's lockbox,
-        which a session never opens. It never registers or promotes a
+        which a session never opens. It never registers or approves a
         strategy. Returns the job; use wait_for_job, then
         get_research_session."""
         if not universe and not universe_id:
