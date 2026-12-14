@@ -291,7 +291,12 @@ describe('JournalTradePage', () => {
     fixture.detectChanges();
     expect(el.querySelector<HTMLInputElement>('#tags')!.value).toBe('earnings');
     expect(el.querySelector<HTMLInputElement>('#mistakes')!.value).toBe('late entry');
-    expect(el.querySelector('.save-bar button[type=submit]')?.textContent).toContain('Save review');
+    const save = el.querySelector('.save-bar button[type=submit]')!;
+    expect(save.textContent).toContain('Save review');
+    // Pressing it keeps the field's focus, or the bar moves away before the tap lands.
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    save.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
   });
 
   it('masks amounts in a review while money is hidden (REQ-BOOKS-X-10)', async () => {

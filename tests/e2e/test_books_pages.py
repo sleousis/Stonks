@@ -42,8 +42,9 @@ INSIGHTS_PAGES = (
 BOOKS_PAGES = (*(f"/journal?tab={tab}" for tab in JOURNAL_TABS), *INSIGHTS_PAGES)
 IMPORT_PAGE = "/connections/import"
 
-#: A money amount with its currency, "$1,234.50" or "1.234,50 €".
-MONEY = re.compile(r"[$€£]\s?\d|\d\s?[$€£]")
+#: A money amount: with its currency, or the bare figures of `_book` that a table
+#: shows under a header naming the currency.
+MONEY = re.compile(r"[$€£]\s?\d|\d\s?[$€£]|\d,\d{3}\.\d\d|382\.00")
 
 
 def _book(stack: Stack, person: Person, name: str, *, traded: bool = True) -> str:

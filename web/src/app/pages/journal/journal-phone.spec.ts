@@ -43,7 +43,9 @@ async function openCalendar(canWrite = true, view = calendar()) {
   (await nextRequest(http, '/api/journal/calendar')).flush(view);
   await settle(fixture);
   const notes = (items: unknown[] = []) =>
-    http.match((r) => r.url.endsWith('/api/journal/days')).forEach((r) => r.flush(items));
+    http
+      .match((r) => r.url.split('?')[0].endsWith('/api/journal/days'))
+      .forEach((r) => r.flush(items));
   notes();
   await settle(fixture);
   return { http, fixture, notes, el: fixture.nativeElement as HTMLElement };
@@ -95,6 +97,11 @@ describe('JournalCalendar days (REQ-BOOKS-PERF-1)', () => {
     expect(el.querySelector('app-journal-day-sheet')!.textContent).toContain(
       'No trade closed on this day',
     );
+  });
+
+  it('names each day with the number it shows', async () => {
+    const { el } = await openCalendar();
+    expect(dayButton(el, '5').getAttribute('aria-label')).toMatch(/^5, Trades of /);
   });
 
   it('lists the week totals for phones, where the week column is hidden', async () => {

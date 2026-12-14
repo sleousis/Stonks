@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../core/auth/session.service';
@@ -17,7 +17,7 @@ import { StatementImportPage } from './statement-import.page';
   imports: [RouterLink, EmptyState, PageHeader, StatementImportPage, TranslatePipe],
   template: `
     @if (canImport()) {
-      <app-statement-import-page />
+      <app-statement-import-page [preset]="preset()" />
     } @else {
       <app-page-header
         [title]="'Import a CSV statement' | t"
@@ -38,6 +38,8 @@ import { StatementImportPage } from './statement-import.page';
   `,
 })
 export class ImportGatePage {
+  /** `?preset=` from the Broker connections page, handed on to the import. */
+  readonly preset = input<string>();
   private readonly session = inject(SessionService);
   protected readonly canImport = computed(() => this.session.can('portfolio.manage'));
 }

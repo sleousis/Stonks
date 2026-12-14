@@ -324,7 +324,14 @@ const STOP_SOURCES: Record<string, string> = {
               </div>
               <!-- On a phone it stays in view, above the keyboard (REQ-BOOKS-PERF-2). -->
               <div class="save-bar">
-                <button type="submit" class="btn btn-primary" [disabled]="saving()">
+                <!-- Keep the focus in the field while pressing: losing it brings the
+                     bottom nav back and moves this button away from the finger. -->
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  [disabled]="saving()"
+                  (mousedown)="$event.preventDefault()"
+                >
                   {{ 'Save review' | t }}
                 </button>
               </div>

@@ -62,12 +62,14 @@ describe('TaxPage', () => {
   let settings: TaxSettingsView;
   let dividends: DividendYearView;
   let current: { kind: string; trading: string; live_stage?: string } | null;
+  let selected: string | null;
 
   beforeEach(() => {
     allowed = true;
     settings = SETTINGS;
     dividends = DIVIDENDS;
     current = null;
+    selected = 'pf_1';
     TestBed.configureTestingModule({
       providers: [
         ...provideApi(),
@@ -76,7 +78,7 @@ describe('TaxPage', () => {
         {
           provide: PortfolioContextService,
           useValue: {
-            selectedId: () => 'pf_1',
+            selectedId: () => selected,
             current: () => current,
             live: () => false,
             state: () => 'ready',
@@ -347,6 +349,15 @@ describe('TaxPage', () => {
       2026, 2025, 2024, 2023, 2022, 2021,
     ]);
   });
+  it('asks for no estimate before a portfolio is known', async () => {
+    selected = null;
+    fixture = TestBed.createComponent(TaxPage);
+    fixture.detectChanges();
+    await tick(5);
+    const asked = http.match(() => true).map((r) => r.request.url.split('?')[0]);
+    expect(asked).not.toContain('/api/tax/year');
+  });
+
   it('shows the tax owed this year', async () => {
     await render();
     const card = el.querySelector('app-tax-year-card')!;

@@ -200,7 +200,9 @@ const WEEKDAYS = [
                           <button
                             type="button"
                             class="day num day-pick"
-                            [attr.aria-label]="'Trades of {day}' | t: { day: dayText(c.iso) }"
+                            [attr.aria-label]="
+                              c.day + ', ' + ('Trades of {day}' | t: { day: dayText(c.iso) })
+                            "
                             (click)="openDay(c.iso)"
                           >
                             {{ c.day }}
