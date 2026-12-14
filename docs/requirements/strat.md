@@ -59,6 +59,8 @@ Bar for every item: never crash, never stall (a stated bar, not a P-number: `doc
 
 ## 3. Strategy Studio: rule drafts (STUDIO)
 
+The visual editor planned on top of these rows is specified in [flow.md](flow.md) (FLOW).
+
 | ID | Requirement | Priority | Status | Evidence / source |
 |---|---|---|---|---|
 | REQ-STRAT-STUDIO-1 | A trader can create, rename, edit and delete a rule draft, and only the owner or an admin can see or change it (another user gets 404). | must | existing | `app/studio.py:299-379`, `api/routers/studio.py:59-64`, `tests/integration/app/test_studio.py:156`, `tests/integration/app/multiuser/test_security_fixes.py` |

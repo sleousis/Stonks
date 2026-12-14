@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { TRADER } from '../../../testing/auth-fixtures';
+import type { ConsentItem } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
 import type { MeView } from '../../api/models';
 import { SessionService } from '../auth/session.service';
@@ -11,6 +12,7 @@ import { TimeZoneService } from './time-zone.service';
 
 describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
   const me = signal<MeView | null>(null);
+  const consentDue = signal<ConsentItem[] | null>([]);
   const browser = browserFormat().timeZone;
   let chosen: string[];
   let filled: string[];
@@ -22,13 +24,17 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
 
   beforeEach(() => {
     me.set(null);
+    consentDue.set([]);
     chosen = [];
     filled = [];
     kept = '';
     fails = false;
     TestBed.configureTestingModule({
       providers: [
-        { provide: SessionService, useValue: { me } },
+        {
+          provide: SessionService,
+          useValue: { me, consentDue, loadConsents: async () => consentDue() ?? [] },
+        },
         {
           provide: AuthService,
           useValue: {
@@ -70,8 +76,22 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
     const service = TestBed.inject(TimeZoneService);
     service.followAccount();
     service.followAccount();
+    await vi.waitFor(() => expect(filled).toEqual([browser]));
+    TestBed.tick();
     await Promise.resolve();
     expect(filled).toEqual([browser]);
+  });
+
+  it('waits for the notices before it fills in a zone, as the server refuses any change until then', async () => {
+    consentDue.set([{ kind: 'terms' } as ConsentItem]);
+    signIn(null);
+    TestBed.inject(TimeZoneService).followAccount();
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(filled).toEqual([]);
+    consentDue.set([]); // accepted
+    TestBed.tick();
+    await vi.waitFor(() => expect(filled).toEqual([browser]));
   });
 
   it('follows the account when another device was first', async () => {
