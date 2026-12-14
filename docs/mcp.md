@@ -243,7 +243,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_jobs`, `get_job` | `GET /api/jobs[/{id}]` |
 | `wait_for_job` (polls, then fetches the typed result) | `GET /api/jobs/{id}` + result route |
 | `list_studio_templates`, `get_rule_schema`, `get_studio_capabilities` | `GET /api/studio/templates`, `/schema`, `/capabilities` |
-| `list_drafts`, `get_draft` | `GET /api/studio/drafts[/{id}]` |
+| `list_drafts`, `get_draft` (never a code draft's source) | `GET /api/studio/drafts[/{id}]` |
 | `validate_rule_spec` (saves nothing) | `POST /api/studio/spec/validate` |
 | `list_connections` (your broker connections; never credentials) | `GET /api/connections` |
 | `get_connection_accounts` (external accounts and linked portfolios) | `GET /api/connections/{id}/accounts` |
@@ -279,7 +279,7 @@ never orders):
 | `run_factor_tearsheet` (IC by horizon, sector, asset class and size, quantile returns, alpha and beta, monthly IC; 10+ tickers) | `POST /api/factors/tearsheets` |
 | `run_ingest` (also `openWorld`: calls market-data vendors) | `POST /api/ingest/runs` |
 | `create_draft` | `POST /api/studio/drafts` |
-| `validate_draft` (smoke run; a code draft's Python runs in the API) | `POST /api/studio/drafts/{id}/validate` |
+| `validate_draft` (smoke run; a code draft's Python runs in the sandbox) | `POST /api/studio/drafts/{id}/validate` |
 | `run_draft_backtest`, `run_draft_lab` | `POST /api/studio/drafts/{id}/backtests`, `/lab-runs` |
 | `add_journal_note` (a note on one of your orders) | `POST /api/tca/orders/{id}/notes` |
 | `mark_notifications_read` (idempotent, your own feed only) | `POST /api/notifications/read` |

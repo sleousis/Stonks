@@ -310,6 +310,13 @@
                   } @else {
                     <span>{{ 'Fix the problems above, then check again.' | t }}</span>
                   }
+                  @if (sm.error_detail) {
+                    <app-job-failure
+                      [text]="'The check failed.' | t"
+                      [detail]="sm.error_detail"
+                      [live]="false"
+                    />
+                  }
                 </div>
               }
             </div>

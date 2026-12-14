@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 from stonks.lifecycle.locks import claim_retrains
-from stonks.lifecycle.retrain import retrain_models
+from stonks.lifecycle.retrain import FIT_FAILED_MESSAGE, retrain_models
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.registry.store import StrategyRegistry
 from stonks.registry.versions import ModelVersionRegistry
@@ -86,10 +86,12 @@ def test_failed_fit_is_recorded_and_others_still_fit(env):
     summary = _run(env)
     by_sid = {o.strategy_id: o for o in summary.outcomes}
     assert by_sid[bad].status == "failed"
-    assert "too few trades" in (by_sid[bad].detail or "")
+    assert by_sid[bad].detail == FIT_FAILED_MESSAGE  # the raw error is for admins
     assert by_sid[good].status == "candidate"
     versions = ModelVersionRegistry.on(registry)
     assert versions.get(bad, 2).status == "failed"
+    assert versions.get(bad, 2).error == FIT_FAILED_MESSAGE
+    assert "too few trades" in (versions.get(bad, 2).error_detail or "")
     assert not versions.get(bad, 2).artifact_path.exists()
 
 

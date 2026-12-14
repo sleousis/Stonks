@@ -35,10 +35,14 @@ def resolve_stored_path(stored: str, base: Path) -> Path:
     A relative path joins under ``base`` whatever its separators. An
     absolute path (from an older data folder, or from the other system) maps
     to its part after the last segment named like ``base`` (any case), when
-    that exists under ``base``; else to its last segment under ``base``,
-    when that folder exists; else to itself, when it is absolute here and
-    exists. Failing all three, the mapped path under ``base`` is returned,
-    so a missing bundle is reported where it should be."""
+    that exists under ``base``; else to its last segment under ``base``.
+
+    An absolute path outside ``base`` is never returned, even when it
+    exists (REQ-STRAT-SEC-9): a bundle holds models that are unpickled, so
+    the state file must not be able to point at another folder. A missing
+    bundle is reported where it should be. ``..`` segments are kept, so the
+    code that loads a bundle still checks where the path ends
+    (:func:`stonks.registry.artifact.trusted_bundle`)."""
     base = Path(base)
     parts = stored_parts(stored)
     if not parts:
@@ -53,11 +57,6 @@ def resolve_stored_path(stored: str, base: Path) -> Path:
         if mapped.exists():
             return mapped
     moved = base / parts[-1]
-    if moved.is_dir():
-        return moved
-    native = Path(stored)
-    if native.is_absolute() and native.exists():
-        return native
-    if tail:
+    if tail and not moved.is_dir():
         return base.joinpath(*tail)
-    return native if native.is_absolute() else moved
+    return moved

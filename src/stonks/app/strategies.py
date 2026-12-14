@@ -22,6 +22,7 @@ from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.plain_errors import ASK_ADMIN
 from stonks.app.reasons import LongReason
 from stonks.app.serialize import FiniteFloat, UtcText, finite, to_jsonable
 from stonks.app.strategy_access import (
@@ -34,6 +35,7 @@ from stonks.app.strategy_access import (
 from stonks.app.strategy_names import draft_refs, strategy_authors, strategy_display_name
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Strategy
+from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
 from stonks.registry.materiality import MaterialityTier
@@ -443,19 +445,34 @@ class StrategyService:
         cls = self._catalog.strategy_class(ref.class_path or "")
         try:
             return cls(dict(ref.params))
-        except (ValueError, TypeError, KeyError) as exc:
+        except ValueError as exc:  # the parameter check, written for people
             raise ValidationError(f"invalid params for {class_path_of(cls)}: {exc}") from None
+        except (TypeError, KeyError) as exc:
+            raise ValidationError(f"invalid params for {class_path_of(cls)}").with_detail(
+                format_exception(exc)
+            ) from None
 
     # ---- internals ---------------------------------------------------------
 
     def _load_registered(self, strategy_id: str) -> Strategy:
+        """The registered strategy. A bundle that cannot be loaded is one
+        plain sentence, with the raw error for admins (REQ-STRAT-XC-2)."""
         with self._ctx.registry() as registry:
+            if not any(h.id == strategy_id for h in registry.list_all()):
+                raise NotFoundError(f"no strategy with id {strategy_id!r}")
             try:
                 return registry.load(strategy_id)
             except KeyError:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
             except ArtifactChangedError as exc:
                 raise ConflictError(str(exc)) from None
+            except Exception as exc:
+                _log.warning(
+                    "strategy.load_failed", strategy_id=strategy_id, error_type=type(exc).__name__
+                )
+                raise ConflictError(
+                    f"The saved files of strategy {strategy_id!r} could not be loaded. {ASK_ADMIN}"
+                ).with_detail(format_exception(exc)) from None
 
     def _quit_view(self, state: Any, strategy_id: str, reports: Any) -> QuitRuleView:
         from stonks.production.quit_rule import (

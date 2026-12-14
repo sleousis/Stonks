@@ -2030,7 +2030,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "One Studio draft: spec, kind, status and its registered strategy's status.",
+      "description": "One Studio draft: spec, kind, status and its registered strategy's\nstatus. A code draft's Python is never returned: read it in the Studio.",
       "input_schema": {
         "properties": {
           "draft_id": {

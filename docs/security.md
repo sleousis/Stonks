@@ -412,6 +412,11 @@ What the worker cannot do:
 | A time limit per run: 60 s for a smoke run (`smoke_timeout_seconds`), 1 hour for a backtest (`backtest_timeout_seconds`), 6 hours for a lab run (`lab_run_timeout_seconds`) | Many slow calls, each inside its own limit. The run is stopped and fails with a sentence that names the limit |
 | The server checks every reply | Orders are rebuilt and validated, scores must be finite, a saved artifact may only name files in its own folder. Nothing from the worker is unpickled |
 
+Who reads what:
+
+- The source of a code draft goes to its writer and to admins. It never goes to the assistant or another MCP client, a log line or a notification.
+- A person reads one plain sentence when the code fails: the step, the error type and the line. The raw error (it can name paths) is in `error_detail`, which the API sends to admins only.
+
 Its `lake` is a read-only handle: only `get_*` reads and a few others (`members_as_of`, `fund_holdings`, ...) reach the lake the caller passed, so it sees the same point-in-time data as a built-in strategy. No SQL, no writes, no connection.
 
 `tests/integration/test_sandbox_escapes.py` tries each way out on Windows and Linux. What is left: an audit hook is not a hard boundary on its own, so a bug in CPython or a native library could still reach the OS; on Linux as root, or where user namespaces are off, the process and network limits rest on the audit hook. Run the Docker image (non-root) for the strongest setup. The limits are under `[sandbox]` in `config/default.toml`.
@@ -433,6 +438,13 @@ To accept a finding for now, add an entry to `.github/audit/allowlist.json`:
 | `expires` | `YYYY-MM-DD`, at most a year away |
 
 After that day the entry stops counting and the build fails again. Fix it, or look at it afresh and write a new reason. `uv run python -m tools.audit_allowlist check` checks the file.
+
+## Strategy artifacts
+
+A strategy's saved files can hold a fitted model, which Python unpickles. Two rules keep that safe:
+
+- A strategy id is also a folder name, so it is checked before any file is written: letters, digits, `_`, `-` and `.`, starting with a letter or digit, with no `..`.
+- A strategy loads only from its own folder, `data/artifacts/<id>/`. A path outside it, or a link on the way or inside, is refused. If older files sit elsewhere, move them into that folder.
 
 ## Settings
 

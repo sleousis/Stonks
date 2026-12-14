@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from stonks.accounts import DEFAULT_OWNER_ID, Role
 from stonks.accounts.users import UserRepository
 from stonks.api import create_app
-from stonks.app.connections import ConnectionsAppService, ConnectWithKeysRequest
+from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.services import Services
 from stonks.auth import AuthService
@@ -27,7 +27,6 @@ from stonks.connections.settings import ConnectionsConfig
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.fakes.signup import FakeMailer
-from tests.fixtures.paper import accept_documents
 from tests.integration.app.isolation import (
     ACCOUNT_KINDS,
     body_schema,
@@ -424,14 +423,15 @@ def test_user_a_cannot_reach_user_b_resources_through_any_scoped_route(app, sett
     with _client(app) as c:
         # Bob's private things: a connection, a push device, a notification, a token.
         # Connecting needs a step-up (a session), so Bob's link is made in-process.
-        with SqliteState(path) as state:
-            accept_documents(state, bob_id)
-        conn = app.state.services.connections.connect_with_keys(
-            session_principal(bob_id, Role.TRADER).scope,
-            ConnectWithKeysRequest(
-                provider="fake", fields={"token": "bob-secret-xyz"}, label="Bob"
-            ),
-        )
+        # A self-registered person has more steps before that (REQ-ACCT-REG-5),
+        # so the row goes straight to the connection store.
+        with app.state.services.connections._service() as svc:
+            conn = svc.connect_with_keys(
+                session_principal(bob_id, Role.TRADER).scope,
+                "fake",
+                {"token": "bob-secret-xyz"},
+                label="Bob",
+            )
         bob_conn = conn.id
         with SqliteState(path) as state:
             state.execute(

@@ -3272,6 +3272,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `error_detail` | string \| null | no | The raw error behind a failed check, for admins only: null for everyone else. |
 | `issues` | list[[ValidationIssue](#validationissue)] | yes |  |
 | `smoke` | [SmokeCheck](#smokecheck) \| null | no |  |
 | `valid` | boolean | yes |  |
@@ -6043,6 +6044,7 @@ The admin's model block (CHAT-MODEL-33).
 | `created_at` | string | yes |  |
 | `created_by` | string | yes |  |
 | `error` | string \| null | yes |  |
+| `error_detail` | string \| null | no | The raw error of a failed refit, for admins only: null for everyone else. |
 | `fit` | object | yes |  |
 | `status` | string | yes |  |
 | `strategy_id` | string | yes |  |
@@ -8249,6 +8251,7 @@ Hide money amounts in what web push, Telegram, email and the webhook send you (R
 | `blockers` | list[string] \| null | no |  |
 | `code` | string \| null | no |  |
 | `detail` | string \| null | no |  |
+| `error_detail` | string \| null | no |  |
 | `errors` | list[object] \| null | no |  |
 | `failing_checks` | list[[FailingCheck](#failingcheck)] \| null | no |  |
 | `field` | string \| null | no |  |

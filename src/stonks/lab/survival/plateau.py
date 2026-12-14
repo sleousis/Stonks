@@ -186,7 +186,7 @@ class PlateauTest:
         )
         head, rest = results[0], results[1:]
         if not head.ok or not _finite(head.objective_score):
-            notes.insert(0, f"tuned params failed to backtest: {head.error}")
+            notes.insert(0, "tuned params failed to backtest: the rerun has no score")
             return SurvivalReport(self.id, False, metrics, "; ".join(notes))
         # a NaN score is a failed neighbour: in a median it would make every
         # gate below compare False and pass

@@ -5759,6 +5759,12 @@ export type DraftUpdate = {
  */
 export type DraftValidation = {
     /**
+     * Error Detail
+     *
+     * The raw error behind a failed check, for admins only: null for everyone else.
+     */
+    error_detail?: string | null;
+    /**
      * Issues
      */
     issues: Array<ValidationIssue>;
@@ -13695,6 +13701,12 @@ export type ModelVersionView = {
      */
     error: string | null;
     /**
+     * Error Detail
+     *
+     * The raw error of a failed refit, for admins only: null for everyone else.
+     */
+    error_detail?: string | null;
+    /**
      * Fit
      */
     fit: {
@@ -19868,6 +19880,10 @@ export type ProblemDetails = {
      * Detail
      */
     detail?: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
     /**
      * Errors
      */

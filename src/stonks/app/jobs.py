@@ -1897,8 +1897,13 @@ class JobRunner:
         if isinstance(exc, AppError):
             message = redact_secrets(str(exc), self.secrets())
             log.warning("job.failed", error=message, error_type=type(exc).__name__)
+            detail = exc.admin_detail
             self._finish_safely(
-                job_id, "failed", error=message, progress_json=self._frozen(ctx, "failed")
+                job_id,
+                "failed",
+                error=message,
+                error_detail=None if detail is None else redact_secrets(detail, self.secrets()),
+                progress_json=self._frozen(ctx, "failed"),
             )
             return
         message = format_exception(exc, self.secrets())

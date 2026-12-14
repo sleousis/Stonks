@@ -46,6 +46,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.core.interval import Interval
 from stonks.core.progress import step
+from stonks.ingest.redact import redact_secrets
 from stonks.lab.dataset import LabDataset
 from stonks.lab.isolated import TaskFailure, run_isolated
 from stonks.lab.parallel import ParallelSettings, dataset_snapshot, planned_workers
@@ -69,6 +70,13 @@ if TYPE_CHECKING:
 
 _log = get_logger("stonks.lifecycle.retrain")
 
+#: What everyone reads when a refit failed. The raw error is kept on the
+#: version for admins (REQ-STRAT-XC-2).
+FIT_FAILED_MESSAGE = (
+    "The refit failed, so the live model stays. Ask an admin to look at the details."
+)
+BUILD_FAILED_MESSAGE = "The strategy could not be built. Ask an admin to look at the details."
+
 RetrainStatus = Literal["candidate", "failed", "skipped"]
 
 #: Preflight warnings that mean the fit would train on partial data.
@@ -89,7 +97,8 @@ class RetrainOutcome:
     strategy_id: str
     status: RetrainStatus
     version: int | None = None
-    #: Why it was skipped, or the fit's error.
+    #: Why it was skipped or failed, in plain words. The raw error of a
+    #: failed fit is on its version (``ModelVersion.error_detail``).
     detail: str | None = None
     train_start: date | None = None
     train_end: date | None = None
@@ -264,7 +273,12 @@ def _skip_reason(
     try:
         probe = import_strategy_class(handle.class_path)(dict(handle.params))
     except Exception as exc:
-        return f"cannot build the strategy: {type(exc).__name__}: {exc}"
+        _log.warning(
+            "lifecycle.retrain.build_failed",
+            strategy_id=handle.id,
+            error=f"{type(exc).__name__}: {exc}",
+        )
+        return BUILD_FAILED_MESSAGE
     if not is_retrainable(probe):
         return "strategy does not learn from data" if named else ""
     if force:
@@ -359,7 +373,7 @@ def _plan_fit(
         report = run_preflight(dataset, strategy)
         _refuse_partial_data(report, dataset, settings.max_missing_share)
     except PreflightError as exc:
-        return _record(versions, task, {"ok": False, "error": str(exc)}, actor)
+        return _record(versions, task, {"ok": False, "plain": str(exc)}, actor)
     except Exception as exc:  # data nobody could check is never fitted on silently
         error = f"the data could not be checked: {type(exc).__name__}: {exc}"
         return _record(versions, task, {"ok": False, "error": error}, actor)
@@ -428,8 +442,9 @@ def _result(task: _FitTask, result: dict[str, Any] | TaskFailure) -> dict[str, A
         return result
     # a killed process leaves its half-written artifact behind
     shutil.rmtree(task.out_dir, ignore_errors=True)
-    error = _timed_out(task.timeout) if result.kind == "timeout" else result.message
-    return {"ok": False, "error": error}
+    if result.kind == "timeout":
+        return {"ok": False, "plain": _timed_out(task.timeout)}
+    return {"ok": False, "error": result.message}
 
 
 def _timed_out(seconds: float) -> str:
@@ -447,7 +462,8 @@ def _open_process(payload: tuple[Any, Callable[[], object] | None]) -> Any:
 
 def _fit_one(lake: DuckDBLake, task: _FitTask) -> dict[str, Any]:
     """Fit one strategy and save it as a bundle in ``task.out_dir``. Never
-    raises: a failure comes back as ``{"ok": False, "error": ...}``."""
+    raises: a failure comes back as ``{"ok": False, "error": ...}`` with the
+    raw error, or ``"plain"`` with a sentence Stonks wrote for everyone."""
     out = Path(task.out_dir)
     try:
         with run_deadline(task.timeout):
@@ -473,7 +489,7 @@ def _fit_one(lake: DuckDBLake, task: _FitTask) -> dict[str, Any]:
         return {"ok": True, "fit": _fit_summary(strategy)}
     except SandboxTimeout as exc:
         shutil.rmtree(out, ignore_errors=True)
-        return {"ok": False, "error": f"timed out: {exc}"}
+        return {"ok": False, "plain": f"timed out: {exc}"}
     except Exception as exc:
         shutil.rmtree(out, ignore_errors=True)
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
@@ -510,7 +526,10 @@ def _record(
         status: RetrainStatus = "candidate"
         detail = None
     else:
-        detail = str(result.get("error") or "fit failed")
+        # A check or a time limit of ours already says why in plain words.
+        plain = result.get("plain")
+        raw = str(plain or result.get("error") or "fit failed")
+        detail = redact_secrets(str(plain)) if plain else FIT_FAILED_MESSAGE
         versions.record_failure(
             task.strategy_id,
             task.version,
@@ -518,9 +537,10 @@ def _record(
             train_start=task.start,
             train_end=task.train_end,
             error=detail,
+            error_detail=redact_secrets(raw),
             actor=actor,
         )
-        log.warning("lifecycle.retrain.failed", error=detail)
+        log.warning("lifecycle.retrain.failed", error=redact_secrets(raw))
         status = "failed"
     return RetrainOutcome(
         task.strategy_id,

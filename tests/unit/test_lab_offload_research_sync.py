@@ -119,6 +119,23 @@ def test_an_upload_never_sets_a_status_but_shadow(server):
     assert state.sql("SELECT status FROM strategies WHERE id='sneaky'")[0][0] == "shadow"
 
 
+@pytest.mark.parametrize("bad", ["../evil", "a/b", "nul", "_trials"])
+def test_an_uploaded_strategy_id_must_be_a_safe_name(server, bad):
+    """REQ-STRAT-SEC-4: the id names a folder here."""
+    state, artifacts = server
+    row = {
+        "id": bad,
+        "class_path": "stonks.strategies.examples.buy_and_hold:BuyAndHold",
+        "params_json": "{}",
+        "artifact_path": bad,
+        "status": "shadow",
+        "created_at": "2026-01-01T00:00:00+00:00",
+        "updated_at": "2026-01-01T00:00:00+00:00",
+    }
+    with pytest.raises(ValidationError, match="letters"):
+        apply_rows(state, artifacts, ResearchRows(strategies=[row]))
+
+
 def test_an_id_taken_by_another_class_is_a_conflict(server):
     state, artifacts = server
     row = {

@@ -419,7 +419,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_draft`
 
-One Studio draft: spec, kind, status and its registered strategy's status.
+One Studio draft: spec, kind, status and its registered strategy's
+status. A code draft's Python is never returned: read it in the Studio.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

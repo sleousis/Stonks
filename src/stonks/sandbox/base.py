@@ -40,11 +40,23 @@ class SandboxError(RuntimeError):
 
 
 class SandboxCallError(SandboxError):
-    """The user code raised; ``error_type`` is its exception's class name."""
+    """The user code raised. ``error_type`` is its exception's class name,
+    ``line`` the line of the user module it came from, and ``rule`` is set
+    when Stonks' own check refused the code: the message is then written by
+    Stonks and safe to show. ``str(exc)`` is the raw error, for admins."""
 
-    def __init__(self, error_type: str, message: str) -> None:
+    def __init__(
+        self, error_type: str, message: str, *, line: int | None = None, rule: bool = False
+    ) -> None:
         super().__init__(f"{error_type}: {message}")
         self.error_type = error_type
+        self.message = message
+        self.line = line
+        self.rule = rule
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        state = {"line": self.line, "rule": self.rule}
+        return (type(self), (self.error_type, self.message), state)
 
 
 class SandboxTimeout(SandboxError):
