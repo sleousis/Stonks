@@ -155,6 +155,18 @@ describe('OrderRefusalPanel', () => {
     expect(link.textContent).toContain('Resume trading');
   });
 
+  it('shows the limit and what the rule measured (REQ-EXEC-SAFE-15)', () => {
+    const fixture = TestBed.createComponent(OrderRefusalPanel);
+    fixture.componentRef.setInput(
+      'refusal',
+      refusalOf(refusedError([adj({ limit: 0.1, observed: 0.25 })])),
+    );
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Limit 0.1, measured 0.25',
+    );
+  });
+
   it('has no choice when nothing smaller would pass', () => {
     const fixture = TestBed.createComponent(OrderRefusalPanel);
     fixture.componentRef.setInput(

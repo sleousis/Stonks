@@ -45,6 +45,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { RejectSheet } from './reject-sheet';
+import { SharedTickets } from './shared-tickets';
 import { SuggestedOrders } from './suggested-orders';
 import { TicketActions, type TicketRun, ticketRuns, ticketsWhat } from './ticket-actions';
 import {
@@ -74,6 +75,8 @@ type Group = TicketRun;
  * the rules that touched it) with Approve and Reject; Approve all takes one
  * code for the whole run. Suggested orders are the assistant's proposals.
  * History lists both and what became of them. Brass means real money.
+ * Orders of portfolios shared with the reader are a section of their own,
+ * read only, and count nowhere as waiting (REQ-EXEC-TKT-18).
  * The old /tickets and Orders > Drafts addresses redirect here. The Orders
  * page draws the title and the freshness line.
  */
@@ -98,6 +101,7 @@ type Group = TicketRun;
     ErrorState,
     LoadingState,
     RejectSheet,
+    SharedTickets,
     SuggestedOrders,
   ],
   template: `
@@ -422,6 +426,9 @@ type Group = TicketRun;
             <app-suggested-orders [drafts]="pastDrafts()" (changed)="drafts.reload()" />
           </section>
         }
+      }
+      @if (sharedRows().length) {
+        <app-shared-tickets *appSection [tickets]="sharedRows()" />
       }
     </div>
     <app-reject-sheet />
@@ -767,7 +774,7 @@ export class TicketsPage {
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
   protected readonly busyGroup = signal<string | null>(null);
 
-  protected readonly list = resource({ loader: () => this.api.list() });
+  protected readonly list = resource({ loader: () => this.api.listWithShared() });
   /** Suggested orders (every status): pending ones wait here, the rest are history. */
   protected readonly drafts = resource({ loader: () => this.draftsApi.list() });
   protected readonly auto = autoRefresh(() => [this.list, this.drafts]);
@@ -781,7 +788,14 @@ export class TicketsPage {
     this.draftItems().filter((d) => d.status !== 'pending'),
   );
   /** The list as shown, updated in place from each decision's response. */
-  private readonly items = linkedSignal(() => (this.list.hasValue() ? this.list.value() : []));
+  private readonly all = linkedSignal(() => (this.list.hasValue() ? this.list.value() : []));
+  /** Your own tickets. The ones shared with you never count as waiting. */
+  private readonly items = computed(() => this.all().filter((t) => !t.shared_by));
+  /** Shared with you: the open ones beside what waits, the rest in History. */
+  protected readonly sharedRows = computed(() => {
+    const open = this.view() === 'waiting';
+    return this.all().filter((t) => !!t.shared_by && (t.status === 'awaiting_approval') === open);
+  });
 
   protected readonly waiting = computed(() =>
     this.items().filter((t) => t.status === 'awaiting_approval'),
@@ -951,7 +965,7 @@ export class TicketsPage {
 
   private replace(updated: readonly TicketView[]): void {
     const byId = new Map(updated.map((t) => [t.id, t]));
-    this.items.update((list) => list.map((t) => byId.get(t.id) ?? t));
+    this.all.update((list) => list.map((t) => byId.get(t.id) ?? t));
   }
 
   private mark(ids: readonly string[], on: boolean): void {

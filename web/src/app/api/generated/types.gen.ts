@@ -16766,6 +16766,28 @@ export type PagePlaybookView = {
 };
 
 /**
+ * Page[PortfolioShareView]
+ */
+export type PagePortfolioShareView = {
+    /**
+     * Items
+     */
+    items: Array<PortfolioShareView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[PortfolioSummaryView]
  */
 export type PagePortfolioSummaryView = {
@@ -19634,6 +19656,36 @@ export type PortfolioRename = {
      * Name
      */
     name: string;
+};
+
+/**
+ * PortfolioShareCreate
+ */
+export type PortfolioShareCreate = {
+    /**
+     * Email
+     *
+     * The email the person signs in with.
+     */
+    email: string;
+};
+
+/**
+ * PortfolioShareView
+ */
+export type PortfolioShareView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Id
+     */
+    id: string;
 };
 
 /**
@@ -23397,6 +23449,7 @@ export type RuleSettings = {
     stop_cooldown?: StopCooldownSettings;
     stop_guard?: StopGuardSettings;
     style_exposure?: StyleExposureSettings;
+    tradable_scope?: TradableScopeSettings;
 };
 
 /**
@@ -28887,6 +28940,18 @@ export type TicketView = {
         [key: string]: unknown;
     }>;
     /**
+     * Shared By
+     *
+     * Who shared the portfolio with you. Null on your own. Set: you only read it.
+     */
+    shared_by?: string | null;
+    /**
+     * Shared Currency
+     *
+     * The currency of a portfolio shared with you. Null on your own.
+     */
+    shared_currency?: string | null;
+    /**
      * Side
      */
     side: 'buy' | 'sell';
@@ -29272,6 +29337,20 @@ export type TraceStepView = {
 };
 
 /**
+ * TradableScopeSettings
+ */
+export type TradableScopeSettings = {
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     */
+    markets?: Array<string> | null;
+};
+
+/**
  * TradeDecisionView
  *
  * One ticker in one book on one tick: the step that kept it out or
@@ -29635,6 +29714,50 @@ export type TradingModeView = {
      * paper: simulated fills or a paper broker account. live: real money.
      */
     trading: 'paper' | 'live';
+};
+
+/**
+ * TradingScopeUpdate
+ *
+ * Replaces the scope. A null list is no limit.
+ */
+export type TradingScopeUpdate = {
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     */
+    markets?: Array<string> | null;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+};
+
+/**
+ * TradingScopeView
+ */
+export type TradingScopeView = {
+    /**
+     * Asset Classes
+     *
+     * The asset classes the portfolio may open. Null is every one.
+     */
+    asset_classes: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     *
+     * The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one.
+     */
+    markets: Array<string> | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
 };
 
 /**
@@ -59832,6 +59955,12 @@ export type ListTicketsData = {
          * Tick Id
          */
         tick_id?: string | null;
+        /**
+         * Shared
+         *
+         * Add the tickets of portfolios shared with you. You only read those.
+         */
+        shared?: boolean;
         /**
          * Limit
          *

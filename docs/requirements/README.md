@@ -31,8 +31,8 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 138 | 9 | 23 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 154 | 20 | 18 | 0 |
 | [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 0 | 13 | 131 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 144 | 8 | 5 | 0 |
-| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 158 | 18 | 4 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 145 | 7 | 5 | 0 |
+| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 162 | 14 | 4 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 177 | 11 | 3 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 120 | 13 | 30 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 166 | 18 | 7 | 0 |
@@ -42,7 +42,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 117 | 28 | 11 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **2089** | **231** | **333** | **483** |
+| **Total** | | **3136** | **2147** | **869** | **120** | **2094** | **226** | **333** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

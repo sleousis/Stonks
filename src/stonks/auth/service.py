@@ -1845,6 +1845,7 @@ class AuthService:
         their feed (and by push or Telegram when they have them). Links sent
         to the old address stop working. The old address is not written to
         the audit row: it is personal data."""
+        from stonks.accounts.shares import move_shares
         from stonks.signup.tokens import AccountTokens
 
         require(principal, Permission.USERS_MANAGE)
@@ -1864,6 +1865,9 @@ class AuthService:
             if taken:
                 raise ConflictError("a user with that email already exists")
             state.execute("UPDATE users SET email = ? WHERE id = ?", [address, user_id])
+            if user.email:
+                # Portfolios shared with the person follow them to the new address.
+                move_shares(state, user.email, address)
             AccountTokens(state).revoke_all(user_id)
             # A reset of two-step sign-in confirmed from the old mailbox is void.
             RecoveryRequests(state).cancel(user_id, actor=principal.actor, now=self._now())

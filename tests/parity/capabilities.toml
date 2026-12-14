@@ -960,6 +960,24 @@ console = ["createPortfolio", "renamePortfolio"]
 cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person opens a book, an assistant should not" }
 
+[[capability]]
+id = "portfolios.trading_scope"
+domain = "portfolio"
+title = "Choose the asset classes and markets a portfolio may open"
+routes = ["GET /api/portfolios/{portfolio_id}/trading-scope", "PUT /api/portfolios/{portfolio_id}/trading-scope"]
+console = ["getPortfolioTradingScope", "setPortfolioTradingScope"]
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person sets the limits of their book, an assistant should not" }
+
+[[capability]]
+id = "portfolios.shares"
+domain = "portfolio"
+title = "Let another person read a portfolio's order tickets"
+routes = ["GET /api/portfolios/{portfolio_id}/shares", "POST /api/portfolios/{portfolio_id}/shares", "DELETE /api/portfolios/{portfolio_id}/shares/{share_id}"]
+console = ["listPortfolioShares", "sharePortfolio", "unsharePortfolio"]
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "who may read a book is a person's choice, never an assistant's" }
+
 # ---- insights ----------------------------------------------------------------------
 
 [[capability]]

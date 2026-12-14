@@ -30728,6 +30728,37 @@
         "title": "Page[PlaybookView]",
         "type": "object"
       },
+      "Page_PortfolioShareView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioShareView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[PortfolioShareView]",
+        "type": "object"
+      },
       "Page_PortfolioSummaryView_": {
         "properties": {
           "items": {
@@ -35678,6 +35709,47 @@
           "name"
         ],
         "title": "PortfolioRename",
+        "type": "object"
+      },
+      "PortfolioShareCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "The email the person signs in with.",
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "PortfolioShareCreate",
+        "type": "object"
+      },
+      "PortfolioShareView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "created_at"
+        ],
+        "title": "PortfolioShareView",
         "type": "object"
       },
       "PortfolioSubmitView": {
@@ -42099,7 +42171,8 @@
                   "value",
                   "volatility"
                 ]
-              }
+              },
+              "tradable_scope": {}
             }
           }
         },
@@ -42895,6 +42968,10 @@
                 "volatility"
               ]
             }
+          },
+          "tradable_scope": {
+            "$ref": "#/components/schemas/TradableScopeSettings",
+            "default": {}
           }
         },
         "title": "RuleSettings",
@@ -52957,6 +53034,30 @@
             "title": "Rules",
             "type": "array"
           },
+          "shared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who shared the portfolio with you. Null on your own. Set: you only read it.",
+            "title": "Shared By"
+          },
+          "shared_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of a portfolio shared with you. Null on your own.",
+            "title": "Shared Currency"
+          },
           "side": {
             "enum": [
               "buy",
@@ -53608,6 +53709,47 @@
         "title": "TraceStepView",
         "type": "object"
       },
+      "TradableScopeSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "equity",
+                    "crypto",
+                    "commodity",
+                    "bond"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Classes"
+          },
+          "markets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markets"
+          }
+        },
+        "title": "TradableScopeSettings",
+        "type": "object"
+      },
       "TradeDecisionView": {
         "description": "One ticker in one book on one tick: the step that kept it out or\ntrimmed it. ``step`` is one of universe, rank, constructor, buffer,\nstale_price, risk_rule, lots, scope, external, halt, held or traded.",
         "properties": {
@@ -54235,6 +54377,113 @@
           "detail"
         ],
         "title": "TradingModeView",
+        "type": "object"
+      },
+      "TradingScopeUpdate": {
+        "additionalProperties": false,
+        "description": "Replaces the scope. A null list is no limit.",
+        "properties": {
+          "asset_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "equity",
+                    "crypto",
+                    "commodity",
+                    "bond"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Classes"
+          },
+          "markets": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[A-Za-z0-9]{1,16}$",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markets"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "TradingScopeUpdate",
+        "type": "object"
+      },
+      "TradingScopeView": {
+        "properties": {
+          "asset_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "equity",
+                    "crypto",
+                    "commodity",
+                    "bond"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The asset classes the portfolio may open. Null is every one.",
+            "title": "Asset Classes"
+          },
+          "markets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one.",
+            "title": "Markets"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "asset_classes",
+          "markets"
+        ],
+        "title": "TradingScopeView",
         "type": "object"
       },
       "TripLineView": {
@@ -115520,6 +115769,18 @@
                 }
               ],
               "title": "Tick Id"
+            }
+          },
+          {
+            "description": "Add the tickets of portfolios shared with you. You only read those.",
+            "in": "query",
+            "name": "shared",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Add the tickets of portfolios shared with you. You only read those.",
+              "title": "Shared",
+              "type": "boolean"
             }
           },
           {

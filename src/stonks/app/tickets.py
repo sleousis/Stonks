@@ -4,6 +4,10 @@
 - Reading needs ``read`` and shows your own portfolios' tickets only.
   Another person's ticket reads as missing (404). MCP and API tokens can
   read them.
+- A portfolio somebody shared with you (:mod:`stonks.accounts.shares`) adds
+  its tickets when you ask for them (``shared``), read only, each naming who
+  shared it. Deciding them reads as missing (404), admins included
+  (REQ-EXEC-TKT-18). The broker's account figures are left out.
 - Approving needs ``orders.approve``: a signed-in browser with a fresh
   second factor. One code covers every ticket approved while it is fresh,
   so a batch takes one code. Nothing is approved through MCP or an API
@@ -29,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import Scope
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.shares import SharedPortfolio, shared_with
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
@@ -146,6 +151,14 @@ class TicketView(StrategyNamed, BookStamped, Priced):
         default=None,
         description="The IANA zone of the ticker's exchange, for the send-by tooltip.",
     )
+    shared_by: str | None = Field(
+        default=None,
+        description="Who shared the portfolio with you. Null on your own. Set: you only read it.",
+    )
+    shared_currency: str | None = Field(
+        default=None,
+        description="The currency of a portfolio shared with you. Null on your own.",
+    )
 
 
 class TicketList(BaseModel):
@@ -205,6 +218,7 @@ def _view(
     *,
     stamps: BookStamps,
     confirmed: dict[str, DecidedWith] | None = None,
+    shared: SharedPortfolio | None = None,
 ) -> TicketView:
     reason = dict(t.reason)
     reference = t.preview.get("reference_price")
@@ -213,7 +227,7 @@ def _view(
     return TicketView(
         id=t.id,
         portfolio_id=t.portfolio_id,
-        portfolio_name=names.get(t.portfolio_id, t.portfolio_id),
+        portfolio_name=shared.name if shared else names.get(t.portfolio_id, t.portfolio_id),
         tick_id=t.tick_id,
         as_of=t.as_of,
         client_id=t.client_id,
@@ -226,7 +240,9 @@ def _view(
         position_effect=effect if effect in ("open", "close") else None,
         reference_price=reference,
         notional=t.preview.get("notional"),
-        what_if=t.preview.get("what_if"),
+        what_if=None if shared else t.preview.get("what_if"),
+        shared_by=shared.owner_name if shared else None,
+        shared_currency=shared.base_currency if shared else None,
         reason=reason,
         rules=rules,
         hold=t.hold,
@@ -308,19 +324,36 @@ class TicketService:
         status: str | None = None,
         portfolio_id: str | None = None,
         tick_id: str | None = None,
+        shared: bool = False,
     ) -> list[TicketView]:
-        """Your tickets, newest first."""
+        """Your tickets, newest first. ``shared`` adds the tickets of the
+        portfolios other people share with you."""
         _allow(principal, Permission.READ)
         with self._ctx.state() as state:
             names = self._portfolios(state, principal)
-            ids = list(names) if portfolio_id is None else [portfolio_id]
-            if portfolio_id is not None and portfolio_id not in names:
+            theirs = self._shared(state, principal) if shared else {}
+            ids = [*names, *theirs] if portfolio_id is None else [portfolio_id]
+            if (
+                portfolio_id is not None
+                and portfolio_id not in names
+                and portfolio_id not in theirs
+            ):
                 raise NotFoundError(f"portfolio {portfolio_id!r} not found")
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, tickets)
-            views = [_view(t, names, costs, stamps=stamps, confirmed=sure) for t in tickets]
+            views = [
+                _view(
+                    t,
+                    names,
+                    costs,
+                    stamps=stamps,
+                    confirmed=sure,
+                    shared=theirs.get(t.portfolio_id),
+                )
+                for t in tickets
+            ]
         price_views(self._ctx, views)
         return views
 
@@ -329,11 +362,14 @@ class TicketService:
         with self._ctx.state() as state, _errors():
             names = self._portfolios(state, principal)
             ticket = get_ticket(state, ticket_id)
-            if ticket.portfolio_id not in names:
+            theirs = self._shared(state, principal).get(ticket.portfolio_id)
+            if ticket.portfolio_id not in names and theirs is None:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, [ticket])
-            view = _view(ticket, names, self._costs(), stamps=stamps, confirmed=sure)
+            view = _view(
+                ticket, names, self._costs(), stamps=stamps, confirmed=sure, shared=theirs
+            )
         price_views(self._ctx, [view])
         return view
 
@@ -455,8 +491,14 @@ class TicketService:
     # ---- helpers -------------------------------------------------------------------
 
     @staticmethod
+    def _shared(state: SqliteState, principal: Who) -> dict[str, SharedPortfolio]:
+        """The portfolios whose tickets the caller may only read."""
+        return {p.id: p for p in shared_with(state, _scope(principal))}
+
+    @staticmethod
     def _portfolios(state: SqliteState, principal: Who) -> dict[str, str]:
-        """The portfolios whose tickets the caller may see, with names."""
+        """The caller's own portfolios, with names: the ones whose tickets
+        they may decide."""
         scope = _scope(principal)
         if scope.is_service:
             rows = state.sql("SELECT id, name FROM portfolios")
