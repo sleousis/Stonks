@@ -95,6 +95,6 @@ def test_only_the_schedulers_price_ingest_goes_first(principal_kind, ingest_kind
     service.submit = lambda request, **kw: seen.update(kw)  # type: ignore[method-assign]
     service.submit_as(
         IngestRequest(kind=ingest_kind, tickers=["AAPL.US"]),
-        SimpleNamespace(user_id="u", kind=principal_kind),  # type: ignore[arg-type]
+        SimpleNamespace(user_id="u", kind=principal_kind, actor="user:u"),  # type: ignore[arg-type]
     )
-    assert seen == {"owner_id": "u", "priority": first}
+    assert seen == {"owner_id": "u", "actor": "user:u", "priority": first}

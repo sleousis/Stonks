@@ -136,3 +136,25 @@ def test_lab_registration_preview_shows_request_and_lands_in_shadow():
 def test_draft_preview_never_echoes_source_code():
     code = {**REGISTERED, "kind": "code", "source_code": "import os"}
     assert "import os" not in str(draft_preview(code, "register", None))
+
+
+def test_ingest_cancel_preview_says_what_a_cancel_does():
+    # REQ-DATA-ING-8: a guarded preview before an ingest is cancelled
+    from stonks.mcp.guards import ingest_cancel_preview
+
+    job = {
+        "id": "j1",
+        "kind": "ingest",
+        "status": "running",
+        "params": {"kind": "prices", "source": "eodhd", "tickers": ["A.US", "B.US"]},
+    }
+    out = ingest_cancel_preview(job)
+    assert out["preview"] is True and out["applied"] is False
+    assert (out["job_id"], out["ticker_count"], out["kind"]) == ("j1", 2, "prices")
+    assert "ticker in flight" in out["warnings"][0]
+
+    queued = ingest_cancel_preview({**job, "status": "queued"})
+    assert queued["warnings"] == ["the ingest has not started: it will not run"]
+
+    other = ingest_cancel_preview({**job, "kind": "tick"})
+    assert "not an ingest" in other["warnings"][0]

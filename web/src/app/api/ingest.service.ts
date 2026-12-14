@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
 import {
+  cancelIngest,
   getBackfillStatus,
   getIngestResult,
   listDataSources,
@@ -24,6 +25,11 @@ export class IngestService {
 
   start(body: IngestRequest) {
     return unwrap(startIngest({ body }));
+  }
+
+  /** Cancel an update: a queued one never runs, a running one stops after the ticker in flight. */
+  cancel(jobId: string) {
+    return unwrap(cancelIngest({ path: { job_id: jobId } }));
   }
 
   result(jobId: string) {

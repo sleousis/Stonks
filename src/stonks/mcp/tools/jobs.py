@@ -11,11 +11,13 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.mcp.guards import applied, ingest_cancel_preview
 from stonks.mcp.tools.common import (
     JOB,
     JOB_OPEN_WORLD,
     READ,
     Benchmark,
+    Confirm,
     CostModelName,
     EmbargoBars,
     Hypothesis,
@@ -390,10 +392,11 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=CANCEL)
     async def cancel_job(job_id: str) -> dict[str, Any]:
-        """Stop one of your background jobs: a queued job never starts, and a
-        running lab run stops at its next trial (it ends cancelled). Other
-        running jobs cannot be interrupted (409). Ticks and ingests need an
-        admin."""
+        """Stop one of your background jobs: a queued job never starts, a
+        running lab run stops at its next trial and a running ingest after
+        the ticker in flight (both end cancelled). Other running jobs cannot
+        be interrupted (409). Ticks and ingests need an admin; for an
+        ingest, cancel_ingest previews first."""
         return await t.post(f"/api/jobs/{seg(job_id)}/cancel")
 
     @server.tool(annotations=JOB)
@@ -491,6 +494,17 @@ def register(t: ToolContext) -> None:
             }
         )
         return await t.post("/api/ingest/runs", body)
+
+    @server.tool(annotations=CANCEL)
+    async def cancel_ingest(job_id: str, confirm: Confirm = False) -> dict[str, Any]:
+        """Cancel an ingest job: a queued one never runs, a running one stops
+        once the ticker in flight is stored (the tickers before it stay).
+        Needs an admin; the cancel is audited. Without confirm=true returns
+        a preview (status, kind, ticker count) and changes nothing."""
+        if not confirm:
+            return ingest_cancel_preview(await t.get(f"/api/jobs/{seg(job_id)}"))
+        job = await t.post(f"/api/ingest/jobs/{seg(job_id)}/cancel")
+        return applied(job=job)
 
     @server.tool(annotations=READ)
     async def wait_for_job(

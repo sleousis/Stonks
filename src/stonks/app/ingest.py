@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 import pandas as pd
@@ -23,6 +23,7 @@ from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
+from stonks.ingest.redact import format_exception
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
     SOURCE_IDS,
@@ -30,11 +31,21 @@ from stonks.ingest.sources.registry import (
     build_source,
 )
 from stonks.ingest.wiring import build_ingest_pipeline
+from stonks.logging import get_logger
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.options.ingest import OptionIngestResult
 
 INGEST_JOB = "ingest"
+
+#: Who an ingest the scheduler queued (no owner) is written to the audit
+#: log as.
+SCHEDULER_ACTOR = "service:scheduler"
+#: An audit row lists the tickers themselves up to this many; above it,
+#: only their count.
+AUDIT_TICKERS = 50
+
+_log = get_logger("stonks.app.ingest")
 
 #: ``borrow``: IBKR's public short stock files into ``borrow_rates`` (the
 #: ``ingest_borrow`` job, roadmap 19.14). It reads ``markets``, never
@@ -79,6 +90,11 @@ class IngestRequest(BaseModel):
             raise ValueError("kind='intraday' requires interval")
         if self.since and self.until and self.since > self.until:
             raise ValueError("since must be on or before until")
+        # A day of slack: a trader east of UTC may already be on tomorrow.
+        latest = datetime.now(UTC).date() + timedelta(days=1)
+        for name, day in (("since", self.since), ("until", self.until)):
+            if day is not None and day > latest:
+                raise ValueError(f"{name} {day.isoformat()} is in the future")
         return self
 
 
@@ -168,8 +184,17 @@ class IngestService:
         #: Called after a daily prices ingest stored bars (the breadth card
         #: measures again in the background, so its next view is warm).
         self._after_prices = after_prices
-        # DuckDB write-write conflicts: one lake writer at a time.
-        runner.register(INGEST_JOB, self._handle, lock="lake_write", restart="checkpoint")
+        # DuckDB write-write conflicts: one lake writer at a time. A running
+        # ingest can be cancelled: it stops once the ticker in flight is
+        # stored (REQ-DATA-ING-8, the pipeline's cancel checkpoint).
+        runner.register(
+            INGEST_JOB,
+            self._handle,
+            lock="lake_write",
+            restart="checkpoint",
+            cancellable=True,
+            on_cancel=self._audit_cancel,
+        )
 
     def runs(
         self,
@@ -202,17 +227,26 @@ class IngestService:
         return Page[IngestRunView](items=items, total=total, limit=limit, offset=offset)
 
     def submit(
-        self, request: IngestRequest, *, owner_id: str | None = None, priority: bool = False
+        self,
+        request: IngestRequest,
+        *,
+        owner_id: str | None = None,
+        actor: str | None = None,
+        priority: bool = False,
     ) -> Job:
-        """Queue an ingest on the ``lake_write`` lane. ``priority`` (the
-        scheduled price ingest a tick depends on) starts before older
-        waiting lake writes (REQ-OPS-SCHED-20)."""
+        """Queue an ingest on the ``lake_write`` lane and write its
+        ``ingest.start`` audit row (P41). ``actor`` defaults to the owner,
+        or the scheduler without one. ``priority`` (the scheduled price
+        ingest a tick depends on) starts before older waiting lake writes
+        (REQ-OPS-SCHED-20)."""
         self._validate(request)
         if request.kind != "borrow":
             self._ctx.build_source(request.source)  # fail fast when it isn't configured
-        return self._runner.submit(
+        job = self._runner.submit(
             INGEST_JOB, request.model_dump(mode="json"), owner_id=owner_id, priority=priority
         )
+        self._audit(actor or _owner_actor(owner_id), "ingest.start", job.id, request)
+        return job
 
     def submit_as(self, request: IngestRequest, principal: Principal) -> Job:
         """Queue an ingest for ``principal``. The scheduler's price ingest (a
@@ -220,6 +254,7 @@ class IngestService:
         return self.submit(
             request,
             owner_id=principal.user_id,
+            actor=principal.actor,
             priority=principal.kind == "service" and request.kind == "prices",
         )
 
@@ -352,6 +387,12 @@ class IngestService:
         return pipeline.run_metadata(tickers)
 
     def _validate(self, req: IngestRequest) -> None:
+        limit = self._ctx.settings.ingest.requests.max_tickers
+        if len(req.tickers) > limit:
+            raise ValidationError(
+                f"too many tickers: {len(req.tickers)} asked, at most {limit} per ingest "
+                "([ingest.requests] max_tickers)"
+            )
         if req.interval is not None:
             try:
                 Interval.parse(req.interval)
@@ -359,7 +400,58 @@ class IngestService:
                 raise ValidationError(f"invalid interval {req.interval!r}: {exc}") from None
 
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> IngestResultView:
-        return self.run(IngestRequest.model_validate(params), progress=ctx)
+        request = IngestRequest.model_validate(params)
+        try:
+            return self.run(request, progress=ctx)
+        except Exception as exc:
+            if not ctx.cancel_requested:
+                owner = self._runner.store.get(ctx.job_id).owner_id
+                self._audit(
+                    _owner_actor(owner),
+                    "ingest.fail",
+                    ctx.job_id,
+                    request,
+                    error=format_exception(exc),
+                )
+            raise
+
+    def _audit_cancel(self, job: Job, actor: str) -> None:
+        """The runner's cancel hook: one ``ingest.cancel`` row per cancel."""
+        try:
+            request = IngestRequest.model_validate(job.params)
+        except Exception:  # an old row this release cannot read: count only
+            request = None
+        self._audit(actor, "ingest.cancel", job.id, request, status=job.status)
+
+    def _audit(
+        self,
+        actor: str,
+        action: str,
+        job_id: str,
+        request: IngestRequest | None,
+        **extra: Any,
+    ) -> None:
+        """One audit row: the actor, the kind, the tickers or their count
+        and the source (REQ-DATA-ING-15). A failed write is logged, never
+        raised: the job it describes has already moved."""
+        from stonks.accounts.audit import AuditLog
+
+        details: dict[str, Any] = {}
+        if request is not None:
+            tickers = list(request.tickers)
+            details = {
+                "kind": request.kind,
+                "source": request.source,
+                "tickers": tickers if len(tickers) <= AUDIT_TICKERS else None,
+                "ticker_count": len(tickers),
+                "exchange": request.exchange,
+            }
+        details.update(extra)
+        try:
+            with self._ctx.state() as state:
+                AuditLog(state).record(actor, action, "job", job_id, details=details)
+        except Exception as exc:
+            _log.error("ingest.audit_failed", action=action, job_id=job_id, error=str(exc))
 
 
 _RUN_FIELDS = frozenset(IngestRunView.model_fields) - {"quality"}
@@ -371,6 +463,10 @@ def _run_view(record: dict[str, Any], *, admin: bool) -> IngestRunView:
         quality=IngestQualityView.parse(record.get("quality_json")),
     )
     return view if admin else view.model_copy(update={"error_detail": None})
+
+
+def _owner_actor(owner_id: str | None) -> str:
+    return f"user:{owner_id}" if owner_id else SCHEDULER_ACTOR
 
 
 def _clean(record: dict[str, Any]) -> dict[str, Any]:

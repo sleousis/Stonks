@@ -54,6 +54,35 @@ def live_trading_state(info: Any) -> LiveState:
     return "unknown"
 
 
+def ingest_cancel_preview(job: dict[str, Any]) -> dict[str, Any]:
+    """Preview of cancelling an ingest job (REQ-DATA-ING-8): what it was
+    asked to fetch and what a cancel does at its status."""
+    params = job.get("params") or {}
+    tickers = params.get("tickers") or []
+    status = job.get("status")
+    warnings: list[str] = []
+    if job.get("kind") != "ingest":
+        warnings.append(f"job is a {job.get('kind')} job, not an ingest; applying fails (404)")
+    if status == "queued":
+        warnings.append("the ingest has not started: it will not run")
+    elif status == "running":
+        warnings.append(
+            "the ingest stops once the ticker in flight is stored; "
+            "the tickers already stored stay in the lake"
+        )
+    else:
+        warnings.append(f"the job already ended ({status}); applying fails (409)")
+    return preview(
+        job_id=job.get("id"),
+        status=status,
+        kind=params.get("kind"),
+        source=params.get("source"),
+        ticker_count=len(tickers),
+        exchange=params.get("exchange"),
+        warnings=warnings,
+    )
+
+
 def status_change_preview(strategy: dict[str, Any], new_status: str) -> dict[str, Any]:
     reports = strategy.get("survival_reports") or []
     passed = [r.get("test_id") for r in reports if r.get("passed")]

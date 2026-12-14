@@ -8803,5 +8803,7 @@
   "Start the engine?": "Εκκίνηση της μηχανής;",
   "Stop the engine?": "Διακοπή της μηχανής;",
   "The engine starts for today and trades its books until the close. Your name and reason go into its history.": "Η μηχανή ξεκινά για σήμερα και διαπραγματεύεται τα χαρτοφυλάκιά της ως το κλείσιμο. Το όνομά σας και ο λόγος γράφονται στο ιστορικό της.",
-  "The engine stops at its next event. Working day orders of paper books expire and every book is reconciled. Your name and reason go into its history.": "Η μηχανή σταματά στο επόμενο συμβάν της. Οι ενεργές ημερήσιες εντολές των χαρτοφυλακίων εξάσκησης λήγουν και κάθε χαρτοφυλάκιο συμφωνείται. Το όνομά σας και ο λόγος γράφονται στο ιστορικό της."
+  "The engine stops at its next event. Working day orders of paper books expire and every book is reconciled. Your name and reason go into its history.": "Η μηχανή σταματά στο επόμενο συμβάν της. Οι ενεργές ημερήσιες εντολές των χαρτοφυλακίων εξάσκησης λήγουν και κάθε χαρτοφυλάκιο συμφωνείται. Το όνομά σας και ο λόγος γράφονται στο ιστορικό της.",
+  "It stops once the ticker it is fetching is stored. Tickers already stored stay.": "Σταματά μόλις αποθηκευτεί το σύμβολο που φέρνει τώρα. Όσα σύμβολα έχουν ήδη αποθηκευτεί μένουν.",
+  "Dates cannot be in the future.": "Οι ημερομηνίες δεν μπορούν να είναι στο μέλλον."
 }

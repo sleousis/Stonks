@@ -30,6 +30,15 @@ cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamen
 mcp = "run_ingest"
 
 [[capability]]
+id = "ingest.cancel"
+domain = "data"
+title = "Cancel an ingest: a queued one never runs, a running one stops after the ticker in flight"
+routes = ["POST /api/ingest/jobs/{job_id}/cancel"]
+console = "cancelIngest"
+cli = { limited = "n/a: Ctrl-C stops an ingest the CLI runs" }
+mcp = "cancel_ingest"
+
+[[capability]]
 id = "ingest.bulk"
 domain = "data"
 title = "Ingest macro, DeFi TVL, exchanges, fund holdings, stock borrow rates and SEC EDGAR filings, derive intervals"
