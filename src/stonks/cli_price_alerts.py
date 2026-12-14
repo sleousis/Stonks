@@ -13,8 +13,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
 from stonks.cli_common import call, parse_day
+from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Price alerts on tickers and watchlists", no_args_is_help=True)
 
@@ -177,6 +179,7 @@ def events(user: str = _USER, limit: int = typer.Option(20, "--limit", min=1, ma
 
 
 @app.command("run")
+@through_app(app_writes.price_alerts_run)
 def run(
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD; default today"),
 ) -> None:

@@ -11,15 +11,20 @@ notifies: nothing is traded.
   missing (404), admins included.
 - Reading needs ``data.read``. Turning an alert on, changing it and
   turning it off need ``notifications.manage`` (like price alerts).
-- Running every alert now (``evaluate``) is an operator action
-  (``operations.run``), used by the scheduler's API backend.
+- A person holds at most ``[screener] max_alerts`` alerts (409 over it).
+- Running every alert now is an operator action (``operations.run``). The
+  API runs it as the ``screen_alerts_run`` job, which the scheduler's API
+  backend waits for. One slow screen is cut off after ``alert_seconds``
+  and the whole run after ``alert_run_seconds``.
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
 
@@ -27,12 +32,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
-from stonks.app.errors import NotFoundError
+from stonks.app.errors import ConflictError, NotFoundError
+from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.timebox import TimeLimitExceeded, time_limit
 from stonks.notify.events import Event
 from stonks.screener import ScreenSpec, run_screen
 from stonks.screener.alerts import ScreenAlertRule, ScreenAlertRunSummary, run_screen_alerts
@@ -40,6 +47,9 @@ from stonks.screener.settings import ScreenerSettings
 from stonks.store.state import SqliteState
 
 Cadence = Literal["daily", "weekly"]
+
+#: The background job that runs every due alert of every person.
+SCREEN_ALERTS_JOB = "screen_alerts_run"
 
 
 class ScreenAlertView(BaseModel):
@@ -125,17 +135,41 @@ _SELECT = (
 )
 
 
+class ScreenTooSlow(Exception):
+    """One alert's screen passed its time limit. Its message becomes the
+    alert's ``last_error``."""
+
+    def __init__(self, seconds: float) -> None:
+        super().__init__(
+            f"This screen took longer than {seconds:g} seconds and was stopped. "
+            "Narrow it with sectors, exchanges or a universe."
+        )
+
+
 class ScreenAlertService:
     def __init__(
         self,
         context: AppContext,
+        runner: JobRunner | None = None,
         *,
         publisher: Callable[[SqliteState], Callable[[Event], Any]] | None = None,
         clock: Callable[[], datetime] | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._ctx = context
+        self._runner = runner
+        if runner is not None:
+            # an operator job; each alert runs once per day, so a rerun is safe
+            runner.register(
+                SCREEN_ALERTS_JOB,
+                self._handle_run,
+                cancellable=True,
+                operation=True,
+                restart="rerun",
+            )
         self._publisher = publisher
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._monotonic = monotonic
 
     # ---- alerts ------------------------------------------------------------------------
 
@@ -172,6 +206,7 @@ class ScreenAlertService:
                 quotas_for(self._ctx).check(principal.user_id, "screen_alerts_active")
         with self._ctx.state() as state, state.transaction():
             self._screen(state, principal, screen_id)
+            self._check_cap(state, principal, screen_id)
             state.execute(
                 "INSERT INTO screen_alerts (screen_id, owner_id, enabled, cadence, weekday,"
                 " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -235,29 +270,42 @@ class ScreenAlertService:
     # ---- the run -----------------------------------------------------------------------
 
     def evaluate(
-        self, principal: Principal | None = None, as_of: date | None = None
+        self,
+        principal: Principal | None = None,
+        as_of: date | None = None,
+        *,
+        job: JobContext | None = None,
     ) -> ScreenAlertRunSummary:
         """Run every due alert of every person now (the scheduler job, or an
-        operator). ``principal=None`` is in-process."""
+        operator). ``principal=None`` is in-process. One screen stops after
+        ``alert_seconds`` and the run after ``alert_run_seconds``. A cancel
+        of ``job`` stops the query that is running."""
         if principal is not None:
             require(principal, Permission.OPERATIONS_RUN)
         now = self._clock()
         day = as_of or now.date()
-        cap = self._settings().max_candidates
+        settings = self._settings()
         with self._ctx.state() as state, self._ctx.lake() as lake:
 
             def run(spec: ScreenSpec, on: date) -> Sequence[str]:
-                result = run_screen(lake, spec, on, max_candidates=cap)
+                try:
+                    with time_limit(settings.alert_seconds, lake.interrupt):
+                        result = run_screen(lake, spec, on, max_candidates=settings.max_candidates)
+                except TimeLimitExceeded:
+                    raise ScreenTooSlow(settings.alert_seconds) from None
                 return [row.ticker for row in result.rows]
 
-            return run_screen_alerts(
-                state,
-                as_of=day,
-                run=run,
-                publish=self._publish(state),
-                now=now,
-                allowed=self._may_read,
-            )
+            with job.interrupting(lake.interrupt) if job is not None else nullcontext():
+                return run_screen_alerts(
+                    state,
+                    as_of=day,
+                    run=run,
+                    publish=self._publish(state),
+                    now=now,
+                    allowed=self._may_read,
+                    run_seconds=settings.alert_run_seconds,
+                    monotonic=self._monotonic,
+                )
 
     def _may_read(self, rule: ScreenAlertRule) -> None:
         """The screen's owner must still be able to read the universe it
@@ -265,10 +313,19 @@ class ScreenAlertService:
         if rule.spec.universe_id is not None:
             UniverseAccess(self._ctx).check_user(rule.owner_id, rule.spec.universe_id)
 
-    def evaluate_view(self, principal: Principal, as_of: date | None = None) -> ScreenAlertRunView:
+    def submit(self, principal: Principal, as_of: date | None = None) -> Job:
+        """Queue the run of every due alert as a background job."""
+        require(principal, Permission.OPERATIONS_RUN)
+        if self._runner is None:
+            raise ConflictError("the alert run needs the job runner")
         day = as_of or self._clock().date()
-        out = self.evaluate(principal, day)
-        return ScreenAlertRunView(as_of=day, **out.as_dict())
+        return self._runner.submit(
+            SCREEN_ALERTS_JOB, {"as_of": day.isoformat()}, owner_id=principal.user_id
+        )
+
+    def _handle_run(self, params: dict[str, Any], ctx: JobContext) -> ScreenAlertRunView:
+        day = date.fromisoformat(params["as_of"])
+        return ScreenAlertRunView(as_of=day, **self.evaluate(as_of=day, job=ctx).as_dict())
 
     def _publish(self, state: SqliteState) -> Callable[[Event], Any]:
         if self._publisher is not None:
@@ -281,6 +338,21 @@ class ScreenAlertService:
         return getattr(self._ctx.settings, "screener", None) or ScreenerSettings()
 
     # ---- helpers -----------------------------------------------------------------------
+
+    def _check_cap(self, state: SqliteState, principal: Principal, screen_id: str) -> None:
+        """409 when a new alert would pass ``max_alerts``. Changing one the
+        person already has always works."""
+        held = {
+            r["screen_id"]
+            for r in state.sql(
+                "SELECT screen_id FROM screen_alerts WHERE owner_id = ?", [principal.user_id]
+            )
+        }
+        cap = self._settings().max_alerts
+        if screen_id not in held and len(held) >= cap:
+            raise ConflictError(
+                f"you have {len(held)} screen alerts and can keep at most {cap}. Remove one first"
+            )
 
     @staticmethod
     def _screen(state: SqliteState, principal: Principal, screen_id: str) -> None:

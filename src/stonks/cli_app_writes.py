@@ -1,0 +1,577 @@
+"""What each write command asks the running app to do while the app holds
+the lake (REQ-API-CLI-10).
+
+One function per command, named after it. Each takes the app and the
+command's own options (:func:`stonks.cli_forward.through_app`), and the
+command has already checked the option values by then. An option the app's
+route has no field for ends with one sentence and exit code 3, never with
+the option dropped."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from stonks.cli_common import split_csv
+from stonks.cli_forward import RunningApp
+
+INGEST = "/api/ingest/runs"
+
+
+def _seg(value: object) -> str:
+    """One path segment."""
+    return quote(str(value), safe="")
+
+
+def _given(**fields: Any) -> dict[str, Any]:
+    """The fields that were given."""
+    return {k: v for k, v in fields.items() if v is not None}
+
+
+# ---- ingest ---------------------------------------------------------------------------
+
+
+def ingest_prices(
+    app: RunningApp,
+    *,
+    tickers: str | None,
+    exchange: str | None,
+    asset_class: str | None,
+    since: str | None,
+    until: str | None,
+    source_id: str,
+) -> None:
+    from stonks import cli
+
+    names = cli.price_tickers(tickers, exchange, asset_class)
+    body = _given(
+        kind="prices",
+        source=source_id,
+        tickers=names.tickers or None,
+        exchange=names.exchange,
+        since=since,
+        until=until,
+    )
+    app.job(INGEST, body, what="price ingest")
+
+
+def ingest_fundamentals(
+    app: RunningApp, *, tickers: str, asset_class: str | None, source_id: str
+) -> None:
+    body = {"kind": "fundamentals", "source": source_id, "tickers": split_csv(tickers)}
+    app.job(INGEST, body, what="fundamentals ingest")
+
+
+def ingest_metadata(
+    app: RunningApp, *, tickers: str | None, asset_class: str | None, source_id: str
+) -> None:
+    from stonks import cli
+
+    # The route takes tickers only, so a class is listed here first.
+    names = cli.metadata_tickers(
+        tickers, asset_class, lambda: cli._build_source(app.settings, source_id)
+    )
+    body = {"kind": "metadata", "source": source_id, "tickers": names}
+    app.job(INGEST, body, what="metadata ingest")
+
+
+def ingest_intraday(
+    app: RunningApp,
+    *,
+    tickers: str,
+    interval: str,
+    since: str | None,
+    until: str | None,
+    source_id: str,
+) -> None:
+    body = _given(
+        kind="intraday",
+        source=source_id,
+        tickers=split_csv(tickers),
+        interval=interval,
+        since=since,
+        until=until,
+    )
+    app.job(INGEST, body, what="intraday ingest")
+
+
+def ingest_macro(
+    app: RunningApp, *, countries: str, indicators: str | None, source_id: str
+) -> None:
+    wanted = split_csv(indicators)
+    if [w.lower() for w in wanted] == ["all"]:
+        wanted = ["all"]
+    body = {
+        "kind": "macro",
+        "source": source_id,
+        "countries": [c.upper() for c in split_csv(countries)],
+        "indicators": wanted,
+    }
+    app.job(INGEST, body, what="macro ingest")
+
+
+def ingest_tvl(app: RunningApp, *, chains: str, since: str | None, source_id: str) -> None:
+    body = _given(kind="tvl", source=source_id, chains=split_csv(chains), since=since)
+    app.job(INGEST, body, what="TVL ingest")
+
+
+def ingest_fx(app: RunningApp, *, pairs: str, since: str | None, source_id: str) -> None:
+    body = _given(kind="fx", source=source_id, pairs=split_csv(pairs), since=since)
+    app.job(INGEST, body, what="FX ingest")
+
+
+def ingest_borrow(app: RunningApp, *, markets: str | None) -> None:
+    app.job(INGEST, {"kind": "borrow", "markets": split_csv(markets)}, what="borrow rate ingest")
+
+
+def ingest_funds(app: RunningApp, *, tickers: str, source_id: str) -> None:
+    body = {"kind": "funds", "source": source_id, "tickers": split_csv(tickers)}
+    app.job(INGEST, body, what="fund holdings ingest")
+
+
+def ingest_edgar(
+    app: RunningApp,
+    *,
+    tickers: str | None,
+    filers: str | None,
+    kinds: str,
+    since: str | None,
+    until: str | None,
+) -> None:
+    chosen = set(split_csv(kinds))
+    for kind in ("filings", "insiders", "holdings"):
+        if kind not in chosen:
+            continue
+        names = {"filers": split_csv(filers)} if kind == "holdings" else {}
+        names = names or {"tickers": split_csv(tickers)}
+        body = {"kind": kind, **names, **_given(since=since, until=until)}
+        app.job(INGEST, body, what=f"EDGAR {kind} ingest")
+
+
+def ingest_aggregate(
+    app: RunningApp, *, tickers: str, source_interval: str, target_interval: str
+) -> None:
+    body = {
+        "kind": "aggregate",
+        "tickers": split_csv(tickers),
+        "interval": source_interval,
+        "target_interval": target_interval,
+    }
+    app.job(INGEST, body, what="aggregation")
+
+
+def ingest_all_intervals(
+    app: RunningApp,
+    *,
+    tickers: str,
+    since: str | None,
+    until: str | None,
+    intraday_since: str | None,
+    source_id: str,
+) -> None:
+    body = _given(
+        kind="all_intervals",
+        source=source_id,
+        tickers=split_csv(tickers),
+        since=since,
+        until=until,
+        intraday_since=intraday_since,
+    )
+    app.job(INGEST, body, what="ingest of every interval")
+
+
+def options_ingest(
+    app: RunningApp,
+    *,
+    underlyings: str,
+    since: str | None,
+    until: str | None,
+    source_id: str,
+    max_expiry_days: int | None,
+    strike_band: float | None,
+) -> None:
+    if (max_expiry_days, strike_band) != (365, 0.3):
+        app.refuse("it keeps chains to 365 days and a 0.3 strike band: leave those options out")
+    body = _given(
+        kind="options",
+        source=source_id,
+        tickers=split_csv(underlyings),
+        since=since or None,
+        until=until or None,
+    )
+    app.job(INGEST, body, what="options ingest")
+
+
+def audit_statements(app: RunningApp, *, tickers: str | None) -> None:
+    body = {"kind": "statement_audit", "tickers": split_csv(tickers)}
+    app.job(INGEST, body, what="statement audit")
+
+
+def backfill_run(
+    app: RunningApp,
+    *,
+    phases: str | None,
+    exchanges: str | None,
+    max_calls: int | None,
+    budget: int | None,
+    until_budget: bool,
+) -> None:
+    if max_calls is not None:
+        app.refuse("its backfill has no --max-calls: use --budget, or stop the app first")
+    body = _given(
+        phases=split_csv(phases) or None, exchanges=split_csv(exchanges) or None, budget=budget
+    )
+    view = app.post("/api/ingest/backfill/start", body, what="backfill")
+    app.done(f"backfill {view.get('state')} (stonks ingest backfill status shows it)")
+
+
+def calendars_refresh(
+    app: RunningApp,
+    *,
+    source: str,
+    start: str | None,
+    end: str | None,
+    tickers: str | None,
+    countries: str | None,
+    alerts: bool,
+) -> None:
+    body = _given(
+        source=source,
+        start=start,
+        end=end,
+        tickers=split_csv(tickers) or None,
+        countries=[c.upper() for c in split_csv(countries)] or None,
+        alerts=alerts,
+    )
+    app.job("/api/calendars/refresh", body, what="calendar refresh")
+
+
+# ---- universes and screens ------------------------------------------------------------
+
+
+def _definition_body(definition: Any) -> dict[str, Any]:
+    return definition.model_dump(
+        mode="json", include={"kind", "name", "description", "spec"}, exclude_none=True
+    )
+
+
+def universe_create(
+    app: RunningApp,
+    *,
+    universe_id: str,
+    kind: str,
+    tickers: str | None,
+    csv: Path | None,
+    spec: str | None,
+    name: str | None,
+    description: str | None,
+) -> None:
+    from stonks.universes.commands import _definition
+
+    made = _definition(universe_id, kind, tickers, csv, spec, name, description)
+    app.post("/api/universes", {"id": universe_id, **_definition_body(made)}, what="new universe")
+    app.done(f"created {universe_id} ({kind}); refresh it to add members")
+
+
+def universe_update(
+    app: RunningApp,
+    *,
+    universe_id: str,
+    kind: str | None,
+    tickers: str | None,
+    csv: Path | None,
+    spec: str | None,
+    name: str | None,
+    description: str | None,
+) -> None:
+    from stonks.universes.commands import _definition
+
+    path = f"/api/universes/{_seg(universe_id)}"
+    current = app.get(path, what="universe change")
+    new_kind = kind or current["kind"]
+    changed = _definition(
+        universe_id,
+        new_kind,
+        tickers,
+        csv,
+        spec,
+        current.get("name") if name is None else name,
+        current.get("description") if description is None else description,
+        current=current["spec"] if new_kind == current["kind"] else {},
+    )
+    app.put(path, _definition_body(changed), what="universe change")
+    app.done(f"updated {universe_id}; refresh it to rebuild the members")
+
+
+def universe_delete(app: RunningApp, *, universe_id: str, yes: bool) -> None:
+    app.delete(f"/api/universes/{_seg(universe_id)}", what="universe delete")
+    app.done(f"deleted {universe_id}")
+
+
+def universe_refresh(app: RunningApp, *, universe_id: str, as_of: str | None) -> None:
+    if as_of is not None:
+        app.refuse("it refreshes a universe as of today: leave --as-of out")
+    app.job(f"/api/universes/{_seg(universe_id)}/refresh", what="universe refresh")
+
+
+def universe_ensure(
+    app: RunningApp, *, universe_id: str, start: str, end: str, interval: str, source: str
+) -> None:
+    body = {"start": start, "end": end, "interval": interval, "source": source}
+    app.job(f"/api/universes/{_seg(universe_id)}/ensure", body, what="fetch of missing bars")
+
+
+def universe_import_index(app: RunningApp, *, index_id: str, path: Path, fmt: str | None) -> None:
+    body = {
+        "index_id": index_id,
+        "format": fmt or ("json" if path.suffix.lower() == ".json" else "csv"),
+        "content": path.read_text(encoding="utf-8"),
+    }
+    view = app.post("/api/universes/index-history", body, what="index import")
+    app.done(f"{index_id}: {view['constituents']} constituents, {view['changes']} changes")
+
+
+def screener_save(app: RunningApp, *, name: str, spec: str) -> None:
+    from stonks.cli_screener import _spec
+
+    saved = app.post("/api/screener/screens", {"name": name, "spec": _spec(spec)}, what="screen")
+    app.done(f"saved {saved['id']} ({saved['name']})")
+
+
+def screener_delete(app: RunningApp, *, screen_id: str) -> None:
+    app.delete(f"/api/screener/screens/{_seg(screen_id)}", what="screen delete")
+    app.done(f"deleted {screen_id}")
+
+
+def screener_universe(
+    app: RunningApp,
+    *,
+    universe_id: str,
+    spec: str | None,
+    screen: str | None,
+    mode: str,
+    start: str | None,
+    end: str | None,
+    rebalance: str,
+    name: str | None,
+    refresh: bool,
+) -> None:
+    from stonks.cli_screener import _spec
+
+    body = _given(
+        universe_id=universe_id,
+        spec=_spec(spec),
+        screen_id=screen,
+        mode=mode,
+        start=start,
+        end=end,
+        rebalance=rebalance,
+        name=name,
+        refresh=refresh,
+    )
+    view = app.post("/api/screener/universes", body, what="universe from a screen")
+    for warning in view.get("warnings") or []:
+        app.say(f"warning: {warning}")
+    job = view.get("refresh_job") or {}
+    filling = f"; job {job['id']} fills its members" if job.get("id") else ""
+    app.done(f"stored {mode} universe {universe_id}{filling}")
+
+
+def screener_alerts_run(app: RunningApp, *, as_of: str | None) -> None:
+    app.job("/api/screener/alerts/evaluate", _given(as_of=as_of or None), what="screen alerts")
+
+
+def price_alerts_run(app: RunningApp, *, as_of: str | None) -> None:
+    out = app.post("/api/price-alerts/evaluate", _given(as_of=as_of or None), what="price alerts")
+    app.done(
+        f"{out['rules']} rules, {out['checked']} checked, {out['fired']} fired, "
+        f"{out['published']} sent"
+    )
+
+
+# ---- research --------------------------------------------------------------------------
+
+
+def lab_verify(
+    app: RunningApp,
+    *,
+    targets: list[str] | None,
+    tolerance: float | None,
+    alert: bool,
+    as_json: bool,
+) -> None:
+    if as_json:
+        app.refuse("it verifies as a job, which prints no result here: leave --json out")
+    body = _given(targets=list(targets or []), tolerance=tolerance, alert=alert)
+    app.job("/api/lab/verify", body, what="lab verify")
+
+
+def registry_retrain(
+    app: RunningApp,
+    *,
+    strategy_ids: list[str] | None,
+    as_of: str | None,
+    force: bool,
+    tickers: str | None,
+) -> None:
+    body = _given(
+        strategy_ids=list(strategy_ids) if strategy_ids else None,
+        as_of=as_of or None,
+        force=force,
+        tickers=split_csv(tickers) or None,
+    )
+    app.job("/api/model-versions/retrain", body, what="retrain")
+
+
+# ---- orders and books -----------------------------------------------------------------
+
+
+def _order_line(view: dict[str, Any]) -> str:
+    line = f"{view['status']} {view['side']} {view['quantity']:g} {view['ticker']}"
+    line += f" ({view['client_id']}) at ref {view['reference_price']:g}"
+    if view.get("fill_price") is not None:
+        line += f", filled at {view['fill_price']:g}"
+    if view.get("reason"):
+        line += f": {view['reason']}"
+    if view.get("halt"):
+        line += f"; halt in force: {view['halt']}"
+    if view.get("duplicate"):
+        line += "; this client id was placed before, nothing new was sent"
+    return line
+
+
+def orders_place(app: RunningApp, **options: Any) -> None:
+    """The app applies every check of its own order route. A book that
+    trades real money needs a fresh second factor there, which a token
+    never carries, so such an order is refused and goes through the console."""
+    from stonks.cli_orders import _request
+
+    body = _request(**options).model_dump(mode="json", exclude_none=True)
+    app.done(_order_line(app.post("/api/orders/manual", body, what="order")))
+
+
+def orders_change(
+    app: RunningApp,
+    *,
+    client_id: str,
+    quantity: float | None,
+    limit: float | None,
+    reason: str,
+    portfolio: str | None,
+    allow_reduce: bool,
+) -> None:
+    body = _given(
+        portfolio_id=portfolio,
+        quantity=quantity,
+        limit_price=limit,
+        reason=reason,
+        allow_reduce=allow_reduce,
+    )
+    view = app.post(f"/api/orders/{_seg(client_id)}/change", body, what="order change")
+    app.done(_order_line(view))
+
+
+def orders_cancel(app: RunningApp, *, client_id: str, reason: str, portfolio: str | None) -> None:
+    body = _given(portfolio_id=portfolio, reason=reason)
+    out = app.post(f"/api/orders/{_seg(client_id)}/cancel", body, what="cancel")
+    word = "cancelled" if out["cancelled"] else "not cancelled"
+    app.done(f"{word}: {out['client_id']} is {out['status']}")
+
+
+def plan_confirm(
+    app: RunningApp,
+    *,
+    portfolio: str,
+    reason: str,
+    strategy: str | None,
+    targets: str | None,
+    min_trade: float,
+    short_rate: float | None,
+    long_rate: float | None,
+    yes: bool,
+) -> None:
+    from stonks.app.planner import RebalancePlanView
+    from stonks.cli_common import confirm
+    from stonks.cli_execution import _print_plan, _request
+
+    fields = _request(portfolio, strategy, targets, min_trade, short_rate, long_rate)
+    body = {k: v for k, v in fields.items() if v is not None}
+    plan = RebalancePlanView.model_validate(app.post("/api/planner/plan", body, what="plan"))
+    _print_plan(plan)
+    trades = [line for line in plan.lines if line.side]
+    if not trades:
+        app.say("nothing to trade")
+        return
+    confirm(f"Write {len(trades)} ticket(s) for approval?", yes=yes)
+    done = app.post("/api/planner/confirm", {**body, "reason": reason}, what="plan")
+    app.done(
+        f"{done['written']} ticket(s) written (key {done['key']}): "
+        "approve them with stonks tickets approve"
+    )
+    for tid in done["ticket_ids"]:
+        app.say(f"  {tid}")
+
+
+def cash_flows_record(
+    app: RunningApp,
+    *,
+    kind: str,
+    amount: float,
+    currency: str | None,
+    on: str | None,
+    note: str | None,
+    portfolio: str | None,
+) -> None:
+    from stonks.accounts import DEFAULT_PORTFOLIO_ID
+
+    pid = portfolio or DEFAULT_PORTFOLIO_ID
+    body = _given(
+        kind=kind,
+        amount=amount,
+        currency=currency.upper() if currency else None,
+        flow_date=on,
+        note=note,
+    )
+    view = app.post(f"/api/portfolios/{_seg(pid)}/cash-flows", body, what=kind)
+    app.done(
+        f"recorded {view['kind']} of {view['amount']:,.2f} {view['currency']} "
+        f"on {view['flow_date']} ({pid})"
+    )
+
+
+# ---- operations -----------------------------------------------------------------------
+
+
+def health(app: RunningApp, *, tickers: str | None, notify: bool) -> None:
+    """The app's own health run. Exit code 1 when unhealthy, as here."""
+    import typer
+
+    if notify:
+        app.refuse("it sends the health alerts after its own checks: leave --notify out")
+    body = {"tickers": split_csv(tickers)} if tickers else {}
+    report = app.post("/api/health/run", body, what="health check")
+    for check in report["checks"]:
+        app.say(f"{'ok' if check['ok'] else 'FAIL'} {check['name']}: {check['detail']}")
+    if not report["healthy"]:
+        app.done("UNHEALTHY")
+        raise typer.Exit(code=1)
+    app.done("healthy")
+
+
+def retention_run(app: RunningApp, *, dry_run: bool) -> None:
+    import typer
+
+    view = app.post("/api/ops/retention", {"dry_run": dry_run}, what="retention run")
+    for rule in view["rules"]:
+        counts = ", ".join(f"{k} {v}" for k, v in (rule.get("counts") or {}).items())
+        app.say(f"{rule['rule']} {rule['status']} {counts}".rstrip())
+    app.done("retention counted, nothing changed" if dry_run else "retention applied")
+    if any(rule["status"] == "failed" for rule in view["rules"]):
+        raise typer.Exit(1)
+
+
+def quarantine_release(app: RunningApp, *, bar_id: int, reason: str) -> None:
+    path = f"/api/data/quarantine/{bar_id}/release"
+    view = app.post(path, {"reason": reason.strip()}, what="release")
+    app.done(f"released {view['ticker']} {view['timestamp']} ({view['interval']})")

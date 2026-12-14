@@ -3,6 +3,7 @@ query and the thread that waited, so a stall is never silent."""
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import stonks.store.state as state_mod
@@ -24,10 +25,11 @@ def test_a_slow_query_is_logged_with_its_thread(tmp_path, monkeypatch):
     with SqliteState(tmp_path / "s.sqlite") as s:
         s.sql("SELECT 1")
         s.execute("CREATE TABLE t (x INTEGER)")
-    events = [kw for ev, kw in rec.events if ev == "state.slow_query"]
+    # a background thread an earlier test left in this worker logs here too
+    me = threading.current_thread().name
+    events = [kw for ev, kw in rec.events if ev == "state.slow_query" and kw["thread"] == me]
     assert len(events) == 2
     assert events[0]["query"] == "SELECT 1"
-    assert events[0]["thread"] == "MainThread"
     assert events[0]["seconds"] >= 0.0
 
 
@@ -45,10 +47,11 @@ def test_slow_queries_are_kept_for_the_health_report(tmp_path, monkeypatch):
     state_mod.SLOW_QUERIES.clear()
     with SqliteState(tmp_path / "s.sqlite") as s:
         s.sql("SELECT 1")
-    recent = state_mod.recent_slow_queries(within_seconds=60.0)
+    me = threading.current_thread().name  # see the first test
+    recent = [q for q in state_mod.recent_slow_queries(within_seconds=60.0) if q.thread == me]
     assert [q.query for q in recent] == ["SELECT 1"]
-    assert recent[0].thread == "MainThread"
-    assert state_mod.recent_slow_queries(within_seconds=60.0, now=recent[0].at + 61.0) == []
+    later = state_mod.recent_slow_queries(within_seconds=60.0, now=recent[0].at + 61.0)
+    assert [q for q in later if q.thread == me] == []
 
 
 def test_the_slow_query_log_is_bounded(monkeypatch):

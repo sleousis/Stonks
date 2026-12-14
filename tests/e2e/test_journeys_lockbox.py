@@ -70,6 +70,7 @@ def test_a_studio_lab_run_with_the_default_window_is_accepted(browse, stack: Sta
     v.check_page("lockbox-studio-setup")
 
     test.get_by_role("radio", name=re.compile(r"^Quick")).check()
+    page.locator("#t-hypothesis").fill("Slow money keeps buying what already rises.")
     with page.expect_response(
         lambda r: r.request.method == "POST" and r.url.endswith("/lab-runs")
     ) as sent:

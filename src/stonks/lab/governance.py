@@ -33,6 +33,7 @@ __all__ = [
     "check_sweep_limits",
     "hypothesis_problem",
     "lockbox_start",
+    "says_too_little",
 ]
 
 #: Job kinds that count as lab work (backtests, lab runs, sweeps): the
@@ -91,10 +92,14 @@ class LockboxSettings(BaseModel):
     months: int = Field(default=12, ge=0, le=120)
 
 
+def says_too_little(hypothesis: str | None) -> bool:
+    """Whether a hypothesis is missing or too short to say anything (P1)."""
+    return len((hypothesis or "").strip()) < MIN_HYPOTHESIS_CHARS
+
+
 def hypothesis_problem(hypothesis: str | None, premortem: str | None) -> str | None:
     """Why a hypothesis and premortem fail the P1 rule, or ``None``."""
-    text = (hypothesis or "").strip()
-    if len(text) < MIN_HYPOTHESIS_CHARS:
+    if says_too_little(hypothesis):
         return (
             f"write a hypothesis of at least {MIN_HYPOTHESIS_CHARS} characters: what edge the "
             "strategy exploits and who pays for it (P1). A run that registers a strategy and "

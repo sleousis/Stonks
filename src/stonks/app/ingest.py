@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self
 import pandas as pd
 from pydantic import BaseModel, field_validator, model_validator
 
+from stonks.app import ingest_kinds
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
@@ -52,7 +53,26 @@ _log = get_logger("stonks.app.ingest")
 #: ``source`` or ``tickers``. ``options``: end-of-day option chains of
 #: ``tickers`` (the underlyings) into the lake; with no tickers, of every
 #: held and watched underlying (the ``options_chain_snapshot`` job, ADV3).
-IngestKind = Literal["prices", "intraday", "fundamentals", "metadata", "borrow", "options"]
+#: ``funds`` takes funds as ``tickers``. The kinds from ``macro`` on are in
+#: :mod:`stonks.app.ingest_kinds`.
+IngestKind = Literal[
+    "prices",
+    "intraday",
+    "fundamentals",
+    "metadata",
+    "borrow",
+    "options",
+    "funds",
+    "macro",
+    "tvl",
+    "fx",
+    "filings",
+    "insiders",
+    "holdings",
+    "aggregate",
+    "all_intervals",
+    "statement_audit",
+]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).
 SourceId = Literal["eodhd", "yahoo", "defillama"]
 
@@ -66,11 +86,27 @@ class IngestRequest(BaseModel):
     exchange: str | None = None
     since: date | None = None
     until: date | None = None
-    #: Native intraday interval (``intraday`` only), e.g. ``5m``.
+    #: Native intraday interval (``intraday``), e.g. ``5m``, or the stored
+    #: interval to derive from (``aggregate``), e.g. ``1h``.
     interval: str | None = None
     #: IBKR short stock markets (``borrow`` only), e.g. ``usa``. Empty:
     #: ``[sources.ibkr_borrow] markets``.
     markets: list[str] = []
+    #: ISO 3166-1 alpha-3 codes (``macro`` only), e.g. ``USA``.
+    countries: list[str] = []
+    #: Macro series keys (``macro`` only). Empty: the source's default one.
+    #: ``["all"]``: its whole catalog.
+    indicators: list[str] = []
+    #: Chain names (``tvl`` only), e.g. ``ethereum``.
+    chains: list[str] = []
+    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``.
+    pairs: list[str] = []
+    #: Managers' numeric CIKs (``holdings`` only).
+    filers: list[str] = []
+    #: The coarser interval to derive (``aggregate`` only), e.g. ``4h``.
+    target_interval: str | None = None
+    #: First day of the intraday bars (``all_intervals`` only). Default: ``since``.
+    intraday_since: date | None = None
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -82,12 +118,8 @@ class IngestRequest(BaseModel):
             return self
         if self.markets:
             raise ValueError("markets is only supported for kind='borrow'")
-        if not self.tickers and not self.exchange and self.kind != "options":
-            raise ValueError("provide tickers or exchange")
         if self.exchange and self.kind != "prices":
             raise ValueError("exchange discovery is only supported for kind='prices'")
-        if self.kind == "intraday" and not self.interval:
-            raise ValueError("kind='intraday' requires interval")
         if self.since and self.until and self.since > self.until:
             raise ValueError("since must be on or before until")
         # A day of slack: a trader east of UTC may already be on tomorrow.
@@ -95,6 +127,13 @@ class IngestRequest(BaseModel):
         for name, day in (("since", self.since), ("until", self.until)):
             if day is not None and day > latest:
                 raise ValueError(f"{name} {day.isoformat()} is in the future")
+        if self.kind in ingest_kinds.RUNS:
+            ingest_kinds.check(self)
+            return self
+        if not self.tickers and not self.exchange and self.kind != "options":
+            raise ValueError("provide tickers or exchange")
+        if self.kind == "intraday" and not self.interval:
+            raise ValueError("kind='intraday' requires interval")
         return self
 
 
@@ -161,14 +200,20 @@ class IngestResultView(BaseModel):
     quality: IngestQualityView | None = None
 
 
+#: Why a source cannot be used when it failed to load, in plain words.
+SOURCE_BROKEN = "this source could not be loaded, ask an admin"
+
+
 class DataSourceInfo(BaseModel):
     id: SourceId
     #: Used when an ingest request names no source.
     default: bool
     #: Whether the source can be built from the current settings.
     configured: bool
-    #: Why it is not configured (e.g. a missing API key).
+    #: Why it is not configured (e.g. a missing API key), in plain words.
     detail: str | None = None
+    #: The raw error of a source that failed to load. ``null`` for anyone but admins.
+    error_detail: str | None = None
 
 
 class IngestService:
@@ -240,7 +285,7 @@ class IngestService:
         ingest a tick depends on) starts before older waiting lake writes
         (REQ-OPS-SCHED-20)."""
         self._validate(request)
-        if request.kind != "borrow":
+        if self._uses_source(request):
             self._ctx.build_source(request.source)  # fail fast when it isn't configured
         job = self._runner.submit(
             INGEST_JOB, request.model_dump(mode="json"), owner_id=owner_id, priority=priority
@@ -268,6 +313,10 @@ class IngestService:
             asked, part = self._run_borrow(request, cursor, stop)
         elif request.kind == "options":
             asked, part = self._run_options(request, cursor, stop)
+        elif request.kind in ingest_kinds.RUNS:
+            with self._ctx.lake() as lake:
+                asked = list(request.tickers)
+                part = ingest_kinds.RUNS[request.kind](self._ctx, request, lake)
         else:
             asked, part = self._run_pipeline(request, cursor, stop)
         total = (cursor or PartCursor()).add(asked, part)
@@ -298,7 +347,15 @@ class IngestService:
                     tickers = source.list_tickers(request.exchange)
                     listing.detail(f"{len(tickers)} tickers on {request.exchange}")
             # the pipeline reports "Fetching", one ticker at a time
-            return tickers, self._dispatch(pipeline, request, tickers)
+            result = self._dispatch(pipeline, request, tickers)
+            if request.kind == "fundamentals" and tickers:
+                # As `stonks ingest fundamentals` does: the accounting
+                # identities of what just landed are checked again.
+                waiting = set(result.left)
+                ingest_kinds.audit_statements_of(
+                    self._ctx, lake, [t for t in tickers if t not in waiting]
+                )
+            return tickers, result
 
     def _run_borrow(
         self, request: IngestRequest, cursor: PartCursor | None, stop: Callable[[], bool] | None
@@ -346,18 +403,23 @@ class IngestService:
                 stop=stop,
             )
 
-    def sources(self) -> list[DataSourceInfo]:
+    def sources(self, principal: Principal | None = None) -> list[DataSourceInfo]:
         """Every data source the registry knows and whether it is usable.
+        Why a source failed to load is raw text, so only admins read it
+        (``error_detail``, REQ-DATA-SURF-14).
         Builds each source (no network) to find out; the configured test
         override (``source_factory``) is ignored here."""
         out: list[DataSourceInfo] = []
+        admin = sees_all(principal)
         for sid in SOURCE_IDS:
+            raw: str | None = None
             try:
                 built = build_source(sid, self._ctx.settings.sources)
             except SourceConfigError as exc:
                 configured, detail = False, str(exc)
             except Exception as exc:  # e.g. a vendor library failing to import
-                configured, detail = False, f"{type(exc).__name__}: {exc}"
+                configured, detail = False, SOURCE_BROKEN
+                raw = format_exception(exc)
             else:
                 configured, detail = True, None
                 if is_refused(sid, built.key_fingerprint):
@@ -369,6 +431,7 @@ class IngestService:
                     default=sid == DEFAULT_SOURCE_ID,
                     configured=configured,
                     detail=detail,
+                    error_detail=raw if admin else None,
                 )
             )
         return out
@@ -384,7 +447,15 @@ class IngestService:
             )
         if req.kind == "fundamentals":
             return pipeline.run_fundamentals(tickers)
+        if req.kind == "funds":
+            return pipeline.run_fund_holdings(tickers)
         return pipeline.run_metadata(tickers)
+
+    @staticmethod
+    def _uses_source(req: IngestRequest) -> bool:
+        if req.kind in ingest_kinds.RUNS:
+            return req.kind in ingest_kinds.USES_SOURCE
+        return req.kind != "borrow"
 
     def _validate(self, req: IngestRequest) -> None:
         limit = self._ctx.settings.ingest.requests.max_tickers
@@ -457,7 +528,18 @@ class IngestService:
 _RUN_FIELDS = frozenset(IngestRunView.model_fields) - {"quality"}
 
 
+#: The plain sentence for a run stored before ``error_detail`` existed: its
+#: ``error`` is the raw vendor text, so it moves to the admin detail.
+OLD_RUN_ERROR = "Some of this update failed. An admin can see the details."
+
+
 def _run_view(record: dict[str, Any], *, admin: bool) -> IngestRunView:
+    if (
+        record.get("error")
+        and not record.get("error_detail")
+        and record.get("status") in ("error", "partial")
+    ):
+        record = {**record, "error": OLD_RUN_ERROR, "error_detail": record["error"]}
     view = IngestRunView(
         **{k: v for k, v in record.items() if k in _RUN_FIELDS},
         quality=IngestQualityView.parse(record.get("quality_json")),

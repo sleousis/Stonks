@@ -52,5 +52,6 @@ def run_retention_job(
             data_dir=path.parent,
             dry_run=dry_run,
             publish=router_publisher(state),
+            assistant=settings.assistant,
         )
         return run_retention(ctx, stores=stores)

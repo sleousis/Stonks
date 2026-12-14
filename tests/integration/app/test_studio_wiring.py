@@ -247,6 +247,7 @@ def _draft_lab(**kw):
         "end": date(2026, 4, 1),
         "budget": 1,
         "survival_tests": ["oos"],
+        "hypothesis": "Slow investors chase a trend for weeks",
     }
     return DraftLabRunRequest(**base | kw)
 

@@ -20,6 +20,7 @@ export type Ending =
   | 'interrupted'
   | 'awaiting_confirm'
   | 'awaiting_input'
+  | 'paused_update'
   | 'refused';
 
 export type ErrorCode =
@@ -276,6 +277,14 @@ export interface PlanValue {
   items: { id: string; text: string; status: PlanItemStatus }[];
 }
 
+/** The app restarts for an update: the turn stopped between steps and goes on after it. */
+export interface PausedValue {
+  runId: RunId;
+  resumeAfter: 'update';
+  /** English fallback for a client without its own words. */
+  text: string;
+}
+
 export interface StopAckValue {
   runId: RunId;
   /** A change was running: it finishes before the turn stops. */
@@ -485,7 +494,8 @@ export type CustomEvent =
   | (Base & { type: 'CUSTOM'; name: 'stonks.usage'; value: UsageValue })
   | (Base & { type: 'CUSTOM'; name: 'stonks.tool_progress'; value: ToolProgressValue })
   | (Base & { type: 'CUSTOM'; name: 'stonks.plan'; value: PlanValue })
-  | (Base & { type: 'CUSTOM'; name: 'stonks.stop_ack'; value: StopAckValue });
+  | (Base & { type: 'CUSTOM'; name: 'stonks.stop_ack'; value: StopAckValue })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.paused'; value: PausedValue });
 
 export type AssistantStreamEvent =
   | RunStartedEvent

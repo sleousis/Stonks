@@ -74,7 +74,7 @@ flowchart TD
 | `refusing to trade as_of ...: the portfolio already has a snapshot for ...` | The date is older than the book's latest snapshot. A tick never trades into the past. | Nothing to fix. Use `--dry-run` to inspect a past date. |
 | `production universe is empty` | `[production].universe` is unset, or the universe id resolves to no members. | Set the universe, or `uv run stonks universe refresh <id>`. |
 | No buys, `freshness:<ticker>` fails, the ingest failed | The bars for the session are missing. | Follow [data-stale.md](data-stale.md). Rerun the price ingest, then the tick. |
-| `lake ... is in use` or a DuckDB lock error | A second writer holds the lake (often a CLI tick while `stonks serve` runs). | Run the tick through the server (see Rerun), never next to it. |
+| `lake ... is in use` or a DuckDB lock error | A second writer holds the lake (`stonks serve`, or another command). | Run the tick through the server (see Rerun). `stonks tick` hands it to the app itself when `STONKS_CLI_TOKEN` is set. |
 | `database or disk is full`, `No space left on device` | The disk filled. | Follow [disk-full.md](disk-full.md) first. |
 | `tick.broker_outage`, broker errors in the partial alert | The broker or IB Gateway did not answer. | Follow [broker-outage.md](broker-outage.md). The next tick decides again. |
 | A Python error in a strategy or a risk rule | A bug or a bad config value. | Fix it, test with `uv run stonks tick --dry-run`, then rerun. |
@@ -104,7 +104,7 @@ Rerun only after the cause is fixed. Use the same `as_of` as the failed tick.
    uv run stonks schedule run-now tick --as-of <YYYY-MM-DD> --reason "<why>"
    ```
 
-   With no scheduler and nothing holding the lake, `uv run stonks tick --as-of <YYYY-MM-DD>` does the same. While `stonks serve` runs, use `run-now` (the `api` backend) or `POST /api/schedule/tick/run-now`, never a CLI tick next to the server.
+   With no scheduler and nothing holding the lake, `uv run stonks tick --as-of <YYYY-MM-DD>` does the same. While `stonks serve` runs, use `run-now` (the `api` backend) or `POST /api/schedule/tick/run-now`. A CLI tick then runs as a job in the app.
 
 4. Confirm: `uv run stonks schedule runs --job tick --limit 3` shows `succeeded`, and `uv run stonks health` passes. A passing health run clears the operational halt.
 
@@ -124,6 +124,5 @@ Rerun only after the cause is fixed. Use the same `as_of` as the failed tick.
 
 - Do not edit `tick_runs`, `orders` or `fills` by hand to "unstick" a tick. Restart the process that owns ticks instead.
 - Do not place the failed tick's orders by hand. A rerun for the same `as_of` skips what already went out. Manual orders on top would double up.
-- Do not run a CLI tick while `stonks serve` holds the lake.
 - Do not rerun for an older `as_of` to fill a gap. It is refused, and the next tick decides afresh.
 - Do not delete the `scheduler.lock` file while a scheduler may still run. Two schedulers would fire the same jobs.

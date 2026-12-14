@@ -1,17 +1,31 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 
 import { FactorsService } from '../../../api/factors.service';
 import type {
   FactorValue,
+  FactorValuesRequest,
   FactorValuesView,
   UniverseView,
   WatchlistView,
 } from '../../../api/models';
+import { JobsApiService } from '../../../api/jobs-api.service';
 import { formatNumber } from '../../../core/format/format';
+import { ApiError, NEEDS_JOB_CODE } from '../../../core/http/api-error';
+import { JobsService } from '../../../core/jobs/jobs.service';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { DataTable, type TableColumn } from '../../../shared/ui/data-table/data-table';
+import { JobProgress } from '../../../shared/ui/job-progress';
 import { EmptyState, ErrorState } from '../../../shared/ui/states';
+import { JobFollower } from '../job-follower';
 import { defaultWindow } from '../lab-requests';
 import { BasketPicker } from './basket-picker';
 import {
@@ -29,7 +43,7 @@ import {
 @Component({
   selector: 'app-factor-values',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BasketPicker, DataTable, EmptyState, ErrorState, TranslatePipe],
+  imports: [BasketPicker, DataTable, EmptyState, ErrorState, JobProgress, TranslatePipe],
   template: `
     <form class="form" novalidate (submit)="$event.preventDefault(); show()">
       @if (!sharedBasket()) {
@@ -62,7 +76,24 @@ import {
       </div>
     </form>
 
-    @if (error(); as err) {
+    @if (run.handle(); as h) {
+      @if (!h.done() || h.status() !== 'succeeded') {
+        <app-job-progress [label]="'Factor values' | t" [handle]="h">
+          @if (!h.done()) {
+            <button
+              jobActions
+              type="button"
+              class="btn btn-ghost"
+              [disabled]="cancelling()"
+              (click)="cancel(h.jobId)"
+            >
+              {{ cancelling() ? ('Cancelling…' | t) : ('Cancel' | t) }}
+            </button>
+          }
+        </app-job-progress>
+      }
+    }
+    @if (error() ?? run.error(); as err) {
       <app-error-state [title]="'Could not load the values' | t" [error]="err" (retry)="show()" />
     } @else if (view(); as v) {
       @if (v.values.length === 0) {
@@ -126,6 +157,7 @@ import {
 })
 export class FactorValues {
   private readonly factors = inject(FactorsService);
+  private readonly jobsApi = inject(JobsApiService);
 
   /** A library id or a checked formula. */
   readonly factor = input.required<string>();
@@ -140,7 +172,15 @@ export class FactorValues {
   protected readonly tried = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal<unknown>(null);
-  protected readonly view = signal<FactorValuesView | null>(null);
+  private readonly direct = signal<FactorValuesView | null>(null);
+  /** A big universe or a slow formula runs as a background job. */
+  protected readonly run = new JobFollower<FactorValuesView>(
+    inject(JobsService),
+    inject(DestroyRef),
+    (id) => this.factors.valuesResult(id),
+  );
+  protected readonly cancelling = signal(false);
+  protected readonly view = computed(() => this.direct() ?? this.run.result());
 
   protected readonly basketMessage = computed(() =>
     basketError(this.activeBasket(), this.watchlists()),
@@ -171,19 +211,45 @@ export class FactorValues {
   async show(): Promise<void> {
     this.tried.set(true);
     if (this.basketMessage() || !this.asOf() || !this.factor()) return;
+    const body = buildValuesRequest(
+      this.factor(),
+      this.asOf(),
+      this.activeBasket(),
+      this.watchlists(),
+    );
     this.loading.set(true);
     this.error.set(null);
+    this.run.clear();
     try {
-      this.view.set(
-        await this.factors.values(
-          buildValuesRequest(this.factor(), this.asOf(), this.activeBasket(), this.watchlists()),
-        ),
-      );
+      this.direct.set(await this.valuesOrJob(body));
     } catch (err) {
-      this.view.set(null);
+      this.direct.set(null);
       this.error.set(err);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** The values, or null when they came through the job instead. */
+  private async valuesOrJob(body: FactorValuesRequest): Promise<FactorValuesView | null> {
+    try {
+      return await this.factors.values(body);
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.code !== NEEDS_JOB_CODE) throw err;
+    }
+    this.direct.set(null);
+    await this.run.follow((await this.factors.startValues(body)).id);
+    return null;
+  }
+
+  protected async cancel(jobId: string): Promise<void> {
+    this.cancelling.set(true);
+    try {
+      await this.jobsApi.cancel(jobId);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.cancelling.set(false);
     }
   }
 }

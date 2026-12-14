@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -15,6 +16,7 @@ import { RouterLink } from '@angular/router';
 
 import { type MarketIndex, MarketService } from '../../../api/market.service';
 import { UniversesService } from '../../../api/universes.service';
+import { JobsService } from '../../../core/jobs/jobs.service';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { WatchlistContextService } from '../../../core/watchlists/watchlist-context.service';
@@ -280,6 +282,8 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
 export class TickerSourcePicker {
   private readonly market = inject(MarketService);
   private readonly universeApi = inject(UniversesService);
+  private readonly jobs = inject(JobsService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly lists = inject(WatchlistContextService);
 
   readonly open = input.required<boolean>();
@@ -414,9 +418,22 @@ export class TickerSourcePicker {
       case 'lists':
         return [...(c.tickers ?? [])];
       case 'index':
+        if (c.fetches) await this.fetchIndex(c);
         return (await this.market.indexMembers(c.id)).tickers;
       case 'universe':
         return (await this.universeApi.members(c.id)).tickers;
+    }
+  }
+
+  /** Stores the index first, as a background job. Throws the job's own sentence. */
+  private async fetchIndex(c: Choice): Promise<void> {
+    const queued = await this.market.fetchIndex(c.id);
+    const handle = this.jobs.track(queued.id, this.destroyRef);
+    const last = await handle.finished;
+    if (last?.status !== 'succeeded') {
+      throw new Error(
+        handle.error() ?? t('Could not fetch {name}. Try again later.', { name: c.name }),
+      );
     }
   }
 
@@ -452,9 +469,5 @@ function failureText(err: unknown, c: Choice): string {
     return message ?? t('You may not fetch {name}. Traders and admins only.', { name: c.name });
   }
   if (status === 404) return t('{name} is not known any more. Pick another.', { name: c.name });
-  if (status === 502)
-    return (
-      message ?? t('The data vendor did not answer for {name}. Try again later.', { name: c.name })
-    );
   return message ?? t('Could not read the members of {name}. Try again.', { name: c.name });
 }

@@ -34,15 +34,19 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from stonks.app.errors import AppError
 from stonks.journal.store import MAX_IMAGE_BYTES
 
-#: Routes whose body is a file (a CSV statement, an index history): they
+#: Routes whose body is a file (a CSV statement, a ticker list, an index
+#: history): they
 #: take ``max_upload_bytes``, like any multipart body.
 UPLOAD_PATHS = frozenset(
     {
         "/api/statement-imports",
         "/api/statement-imports/preview",
+        "/api/universes",
         "/api/universes/index-history",
     }
 )
+#: The same for routes with an id: a universe's new ticker list.
+UPLOAD_PATTERN = re.compile(r"/api/universes/[^/]+")
 
 
 @dataclass(frozen=True)
@@ -221,10 +225,15 @@ class BodyLimitMiddleware:
             if name == b"content-type":
                 content_type = value.lower()
                 break
-        if content_type.startswith(b"multipart/") or scope.get("path") in UPLOAD_PATHS:
+        path = scope.get("path", "")
+        if (
+            content_type.startswith(b"multipart/")
+            or path in UPLOAD_PATHS
+            or UPLOAD_PATTERN.fullmatch(path)
+        ):
             return upload, _over(upload)
         for cap in BODY_CAPS:
-            if cap.max_bytes < body and cap.path.fullmatch(scope.get("path", "")):
+            if cap.max_bytes < body and cap.path.fullmatch(path):
                 return cap.max_bytes, cap.detail
         return body, _over(body)
 

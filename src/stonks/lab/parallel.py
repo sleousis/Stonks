@@ -1,5 +1,7 @@
 """The one process pool in Stonks: tuning trials, survival-test
-permutations and folds all fan out through :func:`run_tasks`.
+permutations and folds all fan out through :func:`run_tasks`. (Long work
+that must be stoppable one task at a time, a model refit, runs through
+``lab.isolated.run_isolated`` instead.)
 
 :func:`run_tasks` is an ordered map over a ``spawn`` process pool with
 per-worker state: ``setup(payload)`` runs once in each worker (for example
@@ -486,7 +488,7 @@ def _run_planned[T, R](
     bridge = _Bridge.open(counter) if counter is not None else None
     try:
         with (
-            _pinned_thread_env(blas),
+            pinned_thread_env(blas),
             ProcessPoolExecutor(
                 max_workers=workers,
                 mp_context=multiprocessing.get_context("spawn"),
@@ -542,7 +544,7 @@ def _report_finished[R](
 
 
 @contextmanager
-def _pinned_thread_env(threads: int) -> Iterator[None]:
+def pinned_thread_env(threads: int) -> Iterator[None]:
     """Set the unset ``_THREAD_ENV`` variables to ``threads`` while the
     pool spawns its workers (children inherit the environment; numpy reads
     it at import), then restore the parent's environment."""
@@ -570,6 +572,13 @@ def _blas_limit(threads: int) -> Iterator[None]:
         return
     with threadpool_limits(limits=threads):
         yield
+
+
+def mark_worker() -> None:
+    """Mark this process as a worker: :func:`run_tasks` never starts a pool
+    in it (nested pools are forbidden, see the module doc)."""
+    global _IN_WORKER
+    _IN_WORKER = True
 
 
 def _init_worker(setup: Callable[[Any], Any] | None, payload: Any, reports: Any = None) -> None:

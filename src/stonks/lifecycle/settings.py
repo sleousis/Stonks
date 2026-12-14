@@ -6,6 +6,8 @@ Example::
     lookback_days = 730           # each fit trains on this many calendar days
     statuses = ["active", "shadow"]
     min_days_between_fits = 5     # a newer fit than this is kept, not redone
+    fit_timeout_seconds = 1800    # a fit past this is stopped and recorded as failed
+    max_missing_share = 0.0       # share of tickers with no bars a fit may still run on
 
     [lifecycle.swap]
     min_days = 20                 # candidate model book days before a swap
@@ -67,4 +69,12 @@ class ModelLifecycleSettings(BaseModel):
     #: Skip a strategy whose newest fit ended less than this many days ago
     #: (``force`` ignores it). Keeps a re-run on the same day a no-op.
     min_days_between_fits: int = Field(default=5, ge=0)
+    #: Wall seconds one fit may take (REQ-STRAT-MODEL-17). Past it the fit's
+    #: process is killed and the version recorded ``failed``, "timed out".
+    fit_timeout_seconds: float = Field(default=1800.0, ge=1.0, le=86_400.0)
+    #: Largest share of the universe with no bars in the window that a fit
+    #: may still train on (REQ-STRAT-XA-8). 0: one missing ticker fails the
+    #: version with the preflight message. Tickers left out within the share
+    #: are listed in the version's ``meta.json``.
+    max_missing_share: float = Field(default=0.0, ge=0.0, lt=1.0)
     swap: SwapPolicy = Field(default_factory=SwapPolicy)

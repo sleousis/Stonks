@@ -504,7 +504,8 @@ Factors (`pages/lab/factors/`, `api/factors.service.ts`):
   shows the canonical form and the warm-up, or why the formula is refused.
 - Below either one sit three tools. Each picks its names with
   `<app-basket-picker>`: a stored universe, a watchlist or typed tickers.
-  - Values on a date: `POST /api/factors/values`, best first.
+  - Values on a date: `POST /api/factors/values`, best first. On 409
+    `needs_job` the same request runs as a job with progress and Cancel.
   - Tear sheet: a job followed over SSE, then
     `<app-factor-tearsheet-result>`. It shows tiles, IC per horizon, a bar
     per bucket, cumulative returns per bucket and top minus bottom, IC by
@@ -606,7 +607,7 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 | Halts | `/ops/halts` | Active and past halts, Stop trading (the same sheet as the strip), Resume and Clear |
 | Schedule and backups | `/ops/schedule` | Jobs with next and last run, recent runs and Run now. Every backup on disk with its size, Back up now, Verify and a staged Restore (admins) |
 | Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
-| Data quality | `/ops/data-quality` | Statement audit flags, filtered by ticker and severity |
+| Data quality | `/ops/data-quality` | Statement audit flags, filtered by ticker and severity, and Prices set aside: prices that failed a check, filtered by ticker, reason and dates. Putting one back stays in the CLI and the API |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
 | Users | `/admin/users` | People, who needs attention, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
 | Person | `/admin/users/:id` | What keeps Stonks from working for one person, each with its fix, then sign-ins, failed jobs, notifications, broker connections and the account ([people.md](people.md)) |
@@ -929,12 +930,34 @@ flowchart LR
   S --> R[See its trial results]
 ```
 
-- **Saves on its own.** Edits to a draft save as you go. Rename changes the
+- **Saves on its own.** Edits to a draft save about a second after you stop,
+  and before a test, a check or leaving the page. The header button reads
+  Saving or Saved. A save that fails keeps your edits on the page, says why
+  and offers Retry. It also tries again at the next edit. Rename changes the
   name.
+- **Why it should work.** The first lab run of a draft asks for a hypothesis
+  of at least 20 characters (P1, `#t-hypothesis` on the Test tab). It is
+  saved with the rules (`RuleSpec.hypothesis`), recorded with each lab run and
+  shown on the strategy's card. A code draft says it in its class
+  (`hypothesis = "..."`). The server refuses a lab run without one.
+- **Runs survive a reload.** The Test tab reads the draft's newest backtest
+  and lab run (`GET /api/studio/drafts/{id}/jobs`) and follows them, so a
+  reload or another device shows the same state. A failed or cancelled run
+  offers Try again with the same request. Retrain jobs do the same.
+- **Viewers.** Studio and Lab links need `lab.run`, so a viewer does not get
+  them on the Strategies pages. An old link to `/studio` says where to look.
+  Someone with no portfolio reads the strategy page without its orders and
+  decisions being asked for.
+- **Keyboard.** An edit that swaps or removes the control in use moves focus
+  to the nearest one. Dialogs give focus back to the button that opened them,
+  also when it was switched off while the go-live check loaded.
 - **No trades.** A backtest whose buy rule was never true says so in one
   line and what to try: more tickers, a longer window or a looser rule.
 - **Ship.** The owner of a draft puts it on trial (`strategy.trial`, paper
-  only), after a confirm that says later edits do not change the strategy.
+  only), after a confirm that says three things: later edits do not change the
+  strategy, everyone on this install will see its name, rules and results, and
+  approval will need a lab run with the Full tests (the promotion suite),
+  because it starts with no robustness reports.
   The tab then says it is on trial and offers Approve, Open the strategy and
   See its trial results. The owner approves it and steps it back there, as on
   the strategy page (a reason, the go-live check, a hold to confirm).
@@ -1543,6 +1566,15 @@ flowchart LR
 - Pure helpers (chain columns, payoff scaling, leg text, the backtest form) live in `options-view.ts`.
 
 ## Universes (20.10)
+
+The Data page and Halts lead with **Held back by our data** when stale or
+disputed prices stop trading or left a buy out: the tickers, the reason and
+each of your portfolios with its PAPER or LIVE stamp (`GET /api/data/holds`,
+`pages/data/data-holds-panel.ts`). Coverage stamps LIVE on a ticker one of
+your live portfolios holds. An empty page names one step, by role
+(`pages/data/empty-data.ts`): an admin adds a key and loads prices, anyone
+else asks an admin. Raw errors sit in `<app-admin-detail>`, which shows only
+when the API sent `error_detail`, so only admins see it.
 
 Admins find Universes in the System group of the menu. The Data page links
 to it, and so do the screener and the lab forms. Anyone signed in can open

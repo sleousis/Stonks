@@ -11,7 +11,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from stonks.cli_common import parse_day, require_day, split_csv
+from stonks import cli_app_writes as app_writes
+from stonks.cli_common import check_tickers, parse_day, require_day, split_csv
+from stonks.cli_forward import through_app
 
 app = typer.Typer(
     help="Options research: chains, strategies, backtests (Phase 17)", no_args_is_help=True
@@ -23,8 +25,11 @@ def _console() -> Console:
 
 
 @app.command("ingest")
+@through_app(app_writes.options_ingest)
 def ingest(
-    underlyings: str = typer.Option(..., "--underlyings", help="comma-separated, e.g. AAPL.US"),
+    underlyings: str = typer.Option(
+        ..., "--underlyings", callback=check_tickers, help="comma-separated, e.g. AAPL.US"
+    ),
     since: str | None = typer.Option(None, "--since", help="first day (YYYY-MM-DD)"),
     until: str | None = typer.Option(None, "--until", help="last day (YYYY-MM-DD)"),
     source_id: str = typer.Option("eodhd", "--source", help="options data source"),
@@ -114,7 +119,7 @@ def strategies() -> None:
 @app.command("backtest")
 def backtest(
     strategy: str = typer.Argument(..., help="an id from `stonks options strategies`"),
-    underlyings: str = typer.Option(..., "--underlyings"),
+    underlyings: str = typer.Option(..., "--underlyings", callback=check_tickers),
     start: str = typer.Option(..., "--start"),
     end: str = typer.Option(..., "--end"),
     cash: float = typer.Option(100_000.0, "--cash"),

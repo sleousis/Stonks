@@ -397,6 +397,17 @@ SINGLE: dict[str, list[dict[str, Any]]] = {
             },
         )
     ],
+    "paused": [
+        ev(
+            "paused",
+            {
+                "runId": RUN,
+                "resumeAfter": "update",
+                "text": "Paused for an update, continues by itself",
+            },
+        ),
+        ev("done", {"ending": "paused_update", "assistantMessageId": 12}),
+    ],
     "stop_ack": [ev("stop_ack", {"runId": RUN, "writeRunning": True})],
     "done_usage": [
         ev(

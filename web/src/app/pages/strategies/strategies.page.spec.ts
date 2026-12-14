@@ -133,11 +133,17 @@ describe('StrategiesPage', () => {
   let controller: HttpTestingController;
   let el: HTMLElement;
 
+  let canLab = true;
+
   beforeEach(() => {
+    canLab = true;
     TestBed.configureTestingModule({
       imports: [StrategiesPage],
       providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
     });
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockImplementation(
+      (p) => p === 'lab.run' && canLab,
+    );
     controller = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(StrategiesPage);
     el = fixture.nativeElement;
@@ -201,6 +207,19 @@ describe('StrategiesPage', () => {
       'Build a strategy',
     );
     expect(el.querySelector('a[href="/lab"]')?.textContent).toContain('Test in the lab');
+  });
+
+  it('gives a viewer the list without the ways in that would fail (REQ-STRAT-UI-8)', async () => {
+    canLab = false;
+    fixture.destroy();
+    controller.match(() => true);
+    fixture = TestBed.createComponent(StrategiesPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    expect(rowIds()).toHaveLength(3);
+    expect(el.querySelector('a[href^="/studio"], a[href^="/lab"]')).toBeNull();
   });
 
   it('offers the inventory file to admins only (REQ-STRAT-INV-6)', async () => {

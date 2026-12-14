@@ -178,6 +178,23 @@ def register(t: ToolContext) -> None:
         return applied(job=job)
 
     @server.tool(annotations=UNIVERSE_FETCH)
+    async def fetch_index(
+        index_id: Annotated[str, Field(description="index id from list_indices, e.g. sp500")],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
+        """Queue the fetch of an index that is not stored yet, then read its
+        members with get_index_members. Follow up with wait_for_job. Without
+        confirm=true returns a preview."""
+        iid = seg(index_id)
+        if not confirm:
+            return preview(
+                action="fetch_index",
+                target={"index_id": iid},
+                warnings=["uses vendor calls from the one daily budget when it is not stored"],
+            )
+        return applied(job=await t.post(f"/api/market/indices/{iid}/fetch"))
+
+    @server.tool(annotations=UNIVERSE_FETCH)
     async def ensure_universe_data(
         universe_id: UniverseId,
         start: IsoDate,

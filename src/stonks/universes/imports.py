@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-#: The largest list-universe CSV, in characters (about 300k tickers).
-MAX_LIST_CSV_CHARS = 5_000_000
+#: The largest list-universe CSV, in characters (about 600k tickers).
+MAX_LIST_CSV_CHARS = 10_000_000
 #: The largest index history, CSV or JSON, in characters.
 MAX_INDEX_HISTORY_CHARS = 20_000_000
 

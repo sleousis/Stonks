@@ -55,6 +55,7 @@ new field is optional, so an older page keeps working.
 | `TOOL_CALL_START` | The model's stream names a call | Sent once, before ARGS and END |
 | `stonks.tool_meta` | A tool starts and ends | `startedAt`, `argsSummary`, `index`, `total`, then `resultSummary` |
 | `stonks.tool_progress` | A job wait reports progress | `pct`, `message`, `jobId`, at most once a second |
+| `stonks.paused` | Stonks restarts for an update | The answer stops between steps, then a `resume` run goes on after it without repeating a tool |
 | `stonks.plan` | The model calls `update_plan` | The whole list, one step active |
 | `stonks.usage` | During a model call | Tokens, rate, `estimated`, `contextPct`, at most once a second |
 | `STEP_STARTED`, `STEP_FINISHED` | Each step of the turn | `step:<n>` |

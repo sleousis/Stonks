@@ -15,6 +15,8 @@
 --    rule fires once and then turns itself off; "every" waits a cooldown
 --    between firings; an end date stops the checks (REQ-NOTIF-PRICE-8).
 --    Rules made before this keep firing every time, as they did.
+--
+-- two-way: the rebuilt tables keep every row, id and counter.
 
 CREATE TEMP TABLE _seq_073 AS
     SELECT name, seq FROM sqlite_sequence

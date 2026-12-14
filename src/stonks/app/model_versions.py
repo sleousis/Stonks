@@ -10,9 +10,11 @@ unless the check passed or an override comes with a long enough reason.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+import threading
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
+from functools import partial
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,6 +23,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.ownership import sees_all
 from stonks.app.reasons import LongReason
 from stonks.app.serialize import UtcText
 from stonks.app.strategies import FailingCheck
@@ -28,7 +31,7 @@ from stonks.app.strategy_access import require_manager
 from stonks.auth.principal import Principal
 from stonks.lifecycle.calibration import calibration_report
 from stonks.lifecycle.check import SwapReport, evaluate_swap
-from stonks.lifecycle.retrain import RetrainSummary, retrain_models
+from stonks.lifecycle.retrain import RetrainSummary, retrain_models, retrain_targets
 from stonks.logging import get_logger
 from stonks.registry.store import GovernanceError
 from stonks.registry.versions import (
@@ -193,6 +196,8 @@ class ModelVersionService:
         runs in this process."""
         self._ctx = context
         self._runner = runner
+        #: One submit at a time: two requests never both miss the other's job.
+        self._submit_lock = threading.Lock()
         if runner is not None:
             runner.register(
                 RETRAIN_JOB, self._handle, cancellable=True, operation=False, restart="wait"
@@ -353,12 +358,49 @@ class ModelVersionService:
     # ---- retraining --------------------------------------------------------------
 
     def submit_retrain(
-        self, request: RetrainRequest, *, actor: str, owner_id: str | None = None
+        self,
+        request: RetrainRequest,
+        *,
+        actor: str,
+        owner_id: str | None = None,
+        principal: Principal | None = None,
     ) -> Job:
+        """Queue a retrain, or return the queued or running job that already
+        retrains every strategy asked for (REQ-STRAT-LIM-5). When that job
+        belongs to someone else ``principal`` may not see, nothing starts
+        and a :class:`ConflictError` says so."""
         if self._runner is None:  # pragma: no cover - wiring error
             raise ConflictError("no job runner: retrain in this process instead")
         params = {**request.model_dump(mode="json"), "actor": actor}
-        return self._runner.submit(RETRAIN_JOB, params, owner_id=owner_id)
+        with self._submit_lock:
+            busy = self._covering_job(request.strategy_ids)
+            if busy is None:
+                return self._runner.submit(RETRAIN_JOB, params, owner_id=owner_id)
+        _log.info("model_version.retrain_joined", job_id=busy.id, actor=actor)
+        if not sees_all(principal) and busy.owner_id != owner_id:
+            raise ConflictError(
+                "this is already being retrained by a job someone else started. "
+                "The new version shows here when it ends"
+            )
+        return busy
+
+    def _covering_job(self, strategy_ids: Sequence[str] | None) -> Job | None:
+        """The oldest pending retrain job that covers the whole request."""
+        assert self._runner is not None
+        pending = self._runner.store.pending([RETRAIN_JOB])
+        if not pending:
+            return None
+        settings = self._ctx.settings.lifecycle
+        with self._ctx.state() as state:
+            registry = self._ctx.registry_on(state)
+            wanted = retrain_targets(registry, settings, strategy_ids)
+            for job in pending:
+                named = job.params.get("strategy_ids") or None
+                if named is None and not strategy_ids:
+                    return job
+                if wanted and wanted <= retrain_targets(registry, settings, named):
+                    return job
+        return None
 
     def retrain(
         self,
@@ -386,6 +428,7 @@ class ModelVersionService:
                     actor=actor,
                     parallel=settings.lab.parallel,
                     checkpoint=checkpoint,
+                    process_setup=_process_setup(settings),
                 )
             except KeyError as exc:
                 raise NotFoundError(f"no strategy with id {exc.args[0]!r}") from None
@@ -414,6 +457,17 @@ class ModelVersionService:
     def _versions(self) -> Iterator[ModelVersionRegistry]:
         with self._ctx.state() as state:
             yield self._on(state)
+
+
+def _process_setup(settings: Any) -> Callable[[], object] | None:
+    """What a fit's own process runs first: the import hook of the code
+    strategies, when the app allows them (their code still runs only in the
+    sandbox)."""
+    if not settings.api.allow_code_strategies:
+        return None
+    from stonks.app.user_strategies import install_for
+
+    return partial(install_for, settings)
 
 
 def _found[T](fn: Callable[[], T], what: str) -> T:

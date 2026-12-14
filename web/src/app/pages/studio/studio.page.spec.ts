@@ -255,11 +255,21 @@ describe('StudioPage', () => {
   });
 
   describe('permissions (UI-06)', () => {
-    it('disables create, rename and delete with a reason without lab.run', async () => {
+    it('offers a viewer no button to make one, and says where to look (REQ-STRAT-UI-8)', async () => {
+      allowed.set(false);
+      await load([]);
+      expect([...el.querySelectorAll('button')].map((b) => b.textContent?.trim())).not.toContain(
+        'New draft',
+      );
+      expect(el.textContent).toContain('No drafts here');
+      expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/strategies');
+    });
+
+    it('disables rename and delete with a reason without lab.run', async () => {
       allowed.set(false);
       await load([makeDraft()]);
       const header = el.querySelector('app-page-header') as HTMLElement;
-      expect(buttonNamed('New draft', header).disabled).toBe(true);
+      expect(header.textContent).not.toContain('New draft');
       expect(header.textContent).toContain('Traders and admins only.');
       expect(buttonNamed('Rename').disabled).toBe(true);
       expect(buttonNamed('Delete').disabled).toBe(true);

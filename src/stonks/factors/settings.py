@@ -16,7 +16,7 @@ DEFAULT_CACHE_FOLDER = "factor_panels"
 
 
 class FactorSettings(BaseModel):
-    """``[factors]``: the panel cache."""
+    """``[factors]``: the panel cache and what one request may compute."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -27,6 +27,11 @@ class FactorSettings(BaseModel):
     cache_dir: Path | None = None
     #: Panels kept by the memory cache.
     memory_panels: int = Field(default=64, ge=1, le=10_000)
+    #: Values on a date for more names than this are refused with
+    #: ``needs_job`` and run as the ``factor_values`` job.
+    values_job_tickers: int = Field(default=1_000, ge=1, le=1_000_000)
+    #: Seconds values on a date may take inside a request.
+    request_seconds: float = Field(default=2.0, gt=0, le=600)
 
 
 def make_panel_cache(settings: FactorSettings, lake_path: Path) -> PanelCache | None:

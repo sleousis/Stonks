@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING
 
 import pydantic
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.ingest.pipeline import _rows_to_df
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
@@ -113,7 +115,7 @@ def refresh_universe(
             lake,
             store,
             definition,
-            as_of=as_of or date.today(),
+            as_of=as_of or utc_today(SYSTEM_CLOCK),
             source_factory=source_factory,
             index_source_factory=index_source_factory,
             member_keys=member_keys,

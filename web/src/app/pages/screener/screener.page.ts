@@ -31,7 +31,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { formatDate, formatNumber } from '../../core/format/format';
-import { errorMessage } from '../../core/http/api-error';
+import { ApiError, NEEDS_JOB_CODE, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
@@ -283,15 +283,7 @@ export class ScreenerPage {
     this.job.set(null);
     this.jobRead.reset();
     try {
-      const size = await this.api.size(body);
-      this.size.set(size);
-      if (size.over_cap) {
-        this.result.set(null);
-      } else if (size.use_job) {
-        await this.runAsJob(body);
-      } else {
-        this.result.set(await this.api.run(body));
-      }
+      await this.runSized(body);
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -308,6 +300,24 @@ export class ScreenerPage {
     if (typeof window === 'undefined' || window.matchMedia?.('(min-width: 1100px)').matches) return;
     const el = this.host.nativeElement.querySelector<HTMLElement>('.results');
     el?.scrollIntoView?.({ block: 'start' });
+  }
+
+  private async runSized(body: ScreenRunRequest): Promise<void> {
+    try {
+      const size = await this.api.size(body);
+      this.size.set(size);
+      if (size.over_cap) {
+        this.result.set(null);
+      } else if (size.use_job) {
+        await this.runAsJob(body);
+      } else {
+        this.result.set(await this.api.run(body));
+      }
+    } catch (err) {
+      // Few candidates, but slow to answer: the same screen as a job.
+      if (!(err instanceof ApiError) || err.code !== NEEDS_JOB_CODE) throw err;
+      await this.runAsJob(body);
+    }
   }
 
   private async runAsJob(body: ScreenRunRequest): Promise<void> {

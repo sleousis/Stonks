@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
+from stonks.ingest.quality_config import QuarantineReason
 from stonks.mcp.tools.common import (
     READ,
     AssetClass,
@@ -175,8 +176,7 @@ def register(t: ToolContext) -> None:
     async def list_indices() -> dict[str, Any]:
         """Market indices to take tickers from: every index stored in the
         lake with its member count today (stored true), then the indices a
-        source can fetch (stored false: reading their members uses vendor
-        calls once)."""
+        source can fetch (stored false: fetch_index stores them once)."""
         return items(await t.get("/api/market/indices"))
 
     @server.tool(annotations=READ)
@@ -185,8 +185,7 @@ def register(t: ToolContext) -> None:
         as_of: IsoDate | None = None,
     ) -> dict[str, Any]:
         """The members of one index on a day (default today) as instrument
-        ids. An index not stored yet is fetched and stored first, which
-        needs lab.run."""
+        ids. An index not stored yet is refused: run fetch_index first."""
         return await t.get(f"/api/market/indices/{seg(index_id)}/members", {"as_of": iso(as_of)})
 
     @server.tool(annotations=READ)
@@ -300,6 +299,34 @@ def register(t: ToolContext) -> None:
         """Market-data ingest runs (source, kind, tickers ok/failed, status)."""
         return await t.get(
             "/api/ingest/runs", {"kind": kind, "status": status, "limit": limit, "offset": offset}
+        )
+
+    @server.tool(annotations=READ)
+    async def list_quarantined_bars(
+        ticker: Ticker | None = None,
+        start: Annotated[str | None, Field(description="bars of this day or later")] = None,
+        end: Annotated[str | None, Field(description="bars of this day or earlier")] = None,
+        reason: Annotated[
+            QuarantineReason | None, Field(description="only bars set aside for this reason")
+        ] = None,
+        include_released: bool = False,
+        limit: Limit = 50,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
+        """Price bars the data checks set aside, so no chart, test or trade uses
+        them: when, why and the values. Reading only: an admin releases one in
+        the shell or the API."""
+        return await t.get(
+            "/api/data/quarantine",
+            {
+                "ticker": ticker,
+                "start": start,
+                "end": end,
+                "reason": reason,
+                "include_released": include_released,
+                "limit": limit,
+                "offset": offset,
+            },
         )
 
     @server.tool(annotations=READ)
@@ -470,5 +497,8 @@ def register(t: ToolContext) -> None:
         """The live intraday engine: live or not, its market, the dead-man
         (`silent` after no bar close for `deadman_minutes` in market hours), the
         stream (connected, last event age, bars built, late ticks), dispatch lag
-        and event to order latency. `engines` is empty until an engine runs."""
+        and event to order latency. `engine_state` is `off`, `not_started`,
+        `starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`
+        and `streaming_note` say in one sentence what that means. `engines` is
+        empty until an engine runs."""
         return await t.get("/api/stream/status")

@@ -5,6 +5,16 @@
   min-width: 0;
 }
 
+// What an admin does the first time, in order.
+.first-steps {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 68ch;
+  margin: var(--space-4) 0 0;
+  padding-inline-start: var(--space-5);
+  color: var(--ink-2);
+}
+
 .engines {
   display: grid;
   gap: var(--section-gap);

@@ -119,6 +119,8 @@ describe('ModelVersionsPanel', () => {
 
   afterEach(() => {
     flushCalibration();
+    // The last retrain, looked up for a reload.
+    http.match((r) => r.url.startsWith('/api/jobs?')).forEach((r) => r.flush(page([])));
     http.verify();
   });
 

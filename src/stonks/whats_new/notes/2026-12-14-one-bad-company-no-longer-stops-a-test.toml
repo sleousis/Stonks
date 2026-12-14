@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "One bad company no longer stops a test"
+el = "Μία προβληματική εταιρεία δεν σταματά πια μια δοκιμή"
+
+[body]
+en = "If a strategy cannot work out one company, Stonks leaves that company out and goes on with the rest. A retrain, or a test of a strategy written in code, that runs far too long now stops and says so."
+el = "Αν μια στρατηγική δεν μπορεί να υπολογίσει μία εταιρεία, το Stonks την αφήνει έξω και συνεχίζει με τις υπόλοιπες. Μια επανεκπαίδευση, ή μια δοκιμή στρατηγικής γραμμένης σε κώδικα, που κρατά υπερβολικά πολύ πλέον σταματά και σας το λέει."

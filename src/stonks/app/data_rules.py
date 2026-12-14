@@ -11,7 +11,7 @@ REQ-DATA-QUAL-12, REQ-DATA-QUAL-16).
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 import pandas as pd
@@ -19,11 +19,12 @@ from pydantic import BaseModel, Field
 
 from stonks.accounts import AuditLog
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, NotFoundError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.ingest.quality_config import QuarantineReason
 from stonks.retention import retention_rules
 
 #: Who to ask when a lab run is blocked by quarantined bars.
@@ -71,7 +72,7 @@ class RetentionService:
     def table(self, principal: Principal) -> list[RetentionTableRow]:
         """The retention table with the current settings (docs/retention.md)."""
         require(principal, Permission.SETTINGS_READ)
-        return retention_table(self._ctx.settings.retention)
+        return retention_table(self._ctx.settings)
 
     def run(self, principal: Principal | None, request: RetentionRequest) -> RetentionRunView:
         """Apply every rule now (admins; the scheduler passes ``None``
@@ -99,7 +100,7 @@ def retention_table(settings: Any) -> list[RetentionTableRow]:
             store=r.store,
             tables=list(r.tables),
             personal=r.personal,
-            keep=r.keep(settings),
+            keep=r.keep_in(settings),
             removed_by=r.removed_by,
         )
         for r in retention_rules()
@@ -186,15 +187,27 @@ class QuarantineService:
         *,
         ticker: str | None = None,
         include_released: bool = False,
-        limit: int = 100,
+        start: date | None = None,
+        end: date | None = None,
+        reason: QuarantineReason | None = None,
+        limit: int = 50,
         offset: int = 0,
     ) -> Page[QuarantinedBarView]:
+        """One page, newest first. ``start`` and ``end`` are days of the bar
+        itself, both included (REQ-DATA-QUAL-11)."""
         require(principal, Permission.READ)
+        if start is not None and end is not None and start > end:
+            raise ValidationError("the first day must not be after the last day")
+        wanted: dict[str, Any] = {
+            "ticker": ticker,
+            "include_released": include_released,
+            "start": start,
+            "end": end,
+            "reason": reason,
+        }
         with self._ctx.lake() as lake:
-            frame = lake.quarantined_bars(
-                ticker=ticker, include_released=include_released, limit=limit, offset=offset
-            )
-            total = lake.count_quarantined_bars(ticker=ticker, include_released=include_released)
+            frame = lake.quarantined_bars(**wanted, limit=limit, offset=offset)
+            total = lake.count_quarantined_bars(**wanted)
         return Page[QuarantinedBarView](
             items=[_view(r) for r in frame.to_dict("records")],
             total=total,

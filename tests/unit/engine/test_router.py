@@ -17,6 +17,8 @@ from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar, StreamEvent
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.engine.driver import BarClose, EventDriver
+from stonks.engine.order_words import RejectedOrder, notify_engine_reject, refused_words
+from stonks.engine.recovery import ledger_portfolio
 from stonks.engine.router import (
     ROUTER_PRIORITY,
     IntradayRouter,
@@ -215,6 +217,94 @@ def test_broker_rejection_ends_the_order_rejected(state, clock):
     (ack,) = router.route([buy()])
     assert (ack.status, ack.state, ack.reason) == ("rejected", "rejected", "no such ticker")
     assert current_state(state, "c1") == "rejected"
+
+
+@pytest.mark.parametrize(
+    ("raw", "why"),
+    [
+        (
+            "IBKR 201 during place_order: Order rejected - reason:The available funds in DU1234567"
+            " are insufficient",
+            "because the account does not have enough money for it",
+        ),
+        ("IBKR 110 during place_order: The price does not conform", "because its price does not"),
+        ("IBKR 203: The security is not available or allowed for this account", "does not allow"),
+        ("IBKR 201 during place_order: Cannot trade DU1234567 now", 'It said: "Cannot trade'),
+        ("", "It gave no reason"),
+    ],
+)
+def test_a_refusal_reads_as_a_plain_sentence(raw, why):
+    text = refused_words("buy", "A.US", raw)
+    assert text.startswith("The broker refused this order to buy A.US")
+    assert why in text and text.endswith(".")
+    assert "IBKR 201" not in text and "DU1234567" not in text
+
+
+def test_a_rejection_reaches_the_ledger_and_the_owner_in_plain_words(state, clock):
+    """REQ-ADV-ROUTER-9."""
+    heard: list[RejectedOrder] = []
+    broker = RejectingBroker(Portfolio(cash=1e6, positions={}), clock=clock, session_key=same_day)
+    router = IntradayRouter(broker, state, portfolio_id=PF, clock=clock, on_reject=heard.append)
+    router.start()
+    router.route([buy()])
+    reason = order_row(state, "c1")["status_reason"]
+    assert reason == 'The broker refused this order to buy A.US. It said: "no such ticker".'
+    assert heard == [RejectedOrder("c1", "buy", "A.US", reason)]
+
+
+def test_a_failing_listener_never_stops_the_router(state, clock):
+    def boom(_order):
+        raise RuntimeError("push service down")
+
+    broker = RejectingBroker(Portfolio(cash=1e6, positions={}), clock=clock, session_key=same_day)
+    router = IntradayRouter(broker, state, portfolio_id=PF, clock=clock, on_reject=boom)
+    router.start()
+    assert [a.status for a in router.route([buy(), buy(cid="c2")])] == ["rejected", "rejected"]
+
+
+def test_a_partial_fill_then_a_broker_cancel_keeps_only_what_filled(state, clock):
+    """REQ-ADV-ROUTER-9: the ledger, the book and its P&L count the fill
+    once and nothing of the cancelled rest."""
+    router, gw = ib_router(state, clock)
+    router.route([ib_buy()])
+    gw.fill("c1", 4, 200.0, commission=0.5, at=M0 + ONE + timedelta(seconds=1))
+    gw.set_status("c1", "Cancelled", "the exchange cancelled it")
+    router.on_bar_close(close_of(1, sbar(1, ticker="AAPL.US", open_=210.0)))
+    assert current_state(state, "c1") == "cancelled"
+    assert order_row(state, "c1")["status_reason"] == (
+        "The broker cancelled this order to buy AAPL.US before all of it filled."
+    )
+    book = ledger_portfolio(state, PF, 10_000.0)
+    assert book.positions == {"AAPL.US": 4.0}
+    assert book.cash == pytest.approx(10_000.0 - 800.0 - 0.5)
+    value = book.cash + 4 * 210.0
+    assert value - 10_000.0 == pytest.approx(39.5)
+
+
+def test_a_late_rejection_at_the_broker_is_heard_once(state, clock):
+    heard: list[RejectedOrder] = []
+    gw = FakeIbGateway(now=M0)
+    broker = IbkrBroker(gw, mode="paper", intraday=True, clock=clock)
+    router = IntradayRouter(broker, state, portfolio_id=PF, clock=clock, on_reject=heard.append)
+    router.start()
+    router.route([ib_buy()])
+    gw.set_status("c1", "Inactive", "rejected after the fact")
+    for minute in (1, 2):
+        router.on_bar_close(close_of(minute, sbar(minute, ticker="AAPL.US")))
+    assert current_state(state, "c1") == "rejected"
+    assert [(o.client_id, o.ticker) for o in heard] == [("c1", "AAPL.US")]
+    assert order_row(state, "c1")["status_reason"].startswith("The broker refused this order")
+
+
+def test_the_owner_gets_one_alert_per_ticker_and_day_without_amounts(state):
+    events = []
+    order = RejectedOrder("c1", "buy", "A.US", refused_words("buy", "A.US", "no such ticker"))
+    notify_engine_reject(state, PF, order, on=date(2026, 9, 28), publish=events.append)
+    (event,) = events
+    assert event.category == "order" and event.urgency == "high"
+    assert event.dedupe_key == f"engine-rejected:{PF}:2026-09-28:A.US:buy"
+    assert event.body == order.reason
+    assert event.deep_link == "/orders"
 
 
 def test_an_order_that_outlives_the_session_is_rejected_before_the_broker(state, clock):

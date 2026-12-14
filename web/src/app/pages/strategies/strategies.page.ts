@@ -264,6 +264,8 @@ export class StrategiesPage {
   private readonly subscriptionsApi = inject(SubscriptionsService);
   private readonly portfolioCtx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
+  /** Building and testing strategies need `lab.run` (REQ-STRAT-UI-8). */
+  protected readonly canLab = computed(() => this.session.can('lab.run'));
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 

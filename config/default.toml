@@ -564,6 +564,10 @@ months = 12
 # computes every time. A panel is dropped as soon as the data it read changes.
 cache = "parquet"
 # cache_dir = "data/factor_panels"  # omit: factor_panels next to the lake file
+# Factor values on a date run inside the request up to values_job_tickers
+# names and request_seconds seconds. Anything bigger runs as a job.
+values_job_tickers = 1000
+request_seconds = 2
 
 [deploy]
 # Automatic deploys of main on the home PC (docs/deploy.md, "Automatic deploys
@@ -592,6 +596,14 @@ max_candidates = 10000
 job_threshold = 1000
 cache_seconds = 300
 cache_entries = 32
+# A screen slower than request_seconds runs as a background job instead.
+request_seconds = 2
+# Screen alerts: how many one person may hold, the seconds one screen may run
+# before it is cut off, and the seconds the whole run may take (the tick
+# starts three minutes after it).
+max_alerts = 20
+alert_seconds = 30
+alert_run_seconds = 120
 
 [calendar_push]
 # Push earnings and ex-dividend dates into a Google Calendar the person
@@ -641,6 +653,9 @@ retain_days = 30          # remove day folders older than this (0 keeps all)
 # a portfolio the daily trading run also trades must name its tickers: the
 # engine owns those and the daily run never trades them (ADV10). A book on a
 # real-money portfolio refuses [streaming] accept_delayed_quotes (ADV5).
+# A book on a US margin account under the pattern day trader threshold
+# ([production.risk.rules.account_rules] pdt_equity_threshold) is refused when
+# the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
 enabled = false
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
@@ -654,6 +669,7 @@ stop_timeout_seconds = 60
 decision_budget_seconds = 5        # every book's decision step for one bar close; a breach is logged and counted
 crash_limit = 3                    # this many crashes within crash_window_minutes stop every start
 crash_window_minutes = 10          # and halt the engine books until an admin clears them
+on_stop_orders = "cancel_openings" # orders working at a broker when the engine stops during the session: cancel | cancel_openings (closes go on working) | keep. After the close every one ends
 [streaming.monitor]
 # Engine monitoring (roadmap 21.3.4): stream and engine metrics on /metrics,
 # the live panel, and the engine dead-man in the scheduler's watchdog.
@@ -1017,6 +1033,8 @@ min_hypothesis_chars = 20
 lookback_days = 730               # each fit trains on this many calendar days
 statuses = ["active", "shadow"]
 min_days_between_fits = 5         # a newer fit is kept, not redone (unless forced)
+fit_timeout_seconds = 1800        # a fit past 30 minutes is stopped and recorded as failed
+max_missing_share = 0.0           # share of tickers with no bars a fit may still run on
 
 [lifecycle.swap]
 min_days = 20                     # candidate model book days before a swap
@@ -1293,6 +1311,9 @@ memory_mb = 2048              # memory the worker may commit
 cpu_seconds = 3600            # CPU time over the worker's life
 call_timeout_seconds = 60     # one score, decision or smoke step
 fit_timeout_seconds = 600     # one fit
+smoke_timeout_seconds = 60    # a whole smoke run
+backtest_timeout_seconds = 3600  # a whole backtest (1 hour)
+lab_run_timeout_seconds = 21600  # a whole lab run (6 hours)
 start_timeout_seconds = 60    # start the worker and load the module
 max_message_mb = 64           # the largest reply the worker may send
 max_artifact_mb = 64          # the largest saved strategy it may hand back

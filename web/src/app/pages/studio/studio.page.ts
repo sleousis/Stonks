@@ -43,6 +43,8 @@ from stonks.strategies.base import BaseStrategy
 
 class MyStrategy(BaseStrategy):
     id = "my_strategy"
+    # Why it should work: what edge it uses and who pays for it. A lab run needs it.
+    hypothesis = ""
 
     @classmethod
     def parameter_spec(cls):

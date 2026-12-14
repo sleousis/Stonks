@@ -253,3 +253,31 @@ def test_a_saved_old_revision_converts_to_the_import_csv(tmp_path):
     out = tmp_path / "sp500.csv"
     assert main([str(FIXTURE), "--as-of", "2026-08-10", "--out", str(out)]) == 0
     assert out.read_text(encoding="utf-8") == text
+
+
+def test_a_long_index_history_is_stored_in_one_go(tmp_path):
+    """REQ-UNIV-XC-2: a row at a time took 10 ms each, so 6,000 changes held
+    the lake writer for a minute. A second save keeps one row per change."""
+    import time
+
+    from stonks.store.lake import DuckDBLake
+    from stonks.universes import UniverseStore
+    from stonks.universes.base import IndexChange, IndexHistory
+
+    changes = tuple(
+        IndexChange(f"T{i:04d}.US", date(2000 + i % 20, 1, 1 + i % 28), "add") for i in range(6000)
+    )
+    history = IndexHistory(
+        index_id="toy", as_of=date(2026, 1, 1), constituents=("A.US", "B.US"), changes=changes
+    )
+    with DuckDBLake(tmp_path / "lake.duckdb") as lake:
+        lake.migrate()
+        store = UniverseStore(lake)
+        began = time.monotonic()
+        store.save_index_history(history)
+        store.save_index_history(history)
+        assert time.monotonic() - began < 15
+        found = store.index_history("toy")
+    assert found is not None
+    assert found.constituents == ("A.US", "B.US")
+    assert set(found.changes) == set(changes) and len(found.changes) == len(changes)

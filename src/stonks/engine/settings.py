@@ -29,6 +29,8 @@ from stonks.engine.sessions import SessionRules
 from stonks.portfolio.settings import ConstructionSettings
 
 EngineBrokerKind = Literal["simulated", "ibkr"]
+#: What a stop during the session does with orders working at a broker.
+StopOrdersPolicy = Literal["cancel", "cancel_openings", "keep"]
 
 
 class EngineBookSettings(BaseModel):
@@ -94,6 +96,11 @@ class EngineSettings(BaseModel):
     #: admins (REQ-ADV-PROC-9).
     crash_limit: int = Field(default=3, ge=1)
     crash_window_minutes: float = Field(default=10.0, gt=0)
+    #: Orders still working at a broker when the engine stops during the
+    #: session (REQ-ADV-PROC-10): ``cancel`` them all, ``cancel_openings``
+    #: (closes go on working) or ``keep``. After the close every one ends,
+    #: and a simulated book's orders always end with the process.
+    on_stop_orders: StopOrdersPolicy = "cancel_openings"
 
     @model_validator(mode="after")
     def _unique_books(self) -> EngineSettings:

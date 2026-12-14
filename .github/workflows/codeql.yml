@@ -3,9 +3,10 @@ name: CodeQL
 # Static security analysis for the Python backend and the TypeScript console
 # (Phase 12.8). Findings appear under Security > Code scanning.
 
-# Runs on main, nightly and by hand, not on pull requests: it is not a
-# required check, and the two analyses took runners from the required
-# test, ui and e2e checks while Actions was saturated.
+# Runs on main, nightly and by hand. A pull request runs the same queries in
+# one job of ci.yml ("codeql"), which uploads nothing and takes one runner.
+# Both fail on a high or critical finding that .github/audit/allowlist.json
+# does not accept (REQ-QUAL-SEC-13).
 on:
   push:
     branches: [main]
@@ -42,3 +43,6 @@ jobs:
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}
+          output: codeql-results
+      - name: No new high finding
+        run: python3 -m tools.audit_allowlist sarif codeql-results

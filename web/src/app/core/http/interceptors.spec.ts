@@ -110,6 +110,16 @@ describe('HTTP interceptors', () => {
       expect(error).toHaveBeenCalledWith('strategy is already active', 'This was not done');
     });
 
+    it('stays quiet when the answer is to start a job instead', async () => {
+      const error = vi.spyOn(toasts, 'error');
+      const result = firstValueFrom(http.post('/api/screener/run', {}));
+      controller
+        .expectOne('/api/screener/run')
+        .flush({ ...problem, code: 'needs_job' }, { status: 409, statusText: 'Conflict' });
+      await expect(result).rejects.toMatchObject({ status: 409 });
+      expect(error).not.toHaveBeenCalled();
+    });
+
     it('leaves read failures to the page', async () => {
       const error = vi.spyOn(toasts, 'error');
       const result = firstValueFrom(http.get('/api/portfolio'));

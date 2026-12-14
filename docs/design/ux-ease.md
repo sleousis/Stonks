@@ -2,7 +2,7 @@
 
 ## Problem frame
 
-Stonks is used by the owner and invited traders, often on a phone in the minutes before the open, when tickets expire and every tap counts [PRODUCT.md, Users; ember-brief, Opportunity]. Four moments take more steps or more reading than they need:
+Stonks is used by traders who run it or signed up to it, often on a phone in the minutes before the open, when tickets expire and every tap counts [PRODUCT.md, Users; ember-brief, Opportunity]. Four moments take more steps or more reading than they need:
 
 - **Approving.** On a phone the Orders tab carries the waiting badge but opens the Orders list, so Approvals is one more tab away. Today approves one ticket at a time; Approve all exists only on Approvals [shell/bottom-nav.ts `BOTTOM_TABS`; pages/home/waiting-block.ts; pages/tickets/tickets.page.ts `approveAll`].
 - **The pre-open check.** On a phone, the setup band and the portfolio figure fill the first screen and "Waiting for you" starts on screen two of a 2,772 px page [vigil-evaluation, Waiting tickets sit below the fold].

@@ -279,6 +279,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/data/holds` | Get Holds | `data.read` |  | [DataHoldsView](#dataholdsview) |
 | GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | [Page_QuarantinedBarView_](#page_quarantinedbarview_) |
 | POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
 | GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
@@ -345,6 +346,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/factors/tearsheets` | Start Tearsheet | `lab.run` | [FactorTearSheetRequest](#factortearsheetrequest) | [Job](#job) |
 | GET | `/api/factors/tearsheets/{job_id}/result` | Get Tearsheet Result | sign-in |  | [FactorTearSheetView](#factortearsheetview) |
 | POST | `/api/factors/values` | Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [FactorValuesView](#factorvaluesview) |
+| POST | `/api/factors/values/jobs` | Start Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [Job](#job) |
+| GET | `/api/factors/values/jobs/{job_id}/result` | Get Factor Values Result | `data.read` |  | [FactorValuesView](#factorvaluesview) |
 | GET | `/api/factors/{factor_id}` | Get Factor | sign-in |  | [FactorView](#factorview) |
 
 ## fx endpoints
@@ -503,6 +506,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/coverage` | List Coverage | sign-in |  | [Page_CoverageRow_](#page_coveragerow_) |
 | GET | `/api/market/data-coverage` | Get Data Coverage | sign-in |  | [DataCoverage](#datacoverage) |
 | GET | `/api/market/indices` | List Indices | sign-in |  | list[[IndexView](#indexview)] |
+| POST | `/api/market/indices/{index_id}/fetch` | Start Index Fetch | `lab.run` |  | [Job](#job) |
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
@@ -682,7 +686,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/risk/intraday` | List Intraday Snapshots | `data.read` |  | [Page_IntradaySnapshotView_](#page_intradaysnapshotview_) |
+| GET | `/api/risk/intraday` | List Intraday Snapshots | `data.read` |  | [IntradaySnapshotPage](#intradaysnapshotpage) |
 | GET | `/api/risk/limits` | Get My Risk Limits | sign-in |  | [RiskLimitsView](#risklimitsview) |
 | PUT | `/api/risk/limits` | Set My Risk Limits | `portfolio.manage` | [RiskLimitsUpdate](#risklimitsupdate) | [RiskLimitsView](#risklimitsview) |
 | GET | `/api/risk/live` | Get Live Risk | sign-in |  | [RiskSummaryView](#risksummaryview) |
@@ -702,8 +706,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/screener/alerts` | List Screen Alerts | sign-in |  | [Page_ScreenAlertView_](#page_screenalertview_) |
-| POST | `/api/screener/alerts/evaluate` | Evaluate Screen Alerts | `operations.run` | [ScreenAlertRunRequest](#screenalertrunrequest) \| null | [ScreenAlertRunView](#screenalertrunview) |
+| POST | `/api/screener/alerts/evaluate` | Evaluate Screen Alerts | `operations.run` | [ScreenAlertRunRequest](#screenalertrunrequest) \| null | [Job](#job) |
 | GET | `/api/screener/alerts/events` | List Screen Alert Events | sign-in |  | [Page_ScreenAlertEventView_](#page_screenalerteventview_) |
+| GET | `/api/screener/alerts/runs/{job_id}/result` | Get Screen Alert Run Result | `operations.run` |  | [ScreenAlertRunView](#screenalertrunview) |
 | POST | `/api/screener/jobs` | Submit Screen Job | `data.read` | [ScreenRunRequest](#screenrunrequest) | [Job](#job) |
 | GET | `/api/screener/jobs/{job_id}/result` | Get Screen Job Result | `data.read` |  | [ScreenResult](#screenresult) |
 | GET | `/api/screener/metrics` | List Metrics | sign-in |  | list[[MetricView](#metricview)] |
@@ -811,6 +816,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
@@ -975,6 +981,7 @@ it leaves a `request.refused` row in the audit log.
 | `model_first_byte_timeout` | 504 | The assistant's model did not start answering in time. | Try again, or pick a smaller model. |
 | `monitor_unavailable` | 503 | The platform monitor cannot be read now. | Try again in a minute. |
 | `name_invalid` | 422 | The name is not allowed. | Pick another name. |
+| `needs_job` | 409 | This takes longer than a request may. | Start it as a background job. The detail names the route. |
 | `not_authenticated` | 401 | You are signed out. | Sign in again. |
 | `not_configured` | 503 | A setting or key this needs is missing on the server. | Ask your admin to set it up. |
 | `not_deleted` | 409 | The item could not be deleted now. | Try again in a moment. |
@@ -2502,6 +2509,27 @@ Which kinds of data the lake holds at all. Calendars, news, fundamentals and opt
 | `news` | boolean | yes |  |
 | `options` | boolean | yes |  |
 
+### DataHaltView
+
+The open operational halt, when stale or disputed prices opened it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `books` | list[[HoldBook](#holdbook)] | yes |  |
+| `halt_id` | integer | yes |  |
+| `more` | integer | no |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" | yes |  |
+| `since` | string | yes |  |
+| `tickers` | list[string] | yes |  |
+
+### DataHoldsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `halt` | [DataHaltView](#datahaltview) \| null | no |  |
+| `held_orders` | list[[HeldOrderView](#heldorderview)] | no |  |
+| `held_tickers` | list[[HeldTickerView](#heldtickerview)] | no |  |
+
 ### DataSourceInfo
 
 | Field | Type | Required | Description |
@@ -2509,6 +2537,7 @@ Which kinds of data the lake holds at all. Calendars, news, fundamentals and opt
 | `configured` | boolean | yes |  |
 | `default` | boolean | yes |  |
 | `detail` | string \| null | no |  |
+| `error_detail` | string \| null | no |  |
 | `id` | "eodhd" \| "yahoo" \| "defillama" | yes |  |
 
 ### DayChangeView
@@ -2853,6 +2882,24 @@ A :class:`~stonks.app.lab.BacktestRequest` without the strategy (the draft is th
 | `source_code` | string \| null | no |  |
 | `spec` | object | no |  |
 
+### DraftJob
+
+A draft's background job and the request it ran, so a client can show the job again and send the same request once more.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `job` | [Job](#job) | yes |  |
+| `request` | object | yes |  |
+
+### DraftJobs
+
+The newest backtest and lab run of a draft, in whatever state they are. The same on every device and after a reload.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `backtest` | [DraftJob](#draftjob) \| null | no |  |
+| `lab_run` | [DraftJob](#draftjob) \| null | no |  |
+
 ### DraftLabRunRequest
 
 A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's spec is fixed (it has no tunable parameters); a code draft's class is tuned over its parameter space. Registering (``register_strategy`` always, ``register_if_passes`` only on a pass) links the new strategy to the draft.
@@ -3125,6 +3172,7 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 |-------|------|----------|-------------|
 | `engine_enabled` | boolean | yes |  |
 | `items` | list[[EngineBookView](#enginebookview)] | yes |  |
+| `note` | string \| null | no |  |
 
 ### EngineControlRequest
 
@@ -3221,7 +3269,9 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `live` | boolean | yes |  |
 | `market_open` | boolean | yes |  |
 | `pending_closes` | integer | yes |  |
+| `real_money` | boolean | yes |  |
 | `silent_seconds` | number \| null | yes |  |
+| `stage` | "starting" \| "live" \| "stale" \| "crashed" \| "closed" \| "stopped" | yes |  |
 | `started_at` | date-time | yes |  |
 | `state` | string | yes |  |
 | `stopped_at` | date-time \| null | yes |  |
@@ -3853,6 +3903,7 @@ Results of one group of closed legs, money in the base currency.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `detail` | string | yes |  |
+| `error_detail` | string \| null | no |  |
 | `name` | string | yes |  |
 | `ok` | boolean | yes |  |
 | `warning` | boolean | no |  |
@@ -3937,6 +3988,28 @@ Scores over ``y_values`` (rows) by ``x_values`` (columns), ``None`` for a cell t
 | `y` | string | yes |  |
 | `y_values` | list[any] | yes |  |
 
+### HeldOrderView
+
+New buys of ``ticker`` our data held back.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | yes |  |
+| `books` | list[[HoldBook](#holdbook)] | yes |  |
+| `detail` | string | yes |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" | yes |  |
+| `ticker` | string | yes |  |
+
+### HeldTickerView
+
+A ticker the reader's portfolios hold.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `books` | list[[HoldBook](#holdbook)] | yes |  |
+| `live` | boolean | yes | At least one of the portfolios trades real money. |
+| `ticker` | string | yes |  |
+
 ### HistoryRecord
 
 One line of ``history.jsonl`` per finished deploy attempt (CD-25).
@@ -3960,6 +4033,16 @@ One line of ``history.jsonl`` per finished deploy attempt (CD-25).
 | `started_at` | date-time | yes |  |
 | `title` | string \| null | no |  |
 | `trigger` | "auto" \| "manual" | no |  |
+
+### HoldBook
+
+One of the reader's portfolios, PAPER or LIVE.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `live` | boolean | yes | The book trades real money (LIVE). False: PAPER. |
+| `portfolio_id` | string | yes |  |
+| `portfolio_name` | string | yes |  |
 
 ### HoldingAgreement
 
@@ -4111,12 +4194,19 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `chains` | list[string] | no |  |
+| `countries` | list[string] | no |  |
 | `exchange` | string \| null | no |  |
+| `filers` | list[string] | no |  |
+| `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" | yes |  |
+| `intraday_since` | date \| null | no |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
 | `markets` | list[string] | no |  |
+| `pairs` | list[string] | no |  |
 | `since` | date \| null | no |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" | no |  |
+| `target_interval` | string \| null | no |  |
 | `tickers` | list[string] | no |  |
 | `until` | date \| null | no |  |
 
@@ -4290,6 +4380,16 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `available` | boolean | yes |  |
 | `note` | string | yes |  |
 | `snapshot_minutes` | integer | yes |  |
+
+### IntradaySnapshotPage
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[IntradaySnapshotView](#intradaysnapshotview)] | yes |  |
+| `limit` | integer | yes |  |
+| `note` | string \| null | no |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
 
 ### IntradaySnapshotView
 
@@ -6242,15 +6342,6 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
-### Page_IntradaySnapshotView_
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `items` | list[[IntradaySnapshotView](#intradaysnapshotview)] | yes |  |
-| `limit` | integer | yes |  |
-| `offset` | integer | yes |  |
-| `total` | integer | yes |  |
-
 ### Page_Job_
 
 | Field | Type | Required | Description |
@@ -7661,6 +7752,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `adjustment_gap` | number \| null | no |  |
 | `close_gap` | number \| null | no |  |
 | `detail` | string | yes |  |
+| `error_detail` | string \| null | no |  |
 | `second_close` | number \| null | no |  |
 | `source` | string | no |  |
 | `status` | string | yes |  |
@@ -9787,11 +9879,17 @@ How many registered strategies are in each lifecycle status.
 | `app_stream` | [StreamHealthView](#streamhealthview) \| null | no |  |
 | `as_of` | date-time | yes |  |
 | `deadman_minutes` | integer | yes |  |
+| `engine_books` | integer | yes |  |
+| `engine_enabled` | boolean | yes |  |
+| `engine_note` | string | yes |  |
+| `engine_problem` | string \| null | no |  |
+| `engine_state` | "off" \| "not_started" \| "starting" \| "live" \| "stale" \| "crashed" \| "closed" | yes |  |
 | `engines` | list[[EngineView](#engineview)] | yes |  |
 | `intraday_pnl` | [IntradayPnlView](#intradaypnlview) | yes |  |
 | `source` | string | yes |  |
 | `stale_after_seconds` | number | yes |  |
 | `streaming_enabled` | boolean | yes |  |
+| `streaming_note` | string | yes |  |
 
 ### StreamToken
 

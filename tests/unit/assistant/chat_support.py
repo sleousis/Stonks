@@ -222,6 +222,7 @@ def harness(
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
+                carried=plan.extra.get("carried"),
             ),
             store=store,
             model=box[0],

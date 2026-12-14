@@ -402,6 +402,7 @@ CASES: dict[str, Case] = {
     "list_ticks": _c("GET", "/api/ticks"),
     "get_tick": _c("GET", "/api/ticks/{tick_id}", lambda i: {"tick_id": i["tick"]}),
     "list_ingest_runs": _c("GET", "/api/ingest/runs"),
+    "list_quarantined_bars": _c("GET", "/api/data/quarantine"),
     "list_statement_flags": _c("GET", "/api/statements/flags"),
     "get_catalog": _c("GET", "/api/catalog/asset-classes"),
     "list_jobs": _c("GET", "/api/jobs"),
@@ -797,6 +798,12 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/universes",
         lambda i: {"universe_id": "bad id!", "kind": "list", "confirm": True},
+    ),
+    # an index no source offers: a 404 after the permission, never a vendor call
+    "fetch_index": _c(
+        "POST",
+        "/api/market/indices/{index_id}/fetch",
+        lambda i: {"index_id": "bad-id", "confirm": True},
     ),
     "refresh_universe": _c(
         "POST",

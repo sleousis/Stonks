@@ -8,6 +8,7 @@ import { SearchService } from '../../../api/search.service';
 import { UniversesService } from '../../../api/universes.service';
 import { WatchlistsService } from '../../../api/watchlists.service';
 import { SessionService } from '../../../core/auth/session.service';
+import { JobsService } from '../../../core/jobs/jobs.service';
 import { WatchlistContextService } from '../../../core/watchlists/watchlist-context.service';
 import { tick } from '../../../../testing/http';
 import { CHIP_LIMIT, SUGGEST_DEBOUNCE_MS, TickerInput } from './ticker-input';
@@ -69,7 +70,8 @@ interface Setup {
   unresolved: string[][];
   search: { instruments: ReturnType<typeof vi.fn> };
   watchlists: { create: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
-  market: { indices: ReturnType<typeof vi.fn>; indexMembers: ReturnType<typeof vi.fn> };
+  market: Record<'indices' | 'indexMembers' | 'fetchIndex', ReturnType<typeof vi.fn>>;
+  track: ReturnType<typeof vi.fn>;
   universes: { list: ReturnType<typeof vi.fn>; members: ReturnType<typeof vi.fn> };
   lists: ReturnType<typeof signal<WatchlistView[]>>;
   loadLists: ReturnType<typeof vi.fn>;
@@ -112,6 +114,7 @@ async function setup(
         stored: true,
       },
     ]),
+    fetchIndex: vi.fn(async () => ({ id: 'j1', kind: 'index_fetch', status: 'queued' })),
     indexMembers: vi.fn(async (id: string) => ({
       index_id: id,
       name: 'S&P 500',
@@ -131,6 +134,7 @@ async function setup(
       tickers: ['MSFT.US', 'GOOGL.US'],
     })),
   };
+  const track = vi.fn();
   const lists = signal<WatchlistView[]>(opts.lists ?? []);
   const loadLists = vi.fn(async () => undefined);
   const can = opts.can ?? (() => true);
@@ -141,6 +145,7 @@ async function setup(
       { provide: SearchService, useValue: search },
       { provide: WatchlistsService, useValue: watchlists },
       { provide: MarketService, useValue: market },
+      { provide: JobsService, useValue: { track } },
       { provide: UniversesService, useValue: universes },
       {
         provide: SessionService,
@@ -173,6 +178,7 @@ async function setup(
     search,
     watchlists,
     market,
+    track,
     universes,
     lists,
     loadLists,
@@ -442,6 +448,33 @@ describe('TickerInput', () => {
     s.fixture.detectChanges();
     expect(s.el.textContent).toContain('uses data calls');
     expect(button(s.el, 'Fetch and add FTSE 100').disabled).toBe(false);
+  });
+
+  it.each([
+    ['succeeded', null],
+    ['failed', 'The data vendor said no.'],
+  ])('fetches an unstored index as a job first (%s)', async (status, error) => {
+    const s = await setup();
+    s.track.mockReturnValue({
+      finished: Promise.resolve({ job_id: 'j1', status }),
+      error: () => error,
+    });
+    button(s.el, 'Add a list or index').click();
+    s.fixture.detectChanges();
+    button(s.el, 'Index').click();
+    await settle(s, 5);
+    (s.el.querySelectorAll('.src-row')[1] as HTMLButtonElement).click();
+    s.fixture.detectChanges();
+    button(s.el, 'Fetch and add FTSE 100').click();
+    await settle(s, 5);
+    expect(s.market.fetchIndex).toHaveBeenCalledWith('ftse100');
+    expect(s.track).toHaveBeenCalledWith('j1', expect.anything());
+    if (error) {
+      expect(s.market.indexMembers).not.toHaveBeenCalled();
+      expect(s.el.querySelector('[role=alert]')!.textContent).toContain(error);
+    } else {
+      expect(s.changes.at(-1)).toEqual(['AAPL.US', 'MSFT.US', 'NVDA.US']);
+    }
   });
 
   it('blocks fetching an index without lab rights, saying why', async () => {

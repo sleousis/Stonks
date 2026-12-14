@@ -11,6 +11,13 @@ describe('ending line', () => {
     expect(v.failure).toBe(false);
   });
 
+  it('REQ-OPS-CD-53: a turn paused for an update says it goes on by itself', () => {
+    const v = endingView('paused_update', null, null, 8, false)!;
+    expect(v.text).toBe('Paused for an update, continues by itself');
+    expect(v.action).toBeNull();
+    expect(v.failure).toBe(false);
+  });
+
   it('CHAT-QUEUE-4: Retry is a button that emits', () => {
     const f = TestBed.createComponent(EndingLine);
     f.componentRef.setInput('ending', 'stopped');

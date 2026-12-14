@@ -5,13 +5,16 @@ API (``POST /api/ops/retention``, ``POST /api/data/quarantine/{id}/release``).""
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import datetime
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
+from stonks.cli_forward import through_app
 
 retention_app = typer.Typer(
     help="How long records are kept (docs/retention.md)", no_args_is_help=True
@@ -32,12 +35,13 @@ def show() -> None:
     from stonks.app.data_rules import retention_table
 
     table = Table("rule", "records", "kept", "removed by")
-    for row in retention_table(_context().settings.retention):
+    for row in retention_table(_context().settings):
         table.add_row(row.rule, ", ".join(row.tables), row.keep, row.removed_by)
     Console().print(table)
 
 
 @retention_app.command("run")
+@through_app(app_writes.retention_run)
 def run(dry_run: bool = typer.Option(False, "--dry-run", help="count, change nothing")) -> None:
     """Apply the retention table now, in this process."""
     from stonks.retention.job import run_retention_job
@@ -58,13 +62,32 @@ def run(dry_run: bool = typer.Option(False, "--dry-run", help="count, change not
 def quarantine_list(
     ticker: str | None = typer.Option(None, "--ticker"),
     released: bool = typer.Option(False, "--released", help="include released bars"),
+    start: Annotated[
+        datetime | None,
+        typer.Option("--start", formats=["%Y-%m-%d"], help="bars of this day or later"),
+    ] = None,
+    end: Annotated[
+        datetime | None,
+        typer.Option("--end", formats=["%Y-%m-%d"], help="bars of this day or earlier"),
+    ] = None,
+    reason: str | None = typer.Option(None, "--reason", help="a reason code, e.g. price_spike"),
     limit: int = typer.Option(50, "--limit"),
 ) -> None:
     """Quarantined bars, newest first."""
+    from stonks.ingest.quality_config import QUARANTINE_REASONS
     from stonks.store.lake import DuckDBLake
 
+    if reason is not None and reason not in QUARANTINE_REASONS:
+        raise typer.BadParameter(f"use one of: {', '.join(QUARANTINE_REASONS)}")
     with DuckDBLake(_context().settings.lake.path, read_only=True) as lake:
-        frame = lake.quarantined_bars(ticker=ticker, include_released=released, limit=limit)
+        frame = lake.quarantined_bars(
+            ticker=ticker,
+            include_released=released,
+            start=start.date() if start else None,
+            end=end.date() if end else None,
+            reason=reason,
+            limit=limit,
+        )
     table = Table("id", "ticker", "bar", "interval", "close", "reasons", "released")
     for r in frame.to_dict("records"):
         table.add_row(
@@ -80,6 +103,7 @@ def quarantine_list(
 
 
 @quarantine_app.command("release")
+@through_app(app_writes.quarantine_release)
 def quarantine_release(
     bar_id: int = typer.Argument(..., help="the quarantined bar's id"),
     reason: str = typer.Option(..., "--reason", help="why, kept in the audit log"),

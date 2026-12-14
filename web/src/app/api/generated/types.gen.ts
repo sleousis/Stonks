@@ -4056,6 +4056,53 @@ export type DataCoverage = {
 };
 
 /**
+ * DataHaltView
+ *
+ * The open operational halt, when stale or disputed prices opened it.
+ */
+export type DataHaltView = {
+    /**
+     * Books
+     */
+    books: Array<HoldBook>;
+    /**
+     * Halt Id
+     */
+    halt_id: number;
+    /**
+     * More
+     */
+    more?: number;
+    /**
+     * Reason
+     */
+    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
+ * DataHoldsView
+ */
+export type DataHoldsView = {
+    halt?: DataHaltView | null;
+    /**
+     * Held Orders
+     */
+    held_orders?: Array<HeldOrderView>;
+    /**
+     * Held Tickers
+     */
+    held_tickers?: Array<HeldTickerView>;
+};
+
+/**
  * DataSourceInfo
  */
 export type DataSourceInfo = {
@@ -4071,6 +4118,10 @@ export type DataSourceInfo = {
      * Detail
      */
     detail?: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
     /**
      * Id
      */
@@ -5025,6 +5076,33 @@ export type DraftCreate = {
 };
 
 /**
+ * DraftJob
+ *
+ * A draft's background job and the request it ran, so a client can
+ * show the job again and send the same request once more.
+ */
+export type DraftJob = {
+    job: Job;
+    /**
+     * Request
+     */
+    request: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * DraftJobs
+ *
+ * The newest backtest and lab run of a draft, in whatever state they
+ * are. The same on every device and after a reload.
+ */
+export type DraftJobs = {
+    backtest?: DraftJob | null;
+    lab_run?: DraftJob | null;
+};
+
+/**
  * DraftLabRunRequest
  *
  * A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A
@@ -5758,6 +5836,10 @@ export type EngineBooksView = {
      * Items
      */
     items: Array<EngineBookView>;
+    /**
+     * Note
+     */
+    note?: string | null;
 };
 
 /**
@@ -6023,9 +6105,17 @@ export type EngineView = {
      */
     pending_closes: number;
     /**
+     * Real Money
+     */
+    real_money: boolean;
+    /**
      * Silent Seconds
      */
     silent_seconds: number | null;
+    /**
+     * Stage
+     */
+    stage: 'starting' | 'live' | 'stale' | 'crashed' | 'closed' | 'stopped';
     /**
      * Started At
      */
@@ -7755,6 +7845,10 @@ export type HealthCheckView = {
      */
     detail: string;
     /**
+     * Error Detail
+     */
+    error_detail?: string | null;
+    /**
      * Name
      */
     name: string;
@@ -7982,6 +8076,56 @@ export type HeatmapView = {
 };
 
 /**
+ * HeldOrderView
+ *
+ * New buys of ``ticker`` our data held back.
+ */
+export type HeldOrderView = {
+    /**
+     * As Of
+     */
+    as_of: string | null;
+    /**
+     * Books
+     */
+    books: Array<HoldBook>;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Reason
+     */
+    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * HeldTickerView
+ *
+ * A ticker the reader's portfolios hold.
+ */
+export type HeldTickerView = {
+    /**
+     * Books
+     */
+    books: Array<HoldBook>;
+    /**
+     * Live
+     *
+     * At least one of the portfolios trades real money.
+     */
+    live: boolean;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * HistoryRecord
  *
  * One line of ``history.jsonl`` per finished deploy attempt (CD-25).
@@ -8055,6 +8199,28 @@ export type HistoryRecord = {
      * Trigger
      */
     trigger?: 'auto' | 'manual';
+};
+
+/**
+ * HoldBook
+ *
+ * One of the reader's portfolios, PAPER or LIVE.
+ */
+export type HoldBook = {
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: PAPER.
+     */
+    live: boolean;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
 };
 
 /**
@@ -8457,21 +8623,45 @@ export type IngestQualityView = {
  */
 export type IngestRequest = {
     /**
+     * Chains
+     */
+    chains?: Array<string>;
+    /**
+     * Countries
+     */
+    countries?: Array<string>;
+    /**
      * Exchange
      */
     exchange?: string | null;
+    /**
+     * Filers
+     */
+    filers?: Array<string>;
+    /**
+     * Indicators
+     */
+    indicators?: Array<string>;
     /**
      * Interval
      */
     interval?: string | null;
     /**
+     * Intraday Since
+     */
+    intraday_since?: string | null;
+    /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'aggregate' | 'all_intervals' | 'statement_audit';
     /**
      * Markets
      */
     markets?: Array<string>;
+    /**
+     * Pairs
+     */
+    pairs?: Array<string>;
     /**
      * Since
      */
@@ -8480,6 +8670,10 @@ export type IngestRequest = {
      * Source
      */
     source?: 'eodhd' | 'yahoo' | 'defillama';
+    /**
+     * Target Interval
+     */
+    target_interval?: string | null;
     /**
      * Tickers
      */
@@ -8987,6 +9181,32 @@ export type IntradayPnlView = {
      * Snapshot Minutes
      */
     snapshot_minutes: number;
+};
+
+/**
+ * IntradaySnapshotPage
+ */
+export type IntradaySnapshotPage = {
+    /**
+     * Items
+     */
+    items: Array<IntradaySnapshotView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -14655,28 +14875,6 @@ export type PageInstrumentView = {
 };
 
 /**
- * Page[IntradaySnapshotView]
- */
-export type PageIntradaySnapshotView = {
-    /**
-     * Items
-     */
-    items: Array<IntradaySnapshotView>;
-    /**
-     * Limit
-     */
-    limit: number;
-    /**
-     * Offset
-     */
-    offset: number;
-    /**
-     * Total
-     */
-    total: number;
-};
-
-/**
  * Page[Job]
  */
 export type PageJob = {
@@ -18532,6 +18730,10 @@ export type PriceCheckItemView = {
      * Detail
      */
     detail: string;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
     /**
      * Second Close
      */
@@ -24138,6 +24340,26 @@ export type StreamStatusView = {
      */
     deadman_minutes: number;
     /**
+     * Engine Books
+     */
+    engine_books: number;
+    /**
+     * Engine Enabled
+     */
+    engine_enabled: boolean;
+    /**
+     * Engine Note
+     */
+    engine_note: string;
+    /**
+     * Engine Problem
+     */
+    engine_problem?: string | null;
+    /**
+     * Engine State
+     */
+    engine_state: 'off' | 'not_started' | 'starting' | 'live' | 'stale' | 'crashed' | 'closed';
+    /**
      * Engines
      */
     engines: Array<EngineView>;
@@ -24154,6 +24376,10 @@ export type StreamStatusView = {
      * Streaming Enabled
      */
     streaming_enabled: boolean;
+    /**
+     * Streaming Note
+     */
+    streaming_note: string;
 };
 
 /**
@@ -38309,6 +38535,47 @@ export type SignOffControlsReviewResponses = {
 
 export type SignOffControlsReviewResponse = SignOffControlsReviewResponses[keyof SignOffControlsReviewResponses];
 
+export type GetDataHoldsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/data/holds';
+};
+
+export type GetDataHoldsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDataHoldsError = GetDataHoldsErrors[keyof GetDataHoldsErrors];
+
+export type GetDataHoldsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DataHoldsView;
+};
+
+export type GetDataHoldsResponse = GetDataHoldsResponses[keyof GetDataHoldsResponses];
+
 export type ListQuarantinedBarsData = {
     body?: never;
     path?: never;
@@ -38321,6 +38588,24 @@ export type ListQuarantinedBarsData = {
          * Include Released
          */
         include_released?: boolean;
+        /**
+         * Start
+         *
+         * Bars of this day or later.
+         */
+        start?: string | null;
+        /**
+         * End
+         *
+         * Bars of this day or earlier.
+         */
+        end?: string | null;
+        /**
+         * Reason
+         *
+         * Only bars set aside for this reason.
+         */
+        reason?: 'missing_price' | 'non_positive_price' | 'high_below_low' | 'close_out_of_range' | 'duplicate_timestamp' | 'price_spike' | null;
         /**
          * Limit
          *
@@ -39864,6 +40149,93 @@ export type GetFactorValuesResponses = {
 };
 
 export type GetFactorValuesResponse = GetFactorValuesResponses[keyof GetFactorValuesResponses];
+
+export type StartFactorValuesData = {
+    body: FactorValuesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/factors/values/jobs';
+};
+
+export type StartFactorValuesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartFactorValuesError = StartFactorValuesErrors[keyof StartFactorValuesErrors];
+
+export type StartFactorValuesResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartFactorValuesResponse = StartFactorValuesResponses[keyof StartFactorValuesResponses];
+
+export type GetFactorValuesResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/factors/values/jobs/{job_id}/result';
+};
+
+export type GetFactorValuesResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFactorValuesResultError = GetFactorValuesResultErrors[keyof GetFactorValuesResultErrors];
+
+export type GetFactorValuesResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: FactorValuesView;
+};
+
+export type GetFactorValuesResultResponse = GetFactorValuesResultResponses[keyof GetFactorValuesResultResponses];
 
 export type GetFactorData = {
     body?: never;
@@ -44234,6 +44606,52 @@ export type ListIndicesResponses = {
 
 export type ListIndicesResponse = ListIndicesResponses[keyof ListIndicesResponses];
 
+export type StartIndexFetchData = {
+    body?: never;
+    path: {
+        /**
+         * Index Id
+         */
+        index_id: string;
+    };
+    query?: never;
+    url: '/api/market/indices/{index_id}/fetch';
+};
+
+export type StartIndexFetchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartIndexFetchError = StartIndexFetchErrors[keyof StartIndexFetchErrors];
+
+export type StartIndexFetchResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartIndexFetchResponse = StartIndexFetchResponses[keyof StartIndexFetchResponses];
+
 export type GetIndexMembersData = {
     body?: never;
     path: {
@@ -44259,10 +44677,6 @@ export type GetIndexMembersErrors = {
      */
     401: ProblemDetails;
     /**
-     * Fetching the index needs lab.run
-     */
-    403: ProblemDetails;
-    /**
      * Not Found
      */
     404: ProblemDetails;
@@ -44274,10 +44688,6 @@ export type GetIndexMembersErrors = {
      * Unprocessable Content
      */
     422: ProblemDetails;
-    /**
-     * The index source failed
-     */
-    502: ProblemDetails;
     /**
      * Service Unavailable
      */
@@ -49406,7 +49816,7 @@ export type ListIntradaySnapshotsResponses = {
     /**
      * Successful Response
      */
-    200: PageIntradaySnapshotView;
+    200: IntradaySnapshotPage;
 };
 
 export type ListIntradaySnapshotsResponse = ListIntradaySnapshotsResponses[keyof ListIntradaySnapshotsResponses];
@@ -49878,7 +50288,7 @@ export type EvaluateScreenAlertsResponses = {
     /**
      * Successful Response
      */
-    200: ScreenAlertRunView;
+    202: Job;
 };
 
 export type EvaluateScreenAlertsResponse = EvaluateScreenAlertsResponses[keyof EvaluateScreenAlertsResponses];
@@ -49938,6 +50348,52 @@ export type ListScreenAlertEventsResponses = {
 };
 
 export type ListScreenAlertEventsResponse = ListScreenAlertEventsResponses[keyof ListScreenAlertEventsResponses];
+
+export type GetScreenAlertRunResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/screener/alerts/runs/{job_id}/result';
+};
+
+export type GetScreenAlertRunResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetScreenAlertRunResultError = GetScreenAlertRunResultErrors[keyof GetScreenAlertRunResultErrors];
+
+export type GetScreenAlertRunResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScreenAlertRunView;
+};
+
+export type GetScreenAlertRunResultResponse = GetScreenAlertRunResultResponses[keyof GetScreenAlertRunResultResponses];
 
 export type SubmitScreenJobData = {
     body: ScreenRunRequest;
@@ -53328,6 +53784,56 @@ export type EnableDraftResponses = {
 };
 
 export type EnableDraftResponse = EnableDraftResponses[keyof EnableDraftResponses];
+
+export type GetDraftJobsData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/jobs';
+};
+
+export type GetDraftJobsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDraftJobsError = GetDraftJobsErrors[keyof GetDraftJobsErrors];
+
+export type GetDraftJobsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DraftJobs;
+};
+
+export type GetDraftJobsResponse = GetDraftJobsResponses[keyof GetDraftJobsResponses];
 
 export type StartDraftLabRunData = {
     body: DraftLabRunRequest;

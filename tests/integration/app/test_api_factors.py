@@ -109,3 +109,39 @@ def test_a_tear_sheet_counts_as_a_trial(client, settings):
         trials = state.sql("SELECT * FROM lab_trials WHERE run_id = ?", [run["id"]])
     assert len(trials) == 1
     assert '"mom_6_1"' in trials[0]["params_json"]
+
+
+def test_values_too_big_for_a_request_run_as_a_job(client, settings):
+    """REQ-UNIV-FAC-15, REQ-UNIV-XC-2: refused up front with a reason, then
+    the same request as a job gives the same view."""
+    body = {"factor": "ROC20", "universe": TICKERS, "as_of": "2026-03-02"}
+    direct = client.post("/api/factors/values", json=body, headers=AUTH).json()
+    settings.factors.values_job_tickers = len(TICKERS) - 1
+    res = client.post("/api/factors/values", json=body, headers=AUTH)
+    assert res.status_code == 409, res.text
+    assert res.json()["code"] == "needs_job"
+    assert "too many for one request" in res.json()["detail"]
+    queued = client.post("/api/factors/values/jobs", json=body, headers=AUTH)
+    assert queued.status_code == 202, queued.text
+    assert queued.json()["kind"] == "factor_values" and queued.json()["cancellable"]
+    assert _wait_job(client, queued.json()["id"])["status"] == "succeeded"
+    result = client.get(f"/api/factors/values/jobs/{queued.json()['id']}/result", headers=AUTH)
+    assert result.status_code == 200, result.text
+    assert result.json() == direct
+
+
+def test_slow_values_are_cut_off(client, settings):
+    settings.factors.request_seconds = 0.000001
+    body = {"factor": "ROC20", "universe": TICKERS, "as_of": "2026-03-02"}
+    res = client.post("/api/factors/values", json=body, headers=AUTH)
+    assert res.status_code == 409 and res.json()["code"] == "needs_job"
+
+
+def test_values_over_the_cap_of_names_are_refused(client, monkeypatch):
+    """A stored universe counts too, not only a typed list."""
+    from stonks.app import factors as module
+
+    monkeypatch.setattr(module, "MAX_UNIVERSE", 5)
+    body = {"factor": "ROC20", "universe_id": "fac", "as_of": "2026-03-02"}
+    res = client.post("/api/factors/values", json=body, headers=AUTH)
+    assert res.status_code == 422 and "cap of 5" in res.json()["detail"]

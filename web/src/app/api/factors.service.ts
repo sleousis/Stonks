@@ -7,8 +7,10 @@ import {
   getFactor,
   getFactorTearsheetResult,
   getFactorValues,
+  getFactorValuesResult,
   listFactors,
   startFactorTearsheet,
+  startFactorValues,
 } from './generated/sdk.gen';
 import type { FactorTearSheetRequest, FactorValuesRequest, ListFactorsData } from './models';
 
@@ -32,9 +34,21 @@ export class FactorsService {
     return unwrap(checkFactorExpression({ body: { expression }, headers: SILENT_HEADERS }));
   }
 
-  /** A read sent as a POST; silent, because the panel shows its own error. */
+  /**
+   * A read sent as a POST; silent, because the panel shows its own error.
+   * Too many names or too slow is a `needs_job` error: use `startValues`.
+   */
   values(body: FactorValuesRequest) {
     return unwrap(getFactorValues({ body, headers: SILENT_HEADERS }));
+  }
+
+  /** The same values as a background job. Silent: the panel shows its own error. */
+  startValues(body: FactorValuesRequest) {
+    return unwrap(startFactorValues({ body, headers: SILENT_HEADERS }));
+  }
+
+  valuesResult(jobId: string) {
+    return unwrap(getFactorValuesResult({ path: { job_id: jobId } }));
   }
 
   startTearsheet(body: FactorTearSheetRequest) {

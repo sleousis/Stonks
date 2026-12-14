@@ -27,6 +27,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.serialize import UtcDatetime, UtcText
+from stonks.app.stream import ENGINE_OFF
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.engine.status import EngineStatusStore
@@ -83,6 +84,8 @@ class EngineBookView(BaseModel):
 class EngineBooksView(BaseModel):
     #: ``[engine] enabled``.
     engine_enabled: bool
+    #: One plain sentence while the engine is turned off, else null.
+    note: str | None = None
     items: list[EngineBookView]
 
 
@@ -112,7 +115,10 @@ class EngineBooksService:
                 if portfolio_id is not None and book.portfolio_id != portfolio_id:
                     continue
                 items.append(self._view(state, scope, book, running, delayed))
-        return EngineBooksView(engine_enabled=settings.engine.enabled, items=items)
+        enabled = settings.engine.enabled
+        return EngineBooksView(
+            engine_enabled=enabled, note=None if enabled else ENGINE_OFF, items=items
+        )
 
     def stop(
         self, principal: Principal | Scope, book_id: str, request: StopEngineBookRequest

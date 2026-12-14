@@ -1939,7 +1939,9 @@
   "strategy": null,
   "warnings": [
    "draft is already registered as s1; applying fails",
-   "this puts a strategy on trial: it runs a test book, never traded until approved"
+   "this puts a strategy on trial: it runs a test book, never traded until approved",
+   "it starts with no survival reports, so approving it will need a lab run with the promotion suite",
+   "everyone on this install will see its name, rules and results; only the draft is private"
   ],
   "next_step": "Nothing was changed. Call again with confirm=true to apply."
  },
@@ -2602,6 +2604,80 @@
   "job": {
    "method": "POST",
    "path": "/api/universes/u1/refresh",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
+ },
+ "fetch_index:preview": {
+  "preview": true,
+  "applied": false,
+  "action": "fetch_index",
+  "target": {
+   "index_id": "sp500"
+  },
+  "warnings": [
+   "uses vendor calls from the one daily budget when it is not stored"
+  ],
+  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+ },
+ "fetch_index:confirm": {
+  "preview": false,
+  "applied": true,
+  "job": {
+   "method": "POST",
+   "path": "/api/market/indices/sp500/fetch",
    "sent": null,
    "id": "s1",
    "name": "n",

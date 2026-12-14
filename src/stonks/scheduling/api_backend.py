@@ -417,11 +417,16 @@ def api_api_housekeeping(ctx: RunContext) -> JobOutcome:
 def api_screen_alerts(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it runs the screens
     (``POST /api/screener/alerts/evaluate``)."""
-    view = _executor(ctx).client.post(
-        "/api/screener/alerts/evaluate", {"as_of": ctx.fire.as_of.isoformat()}
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/screener/alerts/evaluate",
+        {"as_of": ctx.fire.as_of.isoformat()},
+        "/api/screener/alerts/runs/{job_id}/result",
     )
+    if status != "succeeded":
+        return JobOutcome("failed", {"job_id": job_id, "status": status, "error": error})
     keys = ("alerts", "ran", "baselines", "fired", "published", "failed")
-    return JobOutcome("succeeded", {k: view.get(k) for k in keys})
+    return JobOutcome("succeeded", {k: (result or {}).get(k) for k in keys})
 
 
 @API_ACTIONS.register("price_check")

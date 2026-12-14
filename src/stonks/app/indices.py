@@ -4,12 +4,16 @@
   the lake (with its member count today) and every index an index source
   can fetch (``stored`` false, no count yet).
 - :meth:`IndexService.members` reads the members on a day from the stored
-  history. An index that is not stored yet is fetched through its index
-  source first (the one with the lowest ``priority`` that is set up), and
-  stored the same way a universe refresh or an index import stores it.
+  history. It never calls a vendor: an index that is not stored yet is
+  refused with ``needs_job``.
+- :meth:`IndexService.submit_fetch` queues the ``index_fetch`` job, which
+  fetches the index through its source (the one with the lowest
+  ``priority`` that is set up) and stores it the same way a universe
+  refresh or an index import does.
 
 Reading a stored index needs nothing beyond reading the data. A fetch
-calls a data vendor, so it needs ``lab.run``.
+calls a data vendor, so it needs ``lab.run`` and draws from the one global
+vendor budget (``ingest/vendor_budget.py``).
 """
 
 from __future__ import annotations
@@ -21,13 +25,13 @@ from typing import Any
 from pydantic import BaseModel
 
 from stonks.app.context import AppContext
-from stonks.app.errors import ConfigurationError, NotFoundError, UpstreamError
-from stonks.app.jobs import JobRunner
-from stonks.app.universes import LAKE_WRITE_LANE
-from stonks.auth.errors import PermissionDenied
-from stonks.auth.policy import Permission, allowed
+from stonks.app.errors import ConfigurationError, NeedsJobError, NotFoundError, UpstreamError
+from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.universes import LAKE_WRITE_LANE, ensure_settings
+from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
+from stonks.core.progress import step
 from stonks.logging import get_logger
 from stonks.universes import UniverseStore
 from stonks.universes.base import IndexHistory
@@ -40,6 +44,12 @@ _log = get_logger("stonks.app.indices")
 
 #: Shown right after the stored indices, in this order.
 POPULAR = ("sp500", "nasdaq100", "dow_jones_industrial", "russell2000")
+
+#: The background job that fetches and stores one index.
+INDEX_FETCH_JOB = "index_fetch"
+#: Vendor units one index fetch costs at most (a fundamentals request in
+#: CLAUDE.md's measured costs).
+INDEX_FETCH_CALLS = 10
 
 IndexSourceBuilder = Callable[[str], IndexSource]
 
@@ -55,7 +65,7 @@ class IndexView(BaseModel):
     members: int | None
     as_of: date | None
     #: True when the history is in the lake. False: reading the members
-    #: fetches it first, which uses vendor calls.
+    #: needs the ``index_fetch`` job first, which uses vendor calls.
     stored: bool
 
 
@@ -80,6 +90,14 @@ class IndexService:
         self._runner = runner
         self._sources = sources
         self._build = build or self._build_source
+        # A read of one vendor file. Only its short write joins the lake lane.
+        runner.register(
+            INDEX_FETCH_JOB,
+            self._handle_fetch,
+            cancellable=True,
+            operation=False,
+            restart="rerun",
+        )
 
     # ---- reads -------------------------------------------------------------------
 
@@ -118,29 +136,27 @@ class IndexService:
         ]
         return sorted(rows, key=_order)
 
-    def members(
-        self, index_id: str, principal: Principal, *, as_of: date | None = None
-    ) -> IndexMembersView:
+    def members(self, index_id: str, *, as_of: date | None = None) -> IndexMembersView:
         """The members of ``index_id`` on ``as_of`` (default today).
         ``NotFoundError`` for an index nothing stores or serves,
-        ``PermissionDenied`` when a fetch is needed without ``lab.run``,
-        ``UpstreamError`` when the vendor fails."""
+        ``NeedsJobError`` for one a source can fetch."""
         day = as_of or today(SYSTEM_CLOCK)
-        offers = [o for o in self._offers() if o.index_id == index_id]
+        offers = self._offers_of(index_id)
         name = offers[0].name if offers else default_name(index_id)
-        with self._ctx.lake() as lake:
-            history = UniverseStore(lake).index_history(index_id)
+        history = self._stored(index_id)
         if history is None:
             if not offers:
                 raise NotFoundError(f"no index {index_id!r} is stored or offered by a source")
-            if not allowed(principal, Permission.LAB_RUN):
-                raise PermissionDenied(
-                    f"{name} is not stored yet, and fetching it uses vendor calls, which "
-                    "needs permission to run the lab. Ask a trader or an admin to add it once."
-                )
-            history = self._fetch_and_store(index_id, offers)
+            raise NeedsJobError(
+                f"{name} is not stored yet, and fetching it uses vendor calls. A trader or an "
+                f"admin can fetch it once (POST /api/market/indices/{index_id}/fetch)."
+            )
+        return self._view(history, name, day)
+
+    @staticmethod
+    def _view(history: IndexHistory, name: str, day: date) -> IndexMembersView:
         return IndexMembersView(
-            index_id=index_id,
+            index_id=history.index_id,
             name=name,
             as_of=day,
             tickers=members_on(history, day),
@@ -149,19 +165,76 @@ class IndexService:
 
     # ---- fetch ---------------------------------------------------------------------
 
-    def _fetch_and_store(self, index_id: str, offers: list[IndexOffer]) -> IndexHistory:
+    def submit_fetch(self, index_id: str, principal: Principal) -> Job:
+        """Queue the fetch of an index that is not stored. ``NotFoundError``
+        when no source serves it, ``ConfigurationError`` when none is set
+        up. An index that is stored by then is not fetched again."""
+        require(principal, Permission.LAB_RUN)
+        offers = self._offers_of(index_id)
+        if not offers:
+            raise NotFoundError(f"no source offers an index {index_id!r}")
+        if self._stored(index_id) is None:
+            self._first_available(index_id, offers)  # fail before queueing
+        return self._runner.submit(
+            INDEX_FETCH_JOB, {"index_id": index_id}, owner_id=principal.user_id
+        )
+
+    def _handle_fetch(self, params: dict[str, Any], ctx: JobContext) -> IndexMembersView:
+        index_id = str(params["index_id"])
+        offers = self._offers_of(index_id)
+        if not offers:
+            raise NotFoundError(f"no source offers an index {index_id!r}")
+        history = self._stored(index_id)
+        if history is None:
+            history = self._fetch_and_store(index_id, offers, ctx)
+        return self._view(history, offers[0].name, today(SYSTEM_CLOCK))
+
+    def _stored(self, index_id: str) -> IndexHistory | None:
+        with self._ctx.lake() as lake:
+            return UniverseStore(lake).index_history(index_id)
+
+    def _offers_of(self, index_id: str) -> list[IndexOffer]:
+        return [o for o in self._offers() if o.index_id == index_id]
+
+    def _check_budget(self, source_id: str) -> None:
+        """REQ-UNIV-OPEN-4: never reach into the reserve the tick and the
+        backfill keep. An index source without a data source is free."""
+        classes: Mapping[str, Any] = self._sources or index_source_classes()
+        data_source_id = getattr(classes[source_id], "data_source_id", None)
+        if not data_source_id:
+            return
+        from stonks.app.lab import vendor_budget_errors
+        from stonks.ingest.vendor_budget import VendorBudget
+
+        source = self._ctx.build_source(data_source_id)
+        with vendor_budget_errors():
+            VendorBudget(
+                source.fetch_usage, ensure_settings(self._ctx.settings).vendor_budget
+            ).check(INDEX_FETCH_CALLS)
+
+    def _fetch_and_store(
+        self, index_id: str, offers: list[IndexOffer], ctx: JobContext
+    ) -> IndexHistory:
         source, source_id = self._first_available(index_id, offers)
+        self._check_budget(source_id)
+        ctx.check_cancelled()
         try:
-            history = source.fetch(index_id)
+            with step("fetch", "Fetching the members", weight=8, detail=offers[0].name):
+                history = source.fetch(index_id)
         except IndexSourceError as exc:
             _log.warning("index.fetch_failed", index_id=index_id, source=source_id, error=str(exc))
-            raise UpstreamError(f"Could not fetch {index_id} from {source_id}: {exc}") from None
+            # the adapter's own words can hold vendor text: they stay in the log
+            raise UpstreamError(
+                f"Could not fetch {index_id} from {source_id}. Try again later, or ask an admin."
+            ) from None
 
         def write() -> None:
             with self._ctx.lake() as lake:
                 UniverseStore(lake).save_index_history(history)
 
-        self._runner.run_in_lane(LAKE_WRITE_LANE, write)
+        ctx.check_cancelled()
+        with step("store", "Storing the members", weight=2):
+            self._runner.run_in_lane(LAKE_WRITE_LANE, write)
         _log.info(
             "index.fetched",
             index_id=index_id,

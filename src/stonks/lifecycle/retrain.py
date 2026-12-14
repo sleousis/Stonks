@@ -9,8 +9,17 @@ version, and a swap goes through governance later.
 
 - The params never change: a retrain refits the model the lab validated
   on newer data. A new param set is a new lab run and a new strategy id.
-- Fits fan out through the one lab pool (``lab.parallel.run_tasks``), on a
-  read-only lake snapshot when more than one worker runs.
+- Each fit runs in a process of its own (``lab.isolated.run_isolated``) on
+  a read-only lake snapshot, as many at once as ``[lab.parallel]`` allows.
+  A fit past ``fit_timeout_seconds`` is killed and its version recorded
+  ``failed`` with "timed out" (P49, REQ-STRAT-MODEL-17).
+- The data is the lab's: the dataset goes through ``prepare_dataset`` and
+  the lab preflight. An error, a missing reference ticker or more than
+  ``max_missing_share`` of the universe without bars fails the version with
+  the preflight message, before any fit (REQ-STRAT-XA-8). The warnings of a
+  fit that does run are kept in the version's ``meta.json``.
+- One retrain per strategy at a time (``lifecycle.locks``): a strategy
+  already being retrained is skipped (REQ-STRAT-LIM-5).
 - The universe and interval come from the lab run's manifest in the
   artifact (``manifest.dataset``), else from the caller's universe. A lab
   run on a stored universe (``universe_id``) is refit on that universe's
@@ -36,19 +45,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.core.interval import Interval
+from stonks.core.progress import step
 from stonks.lab.dataset import LabDataset
-from stonks.lab.parallel import (
-    DatasetSpec,
-    ParallelSettings,
-    dataset_snapshot,
-    planned_workers,
-    run_tasks,
-)
+from stonks.lab.isolated import TaskFailure, run_isolated
+from stonks.lab.parallel import ParallelSettings, dataset_snapshot, planned_workers
+from stonks.lab.preflight import PreflightError, PreflightReport, run_preflight
+from stonks.lab.universe_data import prepare_dataset
+from stonks.lifecycle.locks import claim_retrains
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.logging import get_logger
 from stonks.registry.artifact import ArtifactBundle
 from stonks.registry.store import StrategyHandle, StrategyRegistry, _finite
 from stonks.registry.versions import ModelVersionRegistry
+from stonks.sandbox.base import SandboxTimeout
+from stonks.sandbox.limits import run_deadline
 from stonks.store.state import SqliteState
 from stonks.strategies._wrapping import import_strategy_class
 from stonks.strategies.base import strategy_data_tickers
@@ -60,6 +70,13 @@ if TYPE_CHECKING:
 _log = get_logger("stonks.lifecycle.retrain")
 
 RetrainStatus = Literal["candidate", "failed", "skipped"]
+
+#: Preflight warnings that mean the fit would train on partial data.
+_MISSING_REFERENCE = "missing_reference_data"
+_MISSING_DATA = "missing_data"
+#: Extra seconds before a fit's process is killed, so a code strategy's own
+#: sandbox worker is stopped by its deadline first and never left behind.
+_KILL_GRACE_SECONDS = 5.0
 
 
 def is_retrainable(strategy: Any) -> bool:
@@ -111,18 +128,22 @@ class _FitTask:
     strategy_id: str
     class_path: str
     params: dict[str, Any]
-    universe: tuple[str, ...]
-    interval: str
-    start: date
-    end: date
+    #: The lab dataset the fit trains on, with its lake detached.
+    dataset: LabDataset
     out_dir: str
     version: int
-    universe_id: str | None = None
+    timeout: float
+    #: The lab preflight's report, kept in the version's ``meta.json``.
+    preflight: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def start(self) -> date:
+        return self.dataset.start
 
     @property
     def train_end(self) -> date:
-        """The fit's last day: the day before ``end`` (``as_of``)."""
-        return self.end - timedelta(days=1)
+        """The fit's last day: the day before ``as_of``."""
+        return self.dataset.end - timedelta(days=1)
 
 
 def retrain_models(
@@ -139,15 +160,16 @@ def retrain_models(
     parallel: ParallelSettings | None = None,
     max_workers: int | None = None,
     checkpoint: Callable[[], None] | None = None,
+    process_setup: Callable[[], object] | None = None,
 ) -> RetrainSummary:
     """Refit and record a candidate per retrainable strategy (module doc).
     ``strategy_ids`` names strategies explicitly (any status but retired);
     a named one that cannot retrain is reported as skipped. ``KeyError``
-    for an unknown id."""
+    for an unknown id. ``process_setup`` (picklable) runs first in every
+    fit's process, for example to make code strategies importable there."""
     versions = ModelVersionRegistry.on(registry)
     outcomes: list[RetrainOutcome] = []
-    tasks: list[_FitTask] = []
-    start = as_of - timedelta(days=settings.lookback_days)
+    wanted: list[StrategyHandle] = []
     for handle, named in _targets(registry, settings, strategy_ids):
         skip = _skip_reason(handle, versions, settings, as_of, force=force, named=named)
         if skip == "":
@@ -155,39 +177,24 @@ def retrain_models(
         if skip is not None:
             outcomes.append(RetrainOutcome(handle.id, "skipped", detail=skip))
             continue
-        version, _rel, folder = versions.next_version(handle.id)
-        universe_, interval, universe_id = _data_of(handle, universe)
-        if universe_id is not None:
-            members = _members(lake, universe_id, start, as_of)
-            if members is None:
+        wanted.append(handle)
+    with claim_retrains(_scope(state), [h.id for h in wanted]) as claimed:
+        tasks: list[_FitTask] = []
+        for handle in wanted:
+            if handle.id not in claimed:
                 outcomes.append(
-                    RetrainOutcome(
-                        handle.id, "skipped", detail=f"stored universe {universe_id!r} is unknown"
-                    )
+                    RetrainOutcome(handle.id, "skipped", detail="already being retrained")
                 )
                 continue
-            universe_ = members
-        if not universe_:
-            outcomes.append(RetrainOutcome(handle.id, "skipped", detail="no universe to fit on"))
-            continue
-        tasks.append(
-            _FitTask(
-                strategy_id=handle.id,
-                class_path=handle.class_path,
-                params=dict(handle.params),
-                universe=tuple(universe_),
-                interval=interval,
-                start=start,
-                end=as_of,
-                out_dir=str(folder),
-                version=version,
-                universe_id=universe_id,
-            )
-        )
-    if tasks:
-        results = _run_fits(lake, tasks, parallel, max_workers, checkpoint)
-        for task, result in zip(tasks, results, strict=True):
-            outcomes.append(_record(versions, task, result, actor))
+            planned = _plan_fit(lake, versions, handle, settings, as_of, universe, actor)
+            if isinstance(planned, RetrainOutcome):
+                outcomes.append(planned)
+            else:
+                tasks.append(planned)
+        if tasks:
+            results = _run_fits(lake, tasks, parallel, max_workers, checkpoint, process_setup)
+            for task, result in zip(tasks, results, strict=True):
+                outcomes.append(_record(versions, task, result, actor))
     order = {sid: i for i, sid in enumerate(strategy_ids or [])}
     outcomes.sort(key=lambda o: order.get(o.strategy_id, len(order)))
     summary = RetrainSummary(as_of=as_of, outcomes=outcomes)
@@ -199,6 +206,10 @@ def retrain_models(
         skipped=summary.count("skipped"),
     )
     return summary
+
+
+def _scope(state: SqliteState) -> str:
+    return str(getattr(state, "_path", None) or id(state))
 
 
 # ---- targets ---------------------------------------------------------------------
@@ -217,6 +228,25 @@ def _targets(
         return [(handles[sid], True) for sid in dict.fromkeys(strategy_ids)]
     wanted = set(settings.statuses)
     return [(h, False) for h in handles.values() if h.status in wanted]
+
+
+def retrain_targets(
+    registry: StrategyRegistry, settings: ModelLifecycleSettings, strategy_ids: Sequence[str] | None
+) -> frozenset[str]:
+    """The strategies a retrain request is about: the named ones, else every
+    retrainable strategy of the configured statuses."""
+    if strategy_ids:
+        return frozenset(strategy_ids)
+    found: set[str] = set()
+    for handle, _named in _targets(registry, settings, None):
+        try:
+            probe = import_strategy_class(handle.class_path)(dict(handle.params))
+        except Exception:
+            found.add(handle.id)  # the retrain reports it as skipped
+            continue
+        if is_retrainable(probe):
+            found.add(handle.id)
+    return frozenset(found)
 
 
 def _skip_reason(
@@ -278,6 +308,84 @@ def _read_json(path: Path) -> dict[str, Any]:
     return loaded if isinstance(loaded, dict) else {}
 
 
+# ---- data ------------------------------------------------------------------------
+
+
+def _plan_fit(
+    lake: DuckDBLake,
+    versions: ModelVersionRegistry,
+    handle: StrategyHandle,
+    settings: ModelLifecycleSettings,
+    as_of: date,
+    fallback: Sequence[str],
+    actor: str,
+) -> _FitTask | RetrainOutcome:
+    """The fit of ``handle``, or its outcome when there is nothing to fit
+    on (skipped) or the data does not pass the preflight (failed)."""
+    start = as_of - timedelta(days=settings.lookback_days)
+    universe, interval, universe_id = _data_of(handle, fallback)
+    if universe_id is not None:
+        members = _members(lake, universe_id, start, as_of)
+        if members is None:
+            return RetrainOutcome(
+                handle.id, "skipped", detail=f"stored universe {universe_id!r} is unknown"
+            )
+        universe = members
+    if not universe:
+        return RetrainOutcome(handle.id, "skipped", detail="no universe to fit on")
+    version, _rel, folder = versions.next_version(handle.id)
+    dataset = LabDataset(
+        lake=lake,
+        universe=list(universe),
+        start=start,
+        end=as_of,
+        interval=Interval.parse(interval),
+        train_end=as_of - timedelta(days=1),
+        universe_id=universe_id,
+    )
+    task = _FitTask(
+        strategy_id=handle.id,
+        class_path=handle.class_path,
+        params=dict(handle.params),
+        dataset=dataclasses.replace(dataset, lake=None),  # type: ignore[arg-type]
+        out_dir=str(folder),
+        version=version,
+        timeout=settings.fit_timeout_seconds,
+    )
+    try:
+        strategy = import_strategy_class(handle.class_path)(dict(handle.params))
+        dataset = dataset.with_references(strategy_data_tickers(strategy))
+        dataset, _ = prepare_dataset(dataset, strategy=strategy)
+        report = run_preflight(dataset, strategy)
+        _refuse_partial_data(report, dataset, settings.max_missing_share)
+    except PreflightError as exc:
+        return _record(versions, task, {"ok": False, "error": str(exc)}, actor)
+    except Exception as exc:  # data nobody could check is never fitted on silently
+        error = f"the data could not be checked: {type(exc).__name__}: {exc}"
+        return _record(versions, task, {"ok": False, "error": error}, actor)
+    return dataclasses.replace(
+        task,
+        dataset=dataclasses.replace(dataset, lake=None),  # type: ignore[arg-type]
+        preflight=report.to_dict(),
+    )
+
+
+def _refuse_partial_data(
+    report: PreflightReport, dataset: LabDataset, max_missing_share: float
+) -> None:
+    """Raise :class:`PreflightError` on the report's errors and on the
+    warnings that mean missing data (module doc)."""
+    fatal = list(report.errors)
+    for issue in report.warnings:
+        missing = len(issue.details.get("tickers") or ())
+        if issue.code == _MISSING_REFERENCE or (
+            issue.code == _MISSING_DATA and missing > max_missing_share * len(dataset.universe)
+        ):
+            fatal.append(dataclasses.replace(issue, severity="error"))
+    if fatal:
+        raise PreflightError(PreflightReport(fatal))
+
+
 # ---- fitting ---------------------------------------------------------------------
 
 
@@ -287,71 +395,68 @@ def _run_fits(
     parallel: ParallelSettings | None,
     max_workers: int | None,
     checkpoint: Callable[[], None] | None,
+    process_setup: Callable[[], object] | None,
 ) -> list[dict[str, Any]]:
-    universe = sorted({t for task in tasks for t in task.universe})
+    """Each task's result, a timeout or a dead process included."""
     base = LabDataset(
         lake=lake,
-        universe=universe,
+        universe=sorted({t for task in tasks for t in task.dataset.universe}),
         start=min(t.start for t in tasks),
-        end=max(t.end for t in tasks),
+        end=max(t.dataset.end for t in tasks),
     )
-    workers = planned_workers(len(tasks), max_workers=max_workers, settings=parallel)
-    if workers <= 1:
-        return run_tasks(
+    extra = sorted({t for task in tasks for t in task.dataset.reference_tickers})
+    with (
+        dataset_snapshot(base, extra) as shipped,
+        step("models", "Retraining", total=len(tasks), unit="model") as counted,
+    ):
+        results = run_isolated(
             _fit_one,
             tasks,
-            payload=base,
-            max_workers=1,
+            setup=_open_process,
+            payload=(shipped, process_setup),
+            timeout=tasks[0].timeout + _KILL_GRACE_SECONDS,
+            max_workers=planned_workers(len(tasks), max_workers=max_workers, settings=parallel),
+            blas_threads=parallel.blas_threads if parallel is not None else 1,
             checkpoint=checkpoint,
-            label="Retraining",
-            unit="model",
+            on_done=lambda _index: counted.advance(),
         )
-    extra = sorted({t for task in tasks for t in _task_references(task)})
-    with dataset_snapshot(base, extra) as shipped:
-        return run_tasks(
-            _fit_one,
-            tasks,
-            setup=_open_dataset,
-            payload=shipped,
-            max_workers=workers,
-            settings=parallel,
-            checkpoint=checkpoint,
-            label="Retraining",
-            unit="model",
-        )
+    return [_result(task, r) for task, r in zip(tasks, results, strict=True)]
 
 
-def _task_references(task: _FitTask) -> tuple[str, ...]:
-    try:
-        return strategy_data_tickers(import_strategy_class(task.class_path)(dict(task.params)))
-    except Exception:
-        return ()
+def _result(task: _FitTask, result: dict[str, Any] | TaskFailure) -> dict[str, Any]:
+    if not isinstance(result, TaskFailure):
+        return result
+    # a killed process leaves its half-written artifact behind
+    shutil.rmtree(task.out_dir, ignore_errors=True)
+    error = _timed_out(task.timeout) if result.kind == "timeout" else result.message
+    return {"ok": False, "error": error}
 
 
-def _open_dataset(payload: Any) -> Any:
-    return payload.open() if isinstance(payload, DatasetSpec) else payload
+def _timed_out(seconds: float) -> str:
+    span = f"{seconds / 60:g} minutes" if seconds >= 60 else f"{seconds:g} seconds"
+    return f"timed out: the fit passed its limit of {span} and was stopped"
 
 
-def _fit_one(base: LabDataset, task: _FitTask) -> dict[str, Any]:
+def _open_process(payload: tuple[Any, Callable[[], object] | None]) -> Any:
+    """In a fit's process: its own read-only connection to the snapshot."""
+    shipped, process_setup = payload
+    if process_setup is not None:
+        process_setup()
+    return shipped.open().lake
+
+
+def _fit_one(lake: DuckDBLake, task: _FitTask) -> dict[str, Any]:
     """Fit one strategy and save it as a bundle in ``task.out_dir``. Never
     raises: a failure comes back as ``{"ok": False, "error": ...}``."""
     out = Path(task.out_dir)
     try:
-        strategy = import_strategy_class(task.class_path)(dict(task.params))
-        dataset = dataclasses.replace(
-            base,
-            universe=list(task.universe),
-            interval=Interval.parse(task.interval),
-            start=task.start,
-            end=task.end,
-            train_end=task.train_end,
-            universe_id=task.universe_id,
-            reference_tickers=(),
-        ).with_references(strategy_data_tickers(strategy))
-        bind_costs(strategy, getattr(dataset, "costs", None))
-        strategy.fit(dataset)
-        out.mkdir(parents=True, exist_ok=True)
-        strategy.save(out)
+        with run_deadline(task.timeout):
+            strategy = import_strategy_class(task.class_path)(dict(task.params))
+            dataset = dataclasses.replace(task.dataset, lake=lake)
+            bind_costs(strategy, dataset.costs)
+            strategy.fit(dataset)
+            out.mkdir(parents=True, exist_ok=True)
+            strategy.save(out)
         ArtifactBundle(
             path=out,
             class_path=task.class_path,
@@ -359,12 +464,16 @@ def _fit_one(base: LabDataset, task: _FitTask) -> dict[str, Any]:
             meta={
                 "model_version": task.version,
                 "train_window": [task.start.isoformat(), task.train_end.isoformat()],
-                "universe": list(task.universe),
-                "universe_id": task.universe_id,
-                "interval": task.interval,
+                "universe": list(dataset.universe),
+                "universe_id": dataset.universe_id,
+                "interval": dataset.interval.code,
+                "preflight": task.preflight,
             },
         ).save()
         return {"ok": True, "fit": _fit_summary(strategy)}
+    except SandboxTimeout as exc:
+        shutil.rmtree(out, ignore_errors=True)
+        return {"ok": False, "error": f"timed out: {exc}"}
     except Exception as exc:
         shutil.rmtree(out, ignore_errors=True)
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}

@@ -249,7 +249,10 @@ class UniverseStore:
     def save_index_history(self, history: IndexHistory) -> MemberDiff:
         """Store a snapshot (replacing that day's snapshot) and upsert the
         changes. Changes already stored stay. Returns how the latest
-        snapshot's constituents changed (REQ-DATA-UNI-10)."""
+        snapshot's constituents changed (REQ-DATA-UNI-10).
+
+        Each table takes one set-based statement: a row at a time held the
+        lake writer for 10 ms a row."""
         con = self._lake.con
         with self._lake.transaction():
             before = self.index_history(history.index_id)
@@ -258,22 +261,24 @@ class UniverseStore:
                     "DELETE FROM index_constituent_snapshots WHERE index_id = ? AND as_of = ?",
                     [history.index_id, history.as_of],
                 )
-                for ticker in dict.fromkeys(history.constituents):
-                    con.execute(
-                        "INSERT INTO index_constituent_snapshots VALUES (?, ?, ?, ?)",
-                        [history.index_id, history.as_of, ticker, history.source],
-                    )
-            for change in dict.fromkeys(history.changes):
+                members = list(dict.fromkeys(history.constituents))
+                con.execute(
+                    "INSERT INTO index_constituent_snapshots SELECT ?, ?, unnest(?::VARCHAR[]), ?",
+                    [history.index_id, history.as_of, members, history.source],
+                )
+            changes = list(dict.fromkeys(history.changes))
+            if changes:
                 con.execute(
                     """
-                    INSERT INTO index_constituent_changes VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO index_constituent_changes
+                    SELECT ?, unnest(?::VARCHAR[]), unnest(?::DATE[]), unnest(?::VARCHAR[]), ?
                     ON CONFLICT DO UPDATE SET source = EXCLUDED.source
                     """,
                     [
                         history.index_id,
-                        change.ticker,
-                        change.change_date,
-                        change.action,
+                        [c.ticker for c in changes],
+                        [c.change_date for c in changes],
+                        [c.action for c in changes],
                         history.source,
                     ],
                 )

@@ -129,7 +129,10 @@ def _enrolled(path, email: str) -> str:
     return uid
 
 
-def test_reset_every_second_factor_after_the_typed_words(state_path):
+def test_reset_every_second_factor_after_the_typed_words(state_path, monkeypatch):
+    unattended = _run("users", "reset-2fa", "--all", input="RESET EVERY SECOND FACTOR\n")
+    assert unattended.exit_code == 2  # nobody at a terminal (REQ-API-CLI-8)
+    monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     a = _enrolled(state_path, "alice@example.com")
     b = _enrolled(state_path, "bob@example.com")
     wrong = _run("users", "reset-2fa", "--all", input="yes\n")

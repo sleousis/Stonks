@@ -26,7 +26,7 @@ domain = "data"
 title = "Start an ingest (prices, intraday, fundamentals, metadata) and read its result"
 routes = ["POST /api/ingest/runs", "GET /api/ingest/jobs/{job_id}/result"]
 console = ["startIngest", "getIngestResult"]
-cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamentals", "stonks ingest metadata"]
+cli = ["stonks ingest prices", "stonks ingest intraday", "stonks ingest fundamentals", "stonks ingest metadata", "stonks ingest macro", "stonks ingest tvl", "stonks ingest funds", "stonks ingest borrow", "stonks ingest edgar", "stonks ingest aggregate", "stonks ingest all-intervals"]
 mcp = "run_ingest"
 
 [[capability]]
@@ -41,10 +41,10 @@ mcp = "cancel_ingest"
 [[capability]]
 id = "ingest.bulk"
 domain = "data"
-title = "Ingest macro, DeFi TVL, exchanges, fund holdings, stock borrow rates and SEC EDGAR filings, derive intervals"
+title = "List a source's exchanges, run the full backfill in the shell"
 routes = []
 console = { limited = "operator bulk jobs, run by the scheduler" }
-cli = ["stonks ingest macro", "stonks ingest tvl", "stonks ingest funds", "stonks ingest exchanges", "stonks ingest borrow", "stonks ingest edgar", "stonks ingest aggregate", "stonks ingest all-intervals", "stonks ingest backfill run", "stonks ingest backfill status", "stonks ingest backfill retry"]
+cli = ["stonks ingest exchanges", "stonks ingest backfill run", "stonks ingest backfill status", "stonks ingest backfill retry"]
 mcp = { limited = "operator bulk jobs, run by the scheduler" }
 
 [[capability]]
@@ -68,11 +68,29 @@ mcp = "backfill_status"
 [[capability]]
 id = "data.quarantine"
 domain = "data"
-title = "List the bars the ingest checks quarantined and release one with a reason (admins)"
-routes = ["GET /api/data/quarantine", "POST /api/data/quarantine/{bar_id}/release"]
+title = "List the bars the data checks set aside, by ticker, day and reason"
+routes = ["GET /api/data/quarantine"]
+console = "listQuarantinedBars"
+cli = "stonks data quarantine list"
+mcp = "list_quarantined_bars"
+
+[[capability]]
+id = "data.quarantine_release"
+domain = "data"
+title = "Release one bar that was set aside into the price store, with a reason (admins)"
+routes = ["POST /api/data/quarantine/{bar_id}/release"]
 console = { limited = "admin data repair, done from the CLI or the API (docs/retention.md)" }
-cli = ["stonks data quarantine list", "stonks data quarantine release"]
+cli = "stonks data quarantine release"
 mcp = { limited = "admin data repair, never from the assistant" }
+
+[[capability]]
+id = "data.holds"
+domain = "data"
+title = "See the halt and the buys our data holds back, with the tickers, the reason and PAPER or LIVE"
+routes = ["GET /api/data/holds"]
+console = "getDataHolds"
+cli = { limited = "a view over stonks halts list, stonks health and the last trading run" }
+mcp = { limited = "a view over list_halts, get_price_check and list_ticks" }
 
 [[capability]]
 id = "ops.retention"
@@ -113,11 +131,15 @@ mcp = "search_instruments"
 [[capability]]
 id = "market.indices"
 domain = "data"
-title = "List market indices and add an index's members to a ticker list"
-routes = ["GET /api/market/indices", "GET /api/market/indices/{index_id}/members"]
-console = ["listIndices", "getIndexMembers"]
+title = "List market indices, fetch one that is not stored, and add its members to a ticker list"
+routes = [
+  "GET /api/market/indices",
+  "GET /api/market/indices/{index_id}/members",
+  "POST /api/market/indices/{index_id}/fetch",
+]
+console = ["listIndices", "getIndexMembers", "startIndexFetch"]
 cli = { limited = "the CLI names an index through stonks universe create --kind index" }
-mcp = ["list_indices", "get_index_members"]
+mcp = ["list_indices", "get_index_members", "fetch_index"]
 
 [[capability]]
 id = "market.bars"
@@ -397,8 +419,12 @@ mcp = "check_factor_expression"
 id = "factors.values"
 domain = "lab"
 title = "Factor values across a universe at a date, ranked"
-routes = ["POST /api/factors/values"]
-console = "getFactorValues"
+routes = [
+  "POST /api/factors/values",
+  "POST /api/factors/values/jobs",
+  "GET /api/factors/values/jobs/{job_id}/result",
+]
+console = ["getFactorValues", "startFactorValues", "getFactorValuesResult"]
 cli = "stonks factors values"
 mcp = "get_factor_values"
 
@@ -691,7 +717,7 @@ mcp = ["list_studio_templates", "get_rule_schema", "validate_rule_spec"]
 id = "studio.drafts"
 domain = "studio"
 title = "Drafts: list, get, create, update"
-routes = ["GET /api/studio/drafts", "POST /api/studio/drafts", "GET /api/studio/drafts/{draft_id}", "PATCH /api/studio/drafts/{draft_id}"]
+routes = ["GET /api/studio/drafts", "POST /api/studio/drafts", "GET /api/studio/drafts/{draft_id}", "GET /api/studio/drafts/{draft_id}/jobs", "PATCH /api/studio/drafts/{draft_id}"]
 console = ["listDrafts", "createDraft", "getDraft", "updateDraft"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["list_drafts", "create_draft", "get_draft", "update_draft"]
@@ -2921,7 +2947,7 @@ routes = [
 ]
 console = ["sizeScreen", "submitScreenJob", "getScreenJobResult"]
 cli = { limited = "the CLI runs a screen directly, with the same candidate cap" }
-mcp = { limited = "run_screen runs directly, with the same candidate cap" }
+mcp = { limited = "run_screen starts the job by itself when the screen is too slow" }
 
 [[capability]]
 id = "screener.screens"
@@ -2984,7 +3010,10 @@ mcp = "list_screen_alert_events"
 id = "screener.alerts_run"
 domain = "operations"
 title = "Run every due screen alert now (the scheduler's screen_alerts job)"
-routes = ["POST /api/screener/alerts/evaluate"]
+routes = [
+  "POST /api/screener/alerts/evaluate",
+  "GET /api/screener/alerts/runs/{job_id}/result",
+]
 console = { limited = "an operator job the scheduler runs after each price update" }
 cli = "stonks screener alerts-run"
 mcp = { limited = "an operator job the scheduler runs after each price update" }

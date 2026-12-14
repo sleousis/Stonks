@@ -111,7 +111,11 @@ def ensure_options_allowed(broker: IbkrBroker, legs: Mapping[str, float], closin
     gate = broker.options_gate
     state = gate() if gate is not None else None
     if state is None or not state.allowed:
-        why = state.refusal if state is not None else "options live is off for this broker"
+        why = (
+            state.refusal
+            if state is not None
+            else "real-money options are turned off for this broker"
+        )
         raise LiveTradingRefusedError(why or "options may not open here")
 
 

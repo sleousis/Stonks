@@ -12,7 +12,11 @@ logic lives here, and heavy imports stay inside the functions so
 - :func:`call` runs a service call and turns its refusals into a usage
   error (exit code 2, no traceback).
 - :func:`parse_day`, :func:`require_day` and :func:`split_csv` parse
-  option values.
+  option values, and :func:`check_tickers`, :func:`json_object` and
+  :func:`bar_interval` refuse a bad one.
+- :func:`confirm` and :func:`typed_phrase` are the only two ways a command
+  asks a question. Both refuse at once when nobody sits at a terminal, so
+  a scheduled run never hangs on a prompt (REQ-API-CLI-9, REQ-API-CLI-17).
 - :func:`app_client` and :func:`ask_app` talk to the running app, for the
   commands only the app itself can do.
 - :func:`set_acting_admin` takes the root ``--as <email>`` option
@@ -29,6 +33,8 @@ logic lives here, and heavy imports stay inside the functions so
 
 from __future__ import annotations
 
+import re
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -304,3 +310,78 @@ def audit_shell(
         typer.echo(f"warning: the audit row for {action} was not written ({exc})", err=True)
         return False
     return True
+
+
+#: A ticker as any source writes it: ``AAPL.US``, ``BTC-USD.CC``, ``^GSPC``,
+#: ``GC=F``, ``M&M.NSE``. It only keeps typing mistakes out.
+_TICKER = re.compile(r"[A-Za-z0-9^][A-Za-z0-9.\-_^=&$+/]{0,39}")
+
+
+def check_tickers(value: str | None) -> str | None:
+    """Option callback for a comma-separated ticker list. A list that names
+    none, or an entry that is no ticker, is a usage error. An empty list
+    must never read as "not given", which would widen the command to the
+    whole universe."""
+    if value is None:
+        return None
+    names = split_csv(value)
+    if not names:
+        raise typer.BadParameter("name at least one ticker, e.g. AAPL.US")
+    bad = [name for name in names if not _TICKER.fullmatch(name)]
+    if bad:
+        raise typer.BadParameter(f"not a ticker: {', '.join(repr(b) for b in bad)}")
+    return value
+
+
+def json_object(value: str | None) -> str | None:
+    """Option callback for a JSON object. Returns the text unchanged."""
+    import json
+
+    if value is None:
+        return None
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise typer.BadParameter(f"not valid JSON ({exc})") from None
+    if not isinstance(parsed, dict):
+        raise typer.BadParameter("must be a JSON object")
+    return value
+
+
+def bar_interval(value: str) -> str:
+    """Option callback for a bar interval (``1d``, ``4h``, ``5m``)."""
+    from stonks.core.interval import Interval
+
+    try:
+        Interval.parse(value)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    return value
+
+
+# ---- questions ----------------------------------------------------------------------
+
+
+def interactive() -> bool:
+    """True when a person sits at the terminal (stdin is a TTY)."""
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
+def confirm(question: str, *, yes: bool) -> None:
+    """Ask a yes or no question. ``--yes`` answers it. Without a terminal it
+    is a usage error, and a "no" aborts."""
+    if yes:
+        return
+    if not interactive():
+        raise typer.BadParameter("this asks before it goes on, and no one is here: add --yes")
+    if not typer.confirm(question):
+        raise typer.Abort()
+
+
+def typed_phrase(prompt: str, *, unchanged: str) -> str:
+    """The words a person types for a real-money or trading action. No
+    option answers it (REQ-API-CLI-8), so without a terminal it is a usage
+    error. ``unchanged`` says what did not happen."""
+    if not interactive():
+        raise typer.BadParameter(f"this needs words typed at a terminal; {unchanged}")
+    return typer.prompt(prompt)

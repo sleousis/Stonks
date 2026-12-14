@@ -18,18 +18,34 @@ SPEC = {"filters": [{"metric": "price", "min": 19.5}]}
 def _service(app, settings, seeded):
     services = app.state.services
     services.screen_alerts = ScreenAlertService(
-        services.context, publisher=lambda state: NotificationRouter(state, {}).publish
+        services.context,
+        services.runner,
+        publisher=lambda state: NotificationRouter(state, {}).publish,
     )
     with DuckDBLake(settings.lake.path) as lake:
         seed_market(lake)
 
 
-def _screen(client, who, name="Pricey") -> str:
+def _screen(client, who, name="Pricey", spec=SPEC) -> str:
     made = client.post(
-        "/api/screener/screens", json={"name": name, "spec": SPEC}, headers=who["headers"]
+        "/api/screener/screens", json={"name": name, "spec": spec}, headers=who["headers"]
     )
     assert made.status_code == 201, made.text
     return made.json()["id"]
+
+
+def _evaluate(client, who, as_of: str) -> dict:
+    """Run every due alert as the job and return its counts."""
+    queued = client.post(
+        "/api/screener/alerts/evaluate", json={"as_of": as_of}, headers=who["headers"]
+    )
+    assert queued.status_code == 202, queued.text
+    assert queued.json()["kind"] == "screen_alerts_run"
+    job = client.app.state.services.runner.wait(queued.json()["id"], timeout=60)
+    assert job.status == "succeeded", job.error
+    out = client.get(f"/api/screener/alerts/runs/{job.id}/result", headers=who["headers"])
+    assert out.status_code == 200, out.text
+    return out.json()
 
 
 def test_turn_an_alert_on_change_it_and_off(client, people):
@@ -91,14 +107,9 @@ def test_the_operator_run_sets_a_baseline_then_alerts_the_owner(client, people):
         client.post("/api/screener/alerts/evaluate", json={}, headers=alice["headers"]).status_code
         == 403
     )
-    first = client.post(
-        "/api/screener/alerts/evaluate", json={"as_of": "2024-02-01"}, headers=ada["headers"]
-    )
-    assert first.status_code == 200, first.text
-    assert first.json()["baselines"] == 1 and first.json()["fired"] == 0
-    second = client.post(
-        "/api/screener/alerts/evaluate", json={"as_of": "2024-12-31"}, headers=ada["headers"]
-    ).json()
+    first = _evaluate(client, ada, "2024-02-01")
+    assert first["baselines"] == 1 and first["fired"] == 0
+    second = _evaluate(client, ada, "2024-12-31")
     assert second["fired"] == 1 and second["published"] == 1
     events = client.get("/api/screener/alerts/events", headers=alice["headers"]).json()
     assert events["total"] == 1
@@ -109,3 +120,61 @@ def test_the_operator_run_sets_a_baseline_then_alerts_the_owner(client, people):
     assert any("1 new name in Pricey" in n["title"] for n in feed["items"])
     alert = client.get(f"/api/screener/screens/{sid}/alert", headers=alice["headers"]).json()
     assert alert["last_as_of"] == "2024-12-31" and alert["matched"] == 2
+
+
+def test_a_person_holds_at_most_the_cap(client, people, settings):
+    alice, bob = people["alice"], people["bob"]
+    settings.screener.max_alerts = 2
+    sids = [_screen(client, alice, name=f"S{i}") for i in range(3)]
+
+    def put(who, sid, body):
+        return client.put(f"/api/screener/screens/{sid}/alert", json=body, headers=who["headers"])
+
+    assert put(alice, sids[0], {}).status_code == 200
+    # A switched off alert still counts: it is kept, with its matches.
+    assert put(alice, sids[1], {"enabled": False}).status_code == 200
+    over = put(alice, sids[2], {})
+    assert over.status_code == 409
+    assert "at most 2" in over.json()["detail"]
+    # Changing one you have still works, and so does another person's first.
+    assert put(alice, sids[1], {"enabled": True}).status_code == 200
+    assert put(bob, _screen(client, bob), {}).status_code == 200
+    # Room again after a delete.
+    client.delete(f"/api/screener/screens/{sids[0]}/alert", headers=alice["headers"])
+    assert put(alice, sids[2], {}).status_code == 200
+
+
+def test_a_slow_screen_is_cut_off_and_the_others_still_run(client, people, monkeypatch, settings):
+    """The real cut: the query is stopped on the lake, the error is on the
+    slow alert only, and the next person's alert runs on the same lake."""
+    from stonks.app import screen_alerts as module
+
+    settings.screener.alert_seconds = 1.0
+    alice, bob, ada = people["alice"], people["bob"], people["ada"]
+    slow = _screen(client, alice, name="Slow", spec={**SPEC, "limit": 7})
+    fast = _screen(client, bob, name="Fast")
+    for who, sid in ((alice, slow), (bob, fast)):
+        client.put(f"/api/screener/screens/{sid}/alert", json={}, headers=who["headers"])
+    real = module.run_screen
+
+    def run_screen(lake, spec, as_of, **kw):
+        if spec.limit == 7:
+            lake.con.execute(
+                "SELECT count(*) FROM range(100000000) a, range(100000) b"
+                " WHERE (a.range * b.range) % 7 = 3"
+            ).fetchall()
+        return real(lake, spec, as_of, **kw)
+
+    monkeypatch.setattr(module, "run_screen", run_screen)
+    out = _evaluate(client, ada, "2024-12-31")
+    assert (out["ran"], out["failed"]) == (1, 1)
+    bad = client.get(f"/api/screener/screens/{slow}/alert", headers=alice["headers"]).json()
+    assert "took longer than 1 seconds" in bad["last_error"] and bad["last_as_of"] is None
+    good = client.get(f"/api/screener/screens/{fast}/alert", headers=bob["headers"]).json()
+    assert good["last_error"] is None and good["last_as_of"] == "2024-12-31"
+
+
+def test_only_operators_read_a_run(client, people):
+    path = "/api/screener/alerts/runs/nope/result"
+    assert client.get(path, headers=people["alice"]["headers"]).status_code == 403
+    assert client.get(path, headers=people["ada"]["headers"]).status_code == 404

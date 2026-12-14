@@ -9,6 +9,12 @@
         ': sample holdings and prices, never mixed with your own portfolios.' | t
       }}
     </p>
+    @if (noPrices()) {
+      <div class="callout" data-tone="warn" role="note">
+        <p class="callout-title">{{ 'No price data yet' | t }}</p>
+        <p>{{ hints.firstLoad() | t }}</p>
+      </div>
+    }
     @if (guide.error(); as err) {
       <app-error-state
         [title]="'Could not load your steps' | t"

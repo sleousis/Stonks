@@ -7495,6 +7495,88 @@
         "title": "DataCoverage",
         "type": "object"
       },
+      "DataHaltView": {
+        "description": "The open operational halt, when stale or disputed prices opened it.",
+        "properties": {
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/HoldBook"
+            },
+            "title": "Books",
+            "type": "array"
+          },
+          "halt_id": {
+            "title": "Halt Id",
+            "type": "integer"
+          },
+          "more": {
+            "default": 0,
+            "title": "More",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "stale_price",
+              "price_gap",
+              "quarantine"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "since": {
+            "title": "Since",
+            "type": "string"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "halt_id",
+          "since",
+          "reason",
+          "tickers",
+          "books"
+        ],
+        "title": "DataHaltView",
+        "type": "object"
+      },
+      "DataHoldsView": {
+        "properties": {
+          "halt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataHaltView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "held_orders": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/HeldOrderView"
+            },
+            "title": "Held Orders",
+            "type": "array"
+          },
+          "held_tickers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/HeldTickerView"
+            },
+            "title": "Held Tickers",
+            "type": "array"
+          }
+        },
+        "title": "DataHoldsView",
+        "type": "object"
+      },
       "DataSourceInfo": {
         "properties": {
           "configured": {
@@ -7515,6 +7597,17 @@
               }
             ],
             "title": "Detail"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
           },
           "id": {
             "enum": [
@@ -9308,6 +9401,52 @@
         "title": "DraftCreate",
         "type": "object"
       },
+      "DraftJob": {
+        "description": "A draft's background job and the request it ran, so a client can\nshow the job again and send the same request once more.",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          },
+          "request": {
+            "additionalProperties": true,
+            "title": "Request",
+            "type": "object"
+          }
+        },
+        "required": [
+          "job",
+          "request"
+        ],
+        "title": "DraftJob",
+        "type": "object"
+      },
+      "DraftJobs": {
+        "description": "The newest backtest and lab run of a draft, in whatever state they\nare. The same on every device and after a reload.",
+        "properties": {
+          "backtest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lab_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "DraftJobs",
+        "type": "object"
+      },
       "DraftLabRunRequest": {
         "description": "A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A\nrule draft's spec is fixed (it has no tunable parameters); a code\ndraft's class is tuned over its parameter space. Registering\n(``register_strategy`` always, ``register_if_passes`` only on a pass)\nlinks the new strategy to the draft.",
         "properties": {
@@ -10828,6 +10967,17 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           }
         },
         "required": [
@@ -11241,6 +11391,10 @@
             "title": "Pending Closes",
             "type": "integer"
           },
+          "real_money": {
+            "title": "Real Money",
+            "type": "boolean"
+          },
           "silent_seconds": {
             "anyOf": [
               {
@@ -11251,6 +11405,18 @@
               }
             ],
             "title": "Silent Seconds"
+          },
+          "stage": {
+            "enum": [
+              "starting",
+              "live",
+              "stale",
+              "crashed",
+              "closed",
+              "stopped"
+            ],
+            "title": "Stage",
+            "type": "string"
           },
           "started_at": {
             "format": "date-time",
@@ -11294,6 +11460,8 @@
           "calendar",
           "state",
           "live",
+          "stage",
+          "real_money",
           "started_at",
           "updated_at",
           "stopped_at",
@@ -14301,6 +14469,17 @@
             "title": "Detail",
             "type": "string"
           },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -14645,6 +14824,84 @@
         "title": "HeatmapView",
         "type": "object"
       },
+      "HeldOrderView": {
+        "description": "New buys of ``ticker`` our data held back.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/HoldBook"
+            },
+            "title": "Books",
+            "type": "array"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "stale_price",
+              "price_gap",
+              "quarantine"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "reason",
+          "detail",
+          "as_of",
+          "books"
+        ],
+        "title": "HeldOrderView",
+        "type": "object"
+      },
+      "HeldTickerView": {
+        "description": "A ticker the reader's portfolios hold.",
+        "properties": {
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/HoldBook"
+            },
+            "title": "Books",
+            "type": "array"
+          },
+          "live": {
+            "description": "At least one of the portfolios trades real money.",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "live",
+          "books"
+        ],
+        "title": "HeldTickerView",
+        "type": "object"
+      },
       "HistoryRecord": {
         "description": "One line of ``history.jsonl`` per finished deploy attempt (CD-25).",
         "properties": {
@@ -14807,6 +15064,31 @@
           "result"
         ],
         "title": "HistoryRecord",
+        "type": "object"
+      },
+      "HoldBook": {
+        "description": "One of the reader's portfolios, PAPER or LIVE.",
+        "properties": {
+          "live": {
+            "description": "The book trades real money (LIVE). False: PAPER.",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "title": "Portfolio Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "portfolio_name",
+          "live"
+        ],
+        "title": "HoldBook",
         "type": "object"
       },
       "HoldingAgreement": {
@@ -15304,7 +15586,6 @@
         "description": "An index constituent history as CSV (``date,ticker,action`` with\n``add``, ``remove`` or ``member``) or JSON (``as_of``,\n``constituents``, ``changes``).",
         "properties": {
           "content": {
-            "maxLength": 20000000,
             "minLength": 1,
             "title": "Content",
             "type": "string"
@@ -15535,6 +15816,22 @@
       },
       "IngestRequest": {
         "properties": {
+          "chains": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Chains",
+            "type": "array"
+          },
+          "countries": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
           "exchange": {
             "anyOf": [
               {
@@ -15545,6 +15842,22 @@
               }
             ],
             "title": "Exchange"
+          },
+          "filers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Filers",
+            "type": "array"
+          },
+          "indicators": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Indicators",
+            "type": "array"
           },
           "interval": {
             "anyOf": [
@@ -15557,6 +15870,18 @@
             ],
             "title": "Interval"
           },
+          "intraday_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intraday Since"
+          },
           "kind": {
             "enum": [
               "prices",
@@ -15564,7 +15889,17 @@
               "fundamentals",
               "metadata",
               "borrow",
-              "options"
+              "options",
+              "funds",
+              "macro",
+              "tvl",
+              "fx",
+              "filings",
+              "insiders",
+              "holdings",
+              "aggregate",
+              "all_intervals",
+              "statement_audit"
             ],
             "title": "Kind",
             "type": "string"
@@ -15575,6 +15910,14 @@
               "type": "string"
             },
             "title": "Markets",
+            "type": "array"
+          },
+          "pairs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Pairs",
             "type": "array"
           },
           "since": {
@@ -15598,6 +15941,17 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "target_interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Interval"
           },
           "tickers": {
             "default": [],
@@ -16597,6 +16951,48 @@
           "note"
         ],
         "title": "IntradayPnlView",
+        "type": "object"
+      },
+      "IntradaySnapshotPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IntradaySnapshotView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "IntradaySnapshotPage",
         "type": "object"
       },
       "IntradaySnapshotView": {
@@ -27046,37 +27442,6 @@
         "title": "Page[InstrumentView]",
         "type": "object"
       },
-      "Page_IntradaySnapshotView_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/IntradaySnapshotView"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[IntradaySnapshotView]",
-        "type": "object"
-      },
       "Page_Job_": {
         "properties": {
           "items": {
@@ -33762,6 +34127,17 @@
           "detail": {
             "title": "Detail",
             "type": "string"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
           },
           "second_close": {
             "anyOf": [
@@ -44287,6 +44663,42 @@
             "title": "Deadman Minutes",
             "type": "integer"
           },
+          "engine_books": {
+            "title": "Engine Books",
+            "type": "integer"
+          },
+          "engine_enabled": {
+            "title": "Engine Enabled",
+            "type": "boolean"
+          },
+          "engine_note": {
+            "title": "Engine Note",
+            "type": "string"
+          },
+          "engine_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Problem"
+          },
+          "engine_state": {
+            "enum": [
+              "off",
+              "not_started",
+              "starting",
+              "live",
+              "stale",
+              "crashed",
+              "closed"
+            ],
+            "title": "Engine State",
+            "type": "string"
+          },
           "engines": {
             "items": {
               "$ref": "#/components/schemas/EngineView"
@@ -44308,11 +44720,20 @@
           "streaming_enabled": {
             "title": "Streaming Enabled",
             "type": "boolean"
+          },
+          "streaming_note": {
+            "title": "Streaming Note",
+            "type": "string"
           }
         },
         "required": [
           "as_of",
+          "engine_enabled",
+          "engine_books",
+          "engine_state",
+          "engine_note",
           "streaming_enabled",
+          "streaming_note",
           "source",
           "deadman_minutes",
           "stale_after_seconds",
@@ -50011,7 +50432,6 @@
           "csv": {
             "anyOf": [
               {
-                "maxLength": 5000000,
                 "type": "string"
               },
               {
@@ -50212,7 +50632,6 @@
           "csv": {
             "anyOf": [
               {
-                "maxLength": 5000000,
                 "type": "string"
               },
               {
@@ -71343,9 +71762,87 @@
         "x-permission": "operations.run"
       }
     },
+    "/api/data/holds": {
+      "get": {
+        "description": "What our data is holding back: the halt that stale or disputed prices\nopened, the buys left out for want of a good price, and the tickers your\nportfolios hold. Each names its tickers, the reason and your portfolios\nwith PAPER or LIVE.",
+        "operationId": "getDataHolds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataHoldsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Holds",
+        "tags": [
+          "data rules"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/data/quarantine": {
       "get": {
-        "description": "Bars the ingest quality checks kept out of the bar store, newest\nfirst, one page at a time. Released ones only with ``include_released``.",
+        "description": "Bars the ingest quality checks kept out of the bar store, newest\nfirst, one page at a time: by ticker, by the bar's own day and by\nreason. Released ones only with ``include_released``.",
         "operationId": "listQuarantinedBars",
         "parameters": [
           {
@@ -71355,6 +71852,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 40,
                   "type": "string"
                 },
                 {
@@ -71372,6 +71870,70 @@
               "default": false,
               "title": "Include Released",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Bars of this day or later.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bars of this day or later.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Bars of this day or earlier.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bars of this day or earlier.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "Only bars set aside for this reason.",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "missing_price",
+                    "non_positive_price",
+                    "high_below_low",
+                    "close_out_of_range",
+                    "duplicate_timestamp",
+                    "price_spike"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only bars set aside for this reason.",
+              "title": "Reason"
             }
           },
           {
@@ -74486,7 +75048,7 @@
     },
     "/api/factors/values": {
       "post": {
-        "description": "Each universe name's factor value known at the close of ``as_of``,\nbest first in the factor's direction.",
+        "description": "Each universe name's factor value known at the close of ``as_of``,\nbest first in the factor's direction. Over ``[factors]\nvalues_job_tickers`` names, or once it takes longer than a request may,\nthe answer is a 409 ``needs_job``: start it at\n``POST /api/factors/values/jobs``.",
         "operationId": "getFactorValues",
         "requestBody": {
           "content": {
@@ -74566,6 +75128,183 @@
           }
         ],
         "summary": "Factor Values",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/factors/values/jobs": {
+      "post": {
+        "description": "The same values as a background job you can follow and cancel, for a\nbig universe or a slow formula (at most 5,000 names). Read them at\n``GET /api/factors/values/jobs/{job_id}/result``.",
+        "operationId": "startFactorValues",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorValuesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Factor Values",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/factors/values/jobs/{job_id}/result": {
+      "get": {
+        "description": "The values of a succeeded job (409 until it has succeeded).",
+        "operationId": "getFactorValuesResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorValuesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Factor Values Result",
         "tags": [
           "factors"
         ],
@@ -83900,7 +84639,7 @@
     },
     "/api/market/indices": {
       "get": {
-        "description": "Indices to add tickers from: every index whose history is stored,\nwith its member count today, then the indices a source can fetch\n(``stored`` false: reading their members uses vendor calls once).",
+        "description": "Indices to add tickers from: every index whose history is stored,\nwith its member count today, then the indices a source can fetch\n(``stored`` false: they need a fetch first, which uses vendor calls once).",
         "operationId": "listIndices",
         "responses": {
           "200": {
@@ -83979,9 +84718,100 @@
         ]
       }
     },
+    "/api/market/indices/{index_id}/fetch": {
+      "post": {
+        "description": "Queue the fetch of an index that is not stored yet. It uses vendor\ncalls from the one daily budget. Then read the members.",
+        "operationId": "startIndexFetch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "index_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9_]{0,63}$",
+              "title": "Index Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Index Fetch",
+        "tags": [
+          "market"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
     "/api/market/indices/{index_id}/members": {
       "get": {
-        "description": "The index's members on a day, from the stored history. An index\nthat is not stored yet is fetched from its source and stored first,\nwhich needs ``lab.run`` (403 otherwise, 502 when the source fails).",
+        "description": "The index's members on a day, from the stored history. It never calls\na vendor: an index that is not stored yet is a 409 ``needs_job``, and\n``POST /api/market/indices/{index_id}/fetch`` stores it.",
         "operationId": "getIndexMembers",
         "parameters": [
           {
@@ -84036,16 +84866,6 @@
             },
             "description": "Unauthorized"
           },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Fetching the index needs lab.run"
-          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -84075,16 +84895,6 @@
               }
             },
             "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "The index source failed"
           },
           "503": {
             "content": {
@@ -84598,7 +85408,7 @@
     },
     "/api/model-versions/retrain": {
       "post": {
-        "description": "Queue a retrain of the strategies that learn from data. Each fit\nbecomes a candidate version, and nothing trades until a swap. Fetch the\nresult from ``GET /api/model-versions/jobs/{job_id}/result``.",
+        "description": "Queue a retrain of the strategies that learn from data. Each fit\nbecomes a candidate version, and nothing trades until a swap. A strategy\nis retrained once at a time: while a job already retrains everything\nasked for, that job is returned instead of a new one. Fetch the result\nfrom ``GET /api/model-versions/jobs/{job_id}/result``.",
         "operationId": "startModelRetrain",
         "requestBody": {
           "content": {
@@ -94552,7 +95362,7 @@
     },
     "/api/risk/intraday": {
       "get": {
-        "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first: realised and unrealised P&L from live marks, fees,\nthe drawdown from the day's high, exposure and mark freshness.",
+        "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first: realised and unrealised P&L from live marks, fees,\nthe drawdown from the day's high, exposure and mark freshness. While\nintraday P&L is turned off, ``note`` says so in one sentence.",
         "operationId": "listIntradaySnapshots",
         "parameters": [
           {
@@ -94660,7 +95470,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_IntradaySnapshotView_"
+                  "$ref": "#/components/schemas/IntradaySnapshotPage"
                 }
               }
             },
@@ -95608,7 +96418,7 @@
     },
     "/api/screener/alerts/evaluate": {
       "post": {
-        "description": "Run every due screen alert of every person now (the scheduler runs\nthis after each price ingest).",
+        "description": "Queue a run of every due screen alert of every person (the scheduler\ndoes this after each price ingest). One slow screen is cut off and\nrecorded as an error on its alert. Read the counts at\n``GET /api/screener/alerts/runs/{job_id}/result``.",
         "operationId": "evaluateScreenAlerts",
         "requestBody": {
           "content": {
@@ -95628,11 +96438,11 @@
           }
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScreenAlertRunView"
+                  "$ref": "#/components/schemas/Job"
                 }
               }
             },
@@ -95825,6 +96635,96 @@
         "tags": [
           "screener"
         ]
+      }
+    },
+    "/api/screener/alerts/runs/{job_id}/result": {
+      "get": {
+        "description": "The counts of a finished alert run (409 until it has succeeded).",
+        "operationId": "getScreenAlertRunResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenAlertRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Screen Alert Run Result",
+        "tags": [
+          "screener"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/screener/jobs": {
@@ -97839,7 +98739,7 @@
     },
     "/api/sources": {
       "get": {
-        "description": "Data sources an ingest request can name, and whether each is configured.",
+        "description": "Data sources an ingest request can name, and whether each is configured.\n``error_detail`` (why a source failed to load) is for admins only.",
         "operationId": "listDataSources",
         "responses": {
           "200": {
@@ -102813,6 +103713,104 @@
           "studio"
         ],
         "x-permission": "strategy.go_live"
+      }
+    },
+    "/api/studio/drafts/{draft_id}/jobs": {
+      "get": {
+        "description": "The draft's newest backtest and lab run with the request each ran, in\nwhatever state they are, so a reload or another device shows the same.",
+        "operationId": "getDraftJobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftJobs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Draft Jobs",
+        "tags": [
+          "studio"
+        ]
       }
     },
     "/api/studio/drafts/{draft_id}/lab-runs": {
@@ -109679,6 +110677,14 @@
       "meaning": "The name is not allowed.",
       "refusal": false,
       "status": 422
+    },
+    {
+      "action": "Start it as a background job. The detail names the route.",
+      "code": "needs_job",
+      "generic": false,
+      "meaning": "This takes longer than a request may.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Sign in again.",

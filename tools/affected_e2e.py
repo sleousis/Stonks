@@ -200,6 +200,7 @@ AREAS: tuple[Area, ...] = (
             "test_journeys_ux_lab.py",
             "test_journeys_ticker_field.py",
             "test_journeys_strategies.py",
+            "test_journeys_studio_flow.py",
         ),
         pages=("lab", "studio"),
         services=("lab", "lab-choices", "studio", "factors", "research", "jobs-api"),
@@ -209,6 +210,8 @@ AREAS: tuple[Area, ...] = (
     Area(
         "data",
         tests=(
+            "test_journeys_data.py",
+            "test_journeys_empty_install.py",
             "test_journeys_universes.py",
             "test_journeys_ticker_field.py",
             "test_journeys_research.py",

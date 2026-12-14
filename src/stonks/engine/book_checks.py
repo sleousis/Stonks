@@ -14,16 +14,27 @@ of 2026-12-06).
   portfolio whose engine book names no tickers has no owner for the
   overlap, so the engine refuses to start.
 
-Both raise :class:`EngineBookError` with a plain sentence. The checks read
+- **No day trading on a small US margin account** (REQ-ADV-ENGINE-12).
+  The pattern day trader rule allows few day trades in a margin account
+  under a threshold (25,000 USD), and an intraday book makes them every
+  day. Such a book is refused when the engine is turned on and when it
+  starts, instead of stopping after a few trades. The threshold is the
+  account rules' ``pdt_equity_threshold``.
+
+All raise :class:`EngineBookError` with a plain sentence. The checks read
 the state DB only.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from stonks.logging import get_logger
+from stonks.production.rules._account_settings import AccountRulesSettings
 from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.engine.book_checks")
 
 #: Follow modes in which the daily trading run trades a portfolio.
 DAILY_TRADING_MODES: tuple[str, ...] = ("paper", "approve", "auto")
@@ -94,6 +105,80 @@ def check_sleeves(state: SqliteState, books: Sequence[Any]) -> dict[str, frozens
             "([[engine.books]] tickers), so every ticker has one owner."
         )
     return {b.portfolio_id: frozenset(b.tickers) for b in books if b.portfolio_id in shared}
+
+
+def reported_equity(broker: Any) -> float | None:
+    """The account equity ``broker`` reports, ``None`` when it does not say."""
+    read = getattr(broker, "fetch_account", None)
+    if not callable(read):
+        return None
+    try:
+        return float(getattr(read(), "equity"))  # noqa: B009 - any broker's account state
+    except Exception as exc:
+        _log.warning("engine.account_equity_unread", error=str(exc))
+        return None
+
+
+def simulated_equity(state: SqliteState, portfolio_id: str, initial_cash: float) -> float:
+    """What a simulated book is worth: its starting cash and its fills, each
+    holding at its last fill price."""
+    from stonks.engine.recovery import ledger_fills, ledger_portfolio
+
+    book = ledger_portfolio(state, portfolio_id, initial_cash)
+    last = {f.ticker: f.price for f in ledger_fills(state, portfolio_id)}
+    return book.cash + sum(qty * last.get(t, 0.0) for t, qty in book.positions.items())
+
+
+def check_day_trading(
+    state: SqliteState,
+    books: Sequence[Any],
+    rules: AccountRulesSettings,
+    *,
+    equity: Mapping[str, float | None] | None = None,
+) -> None:
+    """Refuse a book on a US margin account under the pattern day trader
+    threshold. ``equity``: what the broker reports per book id (``None``: it
+    did not say, which refuses, since the rule then applies). A broker book
+    missing from it is not judged yet: its broker was not asked."""
+    from stonks.accounts.rules.profiles import get_profile
+
+    threshold = rules.pdt_equity_threshold
+    for book in books:
+        profile = get_profile(state, book.portfolio_id)
+        if profile is None or profile.account_type != "margin" or profile.jurisdiction != "us":
+            continue
+        if book.broker == "simulated":
+            value: float | None = simulated_equity(state, book.portfolio_id, book.initial_cash)
+        elif equity is not None and book.id in equity:
+            value = equity[book.id]
+        else:
+            continue
+        if value is not None and value >= threshold:
+            continue
+        has = (
+            f"the account has {value:,.0f}"
+            if value is not None
+            else "the broker did not report the account's value"
+        )
+        raise EngineBookError(
+            f"intraday book {book.id} would day trade on a US margin account, and {has}. The "
+            f"pattern day trader rule needs at least {threshold:,.0f} USD. Add money, change the "
+            "account profile to a cash account, or remove the book."
+        )
+
+
+def config_problem(settings: Any, state: SqliteState) -> str | None:
+    """Why the engine would refuse its books, in plain words, or ``None``.
+    Reads the state DB only, so no broker is asked."""
+    books = settings.engine.books
+    try:
+        check_sleeves(state, books)
+        check_day_trading(state, books, settings.production.risk.rules.account_rules)
+        check_delayed_quotes(settings.streaming.accept_delayed_quotes, state, books)
+    except EngineBookError as exc:
+        text = str(exc)
+        return text[:1].upper() + text[1:]
+    return None
 
 
 def engine_sleeves(engine: Any) -> dict[str, frozenset[str]]:

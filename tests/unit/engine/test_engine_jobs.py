@@ -110,6 +110,30 @@ def test_start_skips_when_an_engine_already_runs(settings, launcher) -> None:
     assert not launcher.calls
 
 
+def test_start_fails_with_the_reason_when_the_books_are_refused(settings, launcher) -> None:
+    """REQ-ADV-ENGINE-12: no process is started only to exit at once."""
+    from stonks.accounts.rules import AccountProfile
+    from stonks.accounts.rules.profiles import set_profile
+    from stonks.store.state import SqliteState
+
+    settings.engine.books[0].initial_cash = 10_000.0
+    with SqliteState(settings.state.path) as state:
+        state.migrate()
+        set_profile(state, AccountProfile("pf_default", "us", "margin"), actor="u")
+    out = LOCAL_ACTIONS.get("engine_start")(ctx(settings, "engine_start"))
+    assert (out.status, out.detail["reason"]) == ("failed", "books_refused")
+    assert "pattern day trader" in out.detail["problem"]
+    assert not launcher.calls
+
+
+def test_the_default_schedule_brackets_the_session() -> None:
+    """REQ-ADV-PROC-5: open minus 15 minutes, close plus 10 minutes."""
+    jobs = {j.name: j for j in Settings().scheduler.jobs}
+    start, stop = jobs["engine_start"].trigger, jobs["engine_stop"].trigger
+    assert (start.anchor, start.offset_minutes) == ("open", -15)
+    assert (stop.anchor, stop.offset_minutes) == ("close", 10)
+
+
 @pytest.mark.parametrize("registry", REGISTRIES, ids=lambda r: r.backend)
 def test_stop_skips_when_nothing_runs(registry, settings) -> None:
     out = registry.get("engine_stop")(ctx(settings, "engine_stop"))
@@ -124,7 +148,8 @@ def test_stop_asks_the_engine_to_stop_and_fails_when_it_hangs(settings) -> None:
     lock = ctl.acquire()
     try:
         out = LOCAL_ACTIONS.get("engine_stop")(ctx(settings, "engine_stop"))
-        assert ctl.stop_requested()
+        request = ctl.stop_request()
+        assert request is not None and request.actor == "service:scheduler"
     finally:
         lock.release()
     assert out.status == "failed"

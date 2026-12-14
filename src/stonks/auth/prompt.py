@@ -6,16 +6,29 @@ from __future__ import annotations
 
 import getpass
 import os
+import sys
 
 from stonks.app.errors import AppError
 
 PASSWORD_ENV = "STONKS_AUTH_PASSWORD"
 
 
+class NoTerminalError(AppError):
+    """A password has to be typed and nobody sits at a terminal."""
+
+
+def at_terminal() -> bool:
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
 def read_new_password() -> str:
     from_env = os.environ.get(PASSWORD_ENV)
     if from_env:
         return from_env
+    # getpass reads the console itself, so it would wait for ever in a
+    # scheduled run (REQ-API-CLI-17).
+    if not at_terminal():
+        raise NoTerminalError(f"no terminal to type a password at: set {PASSWORD_ENV}")
     first = getpass.getpass("New password: ")
     if getpass.getpass("Repeat it: ") != first:
         raise AppError("the passwords differ")

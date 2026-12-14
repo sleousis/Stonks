@@ -42,7 +42,11 @@ describe('ModelsPage', () => {
     fixture.detectChanges();
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // The last retrain, looked up for a reload.
+    http.match((r) => r.url.startsWith('/api/jobs?')).forEach((r) => r.flush(page([])));
+    http.verify();
+  });
 
   it('lists each candidate with a link to its versions tab', async () => {
     await render([CANDIDATE_V2]);

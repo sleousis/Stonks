@@ -12,12 +12,14 @@ from pydantic import BaseModel, ConfigDict
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
 from stonks.app.screen_alerts import (
+    SCREEN_ALERTS_JOB,
     ScreenAlertEventView,
     ScreenAlertRunView,
-    ScreenAlertService,
     ScreenAlertSet,
     ScreenAlertView,
 )
@@ -39,18 +41,12 @@ class ScreenAlertRunRequest(BaseModel):
     as_of: date | None = None
 
 
-def _service(services: ServicesDep) -> ScreenAlertService:
-    # Tests may put a configured service on ``services.screen_alerts``.
-    found = getattr(services, "screen_alerts", None)
-    return found if isinstance(found, ScreenAlertService) else ScreenAlertService(services.context)
-
-
 @router.get("/alerts", response_model=Page[ScreenAlertView], operation_id="listScreenAlerts")
 def list_screen_alerts(
     services: ServicesDep, principal: PrincipalDep, page: PageDep
 ) -> Page[ScreenAlertView]:
     """Your screen alerts, oldest first, with the last day each ran."""
-    return page_of(_service(services).list(principal), page)
+    return page_of(services.screen_alerts.list(principal), page)
 
 
 @router.get(
@@ -65,23 +61,43 @@ def list_screen_alert_events(
     screen_id: Annotated[str | None, Query(max_length=64)] = None,
 ) -> Page[ScreenAlertEventView]:
     """When your screens found new names, newest first."""
-    return _service(services).events(
+    return services.screen_alerts.events(
         principal, screen_id=screen_id, limit=page.limit, offset=page.offset
     )
 
 
 @router.post(
     "/alerts/evaluate",
-    response_model=ScreenAlertRunView,
+    **JOB_CREATED,
     operation_id="evaluateScreenAlerts",
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
 def evaluate_screen_alerts(
-    services: ServicesDep, principal: PrincipalDep, body: ScreenAlertRunRequest | None = None
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+    body: ScreenAlertRunRequest | None = None,
+) -> Job:
+    """Queue a run of every due screen alert of every person (the scheduler
+    does this after each price ingest). One slow screen is cut off and
+    recorded as an error on its alert. Read the counts at
+    ``GET /api/screener/alerts/runs/{job_id}/result``."""
+    return accepted(
+        services.screen_alerts.submit(principal, body.as_of if body else None), response
+    )
+
+
+@router.get(
+    "/alerts/runs/{job_id}/result",
+    response_model=ScreenAlertRunView,
+    operation_id="getScreenAlertRunResult",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def get_screen_alert_run_result(
+    job_id: Annotated[str, Path(max_length=64)], services: ServicesDep, principal: PrincipalDep
 ) -> ScreenAlertRunView:
-    """Run every due screen alert of every person now (the scheduler runs
-    this after each price ingest)."""
-    return _service(services).evaluate_view(principal, body.as_of if body else None)
+    """The counts of a finished alert run (409 until it has succeeded)."""
+    return services.jobs.typed_result(job_id, SCREEN_ALERTS_JOB, ScreenAlertRunView, principal)
 
 
 @router.get(
@@ -91,7 +107,7 @@ def get_screen_alert(
     screen_id: ScreenId, services: ServicesDep, principal: PrincipalDep
 ) -> ScreenAlertView:
     """The alert on one of your saved screens (404 when it has none)."""
-    return _service(services).get(principal, screen_id)
+    return services.screen_alerts.get(principal, screen_id)
 
 
 @router.put(
@@ -105,7 +121,7 @@ def set_screen_alert(
 ) -> ScreenAlertView:
     """Turn the alert on for a saved screen, daily or weekly, or change it.
     The first run stores the matches and sends nothing."""
-    return _service(services).set(principal, screen_id, body)
+    return services.screen_alerts.set(principal, screen_id, body)
 
 
 @router.delete(
@@ -119,5 +135,5 @@ def delete_screen_alert(
     screen_id: ScreenId, services: ServicesDep, principal: PrincipalDep
 ) -> Response:
     """Remove the alert (the screen stays)."""
-    _service(services).delete(principal, screen_id)
+    services.screen_alerts.delete(principal, screen_id)
     return Response(status_code=204)

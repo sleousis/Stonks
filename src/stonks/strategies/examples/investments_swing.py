@@ -369,6 +369,7 @@ _CONTEXT_AREAS: tuple[tuple[str, str, str], ...] = (
     ("_swing_sizing", "sizing_params", "Sizing"),
     ("_swing_portfolio", "portfolio_params", "Sizing"),
     ("_swing_rank", "rank_params", "Ranking"),
+    ("_swing_evidence", "evidence_params", "Ranking"),
     ("_swing_minervini", "minervini_params", "Ranking"),
 )
 #: Playbook settings that are fractions, shown as percents.

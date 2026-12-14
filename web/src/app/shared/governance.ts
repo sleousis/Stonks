@@ -192,6 +192,10 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
   let note: string | null = null;
   let ticket: StatusChangeTicket | null = null;
   let broker: BrokerInfo | null = null;
+  // The button goes off while the report loads and loses focus with it: the
+  // dialog gives focus back to it (REQ-STRAT-UI-11).
+  const active = document.activeElement;
+  const returnTo = active instanceof HTMLElement && active !== document.body ? active : null;
   steps.busy?.(true);
   try {
     const [gate, brokerRead, followersRead] = await Promise.allSettled([
@@ -231,6 +235,7 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
       golive: report,
       goliveNote: note,
       ticket,
+      returnTo,
     });
     if (!body) return null;
 
@@ -267,6 +272,7 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
     golive: report,
     goliveNote: note,
     ticket,
+    returnTo,
   });
   if (!override) return null;
 

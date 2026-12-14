@@ -288,3 +288,28 @@ def test_members_default_to_the_utc_date(client, monkeypatch):
     )
     members = client.get("/api/universes/utc/members").json()
     assert members["as_of"] == "2031-05-06"
+
+
+def test_files_over_their_cap_are_a_409_that_names_it(client):
+    """REQ-UNIV-OPEN-2: size caps only, each a plain 409. The body limit
+    for uploads is larger, so the route gets to say it."""
+    line = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.US\n"
+    big_list = "ticker\n" + line * (10_000_000 // len(line) + 1)
+    made = client.post(
+        "/api/universes", json={"id": "big", "kind": "list", "csv": big_list}, headers=AUTH
+    )
+    assert made.status_code == 409, made.text[:300]
+    assert "at most 10 MB" in made.json()["detail"]
+    small = {"id": "small", "kind": "list", "csv": "ticker\nUP.US\n"}
+    assert client.post("/api/universes", json=small, headers=AUTH).status_code == 201
+    changed = client.put(
+        "/api/universes/small", json={"kind": "list", "csv": big_list}, headers=AUTH
+    )
+    assert changed.status_code == 409 and "at most 10 MB" in changed.json()["detail"]
+    history = client.post(
+        "/api/universes/index-history",
+        json={"index_id": "toy", "content": "x" * 20_000_001},
+        headers=AUTH,
+    )
+    assert history.status_code == 409, history.text[:300]
+    assert "at most 20 MB" in history.json()["detail"]

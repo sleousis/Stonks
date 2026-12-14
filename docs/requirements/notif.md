@@ -217,9 +217,9 @@ Scope map: producers (tick, halts, price alerts, screen alerts, calendar event a
 | REQ-NOTIF-BRIEF-4 | One person's failed briefing never stops the others, and the run reports people, sent and failed. | must | existing | `app/briefings.py:109-122` |
 | REQ-NOTIF-BRIEF-5 | The push, email and Telegram copy of a briefing is a one-line teaser without amounts, and the full text opens in the app at that briefing's own conversation. | must | existing | `src/stonks/app/briefings.py` (`_deliver`) sends a fixed teaser and links to `/assistant/<conversation>`; `tests/integration/app/test_briefings.py`. Source: `notify/events.py:1-7` payload rule |
 | REQ-NOTIF-BRIEF-6 | No briefing is sent on a day the person's markets are closed. | should | partial | The session trigger skips non-sessions of the scheduler's calendar (`scheduling/config.py:293-305`), not each person's markets. |
-| REQ-NOTIF-BRIEF-7 | A briefing names each portfolio with its PAPER or LIVE stamp. | must | new | The prompt does not ask for it (`assistant/briefings.py` PROMPTS). Source: paper vs live rule |
+| REQ-NOTIF-BRIEF-7 | A briefing names each portfolio with its PAPER or LIVE stamp. | must | existing | `src/stonks/assistant/briefings.py` (`prompt_for`, `with_stamps` adds a stamp the model left out), stamps from `production/live/stamp.py`; `tests/integration/app/test_briefings.py`. Source: paper vs live rule |
 | REQ-NOTIF-BRIEF-8 | Each person's briefing has a time budget (default 120 s), and a timed-out or failed briefing leaves one feed note for that person instead of nothing. | should | new | (critic) Failures are counted in the run summary only (`app/briefings.py:109-122`). |
-| REQ-NOTIF-BRIEF-9 | When the local model is unreachable, the run sends no briefing to anyone and tells admins once per day. | must | new | (critic) Each person fails separately today (`app/briefings.py:109-122`); no install-level signal. Interaction: CHAT area, assistant settings. |
+| REQ-NOTIF-BRIEF-9 | When the local model is unreachable, the run sends no briefing to anyone and tells admins once per day. | must | existing | `src/stonks/app/briefings.py` (`_model_up`, `_tell_admins`, one alert per admin and day by dedupe key); `tests/integration/app/test_briefings.py`. (critic) |
 
 ## 13. Roles and access (ROLE)
 

@@ -58,10 +58,27 @@ Every `stonks` command ends with one of these codes, so a script or a scheduled 
 | `0` | It worked. | Nothing. |
 | `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance or a refused job. | Read the line the command printed. |
 | `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
-| `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Send the command through the app (`--server`, the console or the API), or free the port. |
+| `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Use the console or the API, see [below](#commands-while-the-app-runs), or free the port. |
 | `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
 | `130` | Stopped with Ctrl+C, also at a prompt. | Run it again. Long commands such as the backfill resume where they stopped. |
 <!-- exit-codes:end -->
+
+### Commands in scripts and scheduled tasks
+
+A command never waits for an answer nobody can give. With no terminal it ends with code 2 and one line:
+
+- A yes or no question needs `--yes` (`stonks plan confirm`). A delete always needs it.
+- Typed words for real money and trading (`PLACE LIVE ORDER`, `RESUME TRADING`, `APPROVE TICKETS`, the stage name) need a person. No option skips them.
+- A new password comes from `STONKS_AUTH_PASSWORD`.
+
+### Commands while the app runs
+
+DuckDB lets one process write the lake. While `stonks serve` holds it, a command that writes the lake sends its work to the app and says so. Long work becomes a job on the Jobs page.
+
+- Set `STONKS_CLI_TOKEN` to a personal API token. The app acts as that person, so leave `--user` out. Ingest, backfill, health and retention need an admin.
+- An order on a book that trades real money needs a fresh second factor, which a token never has. Place it in the console.
+- An option the app has no field for (`--workers`, `--json-out`, `universe refresh --as-of`) ends with code 3 and one line. It is never dropped in silence.
+- Commands that only read the lake end with code 3. Read the same thing in the console or through the API. Commands that use only the state database run as usual.
 
 ### Delivery numbers (DORA)
 
@@ -212,7 +229,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `algo_slices`: sends the due child slices of TWAP and VWAP orders Stonks works itself (see [execution algos](execution-algos.md)) | every 5 minutes | none |
 | `halt_cancels`: sends the cancels the kill switch could not send while the broker gateway was down | every 2 minutes | none |
 | `engine_start`: start the intraday engine process (see [intraday](design/intraday.md)) | open - 15 min | none |
-| `engine_stop`: ask the intraday engine to stop, and wait for it | close + 10 min | none |
+| `engine_stop`: ask the intraday engine to stop, and wait for it. Its working orders end then | close + 10 min | none |
 
 Session jobs run on NYSE trading days. `price_check` skips while `[production.price_check] enabled = false`. The two engine jobs skip while `[engine] enabled = false`. The two options jobs skip while `[production.options] live = false`. The IB Gateway jobs skip while `[brokers.ibkr.gateways]` is empty (the two reconcile checks also while no gateway lists a portfolio, and `live_margin` while no portfolio has a margin profile). `ingest_metadata` reads Yahoo because the free EODHD plan has no metadata. On a paid plan set `params = { source = "eodhd" }`. `ingest_prices` reads EODHD once `EODHD_API_KEY` is set, and Yahoo while it is not, so an install with no key still gets its daily bars. A `source` param picks one for good.
 
@@ -772,6 +789,9 @@ A saved screen can alert its owner when names start to match it (roadmap 23.17).
 - The first run stores the matches and sends nothing. Later runs send the names that were not in the last run's matches. Names that stop matching drop out, so they alert again if they come back.
 - Alerts go to the owner through the notification router in the `screen_alert` category, with its own switch per channel in Settings.
 - A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run.
+- One screen is cut off after `[screener] alert_seconds` (30) and its alert records why. The whole run stops after `alert_run_seconds` (120), before the tick starts. Alerts it did not reach say so and go first in the next run.
+- A person holds at most `max_alerts` (20) alerts, switched off ones included. Turning on one more is a 409.
+- The message says it is a research match, not a signal to trade.
 
 ```bash
 uv run stonks screener alert SCREEN_ID [--weekly fri] [--off] [--user you@example.com]
@@ -1041,6 +1061,11 @@ it reaches the feed, push, email and Telegram as your alert settings say.
   `briefing_post_close` (close plus 100 minutes) call
   `POST /api/assistant/briefings/run`. They skip while briefings are off,
   and on the `local` backend, which has no assistant.
+- The alert is one line with no amounts. It opens the briefing's own
+  conversation, where the full text is.
+- The briefing names each of your portfolios with its PAPER or LIVE stamp.
+- When the model does not answer, nobody gets a briefing and admins get one
+  alert that day.
 
 ### Why did or didn't we trade
 

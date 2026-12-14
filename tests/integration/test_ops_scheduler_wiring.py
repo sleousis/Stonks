@@ -234,6 +234,10 @@ def test_screen_alerts_run_on_every_backend(settings):
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         seen.append((request.method, request.url.path, request.content))
+        if request.url.path.endswith("/evaluate"):
+            return httpx2.Response(202, json={"id": "job_1", "status": "queued"})
+        if request.url.path == "/api/jobs/job_1":
+            return httpx2.Response(200, json={"id": "job_1", "status": "succeeded"})
         return httpx2.Response(
             200,
             json={
@@ -254,3 +258,4 @@ def test_screen_alerts_run_on_every_backend(settings):
     assert api.status == "succeeded" and api.detail["fired"] == 1
     assert seen[0][:2] == ("POST", "/api/screener/alerts/evaluate")
     assert json.loads(seen[0][2]) == {"as_of": AS_OF.isoformat()}
+    assert seen[-1][1] == "/api/screener/alerts/runs/job_1/result"

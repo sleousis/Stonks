@@ -1,0 +1,40 @@
+{
+  "$comment": "Accepted findings of the security gates (REQ-QUAL-SEC-13). Each entry: tool (pip, npm or codeql), id (the advisory or the CodeQL rule), path (codeql only), reason and expires, at most a year ahead. After that day the finding fails the build again. Remove an entry once it is fixed. Checked by tools/audit_allowlist.py.",
+  "allow": [
+    {
+      "tool": "codeql",
+      "id": "py/clear-text-storage-sensitive-data",
+      "path": "src/stonks/cli.py",
+      "reason": "`stonks users deploy-token` writes the new token to a file the admin names, because the deployer's installer reads it from there. It is never printed, and the help text says to delete the file once installed.",
+      "expires": "2027-06-13"
+    },
+    {
+      "tool": "codeql",
+      "id": "py/clear-text-storage-sensitive-data",
+      "path": "tools/secret_leak_check.py",
+      "reason": "The check writes made-up secrets to a temp folder, so it can prove the image never shows them. No real secret is involved.",
+      "expires": "2027-06-13"
+    },
+    {
+      "tool": "codeql",
+      "id": "py/weak-sensitive-data-hashing",
+      "path": "src/stonks/auth/credentials.py",
+      "reason": "hash_secret only sees random values of 32 bytes or more that the server made (session ids, CSRF and API tokens). Passwords use argon2id in src/stonks/auth/passwords.py.",
+      "expires": "2027-06-13"
+    },
+    {
+      "tool": "codeql",
+      "id": "py/weak-sensitive-data-hashing",
+      "path": "src/stonks/signup/password_screen.py",
+      "reason": "The Have I Been Pwned range API takes the first 5 hex digits of a SHA-1. The hash is never stored.",
+      "expires": "2027-06-13"
+    },
+    {
+      "tool": "codeql",
+      "id": "py/weak-sensitive-data-hashing",
+      "path": "src/stonks/ingest/key_refusals.py",
+      "reason": "The input is a long random data key the vendor made, not a password. The short hash only tells whether the key changed. It stays in the process's memory and is never stored.",
+      "expires": "2027-06-13"
+    }
+  ]
+}

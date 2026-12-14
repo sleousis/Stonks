@@ -9,6 +9,7 @@ import {
   output,
   computed,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 
@@ -87,6 +88,13 @@ import { t } from '../../core/i18n/translate';
     app-sheet .sheet-message {
       color: var(--ink-2);
     }
+    app-sheet .sheet-points {
+      display: grid;
+      gap: var(--space-2);
+      margin: 0;
+      padding-left: var(--space-5);
+      overflow-wrap: anywhere;
+    }
     app-sheet .sheet-actions {
       display: flex;
       flex-wrap: wrap;
@@ -126,6 +134,11 @@ export class Sheet {
   readonly describedBy = input<string | null>(null);
   /** A wider card on larger screens (forms with more than one field). */
   readonly wide = input(false);
+  /**
+   * The control that gets focus back on close, when it lost focus before the
+   * sheet opened (a button switched off while its data loaded).
+   */
+  readonly returnTo = input<HTMLElement | null>(null);
   /** Escape was pressed; the host decides what that means. */
   readonly dismiss = output<void>();
 
@@ -142,7 +155,9 @@ export class Sheet {
       if (this.open()) {
         if (!el.open) {
           const active = el.ownerDocument.activeElement;
-          if (active instanceof HTMLElement && !el.contains(active)) this.opener = active;
+          const asked = untracked(this.returnTo);
+          if (asked) this.opener = asked;
+          else if (active instanceof HTMLElement && !el.contains(active)) this.opener = active;
           el.showModal?.();
         }
       } else if (el.open) {

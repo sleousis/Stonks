@@ -60,7 +60,7 @@ def test_the_gate_needs_the_switch_the_stage_and_a_level():
     assert options_live_state(True, "live_small", "covered").allowed
     off = options_live_state(False, "sim_paper", "none")
     assert not off.allowed and len(off.reasons) == 3
-    assert "options live is off" in (off.refusal or "")
+    assert "options are turned off" in (off.refusal or "")
     assert not options_live_state(True, "broker_paper", "spreads").allowed
     assert not options_live_state(True, "live_scale", "none").allowed
 

@@ -145,6 +145,8 @@ export interface RunState {
   startedAt: number;
   userMessageId: number;
   answerKey: string;
+  /** The run paused for an update that this one goes on from. */
+  continues?: string;
   /** Loop steps seen so far (STEP_STARTED). */
   steps?: number;
 }
@@ -377,14 +379,20 @@ function upsertTool(
 /** Make sure the running turn has an answer to write into (tool or text may come first). */
 function ensureAnswer(state: ChatState, runId: string | undefined, at: number): ChatState {
   if (findAnswer(state, runId) >= 0 || !state.run) return state;
+  const { continues, userMessageId } = state.run;
+  const half = continues
+    ? state.messages.findIndex((m) => m.role === 'assistant' && m.runId === continues)
+    : -1;
   const answer = newMessage({
     key: state.run.answerKey,
     role: 'assistant',
     runId: state.run.runId,
     streaming: true,
     createdAt: at,
-    parentId: state.run.userMessageId,
+    parentId: (half >= 0 ? state.messages[half].id : null) ?? userMessageId,
   });
+  // The second half of a paused turn goes under the first, which stays.
+  if (half >= 0) return { ...state, messages: [...state.messages.slice(0, half + 1), answer] };
   return { ...state, messages: insertAfterUser(state.messages, state.run.userMessageId, answer) };
 }
 
@@ -445,6 +453,20 @@ function summaryOf(
 }
 
 /**
+ * A turn paused for an update goes on as a new run: its first half loses the
+ * "Paused" line, and an answer that had nothing yet makes room.
+ */
+function continued(
+  messages: readonly ChatMessage[],
+  parentRunId: string | undefined,
+): ChatMessage[] {
+  return messages.flatMap((m) => {
+    if (!parentRunId || m.runId !== parentRunId || m.ending !== 'paused_update') return [m];
+    return m.parts.length ? [{ ...m, ending: null }] : [];
+  });
+}
+
+/**
  * The pure reducer over the AG-UI events of Appendix A (spec 9.2). Events at
  * or below `lastSeq` are replays and are ignored, so a reattach never shows
  * text twice (CHAT-FAIL-4). Order comes from the server's seq, never the
@@ -469,8 +491,11 @@ export function reduce(state: ChatState, event: AssistantStreamEvent): ChatState
         userMessageId: event.input.userMessageId,
         answerKey,
       };
+      const parent = event.input.parentRunId;
+      if (s.messages.some((m) => m.runId === parent && m.ending === 'paused_update'))
+        run.continues = parent;
       // A held or failed bubble for this user message is now sent.
-      const messages = s.messages.map((m) =>
+      const messages = continued(s.messages, parent).map((m) =>
         m.role === 'user' && m.id === event.input.userMessageId && m.local
           ? { ...m, local: null }
           : m,

@@ -24,7 +24,9 @@ import {
 } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { EmptyDataHints } from './empty-data';
 import { intervalLabel, writerLabel } from './data-labels';
 import { FRESHNESS_LABEL, FRESHNESS_TONE, type Freshness, freshnessOf } from './freshness';
 import { msg } from '../../core/i18n/translate';
@@ -72,6 +74,7 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
     TableCell,
     RowDetail,
     StatusPill,
+    ModeStamp,
     LoadingState,
     EmptyState,
     ErrorState,
@@ -153,7 +156,7 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
                 ? ('No price data for {ticker}' | t: { ticker: ticker() ?? '' })
                 : ('No price data yet' | t)
             "
-            [message]="'Use Update data below to fetch daily or intraday prices.' | t"
+            [message]="hints.firstLoad() | t"
           />
         }
       } @else {
@@ -187,6 +190,11 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
                 >, {{ intervalText(row.interval) }}, {{ 'open in Charts' | t }}</span
               ></a
             >
+            @if (liveTickers().has(row.ticker)) {
+              <!-- Real money depends on this series (REQ-DATA-FRESH-8). -->
+              <app-mode-stamp size="sm" [live]="true" />
+              <span class="visually-hidden">{{ 'held by a live portfolio' | t }}</span>
+            }
           </ng-template>
           <ng-template appCell="freshness" [appCellOf]="rows()" let-row>
             <app-status-pill
@@ -254,9 +262,12 @@ export class CoveragePanel {
   readonly ticker = input<string | null>(null);
   /** Bump to refetch (after a data update). */
   readonly refresh = input(0);
+  /** Tickers one of the reader's live portfolios holds. */
+  readonly liveTickers = input<ReadonlySet<string>>(new Set());
   readonly picked = output<CoveragePick>();
   readonly cleared = output<void>();
 
+  protected readonly hints = inject(EmptyDataHints);
   protected readonly pageSize = PAGE_SIZE;
   protected readonly tone = FRESHNESS_TONE;
   protected readonly label = FRESHNESS_LABEL;

@@ -5,6 +5,8 @@
 -- and every read shows it as 'interrupted'. The status CHECK of the table is
 -- unchanged, like held_at and parked_at, so no table rebuild is needed and
 -- an older release still reads the row as failed.
+--
+-- two-way: only fills the new column.
 
 ALTER TABLE jobs ADD COLUMN interrupted_at TEXT;
 

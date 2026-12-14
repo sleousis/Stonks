@@ -34,6 +34,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`enable_draft`](#enable_draft) | guarded | yes |
 | [`engage_kill_switch`](#engage_kill_switch) | guarded | yes |
 | [`ensure_universe_data`](#ensure_universe_data) | guarded | yes |
+| [`fetch_index`](#fetch_index) | guarded | yes |
 | [`get_api_health`](#get_api_health) | read | no |
 | [`get_bars`](#get_bars) | read | no |
 | [`get_behaviour_report`](#get_behaviour_report) | read | no |
@@ -142,6 +143,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_portfolios`](#list_portfolios) | read | no |
 | [`list_price_alert_events`](#list_price_alert_events) | read | no |
 | [`list_price_alerts`](#list_price_alerts) | read | no |
+| [`list_quarantined_bars`](#list_quarantined_bars) | read | no |
 | [`list_reconcile_reports`](#list_reconcile_reports) | read | no |
 | [`list_research_sessions`](#list_research_sessions) | read | no |
 | [`list_risk_snapshots`](#list_risk_snapshots) | read | no |
@@ -457,7 +459,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `get_factor_values`
 
 Each universe name's factor value known at the close of as_of,
-ranked best first in the factor's direction.
+ranked best first in the factor's direction. A big universe or a slow
+formula runs as a job instead: the answer then holds ``job``, and
+wait_for_job returns the values.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -510,8 +514,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `get_index_members`
 
 The members of one index on a day (default today) as instrument
-ids. An index not stored yet is fetched and stored first, which
-needs lab.run.
+ids. An index not stored yet is refused: run fetch_index first.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1031,7 +1034,10 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 The live intraday engine: live or not, its market, the dead-man
 (`silent` after no bar close for `deadman_minutes` in market hours), the
 stream (connected, last event age, bars built, late ticks), dispatch lag
-and event to order latency. `engines` is empty until an engine runs.
+and event to order latency. `engine_state` is `off`, `not_started`,
+`starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`
+and `streaming_note` say in one sentence what that means. `engines` is
+empty until an engine runs.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1306,8 +1312,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 Market indices to take tickers from: every index stored in the
 lake with its member count today (stored true), then the indices a
-source can fetch (stored false: reading their members uses vendor
-calls once).
+source can fetch (stored false: fetch_index stores them once).
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1332,7 +1337,8 @@ Intraday P&L and risk snapshots of one of your portfolios for one
 day, newest first, one every few minutes of the session: realised
 and unrealised P&L from live marks, fees, the day's return, the
 drawdown from the day's high, gross and net exposure, and how many
-held names had a stale or missing mark.
+held names had a stale or missing mark. `note` says so in one
+sentence while intraday P&L is turned off.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1533,6 +1539,24 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `limit` | integer | no | `100` | page size |
+| `offset` | integer | no | `0` | rows to skip |
+
+### `list_quarantined_bars`
+
+Price bars the data checks set aside, so no chart, test or trade uses
+them: when, why and the values. Reading only: an admin releases one in
+the shell or the API.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ticker` | string \| null | no | `null` | instrument id, e.g. AAPL.US or BTC-USD.CC |
+| `start` | string \| null | no | `null` | bars of this day or later |
+| `end` | string \| null | no | `null` | bars of this day or earlier |
+| `reason` | "missing_price" \| "non_positive_price" \| "high_below_low" \| "close_out_of_range" \| "duplicate_timestamp" \| "price_spike" \| null | no | `null` | only bars set aside for this reason |
+| `include_released` | boolean | no | `false` |  |
+| `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 
 ### `list_reconcile_reports`
@@ -1944,7 +1968,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 Run a screen (or one of your saved ones) on the lake as it was on
 ``as_of`` (default today): the matching tickers with the value of
-each metric it uses. Only data known on that day counts.
+each metric it uses. Only data known on that day counts. A slow
+screen runs as a job instead: the answer then holds ``job``, and
+wait_for_job returns the matches. Research only, not a signal.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2105,7 +2131,7 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `name` | string | yes |  | draft name |
 | `spec` | object \| null | no | `null` | rule spec (see get_rule_schema); constructor params for code drafts |
 | `kind` | "rule" \| "code" | no | `"rule"` |  |
-| `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
+| `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
 
 ### `create_price_alert`
 
@@ -2269,21 +2295,28 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `run_ingest`
 
 Queue a market-data ingest into the lake from the configured vendor,
-or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. Returns
+or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` fund holdings, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
 the job; use wait_for_job for the outcome.
 
 Safety: writes, non-destructive, not idempotent, open world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" | yes |  |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` | data source; the default one when left out (see list_sources) |
 | `tickers` | list[string] \| null | no | `null` | instrument ids; or use exchange |
 | `exchange` | string \| null | no | `null` | ingest a whole exchange |
 | `since` | date \| null | no | `null` | YYYY-MM-DD |
 | `until` | date \| null | no | `null` | YYYY-MM-DD |
-| `interval` | string \| null | no | `null` | for intraday, e.g. 5m |
+| `interval` | string \| null | no | `null` | for intraday, e.g. 5m; for aggregate the stored interval |
 | `markets` | list[string] \| null | no | `null` | for borrow: IBKR short stock markets, e.g. usa |
+| `countries` | list[string] \| null | no | `null` | for macro: ISO alpha-3 codes, e.g. USA |
+| `indicators` | list[string] \| null | no | `null` | for macro: series keys; default GDP, or ['all'] |
+| `chains` | list[string] \| null | no | `null` | for tvl: chain names, e.g. ethereum |
+| `pairs` | list[string] \| null | no | `null` | for fx: currency pairs, e.g. EURUSD |
+| `filers` | list[string] \| null | no | `null` | for holdings: managers' numeric CIKs |
+| `target_interval` | string \| null | no | `null` | for aggregate: the coarser interval, e.g. 4h |
+| `intraday_since` | date \| null | no | `null` | for all_intervals: first day of intraday bars |
 
 ### `run_options_backtest`
 
@@ -2412,7 +2445,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 | `draft_id` | string | yes |  |  |
 | `name` | string \| null | no | `null` |  |
 | `spec` | object \| null | no | `null` | replaces the spec |
-| `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
+| `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
 
 ### `update_price_alert`
 
@@ -2701,6 +2734,19 @@ Safety: writes, destructive, idempotent, open world. Needs confirm: **yes**.
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` |  |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
+### `fetch_index`
+
+Queue the fetch of an index that is not stored yet, then read its
+members with get_index_members. Follow up with wait_for_job. Without
+confirm=true returns a preview.
+
+Safety: writes, destructive, idempotent, open world. Needs confirm: **yes**.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `index_id` | string | yes |  | index id from list_indices, e.g. sp500 |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
 ### `import_index_history`
 
 Import an index's constituents and changes. CSV columns
@@ -2719,7 +2765,9 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 ### `lab_run_draft`
 
 Deprecated alias of run_draft_lab. Queue tune -> fit -> survival suite for a draft (a rule draft's spec
-is fixed; a code draft is tuned). Returns the job; wait_for_job gives
+is fixed; a code draft is tuned). It needs a hypothesis of at least 20
+characters first: pass one, or keep it in the spec (a code draft's
+class declares it). Returns the job; wait_for_job gives
 the verdict and survival reports. Registering (register_strategy, or
 register_if_passes for a passing run only) needs confirm=true
 (preview otherwise), like register_draft.
@@ -2848,8 +2896,9 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 ### `retrain_models`
 
 Queue a retrain. Each fit becomes a candidate version that runs as
-a model book; nothing trades until a swap. Without confirm=true
-returns a preview and queues nothing.
+a model book; nothing trades until a swap. When a pending
+job already covers the request, that job is returned. Without
+confirm=true returns a preview and queues nothing.
 
 Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **yes**.
 
@@ -2864,7 +2913,9 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **
 ### `run_draft_lab`
 
 Queue tune -> fit -> survival suite for a draft (a rule draft's spec
-is fixed; a code draft is tuned). Returns the job; wait_for_job gives
+is fixed; a code draft is tuned). It needs a hypothesis of at least 20
+characters first: pass one, or keep it in the spec (a code draft's
+class declares it). Returns the job; wait_for_job gives
 the verdict and survival reports. Registering (register_strategy, or
 register_if_passes for a passing run only) needs confirm=true
 (preview otherwise), like register_draft.

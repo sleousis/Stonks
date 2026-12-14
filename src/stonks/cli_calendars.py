@@ -13,14 +13,18 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call, parse_day, split_csv
+from stonks.cli_common import call, check_tickers, parse_day, split_csv
+from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Event calendars and news", no_args_is_help=True)
 
 _USER = typer.Option(None, "--user", help="act as this user (email or id); default: the owner")
 _SCOPE = typer.Option("holdings", "--scope", help="holdings | watchlists | tickers | all")
-_TICKERS = typer.Option(None, "--tickers", help="comma-separated instrument ids (scope tickers)")
+_TICKERS = typer.Option(
+    None, "--tickers", callback=check_tickers, help="comma-separated instrument ids (scope tickers)"
+)
 _WATCHLIST = typer.Option(None, "--watchlist", help="one watchlist id (scope watchlists)")
 _PORTFOLIO = typer.Option(None, "--portfolio", help="one portfolio id (scope holdings)")
 
@@ -165,7 +169,9 @@ def news(
 
 @app.command("earnings-check")
 def earnings_check(
-    tickers: str = typer.Argument(..., help="comma-separated instrument ids"),
+    tickers: str = typer.Argument(
+        ..., callback=check_tickers, help="comma-separated instrument ids"
+    ),
     user: str | None = _USER,
 ) -> None:
     """Which tickers report earnings before the next open of their market."""
@@ -184,11 +190,14 @@ def earnings_check(
 
 
 @app.command("refresh")
+@through_app(app_writes.calendars_refresh)
 def refresh(
     source: str = typer.Option("eodhd", "--source", help="data source id"),
     start: str | None = typer.Option(None, "--start", help="first day (default a week ago)"),
     end: str | None = typer.Option(None, "--end", help="last day (default five weeks on)"),
-    tickers: str | None = typer.Option(None, "--tickers", help="only these tickers"),
+    tickers: str | None = typer.Option(
+        None, "--tickers", callback=check_tickers, help="only these tickers"
+    ),
     countries: str | None = typer.Option(None, "--countries", help="ISO alpha-2 codes"),
     alerts: bool = typer.Option(True, "--alerts/--no-alerts", help="send event notifications"),
 ) -> None:

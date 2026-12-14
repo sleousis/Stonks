@@ -67,6 +67,8 @@ from typing import Any, Literal
 import requests
 from pydantic import ValidationError
 
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
@@ -970,7 +972,7 @@ def parse_ticker_snapshot_from_fundamentals(
     shares_stats = payload.get("SharesStats") or {}
     technicals = payload.get("Technicals") or {}
 
-    snapshot_date = as_of or date.today()
+    snapshot_date = as_of or utc_today(SYSTEM_CLOCK)
     beta = _coerce_optional_float(technicals.get("Beta"))
     short_percent = _coerce_optional_float(
         shares_stats.get("ShortPercentFloat")
@@ -1100,7 +1102,7 @@ def parse_analyst_ratings_from_fundamentals(
         return None
     return AnalystRatingsRow(
         ticker=ticker,
-        snapshot_date=as_of or date.today(),
+        snapshot_date=as_of or utc_today(SYSTEM_CLOCK),
         target_price=_coerce_optional_float(ratings.get("TargetPrice")),
         strong_buy=_coerce_optional_int(ratings.get("StrongBuy")) or 0,
         buy=_coerce_optional_int(ratings.get("Buy")) or 0,
@@ -1360,7 +1362,7 @@ def parse_employee_count_snapshot(
     count = _coerce_optional_int((payload.get("General") or {}).get("FullTimeEmployees"))
     if count is None:
         return None
-    return EmployeeCountRow(ticker=ticker, date=as_of or date.today(), count=count)
+    return EmployeeCountRow(ticker=ticker, date=as_of or utc_today(SYSTEM_CLOCK), count=count)
 
 
 def parse_dividends_response(ticker: str, payload: Any) -> Iterator[DividendRow]:

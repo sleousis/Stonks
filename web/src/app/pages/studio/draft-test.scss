@@ -28,49 +28,15 @@
 
 .job {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--rule);
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
 }
 
-.job-line {
+.job-retry {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-
-  .btn {
-    margin-left: auto;
-  }
-}
-
-.job-message {
-  min-width: 0;
-  font-size: var(--text-sm);
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-
-progress {
-  width: 100%;
-  height: 8px;
-  appearance: none;
-  border: 0;
-  border-radius: var(--r-pill);
-  overflow: hidden;
-  background: var(--rule);
-  accent-color: var(--accent);
-
-  &::-webkit-progress-bar {
-    background: var(--rule);
-  }
-  &::-webkit-progress-value {
-    background: var(--accent);
-    transition: width var(--dur-fast) var(--ease-out);
-  }
-  &::-moz-progress-bar {
-    background: var(--accent);
-  }
+  gap: var(--space-2) var(--space-3);
 }
 
 .lab-options {

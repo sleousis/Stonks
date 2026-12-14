@@ -608,7 +608,7 @@
               }
             ],
             "default": null,
-            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
+            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
             "title": "Source Code"
           },
           "spec": {
@@ -1477,6 +1477,37 @@
     },
     {
       "annotations": {
+        "destructive": true,
+        "idempotent": true,
+        "open_world": true,
+        "read_only": false
+      },
+      "description": "Queue the fetch of an index that is not stored yet, then read its\nmembers with get_index_members. Follow up with wait_for_job. Without\nconfirm=true returns a preview.",
+      "input_schema": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "index_id": {
+            "description": "index id from list_indices, e.g. sp500",
+            "title": "Index Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index_id"
+        ],
+        "title": "fetch_indexArguments",
+        "type": "object"
+      },
+      "name": "fetch_index",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
         "destructive": false,
         "idempotent": true,
         "open_world": false,
@@ -2100,7 +2131,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Each universe name's factor value known at the close of as_of,\nranked best first in the factor's direction.",
+      "description": "Each universe name's factor value known at the close of as_of,\nranked best first in the factor's direction. A big universe or a slow\nformula runs as a job instead: the answer then holds ``job``, and\nwait_for_job returns the values.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -2282,7 +2313,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "The members of one index on a day (default today) as instrument\nids. An index not stored yet is fetched and stored first, which\nneeds lab.run.",
+      "description": "The members of one index on a day (default today) as instrument\nids. An index not stored yet is refused: run fetch_index first.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -3726,7 +3757,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "The live intraday engine: live or not, its market, the dead-man\n(`silent` after no bar close for `deadman_minutes` in market hours), the\nstream (connected, last event age, bars built, late ticks), dispatch lag\nand event to order latency. `engines` is empty until an engine runs.",
+      "description": "The live intraday engine: live or not, its market, the dead-man\n(`silent` after no bar close for `deadman_minutes` in market hours), the\nstream (connected, last event age, bars built, late ticks), dispatch lag\nand event to order latency. `engine_state` is `off`, `not_started`,\n`starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`\nand `streaming_note` say in one sentence what that means. `engines` is\nempty until an engine runs.",
       "input_schema": {
         "properties": {},
         "title": "get_stream_statusArguments",
@@ -4215,7 +4246,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Deprecated alias of run_draft_lab. Queue tune -> fit -> survival suite for a draft (a rule draft's spec\nis fixed; a code draft is tuned). Returns the job; wait_for_job gives\nthe verdict and survival reports. Registering (register_strategy, or\nregister_if_passes for a passing run only) needs confirm=true\n(preview otherwise), like register_draft.",
+      "description": "Deprecated alias of run_draft_lab. Queue tune -> fit -> survival suite for a draft (a rule draft's spec\nis fixed; a code draft is tuned). It needs a hypothesis of at least 20\ncharacters first: pass one, or keep it in the spec (a code draft's\nclass declares it). Returns the job; wait_for_job gives\nthe verdict and survival reports. Registering (register_strategy, or\nregister_if_passes for a passing run only) needs confirm=true\n(preview otherwise), like register_draft.",
       "input_schema": {
         "properties": {
           "benchmark": {
@@ -4820,7 +4851,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Market indices to take tickers from: every index stored in the\nlake with its member count today (stored true), then the indices a\nsource can fetch (stored false: reading their members uses vendor\ncalls once).",
+      "description": "Market indices to take tickers from: every index stored in the\nlake with its member count today (stored true), then the indices a\nsource can fetch (stored false: fetch_index stores them once).",
       "input_schema": {
         "properties": {},
         "title": "list_indicesArguments",
@@ -4892,7 +4923,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first, one every few minutes of the session: realised\nand unrealised P&L from live marks, fees, the day's return, the\ndrawdown from the day's high, gross and net exposure, and how many\nheld names had a stale or missing mark.",
+      "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first, one every few minutes of the session: realised\nand unrealised P&L from live marks, fees, the day's return, the\ndrawdown from the day's high, gross and net exposure, and how many\nheld names had a stale or missing mark. `note` says so in one\nsentence while intraday P&L is turned off.",
       "input_schema": {
         "properties": {
           "all_books": {
@@ -5552,6 +5583,103 @@
         "type": "object"
       },
       "name": "list_price_alerts",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Price bars the data checks set aside, so no chart, test or trade uses\nthem: when, why and the values. Reading only: an admin releases one in\nthe shell or the API.",
+      "input_schema": {
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "bars of this day or earlier",
+            "title": "End"
+          },
+          "include_released": {
+            "default": false,
+            "title": "Include Released",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 50,
+            "description": "page size",
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "rows to skip",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_price",
+                  "non_positive_price",
+                  "high_below_low",
+                  "close_out_of_range",
+                  "duplicate_timestamp",
+                  "price_spike"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "only bars set aside for this reason",
+            "title": "Reason"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "bars of this day or later",
+            "title": "Start"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "description": "instrument id, e.g. AAPL.US or BTC-USD.CC",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ticker"
+          }
+        },
+        "title": "list_quarantined_barsArguments",
+        "type": "object"
+      },
+      "name": "list_quarantined_bars",
       "needs_confirm": false
     },
     {
@@ -7287,7 +7415,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Queue a retrain. Each fit becomes a candidate version that runs as\na model book; nothing trades until a swap. Without confirm=true\nreturns a preview and queues nothing.",
+      "description": "Queue a retrain. Each fit becomes a candidate version that runs as\na model book; nothing trades until a swap. When a pending\njob already covers the request, that job is returned. Without\nconfirm=true returns a preview and queues nothing.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -7715,7 +7843,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Queue tune -> fit -> survival suite for a draft (a rule draft's spec\nis fixed; a code draft is tuned). Returns the job; wait_for_job gives\nthe verdict and survival reports. Registering (register_strategy, or\nregister_if_passes for a passing run only) needs confirm=true\n(preview otherwise), like register_draft.",
+      "description": "Queue tune -> fit -> survival suite for a draft (a rule draft's spec\nis fixed; a code draft is tuned). It needs a hypothesis of at least 20\ncharacters first: pass one, or keep it in the spec (a code draft's\nclass declares it). Returns the job; wait_for_job gives\nthe verdict and survival reports. Registering (register_strategy, or\nregister_if_passes for a passing run only) needs confirm=true\n(preview otherwise), like register_draft.",
       "input_schema": {
         "properties": {
           "benchmark": {
@@ -8054,9 +8182,41 @@
         "open_world": true,
         "read_only": false
       },
-      "description": "Queue a market-data ingest into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. Returns\nthe job; use wait_for_job for the outcome.",
+      "description": "Queue a market-data ingest into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` fund holdings, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns\nthe job; use wait_for_job for the outcome.",
       "input_schema": {
         "properties": {
+          "chains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for tvl: chain names, e.g. ethereum",
+            "title": "Chains"
+          },
+          "countries": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for macro: ISO alpha-3 codes, e.g. USA",
+            "title": "Countries"
+          },
           "exchange": {
             "anyOf": [
               {
@@ -8070,6 +8230,38 @@
             "description": "ingest a whole exchange",
             "title": "Exchange"
           },
+          "filers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for holdings: managers' numeric CIKs",
+            "title": "Filers"
+          },
+          "indicators": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for macro: series keys; default GDP, or ['all']",
+            "title": "Indicators"
+          },
           "interval": {
             "anyOf": [
               {
@@ -8080,8 +8272,23 @@
               }
             ],
             "default": null,
-            "description": "for intraday, e.g. 5m",
+            "description": "for intraday, e.g. 5m; for aggregate the stored interval",
             "title": "Interval"
+          },
+          "intraday_since": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for all_intervals: first day of intraday bars",
+            "title": "Intraday Since"
           },
           "kind": {
             "enum": [
@@ -8090,7 +8297,17 @@
               "fundamentals",
               "metadata",
               "borrow",
-              "options"
+              "options",
+              "funds",
+              "macro",
+              "tvl",
+              "fx",
+              "filings",
+              "insiders",
+              "holdings",
+              "aggregate",
+              "all_intervals",
+              "statement_audit"
             ],
             "title": "Kind",
             "type": "string"
@@ -8110,6 +8327,22 @@
             "default": null,
             "description": "for borrow: IBKR short stock markets, e.g. usa",
             "title": "Markets"
+          },
+          "pairs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for fx: currency pairs, e.g. EURUSD",
+            "title": "Pairs"
           },
           "since": {
             "anyOf": [
@@ -8142,6 +8375,19 @@
             "default": null,
             "description": "data source; the default one when left out (see list_sources)",
             "title": "Source"
+          },
+          "target_interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for aggregate: the coarser interval, e.g. 4h",
+            "title": "Target Interval"
           },
           "tickers": {
             "anyOf": [
@@ -8885,7 +9131,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Run a screen (or one of your saved ones) on the lake as it was on\n``as_of`` (default today): the matching tickers with the value of\neach metric it uses. Only data known on that day counts.",
+      "description": "Run a screen (or one of your saved ones) on the lake as it was on\n``as_of`` (default today): the matching tickers with the value of\neach metric it uses. Only data known on that day counts. A slow\nscreen runs as a job instead: the answer then holds ``job``, and\nwait_for_job returns the matches. Research only, not a signal.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -10339,7 +10585,7 @@
               }
             ],
             "default": null,
-            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
+            "description": "Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on",
             "title": "Source Code"
           },
           "spec": {

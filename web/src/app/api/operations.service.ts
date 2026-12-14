@@ -5,12 +5,13 @@ import {
   getBackupResult,
   getRestoreResult,
   listBackups,
+  listQuarantinedBars,
   listStatementFlags,
   restoreBackup,
   startBackup,
   verifyBackup,
 } from './generated/sdk.gen';
-import type { ListStatementFlagsData } from './models';
+import type { ListQuarantinedBarsData, ListStatementFlagsData } from './models';
 
 /** How many backups the Schedule page lists (newest first). */
 export const BACKUPS_SHOWN = 50;
@@ -61,6 +62,11 @@ export class OperationsService {
   /** Where a staged restore put the data and how to switch to it. */
   restoreResult(jobId: string) {
     return unwrap(getRestoreResult({ path: { job_id: jobId } }));
+  }
+
+  /** Prices the checks set aside instead of storing, by ticker, day and reason. */
+  setAsidePrices(query?: ListQuarantinedBarsData['query']) {
+    return unwrap(listQuarantinedBars({ query }));
   }
 
   statementFlags(query?: ListStatementFlagsData['query']) {

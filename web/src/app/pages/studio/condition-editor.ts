@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -23,6 +33,9 @@ import {
   toGroup,
 } from './rule-spec';
 
+/** The first control of a group's newest condition. */
+const LAST_CHILD = ':scope > .group > .children > li:last-child select';
+
 const MAX_CHILDREN = 32;
 const MAX_DEPTH = 16;
 
@@ -41,6 +54,9 @@ const MAX_DEPTH = 16;
   styleUrl: './condition-editor.scss',
 })
 export class ConditionEditor {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
   readonly node = input.required<ConditionNode>();
   readonly path = input.required<string>();
   readonly indicatorIds = input.required<readonly string[]>();
@@ -140,7 +156,9 @@ export class ConditionEditor {
 
   protected addComparison(): void {
     const g = this.groupNode();
-    if (g) this.nodeChange.emit(addCondition(g, defaultComparison(this.indicatorIds())));
+    if (!g) return;
+    this.nodeChange.emit(addCondition(g, defaultComparison(this.indicatorIds())));
+    this.focusAfterEdit(LAST_CHILD);
   }
 
   protected addGroup(): void {
@@ -148,12 +166,14 @@ export class ConditionEditor {
     if (!g) return;
     const inner: GroupNode = { type: 'any', conditions: [defaultComparison(this.indicatorIds())] };
     this.nodeChange.emit(addCondition(g, inner));
+    this.focusAfterEdit(LAST_CHILD);
   }
 
   /** Root comparison: wrap it in an "all of" group and add a second comparison. */
   protected addSibling(): void {
     const g = addCondition(toGroup(this.node()), defaultComparison(this.indicatorIds()));
     this.nodeChange.emit(g);
+    this.focusAfterEdit(LAST_CHILD);
   }
 
   protected childChanged(index: number, child: ConditionNode): void {
@@ -165,25 +185,46 @@ export class ConditionEditor {
     const g = this.groupNode();
     if (!g) return;
     const next = removeCondition(g, index);
+    // Focus lands on the condition that took its place, or the one before it.
+    const near = Math.min(index, next.conditions.length - 1) + 1;
     // A group can't be empty; the last child leaving takes the group with it
     // (or, at the root, leaves a fresh comparison).
-    if (next.conditions.length) this.nodeChange.emit(next);
-    else if (this.removable()) this.remove.emit();
-    else this.nodeChange.emit(defaultComparison(this.indicatorIds()));
+    if (next.conditions.length) {
+      this.nodeChange.emit(next);
+      this.focusAfterEdit(`:scope > .group > .children > li:nth-child(${near}) select`);
+    } else if (this.removable()) this.remove.emit();
+    else {
+      this.nodeChange.emit(defaultComparison(this.indicatorIds()));
+      this.focusAfterEdit('select');
+    }
   }
 
   protected negate(): void {
     this.nodeChange.emit(negate(this.node()));
+    this.focusAfterEdit('button, select');
   }
 
   protected unwrapNot(): void {
     const n = this.notNode();
-    if (n) this.nodeChange.emit(n.condition);
+    if (!n) return;
+    this.nodeChange.emit(n.condition);
+    this.focusAfterEdit('select, button');
   }
 
   protected innerChanged(child: ConditionNode): void {
     const n = this.notNode();
     if (n) this.nodeChange.emit({ ...n, condition: child });
+  }
+
+  /**
+   * An edit that swaps or removes the control in use would drop keyboard
+   * focus to the top of the page: put it on the nearest control instead
+   * (REQ-STRAT-UI-11).
+   */
+  private focusAfterEdit(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
   }
 
   protected canAddChild(g: GroupNode): boolean {

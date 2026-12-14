@@ -180,7 +180,7 @@ A personal token never places, changes or cancels a real-money order: those need
 
 **The safety ceiling.** Every credential (one browser session, one token) may make 600 requests a minute, reads and writes together (`[api] rate_ceiling_per_minute`). Over it the answer is `429 rate_limited` with `Retry-After`. It only stops a runaway script: there are no per-person quotas and no other request limits.
 
-**Body size.** A request body over 10 MB answers `413 too_large` (`[api] max_body_bytes`). Uploads (a multipart body, a statement CSV, an index history) may be 50 MB (`max_upload_bytes`).
+**Body size.** A request body over 10 MB answers `413 too_large` (`[api] max_body_bytes`). Uploads (a multipart body, a statement CSV, a ticker list, an index history) may be 50 MB (`max_upload_bytes`).
 
 **Idempotency keys.** A `POST` may carry an `Idempotency-Key` header. A repeat with the same key and body within 24 hours gets the first answer back with `Idempotent-Replayed: true` and acts only once. The same key with another body is `422 idempotency_key_reused`; a repeat while the first still runs is `409 idempotency_key_in_flight`. Keys belong to one person. The console sends a key with every `POST`, and the server refuses a console `POST` without one (`400 idempotency_key_required`, sign-in routes excepted). Scripts with a token may leave it out.
 
@@ -333,9 +333,10 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 - Every turn is recorded (`assistant_turns`): the model, the prompt version, each tool call and result, and the drafts it made.
 - The research loop (`start_research`) only runs lab trials. Its model sees two tools, propose and finish. Every proposal is recorded before it runs, budgets are checked in code, validation windows must start after the model's training cutoff, and no proposal can register or promote a strategy. Lab results reach it as untrusted data too.
 - Only code in the API process can make a request act for the assistant. No header, cookie or token turns it on.
+- Prompts go to the configured endpoint only. The model clients follow no redirect, and an address outside your network waits for an admin's yes first.
 - The model endpoint sees the system prompt, the conversation and the tool results, which can include your holdings and orders. Run it on your own server or a host you trust, over a private network or https.
 - The key, if any, is read from `STONKS_ASSISTANT_API_KEY` only, never from TOML, and is scrubbed from errors and logs.
-- Conversations are yours. Another person's conversation reads as not found, admins included.
+- Conversations are yours. Another person's conversation reads as not found, admins included. They are deleted on the days in [retention.md](retention.md).
 
 ## Secrets in logs
 
@@ -408,11 +409,30 @@ What the worker cannot do:
 | A fresh network namespace (Linux, when allowed) | Any network at all |
 | An audit hook (PEP 578) | Sockets and DNS, starting processes, `ctypes`, the registry, `gc` object walks, raising the limits, reads outside Python and the code on its path, any read of the data, state, artifacts and user code directories, and any write outside its own temp directory |
 | A time limit per call (`call_timeout_seconds`, `fit_timeout_seconds`) | A runaway loop. The worker is stopped and the call fails; the server stays up |
+| A time limit per run: 60 s for a smoke run (`smoke_timeout_seconds`), 1 hour for a backtest (`backtest_timeout_seconds`), 6 hours for a lab run (`lab_run_timeout_seconds`) | Many slow calls, each inside its own limit. The run is stopped and fails with a sentence that names the limit |
 | The server checks every reply | Orders are rebuilt and validated, scores must be finite, a saved artifact may only name files in its own folder. Nothing from the worker is unpickled |
 
 Its `lake` is a read-only handle: only `get_*` reads and a few others (`members_as_of`, `fund_holdings`, ...) reach the lake the caller passed, so it sees the same point-in-time data as a built-in strategy. No SQL, no writes, no connection.
 
 `tests/integration/test_sandbox_escapes.py` tries each way out on Windows and Linux. What is left: an audit hook is not a hard boundary on its own, so a bug in CPython or a native library could still reach the OS; on Linux as root, or where user namespaces are off, the process and network limits rest on the audit hook. Run the Docker image (non-root) for the strongest setup. The limits are under `[sandbox]` in `config/default.toml`.
+
+## Security checks in CI
+
+The security checklist, every level 1 and 2 item of OWASP ASVS 5.0 with its proof or its gap, is [security-asvs.md](security-asvs.md).
+
+Every pull request that touches code runs `pip-audit`, `npm audit` and CodeQL (Python and TypeScript). A new finding of high severity (a CodeQL score of 7.0 or more) fails the build. So does any `pip-audit` finding.
+
+To accept a finding for now, add an entry to `.github/audit/allowlist.json`:
+
+| Field | Meaning |
+|---|---|
+| `tool` | `codeql`, `npm` or `pip` |
+| `id` | the rule or advisory the failing job prints |
+| `path` | CodeQL only: the file the finding is in |
+| `reason` | why it is safe to wait |
+| `expires` | `YYYY-MM-DD`, at most a year away |
+
+After that day the entry stops counting and the build fails again. Fix it, or look at it afresh and write a new reason. `uv run python -m tools.audit_allowlist check` checks the file.
 
 ## Settings
 

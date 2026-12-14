@@ -145,6 +145,46 @@ def test_lab_run_with_ensure_data_chains_an_ensure_job_on_the_lake_lane(settings
     assert {c[0] for c in source.price_calls} == {"NEW.US"}
 
 
+@pytest.mark.parametrize("whole", [False, True])
+def test_a_failed_ensure_job_warns_the_lab_run_and_stops_a_strict_one(
+    settings, seeded, monkeypatch, whole
+):
+    """REQ-DATA-ENS-10: the run goes on with the tickers without data named."""
+    from stonks.app.context import AppContext
+    from stonks.app.lab import LAB_RUN_JOB, LabRunRequest, LabRunView, LabService
+    from stonks.app.services import Services
+    from tests.fixtures.universes import FakeListingSource
+
+    if whole:
+
+        def broken(self, request):
+            raise RuntimeError("GET https://vendor.example/x?api_token=hush 500")
+
+        monkeypatch.setattr(LabService, "ensure_lab_data", broken)
+    source = FakeListingSource(failing=["NEW.US"])
+    _store_universe(settings, "mine", ["UP.US", "NEW.US"])
+    svc = Services.create(AppContext(settings, source_factory=lambda: source))
+    svc.start()
+    try:
+        body = _lab_body(universe_id="mine", ensure_data=True)
+        job = svc.lab.submit_lab_run(LabRunRequest(**body))
+        final = svc.runner.wait(job.id, timeout=120)
+        assert final.status == "succeeded", final.error
+        view = svc.jobs.typed_result(job.id, LAB_RUN_JOB, LabRunView)
+        assert view.preflight is not None
+        issue = next(i for i in view.preflight.issues if i.code == "ensure_incomplete")
+        assert issue.severity == "warning"
+        assert issue.details["without_data"] == ["NEW.US"]
+        assert "NEW.US" in issue.message and "hush" not in issue.message
+
+        strict = svc.lab.submit_lab_run(LabRunRequest(**{**body, "strict_preflight": True}))
+        stopped = svc.runner.wait(strict.id, timeout=120)
+        assert stopped.status == "failed"
+        assert "NEW.US" in (stopped.error or "")
+    finally:
+        svc.shutdown()
+
+
 def test_a_backtest_can_run_on_a_stored_universe(settings, services):
     from stonks.app.errors import NotFoundError
     from stonks.app.lab import BacktestRequest

@@ -73,7 +73,7 @@ def test_kill_global_then_list_then_resume_on_paper_with_a_reason_only(runner, w
     assert [a["action"] for a in audit][-2:] == ["kill_switch.engage", "kill_switch.resume"]
 
 
-def test_a_real_money_resume_in_the_shell_still_types_the_phrase(runner, workdir):
+def test_a_real_money_resume_in_the_shell_still_types_the_phrase(runner, workdir, monkeypatch):
     """PORT3: a switch over a live book keeps the typed words, in the shell too."""
     from stonks.production.live.stages import change_stage
 
@@ -94,6 +94,13 @@ def test_a_real_money_resume_in_the_shell_still_types_the_phrase(runner, workdir
     assert result.exit_code == 0, result.output
     [row] = _rows(workdir, "SELECT id FROM risk_halts")
 
+    nobody = runner.invoke(
+        app, ["halts", "resume", str(row["id"]), "--reason", "fixed"], input="RESUME TRADING\n"
+    )
+    assert nobody.exit_code == 2  # a pipe is not a person (REQ-API-CLI-17)
+    assert _rows(workdir, "SELECT cleared_at FROM risk_halts")[0]["cleared_at"] is None
+
+    monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     wrong = runner.invoke(
         app, ["halts", "resume", str(row["id"]), "--reason", "fixed"], input="resume\n"
     )

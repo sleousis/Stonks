@@ -1,15 +1,18 @@
-"""Retention and quarantined bars (docs/retention.md, REQ-QUAL-PRIV-2,
-REQ-DATA-QUAL-12)."""
+"""Retention, quarantined bars and what our data holds back
+(docs/retention.md, REQ-QUAL-PRIV-2, REQ-DATA-QUAL-11, -12,
+REQ-DATA-FRESH-8)."""
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.data_holds import DataHoldsService, DataHoldsView
 from stonks.app.data_rules import (
     QuarantinedBarView,
     QuarantineReleaseRequest,
@@ -21,6 +24,7 @@ from stonks.app.data_rules import (
 )
 from stonks.app.pagination import Page
 from stonks.auth import Permission
+from stonks.ingest.quality_config import QuarantineReason
 
 router = APIRouter(route_class=SafeJSONRoute, tags=["data rules"], responses=PROBLEM_RESPONSES)
 
@@ -29,11 +33,16 @@ def get_retention(services: ServicesDep) -> RetentionService:
     return RetentionService(services.context)
 
 
+def get_data_holds(services: ServicesDep) -> DataHoldsService:
+    return DataHoldsService(services.context)
+
+
 def get_quarantine(services: ServicesDep) -> QuarantineService:
     return QuarantineService(services.context)
 
 
 RetentionDep = Annotated[RetentionService, Depends(get_retention)]
+DataHoldsDep = Annotated[DataHoldsService, Depends(get_data_holds)]
 QuarantineDep = Annotated[QuarantineService, Depends(get_quarantine)]
 
 
@@ -65,6 +74,20 @@ def run_retention(
 
 
 @router.get(
+    "/api/data/holds",
+    response_model=DataHoldsView,
+    operation_id="getDataHolds",
+    dependencies=needs(Permission.READ),
+)
+def get_holds(holds: DataHoldsDep, principal: PrincipalDep) -> DataHoldsView:
+    """What our data is holding back: the halt that stale or disputed prices
+    opened, the buys left out for want of a good price, and the tickers your
+    portfolios hold. Each names its tickers, the reason and your portfolios
+    with PAPER or LIVE."""
+    return holds.view(principal)
+
+
+@router.get(
     "/api/data/quarantine",
     response_model=Page[QuarantinedBarView],
     operation_id="listQuarantinedBars",
@@ -74,15 +97,24 @@ def list_quarantined_bars(
     quarantine: QuarantineDep,
     principal: PrincipalDep,
     page: PageDep,
-    ticker: str | None = None,
+    ticker: Annotated[str | None, Query(max_length=40)] = None,
     include_released: bool = False,
+    start: Annotated[date | None, Query(description="Bars of this day or later.")] = None,
+    end: Annotated[date | None, Query(description="Bars of this day or earlier.")] = None,
+    reason: Annotated[
+        QuarantineReason | None, Query(description="Only bars set aside for this reason.")
+    ] = None,
 ) -> Page[QuarantinedBarView]:
     """Bars the ingest quality checks kept out of the bar store, newest
-    first, one page at a time. Released ones only with ``include_released``."""
+    first, one page at a time: by ticker, by the bar's own day and by
+    reason. Released ones only with ``include_released``."""
     return quarantine.list(
         principal,
         ticker=ticker,
         include_released=include_released,
+        start=start,
+        end=end,
+        reason=reason,
         limit=page.limit,
         offset=page.offset,
     )

@@ -63,6 +63,7 @@ def test_bootstrap_then_list_then_reset(state_path, monkeypatch):
 def test_password_is_prompted_without_echo_when_env_is_unset(state_path, monkeypatch):
     monkeypatch.delenv("STONKS_AUTH_PASSWORD", raising=False)
     answers = iter([PASSWORD, PASSWORD])
+    monkeypatch.setattr("stonks.auth.prompt.at_terminal", lambda: True)
     monkeypatch.setattr("getpass.getpass", lambda prompt="": next(answers))
     result = _run("bootstrap", "--email", "owner@example.com")
     assert result.exit_code == 0, result.output

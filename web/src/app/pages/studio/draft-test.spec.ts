@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
-import type { BacktestResult, CostModelPreset, Job, LabRunView } from '../../api/models';
+import type { BacktestResult, CostModelPreset, DraftJobs, Job, LabRunView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
@@ -58,6 +58,8 @@ const LAB: LabRunView = {
   ],
 };
 
+const HYPOTHESIS = 'Forced sellers overshoot, then the price comes back.';
+
 function job(id: string, result: unknown): Job {
   return {
     id,
@@ -99,8 +101,10 @@ describe('DraftTest', () => {
   let chart: FakeChartEngine;
   let el: HTMLElement;
   let track: ReturnType<typeof vi.fn>;
+  let jobs: DraftJobs;
 
   beforeEach(async () => {
+    jobs = { backtest: null, lab_run: null };
     chart = new FakeChartEngine();
     track = vi.fn((id: string) => finishedHandle(id));
     TestBed.configureTestingModule({
@@ -123,8 +127,10 @@ describe('DraftTest', () => {
     fixture = TestBed.createComponent(DraftTest);
     fixture.componentRef.setInput('draft', makeDraft());
     fixture.componentRef.setInput('specTickers', ['AAPL.US']);
+    fixture.componentRef.setInput('hypothesis', HYPOTHESIS);
     fixture.detectChanges();
     el = fixture.nativeElement;
+    (await nextRequest(controller, '/api/studio/drafts/draft_abc123/jobs')).flush(jobs);
     (await nextRequest(controller, '/api/lab/lockbox')).flush({
       months: 12,
       start: LOCKBOX_START,
@@ -253,7 +259,6 @@ describe('DraftTest', () => {
   }
 
   it('says so when the finished result cannot be read', async () => {
-    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
     buttonNamed('Run backtest').click();
     const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/backtests', 'POST');
     req.flush({ ...job('job_bt', null), status: 'queued', progress: 0 });
@@ -263,7 +268,8 @@ describe('DraftTest', () => {
     );
     await settle();
     expect(el.querySelector('app-backtest-result')).toBeNull();
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('lake is busy'), expect.anything());
+    expect(el.textContent).toContain('Backtest finished, but its result could not load');
+    expect(el.textContent).toContain('lake is busy');
   });
 
   it('default request carries non-zero costs (UX-06)', async () => {
@@ -463,6 +469,80 @@ describe('DraftTest', () => {
     expect(pills).toEqual(['Failed', 'Passed']);
     expect(text).toContain('Out of sample');
     expect(text).toContain('Its results swung too much');
+  });
+
+  describe('the hypothesis (REQ-STRAT-STUDIO-23)', () => {
+    const box = () => el.querySelector<HTMLTextAreaElement>('#t-hypothesis');
+
+    it('asks for it before the first lab run and sends nothing without it', async () => {
+      document.body.append(el);
+      fixture.componentRef.setInput('hypothesis', 'too short');
+      fixture.detectChanges();
+      expect(box()!.getAttribute('aria-invalid')).toBe('false');
+      buttonNamed('Run lab').click();
+      await settle();
+      expect(el.textContent).toContain('Write at least 20 characters');
+      expect(box()!.getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(box());
+      controller.expectNone('/api/studio/drafts/draft_abc123/lab-runs');
+      el.remove();
+    });
+
+    it('hands what is typed to the page, which keeps it with the rules', () => {
+      const typed: string[] = [];
+      fixture.componentInstance.hypothesisChange.subscribe((v) => typed.push(v));
+      set('#t-hypothesis', 'Index funds must buy on the close.', 'input');
+      expect(typed).toEqual(['Index funds must buy on the close.']);
+    });
+
+    it('points a code draft at its class instead', () => {
+      fixture.componentRef.setInput('draft', makeDraft({ kind: 'code', source_code: 'x = 1' }));
+      fixture.detectChanges();
+      expect(box()).toBeNull();
+      expect(el.textContent).toContain('needs the class to say why it should work');
+    });
+  });
+
+  describe('runs after a reload (REQ-STRAT-STATE-8)', () => {
+    const request = {
+      universe: ['MSFT.US'],
+      start: '2025-01-01',
+      end: '2025-06-30',
+      interval: '1d',
+    };
+
+    async function reopen(next: DraftJobs): Promise<void> {
+      fixture.componentRef.setInput('draft', makeDraft({ id: 'draft_2' }));
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/studio/drafts/draft_2/jobs')).flush(next);
+      await settle();
+    }
+
+    it('shows the last finished backtest again, without a toast', async () => {
+      const success = vi.spyOn(TestBed.inject(ToastService), 'success');
+      await reopen({ backtest: { job: job('job_old', null), request }, lab_run: null });
+      (await nextRequest(controller, '/api/jobs/job_old')).flush(job('job_old', RESULT));
+      await settle();
+      expect(el.querySelector('app-backtest-result')).not.toBeNull();
+      expect(el.textContent).toContain('Started');
+      expect(success).not.toHaveBeenCalled();
+    });
+
+    it('offers a failed run again with the same request', async () => {
+      track.mockImplementation((id: string) => finishedHandle(id, 'failed'));
+      await reopen({
+        backtest: { job: { ...job('job_bad', null), status: 'failed' }, request },
+        lab_run: null,
+      });
+      track.mockImplementation((id: string) => finishedHandle(id));
+      buttonNamed('Try again').click();
+      const req = await nextRequest(controller, '/api/studio/drafts/draft_2/backtests', 'POST');
+      expect(req.request.body).toEqual(request);
+      req.flush({ ...job('job_new', null), status: 'queued', progress: 0 });
+      (await nextRequest(controller, '/api/jobs/job_new')).flush(job('job_new', RESULT));
+      await settle();
+      expect(el.querySelector('app-backtest-result')).not.toBeNull();
+    });
   });
 
   it('disables backtests and lab runs with a reason without lab.run (UI-06)', () => {

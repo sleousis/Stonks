@@ -56,6 +56,7 @@ from stonks.core.protocols import (
 )
 from stonks.ingest.redact import format_exception
 from stonks.lab.dataset import LabDataset
+from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.heatmap import HeatmapOptions, ParameterHeatmap, pick_axes, plateau_overlay
 from stonks.lab.manifest import build_manifest, build_recipe, collect_seeds
 from stonks.lab.offload.settings import LabOffloadSettings
@@ -63,6 +64,7 @@ from stonks.lab.parallel import ParallelSettings, run_max_workers
 from stonks.lab.preflight import (
     PreflightError,
     PreflightReport,
+    ensure_issue,
     forecast_cutoff_issues,
     run_preflight,
 )
@@ -87,7 +89,7 @@ from stonks.lab.tuning.base import (
     trial_sink,
     tune_and_fit,
 )
-from stonks.lab.universe_data import prepare_dataset
+from stonks.lab.universe_data import prepare_or_warn
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 from stonks.strategies.base import strategy_data_tickers
@@ -262,6 +264,7 @@ class LabRunner:
         preflight: bool = True,
         strict_preflight: bool = False,
         data_ensurer: Any = None,
+        shortfall: EnsureShortfall | None = None,
         heatmap: HeatmapOptions | None = None,
         parallel: ParallelSettings | None = None,
         job_id: str | None = None,
@@ -273,7 +276,9 @@ class LabRunner:
         run, warnings are logged); ``strict_preflight`` makes every
         warning an error. ``data_ensurer`` (a
         :class:`~stonks.ingest.ensure.DataEnsurer`, opt in) fetches the
-        universe's missing bars before the preflight. ``heatmap`` sweeps two
+        universe's missing bars before the preflight. ``shortfall`` is what a
+        fetch that ran before this run (the chained ``lab_ensure`` job) could
+        not get: the preflight names it. ``heatmap`` sweeps two
         parameters after tuning on ``parallel`` workers (module doc).
         ``job_id`` is the job running the run, stored on its ledger row.
         ``parking`` (needs a ``ledger``) keeps the finished trials when a
@@ -288,6 +293,7 @@ class LabRunner:
         self._preflight = preflight
         self._strict_preflight = strict_preflight
         self._data_ensurer = data_ensurer
+        self._shortfall = shortfall
         self._heatmap = heatmap
         self._parallel = parallel
         self._job_id = job_id
@@ -320,13 +326,13 @@ class LabRunner:
             raise PreflightError(PreflightReport(cutoff_issues))
         plan(lab_run_stages(heatmap=self._heatmap is not None))
         with step("data", "Loading data", weight=2):
-            dataset, ensured = prepare_dataset(
+            dataset, ensured, missed = prepare_or_warn(
                 dataset, ensurer=self._data_ensurer, strategy=strategy_cls
             )
             dataset = with_strategy_references(dataset, strategy_cls, fixed_params)
         with step("preflight", "Checking data", weight=1):
             preflight, preflight_record = self._run_preflight(
-                strategy_cls, dataset, class_path, fixed_params
+                strategy_cls, dataset, class_path, fixed_params, missed or self._shortfall
             )
         seeds = collect_seeds(self._tuner, self._suite.tests)
         manifest = self._manifest(dataset, seeds, strategy_cls, fixed_params)
@@ -690,16 +696,29 @@ class LabRunner:
         dataset: LabDataset,
         class_path: str,
         fixed_params: Mapping[str, Any] | None = None,
+        shortfall: EnsureShortfall | None = None,
     ) -> tuple[PreflightReport | None, dict[str, Any] | None]:
         """The preflight report and its manifest record. Raises
         :class:`PreflightError` on errors. A preflight that crashes never
-        blocks the run: it is logged and recorded as an error string."""
-        if not self._preflight:
+        blocks the run: it is logged and recorded as an error string. With
+        the preflight off, a data fetch that fell short is still reported."""
+        if not self._preflight and shortfall is None:
             return None, None
         try:
-            report = run_preflight(
-                dataset, strategy_cls, strict=self._strict_preflight, params=fixed_params
-            )
+            if self._preflight:
+                report = run_preflight(
+                    dataset,
+                    strategy_cls,
+                    strict=self._strict_preflight,
+                    params=fixed_params,
+                    shortfall=shortfall,
+                )
+            else:
+                assert shortfall is not None
+                universe = list(dict.fromkeys(dataset.universe))
+                report = PreflightReport(
+                    [ensure_issue(dataset, universe, shortfall, strict=self._strict_preflight)]
+                )
         except Exception as exc:
             _log.warning("lab.preflight.failed", strategy=class_path, error=str(exc))
             return None, {"error": str(exc)}

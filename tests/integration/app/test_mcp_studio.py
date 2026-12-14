@@ -107,11 +107,10 @@ async def test_backtest_and_lab_run_a_draft(mcp):
     done = await _wait(mcp, job)
     assert "final_return" in done["result"] and done["result"]["equity"]
 
-    job = await call(
-        mcp,
-        "lab_run_draft",
-        {"draft_id": draft["id"], **WINDOW, "budget": 1, "survival_tests": ["oos"]},
-    )
+    args = {"draft_id": draft["id"], **WINDOW, "budget": 1, "survival_tests": ["oos"]}
+    assert "write a hypothesis" in await call_error(mcp, "lab_run_draft", args)
+    why = "Trend in this rule persists for weeks"
+    job = await call(mcp, "lab_run_draft", {**args, "hypothesis": why})
     assert job["kind"] == "studio_lab_run"
     done = await _wait(mcp, job)
     assert done["result"]["verdict"] in ("pass", "fail")

@@ -57,6 +57,8 @@ from stonks.connections.base import (
 from stonks.connections.registry import register_provider
 from stonks.connections.route_policy import refused_route
 from stonks.connections.settings import SNAPTRADE_CONSUMER_KEY_ENV, SnapTradeConfig
+from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import today as utc_today
 from stonks.execution.brokers.symbols import to_canonical_ticker
 from stonks.ingest.redact import redact_secrets
 from stonks.logging import get_logger
@@ -430,7 +432,7 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
                 "/activities",
                 {
                     "startDate": since.isoformat(),
-                    "endDate": date.today().isoformat(),
+                    "endDate": utc_today(SYSTEM_CLOCK).isoformat(),
                     "accounts": account_id,
                 },
             ),

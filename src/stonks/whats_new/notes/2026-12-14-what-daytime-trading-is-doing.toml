@@ -1,0 +1,10 @@
+kind = "better"
+link = "/live"
+
+[title]
+en = "See what daytime trading is doing"
+el = "Δείτε τι κάνει η ενδοημερήσια μηχανή"
+
+[body]
+en = "The Intraday engine page now says in one sentence if it is off, starting, running or needs a look, and what to do next. If a broker refuses one of its orders, you get an alert that says why. It is off until an admin turns it on."
+el = "Η σελίδα Ενδοημερήσια μηχανή λέει πλέον με μία πρόταση αν είναι κλειστή, ξεκινά, τρέχει ή χρειάζεται προσοχή, και τι να κάνετε μετά. Αν ένας χρηματιστής αρνηθεί μια εντολή της, λαμβάνετε ειδοποίηση με τον λόγο. Είναι κλειστή μέχρι να την ενεργοποιήσει ένας διαχειριστής."

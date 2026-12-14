@@ -13,6 +13,8 @@ and its conversation is research only.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -43,6 +45,40 @@ PROMPTS: dict[BriefingKind, str] = {
         "change anything."
     ),
 }
+
+
+@dataclass(frozen=True)
+class BriefingBook:
+    """A portfolio a briefing covers, with its stamp (``PAPER`` or ``LIVE``)."""
+
+    name: str
+    label: str
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.label})"
+
+
+def prompt_for(kind: BriefingKind, books: Sequence[BriefingBook]) -> str:
+    """The briefing's prompt. It names each portfolio with its stamp, so paper
+    money never reads as real money (REQ-NOTIF-BRIEF-7)."""
+    if not books:
+        return PROMPTS[kind]
+    return (
+        f"{PROMPTS[kind]} My portfolios are: {', '.join(map(str, books))}. Name each one"
+        " exactly as written here, with PAPER or LIVE right after its name."
+    )
+
+
+def with_stamps(text: str, books: Sequence[BriefingBook]) -> str:
+    """``text`` when it names every portfolio with its right stamp, else with
+    a first line that does. The stamps come from the books, never from what
+    the model wrote."""
+    stamped = all(
+        re.search(rf"{re.escape(b.name)}\W{{0,6}}{b.label}\b", text, re.IGNORECASE) for b in books
+    )
+    if stamped:
+        return text
+    return f"Portfolios: {', '.join(map(str, books))}.\n\n{text}"
 
 
 class BriefingSettings(BaseModel):

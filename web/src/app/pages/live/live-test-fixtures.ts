@@ -22,6 +22,8 @@ export function engine(over: Partial<EngineView> = {}): EngineView {
     calendar: 'XNYS',
     state: 'streaming',
     live: true,
+    stage: 'live',
+    real_money: false,
     started_at: '2026-09-28T13:00:00Z',
     updated_at: '2026-09-28T15:00:00Z',
     stopped_at: null,
@@ -63,7 +65,13 @@ export function engine(over: Partial<EngineView> = {}): EngineView {
 export function status(over: Partial<StreamStatusView> = {}): StreamStatusView {
   return {
     as_of: '2026-09-28T15:00:30Z',
+    engine_enabled: true,
+    engine_books: 1,
+    engine_state: 'live',
+    engine_note: 'Minutes close on time and decisions go out.',
+    engine_problem: null,
     streaming_enabled: true,
+    streaming_note: 'Price streams are turned on.',
     source: 'eodhd',
     deadman_minutes: 5,
     stale_after_seconds: 120,

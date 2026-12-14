@@ -121,41 +121,40 @@
     <button
       type="button"
       class="btn"
-      [class.btn-primary]="!btResult()"
-      [disabled]="btBusy() || !canLab()"
-      [attr.aria-busy]="btBusy()"
+      [class.btn-primary]="!backtest.result.value()"
+      [disabled]="backtest.busy() || !canLab()"
+      [attr.aria-busy]="backtest.busy()"
       (click)="runBacktest()"
     >
-      {{ btBusy() ? ('Running…' | t) : ('Run backtest' | t) }}
+      {{ backtest.busy() ? ('Running…' | t) : ('Run backtest' | t) }}
     </button>
   </div>
   @if (!canLab()) {
     <div class="lock-note"><app-permission-note permission="lab.run" /></div>
   }
-  @let bt = btRun();
-  @if (bt) {
-    <div class="job" aria-live="polite">
-      <div class="job-line">
-        <app-status-pill [status]="bt.status() ?? 'queued'" />
-        <span class="job-message">{{ jobText(bt) }}</span>
-        @if (isRunning(bt)) {
-          <button type="button" class="btn btn-tertiary" (click)="cancel(bt)">
-            {{ 'Cancel' | t }}
-          </button>
+  @if (backtest.handle(); as h) {
+    <div class="job">
+      <app-job-progress [label]="'Backtest' | t" [handle]="h" [result]="backtest.result">
+        <button jobActions type="button" class="btn btn-tertiary" (click)="cancel(h)">
+          {{ 'Cancel' | t }}
+        </button>
+        @if (backtest.canRetry()) {
+          <div class="job-retry">
+            <button type="button" class="btn" [disabled]="!canLab()" (click)="retryBacktest()">
+              {{ 'Try again' | t }}
+            </button>
+            <span class="hint">{{
+              'Same tickers, dates and tests, on the rules as they are now.' | t
+            }}</span>
+          </div>
         }
-      </div>
-      @if (isRunning(bt)) {
-        <label class="visually-hidden" for="bt-progress">{{ 'Backtest progress' | t }}</label>
-        <progress id="bt-progress" max="1" [value]="bt.progress()">
-          {{ percent(bt.progress(), { digits: 0 }) }}
-        </progress>
-      }
-      @if (bt.error(); as e) {
-        <app-job-failure [text]="e" [detail]="bt.errorDetail()" />
+      </app-job-progress>
+      @if (backtest.startedAt(); as at) {
+        <p class="hint">{{ 'Started {ago}' | t: { ago: (at | ago) } }}</p>
       }
     </div>
   }
-  @if (btResult(); as r) {
+  @if (backtest.result.value(); as r) {
     <div class="panel-body">
       @if (noTrades(r)) {
         <p class="no-trades" role="status">
@@ -168,7 +167,7 @@
         <app-backtest-result [result]="r" />
       }
     </div>
-  } @else if (!bt) {
+  } @else if (!backtest.handle()) {
     <p class="panel-body muted">
       {{
         'Replays the saved rules over the tickers and dates above, one decision per day (or bar), with orders filling at the next open. A first look, not proof.'
@@ -185,18 +184,53 @@
     <button
       type="button"
       class="btn"
-      [class.btn-primary]="!!btResult()"
-      [disabled]="labBusy() || !runTests().length || !canLab()"
-      [attr.aria-busy]="labBusy()"
+      [class.btn-primary]="!!backtest.result.value()"
+      [disabled]="labRun.busy() || !runTests().length || !canLab()"
+      [attr.aria-busy]="labRun.busy()"
       (click)="runLab()"
     >
-      {{ labBusy() ? ('Running…' | t) : ('Run lab' | t) }}
+      {{ labRun.busy() ? ('Running…' | t) : ('Run lab' | t) }}
     </button>
   </div>
   @if (!canLab()) {
     <div class="lock-note"><app-permission-note permission="lab.run" /></div>
   }
   <div class="panel-body lab-options">
+    @if (draft().kind === 'rule') {
+      <div class="field">
+        <label for="t-hypothesis">
+          {{ 'Why should it work?' | t }} <app-help-tip term="hypothesis" />
+        </label>
+        <textarea
+          id="t-hypothesis"
+          class="input"
+          rows="3"
+          maxlength="4000"
+          aria-required="true"
+          aria-describedby="t-hypothesis-hint"
+          [readOnly]="!canLab()"
+          [attr.aria-invalid]="labTried() && !!hypothesisError()"
+          [placeholder]="'Who loses money to this strategy, and why will they keep doing it?' | t"
+          [value]="hypothesis()"
+          (input)="hypothesisChange.emit($any($event.target).value)"
+        ></textarea>
+        @if (labTried() && hypothesisError(); as e) {
+          <p class="error" id="t-hypothesis-hint" role="alert">{{ e }}</p>
+        } @else {
+          <p class="hint" id="t-hypothesis-hint">
+            {{
+              'Your hypothesis, in a sentence or two. A lab run needs it first. The strategy shows it on its page once it is on trial.'
+                | t
+            }}
+          </p>
+        }
+      </div>
+    } @else {
+      <p class="hint">
+        {{ 'A lab run needs the class to say why it should work, in at least 20 characters:' | t }}
+        <code>hypothesis = "…"</code>
+      </p>
+    }
     <fieldset class="plain">
       <legend>{{ 'Robustness tests' | t }} <app-help-tip term="robustness_tests" /></legend>
       <div class="suites" role="radiogroup" [attr.aria-label]="'Test suite' | t">
@@ -264,34 +298,33 @@
       </div>
     </details>
   </div>
-  @let lr = labRun();
-  @if (lr) {
-    <div class="job" aria-live="polite">
-      <div class="job-line">
-        <app-status-pill [status]="lr.status() ?? 'queued'" />
-        <span class="job-message">{{ jobText(lr) }}</span>
-        @if (isRunning(lr)) {
-          <button type="button" class="btn btn-tertiary" (click)="cancel(lr)">
-            {{ 'Cancel' | t }}
-          </button>
+  @if (labRun.handle(); as h) {
+    <div class="job">
+      <app-job-progress [label]="'Lab run' | t" [handle]="h" [result]="labRun.result">
+        <button jobActions type="button" class="btn btn-tertiary" (click)="cancel(h)">
+          {{ 'Cancel' | t }}
+        </button>
+        @if (labRun.canRetry()) {
+          <div class="job-retry">
+            <button type="button" class="btn" [disabled]="!canLab()" (click)="retryLab()">
+              {{ 'Try again' | t }}
+            </button>
+            <span class="hint">{{
+              'Same tickers, dates and tests, on the rules as they are now.' | t
+            }}</span>
+          </div>
         }
-      </div>
-      @if (isRunning(lr)) {
-        <label class="visually-hidden" for="lab-progress">{{ 'Lab run progress' | t }}</label>
-        <progress id="lab-progress" max="1" [value]="lr.progress()">
-          {{ percent(lr.progress(), { digits: 0 }) }}
-        </progress>
-      }
-      @if (lr.error(); as e) {
-        <app-job-failure [text]="e" [detail]="lr.errorDetail()" />
+      </app-job-progress>
+      @if (labRun.startedAt(); as at) {
+        <p class="hint">{{ 'Started {ago}' | t: { ago: (at | ago) } }}</p>
       }
     </div>
   }
-  @if (labResult(); as v) {
+  @if (labRun.result.value(); as v) {
     <div class="panel-body">
       <app-lab-run-result [result]="v" />
     </div>
-  } @else if (!lr) {
+  } @else if (!labRun.handle()) {
     <p class="panel-body muted">
       {{
         'Tries a few settings, then runs the robustness tests on the best one to see whether the result holds up or is luck. You get a plain verdict.'

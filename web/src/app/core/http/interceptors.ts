@@ -4,7 +4,7 @@ import { catchError, throwError } from 'rxjs';
 
 import { AuthTokenService } from '../auth/auth-token.service';
 import { ToastService } from '../notify/toast.service';
-import { toApiError } from './api-error';
+import { NEEDS_JOB_CODE, toApiError } from './api-error';
 
 /**
  * Request header that stops the error interceptor from toasting a failure
@@ -105,7 +105,11 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((err: unknown) => {
       if (err instanceof HttpErrorResponse && !silent && !QUIET.has(err)) {
         const apiError = toApiError(err);
-        if (!SAFE_METHODS.has(req.method) || apiError.isAuth) {
+        // `needs_job` is no failure to the person: the page starts the job.
+        if (
+          apiError.code !== NEEDS_JOB_CODE &&
+          (!SAFE_METHODS.has(req.method) || apiError.isAuth)
+        ) {
           toasts.error(apiError.message, apiError.title);
         }
       }

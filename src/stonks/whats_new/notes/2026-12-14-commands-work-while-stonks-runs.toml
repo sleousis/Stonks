@@ -1,0 +1,10 @@
+kind = "better"
+audience = "admins"
+
+[title]
+en = "Commands work while Stonks is running"
+el = "Οι εντολές δουλεύουν ενώ τρέχει το Stonks"
+
+[body]
+en = "If you type Stonks commands yourself, the ones that load or change data now hand their work to the running app. A command that needs an answer no longer hangs when nobody is there to give it."
+el = "Αν γράφετε εσείς εντολές του Stonks, όσες φορτώνουν ή αλλάζουν δεδομένα δίνουν πλέον τη δουλειά στην εφαρμογή που τρέχει. Μια εντολή που χρειάζεται απάντηση δεν κολλάει πια όταν δεν υπάρχει κανείς να απαντήσει."

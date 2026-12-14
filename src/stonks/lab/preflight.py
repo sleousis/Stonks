@@ -17,6 +17,8 @@ Everything else is a warning, and an error with ``strict=True``:
   strategy's ``required_history_bars``, so it can never act;
 * ``short_warmup``: fewer bars before the window start than
   ``required_history_bars``, so the start of the window is spent warming up;
+* ``ensure_incomplete``: the data fetch before the run failed, or missed
+  some tickers (REQ-DATA-ENS-10). It names them;
 * ``quarantined_bars``: ingest rejected bars inside the window;
 * ``statement_flags``: the statement audit (BL-36) flagged error rows;
 * ``static_universe``: a plain ticker list, which carries survivorship
@@ -51,6 +53,7 @@ import pandas as pd
 
 from stonks.backtest.benchmark import normalize_spec
 from stonks.features.forecasters.cutoff import cutoff_violations, strategy_forecast_models
+from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.logging import get_logger
 from stonks.strategies.base import strategy_data_tickers
 
@@ -64,6 +67,8 @@ LATE_START_DAYS = 14
 LONG_WINDOW_YEARS = 5
 #: Tickers listed in an issue message before it says "and N more".
 _SHOWN = 5
+#: Tickers the data fetch missed, named in full up to this many.
+_FETCH_SHOWN = 50
 
 
 @dataclass(frozen=True)
@@ -113,9 +118,9 @@ class PreflightReport:
         }
 
 
-def _names(tickers: list[str]) -> str:
-    shown = ", ".join(tickers[:_SHOWN])
-    extra = len(tickers) - _SHOWN
+def _names(tickers: list[str], limit: int = _SHOWN) -> str:
+    shown = ", ".join(tickers[:limit])
+    extra = len(tickers) - limit
     return f"{shown} and {extra} more" if extra > 0 else shown
 
 
@@ -133,11 +138,13 @@ def run_preflight(
     strict: bool = False,
     universe_id: str | None = None,
     params: Mapping[str, Any] | None = None,
+    shortfall: EnsureShortfall | None = None,
 ) -> PreflightReport:
     """Check ``dataset`` (and ``strategy``'s history needs) before a run.
     ``universe_id`` (default: the dataset's ``universe_id`` attribute, if
     any) names the point-in-time universe the dataset was built from.
-    ``params`` are the pinned params, which may pick the forecaster."""
+    ``params`` are the pinned params, which may pick the forecaster.
+    ``shortfall`` is what the data fetch before the run could not get."""
     cutoff_issues = forecast_cutoff_issues(dataset, strategy, params)
     lake = getattr(dataset, "lake", None)
     if lake is None:
@@ -157,6 +164,8 @@ def run_preflight(
         add("empty_universe", "the dataset universe is empty: name at least one ticker", fatal=True)
         return PreflightReport(issues)
 
+    if shortfall is not None:
+        issues.append(ensure_issue(dataset, universe, shortfall, strict=strict))
     _coverage(lake, universe, start, end, interval, _required_history(strategy), add)
     _quality(lake, universe, start, end, interval, add)
     _membership(lake, universe, start, end, universe_id, add)
@@ -169,6 +178,39 @@ def run_preflight(
     for issue in report.issues:
         _log.info("lab.preflight.issue", code=issue.code, severity=issue.severity)
     return report
+
+
+def ensure_issue(
+    dataset: Any, universe: list[str], shortfall: EnsureShortfall, *, strict: bool = False
+) -> PreflightIssue:
+    """``ensure_incomplete``: the fetch before the run failed or missed
+    tickers, so the run reads only the prices already stored. The message
+    names the tickers with no bars in the window. An error when ``strict``,
+    or when nothing is stored at all (the run cannot start, and the reason
+    must not get lost)."""
+    start, end, interval = dataset.start, dataset.end, dataset.interval
+    failed = list(shortfall.failed)
+    asked = list(dict.fromkeys([*universe, *failed]))
+    cov = dataset.lake.bar_coverage(asked, interval, start, end)
+    covered = set(cov[cov["n_window"] > 0]["ticker"]) if not cov.empty else set()
+    missing = [t for t in (failed or universe) if t not in covered]
+    if shortfall.error is not None:
+        lead = f"the data fetch before this run failed: {shortfall.error.rstrip('.')}"
+    else:
+        lead = (
+            f"the data fetch before this run could not get {len(failed)} "
+            f"{'ticker' if len(failed) == 1 else 'tickers'}: {_names(failed, _FETCH_SHOWN)}"
+        )
+    if missing:
+        rest = f"No {interval} bars between {start} and {end} for {_names(missing, _FETCH_SHOWN)}"
+    else:
+        rest = "The run uses the prices already stored, which may be out of date"
+    return PreflightIssue(
+        "ensure_incomplete",
+        "error" if strict or not covered & set(universe) else "warning",
+        f"{lead}. {rest}",
+        {"failed": failed, "without_data": missing, "error": shortfall.error},
+    )
 
 
 def forecast_cutoff_issues(

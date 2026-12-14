@@ -50,7 +50,7 @@ previous close before anything new is decided on it.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, timedelta
 from typing import Literal, Protocol, runtime_checkable
@@ -60,6 +60,7 @@ from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.protocols import Broker
 from stonks.core.types import Order, TimeInForce
 from stonks.engine.driver import BarClose
+from stonks.engine.order_words import RejectedOrder, ended_words, refused_words
 from stonks.engine.recovery import record_owner
 from stonks.execution.brokers.base import (
     ExecutionSource,
@@ -153,6 +154,7 @@ class IntradayRouter:
         portfolio_id: str = DEFAULT_PORTFOLIO_ID,
         clock: Clock = SYSTEM_CLOCK,
         hold_working: bool = False,
+        on_reject: Callable[[RejectedOrder], object] | None = None,
     ) -> None:
         if not isinstance(broker, OrderStateSource):
             raise TypeError("the intraday router needs a broker that looks orders up by client id")
@@ -161,6 +163,8 @@ class IntradayRouter:
         self.portfolio_id = portfolio_id
         self.clock = clock
         self.hold_working = hold_working
+        #: Hears each order the broker refused, once (the owner's alert).
+        self.on_reject = on_reject
         self.ready = False
         self.last_reconcile: ReconcileSummary | None = None
         self._log = _log.bind(portfolio_id=portfolio_id)
@@ -213,9 +217,11 @@ class IntradayRouter:
         if not self._has_open_orders():
             summary = ReconcileSummary()
         else:
+            open_before = self._open_ids()
             summary = reconcile_orders(
                 self.broker, self.state, now=self.clock.now(), portfolio_id=self.portfolio_id
             )
+            self._explain_ended(open_before)
         self.last_reconcile = summary
         return summary
 
@@ -249,7 +255,9 @@ class IntradayRouter:
             self.broker.place_order(order)
         except OrderRejectedError as exc:
             self._log.warning("router.rejected", client_id=cid, error=str(exc))
-            write_state(self.state, cid, "rejected", reason=str(exc)[:500], clock=self.clock)
+            reason = refused_words(order.side, order.ticker, str(exc))
+            write_state(self.state, cid, "rejected", reason=reason, clock=self.clock)
+            self._heard_reject(RejectedOrder(cid, order.side, order.ticker, reason))
             return RouteAck(cid, order.ticker, "rejected", "rejected", str(exc))
         except Exception as exc:
             # it may or may not have reached the broker: nothing more is
@@ -270,6 +278,7 @@ class IntradayRouter:
             )
         except Exception as exc:
             self._log.warning("router.sync_failed", client_id=cid, error=str(exc))
+        self._explain_ended([cid])
         return RouteAck(cid, order.ticker, "sent", current_state(self.state, cid))
 
     def _unknown_tickers(self) -> set[str]:
@@ -305,3 +314,45 @@ class IntradayRouter:
             [*NON_TERMINAL_STATUSES, *params],
         )
         return bool(rows)
+
+    def _open_ids(self) -> list[str]:
+        where, params = ledger_filter(self.state, "orders", self.portfolio_id)
+        marks = ",".join("?" for _ in NON_TERMINAL_STATUSES)
+        rows = self.state.sql(
+            f"SELECT client_id FROM orders WHERE status IN ({marks}) AND {where}",
+            [*NON_TERMINAL_STATUSES, *params],
+        )
+        return [r["client_id"] for r in rows]
+
+    def _explain_ended(self, client_ids: Sequence[str]) -> None:
+        """Say in plain words why each of ``client_ids`` the broker just
+        refused, cancelled or let expire ended (REQ-ADV-ROUTER-9)."""
+        if not client_ids:
+            return
+        marks = ",".join("?" for _ in client_ids)
+        rows = self.state.sql(
+            f"SELECT client_id, side, ticker, status_reason FROM orders WHERE client_id IN ({marks})"
+            " AND status IN ('cancelled', 'rejected')",
+            list(client_ids),
+        )
+        for r in rows:
+            ended = current_state(self.state, r["client_id"])
+            reason = r["status_reason"]
+            if not reason:
+                reason = ended_words(r["side"], r["ticker"], ended) if ended else None
+                if reason is None:
+                    continue
+                self.state.execute(
+                    "UPDATE orders SET status_reason = ? WHERE client_id = ?",
+                    [reason, r["client_id"]],
+                )
+            if ended == "rejected":
+                self._heard_reject(RejectedOrder(r["client_id"], r["side"], r["ticker"], reason))
+
+    def _heard_reject(self, order: RejectedOrder) -> None:
+        if self.on_reject is None:
+            return
+        try:
+            self.on_reject(order)
+        except Exception as exc:  # telling the owner never stops the book
+            self._log.warning("router.reject_listener_failed", error=str(exc))

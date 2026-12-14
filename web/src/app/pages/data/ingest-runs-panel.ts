@@ -17,6 +17,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { parseInstant } from '../../core/format/format';
 import { kindLabel, runStatusLabel, sourceLabel } from './data-labels';
+import { EmptyDataHints } from './empty-data';
 import { INGEST_KINDS } from './ingest-request';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -91,9 +92,7 @@ const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
         <app-empty-state
           [title]="'No data updates yet' | t"
           [message]="
-            status() || kind()
-              ? ('No updates match these filters.' | t)
-              : ('Updates run on the daily schedule, or start one with Update data.' | t)
+            status() || kind() ? ('No updates match these filters.' | t) : (hints.noUpdates() | t)
           "
         />
       } @else {
@@ -128,6 +127,7 @@ export class IngestRunsPanel {
     });
   }
 
+  protected readonly hints = inject(EmptyDataHints);
   protected readonly pageSize = PAGE_SIZE;
   protected readonly statuses = STATUSES;
   protected readonly kinds = INGEST_KINDS;

@@ -63,7 +63,9 @@ def register(t: ToolContext) -> None:
         universe_id: UniverseId = None,
     ) -> dict[str, Any]:
         """Each universe name's factor value known at the close of as_of,
-        ranked best first in the factor's direction."""
+        ranked best first in the factor's direction. A big universe or a slow
+        formula runs as a job instead: the answer then holds ``job``, and
+        wait_for_job returns the values."""
         body = drop_none(
             {
                 "factor": factor,
@@ -72,7 +74,7 @@ def register(t: ToolContext) -> None:
                 "universe_id": universe_id,
             }
         )
-        return await t.post("/api/factors/values", body)
+        return await t.post_or_job("/api/factors/values", body, "/api/factors/values/jobs")
 
     @server.tool(annotations=JOB)
     async def run_factor_tearsheet(

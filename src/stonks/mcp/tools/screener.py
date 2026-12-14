@@ -62,9 +62,11 @@ def register(t: ToolContext) -> None:
     ) -> dict[str, Any]:
         """Run a screen (or one of your saved ones) on the lake as it was on
         ``as_of`` (default today): the matching tickers with the value of
-        each metric it uses. Only data known on that day counts."""
+        each metric it uses. Only data known on that day counts. A slow
+        screen runs as a job instead: the answer then holds ``job``, and
+        wait_for_job returns the matches. Research only, not a signal."""
         body = drop_none({"spec": spec, "screen_id": screen_id, "as_of": iso(as_of)})
-        return await t.post("/api/screener/run", body)
+        return await t.post_or_job("/api/screener/run", body, "/api/screener/jobs")
 
     @server.tool(annotations=READ)
     async def list_screens() -> dict[str, Any]:

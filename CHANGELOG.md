@@ -14,9 +14,21 @@ Each release section is written by hand from the merge commits and pull request 
 
 - Open sign-up: anyone who reaches Stonks can create an account (`[accounts.signup] mode`: open, approval or closed). Email confirmation, admin approval when the server has no email, abuse limits per IP and address, an optional captcha, a bundled leaked-password check, terms and risk consent with versions, per-person quotas, password reset by link, data export and account deletion. Viewers can now paper trade (the new `paper` scope). See `docs/signup.md`.
 - Upgrading: sign-up is open by default and has no captcha until you set `accounts.signup.captcha`; health warns about it. Set `mode = "closed"` to keep the old admin-only behaviour. New quotas limit paper portfolios (5) and strategy follows (20) per person.
-
 - Real money needs no admin. Each trader clears the checks alone: a confirmed email, an authenticator app and the accepted terms and risk notice. `stonks users real-money` and the grant route are gone. Any trader may approve a strategy, which changes nobody else's trading. Only its author and admins demote, retire or swap it. Closing a position and stopping trading never wait for a notice.
 - People portal: admins see who needs attention, open one person, read in plain sentences what is wrong and fix it there (unlock, sign out everywhere, send the confirmation email or a test notification). Each opening is audited, the person is told when their account changed, and holdings, orders and chats never show. See `docs/people.md`.
+
+### One-way upgrade
+
+Going back to 1.0.0 after this upgrade means restoring the backup taken before it (`uv run stonks backup backup`, then the restore in [docs/operations.md](docs/operations.md)). These cannot be undone:
+
+- state migration 073: old assistant chats become a tree of messages, and turns a crash left running are closed.
+- state migration 078: an API token without an end date gets one.
+
+### Checks
+
+- CodeQL runs on every pull request that changes code, and a high finding from CodeQL, `npm audit` or `pip-audit` fails the build unless `.github/audit/allowlist.json` names it with a reason and an end date.
+- A security checklist against OWASP ASVS 5.0 level 2: `docs/security-asvs.md`.
+- Every release is tested by upgrading a copy of the data of the releases before it, and its notes name the upgrades that cannot be undone.
 
 ### Fixed
 
@@ -150,6 +162,10 @@ These fix proven bugs found after pull request #24. Backtests that hit none of t
 - API tokens and MCP can preview live orders but not place them, and cannot approve tickets.
 - A whole-repository review fixed, among others: IBKR partial fills booked twice, the intraday engine re-sending working orders, the tick selling manual holdings at an external broker, traders able to rewrite the trading universe, and secrets written to logs.
 - The dependency audits (pip-audit and npm audit) are clean.
+
+### One-way upgrade
+
+- Lake files that DuckDB 2.0 creates (a fresh `db init`, backups, lab snapshots) cannot be opened by an older Stonks on DuckDB 1.5. To go back, restore a backup taken before the upgrade.
 
 ### Upgrading from pull request #23
 
