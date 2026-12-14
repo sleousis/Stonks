@@ -3578,6 +3578,15 @@ export type Concentration = {
 };
 
 /**
+ * ConfirmKeyLocationsRequest
+ */
+export type ConfirmKeyLocationsRequest = {
+    backup_keys: KeyPlaceRequest;
+    bucket_access: KeyPlaceRequest;
+    secret_keys: KeyPlaceRequest;
+};
+
+/**
  * ConnectWithKeysRequest
  *
  * API-key connect. ``fields`` are the provider's ``credential_fields``
@@ -8758,6 +8767,10 @@ export type HealthConfig = {
      */
     ingest_failure_lookback_hours?: number;
     /**
+     * Key Location Confirm Days
+     */
+    key_location_confirm_days?: number;
+    /**
      * Late Fire Lookback Hours
      */
     late_fire_lookback_hours?: number;
@@ -10912,6 +10925,74 @@ export type JournalTradeView = {
      * Trade Id
      */
     trade_id: number;
+};
+
+/**
+ * KeyLocationView
+ */
+export type KeyLocationView = {
+    /**
+     * Confirmed At
+     */
+    confirmed_at?: string | null;
+    /**
+     * Key
+     */
+    key: 'backup_keys' | 'secret_keys' | 'bucket_access';
+    /**
+     * Place
+     *
+     * Where it is kept, in words.
+     */
+    place?: string | null;
+    /**
+     * Who Else
+     *
+     * Who else can reach it.
+     */
+    who_else?: string | null;
+};
+
+/**
+ * KeyLocationsView
+ *
+ * Where the keys a restore needs are kept. Never a key value.
+ */
+export type KeyLocationsView = {
+    /**
+     * Confirm By
+     *
+     * When the next confirmation is due. Null while a place is missing.
+     */
+    confirm_by?: string | null;
+    /**
+     * Due
+     *
+     * A place is missing, or the confirmation is too old.
+     */
+    due: boolean;
+    /**
+     * Keys
+     */
+    keys: Array<KeyLocationView>;
+};
+
+/**
+ * KeyPlaceRequest
+ */
+export type KeyPlaceRequest = {
+    /**
+     * Place
+     *
+     * Where it is kept, in words. Never the key.
+     */
+    place: string;
+    /**
+     * Who Else
+     *
+     * Who else can reach it, or "nobody".
+     */
+    who_else: string;
 };
 
 /**
@@ -46249,6 +46330,88 @@ export type ListJournalReviewHistoryResponses = {
 };
 
 export type ListJournalReviewHistoryResponse = ListJournalReviewHistoryResponses[keyof ListJournalReviewHistoryResponses];
+
+export type GetKeyLocationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/key-locations';
+};
+
+export type GetKeyLocationsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetKeyLocationsError = GetKeyLocationsErrors[keyof GetKeyLocationsErrors];
+
+export type GetKeyLocationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyLocationsView;
+};
+
+export type GetKeyLocationsResponse = GetKeyLocationsResponses[keyof GetKeyLocationsResponses];
+
+export type ConfirmKeyLocationsData = {
+    body: ConfirmKeyLocationsRequest;
+    path?: never;
+    query?: never;
+    url: '/api/key-locations/confirm';
+};
+
+export type ConfirmKeyLocationsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmKeyLocationsError = ConfirmKeyLocationsErrors[keyof ConfirmKeyLocationsErrors];
+
+export type ConfirmKeyLocationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyLocationsView;
+};
+
+export type ConfirmKeyLocationsResponse = ConfirmKeyLocationsResponses[keyof ConfirmKeyLocationsResponses];
 
 export type StartBacktestData = {
     body: BacktestRequest;

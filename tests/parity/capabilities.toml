@@ -1530,6 +1530,15 @@ mcp = { limited = "a console link only, no data behind it" }
 # ---- backups ---------------------------------------------------------------------------
 
 [[capability]]
+id = "key_locations"
+domain = "backups"
+title = "Where the keys are kept: record the place of each and confirm it once a year"
+routes = ["GET /api/key-locations", "POST /api/key-locations/confirm"]
+console = ["getKeyLocations", "confirmKeyLocations"]
+cli = { limited = "a yearly record an admin confirms in the console" }
+mcp = { limited = "where the keys are kept stays with people" }
+
+[[capability]]
 id = "backups.create"
 domain = "backups"
 title = "Back up now"

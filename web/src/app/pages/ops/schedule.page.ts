@@ -43,6 +43,7 @@ import { TRADING_RUN_ACTION, jobLabel } from '../../core/schedule/job-labels';
 
 import { runWord } from '../../core/schedule/run-status';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { KeyLocationsCard } from './key-locations-card';
 import { shortWhen } from './schedule-when';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -236,6 +237,7 @@ export function passedRun(jobs: readonly ScheduledJobView[], now: number): strin
     UpdatedAgo,
     StatTile,
     CopyButton,
+    KeyLocationsCard,
     ModeStamp,
     TranslatePipe,
   ],

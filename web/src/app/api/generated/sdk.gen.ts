@@ -3923,6 +3923,34 @@ export const listJournalReviewHistory = <ThrowOnError extends boolean = false>(o
 });
 
 /**
+ * Get Key Locations
+ *
+ * Where the backup keys, the app's secret keys and the bucket access
+ * are kept, who else can reach them, and when to confirm it again.
+ */
+export const getKeyLocations = <ThrowOnError extends boolean = false>(options?: Options<GetKeyLocationsData, ThrowOnError>): RequestResult<GetKeyLocationsResponses, GetKeyLocationsErrors, ThrowOnError> => (options?.client ?? client).get<GetKeyLocationsResponses, GetKeyLocationsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/key-locations',
+    ...options
+});
+
+/**
+ * Confirm Key Locations
+ *
+ * Record where each key is kept, as a place in words, and that it is
+ * true today (audited). Text that looks like a key is refused.
+ */
+export const confirmKeyLocations = <ThrowOnError extends boolean = false>(options: Options<ConfirmKeyLocationsData, ThrowOnError>): RequestResult<ConfirmKeyLocationsResponses, ConfirmKeyLocationsErrors, ThrowOnError> => (options.client ?? client).post<ConfirmKeyLocationsResponses, ConfirmKeyLocationsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/key-locations/confirm',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Start Backtest
  *
  * Queue a backtest; fetch the typed result from
