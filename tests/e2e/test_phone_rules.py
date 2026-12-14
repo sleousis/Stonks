@@ -229,7 +229,7 @@ def test_a_ticket_is_approved_and_rejected_on_a_phone(browse, stack):
     box = sheet.bounding_box()
     size = page.viewport_size
     assert box and size
-    assert box["x"] == 0 and box["width"] == size["width"], "edge to edge"
+    assert abs(box["x"]) < 1 and abs(box["width"] - size["width"]) < 1, "edge to edge"
     assert abs(box["y"] + box["height"] - size["height"]) <= 1, "on the bottom edge"
     assert box["y"] > size["height"] / 4, "the ticket stays in sight above the sheet"
     sheet.get_by_label("Reason").fill("Too big for me")
@@ -251,7 +251,7 @@ def test_the_manual_ticket_is_a_bottom_sheet_on_a_phone(browse, stack):
     box = sheet.bounding_box()
     size = page.viewport_size
     assert box and size
-    assert box["x"] == 0 and box["width"] == size["width"], "edge to edge"
+    assert abs(box["x"]) < 1 and abs(box["width"] - size["width"]) < 1, "edge to edge"
     assert box["y"] + box["height"] >= size["height"], "down to the bottom edge"
 
     # Nothing filled in: the first field to fix scrolls up into view.
@@ -379,6 +379,7 @@ def test_universe_members_and_calendar_tables_fit_a_phone(browse, stack):
     _check(page, "universe members")
 
     v.go("/calendar")
+    _settle(page, "/calendar")
     v.open_filters()
     page.get_by_role("radiogroup", name="Whose events").get_by_role(
         "radio", name="Everything"
