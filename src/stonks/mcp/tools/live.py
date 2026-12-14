@@ -26,7 +26,7 @@ def register(t: ToolContext) -> None:
         """A portfolio's live stage (sim_paper, gateway_readonly, broker_paper, live_small,
         live_scale), its stage changes, and the last sessions' gate metrics:
         orders sent, rejected and stuck, fills with no commission, the TCA
-        gap, the book's and the model book's returns, and drift."""
+        gap, the book's and the test book's returns, and drift."""
         return await t.get(
             f"/api/portfolios/{seg(portfolio_id)}/live/stage",
             {"days": max(1, min(int(days), 260))},
@@ -34,17 +34,17 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_live_gate_report(portfolio_id: LivePortfolio) -> dict[str, Any]:
-        """What a promotion to the next stage needs, checked now. A check
-        with passed = null has no data yet and does not block. Promoting is
+        """What the move to the next stage needs, checked now. A check
+        with passed = null has no data yet and does not block. Moving up is
         done in the web app with a fresh second factor, never here."""
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/gate-report")
 
     @server.tool(annotations=READ)
     async def get_live_path(portfolio_id: LivePortfolio) -> dict[str, Any]:
-        """Every gate left between paper and live for a portfolio, in order
-        (paper days, a recent replay, the go-live check, the broker, the
+        """Every gate left between paper and real money for a portfolio, in order
+        (paper days, a recent replay, the approval check, the broker, the
         owner's account checks, each stage gate, broker paper sessions, the
-        kill switch drill, the allocation), each with its state and the one
+        Stop trading drill, the allocation), each with its state and the one
         action that clears it. Checked now, read only."""
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/path")
 

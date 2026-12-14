@@ -89,7 +89,7 @@ import { HALT_KIND_LABEL } from '../../pages/ops/halt-labels';
     }
     .stop:hover,
     .clear:hover {
-      background: rgb(255 255 255 / 12%);
+      background: var(--halt-hover);
     }
     .stop-mark {
       flex: none;

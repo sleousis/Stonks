@@ -61,6 +61,7 @@ from typing import Any, Literal
 from stonks.accounts.audit import AuditLog
 from stonks.backtest.costs import Trade
 from stonks.config import RiskPolicy
+from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Fill, Order, OrderSide, OrderStatus, Portfolio
 from stonks.execution.brokers.base import OrderCanceller, OrderRejectedError, OrderStateSource
@@ -327,7 +328,7 @@ def place_manual_order(
         unresolved = unknown_orders(state, book.portfolio_id)
         if unresolved:
             raise ManualOrderRefused(
-                f"{len(unresolved)} order(s) of this book are in an unknown state at the "
+                f"{counted(len(unresolved), 'order')} of this book in an unknown state at the "
                 "broker; wait until they are reconciled"
             )
         portfolio = book.broker.fetch_portfolio()

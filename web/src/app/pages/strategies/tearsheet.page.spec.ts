@@ -146,6 +146,8 @@ describe('TearsheetPage', () => {
     // Only trial days are short: on trial, information (R03, F33).
     expect(el.querySelector('app-strategy-verdict')?.textContent).toContain('On trial');
     expect(el.textContent).toContain('Sharpe');
+    // The figures say they are simulated, on screen too (REQ-QUAL-COMP-2).
+    expect(el.querySelector('app-disclaimer')!.textContent).toContain('simulated with paper money');
     // A few weeks of trial say nothing about ratios (R09).
     expect(el.textContent).toContain('Too early to tell');
     // Nor do they say anything about the return (REQ-STRAT-STATE-4).

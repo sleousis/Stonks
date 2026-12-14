@@ -264,6 +264,8 @@ describe('StrategiesPage', () => {
     expect(headers.join('|')).toContain('Trial return');
     expect(headers.join('|')).toContain('Worst drop');
     expect(headers.join('|')).toContain('Days on trial');
+    // Every view of trial results says they are simulated (REQ-QUAL-COMP-2).
+    expect(el.querySelector('app-disclaimer')!.textContent).toContain('simulated with paper money');
 
     const row = Array.from(el.querySelectorAll('tbody tr')).find((tr) =>
       tr.textContent?.includes('buyhold-spy'),
@@ -390,6 +392,8 @@ describe('StrategiesPage', () => {
     await settle();
     const toggle = el.querySelector<HTMLButtonElement>('tbody button.row-toggle')!;
     expect(getComputedStyle(toggle).position).toBe('relative');
+    // The spec page has no token sheet, so the raised layer is given here.
+    el.style.setProperty('--z-raised', '1');
     expect(getComputedStyle(toggle).zIndex).toBe('1');
     toggle.click();
     await settle();

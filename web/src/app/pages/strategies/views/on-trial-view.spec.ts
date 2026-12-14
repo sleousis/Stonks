@@ -234,8 +234,8 @@ describe('OnTrialView (Strategies > On trial)', () => {
   it('one failing series still draws the others', async () => {
     await flushWith([summary('value-v1', 0.1), summary('broken-v0', 0.05)], ['broken-v0']);
     expect(chart.last?.map((s) => s.id)).toEqual(['real', 'shadow:value-v1']);
-    const note = el.querySelector('.chart-note.warn');
-    expect(note?.textContent).toContain('Could not load broken-v0');
+    const note = el.querySelector('app-partial-note [role="status"]');
+    expect(note?.textContent).toContain('1 of 2 did not load: broken-v0.');
   });
 
   it('charts only the strategies longest on trial and says so (REQ-STRAT-INV-8)', async () => {

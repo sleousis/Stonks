@@ -68,7 +68,7 @@ const LEVEL_TONES: Record<AppLogLevel, PillTone> = {
     <form class="filters" [attr.aria-label]="'Filter the log' | t" (submit)="apply($event)">
       <app-segmented [label]="'Level' | t" [options]="levels" [(value)]="level" />
       <div class="field">
-        <label for="log-run">{{ 'Run, tick, job or request id' | t }}</label>
+        <label for="log-run">{{ 'Run, job or request id' | t }}</label>
         <div class="run">
           <input
             id="log-run"

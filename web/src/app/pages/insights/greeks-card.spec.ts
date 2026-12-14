@@ -77,7 +77,10 @@ describe('GreeksCard', () => {
 
   it('names what could not be priced', async () => {
     const el = await render(BOOK);
-    expect(el.querySelector('.callout')!.textContent).toContain('MSFT.US:2027-01-15:C:999');
+    const note = el.querySelector('app-left-out-note')!;
+    expect(note.textContent).toContain('Partial');
+    expect(note.textContent).toContain('1 left out, because there is no price');
+    expect(note.textContent).toContain('MSFT.US:2027-01-15:C:999');
   });
 
   it('says one sentence for a portfolio with no options', async () => {

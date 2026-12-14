@@ -338,7 +338,7 @@ def test_a_not_offered_tool_reason_does_not_repeat_not_run(tmp_path):
 
 def test_modes_allowed_keep_viewers_and_halted_desks_at_research():
     open_gate = guard.Gate(False, True, None, None)
-    halted = guard.Gate(True, False, None, "the kill switch is on")
+    halted = guard.Gate(True, False, None, "Stop trading is on")
     assert guard.modes_allowed(role="trader", gate=open_gate) == ("ask", "auto", "research")
     assert guard.modes_allowed(role="viewer", gate=open_gate) == ("research",)
     assert guard.modes_allowed(role="admin", gate=halted) == ("research",)

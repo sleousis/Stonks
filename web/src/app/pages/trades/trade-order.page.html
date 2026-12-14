@@ -29,7 +29,9 @@
         <app-side-tag [side]="e.side" />
         <h2 id="ticket-title" class="ticket-title">
           <span class="mono">{{ e.ticker }}</span>
-          <span class="muted num-text">{{ '{n} shares' | t: { n: (e.quantity | qty) } }}</span>
+          <span class="muted num-text">{{
+            e.quantity === 1 ? ('1 share' | t) : ('{n} shares' | t: { n: (e.quantity | qty) })
+          }}</span>
         </h2>
         <span class="head-end">
           @let st = statusView(e.status);
@@ -124,7 +126,7 @@
               <dd class="num mono">{{ bps(s.expected_bps) }}</dd>
             </div>
             <div>
-              <dt>{{ 'Live fill against a backtest fill' | t }}</dt>
+              <dt>{{ 'Your fill against a backtest fill' | t }}</dt>
               <dd class="num mono">{{ bps(s.convention_bps) }}</dd>
             </div>
             <div>
@@ -228,6 +230,7 @@
                       {{ 'Cancel' | t }}
                     </button>
                   </div>
+                  <app-write-error [message]="editFailed()" />
                 } @else {
                   <p class="note-text">{{ n.note }}</p>
                   @if (canWrite() && isMine(n)) {
@@ -257,6 +260,7 @@
             <button type="submit" class="btn btn-primary" [disabled]="adding() || !draft().trim()">
               {{ 'Add note' | t }}
             </button>
+            <app-write-error [message]="addFailed()" />
           </form>
         } @else {
           <app-permission-note permission="portfolio.manage" />

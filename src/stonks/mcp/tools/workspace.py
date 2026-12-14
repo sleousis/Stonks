@@ -98,10 +98,11 @@ def register(t: ToolContext) -> None:
         sort: SortKey = "verdict", include_retired: bool = False
     ) -> dict[str, Any]:
         """Every strategy ranked by its verdict, with its paper result: total
-        return, CAGR, Sharpe, Sortino, worst drawdown, trades in the model
-        book and in real books, survival tests passed and the go-live
-        verdict. ``figures`` gives the source, period and lab trials to quote
-        with any return; when ``too_early`` is true quote only the days."""
+        return, CAGR, Sharpe, Sortino, worst drawdown, trades in the test
+        book and in real books, survival tests passed and the approval
+        check's verdict. ``figures`` gives the source, period and lab trials
+        to quote with any return; when ``too_early`` is true quote only the
+        days."""
         return await t.get(
             "/api/strategies/leaderboard",
             params={"sort": sort, "include_retired": include_retired},
@@ -111,8 +112,8 @@ def register(t: ToolContext) -> None:
     async def get_tear_sheet(strategy_id: str) -> dict[str, Any]:
         """One strategy on one page: paper figures (with ``figures``: their
         source, period and whether it is too early) and value curve, monthly
-        returns, recent model-book trades, survival verdicts, the go-live
-        report and the status history."""
+        returns, recent test book trades, survival verdicts, the approval
+        check and the status history."""
         return await t.get(f"/api/strategies/{seg(strategy_id)}/tearsheet")
 
     @server.tool(annotations=READ)

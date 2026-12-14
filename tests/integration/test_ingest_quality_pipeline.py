@@ -134,7 +134,7 @@ def test_quarantine_breach_alerts_via_notifier(lake):
     run = result.run_prices(["AAA.US"])
     [note] = notifier.sent
     assert note.level == "warning"
-    assert "1 bar(s) quarantined" in note.message
+    assert "1 bar quarantined" in note.message
     assert note.fields["run_id"] == run.run_id
     assert note.fields["reasons"] == {"high_below_low": 1}
 

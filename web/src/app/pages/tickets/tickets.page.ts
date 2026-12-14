@@ -35,6 +35,7 @@ import { autoRefresh } from '../../shared/auto-refresh';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { HaltNote } from '../../shared/ui/halt-note';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -81,6 +82,7 @@ type Group = TicketRun;
     GuardedSection,
     TranslatePipe,
     PageTabs,
+    HaltNote,
     RouterLink,
     SideTag,
     ModeStamp,
@@ -191,6 +193,7 @@ type Group = TicketRun;
                       </button>
                     }
                   </div>
+                  <app-halt-note [portfolioId]="group.portfolioId" approvals />
                   <div class="inbox-head" aria-hidden="true">
                     <span>{{ 'Order' | t }}</span>
                     <span class="end">{{ 'Price' | t }}</span>
