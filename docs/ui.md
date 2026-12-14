@@ -2188,7 +2188,8 @@ Use the mixins (`@use 'breakpoints' as bp;` then `@include bp.phone { … }`,
   `--touch-min`). No hover-only information: anything in a hover state must
   also be visible or reachable by tap and keyboard.
 - **Dialogs** (confirm) become full-screen sheets with the actions at the
-  bottom; the More sheet is a modal `<dialog>`. Content clears the bottom nav
+  bottom. A sheet with one short question (`docked`, such as the reason for a
+  reject) is a bottom sheet as tall as its content; the More sheet is a modal `<dialog>`. Content clears the bottom nav
   (`--bottom-nav-h` plus the safe area).
 - **Safe areas:** the chrome bar, main padding, bottom nav, sheets and toasts add
   `env(safe-area-inset-*)`; do the same for anything fixed to a screen edge.
