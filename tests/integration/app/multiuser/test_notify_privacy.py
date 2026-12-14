@@ -19,6 +19,9 @@ AGENT = "BOBPHONEAGENT"
 HOOK = "https://hooks.example.net/BOBWEBHOOKPATH"
 ERROR = "BOBDELIVERYERROR"
 MARKERS = [FEED, BODY, "BOBPUSHENDPOINT", AGENT, "hooks.example.net", "BOBWEBHOOKPATH", ERROR]
+#: A read that stays open for a minute per call: it carries topics, not rows.
+#: test_api_auth.py still walks it for another person's data.
+ENDLESS = {"/api/console/events"}
 
 
 def _seed_bobs_notifications(path, bob_id: str) -> dict[str, str]:
@@ -85,7 +88,8 @@ def test_bob_sees_his_own_notifications(client, settings, people):
     bob = people["bob"]["headers"]
     assert FEED in client.get("/api/notifications", headers=bob).text
     prefs = client.get("/api/notifications/preferences", headers=bob).json()
-    assert "hooks.example.net" in str(prefs) and "BOBWEBHOOKPATH" not in str(prefs)
+    assert prefs["webhook"] == "https://hooks.example.net/***"
+    assert "BOBWEBHOOKPATH" not in str(prefs)
     assert AGENT in client.get("/api/push/subscriptions", headers=bob).text
 
 
@@ -93,17 +97,21 @@ def test_no_route_shows_an_admin_another_persons_notifications(client, settings,
     """Ada is an admin with the admin scope. Every GET route, with Bob's
     ids in the path and in ``user_id``, shows none of Bob's feed, devices,
     deliveries, preferences or webhook."""
+    settings.api.rate_ceiling_per_minute = 0  # a 429 would hide the routes after it
     ids = _seed_bobs_notifications(settings.state.path, people["bob"]["id"])
     for who in ("ada", "alice", "vic"):
         headers = people[who]["headers"]
         for route in _get_routes():
+            if route in ENDLESS:
+                continue
             url = re.sub(r"\{(\w+)\}", lambda m: ids.get(m.group(1), "x"), route)
             for params in ({}, {"user_id": ids["user_id"]}):
                 resp = client.get(url, params=params, headers=headers)
+                assert resp.status_code != 429, (who, route)
                 assert resp.status_code < 500 or resp.status_code == 503, (who, route)
                 for marker in MARKERS:
                     assert marker not in resp.text, (who, route, params, marker)
         # Their own feed, preferences and devices are their own.
         assert FEED not in client.get("/api/notifications", headers=headers).text
-        prefs = client.get("/api/notifications/preferences", headers=headers).text
-        assert "hooks.example.net" not in prefs
+        prefs = client.get("/api/notifications/preferences", headers=headers).json()
+        assert prefs["webhook"] is None

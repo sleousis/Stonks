@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel
 
+from stonks.app.serialize import UtcDatetime
 from stonks.core.discovery import discover_instances
 from stonks.slo.base import ServiceLevel, SloContext
 
@@ -53,7 +54,7 @@ class ServiceLevelView(BaseModel):
 
 
 class ServiceLevelsView(BaseModel):
-    checked_at: datetime
+    checked_at: UtcDatetime
     window_days: int
     #: ``2026 Q4``: the quarter the budgets belong to.
     quarter: str
