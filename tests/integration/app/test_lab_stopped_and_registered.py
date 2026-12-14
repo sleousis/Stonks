@@ -302,7 +302,8 @@ def test_the_ledger_list_and_the_leaderboard_carry_the_count(services, client, v
     items = client.get("/api/lab/ledger", headers=AUTH).json()["items"]
     assert {r["n_trials_class"] for r in items if r["strategy_class"] == MOMENTUM} == {expected}
     board = client.get("/api/strategies/leaderboard", headers=AUTH).json()
-    assert [r["n_trials"] for r in board["rows"]] == [expected]
+    # the seeded strategies never went through the lab: their count is 0
+    assert [r["n_trials"] for r in board["rows"] if r["class_path"] == MOMENTUM] == [expected]
 
 
 # ---- one writer at a time (REQ-LAB-XAREA-5) --------------------------------
