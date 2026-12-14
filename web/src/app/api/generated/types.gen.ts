@@ -1491,6 +1491,10 @@ export type BacktestResult = {
      */
     calmar?: number | null;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Drawdown
      */
     drawdown?: Array<EquityPoint>;
@@ -1664,6 +1668,10 @@ export type BarSeries = {
      */
     readonly data_as_of: string | null;
     /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Interval
      */
     interval: string;
@@ -1806,6 +1814,18 @@ export type BehaviourView = {
      * Closed round trips: what the report is based on.
      */
     trades: number;
+    /**
+     * Unmatched Symbols
+     *
+     * The broker's symbols of the trades left out.
+     */
+    unmatched_symbols?: Array<string>;
+    /**
+     * Unmatched Trades
+     *
+     * Broker trades left out: Stonks knows no ticker for them, so they pair with nothing.
+     */
+    unmatched_trades?: number;
     /**
      * Versus Strategies
      *
@@ -2263,6 +2283,12 @@ export type BreakdownView = {
      * Fx Missing
      */
     fx_missing: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     /**
      * Groups
      */
@@ -3063,6 +3089,12 @@ export type ChannelStateView = {
  */
 export type ChartFillView = {
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Filled At
      */
     filled_at: string;
@@ -3092,6 +3124,10 @@ export type ChartFillView = {
      * The strategy's plain title (a starter's), or null: the console names it from the id.
      */
     strategy_name?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
 };
 
 /**
@@ -3144,6 +3180,10 @@ export type ChartView = {
      * Bars
      */
     bars: Array<BarView>;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Data As Of
      *
@@ -3712,6 +3752,18 @@ export type ConstructionView = {
      * Tick Id
      */
     tick_id?: string | null;
+};
+
+/**
+ * ContactView
+ *
+ * Who to write to about this Stonks.
+ */
+export type ContactView = {
+    /**
+     * Email
+     */
+    email: string | null;
 };
 
 /**
@@ -4319,6 +4371,10 @@ export type CoveredCallRowView = {
      * Contracts
      */
     contracts?: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Days
      */
@@ -5468,6 +5524,12 @@ export type DividendYearView = {
      */
     fx_last_day?: string | null;
     /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Gross
      */
     gross: number;
@@ -6289,6 +6351,10 @@ export type EarningsEvent = {
      */
     eps_estimate?: number | null;
     /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Name
      */
     name?: string | null;
@@ -6300,6 +6366,10 @@ export type EarningsEvent = {
      * Report Date
      */
     report_date: string;
+    /**
+     * Session Edge At
+     */
+    session_edge_at?: string | null;
     /**
      * Surprise Percent
      */
@@ -7806,6 +7876,12 @@ export type FilingEvent = {
  * FillView
  */
 export type FillView = {
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Fee
      */
@@ -9632,6 +9708,12 @@ export type InsightsView = {
      */
     fx_missing?: Array<string>;
     /**
+     * Fx Stale Day
+     *
+     * fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Monthly Returns
      *
      * Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.
@@ -9698,6 +9780,12 @@ export type InsightsView = {
      * tick (the Stonks ledger) or sync (a broker).
      */
     source: 'tick' | 'sync' | null;
+    /**
+     * Stale Day
+     *
+     * The day the figures are as of when the last trading run, broker sync or price behind them is older than one trading day; null when they are fresh (REQ-BOOKS-ST-3).
+     */
+    stale_day?: string | null;
     /**
      * Taken At
      *
@@ -10383,6 +10471,12 @@ export type JournalEntryView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Decided At
      */
     decided_at: string | null;
@@ -10870,6 +10964,57 @@ export type LabRunOutcome = {
 };
 
 /**
+ * LabRunPartial
+ */
+export type LabRunPartial = {
+    /**
+     * Has Verdict
+     *
+     * The run was judged before it ended. Its verdict is in the ledger.
+     */
+    has_verdict: boolean;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * N Trials Class
+     *
+     * Trials of the strategy across every recorded run (P2).
+     */
+    n_trials_class?: number;
+    /**
+     * N Trials Run
+     *
+     * Trials this run recorded.
+     */
+    n_trials_run?: number;
+    /**
+     * Reason
+     *
+     * Why it ended, in plain words; null for a plain cancel.
+     */
+    reason?: string | null;
+    /**
+     * Run Id
+     *
+     * The ledger run; null when it stopped before the search began.
+     */
+    run_id?: string | null;
+    /**
+     * Stages
+     *
+     * The run's stages, in order.
+     */
+    stages?: Array<LabStageView>;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
+    trials: LabRunTrials;
+};
+
+/**
  * LabRunRequest
  *
  * Tunes the class the ``strategy`` ref points at over its parameter
@@ -11105,9 +11250,17 @@ export type LabRunView = {
      */
     class_path: string;
     /**
+     * End
+     */
+    end?: string | null;
+    /**
      * Ensure Job Id
      */
     ensure_job_id?: string | null;
+    /**
+     * Fitted Sha256
+     */
+    fitted_sha256?: string | null;
     heatmap?: HeatmapView | null;
     /**
      * N Trials Class
@@ -11135,13 +11288,57 @@ export type LabRunView = {
      */
     run_id?: string;
     /**
+     * Start
+     */
+    start?: string | null;
+    /**
      * Survival Reports
      */
     survival_reports: Array<SurvivalReportView>;
     /**
+     * Validation End
+     */
+    validation_end?: string | null;
+    /**
+     * Validation Start
+     */
+    validation_start?: string | null;
+    /**
      * Verdict
      */
     verdict: 'pass' | 'fail';
+};
+
+/**
+ * LabStageView
+ *
+ * One stage of the run, as far as it got.
+ */
+export type LabStageView = {
+    /**
+     * Done
+     */
+    done?: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * State
+     */
+    state: 'done' | 'stopped' | 'not_reached';
+    /**
+     * Total
+     */
+    total?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
 };
 
 /**
@@ -11319,6 +11516,7 @@ export type LeaderboardRow = {
      * Class Path
      */
     class_path: string;
+    figures: StrategyFigures;
     /**
      * Golive Passed
      */
@@ -11327,6 +11525,10 @@ export type LeaderboardRow = {
      * Live Since
      */
     live_since: string | null;
+    /**
+     * N Trials
+     */
+    n_trials?: number;
     paper: PaperFigures;
     /**
      * Rank
@@ -11375,7 +11577,7 @@ export type LeaderboardView = {
     /**
      * Sort
      */
-    sort: 'sharpe' | 'return' | 'drawdown' | 'trades';
+    sort: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
 };
 
 /**
@@ -11612,6 +11814,12 @@ export type LedgerRunView = {
      * Trials this run evaluated.
      */
     n_trials: number;
+    /**
+     * N Trials Class
+     *
+     * Trials of this strategy class across every recorded run (what P2 counts).
+     */
+    n_trials_class: number;
     /**
      * Objective
      */
@@ -12461,6 +12669,12 @@ export type LookThroughView = {
      * Total Value
      */
     total_value: number;
+    /**
+     * Unpriced
+     *
+     * Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2).
+     */
+    unpriced?: Array<string>;
 };
 
 /**
@@ -12787,6 +13001,12 @@ export type ManualOrderResult = {
      * Client Id
      */
     client_id: string;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Duplicate
      *
@@ -13328,6 +13548,10 @@ export type MeView = {
      * Scopes
      */
     scopes: Array<ApiScope>;
+    /**
+     * Timezone
+     */
+    timezone?: string | null;
     /**
      * Toolsets
      */
@@ -13988,7 +14212,7 @@ export type ModelStateView = {
     /**
      * State Text
      *
-     * What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42", "Locked by your admin".
+     * What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42 Berlin time", "Locked by your admin".
      */
     state_text: string;
     /**
@@ -14375,7 +14599,7 @@ export type OptionChainView = {
     /**
      * Currency
      */
-    currency?: string;
+    currency?: string | null;
     /**
      * Days To Expiry
      */
@@ -14526,6 +14750,10 @@ export type OptionPayoffView = {
      * Cost
      */
     cost: number;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Legs
      */
@@ -14759,6 +14987,10 @@ export type OptionsBacktestView = {
      * Cagr
      */
     cagr?: number | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Days
      */
@@ -15075,6 +15307,12 @@ export type OrderDraftView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Decided At
      */
     decided_at: string | null;
@@ -15379,6 +15617,12 @@ export type OrderView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Filled Quantity
      */
@@ -17812,6 +18056,12 @@ export type PeriodReportView = {
      */
     fx_missing?: Array<string>;
     /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Kind
      */
     kind: 'month' | 'quarter' | 'year';
@@ -17885,6 +18135,12 @@ export type PeriodReportView = {
      * Start Value
      */
     start_value: number | null;
+    /**
+     * Unpriced
+     *
+     * Open positions with no close in their currency, left out of unrealised P&L (REQ-BOOKS-ST-2).
+     */
+    unpriced?: Array<string>;
     /**
      * Unrealised
      *
@@ -18095,6 +18351,12 @@ export type PlanLineView = {
      * Cost Bps
      */
     cost_bps: number | null;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Current Quantity
      */
@@ -18692,6 +18954,12 @@ export type PnlCalendarView = {
      * Fx Missing
      */
     fx_missing: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
     /**
      * Months
      */
@@ -19904,6 +20172,10 @@ export type PriceAlertEventView = {
      */
     created_at: string;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Detail
      */
     detail: string;
@@ -20049,6 +20321,10 @@ export type PriceAlertView = {
      * Created At
      */
     created_at: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Enabled
      */
@@ -20589,6 +20865,10 @@ export type ProgressStep = {
  */
 export type PromotionChecklistView = {
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Dsr
      */
     dsr?: number | null;
@@ -20913,6 +21193,12 @@ export type QuarantinedBarView = {
      * Close
      */
     close: number | null;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * High
      */
@@ -23913,6 +24199,12 @@ export type ShadowDecisionView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Id
      */
     id: number;
@@ -23959,6 +24251,10 @@ export type ShadowDecisionView = {
  */
 export type ShadowOutcomeView = {
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Decisions
      */
     decisions?: number;
@@ -23999,9 +24295,14 @@ export type ShadowPnlSummary = {
      */
     cumulative_return: number | null;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Days
      */
     days: number;
+    figures?: StrategyFigures | null;
     /**
      * First Day
      */
@@ -24386,6 +24687,10 @@ export type SignupRequest = {
      * Password
      */
     password: string;
+    /**
+     * Timezone
+     */
+    timezone?: string | null;
     /**
      * Website
      */
@@ -25212,6 +25517,14 @@ export type StatusChangeView = {
      */
     actor: string;
     /**
+     * Actor Name
+     */
+    actor_name?: string | null;
+    /**
+     * Automatic
+     */
+    automatic?: boolean;
+    /**
      * Created At
      */
     created_at: string;
@@ -25496,6 +25809,10 @@ export type StrategyDetail = {
     kind?: string;
     metadata: StrategyMetadataView;
     /**
+     * N Trials
+     */
+    n_trials?: number;
+    /**
      * Name
      */
     name?: string;
@@ -25505,6 +25822,7 @@ export type StrategyDetail = {
     params: {
         [key: string]: unknown;
     };
+    provenance?: StrategyProvenance;
     quit_rule: QuitRuleView;
     /**
      * Retrainable
@@ -25537,6 +25855,80 @@ export type StrategyDetail = {
 };
 
 /**
+ * StrategyFigures
+ *
+ * How to read the result figures of one strategy.
+ */
+export type StrategyFigures = {
+    /**
+     * As Of
+     *
+     * Newest day the figures cover.
+     */
+    as_of?: string | null;
+    /**
+     * Days
+     *
+     * Days with a value.
+     */
+    days?: number;
+    /**
+     * First Day
+     *
+     * First day the figures cover.
+     */
+    first_day?: string | null;
+    /**
+     * Min Days
+     *
+     * Days the go-live check needs before the figures mean anything.
+     */
+    min_days?: number;
+    /**
+     * Source
+     *
+     * Where the return was earned: backtest, paper (no real money) or live.
+     */
+    source?: 'backtest' | 'paper' | 'live';
+    /**
+     * Stale
+     *
+     * Older than one trading day.
+     */
+    stale?: boolean;
+    /**
+     * Stale Reason
+     *
+     * Why they are old, when known.
+     */
+    stale_reason?: 'run_failed' | 'book_failed' | 'halted' | 'data_missing' | 'no_run' | null;
+    /**
+     * Too Early
+     *
+     * On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio.
+     */
+    too_early?: boolean;
+    /**
+     * Trials
+     *
+     * Lab trials run on its class before it was registered.
+     */
+    trials?: number | null;
+    /**
+     * Unavailable
+     *
+     * The figures could not be worked out for this strategy.
+     */
+    unavailable?: boolean;
+    /**
+     * Unavailable Detail
+     *
+     * Why they are unavailable (admins only).
+     */
+    unavailable_detail?: string | null;
+};
+
+/**
  * StrategyMetadataView
  *
  * The strategy's hypothesis card and capability hooks (BL-26).
@@ -25562,6 +25954,39 @@ export type StrategyMetadataView = {
      * Required History Bars
      */
     required_history_bars: number;
+};
+
+/**
+ * StrategyProvenance
+ *
+ * Where a strategy came from: the lab run that registered it. Every
+ * field is null when nothing is on record.
+ */
+export type StrategyProvenance = {
+    /**
+     * Hypothesis
+     */
+    hypothesis?: string | null;
+    /**
+     * Lab Run Id
+     */
+    lab_run_id?: string | null;
+    /**
+     * Premortem
+     */
+    premortem?: string | null;
+    /**
+     * Tested From
+     */
+    tested_from?: string | null;
+    /**
+     * Tested To
+     */
+    tested_to?: string | null;
+    /**
+     * Trials
+     */
+    trials?: number | null;
 };
 
 /**
@@ -26476,6 +26901,14 @@ export type SweepRequest = {
  */
 export type SweepResultView = {
     /**
+     * Cancelled
+     */
+    cancelled?: number;
+    /**
+     * End
+     */
+    end?: string | null;
+    /**
      * Errors
      */
     errors: number;
@@ -26491,6 +26924,14 @@ export type SweepResultView = {
      * Rows
      */
     rows: Array<SweepRowView>;
+    /**
+     * Start
+     */
+    start?: string | null;
+    /**
+     * Stopped
+     */
+    stopped?: boolean;
     /**
      * Universe
      */
@@ -26524,6 +26965,10 @@ export type SweepRowView = {
      */
     n_trials?: number;
     /**
+     * N Trials Class
+     */
+    n_trials_class?: number;
+    /**
      * Run Id
      */
     run_id?: string;
@@ -26546,7 +26991,7 @@ export type SweepRowView = {
     /**
      * Verdict
      */
-    verdict: 'pass' | 'fail' | 'error';
+    verdict: 'pass' | 'fail' | 'error' | 'cancelled';
 };
 
 /**
@@ -27321,6 +27766,12 @@ export type TaxYearView = {
      */
     fx_last_day?: string | null;
     /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Jurisdiction
      */
     jurisdiction: 'us' | 'eu' | 'uk' | 'cy';
@@ -27469,6 +27920,12 @@ export type TcaSummaryView = {
      */
     fx_missing?: Array<string>;
     /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the base amounts that is more than 7 days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Groups
      */
     groups: Array<TcaGroupView>;
@@ -27503,9 +27960,14 @@ export type TearSheetView = {
      */
     book_trades: number;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Curve
      */
     curve: Array<PnlRowView>;
+    figures: StrategyFigures;
     golive: GoLiveReport | null;
     /**
      * Live Since
@@ -27993,6 +28455,12 @@ export type TicketView = {
      */
     created_at: string;
     /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Decided At
      */
     decided_at: string | null;
@@ -28140,6 +28608,30 @@ export type TicketView = {
     what_if: {
         [key: string]: unknown;
     } | null;
+};
+
+/**
+ * TimezoneRequest
+ */
+export type TimezoneRequest = {
+    /**
+     * Only If Unset
+     */
+    only_if_unset?: boolean;
+    /**
+     * Timezone
+     */
+    timezone: string;
+};
+
+/**
+ * TimezoneView
+ */
+export type TimezoneView = {
+    /**
+     * Timezone
+     */
+    timezone: string;
 };
 
 /**
@@ -28575,6 +29067,12 @@ export type TradePlanView = {
      * Cash
      */
     cash: number;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Entry Is Close
      *
@@ -30514,6 +31012,10 @@ export type BarSeriesWritable = {
      */
     currency?: string | null;
     /**
+     * Exchange Time Zone
+     */
+    exchange_time_zone?: string | null;
+    /**
      * Interval
      */
     interval: string;
@@ -30593,6 +31095,10 @@ export type ChartViewWritable = {
      * Bars
      */
     bars: Array<BarView>;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Fills
      */
@@ -30766,6 +31272,12 @@ export type InsightsViewWritable = {
      */
     fx_missing?: Array<string>;
     /**
+     * Fx Stale Day
+     *
+     * fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).
+     */
+    fx_stale_day?: string | null;
+    /**
      * Monthly Returns
      *
      * Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate.
@@ -30832,6 +31344,12 @@ export type InsightsViewWritable = {
      * tick (the Stonks ledger) or sync (a broker).
      */
     source: 'tick' | 'sync' | null;
+    /**
+     * Stale Day
+     *
+     * The day the figures are as of when the last trading run, broker sync or price behind them is older than one trading day; null when they are fresh (REQ-BOOKS-ST-3).
+     */
+    stale_day?: string | null;
     /**
      * Taken At
      *
@@ -35653,6 +36171,55 @@ export type AcceptConsentsResponses = {
 
 export type AcceptConsentsResponse = AcceptConsentsResponses[keyof AcceptConsentsResponses];
 
+export type GetContactData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/contact';
+};
+
+export type GetContactErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetContactError = GetContactErrors[keyof GetContactErrors];
+
+export type GetContactResponses = {
+    /**
+     * Successful Response
+     */
+    200: ContactView;
+};
+
+export type GetContactResponse = GetContactResponses[keyof GetContactResponses];
+
 export type GetLegalDocumentData = {
     body?: never;
     path: {
@@ -36000,6 +36567,55 @@ export type GetMyRealMoneyResponses = {
 };
 
 export type GetMyRealMoneyResponse = GetMyRealMoneyResponses[keyof GetMyRealMoneyResponses];
+
+export type SetMyTimezoneData = {
+    body: TimezoneRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/timezone';
+};
+
+export type SetMyTimezoneErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetMyTimezoneError = SetMyTimezoneErrors[keyof SetMyTimezoneErrors];
+
+export type SetMyTimezoneResponses = {
+    /**
+     * Successful Response
+     */
+    200: TimezoneView;
+};
+
+export type SetMyTimezoneResponse = SetMyTimezoneResponses[keyof SetMyTimezoneResponses];
 
 export type StartMfaEnrolmentData = {
     body?: never;
@@ -45695,6 +46311,98 @@ export type StartLabRunResponses = {
 
 export type StartLabRunResponse = StartLabRunResponses[keyof StartLabRunResponses];
 
+export type GetLabRunPartialData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/lab/runs/{job_id}/partial';
+};
+
+export type GetLabRunPartialErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLabRunPartialError = GetLabRunPartialErrors[keyof GetLabRunPartialErrors];
+
+export type GetLabRunPartialResponses = {
+    /**
+     * Successful Response
+     */
+    200: LabRunPartial;
+};
+
+export type GetLabRunPartialResponse = GetLabRunPartialResponses[keyof GetLabRunPartialResponses];
+
+export type RegisterLabRunData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/lab/runs/{job_id}/register';
+};
+
+export type RegisterLabRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RegisterLabRunError = RegisterLabRunErrors[keyof RegisterLabRunErrors];
+
+export type RegisterLabRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: LabRunView;
+};
+
+export type RegisterLabRunResponse = RegisterLabRunResponses[keyof RegisterLabRunResponses];
+
 export type GetLabRunResultData = {
     body?: never;
     path: {
@@ -55003,9 +55711,9 @@ export type GetLeaderboardData = {
         /**
          * Sort
          *
-         * rank by paper Sharpe, total return, drawdown or trades
+         * rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)
          */
-        sort?: 'sharpe' | 'return' | 'drawdown' | 'trades';
+        sort?: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
         /**
          * Include Retired
          *

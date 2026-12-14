@@ -536,11 +536,12 @@ class HaltService:
             checks = self._resume_checks(state, halt)
             failed = [c for c in checks if c.passed is False]
             if failed and not request.override_checks:
-                names = ", ".join(
-                    f"{c.name}{f' ({c.portfolio_id})' if c.portfolio_id else ''}" for c in failed
-                )
+                # Read by people in the console, so no field names: an API
+                # caller finds ``override_checks`` in the request's schema.
+                names = ", ".join(dict.fromkeys(c.name.replace("_", " ") for c in failed))
                 raise ConflictError(
-                    f"resume checks failed: {names}. Fix them, or resume with override_checks"
+                    f"trading was not resumed, because these checks failed: {names}."
+                    " Fix them and resume again, or tick Resume anyway"
                 )
             extra = {
                 "checks": [c.model_dump() for c in checks],

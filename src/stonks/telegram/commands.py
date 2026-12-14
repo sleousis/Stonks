@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 
 from stonks.accounts import NotFound, Role, UserRepository
 from stonks.accounts.credential import acting_through
+from stonks.accounts.timezones import user_zone_name
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError
 from stonks.app.halts import HaltService, KillSwitchRequest
@@ -35,6 +36,7 @@ from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, allowed
 from stonks.auth.principal import ROLE_SCOPES, Principal
+from stonks.core.zones import day_bounds, in_zone, moment_text
 from stonks.logging import get_logger
 from stonks.notify.amounts import hide_amounts
 from stonks.notify.prefs import PreferenceStore
@@ -87,6 +89,11 @@ def principal_for(state: SqliteState, user_id: str) -> Principal | None:
         mfa_fresh=False,
         via="telegram",
     )
+
+
+def _second(column: str) -> str:
+    """SQL: a stored UTC stamp to the second, whichever way it was written."""
+    return f"replace(substr({column}, 1, 19), ' ', 'T')"
 
 
 def _money(value: float, currency: str) -> str:
@@ -211,10 +218,12 @@ class CommandHandler:
             ticks = state.sql(
                 "SELECT started_at, status FROM tick_runs ORDER BY started_at DESC LIMIT 1"
             )
+            zone = user_zone_name(state, principal.user_id)
         if ticks:
-            lines.append(f"Last tick: {ticks[0]['status']} at {ticks[0]['started_at'][:16]}")
+            at = datetime.fromisoformat(ticks[0]["started_at"])
+            lines.append(f"Last trading run: {ticks[0]['status']} at {moment_text(at, zone)}")
         else:
-            lines.append("No tick has run yet.")
+            lines.append("No trading run yet.")
         try:
             pid = self._book(principal)
         except AppError:
@@ -226,18 +235,23 @@ class CommandHandler:
 
     def _today(self, principal: Principal, chat: str, arg: str) -> str:
         pid = self._book(principal, arg)
-        today = self._clock().date()
         with self._ctx.state() as state:
+            zone = user_zone_name(state, principal.user_id)
+            today = in_zone(self._clock(), zone).date()
+            # Their day, not the UTC one (REQ-NOTIF-TG-9). Stamps are UTC text.
+            day = [f"{edge:%Y-%m-%dT%H:%M:%S}" for edge in day_bounds(today, zone)]
             where, params = ledger_filter(state, "orders", pid)
             orders = state.sql(
                 f"SELECT ticker, side, quantity, status FROM orders WHERE {where}"
-                " AND substr(created_at, 1, 10) = ? ORDER BY created_at",
-                [*params, today.isoformat()],
+                f" AND {_second('created_at')} >= ? AND {_second('created_at')} < ?"
+                " ORDER BY created_at",
+                [*params, *day],
             )
             fwhere, fparams = ledger_filter(state, "fills", pid)
             fills = state.sql(
-                f"SELECT COUNT(*) AS n FROM fills WHERE {fwhere} AND substr(filled_at, 1, 10) = ?",
-                [*fparams, today.isoformat()],
+                f"SELECT COUNT(*) AS n FROM fills WHERE {fwhere}"
+                f" AND {_second('filled_at')} >= ? AND {_second('filled_at')} < ?",
+                [*fparams, *day],
             )[0]["n"]
             pnl = load_pnl(state, portfolio_id=pid)
         lines = [f"Today ({today.isoformat()}), {self._label(pid)}:"]

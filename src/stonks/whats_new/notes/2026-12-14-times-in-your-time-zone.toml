@@ -1,0 +1,10 @@
+kind = "better"
+link = "/profile"
+
+[title]
+en = "Every time is in your own time zone"
+el = "Όλες οι ώρες στη δική σας ζώνη ώρας"
+
+[body]
+en = "Your account now remembers your time zone, and your quiet hours, daily summary and messages follow it. If you never picked one, we use the one on your device, so check your quiet hours. Company results also show the local time at the exchange."
+el = "Ο λογαριασμός σας θυμάται πλέον τη ζώνη ώρας σας, και την ακολουθούν οι ώρες ησυχίας, η ημερήσια σύνοψη και τα μηνύματά σας. Αν δεν είχατε επιλέξει ζώνη, παίρνουμε αυτή της συσκευής σας, οπότε ελέγξτε τις ώρες ησυχίας σας. Τα αποτελέσματα εταιρειών δείχνουν και την τοπική ώρα του χρηματιστηρίου."

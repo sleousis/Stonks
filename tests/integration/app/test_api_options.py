@@ -22,6 +22,7 @@ def seed_option_lake(path) -> None:
     """Synthetic chains for UP.US from its stored closes (the seeded lake)."""
     with DuckDBLake(path) as lake:
         lake.migrate()
+        lake.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'UP.US'")
         frame = lake.get_prices("UP.US", FIRST, LAST)
         closes = {d: float(c) for d, c in zip(frame["date"], frame["close"], strict=True)}
         src = SyntheticOptionSource(
@@ -56,7 +57,7 @@ def test_underlyings_and_a_chain_with_greeks(client):
     assert chain["as_of"] == "2026-01-30"
     assert chain["expiry"] in chain["expiries"] and 0 < chain["days_to_expiry"] <= 60
     assert chain["synthetic"] is True and chain["models"] == ["american_baw"]
-    # Prices are in the underlying's currency (USD when the lake does not say).
+    # Prices are in the underlying's currency.
     assert chain["currency"] == "USD"
     strikes = [r["strike"] for r in chain["rows"]]
     assert strikes == sorted(strikes) and len(strikes) == 21

@@ -8,8 +8,8 @@ from datetime import UTC, date, datetime
 import pytest
 
 from stonks.calendars.models import EarningsEvent
-from stonks.calendars.timing import earnings_before_next_open
-from stonks.scheduling.calendar import get_calendar
+from stonks.calendars.timing import earnings_before_next_open, with_session_times
+from stonks.scheduling.calendar import UnknownCalendarError, get_calendar
 
 NYSE = get_calendar("XNYS")
 
@@ -90,3 +90,39 @@ def test_naive_now_is_refused():
         earnings_before_next_open(
             [], now=datetime(2026, 10, 29, 16, 0), calendar_for=lambda t: NYSE
         )
+
+
+def test_reports_carry_the_open_or_close_and_the_exchange_zone():
+    """REQ-UNIV-CAL-19: the console shows the person's time and New York's."""
+    days = (date(2026, 10, 30), date(2026, 11, 2))  # the US clocks change between
+    events = [
+        _event("A.US", days[0], "before"),
+        _event("A.US", days[1], "before"),
+        _event("A.US", days[1], "after"),
+        _event("A.US", days[1], "during"),
+        _event("A.US", days[1]),
+        _event("SAT.US", date(2026, 10, 31), "after"),
+    ]
+    got = with_session_times(events, calendar_for=lambda t: NYSE)
+    assert [e.session_edge_at for e in got] == [
+        datetime(2026, 10, 30, 13, 30, tzinfo=UTC),
+        datetime(2026, 11, 2, 14, 30, tzinfo=UTC),
+        datetime(2026, 11, 2, 21, 0, tzinfo=UTC),
+        None,
+        None,
+        None,
+    ]
+    assert {e.exchange_time_zone for e in got} == {"America/New_York"}
+    assert [e.report_date for e in got] == [e.report_date for e in events]
+
+
+def test_an_unknown_market_or_a_far_day_shows_no_time():
+    def unknown(_ticker):
+        raise UnknownCalendarError("nope")
+
+    [e] = with_session_times([_event("A.XX", date(2026, 10, 30), "before")], calendar_for=unknown)
+    assert e.session_edge_at is None and e.exchange_time_zone is None
+    [far] = with_session_times(
+        [_event("A.US", date(2090, 1, 2), "before")], calendar_for=lambda t: NYSE
+    )
+    assert far.session_edge_at is None

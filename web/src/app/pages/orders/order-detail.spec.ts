@@ -7,6 +7,7 @@ function order(over: Partial<OrderView> = {}): OrderView {
     live: false,
     client_id: '2026-09-25:momentum-v3:AAA.US:buy',
     ticker: 'AAA.US',
+    currency: 'USD',
     side: 'buy',
     quantity: 10,
     status: 'filled',

@@ -22,7 +22,12 @@
       <fieldset class="starts">
         <legend>{{ 'Start from' | t }}</legend>
         @if (templates.error()) {
-          <p class="hint">{{ 'Templates could not be loaded; you can still start blank.' | t }}</p>
+          <p class="hint">
+            {{
+              'Templates could not be loaded; you can still start blank. Reload the page to try again.'
+                | t
+            }}
+          </p>
         }
         <div class="start-grid">
           @for (o of options(); track o.id) {

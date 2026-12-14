@@ -25,13 +25,13 @@ describe('PayoffDiagram', () => {
     const svg = el.querySelector('svg')!;
     expect(svg.getAttribute('role')).toBe('img');
     expect(svg.getAttribute('aria-label')).toBe(
-      'Bull call spread on AAPL.US: Debit $200.00, max loss $200.00, max gain $800.00, breakeven 102.',
+      'Bull call spread on AAPL.US: Debit $200.00, max loss $200.00, max gain $800.00, breakeven $102.00.',
     );
     expect(el.querySelector('path.line')!.getAttribute('d')).toMatch(/^M/);
     expect(el.querySelector('line.spot')).not.toBeNull();
     const legs = [...el.querySelectorAll('.legs li')].map((li) => li.textContent!.trim());
-    expect(legs[0]).toContain('Buy 1 call 100');
-    expect(legs[1]).toContain('Sell 1 call 110');
+    expect(legs[0]).toContain('Buy 1 call $100.00');
+    expect(legs[1]).toContain('Sell 1 call $110.00');
     expect(legs[1]).toContain('$1.00');
   });
 

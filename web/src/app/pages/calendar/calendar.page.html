@@ -68,6 +68,8 @@
                 class="input num"
                 type="date"
                 [value]="start()"
+                [attr.aria-invalid]="rangeError() ? true : null"
+                [attr.aria-describedby]="rangeError() ? 'cal-range-error' : null"
                 (change)="setRange({ start: $any($event.target).value })"
               />
             </div>
@@ -78,12 +80,14 @@
                 class="input num"
                 type="date"
                 [value]="end()"
+                [attr.aria-invalid]="rangeError() ? true : null"
+                [attr.aria-describedby]="rangeError() ? 'cal-range-error' : null"
                 (change)="setRange({ end: $any($event.target).value })"
               />
             </div>
           </div>
           @if (rangeError(); as e) {
-            <p class="form-error" role="alert">{{ e }}</p>
+            <p id="cal-range-error" class="form-error" role="alert">{{ e }}</p>
           }
           @if (scope() === 'tickers') {
             <div class="actions">

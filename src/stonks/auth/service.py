@@ -96,6 +96,7 @@ from stonks.auth.recovery import generate_codes, hash_code
 from stonks.auth.settings import AuthSettings
 from stonks.auth.token_uses import TokenUse, last_uses, record_use
 from stonks.auth.totp import Totp
+from stonks.core.zones import known_zone
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
 from stonks.store.state import SqliteState
@@ -1487,6 +1488,15 @@ class AuthService:
         with self._state() as state:
             return UserRepository(state).set_language(
                 principal.user_id, language, actor=principal.actor
+            )
+
+    def set_timezone(self, principal: Principal, timezone: str, *, only_if_unset: bool) -> User:
+        """The signed-in person's IANA time zone, kept on the account."""
+        if known_zone(timezone) is None:
+            raise FieldError("timezone", "timezone_unknown", "pick a time zone from the list")
+        with self._state() as state:
+            return UserRepository(state).set_timezone(
+                principal.user_id, timezone, actor=principal.actor, only_if_unset=only_if_unset
             )
 
     def change_password(

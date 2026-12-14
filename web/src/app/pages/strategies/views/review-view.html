@@ -29,13 +29,16 @@
       {{ 'On trial' | t }} <span class="count num">{{ queue().length }}</span>
     </h2>
   </header>
-  @if (board.error(); as err) {
+  @if (shown() && board.error()) {
+    <app-refresh-note (retry)="board.reload()" />
+  }
+  @if (!shown() && board.error()) {
     <app-error-state
       [title]="'Could not load the strategies' | t"
-      [error]="err"
+      [error]="board.error()"
       (retry)="board.reload()"
     />
-  } @else if (!board.hasValue()) {
+  } @else if (!shown()) {
     <app-loading-state [label]="'Loading the strategies' | t" [rows]="5" />
   } @else if (queue().length === 0) {
     <app-empty-state

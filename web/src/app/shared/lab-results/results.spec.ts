@@ -11,7 +11,7 @@ import {
 } from '../../../testing/lab-fixtures';
 import { BacktestResultView, chartTime, drawdownSeries } from './backtest-result';
 import { LabRunResultView, formatMetric } from './lab-run-result';
-import { rebase } from './result-figures';
+import { figureNote, headlineFigures, rebase, tradeFigures } from './result-figures';
 
 function tiles(el: HTMLElement): Record<string, string> {
   return Object.fromEntries(
@@ -69,9 +69,11 @@ describe('BacktestResultView', () => {
     await tick();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('app-research-only')!.textContent).toBe(
-      'Simulated research on past prices, nothing trades.',
-    );
+    const line = el.querySelector('app-research-only')!.textContent!;
+    expect(line).toContain('Simulated research, nothing trades.');
+    // REQ-LAB-UI-5: hypothetical, modelled costs, no promise.
+    expect(line).toContain('hypothetical');
+    expect(line).toContain('do not promise future returns');
     expect(el.querySelector('app-mode-stamp')).toBeNull();
     expect(engine.last!.map((series) => series.color)).not.toContain('brass');
   });
@@ -147,6 +149,50 @@ describe('BacktestResultView with Phase 9 figures', () => {
       Turnover: '6.2×',
       'Cost drag': '0.31%',
     });
+  });
+
+  it('gives every figure its period, and a missing one its reason (REQ-LAB-UI-12)', async () => {
+    const { el } = await render();
+    const notes = (title: string) =>
+      Object.fromEntries(
+        [...el.querySelectorAll(`[aria-labelledby="${title}"] dl > div`)].map((d) => [
+          d.querySelector('dt')!.textContent!.trim(),
+          d.querySelector('dd.note')?.textContent!.trim(),
+        ]),
+      );
+    const risk = notes('bt-risk-title');
+    expect(risk['Sortino']).toBe('per year');
+    expect(risk['Calmar']).toBe('It never dropped');
+    expect(risk['VaR 95%']).toBe('per bar');
+    expect(risk['ES 95%']).toBe('Not enough data to work it out');
+    const bench = notes('bt-bench-title');
+    expect(bench['Excess CAGR']).toBe('per year');
+    const trades = notes('bt-trades-title');
+    expect(trades['Payoff ratio']).toBe('No losing trade to compare with');
+    for (const note of [risk, bench, trades].flatMap((n) => Object.values(n)))
+      expect(note).toBeTruthy();
+    const tile = (label: string) =>
+      [...el.querySelectorAll('app-stat-tile')].find(
+        (n) => n.querySelector('.label')!.textContent!.trim() === label,
+      )!;
+    expect(tile('Sharpe').querySelector('.detail')!.textContent).toBe('per year, 1 setting tried');
+    expect(tile('CAGR').querySelector('.detail')!.textContent).toBe('per year');
+    // The chart's text alternative carries the window dates (REQ-LAB-UI-11).
+    expect(el.textContent).toContain('Equity from 2026-01-02 to 2026-01-07');
+  });
+
+  it('a backtest that never moved has no Sharpe, never a 0 (REQ-LAB-UI-12)', () => {
+    const flat = {
+      ...BACKTEST_RESULT_FULL,
+      sharpe: 0,
+      sortino: 0,
+      equity: BACKTEST_RESULT.equity.map((p) => ({ ...p, value: 10_000 })),
+      trade_stats: { ...BACKTEST_RESULT_FULL.trade_stats!, n_trades: 0, win_rate: 0 },
+    };
+    const sharpe = headlineFigures(flat).find((f) => f.label === 'Sharpe')!;
+    expect([sharpe.value, figureNote(sharpe)]).toEqual(['–', 'The value never moved']);
+    const wins = tradeFigures(flat.trade_stats, 'USD').find((f) => f.label === 'Win rate')!;
+    expect([wins.value, figureNote(wins)]).toEqual(['–', 'No closed trade']);
   });
 
   it('compares with the benchmark, both rebased to 100 on one chart', async () => {
@@ -227,7 +273,7 @@ describe('LabRunResultView', () => {
     });
     // The tuned score is muted detail, never a headline figure (ux-ease flow 4).
     expect(el.querySelector('.best-score')!.textContent!.trim()).toBe(
-      'Best score on past data (tuned): 1.12',
+      'Best score on past data (tuned): 1.12 (tries not known)',
     );
     // One plain verdict, naming what failed. No Status tile repeats it.
     const plain = el.querySelector('.plain')!.textContent!;
@@ -242,6 +288,31 @@ describe('LabRunResultView', () => {
       ),
     );
     expect(params).toEqual(['Lookback days 60', 'Mode slow', 'Long only true']);
+  });
+
+  it('shows its window, its counts beside the score and why a figure is missing (REQ-LAB-UI-12, LEDG-8)', () => {
+    const el = render({
+      ...LAB_RUN_VIEW,
+      n_trials_run: 20,
+      n_trials_class: 140,
+      start: '2025-01-01',
+      end: '2026-01-01',
+      validation_start: '2025-10-01',
+      validation_end: '2026-01-01',
+    });
+    expect(el.querySelector('.best-score')!.textContent).toContain('1.12 (140 tries)');
+    expect(el.querySelector('.window')!.textContent).toBe(
+      'Data from 2025-01-01 to 2026-01-01. The search never saw 2025-10-01 to 2026-01-01.',
+    );
+    expect(el.querySelector('.units')!.textContent).toContain('per year');
+    expect(el.querySelector('dd.why')!.textContent).toBe('Not enough data to work it out');
+  });
+
+  it('a run with no score says so, never 0', () => {
+    const el = render({ ...LAB_RUN_VIEW, best_score: null });
+    expect(el.querySelector('.best-score')!.textContent).toContain(
+      'not available, no setting ran to a score',
+    );
   });
 
   it('labels a lab run as simulated research with no PAPER or LIVE stamp (LAB-UI-4)', () => {

@@ -16,7 +16,13 @@ import type { GateDayView, GateReportView, PromotionPreviewView } from '../../ap
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDate, formatDateTime, formatNumber, formatPercent } from '../../core/format/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatPercent,
+  formatQuantity,
+} from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
@@ -131,7 +137,7 @@ export class LiveStageCard {
   protected readonly date = formatDate;
   protected readonly dateTime = formatDateTime;
   protected readonly keptChecks = keptChecks;
-  protected readonly quantity = (n: number) => formatNumber(n);
+  protected readonly quantity = formatQuantity;
   protected readonly keptPreview = keptPreviewText;
 
   protected readonly stage = resource({

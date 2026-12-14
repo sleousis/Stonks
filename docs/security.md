@@ -2,6 +2,8 @@
 
 How people and scripts prove who they are, and what each one may do. Design: `docs/design/accounts-and-modes.md` sections 2, 3 and 8. Code: `src/stonks/auth/`.
 
+What an attacker could do, and which controls are missing: [threat model](threat-model.md). A lost phone, a leaked token or a break-in: [security incident runbook](runbooks/security-incident.md).
+
 ## Who can call the API
 
 ```mermaid
@@ -59,7 +61,7 @@ A deputy can stop all trading while the owner is away, and nothing else (decisio
 - **Cannot:** everything else. `DEPUTY_ROUTES` in `api/deps.py` is the whole list, and any other route answers 403, reads included. A test walks every route, so a new one is closed to the deputy until someone adds it there. No API tokens and no Telegram commands.
 - **Starting again** is an admin's: `POST /api/halts/{id}/resume`.
 - **Console:** one page, `/deputy`. Every other address leads there.
-- **Storage:** the row keeps `role = 'viewer'` with `is_deputy = 1` (state migration `117_deputy_role.sql`), so a query that reads `role` alone sees the smallest role.
+- **Storage:** the row keeps `role = 'viewer'` with `is_deputy = 1` (state migration `118_deputy_role.sql`), so a query that reads `role` alone sees the smallest role.
 - **Health:** the `deputy` check warns while a portfolio trades real money and no deputy is named, or none signed in for `[production.health] deputy_sign_in_days` (90).
 
 A token never exceeds its user's role. If the role is lowered later, the token shrinks with it. A credential without `trade`, `lab` or `admin` can only read.

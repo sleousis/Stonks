@@ -20,7 +20,9 @@ export function movedTo(path: string, extra: Params = {}): RedirectFunction {
  *
  * Every route needs a signed-in user (or open reads in dev): app.config.ts
  * wraps this list with `protectRoutes()`. Mark a page `data: { public: true }`
- * to skip that, and `bare: true` to show it without the app frame.
+ * to skip that, and `bare: true` to show it without the app frame. The
+ * not-advice line shows under every framed page; `disclaimer: false` drops it
+ * from a page that never shows a strategy, signal, backtest or result.
  */
 /**
  * Every app page asks for the current notices first (open sign-up, 5.8):
@@ -76,13 +78,18 @@ export const routes: Routes = withConsent([
     loadComponent: () =>
       import('./pages/link-confirm/link-confirm.page').then((m) => m.LinkConfirmPage),
   },
+  // The notices and the contact page (REQ-QUAL-COMP-7).
   {
     path: 'legal',
     data: { public: true, bare: true },
     loadChildren: () => import('./pages/legal/legal.routes'),
   },
   { path: '', pathMatch: 'full', loadChildren: () => import('./pages/home/home.routes') },
-  { path: 'profile', loadChildren: () => import('./pages/profile/profile.routes') },
+  {
+    path: 'profile',
+    data: { disclaimer: false },
+    loadChildren: () => import('./pages/profile/profile.routes'),
+  },
   // Your portfolios, moved from Profile to the Portfolio workspace (F3).
   { path: 'portfolios', loadChildren: () => import('./pages/portfolios/portfolios.routes') },
   { path: 'insights', loadChildren: () => import('./pages/insights/insights.routes') },
@@ -94,11 +101,13 @@ export const routes: Routes = withConsent([
   { path: 'charts', loadChildren: () => import('./pages/charts/charts.routes') },
   {
     path: 'admin/users',
+    data: { disclaimer: false },
     canActivate: [adminGuard],
     loadChildren: () => import('./pages/admin-users/admin-users.routes'),
   },
   {
     path: 'admin/audit',
+    data: { disclaimer: false },
     canActivate: [adminGuard],
     loadChildren: () => import('./pages/admin-audit/admin-audit.routes'),
   },
@@ -163,7 +172,11 @@ export const routes: Routes = withConsent([
   },
   { path: 'studio', loadChildren: () => import('./pages/studio/studio.routes') },
   { path: 'lab', loadChildren: () => import('./pages/lab/lab.routes') },
-  { path: 'data', loadChildren: () => import('./pages/data/data.routes') },
+  {
+    path: 'data',
+    data: { disclaimer: false },
+    loadChildren: () => import('./pages/data/data.routes'),
+  },
   { path: 'orders', loadChildren: () => import('./pages/orders/orders.routes') },
   // 19.8: order tickets and suggested orders that wait for approval (F9)
   { path: 'tickets', loadChildren: () => import('./pages/tickets/tickets.routes') },
@@ -171,6 +184,7 @@ export const routes: Routes = withConsent([
   { path: 'going-live', loadChildren: () => import('./pages/going-live/going-live.routes') },
   {
     path: 'health',
+    data: { disclaimer: false },
     canActivate: [adminGuard],
     loadChildren: () => import('./pages/health/health.routes'),
   },
@@ -180,12 +194,24 @@ export const routes: Routes = withConsent([
     canActivate: [adminGuard],
     loadChildren: () => import('./pages/live/live.routes'),
   },
-  { path: 'settings', loadChildren: () => import('./pages/settings/settings.routes') },
+  {
+    path: 'settings',
+    data: { disclaimer: false },
+    loadChildren: () => import('./pages/settings/settings.routes'),
+  },
   // ops: halts, schedule and backups, data quality, model versions, system settings
   { path: 'ops', loadChildren: () => import('./pages/ops/ops.routes') },
   { path: 'universes', loadChildren: () => import('./pages/universes/universes.routes') },
-  { path: 'whats-new', loadChildren: () => import('./pages/whats-new/whats-new.routes') },
-  { path: 'help', loadChildren: () => import('./pages/help/help.routes') },
+  {
+    path: 'whats-new',
+    data: { disclaimer: false },
+    loadChildren: () => import('./pages/whats-new/whats-new.routes'),
+  },
+  {
+    path: 'help',
+    data: { disclaimer: false },
+    loadChildren: () => import('./pages/help/help.routes'),
+  },
   // 18.2: broker connections, the notification feed and the journal
   { path: 'connections', loadChildren: () => import('./pages/connections/connections.routes') },
   {
@@ -203,11 +229,13 @@ export const routes: Routes = withConsent([
   {
     path: 'no-access',
     title: msg('No access'),
+    data: { disclaimer: false },
     loadComponent: () => import('./pages/no-access.page').then((m) => m.NoAccessPage),
   },
   {
     path: '**',
     title: msg('Not found'),
+    data: { disclaimer: false },
     loadComponent: () => import('./pages/not-found.page').then((m) => m.NotFoundPage),
   },
 ]);

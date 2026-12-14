@@ -61,7 +61,7 @@ class Role(StrEnum):
 def stored_role(role: Role | str) -> tuple[str, int]:
     """``(users.role, users.is_deputy)`` for ``role``. A deputy is stored as
     a viewer with a flag, so a query that reads ``role`` alone sees the role
-    with the fewest rights (migration ``117_deputy_role.sql``)."""
+    with the fewest rights (migration ``118_deputy_role.sql``)."""
     role = Role(role)
     return (Role.VIEWER.value, 1) if role is Role.DEPUTY else (role.value, 0)
 
@@ -150,6 +150,8 @@ class User:
     deleted_at: str | None = None
     #: The console language this person picked; None follows the browser.
     language: UiLanguage | None = None
+    #: When ``timezone`` was set; None: never, so it is only the default.
+    timezone_set_at: str | None = None
 
     @property
     def deleted(self) -> bool:
@@ -180,6 +182,7 @@ class User:
                 "approved_at",
                 "deleted_at",
                 "language",
+                "timezone_set_at",
             )
             if name in keys
         }

@@ -17,6 +17,7 @@ import { Router, RouterLink } from '@angular/router';
 
 import type { LegalKind } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
+import { activeFormat, zoneName } from '../../core/format/format';
 import { PASSWORD_MAX, PASSWORD_MIN, passwordPolicy } from '../../core/auth/passwords';
 import { LegalSheet } from '../legal/legal-sheet';
 import { CaptchaWidget } from './captcha-widget';
@@ -96,6 +97,10 @@ export class SignupPage {
     website: [''],
   });
 
+  /** This device's zone, kept on the new account (REQ-ACCT-ID-9). */
+  protected readonly zone = activeFormat().timeZone;
+  protected readonly zoneText = zoneName();
+
   protected readonly showPassword = signal(false);
   protected readonly busy = signal(false);
   protected readonly formError = signal<string | null>(null);
@@ -168,6 +173,7 @@ export class SignupPage {
         accept_risk: v.accept_risk,
         website: v.website,
         captcha_token: this.captchaToken(),
+        timezone: this.zone,
       });
       this.state.remember(email, name);
       this.state.emailAvailable.set(this.cfg()?.email_available ?? null);

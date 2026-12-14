@@ -14,20 +14,24 @@ import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { GetLeaderboardData, LeaderboardRow, StrategyStatus } from '../../../api/models';
 import { StrategiesService } from '../../../api/strategies.service';
-import { formatDate } from '../../../core/format/format';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { STATUS_WORDS } from '../../../shared/governance-labels';
+import { explainsNoReturn, quotable } from '../../../shared/strategy-figures';
+import { keepLoaded } from '../../../shared/ui/data-table/keep-latest';
+import { StrategyReturn } from '../../../shared/ui/figures-note';
+import { RefreshNote } from '../../../shared/ui/refresh-note';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
-import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { DECISION_ORDER, type Decision, decisionOf } from '../decision';
 import { DecisionPill } from '../decision-pill';
 
 type SortKey = NonNullable<NonNullable<GetLeaderboardData['query']>['sort']>;
 
+/** Never by return alone (REQ-STRAT-INV-8). */
 export const SORTS: readonly { id: SortKey; label: string }[] = [
+  { id: 'verdict', label: msg('Verdict') },
   { id: 'sharpe', label: msg('Risk-adjusted (Sharpe)') },
-  { id: 'return', label: msg('Total return') },
   { id: 'drawdown', label: msg('Smallest drop') },
   { id: 'trades', label: msg('Most trades') },
 ];
@@ -53,33 +57,33 @@ export function rowDecision(r: LeaderboardRow): Decision {
     survival_passed: r.survival_passed,
     survival_total: r.survival_total,
     days: r.paper.days,
-    total_return: r.paper.total_return,
   });
 }
 
-/** A rank means something only once the strategy has a trial result (F2). */
+/**
+ * A rank means something only once the strategy has enough trial days to
+ * judge (F2, REQ-STRAT-STATE-4).
+ */
 export function hasTrialResult(r: LeaderboardRow): boolean {
-  return r.paper.days > 0;
+  return r.paper.days > 0 && quotable(r.figures);
 }
 
-/** "3 ranked by their trial result, 2 with no trial days yet." */
+/** "3 ranked, 2 too early to rank." */
 export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
   if (!rows.length) return t('No strategies to rank yet.');
   const ranked = rows.filter(hasTrialResult).length;
   const waiting = rows.length - ranked;
   if (!ranked) return t('No strategy has a trial result yet, so nothing is ranked.');
   return waiting
-    ? t('{ranked} ranked by their trial result, {waiting} with no trial days yet.', {
-        ranked,
-        waiting,
-      })
-    : t('{ranked} ranked by their trial result.', { ranked });
+    ? t('{ranked} ranked, {waiting} with too few trial days to rank.', { ranked, waiting })
+    : t('{ranked} ranked.', { ranked });
 }
 
 /**
  * Strategies > Ranked (F2): every strategy side by side, ranked by its
- * trial result on its own test book, with one decision each. A rank shows
- * only once a strategy has trial days. Each row opens the strategy page,
+ * verdict (approved and passing first), with one decision each. Every
+ * return carries its source, its period and the lab trials behind it. A
+ * rank shows only once a strategy has enough trial days. Each row opens the strategy page,
  * where one strategy is judged in full.
  */
 @Component({
@@ -91,8 +95,11 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
     DataTable,
     TableCell,
     DecisionPill,
+    StrategyReturn,
+    RefreshNote,
     UpdatedAgo,
     LoadingState,
+    AsOf,
     EmptyState,
     ErrorState,
   ],
@@ -120,13 +127,13 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
 
     <section class="board" aria-labelledby="board-title">
       <h2 id="board-title" class="visually-hidden">{{ 'Ranking' | t }}</h2>
-      @if (board.error(); as err) {
+      @if (!shown() && board.error()) {
         <app-error-state
           [title]="'Could not load the ranking' | t"
-          [error]="err"
+          [error]="board.error()"
           (retry)="board.reload()"
         />
-      } @else if (!board.hasValue()) {
+      } @else if (!shown()) {
         <app-loading-state [label]="'Loading the ranking' | t" [rows]="5" />
       } @else if (rows().length === 0) {
         <app-empty-state
@@ -138,16 +145,19 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
           <a routerLink="/lab" class="btn">{{ 'Test in the lab' | t }}</a>
         </app-empty-state>
       } @else {
+        @if (board.error()) {
+          <app-refresh-note (retry)="board.reload()" />
+        }
         @if (asOf(); as d) {
-          <p class="as-of">
-            {{ 'Trial results up to' | t }} <span class="num">{{ d }}</span>{{
-              ", paper money on each strategy's own test book." | t
-            }}
-          </p>
+          <div class="as-of">
+            <!-- Each row says why its own figures are old. -->
+            <app-as-of [day]="d" [stale]="false" />
+            <p>{{ "Trial results are paper money on each strategy's own test book." | t }}</p>
+          </div>
         }
         <app-data-table
           class="ranked-table"
-          [caption]="'Strategies ranked by trial result' | t"
+          [caption]="'Strategies ranked' | t"
           [rows]="rows()"
           [columns]="columns"
           [rowKey]="rowKey"
@@ -164,6 +174,9 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
           </ng-template>
           <ng-template appCell="decision" [appCellOf]="rows()" let-r>
             <app-decision-pill [decision]="decision(r)" />
+          </ng-template>
+          <ng-template appCell="total_return" [appCellOf]="rows()" let-r>
+            <app-strategy-return [value]="r.paper.total_return" [figures]="r.figures" />
           </ng-template>
         </app-data-table>
       }
@@ -227,14 +240,17 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
     }
     .id {
       font-weight: var(--weight-semibold);
+      /* A long name takes a second line, never the next column. */
+      min-width: 8rem;
+      white-space: normal;
       overflow-wrap: anywhere;
     }
     .cls {
       color: var(--muted);
       font-size: var(--text-xs);
     }
-    /* Narrower than its columns (tablets, small laptops): Trades and Tests
-       passed go; the strategy page shows both. Phones keep the card list. */
+    /* Narrower than its columns (tablets, small laptops): Days, Trades and
+       Tests passed go; the strategy page shows both. Phones keep the card list. */
     .board {
       container: board / inline-size;
       min-width: 0;
@@ -277,7 +293,7 @@ export class RankedView {
   readonly lead = output<string>();
 
   protected readonly sorts = SORTS;
-  protected readonly sort = signal<SortKey>('sharpe');
+  protected readonly sort = signal<SortKey>('verdict');
   protected readonly retired = signal(false);
 
   protected readonly board = resource({
@@ -285,16 +301,15 @@ export class RankedView {
     loader: ({ params }) => this.api.leaderboard(params),
   });
   protected readonly auto = autoRefresh(() => [this.board]);
+  /** The last ranking stays when a refresh fails; another order starts over. */
+  protected readonly shown = keepLoaded(this.board, () => `${this.sort()} ${this.retired()}`);
 
   /** Ranked rows first, in the server's order; rows with no trial result after. */
   protected readonly rows = computed(() => {
-    const rows = this.board.hasValue() ? this.board.value().rows : [];
+    const rows = this.shown()?.rows ?? [];
     return [...rows.filter(hasTrialResult), ...rows.filter((r) => !hasTrialResult(r))];
   });
-  protected readonly asOf = computed(() => {
-    const d = this.board.hasValue() ? this.board.value().as_of : null;
-    return d ? formatDate(d) : null;
-  });
+  protected readonly asOf = computed(() => this.shown()?.as_of ?? null);
   private readonly decisions = computed(
     () => new Map(this.rows().map((r) => [r.strategy_id, rowDecision(r)])),
   );
@@ -307,6 +322,7 @@ export class RankedView {
       value: (r) => DECISION_ORDER[rowDecision(r).id],
       hoist: 'never',
       mobile: 'inline',
+      sortable: false,
       help: false,
     },
     {
@@ -315,10 +331,24 @@ export class RankedView {
       value: (r) => (hasTrialResult(r) ? r.paper.total_return : null),
       format: 'signedPercent',
       digits: 2,
-      tone: true,
+      sortable: false,
       hoist: 'never',
       mobile: 'figure',
+      keepEmpty: (r) => explainsNoReturn(r.figures),
       help: 'total_return',
+    },
+    {
+      key: 'trials',
+      // How many settings the lab tried for it: a score never stands without it (P2).
+      label: msg('Settings tried'),
+      value: (r) => r.n_trials || (r.figures.trials ?? null),
+      // An unknown count is news too: the search behind the return is not on record.
+      keepEmpty: () => true,
+      missing: msg('Not recorded'),
+      format: 'integer',
+      hoist: 'never',
+      mobile: 'show',
+      help: 'trials',
     },
     {
       key: 'max_drawdown',
@@ -376,7 +406,8 @@ export class RankedView {
 
   constructor() {
     effect(() => {
-      if (this.board.hasValue()) this.lead.emit(rankedStandfirst(this.board.value().rows));
+      const board = this.shown();
+      if (board) this.lead.emit(rankedStandfirst(board.rows));
     });
   }
 }

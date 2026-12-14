@@ -247,13 +247,11 @@
             [series]="compareLines()"
             [height]="240"
           />
-          @if (comparison.value().missing.length) {
-            <p class="hint">
-              {{
-                'No prices for {tickers}.' | t: { tickers: comparison.value().missing.join(', ') }
-              }}
-            </p>
-          }
+          <app-partial-note
+            [missing]="comparison.value().missing"
+            [total]="comparison.value().missing.length + compareLines().length"
+            [note]="'They have no prices in this range.' | t"
+          />
           <table class="table figures-table">
             <caption class="visually-hidden">
               {{

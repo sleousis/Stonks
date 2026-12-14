@@ -12,6 +12,7 @@ import {
 import type { MeView } from '../../api/models';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { LanguageService } from '../i18n/language.service';
+import { TimeZoneService } from '../format/time-zone.service';
 import { adminGuard, authGuard, guestGuard, protectRoutes, safeNext } from './auth.guards';
 import { type SessionStatus, SessionService } from './session.service';
 
@@ -27,7 +28,11 @@ function fakeSession(status: SessionStatus, me: MeView | null = null) {
 
 describe('auth guards', () => {
   const language = { followAccount: vi.fn(async () => undefined) };
-  beforeEach(() => language.followAccount.mockClear());
+  const zone = { followAccount: vi.fn() };
+  beforeEach(() => {
+    language.followAccount.mockClear();
+    zone.followAccount.mockClear();
+  });
 
   function run(guard: CanActivateFn, session: ReturnType<typeof fakeSession>, url = '/lab') {
     TestBed.configureTestingModule({
@@ -35,6 +40,7 @@ describe('auth guards', () => {
         provideRouter([]),
         { provide: SessionService, useValue: session },
         { provide: LanguageService, useValue: language },
+        { provide: TimeZoneService, useValue: zone },
       ],
     });
     const route = { queryParamMap: new Map() } as unknown as ActivatedRouteSnapshot;
@@ -51,9 +57,10 @@ describe('auth guards', () => {
       expect(await run(authGuard, fakeSession('signed-in', TRADER))).toBe(true);
     });
 
-    it('builds the page only once the account language is in place', async () => {
+    it('builds the page only once the account language and zone are in place', async () => {
       expect(await run(authGuard, fakeSession('signed-in', TRADER))).toBe(true);
       expect(language.followAccount).toHaveBeenCalledTimes(1);
+      expect(zone.followAccount).toHaveBeenCalledTimes(1);
     });
 
     it('keeps a deputy on their one page (REQ-OPS-ABS-2)', async () => {

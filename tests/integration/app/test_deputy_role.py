@@ -40,6 +40,7 @@ OPEN_PERMISSIONS = {Permission.PUBLIC, Permission.SIGN_IN}
 #: Reads anyone on the network gets without signing in. They resolve no
 #: person, so there is no role to refuse. The last two need a secret link.
 PUBLIC_READS = {
+    ("GET", "/api/auth/contact"),
     ("GET", "/api/schedule/market"),
     ("GET", "/api/calendar-feed/{token}.ics"),
     ("GET", "/api/notifications/unsubscribe"),

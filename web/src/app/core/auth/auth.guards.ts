@@ -7,6 +7,7 @@ import {
   type Routes,
 } from '@angular/router';
 
+import { TimeZoneService } from '../format/time-zone.service';
 import { LanguageService } from '../i18n/language.service';
 import { SessionService } from './session.service';
 
@@ -40,10 +41,12 @@ export const authGuard: CanActivateFn = async (_route, state) => {
   const session = inject(SessionService);
   const router = inject(Router);
   const language = inject(LanguageService);
+  const zone = inject(TimeZoneService);
   const status = await session.load();
   switch (status) {
     case 'signed-in':
       // The account's language and its text first: pages read it when built.
+      zone.followAccount();
       await language.followAccount();
       // A deputy has one page. The server refuses them everything else.
       return session.me()?.role === 'deputy' && !isDeputyPage(state.url)
