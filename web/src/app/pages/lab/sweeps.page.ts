@@ -99,7 +99,7 @@ import { SweepFormView } from './sweep-form';
             @if (!h.done() || h.status() !== 'succeeded') {
               <app-job-progress [label]="'Sweep' | t" [handle]="h" />
             }
-            @if (!h.done() && h.status() === 'queued' && canRun()) {
+            @if (!h.done() && canRun()) {
               <button
                 type="button"
                 class="btn btn-danger"
@@ -183,6 +183,7 @@ export class SweepsPage {
     inject(JobsService),
     inject(DestroyRef),
     (id) => this.lab.sweepResult(id),
+    true,
   );
 
   async start(request: SweepRequest): Promise<void> {
@@ -232,7 +233,10 @@ export class SweepsPage {
     if (!id) return;
     const ok = await this.confirm.confirm({
       title: t('Cancel this sweep?'),
-      message: t('It has not started yet and will not run.'),
+      message:
+        this.run.handle()?.status() === 'running'
+          ? t('Runs that finished keep their results. The rest are marked as cancelled.')
+          : t('It has not started yet and will not run.'),
       confirmLabel: t('Cancel sweep'),
       cancelLabel: t('Keep it'),
       tone: 'danger',

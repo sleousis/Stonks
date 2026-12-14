@@ -199,7 +199,7 @@ export type QuestionAnswer =
       input,
       select {
         min-height: var(--touch-min);
-        font-size: 16px;
+        font-size: var(--text-lg);
       }
     }
   `,

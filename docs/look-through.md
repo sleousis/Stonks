@@ -20,7 +20,7 @@ uv run stonks ingest funds --tickers SPY.US,QQQ.US
 
 - The EODHD source reads the `ETF_Data` block of its fundamentals endpoint.
   Other sources can add `fetch_fund_holdings` behind the `DataSource` seam.
-- Each fund is one unit of the ingest run. A fund the source has no list
+- Each fund is one unit of the data update. A fund the source has no list
   for counts as failed, and the run goes on.
 - Weights are stored as fractions (0.07 is 7%). Countries are ISO codes
   (`US`, `NL`).

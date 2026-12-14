@@ -272,7 +272,7 @@ describe('DraftTest', () => {
     await settle();
     expect(el.querySelector('app-backtest-result')).toBeNull();
     expect(el.textContent).toContain('Backtest finished, but its result could not load');
-    expect(el.textContent).toContain('lake is busy');
+    expect(el.textContent).toContain('Lake is busy. Try again.');
   });
 
   it('default request carries non-zero costs (UX-06)', async () => {

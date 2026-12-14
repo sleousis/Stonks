@@ -1,5 +1,4 @@
 import type { StrategyStatus } from '../../api/models';
-import { formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
 
@@ -16,7 +15,7 @@ export interface Decision {
   /** The pill's words. */
   label: string;
   tone: PillTone;
-  /** One line of evidence: trial days, return, tests. */
+  /** One line of evidence: trial days and tests. */
   evidence: string;
   /** A quiet tag next to the pill ("override"), or null. */
   tag: string | null;
@@ -31,7 +30,6 @@ export interface DecisionInput {
   survival_total?: number | null;
   /** Days with a value on its test book. */
   days?: number | null;
-  total_return?: number | null;
 }
 
 const LABELS: Readonly<Record<DecisionId, string>> = {
@@ -52,19 +50,15 @@ const TONES: Readonly<Record<DecisionId, PillTone>> = {
   retired: 'neutral',
 };
 
-/** "+3.40%", or null when unknown. */
-function signedPct(v: number | null | undefined): string | null {
-  return v == null || !Number.isFinite(v) ? null : formatPercent(v, { signed: true });
-}
-
-/** "12 trial days, +3.40%, 7 of 7 tests passed": the evidence in one line. */
+/**
+ * "12 trial days, 7 of 7 tests passed": the evidence in one line. Never a
+ * return: one is only shown with its source and period (REQ-UX-DATA-5).
+ */
 export function evidenceLine(input: DecisionInput): string {
   const parts: string[] = [];
   const days = input.days ?? 0;
   if (days > 0) {
     parts.push(days === 1 ? t('1 trial day') : t('{n} trial days', { n: days }));
-    const ret = signedPct(input.total_return);
-    if (ret) parts.push(ret);
   } else if (input.status !== 'retired') {
     parts.push(t('No trial days yet'));
   }

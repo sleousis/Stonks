@@ -69,7 +69,7 @@ import { TelegramLink } from './telegram-link';
           <div class="panel-body body">
             <p class="lead">
               {{
-                "Your own rules on a ticker's price. They check each day's closing price after the evening data update, not live prices. Where they reach you follows the Price alerts row in Which alerts go where."
+                "Your own rules on a ticker's price. They check each day's closing price after the evening data update, not the prices during the day. Where they reach you follows the Price alerts row in Which alerts go where."
                   | t
               }}
             </p>
@@ -109,7 +109,7 @@ import { TelegramLink } from './telegram-link';
     /* A group title over its sections: larger than a section title, no rule of its own. */
     .group-title {
       color: var(--ink);
-      font-size: 1.25rem;
+      font-size: var(--text-xl);
       font-weight: var(--weight-bold);
       letter-spacing: var(--tracking-section);
     }

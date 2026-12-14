@@ -418,7 +418,7 @@ def test_a_rejected_load_waits_and_loads_the_default_once(rig: Rig) -> None:
     qwen = next(m for m in slot.snapshot()["models"] if m["model"] == QWEN)
     assert qwen["failed_until"] is not None
     again = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
-    assert again.error_code == "load_failed_recently" and "Try again at" in (again.error or "")
+    assert again.error_code == "load_failed_recently" and "Try again in" in (again.error or "")
     slot.clear_cooldown(QWEN)
     rig.server.load_error.clear()
     assert rig.ended(slot.request_switch(QWEN, requester_id="u1")).status == "ready"

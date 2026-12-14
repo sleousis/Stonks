@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderResult, OrderView } from '../../api/models';
-import { formatNumber } from '../../core/format/format';
+import { formatQuantity } from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -59,6 +59,8 @@ interface Open {
               min="0"
               step="any"
               [value]="quantity()"
+              [attr.aria-invalid]="tried() && !(+quantity() > 0) ? true : null"
+              aria-describedby="co-reason-hint"
               (input)="quantity.set($any($event.target).value); refusal.set(null)"
             />
           </div>
@@ -73,6 +75,8 @@ interface Open {
                 min="0"
                 step="any"
                 [value]="limit()"
+                [attr.aria-invalid]="tried() && !(+limit() > 0) ? true : null"
+                aria-describedby="co-reason-hint"
                 (input)="limit.set($any($event.target).value); refusal.set(null)"
               />
             </div>
@@ -86,6 +90,7 @@ interface Open {
               maxlength="500"
               aria-describedby="co-reason-hint"
               [value]="reason()"
+              [attr.aria-invalid]="tried() && !reason().trim() ? true : null"
               (input)="reason.set($any($event.target).value)"
             ></textarea>
             <span id="co-reason-hint" class="hint" [class.error]="tried() && !valid()">
@@ -151,7 +156,7 @@ export class OrderChangeSheet {
     return null;
   });
   protected readonly valid = computed(() => this.problem() === null);
-  protected readonly num = (v: number) => formatNumber(v);
+  protected readonly num = formatQuantity;
 
   open(order: OrderView, live: boolean): Promise<ManualOrderResult | null> {
     this.current()?.resolve(null);

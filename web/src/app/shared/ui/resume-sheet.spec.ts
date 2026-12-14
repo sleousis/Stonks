@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { SessionService } from '../../core/auth/session.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { PAPER_RESUME_REASON, ResumeSheet, type ResumeRequest } from './resume-sheet';
 
 describe('ResumeSheet', () => {
@@ -17,6 +18,7 @@ describe('ResumeSheet', () => {
           provide: SessionService,
           useValue: { me, viaSession: () => true, verify },
         },
+        { provide: PortfolioContextService, useValue: { nameOf: () => 'Growth' } },
       ],
     });
   });
@@ -62,6 +64,18 @@ describe('ResumeSheet', () => {
     fixture.detectChanges();
     expect(el.querySelector('.checks')?.textContent).toContain('Gateway up');
     expect(el.querySelector('#resume-override')).not.toBeNull();
+  });
+
+  it('names the portfolio of a check, never its id (REQ-UX-COPY-4)', () => {
+    const { el, fixture } = openSheet(true);
+    fixture.componentInstance.setChecks({
+      halt_id: 1,
+      passed: false,
+      checks: [{ name: 'gateway_up', passed: false, detail: 'down', portfolio_id: 'pf_1a2b3c' }],
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('.checks')?.textContent).toContain('Growth');
+    expect(el.textContent).not.toContain('pf_');
   });
 
   it('keeps the reason, the typed words and the checks for real money', () => {

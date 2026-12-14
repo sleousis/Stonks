@@ -153,6 +153,21 @@ def test_login_rate_limit_per_account_then_window_expires(svc, db, clock):
     assert svc.login("alice@example.com", PASSWORD, ip="10.0.0.99").next_step == "enrol"
 
 
+def test_the_lock_reads_the_same_for_a_known_and_an_unknown_email(svc, db, clock):
+    """REQ-UX-SEC-4: the answer and its wait never say whether an email exists."""
+    add_user(db, "alice@example.com")
+    answers = []
+    for n, email in enumerate(("alice@example.com", "nobody@example.com")):
+        for i in range(5):
+            with pytest.raises(InvalidCredentials):
+                svc.login(email, "wrong password here", ip=f"10.{n}.0.{i}")
+        with pytest.raises(TooManyAttempts) as locked:
+            svc.login(email, "wrong password here", ip=f"10.{n}.0.99")
+        answers.append((str(locked.value), locked.value.headers))
+    assert answers[0] == answers[1]
+    assert int(answers[0][1]["Retry-After"]) // 60 == 15
+
+
 def test_login_rate_limit_per_ip(svc, db):
     for i in range(5):
         with pytest.raises(InvalidCredentials):

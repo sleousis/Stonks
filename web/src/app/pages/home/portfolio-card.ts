@@ -17,6 +17,7 @@ import {
 } from '../../core/format/day-change';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { firstRunText } from '../../core/schedule/first-run';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { baseCurrencyLine } from '../../shared/base-currency';
 import { autoRefresh } from '../../shared/auto-refresh';
@@ -26,7 +27,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { NoBook } from '../../shared/ui/no-book';
 import { isReadOnly } from '../../shared/ui/portfolio-picker';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type EquityPoint, EquityArea } from '../../shared/chart/equity-area';
 import { HomeStore } from './home-store';
 import { msg, t } from '../../core/i18n/translate';
@@ -80,6 +81,7 @@ export { splitMoney } from '../../core/format/format';
     ErrorState,
     Segmented,
     EquityArea,
+    AsOf,
   ],
   template: `
     <section class="overview" aria-labelledby="home-portfolio">
@@ -137,16 +139,22 @@ export { splitMoney } from '../../core/format/format';
                 <span class="num" [class]="dayTone()">{{ r }}</span>
               }
               <span class="when">{{ dayPhrase() }}</span>
+            } @else if (noPnl()) {
+              <!-- REQ-PORT-PNL-17: nothing measured yet, so no zero figures. -->
+              <span class="when no-pnl"
+                ><strong>{{ 'No P&L yet' | t }}</strong
+                >. {{ firstRun() }}</span
+              >
             } @else {
               <span class="when">{{ 'No change yet' | t }}</span>
             }
-            @if (stale(); as day) {
-              <!-- REQ-PORT-PNL-13, REQ-DATA-LOSS-4: a price behind it is over a trading day old. -->
-              <span class="pill stale" data-tone="warn" [title]="'Stale' | t">{{
-                'Prices from {day}' | t: { day }
-              }}</span>
-            }
           </p>
+          <!-- REQ-UX-RESIL-6: the value reads the latest prices, the change the last
+               saved day, so each states its own date when they differ. -->
+          <app-as-of class="as-of" [day]="valueDay()" [stale]="valueStale()" />
+          @if (changeDay(); as day) {
+            <app-as-of class="as-of" [day]="day" [stale]="true" [why]="changeWhy()" />
+          }
           @if (returnsLine(); as line) {
             <p class="returns">{{ line }}</p>
           }
@@ -180,18 +188,24 @@ export { splitMoney } from '../../core/format/format';
               <dt>{{ 'Cash' | t }}</dt>
               <dd>{{ cash() }}</dd>
             </div>
-            <div>
-              <dt>{{ 'Invested' | t }}</dt>
-              <dd>{{ invested() }}</dd>
-            </div>
-            <div>
-              <dt>{{ 'Open orders' | t }}</dt>
-              <dd>{{ openOrders() }}</dd>
-            </div>
-            <div>
-              <dt>{{ 'Worst drop' | t }}</dt>
-              <dd [class.loss]="worstDropValue() < 0">{{ worstDrop() }}</dd>
-            </div>
+            @if (!noPnl()) {
+              <div>
+                <dt>{{ 'Invested' | t }}</dt>
+                <dd>{{ invested() }}</dd>
+              </div>
+            }
+            @if (!noPnl() || store.openOrders()) {
+              <div>
+                <dt>{{ 'Open orders' | t }}</dt>
+                <dd>{{ openOrders() }}</dd>
+              </div>
+            }
+            @if (!noPnl()) {
+              <div>
+                <dt>{{ 'Worst drop' | t }}</dt>
+                <dd [class.loss]="worstDropValue() < 0">{{ worstDrop() }}</dd>
+              </div>
+            }
           </dl>
           @if (meter(); as m) {
             <div class="meter">
@@ -256,7 +270,7 @@ export { splitMoney } from '../../core/format/format';
       margin-top: var(--space-1);
 
       @include bp.phone {
-        font-size: clamp(1.75rem, 9.5vw, 2.5rem);
+        font-size: var(--text-figure-fluid);
       }
     }
     .base,
@@ -286,6 +300,9 @@ export { splitMoney } from '../../core/format/format';
     .pill[data-tone='loss'] {
       background: var(--down-soft);
       color: var(--down);
+    }
+    .as-of {
+      margin-top: var(--space-1);
     }
     .when,
     .returns {
@@ -390,6 +407,7 @@ export class PortfolioCard {
     () => this.session.role() !== null && !this.session.can('paper.manage'),
   );
   private readonly portfolioCtx = inject(PortfolioContextService);
+  private readonly tradingDay = inject(TradingDayService);
 
   constructor() {
     this.store.need('portfolio', 'orders', 'follows');
@@ -398,7 +416,7 @@ export class PortfolioCard {
   /** The value moves during the session: every minute, and when a trading run starts (UX-12). */
   protected readonly auto = autoRefresh(
     () => [this.store.portfolio, this.store.pnl, this.store.orders],
-    { triggers: [inject(TradingDayService).runsPassed] },
+    { triggers: [this.tradingDay.runsPassed] },
   );
 
   protected readonly ranges: readonly SegmentOption<Range>[] = (
@@ -409,7 +427,7 @@ export class PortfolioCard {
   private readonly book = computed(() =>
     this.store.portfolio.hasValue() ? this.store.portfolio.value() : null,
   );
-  private readonly series = computed(() =>
+  protected readonly series = computed(() =>
     this.store.pnl.hasValue() ? this.store.pnl.value() : null,
   );
 
@@ -481,11 +499,34 @@ export class PortfolioCard {
   });
   protected readonly dayTone = computed(() => toneClass(this.day()?.change));
   protected readonly dayPhrase = computed(() => sessionPhrase(this.day()?.day));
-  /** The as-of day when the newest price behind the figure is stale (REQ-PORT-PNL-13). */
-  protected readonly stale = computed(() => {
-    const s = this.series();
-    return s?.stale && s.as_of ? formatDate(s.as_of) : null;
+  /** A position's last known price day, while it has no newer one (REQ-DATA-LOSS-4). */
+  private readonly oldPriceDay = computed(() => {
+    const d = this.series()?.day_change;
+    return d?.stale && d.prices_from && d.prices_from < d.day ? d.prices_from : null;
   });
+  /** The newest price behind the value, else the last saved day (a book of cash). */
+  protected readonly valueDay = computed(
+    () => this.oldPriceDay() ?? this.book()?.data_as_of ?? this.series()?.as_of ?? null,
+  );
+  protected readonly valueStale = computed(() =>
+    this.valueDay() === this.series()?.as_of ? this.series()?.stale : undefined,
+  );
+  /** The change's own day, only when it is old and the value is newer (REQ-PORT-PNL-13). */
+  protected readonly changeDay = computed(() => {
+    const s = this.series();
+    return s?.stale && s.as_of && s.as_of !== this.valueDay() ? s.as_of : null;
+  });
+  protected readonly changeWhy = computed(() =>
+    t('The change and the returns wait for the next trading run.'),
+  );
+
+  /** No snapshot yet: nothing traded, synced or measured (REQ-PORT-PNL-17). */
+  protected readonly noPnl = computed(
+    () => this.series()?.rows.length === 0 && !this.book()?.taken_at,
+  );
+  protected readonly firstRun = computed(() =>
+    firstRunText(this.tradingDay.jobs(), this.tradingDay.schedulerStopped()),
+  );
 
   protected readonly curve = computed<EquityPoint[]>(() =>
     inRange(this.series()?.rows ?? [], this.range()).map((r) => ({

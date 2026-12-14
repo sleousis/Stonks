@@ -146,6 +146,11 @@ describe('ScreenerPage', () => {
     const cells = [...root.querySelectorAll('td')].map((td) => td.textContent?.trim());
     expect(cells).toContain('3.1%');
     expect(cells).toContain('$62.50');
+    // REQ-UNIV-XC-7: a phone card keeps the sort metric beside the ticker.
+    const figures = [...root.querySelectorAll('td.cell-figure')];
+    expect(new Set(figures.map((td) => td.getAttribute('data-label')))).toEqual(
+      new Set(['Dividend yield']),
+    );
   });
 
   it('brings the matches into view after a run below desktop', async () => {
@@ -355,12 +360,12 @@ describe('ScreenerPage', () => {
     const error = vi.spyOn(TestBed.inject(ToastService), 'error');
     labelled(root, 'Open Cheap payers').click();
     (await nextRequest(http, '/api/screener/screens/scr_1')).flush(
-      { title: 'Not found', status: 404, detail: 'no such screen' },
+      { title: 'Not found', status: 404, detail: 'No such screen' },
       { status: 404, statusText: 'Not Found' },
     );
     await settle(fixture);
     expect(error).toHaveBeenCalledWith(
-      expect.stringContaining('no such screen'),
+      expect.stringContaining('No such screen'),
       expect.anything(),
     );
   });

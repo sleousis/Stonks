@@ -5,6 +5,7 @@ import type { DriftItemView, ReconcileReportView } from '../../api/models';
 import { formatAgo, formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { ErrorState } from '../../shared/ui/states';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
@@ -102,7 +103,7 @@ export function itemWords(item: DriftItemView): string {
             <li class="report" [attr.data-state]="state(r).status">
               <div class="report-head">
                 <h3>{{ kind(r.kind) }}</h3>
-                <span class="muted">{{ r.portfolio_id }}</span>
+                <span class="muted">{{ portfolios.nameOf(r.portfolio_id) }}</span>
                 <app-status-pill
                   [status]="state(r).status"
                   [label]="state(r).label"
@@ -208,6 +209,7 @@ export function itemWords(item: DriftItemView): string {
 })
 export class ReconcilePanel {
   private readonly live = inject(LiveService);
+  protected readonly portfolios = inject(PortfolioContextService);
 
   protected readonly reports = resource({ loader: () => this.live.reconcileReports() });
   private readonly auto = autoRefresh(() => [this.reports]);

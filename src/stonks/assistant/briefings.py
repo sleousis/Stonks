@@ -34,13 +34,13 @@ TITLES: dict[BriefingKind, str] = {
 PROMPTS: dict[BriefingKind, str] = {
     "pre_open": (
         "Write my briefing before the market opens, in at most 8 short lines. Cover my "
-        "portfolios, yesterday's P&L, live risk, open orders and halts, and why a ticker "
-        "did or did not trade on the last tick. Use only numbers from your tools. This is "
+        "portfolios, yesterday's P&L, current risk, open orders and halts, and why a ticker "
+        "did or did not trade on the last trading run. Use only numbers from your tools. This is "
         "research only: do not change anything."
     ),
     "post_close": (
         "Write my briefing after the market close, in at most 8 short lines. Cover today's "
-        "P&L, fills, live risk, new signals and halts, and why a ticker did or did not "
+        "P&L, fills, current risk, new signals and halts, and why a ticker did or did not "
         "trade today. Use only numbers from your tools. This is research only: do not "
         "change anything."
     ),

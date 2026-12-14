@@ -1,5 +1,5 @@
 import type { OrderView } from '../../api/models';
-import { formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import { formatDateTime, formatMoney, formatPrice, formatQuantity } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import type { DetailGroup, DetailItem } from '../../shared/ui/data-table/row-detail';
 
@@ -14,8 +14,10 @@ export function mostlyEmpty<T>(rows: readonly T[], value: (row: T) => unknown): 
 
 /** "Market", "Limit at US$97.50" or "Stop at US$90.50". */
 function orderType(o: OrderView): string {
-  if (o.stop_price != null) return t('Stop at {price}', { price: formatMoney(o.stop_price) });
-  if (o.limit_price != null) return t('Limit at {price}', { price: formatMoney(o.limit_price) });
+  if (o.stop_price != null)
+    return t('Stop at {price}', { price: formatPrice(o.stop_price, o.currency) });
+  if (o.limit_price != null)
+    return t('Limit at {price}', { price: formatPrice(o.limit_price, o.currency) });
   return t('Market');
 }
 
@@ -34,7 +36,9 @@ export function orderDetail(o: OrderView, cost: number | null | undefined): Deta
   if (cost != null) {
     groups.push({
       title: t('Costs'),
-      items: [{ label: t('Cost'), text: formatMoney(cost), figure: true }],
+      items: [
+        { label: t('Cost'), text: formatMoney(cost, { currency: o.currency }), figure: true },
+      ],
     });
   }
   const manual = o.origin === 'manual' || !o.tick_id;
@@ -56,8 +60,8 @@ function fillItems(o: OrderView): DetailItem[] {
     {
       label: t('Filled'),
       text: t('{filled} of {quantity}', {
-        filled: formatNumber(filled),
-        quantity: formatNumber(o.quantity),
+        filled: formatQuantity(filled),
+        quantity: formatQuantity(o.quantity),
       }),
       figure: true,
     },
@@ -65,7 +69,7 @@ function fillItems(o: OrderView): DetailItem[] {
   if (o.avg_fill_price != null) {
     items.push({
       label: t('Average fill price'),
-      text: formatMoney(o.avg_fill_price),
+      text: formatPrice(o.avg_fill_price, o.currency),
       figure: true,
     });
   }
@@ -74,7 +78,7 @@ function fillItems(o: OrderView): DetailItem[] {
     const open = o.status === 'pending' || o.status === 'partially_filled';
     items.push({
       label: open ? t('Still working') : t('Cancelled, not filled'),
-      text: formatNumber(rest),
+      text: formatQuantity(rest),
       figure: true,
     });
   }

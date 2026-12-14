@@ -27,16 +27,19 @@ from typing import ClassVar
 from stonks.calendars.countries import FALLBACK_COUNTRY
 from stonks.calendars.importance import Importance
 from stonks.calendars.store import CalendarStore
+from stonks.core.zones import DEFAULT_ZONE
 
 
 @dataclass(frozen=True)
 class AlertAudience:
     """Who one check runs for: the tickers they hold or watch, and the
-    countries and importance threshold of their economic release alerts."""
+    countries and importance threshold of their economic release alerts.
+    Times in the text are in ``time_zone``."""
 
     tickers: tuple[str, ...] = ()
     countries: tuple[str, ...] = (FALLBACK_COUNTRY,)
     min_importance: Importance = "high"
+    time_zone: str = DEFAULT_ZONE
 
 
 @dataclass(frozen=True)

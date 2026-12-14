@@ -32,6 +32,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import ipaddress
+import math
 import secrets
 import statistics
 import threading
@@ -780,8 +781,8 @@ class ModelSlot:
             out.append(
                 (
                     "paused",
-                    "Model switching is paused after repeated failed loads until "
-                    f"{_clock(snap['paused_until'])}.",
+                    "Model switching is paused after repeated failed loads for "
+                    f"{_wait_text(snap['paused_until'], self._now())} more.",
                 )
             )
         for m in snap["models"]:
@@ -1355,7 +1356,7 @@ class ModelSlot:
                 rec,
                 "paused",
                 "Model switching is paused after repeated failures. "
-                f"Try again at {_clock(self._paused_until)}",
+                f"Try again in {_wait_text(self._paused_until, now)}",
             )
             return
         until = self._cooldown.get(target)
@@ -1364,7 +1365,7 @@ class ModelSlot:
                 entry,
                 rec,
                 "load_failed_recently",
-                f"{label} could not load a few minutes ago. Try again at {_clock(until)}",
+                f"{label} could not load a few minutes ago. Try again in {_wait_text(until, now)}",
             )
             return
         # 4. installed? (CHAT-MODEL-14), with its size for the memory check
@@ -1794,9 +1795,11 @@ def _slow_after(estimate: float | None) -> float:
     return max(_SLOW_FLOOR_SECONDS, 2 * estimate)
 
 
-def _clock(at: datetime) -> str:
-    """``15:42`` in the server's local time."""
-    return at.astimezone().strftime("%H:%M")
+def _wait_text(until: datetime, now: datetime) -> str:
+    """``4 minutes``: how long until ``until``. Everyone shares the slot, so
+    its messages name a wait and never a clock time in one zone."""
+    minutes = max(1, math.ceil((until - now).total_seconds() / 60))
+    return "1 minute" if minutes == 1 else f"{minutes} minutes"
 
 
 def _is_loopback(base_url: str) -> bool:

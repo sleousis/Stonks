@@ -993,6 +993,8 @@ notify_admins = "approval_only"    # approval_only | every_account
 terms_version = 1                  # raise a version to make everyone accept again
 privacy_version = 1
 risk_version = 1
+# contact_email is shown on the public contact page. Set it in System settings,
+# never in this file: the repository is public (owner decision QUAL9).
 password_screen_online = false     # also ask Have I Been Pwned (network)
 
 [accounts.people]

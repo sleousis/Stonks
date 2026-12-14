@@ -1,0 +1,33 @@
+{
+  "words": [
+    { "id": "tick", "re": "\\bticks?\\b", "say": "Trading run" },
+    { "id": "ingest", "re": "\\bingest(s|ed|ing|ion)?\\b", "say": "Update data" },
+    { "id": "shadow", "re": "\\bshadow\\b", "say": "On trial, or Test book" },
+    { "id": "promote", "re": "\\bpromot(e|es|ed|ing|ion)\\b", "say": "Approve" },
+    {
+      "id": "register",
+      "re": "\\bregist(er|ers|ered|ering|ration)\\b",
+      "say": "Put on trial",
+      "only": "console"
+    },
+    {
+      "id": "code",
+      "re": "\\bclass_path\\b|\\bpython -m\\b",
+      "say": "a plain name",
+      "only": "console"
+    },
+    { "id": "model-book", "re": "\\bmodel books?\\b", "say": "Test book" },
+    { "id": "kill-switch", "re": "\\bkill switch(es)?\\b", "say": "Stop trading" },
+    { "id": "incubating", "re": "\\bincubat(e|es|ed|ing|ion)\\b", "say": "On trial" },
+    { "id": "go-live", "re": "\\bgo live\\b", "say": "Approve, or Going live for a portfolio" },
+    { "id": "paper-trading", "re": "\\bpaper trading strateg", "say": "strategies on trial" }
+  ],
+  "live": [
+    "\\bgoing live\\b",
+    "(?<!\\bgo-)\\blive[- ](portfolios?|accounts?|orders?|tickets?|trading|caps?|stages?|options?|checks?|books?|safeguards?|money|previews?|only after)\\b",
+    "\\btrades? live\\b(?!.*\\bon paper\\b)",
+    "\\b(they|you|to|people) live\\b",
+    "\\bpaper (or|and) live\\b",
+    "\\balso called live\\b"
+  ]
+}
