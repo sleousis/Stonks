@@ -6039,6 +6039,119 @@
         "title": "ConsentView",
         "type": "object"
       },
+      "ConstructionKnobView": {
+        "properties": {
+          "changed": {
+            "default": false,
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "previous": {
+            "title": "Previous"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ConstructionKnobView",
+        "type": "object"
+      },
+      "ConstructionView": {
+        "description": "How the latest trading run built the portfolio: the constructor, every\nknob value, and the knobs that changed since the run before with old\nand new value (REQ-PORT-CON-16). ``recorded`` is false until a run\nrecorded one.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "knobs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ConstructionKnobView"
+            },
+            "title": "Knobs",
+            "type": "array"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "method_changed": {
+            "default": false,
+            "title": "Method Changed",
+            "type": "boolean"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "previous_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous As Of"
+          },
+          "previous_tick_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Tick Id"
+          },
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          },
+          "tick_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tick Id"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "recorded"
+        ],
+        "title": "ConstructionView",
+        "type": "object"
+      },
       "ContextRef": {
         "additionalProperties": false,
         "properties": {
@@ -7465,6 +7578,12 @@
             ],
             "description": "The day the change is measured from (null with one day of history or across a gap longer than a long weekend).",
             "title": "Previous Day"
+          },
+          "stale": {
+            "default": false,
+            "description": "The newest price behind the figure (``day``) is older than one trading day (REQ-PORT-PNL-13).",
+            "title": "Stale",
+            "type": "boolean"
           },
           "value": {
             "description": "The book's value at the latest snapshot.",
@@ -23179,6 +23298,37 @@
         "title": "Migrations",
         "type": "object"
       },
+      "MissedRunView": {
+        "description": "A scheduled trading run that did not finish within\n:data:`MISSED_RUN_GRACE` of its due time (REQ-PORT-TICK-19).",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "due_at": {
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "job": {
+            "title": "Job",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job",
+          "due_at",
+          "as_of",
+          "reason"
+        ],
+        "title": "MissedRunView",
+        "type": "object"
+      },
       "MistakeFlagView": {
         "properties": {
           "losing_trades": {
@@ -28136,6 +28286,37 @@
         "title": "Page[SwitchView]",
         "type": "object"
       },
+      "Page_SymbolChangeView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SymbolChangeView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[SymbolChangeView]",
+        "type": "object"
+      },
       "Page_TickRun_": {
         "properties": {
           "items": {
@@ -31141,6 +31322,106 @@
         "title": "PnlCalendarView",
         "type": "object"
       },
+      "PnlCorrectionView": {
+        "description": "A past day whose value changed after it was first recorded: that\nday and the next were recomputed (REQ-PORT-PNL-19).",
+        "properties": {
+          "change": {
+            "title": "Change",
+            "type": "number"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "new_value": {
+            "title": "New Value",
+            "type": "number"
+          },
+          "previous_value": {
+            "title": "Previous Value",
+            "type": "number"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "tick_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tick Id"
+          }
+        },
+        "required": [
+          "day",
+          "previous_value",
+          "new_value",
+          "change",
+          "source",
+          "recorded_at"
+        ],
+        "title": "PnlCorrectionView",
+        "type": "object"
+      },
+      "PnlCostSplitView": {
+        "description": "What the book's value change over the rows is made of. Costs are\npositive: ``market - fees - financing - slippage = total``.",
+        "properties": {
+          "fees": {
+            "title": "Fees",
+            "type": "number"
+          },
+          "financing": {
+            "title": "Financing",
+            "type": "number"
+          },
+          "market": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market"
+          },
+          "slippage": {
+            "title": "Slippage",
+            "type": "number"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "market",
+          "fees",
+          "financing",
+          "slippage",
+          "total"
+        ],
+        "title": "PnlCostSplitView",
+        "type": "object"
+      },
       "PnlRowView": {
         "properties": {
           "cumulative_return": {
@@ -31215,6 +31496,18 @@
       "PnlSeries": {
         "description": "One row per day. ``strategy_id`` is ``None`` for the real portfolio\nand a shadow strategy's id for its virtual portfolio.",
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
           "base_currency": {
             "anyOf": [
               {
@@ -31239,6 +31532,24 @@
               }
             ],
             "title": "Base Rows"
+          },
+          "corrections": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PnlCorrectionView"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PnlCostSplitView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "day_change": {
             "anyOf": [
@@ -31291,6 +31602,11 @@
             },
             "title": "Rows",
             "type": "array"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "strategy_id": {
             "anyOf": [
@@ -38946,6 +39262,16 @@
               }
             ]
           },
+          "missed_trading_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MissedRunView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recent": {
             "items": {
               "$ref": "#/components/schemas/ScheduledRunView"
@@ -45527,6 +45853,165 @@
         "title": "SwitchView",
         "type": "object"
       },
+      "SymbolChangeCreate": {
+        "properties": {
+          "new_symbol": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}$",
+            "title": "New Symbol",
+            "type": "string"
+          },
+          "old_symbol": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}$",
+            "title": "Old Symbol",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "format": "date",
+            "title": "Valid To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "old_symbol",
+          "new_symbol",
+          "valid_to"
+        ],
+        "title": "SymbolChangeCreate",
+        "type": "object"
+      },
+      "SymbolChangeDelete": {
+        "properties": {
+          "old_symbol": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}$",
+            "title": "Old Symbol",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "valid_to": {
+            "format": "date",
+            "title": "Valid To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "old_symbol",
+          "valid_to",
+          "source"
+        ],
+        "title": "SymbolChangeDelete",
+        "type": "object"
+      },
+      "SymbolChangeView": {
+        "properties": {
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
+          "known_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known At"
+          },
+          "new_symbol": {
+            "title": "New Symbol",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "old_symbol": {
+            "title": "Old Symbol",
+            "type": "string"
+          },
+          "removable": {
+            "title": "Removable",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "format": "date",
+            "title": "Valid To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old_symbol",
+          "new_symbol",
+          "valid_to",
+          "source",
+          "removable"
+        ],
+        "title": "SymbolChangeView",
+        "type": "object"
+      },
       "SymbolMappingRequest": {
         "additionalProperties": false,
         "description": "Map an instrument no ticker was found for to a ticker, by hand.",
@@ -47057,6 +47542,31 @@
             "title": "Id",
             "type": "string"
           },
+          "settings_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it.",
+            "title": "Settings Hash"
+          },
+          "settings_overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else.",
+            "title": "Settings Overrides"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -47130,6 +47640,31 @@
             },
             "title": "Orders",
             "type": "array"
+          },
+          "settings_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it.",
+            "title": "Settings Hash"
+          },
+          "settings_overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else.",
+            "title": "Settings Overrides"
           },
           "started_at": {
             "format": "date-time",
@@ -89676,6 +90211,104 @@
         ]
       }
     },
+    "/api/portfolio/construction": {
+      "get": {
+        "description": "How the latest trading run built one of your portfolios: the\nconstructor, every knob value and the knobs that changed since the run\nbefore, with old and new value.",
+        "operationId": "getPortfolioConstruction",
+        "parameters": [
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstructionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Construction",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
     "/api/portfolio/snapshots": {
       "get": {
         "operationId": "listPortfolioSnapshots",
@@ -103078,6 +103711,288 @@
           "subscriptions"
         ],
         "x-permission": "paper.manage"
+      }
+    },
+    "/api/symbol-changes": {
+      "delete": {
+        "description": "Remove a stored row with a reason; audited as ``symbol_change.removed``.\nBundled rows live in code and are a 404 here.",
+        "operationId": "removeSymbolChange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymbolChangeDelete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolChangeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Symbol Change",
+        "tags": [
+          "universes"
+        ],
+        "x-permission": "operations.run"
+      },
+      "get": {
+        "description": "Stored rows (vendor and operator), then the bundled seed, one page\nat a time.",
+        "operationId": "listSymbolChanges",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SymbolChangeView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Symbol Changes",
+        "tags": [
+          "universes"
+        ],
+        "x-permission": "operations.run"
+      },
+      "post": {
+        "description": "Add an operator row with a reason; audited as ``symbol_change.added``.",
+        "operationId": "addSymbolChange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymbolChangeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolChangeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Symbol Change",
+        "tags": [
+          "universes"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/tax/dividends": {

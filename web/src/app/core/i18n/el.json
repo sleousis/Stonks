@@ -8846,7 +8846,7 @@
   "Undo anyway": "Αναίρεση παρ' όλα αυτά",
   "Amounts in notifications": "Ποσά στις ειδοποιήσεις",
   "Hide money amounts in Telegram answers too": "Απόκρυψη χρηματικών ποσών και στις απαντήσεις του Telegram",
-  "Notifications never state amounts from your books. Turn this on to hide amounts in the answers to your Telegram commands too, and any number written like money. The Inbox here keeps them.": "Οι ειδοποιήσεις δεν αναφέρουν ποτέ ποσά από τα βιβλία σας. Ενεργοποιήστε το για να κρύβονται τα ποσά και στις απαντήσεις στις εντολές σας στο Telegram, μαζί με κάθε αριθμό που μοιάζει με χρήματα. Τα Εισερχόμενα εδώ τα κρατούν.",
+  "Notifications never state amounts from your portfolios. Turn this on to hide amounts in the answers to your Telegram commands too, and any number written like money. The Inbox here keeps them.": "Οι ειδοποιήσεις δεν αναφέρουν ποτέ ποσά από τα χαρτοφυλάκιά σας. Ενεργοποιήστε το για να κρύβονται τα ποσά και στις απαντήσεις στις εντολές σας στο Telegram, μαζί με κάθε αριθμό που μοιάζει με χρήματα. Τα Εισερχόμενα εδώ τα κρατούν.",
   "it did not start": "δεν ξεκίνησε",
   "it is still running": "τρέχει ακόμα",
   "it failed": "απέτυχε",

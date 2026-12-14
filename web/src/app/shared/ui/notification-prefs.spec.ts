@@ -375,7 +375,7 @@ describe('NotificationPrefs', () => {
     await tick();
   });
 
-  it('hides money amounts in notifications (REQ-BOOKS-INT-5)', async () => {
+  it('hides money amounts in Telegram answers too (REQ-BOOKS-INT-5)', async () => {
     const el = await render();
     const box = el.querySelector<HTMLInputElement>('input[aria-describedby="hide-amounts-hint"]')!;
     expect(box.checked).toBe(false);
@@ -387,7 +387,7 @@ describe('NotificationPrefs', () => {
     await tick();
     fixture.detectChanges();
     expect(box.checked).toBe(true);
-    expect(el.textContent).toContain('never amounts');
+    expect(el.textContent).toContain('never state amounts');
   });
 
   it('keeps quiet hours typed but not saved when another switch is saved', async () => {

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "See what moved your portfolio"
+el = "Δείτε τι άλλαξε το χαρτοφυλάκιό σας"
+
+[body]
+en = "Your portfolio page now splits the change in value into market moves and costs. It also lists past days that were corrected, and says so when its prices are more than one trading day old."
+el = "Η σελίδα του χαρτοφυλακίου σας χωρίζει πλέον τη μεταβολή της αξίας σε κινήσεις της αγοράς και κόστη. Δείχνει επίσης ποιες παλιότερες μέρες διορθώθηκαν και σας το λέει όταν οι τιμές είναι παλιότερες από μία ημέρα συναλλαγών."

@@ -1,0 +1,10 @@
+kind = "new"
+audience = "admins"
+
+[title]
+en = "Start and stop daytime trading here"
+el = "Ξεκινήστε ή σταματήστε τις συναλλαγές μέσα στη μέρα"
+
+[body]
+en = "If daytime trading is switched on for your Stonks, you can now start and stop it from the Intraday engine page and see what it did. It is off until you turn it on."
+el = "Αν οι συναλλαγές μέσα στη μέρα είναι ενεργές στο δικό σας Stonks, μπορείτε πλέον να τις ξεκινάτε και να τις σταματάτε από τη σελίδα Ενδοημερήσια μηχανή και να βλέπετε τι έκαναν. Είναι κλειστές μέχρι να τις ενεργοποιήσετε."

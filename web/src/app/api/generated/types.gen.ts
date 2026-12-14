@@ -3281,6 +3281,75 @@ export type ConsentView = {
 };
 
 /**
+ * ConstructionKnobView
+ */
+export type ConstructionKnobView = {
+    /**
+     * Changed
+     */
+    changed?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Previous
+     */
+    previous?: unknown;
+    /**
+     * Value
+     */
+    value?: unknown;
+};
+
+/**
+ * ConstructionView
+ *
+ * How the latest trading run built the portfolio: the constructor, every
+ * knob value, and the knobs that changed since the run before with old
+ * and new value (REQ-PORT-CON-16). ``recorded`` is false until a run
+ * recorded one.
+ */
+export type ConstructionView = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
+     * Knobs
+     */
+    knobs?: Array<ConstructionKnobView>;
+    /**
+     * Method
+     */
+    method?: string | null;
+    /**
+     * Method Changed
+     */
+    method_changed?: boolean;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Previous As Of
+     */
+    previous_as_of?: string | null;
+    /**
+     * Previous Tick Id
+     */
+    previous_tick_id?: string | null;
+    /**
+     * Recorded
+     */
+    recorded: boolean;
+    /**
+     * Tick Id
+     */
+    tick_id?: string | null;
+};
+
+/**
  * ContextRef
  */
 export type ContextRef = {
@@ -4039,6 +4108,12 @@ export type DayChangeView = {
      * The day the change is measured from (null with one day of history or across a gap longer than a long weekend).
      */
     previous_day: string | null;
+    /**
+     * Stale
+     *
+     * The newest price behind the figure (``day``) is older than one trading day (REQ-PORT-PNL-13).
+     */
+    stale?: boolean;
     /**
      * Value
      *
@@ -12403,6 +12478,31 @@ export type Migrations = {
 };
 
 /**
+ * MissedRunView
+ *
+ * A scheduled trading run that did not finish within
+ * :data:`MISSED_RUN_GRACE` of its due time (REQ-PORT-TICK-19).
+ */
+export type MissedRunView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Due At
+     */
+    due_at: string;
+    /**
+     * Job
+     */
+    job: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * MistakeFlagView
  */
 export type MistakeFlagView = {
@@ -15435,6 +15535,28 @@ export type PageSwitchView = {
 };
 
 /**
+ * Page[SymbolChangeView]
+ */
+export type PageSymbolChangeView = {
+    /**
+     * Items
+     */
+    items: Array<SymbolChangeView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[TickRun]
  */
 export type PageTickRun = {
@@ -17082,6 +17204,72 @@ export type PnlCalendarView = {
 };
 
 /**
+ * PnlCorrectionView
+ *
+ * A past day whose value changed after it was first recorded: that
+ * day and the next were recomputed (REQ-PORT-PNL-19).
+ */
+export type PnlCorrectionView = {
+    /**
+     * Change
+     */
+    change: number;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * New Value
+     */
+    new_value: number;
+    /**
+     * Previous Value
+     */
+    previous_value: number;
+    /**
+     * Recorded At
+     */
+    recorded_at: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Tick Id
+     */
+    tick_id?: string | null;
+};
+
+/**
+ * PnlCostSplitView
+ *
+ * What the book's value change over the rows is made of. Costs are
+ * positive: ``market - fees - financing - slippage = total``.
+ */
+export type PnlCostSplitView = {
+    /**
+     * Fees
+     */
+    fees: number;
+    /**
+     * Financing
+     */
+    financing: number;
+    /**
+     * Market
+     */
+    market: number | null;
+    /**
+     * Slippage
+     */
+    slippage: number;
+    /**
+     * Total
+     */
+    total: number | null;
+};
+
+/**
  * PnlRowView
  */
 export type PnlRowView = {
@@ -17123,6 +17311,10 @@ export type PnlRowView = {
  */
 export type PnlSeries = {
     /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
      * Base Currency
      */
     base_currency?: string | null;
@@ -17130,6 +17322,11 @@ export type PnlSeries = {
      * Base Rows
      */
     base_rows?: Array<PnlRowView> | null;
+    /**
+     * Corrections
+     */
+    corrections?: Array<PnlCorrectionView>;
+    costs?: PnlCostSplitView | null;
     day_change?: DayChangeView | null;
     /**
      * Fx Missing
@@ -17151,6 +17348,10 @@ export type PnlSeries = {
      * Rows
      */
     rows: Array<PnlRowView>;
+    /**
+     * Stale
+     */
+    stale?: boolean;
     /**
      * Strategy Id
      */
@@ -21178,6 +21379,7 @@ export type ScheduleView = {
      */
     jobs: Array<ScheduledJobView>;
     market?: MarketSessionsView | null;
+    missed_trading_run?: MissedRunView | null;
     /**
      * Recent
      */
@@ -24725,6 +24927,96 @@ export type SwitchView = {
 };
 
 /**
+ * SymbolChangeCreate
+ */
+export type SymbolChangeCreate = {
+    /**
+     * New Symbol
+     */
+    new_symbol: string;
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Valid From
+     */
+    valid_from?: string | null;
+    /**
+     * Valid To
+     */
+    valid_to: string;
+};
+
+/**
+ * SymbolChangeDelete
+ */
+export type SymbolChangeDelete = {
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Valid To
+     */
+    valid_to: string;
+};
+
+/**
+ * SymbolChangeView
+ */
+export type SymbolChangeView = {
+    /**
+     * Added By
+     */
+    added_by?: string | null;
+    /**
+     * Known At
+     */
+    known_at?: string | null;
+    /**
+     * New Symbol
+     */
+    new_symbol: string;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Old Symbol
+     */
+    old_symbol: string;
+    /**
+     * Removable
+     */
+    removable: boolean;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Valid From
+     */
+    valid_from?: string | null;
+    /**
+     * Valid To
+     */
+    valid_to: string;
+};
+
+/**
  * SymbolMappingRequest
  *
  * Map an instrument no ticker was found for to a ticker, by hand.
@@ -25610,6 +25902,20 @@ export type TickRun = {
      */
     id: string;
     /**
+     * Settings Hash
+     *
+     * SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it.
+     */
+    settings_hash?: string | null;
+    /**
+     * Settings Overrides
+     *
+     * The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else.
+     */
+    settings_overrides?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Started At
      */
     started_at: string;
@@ -25642,6 +25948,20 @@ export type TickRunWithOrders = {
      * Orders
      */
     orders: Array<OrderView>;
+    /**
+     * Settings Hash
+     *
+     * SHA-256 of the effective settings the tick ran with (REQ-ACCT-SET-7). Null for rows that predate it.
+     */
+    settings_hash?: string | null;
+    /**
+     * Settings Overrides
+     *
+     * The console setting overrides in force when the tick ran (never secrets). Admins only, null for everyone else.
+     */
+    settings_overrides?: {
+        [key: string]: unknown;
+    } | null;
     /**
      * Started At
      */
@@ -46890,6 +47210,54 @@ export type GetPortfolioResponses = {
 
 export type GetPortfolioResponse = GetPortfolioResponses[keyof GetPortfolioResponses];
 
+export type GetPortfolioConstructionData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/portfolio/construction';
+};
+
+export type GetPortfolioConstructionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioConstructionError = GetPortfolioConstructionErrors[keyof GetPortfolioConstructionErrors];
+
+export type GetPortfolioConstructionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConstructionView;
+};
+
+export type GetPortfolioConstructionResponse = GetPortfolioConstructionResponses[keyof GetPortfolioConstructionResponses];
+
 export type ListPortfolioSnapshotsData = {
     body?: never;
     path?: never;
@@ -53393,6 +53761,140 @@ export type UpdateSubscriptionResponses = {
 };
 
 export type UpdateSubscriptionResponse = UpdateSubscriptionResponses[keyof UpdateSubscriptionResponses];
+
+export type RemoveSymbolChangeData = {
+    body: SymbolChangeDelete;
+    path?: never;
+    query?: never;
+    url: '/api/symbol-changes';
+};
+
+export type RemoveSymbolChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RemoveSymbolChangeError = RemoveSymbolChangeErrors[keyof RemoveSymbolChangeErrors];
+
+export type RemoveSymbolChangeResponses = {
+    /**
+     * Successful Response
+     */
+    200: SymbolChangeView;
+};
+
+export type RemoveSymbolChangeResponse = RemoveSymbolChangeResponses[keyof RemoveSymbolChangeResponses];
+
+export type ListSymbolChangesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/symbol-changes';
+};
+
+export type ListSymbolChangesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListSymbolChangesError = ListSymbolChangesErrors[keyof ListSymbolChangesErrors];
+
+export type ListSymbolChangesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSymbolChangeView;
+};
+
+export type ListSymbolChangesResponse = ListSymbolChangesResponses[keyof ListSymbolChangesResponses];
+
+export type AddSymbolChangeData = {
+    body: SymbolChangeCreate;
+    path?: never;
+    query?: never;
+    url: '/api/symbol-changes';
+};
+
+export type AddSymbolChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AddSymbolChangeError = AddSymbolChangeErrors[keyof AddSymbolChangeErrors];
+
+export type AddSymbolChangeResponses = {
+    /**
+     * Successful Response
+     */
+    201: SymbolChangeView;
+};
+
+export type AddSymbolChangeResponse = AddSymbolChangeResponses[keyof AddSymbolChangeResponses];
 
 export type GetTaxDividendYearData = {
     body?: never;

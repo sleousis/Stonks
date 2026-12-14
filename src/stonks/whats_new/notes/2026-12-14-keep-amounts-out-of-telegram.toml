@@ -1,0 +1,10 @@
+kind = "new"
+link = "/notifications"
+
+[title]
+en = "Keep amounts out of Telegram"
+el = "Κρατήστε τα ποσά έξω από το Telegram"
+
+[body]
+en = "Alerts never name amounts from your portfolios. A new switch in your alert settings also hides them when you ask Stonks something in Telegram."
+el = "Οι ειδοποιήσεις δεν αναφέρουν ποτέ ποσά από τα χαρτοφυλάκιά σας. Ένας νέος διακόπτης στις ρυθμίσεις ειδοποιήσεων τα κρύβει και όταν ρωτάτε κάτι το Stonks στο Telegram."

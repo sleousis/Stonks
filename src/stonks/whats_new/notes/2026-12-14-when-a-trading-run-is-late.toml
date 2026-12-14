@@ -1,0 +1,10 @@
+kind = "better"
+link = "/"
+
+[title]
+en = "Know when a trading run is late"
+el = "Μάθετε πότε αργεί μια εκτέλεση συναλλαγών"
+
+[body]
+en = "If the daily trading run has not finished 15 minutes after its time, Today tells you and says why when Stonks knows."
+el = "Αν η ημερήσια εκτέλεση συναλλαγών δεν έχει τελειώσει 15 λεπτά μετά την ώρα της, η σελίδα Σήμερα σας ενημερώνει και σας λέει τον λόγο, όταν το Stonks τον γνωρίζει."

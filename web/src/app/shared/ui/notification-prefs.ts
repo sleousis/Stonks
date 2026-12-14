@@ -364,7 +364,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
               </label>
               <p id="hide-amounts-hint" class="hint">
                 {{
-                  'Notifications never state amounts from your books. Turn this on to hide amounts in the answers to your Telegram commands too, and any number written like money. The Inbox here keeps them.'
+                  'Notifications never state amounts from your portfolios. Turn this on to hide amounts in the answers to your Telegram commands too, and any number written like money. The Inbox here keeps them.'
                     | t
                 }}
               </p>
