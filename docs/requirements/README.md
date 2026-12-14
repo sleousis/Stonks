@@ -30,7 +30,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 103 | 20 | 25 | 0 |
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 128 | 17 | 25 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 146 | 28 | 18 | 0 |
-| [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 130 | 87 | 39 | 4 | 0 | 11 | 119 | 0 |
+| [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 0 | 13 | 131 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 139 | 13 | 5 | 0 |
 | [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 152 | 21 | 7 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 173 | 15 | 3 | 0 |
@@ -42,7 +42,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 108 | 33 | 15 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3122** | **2122** | **877** | **123** | **1995** | **311** | **333** | **483** |
+| **Total** | | **3136** | **2147** | **869** | **120** | **1995** | **313** | **345** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
@@ -57,7 +57,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 6. **Ask the assistant.** Answers name their data source and as-of date and give no advice (REQ-UX-XAREA-6, [assistant-chat.md](assistant-chat.md) GRND and SAFE sections), with no per-person quota (decision S6, CHAT-SAFE-20).
 7. **Leave.** Download my data (REQ-ACCT-REG-10, REQ-ACCT-ID-11), delete the account with a grace period (REQ-ACCT-REG-9, REQ-ACCT-ID-12), and what each area removes or keeps (REQ-BOOKS-SEC-4, REQ-UNIV-OPEN-6).
 8. **Run the family install.** The home PC in Docker Compose in a WSL distro (REQ-OPS-DEP-27, REQ-OPS-DEP-28), reached over Tailscale (REQ-QUAL-PORT-7), off-machine backup (REQ-OPS-BAK-13), mail that arrives (REQ-OPS-DEP-24), privacy notice (REQ-OPS-DEP-25, REQ-QUAL-PRIV-1), the sign-up switch (REQ-ACCT-REG-13), and the recorded data licence decision (REQ-DATA-GOV-4).
-9. **From a blank page to paper, by drawing.** Open a working example or start from scratch (REQ-FLOW-START-1), add blocks on the map or in the step list (REQ-FLOW-MAP-2, REQ-FLOW-STEP-1), watch every block show live values (REQ-FLOW-LIVE-1), tap See how it did for a counted quick test (REQ-FLOW-HONEST-1, REQ-FLOW-TEST-1), ask why it bought a name (REQ-FLOW-TRACE-2), write the hypothesis and run the lab (REQ-STRAT-STUDIO-23, REQ-STRAT-STUDIO-8), put it on trial (REQ-STRAT-STUDIO-11, REQ-FLOW-TEST-5), follow it in paper (REQ-ACCT-SUB-1). Target: the first test within 10 minutes without help (REQ-FLOW-GOAL-1), and the whole path works on a phone (REQ-FLOW-PHONE-1).
+9. **From an idea to paper, by drawing.** Open a working example (REQ-FLOW-START-1), add blocks on the map or in the step list (REQ-FLOW-MAP-2, REQ-FLOW-STEP-1), drag a limit and watch every block show its values (REQ-FLOW-LIVE-1, REQ-FLOW-LIVE-12), tap See how it did for a counted quick test (REQ-FLOW-HONEST-1, REQ-FLOW-TEST-1), read one plain verdict and one next step (REQ-FLOW-TEST-8, REQ-FLOW-TEST-9), ask why it bought a name (REQ-FLOW-TRACE-2), write the hypothesis and run the lab (REQ-STRAT-STUDIO-23, REQ-STRAT-STUDIO-8), put it on trial (REQ-STRAT-STUDIO-11), follow it in paper (REQ-ACCT-SUB-1). Target: the first test within 10 minutes without help (REQ-FLOW-GOAL-1), and the whole path works on a phone (REQ-FLOW-PHONE-1).
 
 ## Citing an ID
 
@@ -80,7 +80,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [univ.md](univ.md) | Universes, screener, calendars, factors, market pages |
 | [lab.md](lab.md) | Lab runs, tuning, survival tests, trial ledger, verify |
 | [strat.md](strat.md) | Strategy catalog, Studio, registry, go-live, model lifecycle |
-| [flow.md](flow.md) | Visual strategy building: the document, map, step list, live values, honest testing ([design](../design/visual-studio.md)) |
+| [flow.md](flow.md) | Visual strategy building: the document, map, step list, block values, honest testing ([design](../design/visual-studio.md)) |
 | [port.md](port.md) | Construction pipeline, risk rules, tick, halts, P&L |
 | [exec.md](exec.md) | Brokers, orders, tickets, algos, live stages, reconcile |
 | [acct.md](acct.md) | Accounts, sign-in, 2FA, roles, portfolios, follows, settings, sign-up |
