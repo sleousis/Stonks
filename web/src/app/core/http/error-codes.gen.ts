@@ -524,6 +524,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  second_factor_required: {
+    status: 401,
+    meaning: 'This account also needs a code to reset the password.',
+    action: 'Enter a code from your authenticator app or a recovery code.',
+    refusal: false,
+    generic: false,
+  },
   signup_closed: {
     status: 403,
     meaning: 'Sign-up is closed on this server.',
@@ -542,6 +549,20 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 409,
     meaning: 'A skill with this name already exists.',
     action: 'Pick another name.',
+    refusal: false,
+    generic: false,
+  },
+  start_failed: {
+    status: 503,
+    meaning: 'Stonks could not start.',
+    action: 'Ask your admin to read the server log.',
+    refusal: false,
+    generic: false,
+  },
+  starting: {
+    status: 503,
+    meaning: 'Stonks is starting.',
+    action: 'Wait a few seconds and try again.',
     refusal: false,
     generic: false,
   },
@@ -628,5 +649,12 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     action: 'Fix the fields listed in errors and send it again.',
     refusal: false,
     generic: true,
+  },
+  wrong_password: {
+    status: 422,
+    meaning: 'Your password is wrong.',
+    action: 'Type your current password again.',
+    refusal: false,
+    generic: false,
   },
 };

@@ -840,6 +840,10 @@ ui_dist = "web/dist"
 # many seconds with the normal shutdown. 0: shut down at once.
 # Env: STONKS_SIGNAL_DRAIN_SECONDS. Compose gives the api 12 minutes.
 signal_drain_seconds = 540
+# The app listens before its startup work (migrations, the scheduler) ends,
+# so /api/health/live answers at once. Other requests wait for that work
+# this long, then get 503 starting with Retry-After.
+startup_wait_seconds = 60
 # The one safety ceiling against runaway scripts: requests a minute per
 # session or token (429 with Retry-After over it). No per-person quotas.
 # 0 turns it off.

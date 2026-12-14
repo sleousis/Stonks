@@ -645,6 +645,10 @@ class ApiConfig(BaseModel):
     # shutdown. 0 keeps the old behaviour (shut down at once). Keep it under
     # Compose's stop_grace_period (12m). Env: STONKS_SIGNAL_DRAIN_SECONDS.
     signal_drain_seconds: float = Field(default=540.0, ge=0)
+    # The app listens before its startup work (migrations, the scheduler)
+    # ends, so the liveness probe answers at once. Other requests wait for
+    # that work this long, then get 503 ``starting`` (REQ-QUAL-RES-1).
+    startup_wait_seconds: float = Field(default=60.0, ge=0, le=600)
     # The one safety ceiling against runaway scripts: requests a minute per
     # credential (a session or a token), reads and writes. Over it: 429
     # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).

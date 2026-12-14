@@ -14,6 +14,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+import anyio
+from anyio import to_thread
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -46,6 +48,7 @@ from stonks.api.routers import (
 from stonks.api.routers.health import _version
 from stonks.api.routers.jobs import JobEvent
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.api.startup import StartupGate, StartupGateMiddleware
 from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
 from stonks.app.error_codes import catalog as error_catalog
@@ -72,34 +75,61 @@ def create_app(
     svc = services or Services.create(AppContext(settings, source_factory=source_factory))
     cfg = settings.api
 
-    @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    gate = StartupGate()
+
+    def start_up() -> None:
+        """The slow part of a start, on the gate's thread: the app already
+        answers its liveness probe (REQ-QUAL-RES-1)."""
         svc.start()
         if rehearsal_mode():
             # The deployer's rehearsal on a scratch copy (REQ-OPS-CD-17): no
             # scheduler, bot, delivery, backfill or job resumes, so nothing
             # reaches a broker, a chat or a vendor.
             _log.info("api.rehearsal_mode")
-        else:
-            # Hosts the scheduler loop when [scheduler].backend resolves to
-            # in_process; a no-op otherwise.
-            svc.schedule.start_hosted()
-            # The Telegram bot polls when [telegram].enabled and the token is set.
-            svc.telegram.start_hosted()
-            # The full backfill when [ingest.backfill] run_in_app (and
-            # auto_start, or it was running when the app stopped).
-            svc.backfill.start_hosted()
-            # Held, parked and queued jobs start after the app serves (CD-57).
-            svc.drain.resume_after_start()
+            return
+        # Hosts the scheduler loop when [scheduler].backend resolves to
+        # in_process; a no-op otherwise.
+        svc.schedule.start_hosted()
+        # The Telegram bot polls when [telegram].enabled and the token is set.
+        svc.telegram.start_hosted()
+        # The full backfill when [ingest.backfill] run_in_app (and
+        # auto_start, or it was running when the app stopped).
+        svc.backfill.start_hosted()
+        # Held, parked and queued jobs start after the app serves (CD-57).
+        svc.drain.resume_after_start()
+
+    async def run_chat(stop: anyio.Event) -> None:
+        """The agentic chat's turns run here, not in the requests (D2). It
+        reads the migrated state, so it starts after the work, and the gate
+        opens once it runs."""
+        if not await gate.work_finished(stop) or gate.failed:
+            gate.settle()
+            return
+        try:
+            async with svc.assistant_chat.serve():
+                gate.mark_ready()
+                await stop.wait()
+        except Exception as exc:
+            gate.fail(f"{type(exc).__name__}: {exc}")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        gate.begin(start_up)
         # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
         set_drain_port(app_drain_port(svc))
         _log.info("api.started", host=cfg.host, port=cfg.port)
+        stop = anyio.Event()
         try:
-            # The agentic chat's turns run here, not in the requests (D2).
-            async with svc.assistant_chat.serve():
-                yield
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(run_chat, stop)
+                try:
+                    yield
+                finally:
+                    stop.set()
         finally:
             set_drain_port(None)
+            # A start still running finishes before anything stops.
+            await to_thread.run_sync(gate.join)
             # Stop the loop first (it waits for a running job), so no new
             # job is submitted to a runner that is shutting down.
             svc.schedule.stop_hosted()
@@ -123,6 +153,7 @@ def create_app(
     # Strict JSON: NaN and Infinity become null (REQ-API-CORE-15).
     app.router.route_class = SafeJSONRoute
     app.state.services = svc
+    app.state.startup = gate
     svc.asgi_app = app
     app.state.sse_poll_seconds = sse_poll_seconds
     app.state.metrics_access = MetricsAccessConfig()
@@ -184,6 +215,14 @@ def create_app(
     allowed = [*_LOOPBACK_HOSTS, *cfg.allowed_hosts]
     if cfg.host not in _WILDCARD_BINDS:  # "0.0.0.0" binds every address, names none
         allowed.append(cfg.host)
+    # Inside the host check: the probes answer while the app starts, the
+    # rest waits, and nothing but health answers before setup.
+    app.add_middleware(
+        StartupGateMiddleware,
+        gate=gate,
+        wait_seconds=lambda: svc.context.settings.api.startup_wait_seconds,
+        configured=lambda: _configured(app, svc),
+    )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted(set(allowed)))
     # Outermost, so every response gets the CSP and the basic security
     # headers, the host check's 400 too (stonks.api.csp).
@@ -192,6 +231,15 @@ def create_app(
         captcha=lambda: svc.context.settings.accounts.signup.captcha,
     )
     return app
+
+
+def _configured(app: FastAPI, svc: Services) -> bool:
+    """Someone can sign in (REQ-API-CORE-19). The dev profile's open
+    loopback reads need nobody, so it counts as set up."""
+    if svc.context.settings.api.open_reads_on_loopback:
+        return True
+    auth = getattr(app.state, "auth", None) or svc.auth
+    return auth.is_configured()
 
 
 def _component_schema(model: type[BaseModel], schemas: dict[str, Any]) -> dict[str, Any]:

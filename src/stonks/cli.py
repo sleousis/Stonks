@@ -1348,6 +1348,18 @@ log = get_logger("stonks.cli")
 # ---- REST API server --------------------------------------------------------
 
 
+def _is_loopback_bind(host: str) -> bool:
+    """True when ``host`` binds a loopback address only."""
+    import ipaddress
+
+    if host.strip().lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
 @app.command("serve")
 def serve(
     host: str | None = typer.Option(None, "--host", help="bind address; default \\[api].host"),
@@ -1366,9 +1378,19 @@ def serve(
     settings = _settings()
     bind_host = host or settings.api.host
     bind_port = port or settings.api.port
+    loopback = _is_loopback_bind(bind_host)
     if settings.api.open_reads_on_loopback:
+        if not loopback:
+            # A proxy or tunnel on this host would hand every stranger the
+            # open reads (REQ-ACCT-SEC-6).
+            console.print(
+                f"[red]refusing to serve on {bind_host}: \\[api].open_reads_on_loopback is on. "
+                "Turn it off (unset STONKS_PROFILE=dev or set "
+                "open_reads_on_loopback = false) or bind 127.0.0.1.[/red]"
+            )
+            raise typer.Exit(code=2)
         console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
-    if bind_host not in ("127.0.0.1", "localhost", "::1"):
+    if not loopback:
         log.warning("serve.non_loopback_bind", host=bind_host)
     options: dict[str, Any] = {
         "factory": True,

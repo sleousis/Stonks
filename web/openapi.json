@@ -107142,6 +107142,14 @@
       "status": 422
     },
     {
+      "action": "Enter a code from your authenticator app or a recovery code.",
+      "code": "second_factor_required",
+      "generic": false,
+      "meaning": "This account also needs a code to reset the password.",
+      "refusal": false,
+      "status": 401
+    },
+    {
       "action": "Ask the admin for an account.",
       "code": "signup_closed",
       "generic": false,
@@ -107164,6 +107172,22 @@
       "meaning": "A skill with this name already exists.",
       "refusal": false,
       "status": 409
+    },
+    {
+      "action": "Ask your admin to read the server log.",
+      "code": "start_failed",
+      "generic": false,
+      "meaning": "Stonks could not start.",
+      "refusal": false,
+      "status": 503
+    },
+    {
+      "action": "Wait a few seconds and try again.",
+      "code": "starting",
+      "generic": false,
+      "meaning": "Stonks is starting.",
+      "refusal": false,
+      "status": 503
     },
     {
       "action": "Wait for the time in Retry-After and try again.",
@@ -107258,6 +107282,14 @@
       "code": "validation_failed",
       "generic": true,
       "meaning": "The request does not match its schema.",
+      "refusal": false,
+      "status": 422
+    },
+    {
+      "action": "Type your current password again.",
+      "code": "wrong_password",
+      "generic": false,
+      "meaning": "Your password is wrong.",
       "refusal": false,
       "status": 422
     }

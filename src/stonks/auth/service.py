@@ -1930,6 +1930,19 @@ class AuthService:
 
     # ---- bootstrap (CLI, shell access implies admin) ---------------------------
 
+    def is_configured(self) -> bool:
+        """True once someone can sign in: a person with a password, a live
+        API token, or the shared ``STONKS_API_TOKEN``. Before that the API
+        answers ``not_configured`` (REQ-API-CORE-19)."""
+        if self._legacy_token():
+            return True
+        with self._state() as state:
+            rows = state.sql(
+                "SELECT 1 FROM users WHERE password_hash IS NOT NULL"
+                " UNION ALL SELECT 1 FROM api_tokens WHERE revoked_at IS NULL LIMIT 1"
+            )
+        return bool(rows)
+
     def bootstrap_admin(self, email: str, password: str, *, actor: str = "service:cli") -> User:
         """Give the bootstrap admin (``usr_owner``) an email and a password so
         the first login works. Refused once it already has a password (use
