@@ -153,6 +153,11 @@ class LiveSettings(BaseModel):
     #: drift. ``false`` treats any position or order Stonks did not make as
     #: drift (roadmap 19.5).
     allow_manual_trades: bool = True
+    #: The data sources whose daily bars real money may open a position on.
+    #: A fallback source (``[ingest.fallback]``) serves everything else, and
+    #: is never one of them unless it is named here (DATA11,
+    #: ``docs/vendor-loss.md``).
+    price_sources: list[str] = Field(default_factory=lambda: ["eodhd"], min_length=1)
     #: Live books decide after the close and write order tickets, which the
     #: ``live_submit`` job sends in the submit window (roadmap 19.8). Off:
     #: an auto book sends its orders at once, as before. Books with an

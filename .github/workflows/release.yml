@@ -60,6 +60,9 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: python3 -m tools.asvs_check --release "$VERSION"
+      # REQ-DATA-LOSS-1: the plan for losing EODHD was read again this year.
+      - name: Vendor loss plan was reviewed
+        run: python3 -m tools.vendor_loss_check --release
 
   image:
     needs: verify

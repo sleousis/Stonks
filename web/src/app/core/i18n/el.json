@@ -9289,5 +9289,8 @@
   "Show all {count}": "Εμφάνιση και των {count}",
   "On its way again. It arrives within a minute.": "Στάλθηκε ξανά. Φτάνει μέσα σε ένα λεπτό.",
   "You can send one again each minute. Try again shortly.": "Μπορείτε να στέλνετε μία ξανά κάθε λεπτό. Δοκιμάστε σε λίγο.",
-  "Could not send it again.": "Δεν στάλθηκε ξανά."
+  "Could not send it again.": "Δεν στάλθηκε ξανά.",
+  "The newest price came from a backup source": "Η πιο πρόσφατη τιμή ήρθε από εφεδρική πηγή",
+  "Our price source gave no new prices": "Η πηγή τιμών μας δεν έδωσε νέες τιμές",
+  "New real-money buys are stopped: our price source gave no new prices.": "Οι νέες αγορές με πραγματικά χρήματα έχουν σταματήσει: η πηγή τιμών μας δεν έδωσε νέες τιμές."
 }

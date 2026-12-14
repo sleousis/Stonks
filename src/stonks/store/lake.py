@@ -1164,6 +1164,13 @@ class DuckDBLake:
             return pd.DataFrame(columns=["ticker", "interval", "source", "run_id"])
         return _writes.last_writes(self.con, list(tickers))
 
+    def newest_bars_by_market(self, sources: Sequence[str]) -> dict[str, date]:
+        """Per market (the ticker's exchange code), the day of the newest
+        daily bar any of ``sources`` wrote (REQ-DATA-LOSS-2)."""
+        if not self._has_table(_writes.TABLE):
+            return {}
+        return _writes.newest_by_market(self.con, list(sources))
+
     # ---- restores (migration 031) ---------------------------------------------
 
     def record_restore(

@@ -6,7 +6,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
 import { atBroker } from '../../shared/live-stages';
 import { SessionService } from '../../core/auth/session.service';
-import { formatMoney } from '../../core/format/format';
+import { formatDate, formatMoney } from '../../core/format/format';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
@@ -88,6 +88,10 @@ const NAME_MAX = 80;
             <ng-template appCell="value" [appCellOf]="books()" let-p>
               <!-- Brass only where the money is real (DESIGN.md). -->
               <span class="num" [class.brass]="p.trading === 'live'">{{ money(p.value, p) }}</span>
+              @if (oldPrices(p); as day) {
+                <!-- REQ-DATA-LOSS-4: a value on an old price says which day's. -->
+                <span class="old-prices">{{ 'Prices from {day}' | t: { day } }}</span>
+              }
             </ng-template>
             <ng-template appRowDetail [appRowDetailOf]="books()" let-p>
               <app-detail-groups [groups]="detail(p)" />
@@ -233,6 +237,12 @@ const NAME_MAX = 80;
     :host {
       display: block;
     }
+    .old-prices {
+      display: block;
+      color: var(--text-muted);
+      font-size: var(--text-xs);
+      overflow-wrap: anywhere;
+    }
     .name-cell {
       display: inline-flex;
       flex-wrap: wrap;
@@ -315,6 +325,9 @@ export class PortfoliosPanel {
   protected readonly key = (p: PortfolioRef) => p.id;
   protected readonly money = (value: number | null | undefined, p: PortfolioRef) =>
     formatMoney(value, { currency: p.base_currency });
+  /** The day of the oldest price behind a value, once it is old. */
+  protected readonly oldPrices = (p: PortfolioRef) =>
+    p.stale && p.prices_from ? formatDate(p.prices_from) : null;
   protected readonly atBroker = atBroker;
   protected readonly books = this.ctx.options;
   protected readonly loadError = computed(

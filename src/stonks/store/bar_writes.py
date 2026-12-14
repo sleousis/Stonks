@@ -24,7 +24,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import duckdb
@@ -153,3 +153,15 @@ def last_writes(con: duckdb.DuckDBPyConnection, tickers: list[str]) -> pd.DataFr
         " ORDER BY written_at DESC, source) = 1 ORDER BY ticker, interval",
         [tickers],
     ).fetchdf()
+
+
+def newest_by_market(con: duckdb.DuckDBPyConnection, sources: list[str]) -> dict[str, date]:
+    """Per market (what follows the last dot of a ticker), the day of the
+    newest daily bar any of ``sources`` wrote."""
+    rows = con.execute(
+        "SELECT upper(regexp_extract(ticker, '[^.]+$')) AS market, CAST(max(last_bar) AS DATE)"
+        f" FROM {TABLE} WHERE interval = '1d' AND source = ANY(?) AND contains(ticker, '.')"
+        " GROUP BY 1",
+        [sources],
+    ).fetchall()
+    return {str(market): day for market, day in rows}

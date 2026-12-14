@@ -283,7 +283,7 @@ export class InsightsPage {
   protected readonly staleDay = computed(() => {
     const view = this.insights.hasValue() ? this.insights.value().day_change : null;
     const series = this.pnl.hasValue() ? this.pnl.value() : null;
-    const day = view?.stale ? view.day : series?.stale ? series.as_of : null;
+    const day = view?.stale ? (view.prices_from ?? view.day) : series?.stale ? series.as_of : null;
     return day ? formatDate(day) : null;
   });
   protected readonly costs = computed(() =>

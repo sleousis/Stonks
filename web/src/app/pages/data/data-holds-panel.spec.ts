@@ -57,6 +57,24 @@ describe('DataHoldsPanel (REQ-DATA-FRESH-8)', () => {
     expect(stamps[1]).toMatch(/^Practice PAPER/);
   });
 
+  it('names only the real-money books a lost price source stops (REQ-DATA-LOSS-2)', async () => {
+    const el = await render({
+      halt: {
+        halt_id: 1,
+        since: '2026-12-01T10:00:00Z',
+        reason: 'source_gone',
+        tickers: [],
+        books: [LIVE],
+      },
+      held_orders: [
+        { ticker: 'AAA.US', reason: 'backup_source', detail: 'x', as_of: null, books: [LIVE] },
+      ],
+    });
+    expect(text(el)).toContain('New real-money buys are stopped');
+    expect(text(el)).not.toContain('every portfolio');
+    expect(text(el.querySelector('.orders > li')!)).toContain('backup source');
+  });
+
   it('names the tickers and the portfolios behind a halt, and counts the rest', async () => {
     const el = await render({
       halt: {

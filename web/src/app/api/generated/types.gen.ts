@@ -1491,6 +1491,12 @@ export type BacktestResult = {
      */
     calmar?: number | null;
     /**
+     * Data As Of
+     *
+     * The day of the last bar the test read (REQ-DATA-LOSS-3).
+     */
+    readonly data_as_of: string | null;
+    /**
      * Drawdown
      */
     drawdown?: Array<EquityPoint>;
@@ -4581,7 +4587,7 @@ export type DataHaltView = {
     /**
      * Reason
      */
-    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    reason: 'stale_price' | 'price_gap' | 'quarantine' | 'backup_source' | 'source_gone';
     /**
      * Since
      */
@@ -4696,6 +4702,12 @@ export type DayChangeView = {
      * The day the change is measured from (null with one day of history or across a gap longer than a long weekend).
      */
     previous_day: string | null;
+    /**
+     * Prices From
+     *
+     * The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4).
+     */
+    prices_from?: string | null;
     /**
      * Stale
      *
@@ -8867,7 +8879,7 @@ export type HeldOrderView = {
     /**
      * Reason
      */
-    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    reason: 'stale_price' | 'price_gap' | 'quarantine' | 'backup_source' | 'source_gone';
     /**
      * Ticker
      */
@@ -11100,6 +11112,12 @@ export type LabRunView = {
      * Class Path
      */
     class_path: string;
+    /**
+     * Data As Of
+     *
+     * The day of the last bar the run read (REQ-DATA-LOSS-3).
+     */
+    data_as_of?: string | null;
     /**
      * Ensure Job Id
      */
@@ -19170,6 +19188,18 @@ export type PortfolioSummaryView = {
      * Name
      */
     name: string;
+    /**
+     * Prices From
+     *
+     * The day of the oldest price behind value (REQ-DATA-LOSS-4); null before the first snapshot.
+     */
+    prices_from?: string | null;
+    /**
+     * Stale
+     *
+     * The value rests on a price older than one trading day.
+     */
+    stale?: boolean;
     /**
      * Status
      */
@@ -30489,6 +30519,108 @@ export type StonksAppStarterStarterView = {
      * The starter trading universe.
      */
     universe: Array<string>;
+};
+
+/**
+ * BacktestResult
+ */
+export type BacktestResultWritable = {
+    benchmark?: BenchmarkStatsView | null;
+    /**
+     * Benchmark Equity
+     */
+    benchmark_equity?: Array<EquityPoint>;
+    /**
+     * Cagr
+     */
+    cagr: number | null;
+    /**
+     * Calmar
+     */
+    calmar?: number | null;
+    /**
+     * Drawdown
+     */
+    drawdown?: Array<EquityPoint>;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Equity
+     */
+    equity: Array<EquityPoint>;
+    /**
+     * Es 95
+     */
+    es_95?: number | null;
+    /**
+     * Final Return
+     */
+    final_return: number | null;
+    /**
+     * Fitness
+     */
+    fitness?: number | null;
+    /**
+     * Interval
+     */
+    interval: string;
+    /**
+     * Kurtosis
+     */
+    kurtosis?: number | null;
+    lots?: LotView | null;
+    /**
+     * Max Dd Duration Bars
+     */
+    max_dd_duration_bars?: number;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown: number | null;
+    no_trades?: NoTradesView | null;
+    /**
+     * Profit Factor
+     */
+    profit_factor: number | null;
+    /**
+     * Sharpe
+     */
+    sharpe: number | null;
+    /**
+     * Skew
+     */
+    skew?: number | null;
+    /**
+     * Sortino
+     */
+    sortino?: number | null;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Trade Count
+     */
+    trade_count?: number;
+    trade_stats?: TradeStatsView | null;
+    /**
+     * Trades
+     */
+    trades?: Array<TradeView>;
+    /**
+     * Ulcer Index
+     */
+    ulcer_index?: number | null;
+    /**
+     * Var 95
+     */
+    var_95?: number | null;
 };
 
 /**

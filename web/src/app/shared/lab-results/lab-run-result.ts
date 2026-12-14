@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 
 import type { LabRunView } from '../../api/models';
-import { MISSING, formatNumber } from '../../core/format/format';
+import { MISSING, formatDate, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { humanize } from '../ui/param-form/param-spec';
@@ -167,6 +167,9 @@ function paramText(v: unknown): string {
     <p class="best-score muted">
       {{ 'Best score on past data (tuned): {score}' | t: { score: score() } }}
     </p>
+    @if (r.data_as_of; as day) {
+      <p class="data-day muted">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</p>
+    }
 
     @if (r.registered_strategy_id; as id) {
       <p class="registered">
@@ -315,6 +318,7 @@ function paramText(v: unknown): string {
       outline: 2px solid var(--focus, var(--accent));
       outline-offset: 2px;
     }
+    .data-day,
     .best-score {
       margin: 0;
       font-size: var(--text-sm);
@@ -417,6 +421,7 @@ function paramText(v: unknown): string {
   `,
 })
 export class LabRunResultView {
+  protected readonly date = formatDate;
   protected readonly missing = MISSING;
   readonly result = input.required<LabRunView>();
   /** The strategy's plain name when the page knows it (else read from its class). */

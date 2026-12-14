@@ -20,6 +20,15 @@ describe('LabRunResultView', () => {
     );
   });
 
+  it('names the last day of prices it read (REQ-DATA-LOSS-3)', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(LabRunResultView);
+    fixture.componentRef.setInput('result', { ...LAB_RUN_VIEW, data_as_of: '2026-12-01' });
+    fixture.detectChanges();
+    const day = (fixture.nativeElement as HTMLElement).querySelector('.data-day');
+    expect(day?.textContent).toContain('Prices up to Dec 1, 2026.');
+  });
+
   it('says nothing about a data job when there was none, and links the Lab history', () => {
     const el = render(null);
     expect(el.querySelector('.data-job')).toBeNull();

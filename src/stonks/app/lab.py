@@ -19,7 +19,15 @@ from datetime import date, datetime
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    WithJsonSchema,
+    computed_field,
+    model_validator,
+)
 
 from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
@@ -475,6 +483,11 @@ class BacktestResult(BaseModel):
     #: any order filled.
     no_trades: NoTradesView | None = None
 
+    @computed_field(description="The day of the last bar the test read (REQ-DATA-LOSS-3).")
+    @property
+    def data_as_of(self) -> date | None:
+        return self.equity[-1].timestamp.date() if self.equity else None
+
 
 class LabRunOptions(NotesDeprecatedFields):
     """Everything about a lab run except the strategy and window; shared by
@@ -811,6 +824,16 @@ class LabRunView(BaseModel):
     ensure_job_id: str | None = None
     #: The parameter heatmap around the tuned set (``heatmap`` option).
     heatmap: HeatmapView | None = None
+    data_as_of: date | None = Field(
+        default=None, description="The day of the last bar the run read (REQ-DATA-LOSS-3)."
+    )
+
+
+def _last_bar_day(manifest: Mapping[str, Any]) -> date | None:
+    """The newest bar day of the run's tickers, from its data fingerprint."""
+    tickers = (manifest.get("data_fingerprint") or {}).get("tickers") or {}
+    days = [str(bars["last"])[:10] for bars in tickers.values() if bars.get("last")]
+    return date.fromisoformat(max(days)) if days else None
 
 
 @dataclass(frozen=True)
@@ -849,6 +872,7 @@ class LabExecution:
             benchmark=BenchmarkStatsView.of(self.benchmark) if self.benchmark else None,
             preflight=PreflightView.of(result.preflight) if result.preflight else None,
             heatmap=HeatmapView.of(result.heatmap) if result.heatmap is not None else None,
+            data_as_of=_last_bar_day(result.manifest),
         )
 
 

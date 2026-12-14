@@ -297,6 +297,9 @@ submit_in_window = false
 # yearly borrow fee is at or above this fraction, waits for a person as a
 # ticket, even in auto (roadmap 19.16).
 hard_to_borrow_fee_rate = 0.03
+# The sources whose daily bars real money may open a position on. A fallback
+# source serves everything else (docs/vendor-loss.md).
+price_sources = ["eodhd"]
 
 [production.live.submit]
 calendar = "XNYS"

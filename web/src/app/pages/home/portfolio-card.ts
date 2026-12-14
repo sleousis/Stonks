@@ -141,13 +141,10 @@ export { splitMoney } from '../../core/format/format';
               <span class="when">{{ 'No change yet' | t }}</span>
             }
             @if (stale(); as day) {
-              <!-- REQ-PORT-PNL-13: the newest price is over a trading day old. -->
-              <span
-                class="pill stale"
-                data-tone="warn"
-                [title]="'Prices from {day}' | t: { day }"
-                >{{ 'Stale' | t }}</span
-              >
+              <!-- REQ-PORT-PNL-13, REQ-DATA-LOSS-4: a price behind it is over a trading day old. -->
+              <span class="pill stale" data-tone="warn" [title]="'Stale' | t">{{
+                'Prices from {day}' | t: { day }
+              }}</span>
             }
           </p>
           @if (returnsLine(); as line) {
