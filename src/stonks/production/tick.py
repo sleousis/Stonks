@@ -1780,8 +1780,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         before_halt = {o.ticker for o in proposed}
         openings = {o.ticker for o in proposed if not _reduces(o)}
         proposed = [] if halt.halt == "all" else [o for o in proposed if _reduces(o)]
-        if _data_halt(halt):
-            held_by_data |= openings
+        # A kill switch or a breaker would have held them anyway.
+        held_by_data = held_by_data | openings if _data_halt(halt) else set()
         if decisions is not None:
             decisions = mark_decisions(
                 decisions,

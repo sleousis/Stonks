@@ -707,7 +707,9 @@ def test_a_halt_for_stale_prices_is_a_data_note_and_a_kill_switch_is_not(world):
     assert world.alice.user_id in {n["user_id"] for n in _data_notes(world)}
     before = len(_data_notes(world))
     trip_halt(world.state, "kill", scope="global", halt="all", reason="stop", actor="t")
-    world.tick(DAY2)
+    plan = load_tick_plan(world.state, SETTINGS, traders=world.traders)
+    settings = replace(SETTINGS, bars_due={"UP.US": DAY3})
+    run_tick(world.state, world.lake, world.registry, settings, as_of=DAY2, plan=plan)
     assert len(_data_notes(world)) == before
 
 

@@ -50,5 +50,4 @@ export class RefreshNote {
     const at = this.at();
     return at === null ? null : formatAgo(new Date(at).toISOString());
   });
-  });
 }

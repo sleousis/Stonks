@@ -602,7 +602,8 @@ def _series_sql(lake: Any, clause: str) -> str:
 
 
 def _date_or_none(value: Any) -> date | None:
-    return None if value is None or pd.isna(value) else pd.Timestamp(value).date()
+    stamp = pd.Timestamp(value) if value is not None else pd.NaT
+    return stamp.date() if isinstance(stamp, datetime) and not pd.isna(stamp) else None
 
 
 def _bar_index_ready(lake: Any) -> bool:
