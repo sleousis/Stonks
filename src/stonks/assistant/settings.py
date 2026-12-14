@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -324,6 +324,9 @@ class AssistantConfig(BaseModel):
     connect_timeout_seconds: float = Field(default=3.0, gt=0, le=60)
     first_byte_timeout_seconds: float = Field(default=90.0, gt=0, le=900)
     idle_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
+    #: Slow mode (CHAT-FAIL-19): with the model partly or wholly on the
+    #: processor, the idle timeout between chunks is this many times longer.
+    slow_mode_idle_factor: float = Field(default=3.0, ge=1, le=20)
     #: One turn ends within this, from its first token (CHAT-FAIL-1).
     turn_deadline_seconds: float = Field(default=300.0, gt=0, le=3600)
     tool_timeout_seconds: float = Field(default=30.0, gt=0, le=3600)
@@ -497,6 +500,25 @@ class AssistantConfig(BaseModel):
         """The endpoint's key from the environment, or None."""
         value = os.environ.get(API_KEY_ENV, "").strip()
         return value or None
+
+
+def loaded_placement(snapshot: dict[str, Any], model: str) -> str | None:
+    """Where ``model`` runs from a model slot snapshot: ``gpu``,
+    ``partial`` or ``cpu``; None when another model or nothing is loaded."""
+    if snapshot.get("loaded") != model:
+        return None
+    placement = snapshot.get("placement")
+    return placement if isinstance(placement, str) else None
+
+
+def slow_mode(config: AssistantConfig, placement: str | None) -> AssistantConfig:
+    """The config for a turn while the model runs partly or wholly on the
+    processor (CHAT-FAIL-19): a longer idle timeout between chunks, as such
+    a model writes far slower. On the GPU, or when unknown, ``config``."""
+    if placement not in ("partial", "cpu") or config.slow_mode_idle_factor == 1:
+        return config
+    idle = config.idle_timeout_seconds * config.slow_mode_idle_factor
+    return config.model_copy(update={"idle_timeout_seconds": idle})
 
 
 class UnknownModel(ValueError):

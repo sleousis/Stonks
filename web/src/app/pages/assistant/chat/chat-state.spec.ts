@@ -485,6 +485,29 @@ describe('chat-state reducer', () => {
     expect(s.messages[1].ending).toBe('answered');
   });
 
+  it('CHAT-FAIL-20: an answer cut by a restart reloads as interrupted', () => {
+    const detail = (meta?: Record<string, unknown>) =>
+      fromDetail({
+        id: 'c',
+        messages: [
+          { id: 1, role: 'user', content: 'Q', createdAt: '2026-12-05T10:00:00Z' },
+          {
+            id: 2,
+            role: 'assistant',
+            content: 'Half',
+            status: 'interrupted',
+            createdAt: '2026-12-05T10:00:01Z',
+            turnId: 't1',
+            ...(meta ? { meta } : {}),
+          },
+        ],
+        queue: { conversationId: 'c', items: [] },
+      });
+    expect(detail().messages[1].ending).toBe('interrupted');
+    expect(detail({ ending: 'interrupted' }).messages[1].ending).toBe('interrupted');
+    expect(detail().messages[1].parts.map((p) => p.kind)).toEqual(['text']);
+  });
+
   it('CHAT-STATE-5: an older page is prepended without duplicates', () => {
     const newer = fromDetail({
       id: 'c',

@@ -99,7 +99,7 @@ from stonks.assistant.ollama import ModelInfo, OllamaChatModel, OllamaProbe, ver
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
-from stonks.assistant.settings import AssistantConfig
+from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mode
 from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -237,6 +237,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         ):
             return None
         return slot
+
+    def _placement(self, cfg: AssistantConfig) -> str | None:
+        """Where the chat's model runs now (``gpu``, ``partial``, ``cpu``),
+        or None when no slot knows (CHAT-FAIL-19)."""
+        slot = self._managing_slot(cfg)
+        if slot is None:
+            return None
+        try:
+            return loaded_placement(slot.snapshot(), cfg.model_name)
+        except Exception as exc:  # never fail a turn over slow mode
+            _log.warning("assistant.placement_failed", error=type(exc).__name__)
+            return None
 
     def _custom_model_factory(self) -> bool:
         from stonks.app.assistant import default_model
@@ -1227,6 +1239,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         conv = self.store.conversation(plan.conversation_id)
         assert conv is not None
         cfg = self.config_for(conv)
+        cfg = slow_mode(cfg, self._placement(cfg))
         with self._ctx.state() as state:
             gate = guard.gate_for(
                 state,

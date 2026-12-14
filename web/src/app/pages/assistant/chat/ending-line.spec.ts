@@ -11,6 +11,13 @@ describe('ending line', () => {
     expect(v.failure).toBe(false);
   });
 
+  it('CHAT-FAIL-20: an answer cut by a restart says so and offers Retry', () => {
+    const v = endingView('interrupted', null, null, 8, false)!;
+    expect(v.text).toBe(COPY['C-ERR-8']);
+    expect(v.action).toBe('retry');
+    expect(v.failure).toBe(true);
+  });
+
   it('REQ-OPS-CD-53: a turn paused for an update says it goes on by itself', () => {
     const v = endingView('paused_update', null, null, 8, false)!;
     expect(v.text).toBe('Paused for an update, continues by itself');
