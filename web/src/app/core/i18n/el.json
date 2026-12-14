@@ -9285,9 +9285,6 @@
   "Figures start with the first trading run, once an admin restarts the scheduler.": "Τα νούμερα ξεκινούν με τον πρώτο κύκλο συναλλαγών, μόλις ένας διαχειριστής επανεκκινήσει τον προγραμματιστή.",
   "Figures start with the first trading run. None is scheduled yet.": "Τα νούμερα ξεκινούν με τον πρώτο κύκλο συναλλαγών. Δεν έχει προγραμματιστεί κανένας ακόμη.",
   "Figures start with the first trading run, on {day} at {time}.": "Τα νούμερα ξεκινούν με τον πρώτο κύκλο συναλλαγών, {day} στις {time}.",
-  "The price service is not answering, so no newer prices have come in.": "Η υπηρεσία τιμών δεν απαντά, οπότε δεν έχουν έρθει νεότερες τιμές.",
-  "The scheduler is stopped, so nothing updates until an admin restarts it.": "Ο προγραμματιστής έχει σταματήσει, οπότε τίποτα δεν ενημερώνεται μέχρι ένας διαχειριστής να τον επανεκκινήσει.",
-  "The last trading run did not finish, so these figures are from an earlier one.": "Ο τελευταίος κύκλος συναλλαγών δεν ολοκληρώθηκε, οπότε τα νούμερα αυτά είναι από προηγούμενο.",
   "No newer prices have come in since.": "Δεν έχουν έρθει νεότερες τιμές από τότε.",
   "They have no prices in this range.": "Δεν έχουν τιμές σε αυτό το διάστημα.",
   "The last sync did not work, so the figures are from an earlier one.": "Ο τελευταίος συγχρονισμός δεν πέτυχε, οπότε τα νούμερα είναι από προηγούμενο.",
@@ -9325,5 +9322,8 @@
   "See the stop": "Δείτε τη διακοπή",
   "{n} of {total} did not load: {names}.": "{n} από {total} δεν φορτώθηκαν: {names}.",
   "As of {date}": "Στις {date}",
-  "The change and the returns wait for the next trading run.": "Η μεταβολή και οι αποδόσεις περιμένουν τον επόμενο κύκλο συναλλαγών."
+  "The change and the returns wait for the next trading run.": "Η μεταβολή και οι αποδόσεις περιμένουν τον επόμενο κύκλο συναλλαγών.",
+  "The price service is not answering.": "Η υπηρεσία τιμών δεν απαντά.",
+  "The scheduler is stopped.": "Ο προγραμματιστής έχει σταματήσει.",
+  "The last run did not finish.": "Ο τελευταίος κύκλος δεν ολοκληρώθηκε."
 }

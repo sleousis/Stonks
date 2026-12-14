@@ -7,6 +7,8 @@ import { OutagesService } from './outages.service';
 /**
  * Why prices are old, in one sentence everyone can read (REQ-UX-STATE-2):
  * what the app already knows is down, else only that nothing newer came in.
+ * Each fits beside the date on a phone: the status often lands after the
+ * figures, and a longer line would push the page down (REQ-UX-PAGE-8).
  */
 @Injectable({ providedIn: 'root' })
 export class StaleReasonService {
@@ -15,13 +17,13 @@ export class StaleReasonService {
 
   prices(): string {
     if (this.outages.outages().some((o) => o.key === 'vendor')) {
-      return t('The price service is not answering, so no newer prices have come in.');
+      return t('The price service is not answering.');
     }
     if (this.day.schedulerStopped()) {
-      return t('The scheduler is stopped, so nothing updates until an admin restarts it.');
+      return t('The scheduler is stopped.');
     }
     if (this.day.missedRun()) {
-      return t('The last trading run did not finish, so these figures are from an earlier one.');
+      return t('The last run did not finish.');
     }
     return t('No newer prices have come in since.');
   }

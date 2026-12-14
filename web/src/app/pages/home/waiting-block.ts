@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber } from '../../core/format/format';
+import { HaltStateService } from '../../core/halts/halt-state.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
@@ -114,7 +115,9 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                 </button>
               }
             </div>
-            <app-halt-note [portfolioId]="r.run.portfolioId" approvals />
+            @if (r.run.portfolioId !== picked()) {
+              <app-halt-note [portfolioId]="r.run.portfolioId" approvals />
+            }
             @if (r.rows.length) {
               <ul class="tickets">
                 @for (t of r.rows; track t.id) {
@@ -156,6 +159,11 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                   </li>
                 }
               </ul>
+            }
+            @if (r.run.portfolioId === picked() && pickedHalted()) {
+              <p class="line held">
+                {{ 'You can still approve. The orders wait and go out once trading resumes.' | t }}
+              </p>
             }
           </div>
         }
@@ -288,6 +296,16 @@ export class WaitingBlock {
   private readonly session = inject(SessionService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly ticketCount = inject(TicketCountService);
+  private readonly halts = inject(HaltStateService);
+  /**
+   * The portfolio Today is about. Its halt is said once, at the top of the
+   * page, so its run only adds what that means for approving.
+   */
+  protected readonly picked = computed(() => this.portfolios.current()?.id ?? null);
+  protected readonly pickedHalted = computed(() => {
+    const id = this.picked();
+    return !!id && !!this.halts.onPortfolio()(id);
+  });
   private readonly rejectSheet = viewChild(RejectSheet);
   private readonly store = inject(HomeStore);
 
