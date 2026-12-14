@@ -106,7 +106,17 @@ class DeploySettings(BaseModel):
     health_timeout_seconds: int = 60
     gate_stable_seconds: int = 120
     rehearsal_timeout_seconds: int = 60
+    #: The backup is judged by its progress: one that stands still this long
+    #: has failed (the copy of the lake is one step without counts).
+    backup_stall_seconds: int = Field(default=1200, ge=60)
+    #: The longest the app is kept drained for a backup that does move.
     backup_timeout_seconds: int = 3600
+    #: The longest wait for the part made before the drain, while the app works.
+    backup_prepare_timeout_seconds: int = Field(default=6 * 3600, ge=60)
+    #: After a failed backup the app is not drained for another one before
+    #: this long, whatever is merged meanwhile. Each wait doubles.
+    backup_retry_minutes: int = Field(default=60, ge=1)
+    backup_retry_max_minutes: int = Field(default=720, ge=1)
     #: A failed build is retried at most this often (section 11).
     build_retry_minutes: int = 15
     #: The previous release failed its gate as well (CD-21): it is tried

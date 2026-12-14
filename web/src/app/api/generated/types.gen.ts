@@ -5015,6 +5015,10 @@ export type DeployBackupView = {
      */
     id: string;
     /**
+     * Progress At
+     */
+    progress_at?: string | null;
+    /**
      * Status
      */
     status: string;
@@ -40865,6 +40869,47 @@ export type StartDeployBackupResponses = {
 };
 
 export type StartDeployBackupResponse = StartDeployBackupResponses[keyof StartDeployBackupResponses];
+
+export type PrepareDeployBackupData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deploy/backup/prepare';
+};
+
+export type PrepareDeployBackupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PrepareDeployBackupError = PrepareDeployBackupErrors[keyof PrepareDeployBackupErrors];
+
+export type PrepareDeployBackupResponses = {
+    /**
+     * Successful Response
+     */
+    202: DeployBackupView;
+};
+
+export type PrepareDeployBackupResponse = PrepareDeployBackupResponses[keyof PrepareDeployBackupResponses];
 
 export type GetDeployBackupData = {
     body?: never;

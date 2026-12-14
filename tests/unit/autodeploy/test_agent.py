@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from stonks.autodeploy.contract import STATE_FILE, Blocker, DeployState
+from stonks.autodeploy.contract import STATE_FILE, Blocker, DeployState, Migrations
 from stonks.autodeploy.control import new_command
 from stonks.autodeploy.files import read_model
 
@@ -219,6 +219,44 @@ def test_deferral_notice_once_per_blocker_every_6_hours(tmp_path: Path) -> None:
     h.app.blockers = []
     _ticks(agent, h, 1)
     assert h.current().sha == NEW
+
+
+def test_a_failed_backup_is_not_repeated_for_every_new_merge(tmp_path: Path) -> None:
+    """REQ-OPS-CD-18: on 2026-12-14 three merges drained the app for an hour
+    each, for the same backup. Now the wait outlives a new merge and a restart
+    of the deployer, and only Deploy now skips it."""
+    h = make_harness(tmp_path, quiet_seconds=0, backup_retry_minutes=60)
+    lake = Migrations(state=["001_init"], lake=["001_init", "002_more"])
+    for sha in (NEW, NEWER, NEWEST):
+        h.builder.migrations[sha] = lake
+        h.checks.green(sha)
+    h.app.backup_fails = True
+
+    def drains() -> int:
+        return len([e for e in h.app.events if e.startswith("drain deploy")])
+
+    agent = h.agent()
+    h.remote.value = NEW
+    _ticks(agent, h, 4)
+    assert drains() == 1 and h.results().count("aborted") == 1
+    h.remote.value = NEWER
+    _ticks(agent, h, 60)  # half an hour of polls
+    assert drains() == 1
+    state = read_model(h.home / STATE_FILE, DeployState)
+    assert state is not None and state.phase == "deferred"
+    assert state.blockers[0].kind == "backup" and "trying again after" in state.blockers[0].label
+
+    agent = h.agent()  # the deployer restarted
+    _ticks(agent, h, 4)
+    assert drains() == 1
+    h.clock.advance(3600)
+    _ticks(agent, h, 1)
+    assert drains() == 2
+    h.remote.value = NEWEST
+    h.app.backup_fails = False
+    h.parts.inbox.submit(new_command("deploy_now", "ana", "the disk was freed", h.clock.now()))
+    _ticks(agent, h, 3)
+    assert h.current().sha in (NEWER, NEWEST)
 
 
 def test_missing_deploy_token_blocks_with_a_sentence(tmp_path: Path) -> None:

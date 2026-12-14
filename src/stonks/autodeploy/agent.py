@@ -601,6 +601,22 @@ class Agent:
                     )
                 ]
             return
+        retry = self.p.pipeline.backup_retries.get()
+        if retry is not None and now < retry.next_at and not self.watch.deploy_now:
+            # A later merge meets the same backup: the app that takes it has
+            # not changed, so it is not drained for it again yet (CD-18).
+            self.phase = "deferred"
+            self.blockers = [
+                Blocker(
+                    kind="backup",
+                    label=(
+                        f"The backup before the last update failed ({retry.reason});"
+                        f" trying again after {retry.next_at:%Y-%m-%d %H:%M} UTC."
+                    ),
+                    since=now,
+                )
+            ]
+            return
         if not self.p.app.has_token:
             self.phase = "deferred"
             self.blockers = [
@@ -664,7 +680,10 @@ class Agent:
         self.watch.deploy_now = False
         self.force_jobs = False
         self.manual_actor = None
-        if record.result == "aborted" and record.kind == "deploy":
+        backup = self.p.pipeline.backup_retries.get()
+        if backup is not None and backup.deploy_id == record.id:
+            self.retry_build_at = None  # its own, longer wait applies
+        elif record.result == "aborted" and record.kind == "deploy":
             self.aborted_in_row += 1
             wait = self.s.build_retry_minutes * 2 ** min(self.aborted_in_row - 1, 4)
             self.retry_build_at = now + timedelta(minutes=wait)
