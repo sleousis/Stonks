@@ -9,6 +9,7 @@ from datetime import date
 import pytest
 
 from stonks.app.screen_alerts import ScreenAlertService
+from stonks.app.universes import UNIVERSE_REFRESH_JOB
 from stonks.store.state import SqliteState
 from stonks.universes import UniverseStore
 
@@ -152,7 +153,14 @@ def test_a_rule_stops_refreshing_once_its_base_is_private_again(client, people):
     sid = _alert(client, bob, "From base", "base")
     client.put(share, json={"shared": False}, headers=alice["headers"])
 
-    assert _refresh(client, bob, "derived")["status"] == "failed"
+    # Asking for it is refused as if the base did not exist (REQ-QUAL-OPEN-18)
+    refused = client.post("/api/universes/derived/refresh", headers=bob["headers"])
+    assert refused.status_code == 404 and refused.json()["detail"] == "no universe 'base'"
+    # and a refresh nobody asked for, like the scheduled one, fails and says why
+    runner = client.app.state.services.runner
+    params = {"universe_id": "derived", "actor": "system"}
+    job = runner.submit(UNIVERSE_REFRESH_JOB, params, owner_id=bob["id"])
+    assert runner.wait(job.id, timeout=60).model_dump(mode="json")["status"] == "failed"
     view = client.get("/api/universes/derived", headers=bob["headers"]).json()
     assert "cannot read" in view["refresh_error"] and view["refreshed_at"] is not None
     # and so does the scheduled screen alert

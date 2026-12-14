@@ -27,11 +27,12 @@ from tools.release_snapshot import sql_literal
 ROOT = Path(__file__).resolve().parents[2]
 RELEASES = sorted((ROOT / "tests" / "fixtures" / "releases").iterdir())
 
-#: Stored values a one-way migration changes on purpose, as ``table.column``.
-#: Each is named under "One-way upgrade" in CHANGELOG.md.
+#: Stored values a migration changes on purpose, as ``table.column``. Each
+#: one-way change is named under "One-way upgrade" in CHANGELOG.md.
 CHANGED_ON_PURPOSE = {
     "api_tokens.expires_at",  # state 078: every token ends
     "assistant_turns.status",  # state 073: turns a crash left running are closed
+    "model_versions.error",  # state 112: the raw text moves to error_detail, checked below
 }
 BOOKKEEPING = {"schema_migrations"}
 ISO_TIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d")
@@ -125,6 +126,10 @@ def test_the_state_database_keeps_every_row(release, tmp_path):
         assert _lost(before, _state_content(state.con)) == []
         # 078: the token without an end date has one now.
         assert state.sql("SELECT 1 FROM api_tokens WHERE expires_at IS NULL") == []
+        # 112: the raw error of a failed refit moved, word for word.
+        raw = {(r["strategy_id"], r["version"], r["error"]) for r in before["model_versions"]}
+        moved = state.sql("SELECT strategy_id, version, error_detail FROM model_versions")
+        assert {tuple(r) for r in moved} == raw
 
 
 def test_the_upgrade_breaks_no_reference(release, tmp_path):
