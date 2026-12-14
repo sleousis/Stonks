@@ -74,14 +74,20 @@ def test_you_see_only_your_own_tickets(client, settings, people):
 def test_approving_needs_a_fresh_second_factor(app, client, settings, people):
     _, ids = _book_with_tickets(settings, people["alice"])
     alice = people["alice"]["headers"]
-    token = client.post("/api/tickets/approve", json={"ticket_ids": ids}, headers=alice)
+    token = client.post(
+        "/api/tickets/approve", json={"ticket_ids": ids, "reason": "checked"}, headers=alice
+    )
     assert token.status_code == 403 and token.json()["code"] == "step_up_required"
 
     allow_step_up(app)
-    ok = client.post("/api/tickets/approve", json={"ticket_ids": ids}, headers=alice)
+    ok = client.post(
+        "/api/tickets/approve", json={"ticket_ids": ids, "reason": "checked"}, headers=alice
+    )
     assert ok.status_code == 200, ok.text
     assert {t["status"] for t in ok.json()["items"]} == {"approved"}
-    again = client.post("/api/tickets/approve", json={"ticket_ids": ids[:1]}, headers=alice)
+    again = client.post(
+        "/api/tickets/approve", json={"ticket_ids": ids[:1], "reason": "checked"}, headers=alice
+    )
     assert again.status_code == 409  # decided already
     # REQ-EXEC-TKT-16: the second press says who approved it and when.
     assert f"already approved by user:{people['alice']['id']} at" in again.json()["detail"]
@@ -94,11 +100,15 @@ def test_nobody_approves_another_persons_ticket(app, client, settings, people):
     _, ids = _book_with_tickets(settings, people["alice"])
     allow_step_up(app)
     bob = client.post(
-        "/api/tickets/approve", json={"ticket_ids": ids}, headers=people["bob"]["headers"]
+        "/api/tickets/approve",
+        json={"ticket_ids": ids, "reason": "checked"},
+        headers=people["bob"]["headers"],
     )
     assert bob.status_code == 404
     viewer = client.post(
-        "/api/tickets/approve", json={"ticket_ids": ids}, headers=people["vic"]["headers"]
+        "/api/tickets/approve",
+        json={"ticket_ids": ids, "reason": "checked"},
+        headers=people["vic"]["headers"],
     )
     assert viewer.status_code == 403
 
@@ -120,7 +130,7 @@ def test_a_bad_ticket_id_is_refused(app, client, people):
     allow_step_up(app)
     bad = client.post(
         "/api/tickets/approve",
-        json={"ticket_ids": ["drop table"]},
+        json={"ticket_ids": ["drop table"], "reason": "checked"},
         headers=people["alice"]["headers"],
     )
     assert bad.status_code == 422
@@ -128,9 +138,13 @@ def test_a_bad_ticket_id_is_refused(app, client, people):
 
 def test_submit_is_an_operator_action(client, settings, people):
     _book_with_tickets(settings, people["alice"], n=1, hold=None)
-    trader = client.post("/api/tickets/submit", headers=people["alice"]["headers"])
+    trader = client.post(
+        "/api/tickets/submit", json={"reason": "open is near"}, headers=people["alice"]["headers"]
+    )
     assert trader.status_code == 403
-    admin = client.post("/api/tickets/submit", headers=people["ada"]["headers"])
+    admin = client.post(
+        "/api/tickets/submit", json={"reason": "open is near"}, headers=people["ada"]["headers"]
+    )
     assert admin.status_code == 200, admin.text
     [pf] = admin.json()["portfolios"]
     # the broker portfolio has no connection linked: reported, the ticket kept
@@ -144,7 +158,9 @@ def test_an_admin_cannot_decide_a_traders_tickets(app, client, settings, people)
     allow_step_up(app)
     ada = people["ada"]["headers"]
     assert client.get(f"/api/tickets/{ids[0]}", headers=ada).status_code == 404
-    approve = client.post("/api/tickets/approve", json={"ticket_ids": ids}, headers=ada)
+    approve = client.post(
+        "/api/tickets/approve", json={"ticket_ids": ids, "reason": "checked"}, headers=ada
+    )
     assert approve.status_code == 404
     reject = client.post(f"/api/tickets/{ids[0]}/reject", json={"reason": "not mine"}, headers=ada)
     assert reject.status_code == 404

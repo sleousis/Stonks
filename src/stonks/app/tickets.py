@@ -28,10 +28,12 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import Scope
+from stonks.accounts.audit import AuditLog
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
@@ -140,12 +142,22 @@ class TicketApproval(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ticket_ids: list[Annotated[str, Field(pattern=_ID)]] = Field(min_length=1, max_length=200)
+    #: One reason for the whole batch, kept on each ticket.
+    reason: Reason
 
 
 class TicketRejection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reason: str = Field(min_length=3, max_length=500)
+
+
+class TicketSubmitRequest(BaseModel):
+    """Send the approved tickets now instead of at the next scheduled run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Reason
 
 
 class TicketSummary(BaseModel):
@@ -325,7 +337,7 @@ class TicketService:
                     self._ctx.settings.accounts.signup.versions,
                     continuing=True,
                 )
-        return self._decide(principal, body.ticket_ids, approve=True, reason=None)
+        return self._decide(principal, body.ticket_ids, approve=True, reason=body.reason)
 
     def _only_close(self, state: SqliteState, principal: Who, ids: list[str]) -> bool:
         from stonks.production.submit import _reduces
@@ -360,15 +372,22 @@ class TicketService:
 
     # ---- the submit job --------------------------------------------------------------
 
-    def submit_due(self, principal: Principal) -> TicketSubmitResult:
+    def submit_due(self, principal: Principal, body: TicketSubmitRequest) -> TicketSubmitResult:
         """Send every approved ticket inside its window now (the
-        ``live_submit`` job's work, for an operator)."""
+        ``live_submit`` job's work, for an operator). Audited first, so a
+        send that fails half way still says who started it."""
         require(principal, Permission.OPERATIONS_RUN)
         from stonks.production.settings_builder import submit_broker_opener
         from stonks.production.submit import submit_tickets
 
         with self.order_gate.send(), self._ctx.state() as state:
             settings = self._ctx.settings
+            AuditLog(state).record(
+                principal.actor,
+                "ticket.submit_due",
+                "order_ticket",
+                details={"reason": body.reason},
+            )
             result = submit_tickets(
                 state,
                 submit_broker_opener(settings, state),

@@ -4,6 +4,8 @@ that still wait for a fresh second factor."""
 
 from __future__ import annotations
 
+import json
+
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.store.state import SqliteState
 
@@ -39,8 +41,14 @@ def test_set_list_and_clear_a_portfolio_algo(client, settings, people):
     parents = client.get(f"/api/portfolios/{pf}/algo-parents", headers=alice)
     assert parents.status_code == 200 and parents.json() == {"items": []}
     with SqliteState(settings.state.path) as state:
-        actions = [r["action"] for r in state.sql("SELECT action FROM audit_log")]
-    assert "execution_algo.set" in actions and "execution_algo.clear" in actions
+        rows = state.sql(
+            "SELECT action, details_json FROM audit_log WHERE action LIKE 'execution_algo.%'"
+            " ORDER BY id"
+        )
+    was, cleared = (json.loads(r["details_json"]) for r in rows)
+    assert [r["action"] for r in rows] == ["execution_algo.set", "execution_algo.clear"]
+    assert was["old"] is None and was["new"]["algo"] == "vwap"
+    assert cleared["old"] == was["new"] and cleared["new"] is None
 
 
 def test_a_plan_shows_trades_and_sends_nothing(client, settings, people):

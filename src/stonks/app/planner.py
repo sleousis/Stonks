@@ -275,6 +275,7 @@ class ExecutionService:
             self._portfolio(state, who, portfolio_id)
             try:
                 with state.transaction():
+                    before = _algo_values(state, portfolio_id, body.strategy_id)
                     row = set_setting(
                         state,
                         portfolio_id,
@@ -290,9 +291,12 @@ class ExecutionService:
                         "portfolio",
                         portfolio_id,
                         portfolio_id=portfolio_id,
-                        details={"algo": row.algo, "params": dict(row.params),
-                                 "strategy_id": body.strategy_id},
-                    )  # fmt: skip
+                        details={
+                            "strategy_id": body.strategy_id,
+                            "old": before,
+                            "new": {"algo": row.algo, "params": dict(row.params)},
+                        },
+                    )
             except AlgoParamsError as exc:
                 raise ValidationError(str(exc)) from None
             return _setting_view(row)
@@ -303,6 +307,7 @@ class ExecutionService:
         with self._ctx.state() as state:
             self._portfolio(state, who, portfolio_id)
             with state.transaction():
+                before = _algo_values(state, portfolio_id, strategy_id)
                 removed = clear_setting(state, portfolio_id, strategy_id)
                 if removed:
                     AuditLog(state).record(
@@ -311,7 +316,7 @@ class ExecutionService:
                         "portfolio",
                         portfolio_id,
                         portfolio_id=portfolio_id,
-                        details={"strategy_id": strategy_id},
+                        details={"strategy_id": strategy_id, "old": before, "new": None},
                     )
             return removed
 
@@ -599,6 +604,17 @@ def _plan_key(portfolio_id: str, plan: RebalancePlan) -> str:
          [(t.ticker, t.side, t.quantity) for t in plan.trades]],
     )  # fmt: skip
     return hashlib.sha256(content.encode("utf-8")).hexdigest()[:12]
+
+
+def _algo_values(
+    state: SqliteState, portfolio_id: str, strategy_id: str | None
+) -> dict[str, Any] | None:
+    """The stored algo of the portfolio (or of one strategy in it), for the
+    audit row's old value."""
+    for s in list_settings(state, portfolio_id):
+        if s.strategy_id == strategy_id:
+            return {"algo": s.algo, "params": dict(s.params)}
+    return None
 
 
 def _setting_view(s: AlgoSetting) -> AlgoSettingView:

@@ -10,6 +10,7 @@ import {
   AdminAuditPage,
   actionGroups,
   actorLabel,
+  credentialLabel,
   detailsLabel,
   objectLabel,
 } from './admin-audit.page';
@@ -26,6 +27,8 @@ const ROW: AuditEntryView = {
   portfolio_id: null,
   portfolio_name: null,
   ip: '127.0.0.1',
+  credential_kind: 'token',
+  credential_id: 'tok_1a2b',
   details: '{}',
 };
 
@@ -64,6 +67,7 @@ describe('AdminAuditPage', () => {
     expect(el.textContent).toContain('Ann');
     expect(el.textContent).toContain('auth.password.change');
     expect(el.textContent).toContain('user Ann');
+    expect(el.textContent).toContain('API token tok_1a2b');
     const groups = [...el.querySelectorAll('#audit-action optgroup[label="Groups"] option')];
     expect(groups.map((o) => o.textContent?.trim())).toEqual(['auth.*', 'subscription.*']);
   });
@@ -89,6 +93,10 @@ describe('AdminAuditPage', () => {
   });
 
   it('labels', () => {
+    expect(credentialLabel({ credential_kind: null, credential_id: null })).toBe('');
+    expect(credentialLabel({ credential_kind: 'session', credential_id: 'ab12' })).toBe(
+      'Console sign-in',
+    );
     expect(actorLabel(ROW)).toBe('Ann');
     expect(actorLabel({ actor: 'service:scheduler', actor_name: null })).toBe('service: scheduler');
     expect(objectLabel({ target_kind: 'user', target_id: null, target_name: null })).toBe('user');

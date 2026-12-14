@@ -9,12 +9,13 @@ Store paths come from the usual settings (``config/default.toml``,
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
 import typer
 
-from stonks.ops.audit import BackupAction, Outcome, audit_backup, state_at
+from stonks.ops.audit import PRUNE_REASON, BackupAction, Outcome, audit_backup, state_at
 from stonks.ops.backup import (
     BackupError,
     DataPaths,
@@ -63,13 +64,10 @@ def _resolve(target: LocalFilesystemTarget, backup: str) -> Path:
 
 
 def _cli_actor() -> str:
-    """``cli:<os user>``: who a backup command is audited under."""
-    import getpass
+    """``cli:<os user>``: who this command is audited under."""
+    from stonks.cli_common import shell_actor_name
 
-    try:
-        return f"cli:{getpass.getuser()}"
-    except Exception:  # no login name (some containers and services)
-        return "cli"
+    return shell_actor_name()
 
 
 def _audit(
@@ -88,6 +86,22 @@ def _audit(
         outcome=outcome,
         details=details,
     )
+
+
+_REASON = typer.Option(
+    None, "--reason", help="why, kept in the audit log (asked for at a terminal)"
+)
+
+
+def _restore_reason(reason: str | None) -> str:
+    """The reason for a restore. At a terminal it is asked for. Without one
+    (the deployer's rollback runs an older or newer release's command) the
+    restore still goes on, and the row says nobody gave a reason: the way
+    back to a working app must not stop on a missing option."""
+    given = (reason or "").strip()
+    if not given and sys.stdin.isatty():
+        given = typer.prompt("Why do you restore this backup?").strip()
+    return given or "none given (restore from a script)"
 
 
 def _fail(message: str) -> NoReturn:
@@ -158,7 +172,7 @@ def backup(
     _audit(settings, "backup.create", result.ref.id, "succeeded", pruned=result.pruned)
     typer.echo(f"backup {result.ref.id} written to {target.root / result.ref.id}")
     for old in result.pruned:
-        _audit(settings, "backup.prune", old, "succeeded", kept=result.ref.id)
+        _audit(settings, "backup.prune", old, "succeeded", kept=result.ref.id, reason=PRUNE_REASON)
         typer.echo(f"pruned {old}")
 
 
@@ -188,15 +202,17 @@ def restore(
     backup: str = typer.Argument(..., help="backup id or folder"),
     data_dir: Path | None = _DATA_DIR,
     force: bool = _FORCE,
+    reason: str | None = _REASON,
     dest: Path | None = _DEST,
     config: Path | None = _CONFIG,
 ) -> None:
     """Restore a backup into an empty data dir, then run migrations."""
     settings = _settings(config)
+    why = _restore_reason(reason)
     try:
         path = _resolve(_target(settings, dest), backup)
     except BackupError as exc:
-        _audit(settings, "backup.restore", backup, "failed", error=str(exc))
+        _audit(settings, "backup.restore", backup, "failed", error=str(exc), reason=why)
         _fail(str(exc))
     target = DataPaths.under(data_dir) if data_dir else DataPaths.from_settings(settings)
     where = str(target.lake.parent)
@@ -205,9 +221,25 @@ def restore(
             path, target, force=force, deletions_from=Path(settings.state.path), settings=settings
         )
     except RestoreError as exc:
-        _audit(settings, "backup.restore", path.name, "failed", data_dir=where, error=str(exc))
+        _audit(
+            settings,
+            "backup.restore",
+            path.name,
+            "failed",
+            data_dir=where,
+            error=str(exc),
+            reason=why,
+        )
         _fail(f"restore refused: {exc}")
-    _audit(settings, "backup.restore", path.name, "succeeded", data_dir=where, force=force)
+    _audit(
+        settings,
+        "backup.restore",
+        path.name,
+        "succeeded",
+        data_dir=where,
+        force=force,
+        reason=why,
+    )
     typer.echo(f"restored {path} into {target.lake.parent}")
     for aside in result.moved_aside:
         typer.echo(f"previous data kept at {aside}")
@@ -251,9 +283,9 @@ def prune(dest: Path | None = _DEST, config: Path | None = _CONFIG) -> None:
         try:
             target.delete(old.id)
         except Exception as exc:
-            _audit(settings, "backup.prune", old.id, "failed", error=str(exc))
+            _audit(settings, "backup.prune", old.id, "failed", error=str(exc), reason=PRUNE_REASON)
             raise
-        _audit(settings, "backup.prune", old.id, "succeeded")
+        _audit(settings, "backup.prune", old.id, "succeeded", reason=PRUNE_REASON)
         typer.echo(f"pruned {old.id}")
 
 

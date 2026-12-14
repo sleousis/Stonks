@@ -25,7 +25,9 @@ def warm(client, people):
     ada = people["ada"]["headers"]
     r = client.post("/api/halts/kill", json={"scope": "user", "reason": "warm"}, headers=ada)
     assert r.status_code == 201, r.text
-    r = client.post("/api/tickets/approve", json={"ticket_ids": ["none"]}, headers=ada)
+    r = client.post(
+        "/api/tickets/approve", json={"ticket_ids": ["none"], "reason": "checked"}, headers=ada
+    )
     assert r.status_code < 500, r.text
 
 
@@ -73,7 +75,9 @@ def test_a_ticket_approval_answers_at_once_while_heavy_work_runs(
     allow_step_up(app)
     r, took = _timed(
         lambda: client.post(
-            "/api/tickets/approve", json={"ticket_ids": ids}, headers=people["alice"]["headers"]
+            "/api/tickets/approve",
+            json={"ticket_ids": ids, "reason": "checked"},
+            headers=people["alice"]["headers"],
         )
     )
     assert r.status_code == 200, r.text

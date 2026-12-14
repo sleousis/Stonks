@@ -22,6 +22,7 @@ from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
+from stonks.app.reasons import LongReason
 from stonks.app.serialize import FiniteFloat, UtcText, finite, to_jsonable
 from stonks.app.strategy_access import (
     approver_id,
@@ -137,13 +138,13 @@ class StatusChangeView(BaseModel):
 
 class StatusChangeRequest(BaseModel):
     """Body of a status-change route (promote / retire / shadow, Studio
-    enable / disable). Demotions need ``reason``; a promotion without a
-    passing go-live check needs ``override`` plus a ``reason`` of at least
+    enable / disable). Every change needs a ``reason``; a promotion without
+    a passing go-live check needs ``override`` plus a ``reason`` of at least
     20 characters."""
 
     model_config = ConfigDict(extra="forbid")
 
-    reason: str | None = Field(default=None, max_length=2_000)
+    reason: LongReason
     override: bool = False
     #: Deprecated and ignored: the audit actor is always the signed-in
     #: caller. Still accepted so old clients don't get a 422.
@@ -564,6 +565,8 @@ def change_status(
                     golive_report=report,
                     override=override,
                 )
+                if change is not None:
+                    _audit_status(state, change)
                 if change is not None and status == "active":
                     hold_live_follows(state, strategy_id, str(current))
                     # the default book follows what its owner approves, in
@@ -604,6 +607,23 @@ def change_status(
 def _status_of(state: Any, strategy_id: str) -> str | None:
     rows = state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
     return str(rows[0]["status"]) if rows else None
+
+
+def _audit_status(state: Any, change: StatusChange) -> None:
+    """The ``audit_log`` twin of the ``status_changes`` row: who, through
+    which credential, from what to what and why (REQ-QUAL-LIFT-2)."""
+    AuditLog(state).record(
+        change.actor,
+        "strategy.status",
+        "strategy",
+        change.strategy_id,
+        details={
+            "old": change.from_status,
+            "new": change.to_status,
+            "reason": change.reason,
+            "override": change.override,
+        },
+    )
 
 
 def _failed_checks(report: Any) -> list[str]:

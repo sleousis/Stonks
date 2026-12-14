@@ -179,7 +179,7 @@ def _scheduled(runs: list[dict]) -> list[dict]:
 
 
 def test_run_now_is_audited_and_recorded(client, settings):
-    resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
+    resp = client.post("/api/schedule/health/run-now", json={"reason": "by hand"}, headers=AUTH)
     assert resp.status_code == 202, resp.text
     started = resp.json()
     assert started["job"] == "health"
@@ -201,8 +201,10 @@ def test_run_now_is_audited_and_recorded(client, settings):
 
 
 def test_run_now_needs_the_token_and_a_known_job(client):
-    assert client.post("/api/schedule/health/run-now", json={}).status_code == 401
-    unknown = client.post("/api/schedule/nope/run-now", json={}, headers=AUTH)
+    assert (
+        client.post("/api/schedule/health/run-now", json={"reason": "by hand"}).status_code == 401
+    )
+    unknown = client.post("/api/schedule/nope/run-now", json={"reason": "by hand"}, headers=AUTH)
     assert unknown.status_code == 404
 
 
@@ -320,7 +322,7 @@ def test_recent_runs_respect_the_limit_across_both_sources(settings, seeded, fak
 
 
 def test_run_now_rows_say_they_were_started_by_hand(client):
-    resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
+    resp = client.post("/api/schedule/health/run-now", json={"reason": "by hand"}, headers=AUTH)
     assert resp.status_code == 202, resp.text
     deadline = time.monotonic() + 30
     runs: list[dict] = []
@@ -582,7 +584,7 @@ def test_run_now_on_a_live_job_needs_a_reason_and_run_live_job(
         assert jobs["live_submit"]["live_portfolios"] == [{"id": pid, "name": "Real"}]
         assert jobs["health"]["live_portfolios"] == []
         url = "/api/schedule/live_submit/run-now"
-        bare = client.post(url, json={}, headers=AUTH)
+        bare = client.post(url, json={"reason": "by hand"}, headers=AUTH)
         assert bare.status_code == 422 and "RUN LIVE JOB" in bare.json()["detail"]
         assert "Real" in bare.json()["detail"]
         no_reason = client.post(url, json={"confirmation": "RUN LIVE JOB"}, headers=AUTH)
@@ -605,7 +607,9 @@ def test_run_now_on_a_live_job_needs_no_phrase_without_real_money(
 ):
     services = _services(settings, fake_source, _live_submit_config(tmp_path))
     with TestClient(create_app(settings, services=services), client=LOOPBACK) as client:
-        resp = client.post("/api/schedule/live_submit/run-now", json={}, headers=AUTH)
+        resp = client.post(
+            "/api/schedule/live_submit/run-now", json={"reason": "by hand"}, headers=AUTH
+        )
         assert resp.status_code == 202, resp.text
 
 
@@ -663,7 +667,7 @@ def test_run_now_refuses_a_job_that_is_already_running(client, settings):
 
     started = (datetime.now(UTC) - timedelta(minutes=7)).replace(microsecond=0)
     _running_row(settings, "health", started.isoformat())
-    resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
+    resp = client.post("/api/schedule/health/run-now", json={"reason": "by hand"}, headers=AUTH)
     assert resp.status_code == 409, resp.text
     detail = resp.json()["detail"]
     assert "already running" in detail
@@ -680,7 +684,7 @@ def test_a_running_row_left_by_a_crash_a_day_ago_does_not_block_run_now(client, 
 
     old = datetime.now(UTC) - timedelta(days=2)
     _running_row(settings, "health", old.isoformat())
-    resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
+    resp = client.post("/api/schedule/health/run-now", json={"reason": "by hand"}, headers=AUTH)
     assert resp.status_code == 202, resp.text
 
 
@@ -688,5 +692,5 @@ def test_another_jobs_running_row_does_not_block_run_now(client, settings):
     from datetime import UTC, datetime
 
     _running_row(settings, "backup", datetime.now(UTC).isoformat())
-    resp = client.post("/api/schedule/health/run-now", json={}, headers=AUTH)
+    resp = client.post("/api/schedule/health/run-now", json={"reason": "by hand"}, headers=AUTH)
     assert resp.status_code == 202, resp.text

@@ -136,7 +136,7 @@ The scheduler builds its job table when it starts, so restart `stonks serve` (an
 
 ```powershell
 uv run stonks schedule next
-uv run stonks schedule run-now backfill_topup
+uv run stonks schedule run-now backfill_topup --reason "<why>"
 uv run stonks schedule runs
 ```
 

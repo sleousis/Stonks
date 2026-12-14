@@ -18,6 +18,7 @@ from stonks.app.tickets import (
     TicketList,
     TicketRejection,
     TicketStatusName,
+    TicketSubmitRequest,
     TicketSubmitResult,
     TicketSummary,
     TicketView,
@@ -65,8 +66,8 @@ def ticket_summary(services: ServicesDep, principal: PrincipalDep) -> TicketSumm
 def approve_tickets(
     body: TicketApproval, services: ServicesDep, principal: PrincipalDep
 ) -> TicketList:
-    """Approve tickets that wait for you, all or none. Needs a fresh second
-    factor. Approved tickets are sent in their submit window."""
+    """Approve tickets that wait for you, all or none. Needs a ``reason``
+    and a fresh second factor. Approved tickets are sent in their submit window."""
     return services.tickets.approve(principal, body)
 
 
@@ -76,10 +77,12 @@ def approve_tickets(
     operation_id="submitTickets",
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
-def submit_tickets(services: ServicesDep, principal: PrincipalDep) -> TicketSubmitResult:
+def submit_tickets(
+    body: TicketSubmitRequest, services: ServicesDep, principal: PrincipalDep
+) -> TicketSubmitResult:
     """Send the approved tickets inside their window now (the live_submit
-    job does this before each open)."""
-    return services.tickets.submit_due(principal)
+    job does this before each open). Needs a ``reason``."""
+    return services.tickets.submit_due(principal, body)
 
 
 @router.get("/{ticket_id}", response_model=TicketView, operation_id="getTicket")

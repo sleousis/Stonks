@@ -646,11 +646,14 @@ class AssistantService:
             for t in self._store.turns(conversation_id)
         ]
 
-    def clear_freeze(self, principal: Principal) -> bool:
-        """Unfreeze your assistant after a burst (a fresh second factor)."""
+    def clear_freeze(self, principal: Principal, *, reason: str) -> bool:
+        """Unfreeze your assistant after a burst (a fresh second factor and a
+        reason)."""
         require(principal, Permission.KILLSWITCH_RESUME)
         with self._ctx.state() as state:
-            cleared = guard.clear_freeze(state, principal.user_id)
+            cleared = guard.clear_freeze(
+                state, principal.user_id, actor=principal.actor, reason=reason
+            )
         _log.warning("assistant.freeze_cleared", user_id=principal.user_id, cleared=cleared)
         return cleared
 

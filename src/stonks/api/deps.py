@@ -18,6 +18,7 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from stonks.accounts import Scope
+from stonks.accounts.credential import bind_credential
 from stonks.app.services import Services
 from stonks.auth import (
     ApiScope,
@@ -153,6 +154,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
     for its second factor is refused (401 ``mfa_required``)."""
     cached = getattr(request.state, "principal", None)
     if cached is not None:
+        bind_credential(cached.via, cached.credential_id)
         return cached
     auth = get_auth(request)
     if creds is not None:
@@ -168,6 +170,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
     else:
         raise NotAuthenticated()
     request.state.principal = principal
+    bind_credential(principal.via, principal.credential_id)
     if principal.via == "legacy":
         setattr(request.state, LEGACY_CREDENTIAL_FLAG, True)
     _count(request, principal)
@@ -217,9 +220,7 @@ def authorize(
 def _route_grants(request: Request, principal: Principal) -> bool:
     """True when the matched route declares a permission one of
     ``principal``'s scopes grants (a lab worker token on a worker route)."""
-    route = request.scope.get("route")
-    dependant = getattr(route, "dependant", None)
-    permission = _declared_permission(dependant) if dependant is not None else None
+    permission = declared_permission(request.scope.get("route"))
     return permission is not None and bool(POLICY[permission].scopes & principal.scopes)
 
 
@@ -227,11 +228,7 @@ def _route_allows_readers(request: Request) -> bool:
     """True when the matched route declares a permission a read-only
     credential may hold (``data.read``: stream tokens, marking your feed
     read). That route's own check then decides."""
-    route = request.scope.get("route")
-    dependant = getattr(route, "dependant", None)
-    if dependant is None:
-        return False
-    permission = _declared_permission(dependant)
+    permission = declared_permission(request.scope.get("route"))
     return permission is not None and ApiScope.READ in POLICY[permission].scopes
 
 
@@ -374,6 +371,12 @@ def needs(permission: Permission) -> list[Any]:
 def permission_of(call: object) -> Permission | None:
     """The permission a :func:`require_permission` dependency checks."""
     return getattr(call, _PERMISSION_ATTR, None)
+
+
+def declared_permission(route: Any) -> Permission | None:
+    """The permission a matched route declares, or ``None``."""
+    dependant = getattr(route, "dependant", None)
+    return None if dependant is None else _declared_permission(dependant)
 
 
 def _declared_permission(dependant: Any) -> Permission | None:

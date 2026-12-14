@@ -23,6 +23,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.accounts import DEFAULT_OWNER_ID, Role, Scope
+from stonks.accounts.audit import AuditLog, text_length
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
@@ -536,6 +537,51 @@ def _day_of(trade: JournalTrade) -> date:
     return (trade.exit_at or trade.entry_at).date()
 
 
+def _audit(
+    state: SqliteState,
+    scope: Scope,
+    action: str,
+    target: tuple[str, str],
+    *,
+    portfolio_id: str | None = None,
+    old: dict[str, Any] | None,
+    new: dict[str, Any] | None,
+) -> None:
+    """One ``audit_log`` row for a journal write (REQ-BOOKS-X-8), in the
+    caller's transaction. Free text goes in as its length only: the audit
+    log is never erased, and a person's own words are when they delete
+    their account (the review's text itself is in its history)."""
+    AuditLog(state).record(
+        scope.actor, action, *target, portfolio_id=portfolio_id, details={"old": old, "new": new}
+    )
+
+
+def _review_values(a: Annotation | None) -> dict[str, Any] | None:
+    if a is None:
+        return None
+    return {
+        "tags": sorted(a.tags),
+        "mistakes": sorted(a.mistakes),
+        "playbook_id": a.playbook_id,
+        "followed_plan": a.followed_plan,
+        "review_chars": text_length(a.review),
+    }
+
+
+def _playbook_values(p: Playbook) -> dict[str, Any]:
+    return {
+        "name": p.name,
+        "description_chars": text_length(p.description),
+        "archived": p.archived,
+    }
+
+
+def _day_values(n: DayNote | None) -> dict[str, Any] | None:
+    if n is None:
+        return None
+    return {"plan_chars": text_length(n.plan), "review_chars": text_length(n.review)}
+
+
 class JournalService:
     def __init__(self, context: AppContext, *, now: datetime | None = None) -> None:
         self._context = context
@@ -666,14 +712,26 @@ class JournalService:
         _check_write(who)
         with self._context.state() as state:
             try:
-                saved = save_day_note(
-                    state,
-                    portfolio_id,
-                    day.isoformat(),
-                    plan=request.plan,
-                    review=request.review,
-                    actor=scope.actor,
-                )
+                with state.transaction():
+                    key = day.isoformat()
+                    before = next(iter(load_day_notes(state, portfolio_id, key, key)), None)
+                    saved = save_day_note(
+                        state,
+                        portfolio_id,
+                        key,
+                        plan=request.plan,
+                        review=request.review,
+                        actor=scope.actor,
+                    )
+                    _audit(
+                        state,
+                        scope,
+                        "journal.day_note",
+                        ("journal_day", key),
+                        portfolio_id=portfolio_id,
+                        old=_day_values(before),
+                        new=_day_values(saved),
+                    )
             except JournalStoreError as exc:
                 raise ValidationError(str(exc)) from None
         return DayNoteView.of(saved) if saved else None
@@ -705,7 +763,17 @@ class JournalService:
             if len(list_review_images(state, portfolio_id, trade_id)) >= MAX_IMAGES:
                 raise ConflictError(f"a trade review holds at most {MAX_IMAGES} images")
             try:
-                saved = add_review_image(state, portfolio_id, trade_id, data, actor=scope.actor)
+                with state.transaction():
+                    saved = add_review_image(state, portfolio_id, trade_id, data, actor=scope.actor)
+                    _audit(
+                        state,
+                        scope,
+                        "journal.image.add",
+                        ("journal_image", saved.id),
+                        portfolio_id=portfolio_id,
+                        old=None,
+                        new={"trade_id": trade_id, "size_bytes": saved.size_bytes},
+                    )
             except JournalStoreError as exc:
                 raise ValidationError(str(exc)) from None
         return ReviewImageView.of(saved)
@@ -718,10 +786,23 @@ class JournalService:
         return ReviewImageView.of(found[0]), found[1]
 
     def delete_image(self, who: Who, portfolio_id: str, image_id: str) -> None:
+        scope = _scope(who)
         _check_write(who)
-        with self._context.state() as state:
-            if not delete_review_image(state, portfolio_id, image_id):
+        with self._context.state() as state, state.transaction():
+            image = next(
+                (i for i in list_review_images(state, portfolio_id) if i.id == image_id), None
+            )
+            if image is None or not delete_review_image(state, portfolio_id, image_id):
                 raise NotFoundError(f"image {image_id!r} not found")
+            _audit(
+                state,
+                scope,
+                "journal.image.delete",
+                ("journal_image", image_id),
+                portfolio_id=portfolio_id,
+                old={"trade_id": image.trade_id, "size_bytes": image.size_bytes},
+                new=None,
+            )
 
     def breakdown(
         self,
@@ -891,18 +972,29 @@ class JournalService:
                 if playbook is None or playbook.owner_id != owner:
                     raise NotFoundError(f"playbook {request.playbook_id!r} not found")
             try:
-                saved = save_annotation(
-                    state,
-                    portfolio_id,
-                    trade_id,
-                    playbook_id=request.playbook_id,
-                    followed_plan=request.followed_plan,
-                    review=request.review,
-                    tags=request.tags,
-                    mistakes=request.mistakes,
-                    actor=scope.actor,
-                    snapshot=_snapshot(legs),
-                )
+                with state.transaction():
+                    before = load_annotations(state, portfolio_id).get(trade_id)
+                    saved = save_annotation(
+                        state,
+                        portfolio_id,
+                        trade_id,
+                        playbook_id=request.playbook_id,
+                        followed_plan=request.followed_plan,
+                        review=request.review,
+                        tags=request.tags,
+                        mistakes=request.mistakes,
+                        actor=scope.actor,
+                        snapshot=_snapshot(legs),
+                    )
+                    _audit(
+                        state,
+                        scope,
+                        "journal.review",
+                        ("trade", str(trade_id)),
+                        portfolio_id=portfolio_id,
+                        old=_review_values(before),
+                        new=_review_values(saved),
+                    )
             except JournalStoreError as exc:
                 raise ValidationError(str(exc)) from None
         return AnnotationView(
@@ -921,9 +1013,18 @@ class JournalService:
         _check_write(who)
         with self._context.state() as state:
             try:
-                made = create_playbook(
-                    state, _owner(scope), name=request.name, description=request.description
-                )
+                with state.transaction():
+                    made = create_playbook(
+                        state, _owner(scope), name=request.name, description=request.description
+                    )
+                    _audit(
+                        state,
+                        scope,
+                        "journal.playbook.create",
+                        ("playbook", made.id),
+                        old=None,
+                        new=_playbook_values(made),
+                    )
             except JournalStoreError as exc:
                 raise ValidationError(str(exc)) from None
         return PlaybookView.of(made)
@@ -936,13 +1037,22 @@ class JournalService:
             if playbook is None or playbook.owner_id != _owner(scope):
                 raise NotFoundError(f"playbook {playbook_id!r} not found")
             try:
-                updated = update_playbook(
-                    state,
-                    playbook,
-                    name=request.name,
-                    description=request.description,
-                    archived=request.archived,
-                )
+                with state.transaction():
+                    updated = update_playbook(
+                        state,
+                        playbook,
+                        name=request.name,
+                        description=request.description,
+                        archived=request.archived,
+                    )
+                    _audit(
+                        state,
+                        scope,
+                        "journal.playbook.update",
+                        ("playbook", playbook.id),
+                        old=_playbook_values(playbook),
+                        new=_playbook_values(updated),
+                    )
             except JournalStoreError as exc:
                 raise ValidationError(str(exc)) from None
         return PlaybookView.of(updated)

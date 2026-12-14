@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 from pydantic import ValidationError as PydanticValidationError
 
 from stonks.accounts.book import partial_risk_policy, tighter_of
@@ -27,6 +27,7 @@ from stonks.accounts.models import NotFound
 from stonks.accounts.users import UserRepository
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.reasons import Reason
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.config import RiskPolicy
@@ -50,7 +51,7 @@ class RiskLimitsUpdate(BaseModel):
     #: A partial ``RiskPolicy``: the fields to limit. ``{}`` clears them all.
     limits: dict[str, Any]
     #: Why the limits change, kept on the audit row (REQ-PORT-RULE-21).
-    reason: str | None = Field(default=None, max_length=500)
+    reason: Reason
 
 
 class RiskLimitsService:

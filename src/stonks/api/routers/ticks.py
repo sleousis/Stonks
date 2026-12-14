@@ -68,6 +68,9 @@ def get_tick(
 @router.post(
     "", **JOB_CREATED, operation_id="startTick", dependencies=needs(Permission.OPERATIONS_RUN)
 )
-def start_tick(body: TickRequest, services: ServicesDep, response: Response) -> Job:
-    """Queue a production tick (``dry_run`` ranks and logs only)."""
-    return accepted(services.ticks.submit(body), response)
+def start_tick(
+    body: TickRequest, services: ServicesDep, principal: PrincipalDep, response: Response
+) -> Job:
+    """Queue a production tick (``dry_run`` ranks and logs only). A run that
+    is not a dry run needs a ``reason`` (422 without one)."""
+    return accepted(services.ticks.start(principal, body), response)

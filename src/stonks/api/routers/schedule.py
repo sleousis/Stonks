@@ -85,7 +85,7 @@ def market_hours(
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
 def run_now(job: str, body: RunNowRequest, services: ServicesDep, scope: ScopeDep) -> RunNowView:
-    """Run a scheduled job now (a ``manual:`` run, audited). It runs in the
+    """Run a scheduled job now (a ``manual:`` run, audited with its ``reason``). It runs in the
     background; its row shows up in ``GET /api/schedule``."""
     return services.schedule.run_now(scope, job, body)
 

@@ -336,7 +336,10 @@ def test_your_risk_limits_tighten_the_system_policy(client, settings, people):
 
     saved = client.put(
         "/api/risk/limits",
-        json={"limits": {"max_weight_per_ticker": 0.2, "max_open_positions": 8}},
+        json={
+            "limits": {"max_weight_per_ticker": 0.2, "max_open_positions": 8},
+            "reason": "smaller bets",
+        },
         headers=alice,
     )
     assert saved.status_code == 200, saved.text
@@ -351,14 +354,25 @@ def test_your_risk_limits_tighten_the_system_policy(client, settings, people):
     assert len(audit) == 1
 
     bad = client.put(
-        "/api/risk/limits", json={"limits": {"max_weight_per_ticker": 2}}, headers=alice
+        "/api/risk/limits",
+        json={"limits": {"max_weight_per_ticker": 2}, "reason": "tighter"},
+        headers=alice,
     )
     assert bad.status_code == 422
-    unknown = client.put("/api/risk/limits", json={"limits": {"nope": 1}}, headers=alice)
+    unknown = client.put(
+        "/api/risk/limits", json={"limits": {"nope": 1}, "reason": "tighter"}, headers=alice
+    )
     assert unknown.status_code == 422
     vic = people["vic"]["headers"]
-    assert client.put("/api/risk/limits", json={"limits": {}}, headers=vic).status_code == 403
-    cleared = client.put("/api/risk/limits", json={"limits": {}}, headers=alice).json()
+    assert (
+        client.put(
+            "/api/risk/limits", json={"limits": {}, "reason": "tighter"}, headers=vic
+        ).status_code
+        == 403
+    )
+    cleared = client.put(
+        "/api/risk/limits", json={"limits": {}, "reason": "tighter"}, headers=alice
+    ).json()
     assert cleared["mine"] == {}
 
 
@@ -366,7 +380,9 @@ def test_a_looser_limit_is_listed_as_ignored(client, settings, people):
     settings.production.risk.max_weight_per_ticker = 0.3
     alice = people["alice"]["headers"]
     body = client.put(
-        "/api/risk/limits", json={"limits": {"max_weight_per_ticker": 0.5}}, headers=alice
+        "/api/risk/limits",
+        json={"limits": {"max_weight_per_ticker": 0.5}, "reason": "tighter"},
+        headers=alice,
     ).json()
     assert body["ignored"] == ["max_weight_per_ticker"]
     assert body["effective"]["max_weight_per_ticker"] == 0.3

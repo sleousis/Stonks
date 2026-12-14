@@ -23,7 +23,7 @@ export class ScheduleService {
   }
 
   /** Starts in the background; the run shows up in `overview()`. */
-  runNow(job: string, body: RunNowRequest = {}) {
+  runNow(job: string, body: RunNowRequest) {
     return unwrap(runScheduledJobNow({ path: { job }, body }));
   }
 }

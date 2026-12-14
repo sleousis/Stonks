@@ -331,6 +331,23 @@ Log lines carry ids and counts only. Every line, from Stonks or from a library s
 
 Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.
 
+Each row also says how the person came in (REQ-API-AUTH-15):
+
+| `credential_kind` | `credential_id` | Who |
+| --- | --- | --- |
+| `session` | the first 12 characters of the session's hash, never enough to sign in with | the console |
+| `token` | the token's id | a personal API token, the MCP server included |
+| `legacy` | none | the shared `STONKS_API_TOKEN` |
+| `assistant` | none | a tool the chat assistant called |
+| `telegram` | none | a command sent to the bot |
+| `cli` | none | a command on the server |
+| empty | none | the scheduler, background work and rows from before this was recorded |
+
+- **No write goes missing.** A route that writes its own row says what changed. When a write succeeds and its route left no row, the API adds one called `request.write` with the method and the route (`api/audit_trail.py`). Routes that only compute are listed there with the reason they get none. A token also leaves one `auth.token.use` row a day.
+- **Reasons.** Changes of status, risk limits and orders, Run now, a trading run and a restore need a reason (REQ-API-WRITE-4). Without one the API answers 422 and nothing changes. Approving waiting orders in the console records a fixed reason, "Approved in the console as the strategy suggested it.", so one order still approves in two taps. A restore from a script without `--reason` still runs, and its row says none was given.
+- **Books.** Tax settings, lot picks, execution algos, trade reviews, notes and playbooks record the old and the new value. Free text is recorded as its length only, because the log outlives a deleted account.
+- **Append only.** Triggers in the state database refuse an update, a delete and a replace of any row.
+
 Admins read it on System, Audit log (`GET /api/audit`): filter by person, action (exact or a group such as `auth.`), object and dates, newest first, and export the same rows as CSV (`GET /api/audit/export`, at most 100,000 rows; cells a spreadsheet would run as a formula are quoted). Each new search and each export writes its own `audit.search` or `audit.export` row with the filters used. Paging through the same search does not.
 
 Everyone else reads two narrow slices:

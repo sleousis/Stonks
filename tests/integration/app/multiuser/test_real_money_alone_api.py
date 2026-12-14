@@ -106,7 +106,11 @@ def _principal(person: dict):
 def test_a_running_follows_tickets_go_on(app, client, settings, dan):
     _, ids = _book_with_tickets(settings, dan)
     allow_step_up(app)
-    r = client.post("/api/tickets/approve", json={"ticket_ids": ids}, headers=dan["headers"])
+    r = client.post(
+        "/api/tickets/approve",
+        json={"ticket_ids": ids, "reason": "checked"},
+        headers=dan["headers"],
+    )
     assert r.status_code == 200, r.text
 
 
@@ -187,7 +191,7 @@ def test_approving_waits_for_the_notices_unless_it_only_closes(
 ):
     _, ids = _book_with_tickets(settings, dan)
     allow_step_up(app)
-    body = {"ticket_ids": ids}
+    body = {"ticket_ids": ids, "reason": "checked"}
     r = client.post("/api/tickets/approve", json=body, headers=dan["headers"])
     assert r.status_code == 403 and r.json()["code"] == "consent_required"
     monkeypatch.setattr("stonks.production.submit._reduces", lambda ticket: True)

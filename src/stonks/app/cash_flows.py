@@ -221,7 +221,7 @@ class CashFlowService:
                     "portfolio",
                     portfolio_id,
                     portfolio_id=portfolio_id,
-                    details=details,
+                    details={"id": cur.lastrowid, **details},
                 )
             flow_id = int(cur.lastrowid or 0)
         return CashFlowView(

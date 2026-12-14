@@ -163,6 +163,22 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
               </div>
             }
           </div>
+          <div class="field">
+            <label for="limits-reason">{{ 'Reason' | t }}</label>
+            <input
+              id="limits-reason"
+              class="input"
+              autocomplete="off"
+              maxlength="500"
+              aria-describedby="limits-reason-hint"
+              [disabled]="!canEdit()"
+              [value]="reason()"
+              (input)="reason.set($any($event.target).value)"
+            />
+            <span class="hint" id="limits-reason-hint">
+              {{ 'Say why. It goes in the audit log.' | t }}
+            </span>
+          </div>
           @if (ignoredText(v); as text) {
             <p class="note callout" data-tone="warn" role="status">{{ text }}</p>
           }
@@ -230,6 +246,7 @@ export class RiskLimitsPanel {
     source: () => (this.limits.hasValue() ? this.limits.value() : undefined),
     computation: (v) => draftOf(v?.mine ?? {}),
   });
+  protected readonly reason = signal('');
   protected readonly error = signal<string | null>(null);
   protected readonly saving = signal(false);
 
@@ -266,6 +283,11 @@ export class RiskLimitsPanel {
       this.error.set(parsed.error);
       return;
     }
+    const reason = this.reason().trim();
+    if (!reason) {
+      this.error.set(t('Say why. It goes in the audit log.'));
+      return;
+    }
     // Keep limits this form does not show (set elsewhere) as they are.
     const others = Object.fromEntries(
       Object.entries(current.mine).filter(([k]) => !LIMIT_FIELDS.some((f) => f.key === k)),
@@ -273,7 +295,8 @@ export class RiskLimitsPanel {
     this.saving.set(true);
     this.error.set(null);
     try {
-      this.limits.set(await this.api.setMyLimits({ ...others, ...parsed.limits }));
+      this.limits.set(await this.api.setMyLimits({ ...others, ...parsed.limits }, reason));
+      this.reason.set('');
       this.toasts.success(t('Saved your risk limits.'));
     } catch {
       // The error interceptor already showed the API's message.

@@ -209,7 +209,7 @@ def register(app: typer.Typer) -> None:
     def swap(
         strategy_id: str,
         version: int,
-        reason: str | None = typer.Option(None, "--reason", help="why (logged)"),
+        reason: str = typer.Option(..., "--reason", help="why (logged)"),
         override: bool = typer.Option(
             False, "--override", help="swap without a passing check (needs --reason, >= 20 chars)"
         ),

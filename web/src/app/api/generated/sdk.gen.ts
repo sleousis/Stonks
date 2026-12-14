@@ -666,10 +666,10 @@ export const exportAllAssistantData = <ThrowOnError extends boolean = false>(opt
 /**
  * Clear Freeze
  *
- * Unfreeze your assistant after a burst of writes. Needs a fresh
- * second factor.
+ * Unfreeze your assistant after a burst of writes. Needs a ``reason``
+ * and a fresh second factor.
  */
-export const clearAssistantFreeze = <ThrowOnError extends boolean = false>(options?: Options<ClearAssistantFreezeData, ThrowOnError>): RequestResult<ClearAssistantFreezeResponses, ClearAssistantFreezeErrors, ThrowOnError> => (options?.client ?? client).delete<ClearAssistantFreezeResponses, ClearAssistantFreezeErrors, ThrowOnError>({
+export const clearAssistantFreeze = <ThrowOnError extends boolean = false>(options: Options<ClearAssistantFreezeData, ThrowOnError>): RequestResult<ClearAssistantFreezeResponses, ClearAssistantFreezeErrors, ThrowOnError> => (options.client ?? client).delete<ClearAssistantFreezeResponses, ClearAssistantFreezeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/assistant/freeze',
     ...options
@@ -5642,7 +5642,7 @@ export const getMarketHours = <ThrowOnError extends boolean = false>(options?: O
 /**
  * Run Now
  *
- * Run a scheduled job now (a ``manual:`` run, audited). It runs in the
+ * Run a scheduled job now (a ``manual:`` run, audited with its ``reason``). It runs in the
  * background; its row shows up in ``GET /api/schedule``.
  */
 export const runScheduledJobNow = <ThrowOnError extends boolean = false>(options: Options<RunScheduledJobNowData, ThrowOnError>): RequestResult<RunScheduledJobNowResponses, RunScheduledJobNowErrors, ThrowOnError> => (options.client ?? client).post<RunScheduledJobNowResponses, RunScheduledJobNowErrors, ThrowOnError>({
@@ -6936,8 +6936,8 @@ export const listTickets = <ThrowOnError extends boolean = false>(options?: Opti
 /**
  * Approve Tickets
  *
- * Approve tickets that wait for you, all or none. Needs a fresh second
- * factor. Approved tickets are sent in their submit window.
+ * Approve tickets that wait for you, all or none. Needs a ``reason``
+ * and a fresh second factor. Approved tickets are sent in their submit window.
  */
 export const approveTickets = <ThrowOnError extends boolean = false>(options: Options<ApproveTicketsData, ThrowOnError>): RequestResult<ApproveTicketsResponses, ApproveTicketsErrors, ThrowOnError> => (options.client ?? client).post<ApproveTicketsResponses, ApproveTicketsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -6953,12 +6953,16 @@ export const approveTickets = <ThrowOnError extends boolean = false>(options: Op
  * Submit Tickets
  *
  * Send the approved tickets inside their window now (the live_submit
- * job does this before each open).
+ * job does this before each open). Needs a ``reason``.
  */
-export const submitTickets = <ThrowOnError extends boolean = false>(options?: Options<SubmitTicketsData, ThrowOnError>): RequestResult<SubmitTicketsResponses, SubmitTicketsErrors, ThrowOnError> => (options?.client ?? client).post<SubmitTicketsResponses, SubmitTicketsErrors, ThrowOnError>({
+export const submitTickets = <ThrowOnError extends boolean = false>(options: Options<SubmitTicketsData, ThrowOnError>): RequestResult<SubmitTicketsResponses, SubmitTicketsErrors, ThrowOnError> => (options.client ?? client).post<SubmitTicketsResponses, SubmitTicketsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/tickets/submit',
-    ...options
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -7013,7 +7017,8 @@ export const listTicks = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Start Tick
  *
- * Queue a production tick (``dry_run`` ranks and logs only).
+ * Queue a production tick (``dry_run`` ranks and logs only). A run that
+ * is not a dry run needs a ``reason`` (422 without one).
  */
 export const startTick = <ThrowOnError extends boolean = false>(options: Options<StartTickData, ThrowOnError>): RequestResult<StartTickResponses, StartTickErrors, ThrowOnError> => (options.client ?? client).post<StartTickResponses, StartTickErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

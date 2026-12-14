@@ -333,6 +333,7 @@ def test_a_sweep_lands_in_lab_history_and_lab_verify_reruns_it(browse, stack, vi
     page.locator("form.run-other").get_by_role("button", name="Run now").click()
     confirm = page.locator("dialog[open]")
     expect(confirm).to_contain_text("Run the recheck lab results now?")
+    confirm.get_by_label("Reason").fill("e2e recheck")
     confirm.get_by_role("button", name="Run now").click()
     expect(page.get_by_text(re.compile(r"Started the recheck lab results"))).to_be_visible()
     admin.check_page("schedule-recheck-lab")

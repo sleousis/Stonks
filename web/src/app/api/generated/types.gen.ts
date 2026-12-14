@@ -939,6 +939,18 @@ export type AuditEntryView = {
      */
     created_at: string;
     /**
+     * Credential Id
+     *
+     * The token id, or the start of the session's stored hash.
+     */
+    credential_id: string | null;
+    /**
+     * Credential Kind
+     *
+     * How the actor came in: session, token, legacy (the shared token), assistant, telegram or cli. Null for old rows, the scheduler and background work.
+     */
+    credential_kind: string | null;
+    /**
      * Details
      */
     details: string;
@@ -19730,6 +19742,12 @@ export type RestoreRequest = {
      * Confirmation
      */
     confirmation: string;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
 };
 
 /**
@@ -20263,8 +20281,10 @@ export type RiskLimitsUpdate = {
     };
     /**
      * Reason
+     *
+     * Why, kept in the audit log.
      */
-    reason?: string | null;
+    reason: string;
 };
 
 /**
@@ -20697,8 +20717,10 @@ export type RunNowRequest = {
     confirmation?: string | null;
     /**
      * Reason
+     *
+     * Why, kept in the audit log.
      */
-    reason?: string | null;
+    reason: string;
 };
 
 /**
@@ -22877,8 +22899,8 @@ export type StatementRowView = {
  * StatusChangeRequest
  *
  * Body of a status-change route (promote / retire / shadow, Studio
- * enable / disable). Demotions need ``reason``; a promotion without a
- * passing go-live check needs ``override`` plus a ``reason`` of at least
+ * enable / disable). Every change needs a ``reason``; a promotion without
+ * a passing go-live check needs ``override`` plus a ``reason`` of at least
  * 20 characters.
  */
 export type StatusChangeRequest = {
@@ -22892,8 +22914,10 @@ export type StatusChangeRequest = {
     override?: boolean;
     /**
      * Reason
+     *
+     * Why, kept in the status history and the audit log.
      */
-    reason?: string | null;
+    reason: string;
 };
 
 /**
@@ -25167,6 +25191,12 @@ export type TickRequest = {
      */
     dry_run?: boolean;
     /**
+     * Reason
+     *
+     * Why the run starts by hand, kept in the audit log. Needed unless dry_run.
+     */
+    reason?: string | null;
+    /**
      * Scoped
      *
      * Trade only the tick's tickers and leave other holdings alone, not even selling them. Default: true when tickers or asset_class narrow the universe.
@@ -25376,6 +25406,12 @@ export type TickSummary = {
  */
 export type TicketApproval = {
     /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+    /**
      * Ticket Ids
      */
     ticket_ids: Array<string>;
@@ -25397,6 +25433,20 @@ export type TicketList = {
 export type TicketRejection = {
     /**
      * Reason
+     */
+    reason: string;
+};
+
+/**
+ * TicketSubmitRequest
+ *
+ * Send the approved tickets now instead of at the next scheduled run.
+ */
+export type TicketSubmitRequest = {
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
      */
     reason: string;
 };
@@ -27125,9 +27175,9 @@ export type VerifyResultView = {
 /**
  * VersionChangeRequest
  *
- * Body of a swap or a reject. A reject needs ``reason``. A swap without
- * a passing check needs ``override`` plus a ``reason`` of at least 20
- * characters.
+ * Body of a swap or a reject. Both need a ``reason``. A swap
+ * without a passing check needs ``override`` plus a ``reason`` of at least
+ * 20 characters.
  */
 export type VersionChangeRequest = {
     /**
@@ -27136,8 +27186,10 @@ export type VersionChangeRequest = {
     override?: boolean;
     /**
      * Reason
+     *
+     * Why, kept in the status history and the audit log.
      */
-    reason?: string | null;
+    reason: string;
 };
 
 /**
@@ -30559,7 +30611,14 @@ export type ExportAllAssistantDataResponse = ExportAllAssistantDataResponses[key
 export type ClearAssistantFreezeData = {
     body?: never;
     path?: never;
-    query?: never;
+    query: {
+        /**
+         * Reason
+         *
+         * Why, kept in the audit log.
+         */
+        reason: string;
+    };
     url: '/api/assistant/freeze';
 };
 
@@ -50909,10 +50968,7 @@ export type ExportStrategyHistoryResponses = {
 export type ExportStrategyHistoryResponse = ExportStrategyHistoryResponses[keyof ExportStrategyHistoryResponses];
 
 export type PromoteStrategyData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -50958,10 +51014,7 @@ export type PromoteStrategyResponses = {
 export type PromoteStrategyResponse = PromoteStrategyResponses[keyof PromoteStrategyResponses];
 
 export type RetireStrategyData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -51056,10 +51109,7 @@ export type MarkStrategyReviewedResponses = {
 export type MarkStrategyReviewedResponse = MarkStrategyReviewedResponses[keyof MarkStrategyReviewedResponses];
 
 export type ShadowStrategyData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -51365,10 +51415,7 @@ export type CheckModelSwapResponses = {
 export type CheckModelSwapResponse = CheckModelSwapResponses[keyof CheckModelSwapResponses];
 
 export type RejectModelVersionData = {
-    /**
-     * Body
-     */
-    body?: VersionChangeRequest | null;
+    body: VersionChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -51418,10 +51465,7 @@ export type RejectModelVersionResponses = {
 export type RejectModelVersionResponse = RejectModelVersionResponses[keyof RejectModelVersionResponses];
 
 export type SwapModelVersionData = {
-    /**
-     * Body
-     */
-    body?: VersionChangeRequest | null;
+    body: VersionChangeRequest;
     path: {
         /**
          * Strategy Id
@@ -51950,10 +51994,7 @@ export type StartDraftBacktestResponses = {
 export type StartDraftBacktestResponse = StartDraftBacktestResponses[keyof StartDraftBacktestResponses];
 
 export type DisableDraftData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Draft Id
@@ -52003,10 +52044,7 @@ export type DisableDraftResponses = {
 export type DisableDraftResponse = DisableDraftResponses[keyof DisableDraftResponses];
 
 export type EnableDraftData = {
-    /**
-     * Body
-     */
-    body?: StatusChangeRequest | null;
+    body: StatusChangeRequest;
     path: {
         /**
          * Draft Id
@@ -53603,7 +53641,7 @@ export type ApproveTicketsResponses = {
 export type ApproveTicketsResponse = ApproveTicketsResponses[keyof ApproveTicketsResponses];
 
 export type SubmitTicketsData = {
-    body?: never;
+    body: TicketSubmitRequest;
     path?: never;
     query?: never;
     url: '/api/tickets/submit';

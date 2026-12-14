@@ -25,6 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from stonks.accounts.audit import AuditLog
 from stonks.assistant.settings import AssistantEnvelope
 from stonks.assistant.store import WRITE_AUDIT_ACTION
 from stonks.logging import get_logger
@@ -72,8 +73,14 @@ def freeze(state: SqliteState, user_id: str, minutes: float, reason: str, now: d
     return until
 
 
-def clear_freeze(state: SqliteState, user_id: str) -> bool:
-    cur = state.execute("DELETE FROM assistant_freezes WHERE user_id = ?", [user_id])
+def clear_freeze(state: SqliteState, user_id: str, *, actor: str, reason: str) -> bool:
+    """Let the assistant write again, with an audit row naming who and why."""
+    with state.transaction():
+        cur = state.execute("DELETE FROM assistant_freezes WHERE user_id = ?", [user_id])
+        if cur.rowcount:
+            AuditLog(state).record(
+                actor, "assistant.unfreeze", "user", user_id, details={"reason": reason}
+            )
     return bool(cur.rowcount)
 
 

@@ -242,7 +242,9 @@ def test_personal_token_works_as_bearer_and_respects_scopes(remote, settings):
         assert me["via"] == "token" and me["scopes"] == ["read"]
         assert me["idle_sign_out_seconds"] is None  # a token never idles out
         # Read-only token: every unsafe method is refused by the floor.
-        denied = script.post("/api/strategies/bah_shadow/promote", headers=bearer)
+        denied = script.post(
+            "/api/strategies/bah_shadow/promote", json={"reason": "by hand"}, headers=bearer
+        )
         assert denied.status_code == 403
         # Tokens can't create tokens.
         assert (

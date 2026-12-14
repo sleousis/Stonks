@@ -54,7 +54,7 @@ def test_backup_list_verify_restore(data_dir, tmp_path):
 
     # ... an empty one works.
     target = tmp_path / "fresh"
-    r = _run("restore", str(backup), "--data-dir", str(target))
+    r = _run("restore", str(backup), "--data-dir", str(target), "--reason", "a test copy")
     assert r.exit_code == 0, r.output
     with DuckDBLake(target / "lake.duckdb", read_only=True) as lake:
         assert lake.count_rows("bars") == 4
@@ -140,3 +140,21 @@ def test_cli_prune_is_audited(data_dir, tmp_path, monkeypatch):
     rows, _ = _audit_rows(data_dir)
     pruned = [row for row in rows if row[0] == "backup.prune"]
     assert len(pruned) == 1 and pruned[0][2] == "succeeded"
+
+
+def test_a_cli_restore_and_prune_record_why(data_dir, tmp_path):
+    """REQ-OPS-XC-8. A restore from a script without --reason still runs (the
+    deployer's way back must not stop on an option), and its row says so."""
+    import json
+
+    assert _run("backup").exit_code == 0
+    [backup] = [p for p in (data_dir / "backups").iterdir() if p.is_dir()]
+    first, second = tmp_path / "one", tmp_path / "two"
+    args = ("restore", str(backup), "--data-dir")
+    assert _run(*args, str(first), "--reason", "bad ingest").exit_code == 0
+    assert _run(*args, str(second)).exit_code == 0
+    with SqliteState(data_dir / "state.sqlite") as state:
+        rows = state.sql("SELECT * FROM audit_log WHERE action = 'backup.restore' ORDER BY id")
+    reasons = [json.loads(r["details_json"])["reason"] for r in rows]
+    assert reasons == ["bad ingest", "none given (restore from a script)"]
+    assert {r["credential_kind"] for r in rows} == {"cli"}

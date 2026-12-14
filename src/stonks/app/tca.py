@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import NotFound, Role, Scope, owned_portfolio
+from stonks.accounts.audit import AuditLog, text_length
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.pagination import Page
@@ -377,9 +378,22 @@ class TcaService:
         with self._context.state() as state:
             portfolio_id = self._order_portfolio(state, scope, client_id)
             try:
-                note = add_note(
-                    state, client_id, portfolio_id, author=scope.actor, note=request.note
-                )
+                with state.transaction():
+                    note = add_note(
+                        state, client_id, portfolio_id, author=scope.actor, note=request.note
+                    )
+                    AuditLog(state).record(
+                        scope.actor,
+                        "journal.note.add",
+                        "journal_note",
+                        str(note.id),
+                        portfolio_id=portfolio_id,
+                        details={
+                            "client_id": client_id,
+                            "old": None,
+                            "new": {"note_chars": text_length(note.note)},
+                        },
+                    )
             except JournalError as exc:
                 raise NotFoundError(str(exc)) from None
             except ValueError as exc:
@@ -391,14 +405,26 @@ class TcaService:
         scope = _scope(who)
         _check_write(who)
         with self._context.state() as state:
-            rows = state.sql("SELECT portfolio_id FROM journal_notes WHERE id = ?", [note_id])
+            rows = state.sql("SELECT portfolio_id, note FROM journal_notes WHERE id = ?", [note_id])
             if not rows:
                 raise NotFoundError(f"note {note_id} not found")
             portfolio_id = self._owned(state, scope, rows[0]["portfolio_id"], f"note {note_id}")
             try:
-                note = update_note(
-                    state, note_id, portfolio_id, author=scope.actor, note=request.note
-                )
+                with state.transaction():
+                    note = update_note(
+                        state, note_id, portfolio_id, author=scope.actor, note=request.note
+                    )
+                    AuditLog(state).record(
+                        scope.actor,
+                        "journal.note.edit",
+                        "journal_note",
+                        str(note_id),
+                        portfolio_id=portfolio_id,
+                        details={
+                            "old": {"note_chars": text_length(rows[0]["note"])},
+                            "new": {"note_chars": text_length(note.note)},
+                        },
+                    )
             except JournalError as exc:
                 raise NotFoundError(str(exc)) from None
             except ValueError as exc:

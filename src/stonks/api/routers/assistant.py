@@ -44,6 +44,7 @@ from stonks.app.briefings import (
 )
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page, page_of
+from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcInput
 from stonks.assistant.loop import AssistantEvent
 from stonks.auth import Permission
@@ -78,10 +79,14 @@ def list_turns(
     operation_id="clearAssistantFreeze",
     dependencies=needs(Permission.KILLSWITCH_RESUME),
 )
-def clear_freeze(services: ServicesDep, principal: PrincipalDep) -> Response:
-    """Unfreeze your assistant after a burst of writes. Needs a fresh
-    second factor."""
-    services.assistant.clear_freeze(principal)
+def clear_freeze(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    reason: Annotated[Reason, Query(description="Why, kept in the audit log.")],
+) -> Response:
+    """Unfreeze your assistant after a burst of writes. Needs a ``reason``
+    and a fresh second factor."""
+    services.assistant.clear_freeze(principal, reason=reason)
     return Response(status_code=204)
 
 

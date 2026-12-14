@@ -157,7 +157,7 @@ The built-in scheduler runs the loop on the exchange calendar, catches up missed
 uv run python -m stonks.scheduling run          # run until Ctrl+C / SIGTERM
 uv run python -m stonks.scheduling next         # each job's next fire time
 uv run python -m stonks.scheduling runs         # recent runs and their status
-uv run python -m stonks.scheduling run-now tick --as-of 2026-09-25
+uv run python -m stonks.scheduling run-now tick --as-of 2026-09-25 --reason "missed the fire"
 uv run python -m stonks.scheduling check        # deadline check once; exit 1 on a miss
 uv run python -m stonks.scheduling metrics      # Prometheus text metrics
 ```
@@ -469,7 +469,7 @@ Every lab run is a row in `lab_runs` and every trial a row in `lab_trials` (P2).
 uv run stonks backup backup             # backup, verify, prune
 uv run stonks backup list
 uv run stonks backup verify <backup-id>
-uv run stonks backup restore <backup-id> --data-dir /srv/stonks/data-restored
+uv run stonks backup restore <backup-id> --data-dir /srv/stonks/data-restored --reason "bad ingest"
 uv run stonks backup prune
 ```
 
@@ -1148,13 +1148,13 @@ A live book can decide after the close and send before the next open (roadmap 19
 - Before sending, and before each tick decides, every open order is reconciled. While one is `unknown` (a submit that got no answer), that portfolio sends and decides nothing. A kill switch or halt in force at submit time holds the tickets it covers.
 - Before sending, the window runs the `submit` reconcile check and stores its report. It sends only when the check is `clean` or `warn` and no order is `unknown`. Drift opens the `broker_drift` halt as usual.
 - The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and expires at the deadline. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
-- By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Either still sends only tickets inside their window.
+- By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Both need a reason. Either still sends only tickets inside their window.
 - From the shell: `stonks tickets list|show|approve|reject`. The operator sees every ticket, `--user` acts as one person within their role. Approving asks you to type `APPROVE TICKETS` at a terminal and refuses a pipe or a script. API tokens and MCP still cannot approve.
 
 ```bash
 uv run stonks tickets list --status awaiting_approval
 uv run stonks tickets show tkt_0123abcd
-uv run stonks tickets approve tkt_0123abcd tkt_4567ef01   # asks you to type APPROVE TICKETS
+uv run stonks tickets approve tkt_0123abcd tkt_4567ef01 --reason "checked"   # asks you to type APPROVE TICKETS
 uv run stonks tickets reject tkt_0123abcd --reason "price moved"
 ```
 

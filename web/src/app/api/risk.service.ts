@@ -26,8 +26,8 @@ export class RiskService {
   }
 
   /** Replace your own limits; they only ever tighten the system policy. */
-  setMyLimits(limits: Record<string, unknown>) {
-    return unwrap(setMyRiskLimits({ body: { limits } }));
+  setMyLimits(limits: Record<string, unknown>, reason: string) {
+    return unwrap(setMyRiskLimits({ body: { limits, reason } }));
   }
 
   snapshots(query?: ListRiskSnapshotsData['query']) {

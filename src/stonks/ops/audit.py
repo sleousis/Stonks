@@ -27,6 +27,8 @@ _log = get_logger("stonks.ops.audit")
 BackupAction = Literal["backup.create", "backup.verify", "backup.prune", "backup.restore"]
 Outcome = Literal["succeeded", "failed"]
 TARGET_KIND = "backup"
+#: Why a backup was deleted: nobody picks one, the retention policy does.
+PRUNE_REASON = "the retention policy no longer keeps it"
 
 #: Opens the state DB for one write (``AppContext.state`` in the server).
 StateOpener = Callable[[], AbstractContextManager[SqliteState]]

@@ -329,7 +329,11 @@ def test_schedule_says_the_scheduler_is_stopped_and_runs_a_job_now(browse, stack
     # Any other job from the one picker.
     page.get_by_label("Run another job now").select_option("health")
     page.get_by_role("button", name="Run now", exact=True).click()
-    page.get_by_role("dialog").get_by_role("button", name="Run now").click()
+    ticket = page.get_by_role("dialog")
+    # Every run by hand takes a reason for the audit log (REQ-OPS-XC-8).
+    expect(ticket.get_by_role("button", name="Run now")).to_be_disabled()
+    ticket.get_by_label("Reason").fill("e2e check by hand")
+    ticket.get_by_role("button", name="Run now").click()
     expect(toast(page, "Started the")).to_be_visible()
     runs = page.locator("section", has=page.get_by_role("heading", name=re.compile("^Recent runs")))
     expect(runs.locator("tbody tr").first).to_be_visible(timeout=60_000)

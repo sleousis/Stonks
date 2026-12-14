@@ -50,9 +50,9 @@ describe('OperationsService', () => {
   });
 
   it('restores with the typed confirmation, then reads where the data went', async () => {
-    const started = ops.restoreBackup('stonks-1');
+    const started = ops.restoreBackup('stonks-1', 'bad ingest');
     const post = await nextRequest(controller, '/api/backups/stonks-1/restore', 'POST');
-    expect(post.request.body).toEqual({ confirmation: 'RESTORE stonks-1' });
+    expect(post.request.body).toEqual({ confirmation: 'RESTORE stonks-1', reason: 'bad ingest' });
     post.flush({ id: 'job_r' });
     expect((await started).id).toBe('job_r');
 

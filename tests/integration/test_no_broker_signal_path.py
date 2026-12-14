@@ -319,7 +319,9 @@ def _strategies(client: TestClient, owner: dict) -> tuple[str, str]:
 
     # Approve it: the go-live check has no trial days, so the owner uses
     # the documented override with a reason.
-    refused = client.post(f"/api/strategies/{code_id}/promote", headers=owner)
+    refused = client.post(
+        f"/api/strategies/{code_id}/promote", json={"reason": "by hand"}, headers=owner
+    )
     assert refused.status_code == 409
     approved = client.post(
         f"/api/strategies/{code_id}/promote",
@@ -475,7 +477,7 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(
     _link_telegram(client, owner, app, telegram)
     _signals_on_telegram_only(client, owner)
 
-    tick = _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat()})
+    tick = _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat(), "reason": "by hand"})
     # No book trades, so the run has nothing to place: "noop", never an error.
     assert tick["result"]["status"] in ("ok", "noop"), tick["result"]
     _nothing_traded(settings, spy)
@@ -498,7 +500,7 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(
     assert titles == sorted(title for title, _ in expected)
 
     # A rerun of the same day sends nothing twice.
-    _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat()})
+    _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat(), "reason": "by hand"})
     assert _deliver(settings, datetime.now(UTC) + timedelta(seconds=2)) == 0
     assert _sent(telegram, expected) == expected
     _nothing_traded(settings, spy)
@@ -517,7 +519,7 @@ def test_quiet_hours_hold_signals_until_they_end(client, owner, settings, spy, t
     )
     assert quiet.status_code == 200, quiet.text
 
-    _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat()})
+    _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat(), "reason": "by hand"})
     expected = _expected(settings, [code_id, rule_id])
     assert expected
 
@@ -546,7 +548,7 @@ def test_without_a_bot_token_the_rest_works_and_telegram_is_not_offered(
     prefs = client.get("/api/notifications/preferences", headers=owner).json()
     assert "telegram" not in prefs["channels"]
 
-    tick = _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat()})
+    tick = _job(client, owner, "/api/ticks", {"as_of": AS_OF.isoformat(), "reason": "by hand"})
     assert tick["result"]["status"] in ("ok", "noop"), tick["result"]
     _nothing_traded(settings, spy)
     expected = _expected(settings, [code_id, rule_id])

@@ -43,6 +43,7 @@ const ACTIONS: Readonly<Record<string, string>> = {
   'auth.logout': msg('Signed out'),
   'auth.token.create': msg('API token created'),
   'auth.token.revoke': msg('API token revoked'),
+  'auth.token.use': msg('API token used'),
   'user.create': msg('Account made by an admin'),
   'user.role': msg('Role changed'),
   'user.risk_policy': msg('Risk settings changed'),

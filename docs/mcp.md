@@ -367,8 +367,8 @@ These stay out of MCP on purpose. The parity test
   and new status, survival results and warnings, the draft being registered,
   or the tick request, active strategies and broker mode) and sends nothing
   mutating. Clients should show the preview to the user before confirming.
-- `run_tick` defaults to `dry_run: true`. A real tick (`dry_run: false`) is
-  allowed only when `GET /api/brokers` reports `kind: "simulated"`, or
+- `run_tick` defaults to `dry_run: true`. A real tick (`dry_run: false`) needs
+  a `reason`, kept in the audit log, and is allowed only when `GET /api/brokers` reports `kind: "simulated"`, or
   `kind: "alpaca"` with `paper: true`. A non-paper Alpaca broker is refused
   whatever `allow_live` says. So is any other or unreadable answer, including
   the route failing. Live ticks belong in the CLI or UI.

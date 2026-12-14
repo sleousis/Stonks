@@ -29,7 +29,6 @@ from stonks.auth import Permission
 router = APIRouter(route_class=SafeJSONRoute, tags=["model-versions"], responses=PROBLEM_RESPONSES)
 
 Version = Annotated[int, Path(ge=1, le=1_000_000)]
-ChangeBody = Annotated[VersionChangeRequest | None, Body()]
 
 
 @router.get(
@@ -88,7 +87,7 @@ def swap_version(
     version: Version,
     services: ServicesDep,
     principal: PrincipalDep,
-    body: ChangeBody = None,
+    body: VersionChangeRequest,
 ) -> ModelVersionView:
     """Make the candidate live: the next tick trades it for everyone on the
     strategy, so only its author or an admin may. Needs a passing
@@ -98,7 +97,6 @@ def swap_version(
     so the swap never lands inside one. Needs
     a second factor from the last few minutes (step-up), so API tokens get
     403."""
-    body = body or VersionChangeRequest()
     return services.model_versions.swap(
         strategy_id,
         version,
@@ -120,11 +118,10 @@ def reject_version(
     version: Version,
     services: ServicesDep,
     principal: PrincipalDep,
-    body: ChangeBody = None,
+    body: VersionChangeRequest,
 ) -> ModelVersionView:
     """Drop a candidate: the strategy's author or an admin. Needs a
     ``reason`` (422 without one)."""
-    body = body or VersionChangeRequest()
     return services.model_versions.reject(
         strategy_id, version, actor=principal.actor, reason=body.reason, principal=principal
     )
