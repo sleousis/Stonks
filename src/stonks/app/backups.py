@@ -34,6 +34,7 @@ from stonks.ops.backup import (
     BackupError,
     DataPaths,
     configured_target,
+    prepare_backup,
     read_manifest,
     run_configured_backup,
     verify_backup,
@@ -43,6 +44,9 @@ from stonks.scheduling.jobs import SCHEDULER_ACTOR
 
 BACKUP_JOB = "backup"
 RESTORE_JOB = "backup_restore"
+#: Brings the bar links the next backup starts from up to date. It writes no
+#: lake row, so it runs beside ingests, on a lane of its own.
+PREPARE_JOB = "backup_prepare"
 #: Who a backup nobody asked for by name is audited under (the scheduler's
 #: in-process job, a direct call).
 SYSTEM_ACTOR = "service:system"
@@ -57,6 +61,13 @@ class BackupResultView(BaseModel):
     backup_id: str
     #: Older backups the ``[backup.retention]`` policy removed.
     pruned: list[str]
+
+
+class PrepareResultView(BaseModel):
+    #: Bar files linked for the next backup, and the series that were new or
+    #: changed. Zero where a backup cannot reuse links.
+    files: int = 0
+    series_changed: int = 0
 
 
 class BackupView(BaseModel):
@@ -115,6 +126,23 @@ class BackupService:
             requeue=False,
             time_limited=False,
         )
+        # It stops at once for a restart and goes on from the links it made.
+        runner.register(
+            PREPARE_JOB,
+            self._handle_prepare,
+            lock="backup_prepare",
+            cancellable=True,
+            restart="rerun",
+        )
+
+    def submit_prepare(self) -> Job:
+        """Link the bar files for the next backup while the app works on, so
+        the backup an update takes is short (REQ-OPS-CD-18). A preparation
+        already under way is returned instead of a second one."""
+        for job in self._runner.store.pending([PREPARE_JOB]):
+            if self._runner.is_tracked(job.id):
+                return job
+        return self._runner.submit(PREPARE_JOB, {})
 
     def submit(
         self,
@@ -185,6 +213,14 @@ class BackupService:
         outcome: Outcome = "succeeded" if report.ok else "failed"
         self._audit(actor, "backup.verify", backup_id, outcome, {"problems": problems[:20]})
         return VerifyView(backup_id=backup_id, ok=report.ok, problems=problems)
+
+    def confirm(self, backup_id: str, *, actor: str = SYSTEM_ACTOR) -> VerifyView:
+        """The check a backup job made before it stored ``backup_id``, for the
+        update that waits drained: the same files are not read a second time
+        (REQ-OPS-CD-18). Audited like :meth:`verify`."""
+        self._path(backup_id)
+        self._audit(actor, "backup.verify", backup_id, "succeeded", {"checked_by": "backup job"})
+        return VerifyView(backup_id=backup_id, ok=True, problems=[])
 
     def submit_restore(
         self, backup_id: str, request: RestoreRequest, *, owner_id: str | None = None
@@ -281,6 +317,21 @@ class BackupService:
         # verify, prune) under the job's root.
         actor = str(params.get("actor") or SCHEDULER_ACTOR)
         return self.run(cancel=ctx.check_cancelled, actor=actor, job_id=ctx.job_id)
+
+    def _handle_prepare(self, params: dict[str, Any], ctx: JobContext) -> PrepareResultView:
+        settings = self._ctx.settings
+        with self._ctx.lake() as lake:
+            parquet = lake.bar_backend == "parquet"
+        if not parquet:
+            return PrepareResultView()
+        linked = prepare_backup(
+            DataPaths.from_settings(settings).bars_root,
+            configured_target(settings),
+            cancel=ctx.check_cancelled,
+        )
+        if linked is None:
+            return PrepareResultView()
+        return PrepareResultView(files=linked.files, series_changed=linked.changed)
 
     def _handle_restore(self, params: dict[str, Any], ctx: JobContext) -> RestoreResultView:
         backup_id = str(params["backup_id"])

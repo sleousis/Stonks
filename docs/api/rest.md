@@ -334,6 +334,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | POST | `/api/deploy/audit` | Post Deploy Audit | `deploy.agent` | [DeployAuditRecord](#deployauditrecord) | [AuditResult](#auditresult) |
 | POST | `/api/deploy/backup` | Start Deploy Backup | `app.restart` |  | [DeployBackupView](#deploybackupview) |
+| POST | `/api/deploy/backup/prepare` | Prepare Deploy Backup | `app.restart` |  | [DeployBackupView](#deploybackupview) |
 | GET | `/api/deploy/backup/{job_id}` | Get Deploy Backup | `app.restart` |  | [DeployBackupView](#deploybackupview) |
 | POST | `/api/deploy/backup/{job_id}/verify` | Verify Deploy Backup | `app.restart` |  | [stonks__app__backups__VerifyView](#stonks__app__backups__verifyview) |
 | POST | `/api/deploy/banner` | Set Deploy Banner | `app.restart` | [BannerRequest](#bannerrequest) | [BannerView](#bannerview) |
@@ -3025,6 +3026,7 @@ Your demo portfolio. ``exists`` is false until you open one: then the other fiel
 | `backup_id` | string \| null | no |  |
 | `error` | string \| null | no |  |
 | `id` | string | yes |  |
+| `progress_at` | date-time \| null | no |  |
 | `status` | string | yes |  |
 
 ### DeployCommand

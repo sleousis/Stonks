@@ -19,7 +19,9 @@ from stonks.ops.backup import (
     DataPaths,
     LocalFilesystemTarget,
     create_backup,
+    prepare_backup,
     run_backup,
+    sweep_deleted,
     verify_backup,
 )
 from stonks.ops.config import BackupRetention
@@ -63,6 +65,12 @@ def _seed(root: Path, *, backend="duckdb") -> DataPaths:
     (paths.artifacts / "strat-1" / "meta.json").write_text('{"id": "strat-1"}')
     (paths.artifacts / "strat-1" / "reports" / "oos.json").write_text("{}")
     return paths
+
+
+def _names(root: Path) -> list[str]:
+    """What lies in a backups folder, without the work lock and the links
+    kept for the next backup."""
+    return sorted(p.name for p in root.iterdir() if p.name not in (".backup.lock", "bars.spare"))
 
 
 def _fresh(root: Path) -> DataPaths:
@@ -461,7 +469,7 @@ def test_run_backup_refuses_a_backup_without_the_stores_and_keeps_the_old_ones(t
         run_backup(wrong, target, retention, now=start + timedelta(days=1))
     assert [r.id for r in target.list()] == [good.id]
     # The refused one is renamed ``.deleting`` and removed in the background.
-    names = [p.name for p in (tmp_path / "backups").iterdir()]
+    names = _names(tmp_path / "backups")
     assert [n for n in names if not n.endswith(".deleting")] == [good.id]
 
 
@@ -590,11 +598,12 @@ def test_a_cancelled_backup_stops_at_once_and_leaves_no_backup(tmp_path):
     with pytest.raises(Stop):
         run_backup(src, target, None, cancel=cancel)
     assert target.list() == []
-    names = [p.name for p in (tmp_path / "backups").iterdir()]
+    names = _names(tmp_path / "backups")
     assert not [n for n in names if n.endswith(".partial")]
 
     run_backup(src, target, None)
-    names = [p.name for p in (tmp_path / "backups").iterdir()]
+    sweep_deleted(tmp_path / "backups")
+    names = _names(tmp_path / "backups")
     assert len(names) == 1 and not names[0].endswith((".partial", ".deleting"))
 
 
@@ -639,7 +648,8 @@ def test_pruning_sweeps_leftover_deleting_folders(tmp_path):
             BackupRetention(daily=1, weekly=0, monthly=0),
             now=start + timedelta(days=day),
         )
-    names = sorted(p.name for p in (tmp_path / "backups").iterdir())
+    sweep_deleted(tmp_path / "backups")
+    names = _names(tmp_path / "backups")
     assert names == [target.list()[0].id]
 
 
@@ -660,6 +670,228 @@ def test_parquet_backup_from_before_the_index_still_verifies(tmp_path):
     assert verify_backup(backup).ok
     (backup / "lake" / "bars" / _bar_files(backup)[0]).unlink()
     assert not verify_backup(backup).ok
+
+
+# ---- links are reused and nobody waits for a removal (REQ-OPS-CD-18) ----------------
+
+
+ONE_A_DAY = BackupRetention(daily=1, weekly=0, monthly=0)
+START = datetime(2026, 9, 1, 3, tzinfo=UTC)
+
+
+def _spy_links(monkeypatch) -> list[str]:
+    from stonks.store import bars_mirror
+
+    made: list[str] = []
+    real = bars_mirror._link_or_copy
+
+    def spy(src: str, dst: str) -> None:
+        made.append("/".join(Path(dst).parts[-3:-1]))
+        real(src, dst)
+
+    monkeypatch.setattr(bars_mirror, "_link_or_copy", spy)
+    return made
+
+
+def _bytes_under(root: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in root.rglob("*.parquet")
+        if p.is_file()
+    }
+
+
+def _rewrite(paths: DataPaths, ticker: str, close: float) -> None:
+    frame = _bars(ticker, n=5)
+    frame["close"] = close
+    with DuckDBLake(paths.lake, bar_backend="parquet") as lake:
+        lake.upsert_bars(frame, Interval.DAY_1)
+
+
+def test_the_next_backup_links_only_what_changed_and_still_stands_alone(tmp_path, monkeypatch):
+    """The links of the pruned backup become the next one's, which is still
+    a whole folder: it restores alone, to the data of its own moment."""
+    import shutil
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    root = tmp_path / "backups"
+    target = LocalFilesystemTarget(root)
+    run_backup(src, target, ONE_A_DAY, now=START)
+    run_backup(src, target, ONE_A_DAY, now=START + timedelta(days=1))
+    assert (root / "bars.spare").is_dir()
+
+    _rewrite(src, "BBB.US", 42.0)
+    live = _bytes_under(src.bars_root)
+    made = _spy_links(monkeypatch)
+    ref = run_backup(src, target, ONE_A_DAY, now=START + timedelta(days=2)).ref
+    assert made == ["ticker=BBB.US/year=2024"]
+    sweep_deleted(root)
+    alone = tmp_path / "alone" / ref.id
+    shutil.copytree(target.fetch(ref.id), alone)
+    _rewrite(src, "BBB.US", 7.0)  # later writes never reach the backup
+    shutil.rmtree(root)
+    assert verify_backup(alone).ok
+    assert _bytes_under(alone / "lake" / "bars") == live
+    restored = _fresh(tmp_path / "restored")
+    restore_backup(alone, restored)
+    assert _bar_count(restored.lake) == 35
+    with DuckDBLake(restored.lake, read_only=True) as lake:
+        closes = lake.sql("SELECT DISTINCT close FROM bars WHERE ticker = 'BBB.US'")
+    assert closes["close"].tolist() == [42.0]
+
+
+def test_a_backup_does_not_wait_for_the_pruned_one_to_be_deleted(tmp_path, monkeypatch):
+    """The deletes of 2026-12-14 ran 8 to 96 minutes inside the job a deploy
+    waited for. The next backup does not wait for them either."""
+    from stonks.ops import backup as backup_mod
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    root = tmp_path / "backups"
+    target = LocalFilesystemTarget(root)
+    go_on = threading.Event()
+    real = backup_mod._remove_tree
+
+    def slow(path, cancel=None):
+        assert go_on.wait(60)
+        real(path, cancel)
+
+    monkeypatch.setattr(backup_mod, "_remove_tree", slow)
+    try:
+        for day in range(4):
+            result = run_backup(src, target, ONE_A_DAY, now=START + timedelta(days=day))
+        assert len(result.pruned) == 1
+        assert [r.id for r in target.list()] == [result.ref.id]
+        assert len([n for n in _names(root) if n.endswith(".deleting")]) == 3
+    finally:
+        go_on.set()
+    sweep_deleted(root)
+    assert _names(root) == [result.ref.id]
+
+
+def test_preparing_leaves_the_backup_little_to_link(tmp_path, monkeypatch):
+    """What a deploy runs before it drains the app: no backup yet, so the
+    links are made beside the running app, and the backup only adds what
+    was written since."""
+    src = _seed(tmp_path / "data", backend="parquet")
+    root = tmp_path / "backups"
+    target = LocalFilesystemTarget(root)
+    first = prepare_backup(src.bars_root, target)
+    assert first is not None and first.changed > 0
+    assert target.list() == []
+    _rewrite(src, "AAA.US", 42.0)
+    made = _spy_links(monkeypatch)
+    ref = run_backup(src, target, None, now=START).ref
+    assert made == ["ticker=AAA.US/year=2024"]
+    assert verify_backup(target.fetch(ref.id)).ok
+    assert not (root / "bars.spare").exists()
+
+
+def test_nothing_is_prepared_on_another_disk(tmp_path, monkeypatch):
+    from stonks.ops import disk
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    target = LocalFilesystemTarget(tmp_path / "backups")
+    monkeypatch.setattr(disk, "same_disk", lambda a, b: False)
+    assert prepare_backup(src.bars_root, target) is None
+    ref = run_backup(src, target, None, now=START).ref
+    assert verify_backup(target.fetch(ref.id)).ok
+
+
+def test_a_stopped_backup_keeps_its_links_for_the_next(tmp_path, monkeypatch):
+    class Stop(Exception):
+        pass
+
+    from stonks.ops import backup as backup_mod
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    target = LocalFilesystemTarget(tmp_path / "backups")
+
+    def stop(*args, **kwargs):
+        raise Stop
+
+    with monkeypatch.context() as patched:
+        patched.setattr(backup_mod, "_lake_facts", stop)
+        with pytest.raises(Stop):
+            run_backup(src, target, None, now=START)
+    assert target.list() == []
+    made = _spy_links(monkeypatch)
+    run_backup(src, target, None, now=START)
+    assert made == []
+
+
+def test_the_links_of_a_killed_backup_are_used_again(tmp_path, monkeypatch):
+    """A process that dies leaves ``<id>.partial``. The next backup takes its
+    links and clears the rest away."""
+    src = _seed(tmp_path / "data", backend="parquet")
+    root = tmp_path / "backups"
+    target = LocalFilesystemTarget(root)
+    made_by_the_dead = create_backup(src, root, now=START)
+    made_by_the_dead.rename(root / f"{made_by_the_dead.name}.partial")
+    made = _spy_links(monkeypatch)
+    ref = run_backup(src, target, None, now=START + timedelta(days=1)).ref
+    assert made == []
+    sweep_deleted(root)
+    assert _names(root) == [ref.id]
+
+
+def test_links_that_failed_the_check_are_not_used_again(tmp_path, monkeypatch):
+    from stonks.ops import backup as backup_mod
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    root = tmp_path / "backups"
+    real = backup_mod.verify_backup
+
+    def damaged(backup, **kwargs):
+        next((backup / "lake" / "bars").rglob("part-0.parquet")).unlink()
+        return real(backup, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(backup_mod, "verify_backup", damaged)
+        with pytest.raises(BackupError, match="failed verification"):
+            run_backup(src, LocalFilesystemTarget(root), None, now=START)
+    assert not (root / "bars.spare").exists()
+
+
+def test_a_pruned_backup_that_cannot_be_renamed_stays_whole(tmp_path, monkeypatch):
+    """A file in it is open on Windows: the new backup still counts, and the
+    old one is pruned by a later run."""
+    from stonks.ops import backup as backup_mod
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    target = LocalFilesystemTarget(tmp_path / "backups")
+    old = run_backup(src, target, ONE_A_DAY, now=START).ref
+
+    def in_use(path):
+        raise PermissionError("in use")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(backup_mod, "_set_aside", in_use)
+        result = run_backup(src, target, ONE_A_DAY, now=START + timedelta(days=1))
+    assert result.pruned == []
+    assert verify_backup(target.fetch(old.id)).ok
+    again = run_backup(src, target, ONE_A_DAY, now=START + timedelta(days=2))
+    assert set(again.pruned) == {old.id, result.ref.id}
+
+
+def test_a_backup_waits_for_a_running_preparation_and_can_be_cancelled(tmp_path):
+    from stonks.ops.backup import _working_in
+
+    class Stop(Exception):
+        pass
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    root = tmp_path / "backups"
+    asked = {"n": 0}
+
+    def cancel():
+        asked["n"] += 1
+        if asked["n"] > 8:
+            raise Stop
+
+    with _working_in(root, lambda: None), pytest.raises(Stop):
+        run_backup(src, LocalFilesystemTarget(root), None, cancel=cancel)
+    assert LocalFilesystemTarget(root).list() == []
+    run_backup(src, LocalFilesystemTarget(root), None)
 
 
 # ---- free space before a backup (REQ-OPS-BAK-21) ------------------------------------
@@ -700,7 +932,7 @@ def test_a_backup_too_big_for_its_disk_fails_first_and_keeps_the_old_ones(tmp_pa
     assert "needs about" in message and "1.0 KB free" in message
     assert "older backups were kept" in message
     # Nothing was started: no new folder, and the old backup is untouched.
-    assert [p.name for p in (tmp_path / "backups").iterdir()] == [good.id]
+    assert _names(tmp_path / "backups") == [good.id]
     assert verify_backup(target.fetch(good.id)).ok
 
 
