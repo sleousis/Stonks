@@ -276,6 +276,20 @@ export type AgreementView = {
 };
 
 /**
+ * AlertEmailUpdate
+ *
+ * Another address for alert emails. It gets a confirmation link and no
+ * alert until someone opens it (REQ-NOTIF-MAIL-8). Your account address
+ * takes effect at once.
+ */
+export type AlertEmailUpdate = {
+    /**
+     * Address
+     */
+    address: string;
+};
+
+/**
  * AlertView
  */
 export type AlertView = {
@@ -12086,6 +12100,18 @@ export type MfaCodeRequest = {
 };
 
 /**
+ * MfaRecoveryView
+ *
+ * A request to reset a lost second factor (REQ-ACCT-REG-15).
+ */
+export type MfaRecoveryView = {
+    /**
+     * Due At
+     */
+    due_at?: string | null;
+};
+
+/**
  * MfaView
  */
 export type MfaView = {
@@ -15651,9 +15677,17 @@ export type PasswordChangeRequest = {
  */
 export type PasswordResetByLinkRequest = {
     /**
+     * Code
+     */
+    code?: string | null;
+    /**
      * Password
      */
     password: string;
+    /**
+     * Recovery Code
+     */
+    recovery_code?: string | null;
     /**
      * Token
      */
@@ -17416,6 +17450,14 @@ export type PreferencesUpdate = {
  * PreferencesView
  */
 export type PreferencesView = {
+    /**
+     * Alert Email
+     */
+    alert_email?: string | null;
+    /**
+     * Alert Email Pending
+     */
+    alert_email_pending?: string | null;
     /**
      * Channel Defaults
      */
@@ -32630,6 +32672,55 @@ export type ListPortfolioAuditResponses = {
 
 export type ListPortfolioAuditResponse = ListPortfolioAuditResponses[keyof ListPortfolioAuditResponses];
 
+export type ConfirmAlertEmailData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/alert-email/confirm';
+};
+
+export type ConfirmAlertEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmAlertEmailError = ConfirmAlertEmailErrors[keyof ConfirmAlertEmailErrors];
+
+export type ConfirmAlertEmailResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ConfirmAlertEmailResponse = ConfirmAlertEmailResponses[keyof ConfirmAlertEmailResponses];
+
 export type CheckAuthData = {
     body?: never;
     path?: never;
@@ -33227,6 +33318,202 @@ export type ConfirmMfaEnrolmentResponses = {
 
 export type ConfirmMfaEnrolmentResponse = ConfirmMfaEnrolmentResponses[keyof ConfirmMfaEnrolmentResponses];
 
+export type CancelMfaRecoveryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/mfa/recovery';
+};
+
+export type CancelMfaRecoveryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CancelMfaRecoveryError = CancelMfaRecoveryErrors[keyof CancelMfaRecoveryErrors];
+
+export type CancelMfaRecoveryResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type CancelMfaRecoveryResponse = CancelMfaRecoveryResponses[keyof CancelMfaRecoveryResponses];
+
+export type GetMfaRecoveryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/mfa/recovery';
+};
+
+export type GetMfaRecoveryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetMfaRecoveryError = GetMfaRecoveryErrors[keyof GetMfaRecoveryErrors];
+
+export type GetMfaRecoveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: MfaRecoveryView;
+};
+
+export type GetMfaRecoveryResponse = GetMfaRecoveryResponses[keyof GetMfaRecoveryResponses];
+
+export type RequestMfaRecoveryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/mfa/recovery';
+};
+
+export type RequestMfaRecoveryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestMfaRecoveryError = RequestMfaRecoveryErrors[keyof RequestMfaRecoveryErrors];
+
+export type RequestMfaRecoveryResponses = {
+    /**
+     * Successful Response
+     */
+    202: AcceptedView;
+};
+
+export type RequestMfaRecoveryResponse = RequestMfaRecoveryResponses[keyof RequestMfaRecoveryResponses];
+
+export type ConfirmMfaRecoveryData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/mfa/recovery/confirm';
+};
+
+export type ConfirmMfaRecoveryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmMfaRecoveryError = ConfirmMfaRecoveryErrors[keyof ConfirmMfaRecoveryErrors];
+
+export type ConfirmMfaRecoveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: MfaRecoveryView;
+};
+
+export type ConfirmMfaRecoveryResponse = ConfirmMfaRecoveryResponses[keyof ConfirmMfaRecoveryResponses];
+
 export type VerifyMfaData = {
     body: MfaCodeRequest;
     path?: never;
@@ -33732,6 +34019,55 @@ export type ResetPasswordByLinkResponses = {
 };
 
 export type ResetPasswordByLinkResponse = ResetPasswordByLinkResponses[keyof ResetPasswordByLinkResponses];
+
+export type RequestMfaRecoveryByResetLinkData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password/reset/lost-factor';
+};
+
+export type RequestMfaRecoveryByResetLinkErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestMfaRecoveryByResetLinkError = RequestMfaRecoveryByResetLinkErrors[keyof RequestMfaRecoveryByResetLinkErrors];
+
+export type RequestMfaRecoveryByResetLinkResponses = {
+    /**
+     * Successful Response
+     */
+    202: AcceptedView;
+};
+
+export type RequestMfaRecoveryByResetLinkResponse = RequestMfaRecoveryByResetLinkResponses[keyof RequestMfaRecoveryByResetLinkResponses];
 
 export type RegenerateRecoveryCodesData = {
     body?: never;
@@ -43378,6 +43714,88 @@ export type ListNotificationsResponses = {
 };
 
 export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
+
+export type ClearAlertEmailData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/alert-email';
+};
+
+export type ClearAlertEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClearAlertEmailError = ClearAlertEmailErrors[keyof ClearAlertEmailErrors];
+
+export type ClearAlertEmailResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type ClearAlertEmailResponse = ClearAlertEmailResponses[keyof ClearAlertEmailResponses];
+
+export type SetAlertEmailData = {
+    body: AlertEmailUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/alert-email';
+};
+
+export type SetAlertEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAlertEmailError = SetAlertEmailErrors[keyof SetAlertEmailErrors];
+
+export type SetAlertEmailResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type SetAlertEmailResponse = SetAlertEmailResponses[keyof SetAlertEmailResponses];
 
 export type ClearNotificationsData = {
     body?: never;

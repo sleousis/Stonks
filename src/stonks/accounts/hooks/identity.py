@@ -22,6 +22,7 @@ _SECRET_ONLY: tuple[tuple[str, str], ...] = (
     ("recovery_codes", "user_id"),
     ("account_tokens", "user_id"),
     ("account_emails", "user_id"),
+    ("mfa_recovery_requests", "user_id"),
     ("idempotency_keys", "user_id"),
     ("sessions", "user_id"),
 )

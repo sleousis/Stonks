@@ -51,18 +51,21 @@ def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -
         with SqliteState(path) as state:
             yield state
 
+    mailer = mailer_from_env()
     auth = AuthService(factory, settings=settings.auth)
     signup = SignupService(
         factory,
         auth=auth,
         settings=lambda: settings.accounts.signup,
-        mailer=mailer_from_env(),
+        mailer=mailer,
         clock=lambda: now,
     )
     purged = signup.purge_unverified()
     expired = DataExportService(factory, data_dir=lambda: path.parent, clock=lambda: now).expire()
     with SqliteState(path) as state:
-        deletion = AccountDeletion(state, clock=lambda: now, data_dir=path.parent).run_due()
+        deletion = AccountDeletion(
+            state, clock=lambda: now, data_dir=path.parent, mailer=mailer
+        ).run_due()
     cutoff = _iso(now - timedelta(days=KEEP_DAYS))
     with SqliteState(path) as state, state.transaction():
         attempts = state.execute(

@@ -174,7 +174,10 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.signup.per_ip_per_hour`, `per_ip_per_day` | unset (no limit, Owner S7) | Sign-up attempts from one client IP. |
 | `accounts.signup.emails_per_address_per_hour`, `per_day` | unset (no limit, Owner S7) | Verification, already-registered and reset emails to one address. |
 | `accounts.signup.verify_link_hours` | `24` | |
+| `accounts.signup.resend_per_hour` | `5` | New confirm links one account may ask for an hour |
 | `accounts.signup.reset_link_minutes` | `30` | |
+| `accounts.signup.recovery_link_hours` | `24` | Link that confirms a lost second factor reset |
+| `accounts.signup.recovery_wait_hours` | `72` | Wait before that reset takes effect, cancellable when signed in |
 | `accounts.signup.unverified_days` | `7` | Then the account is purged. |
 | `accounts.signup.captcha` | `none` | `none`, `turnstile`, `hcaptcha`. Site key in settings, secret in `STONKS_CAPTCHA_SECRET`. |
 | `accounts.signup.notify_admins` | `approval_only` | `approval_only` or `every_account`. |

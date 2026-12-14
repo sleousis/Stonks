@@ -19,6 +19,7 @@ from stonks.auth.principal import Principal
 from stonks.auth.service import AuthService
 from stonks.notify.events import Event
 from stonks.quotas.service import QuotaService, QuotaUse
+from stonks.signup.mailer import TransactionalMailer, mailer_from_env
 from stonks.store.state import SqliteState
 
 DELETE_PHRASE = "DELETE"
@@ -84,6 +85,11 @@ class AccountService:
 
     # ---- deletion ------------------------------------------------------------------
 
+    @staticmethod
+    def _mailer() -> TransactionalMailer:
+        """The account email queue (the deletion emails)."""
+        return mailer_from_env()
+
     def deletion_blockers(self, principal: Principal) -> dict:
         """What stops the person deleting the account now, and the positions
         that stay at their broker (the dialog shows both before they type
@@ -108,6 +114,6 @@ class AccountService:
             raise ValidationError("type DELETE to confirm")
         self._auth.check_own_password(principal, password)
         with self._ctx.state() as state:
-            AccountDeletion(state, data_dir=data_dir(self._ctx)).request(
+            AccountDeletion(state, data_dir=data_dir(self._ctx), mailer=self._mailer()).request(
                 principal.user_id, actor=principal.actor, ip=ip
             )

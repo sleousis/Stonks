@@ -8,6 +8,12 @@ urgency to that one person: a feed row always, Web Push and Telegram when
 they have them (both are on by default for ``system``). The worker sends
 within its poll interval.
 
+Security mails (REQ-ACCT-REG-18): a sign-in from a new device, a password
+change or reset and a second factor reset also go out as a ``security``
+account email, which ignores alert preferences, so the person hears even
+with email alerts off. The event then skips the email channel, so nobody
+gets the same mail twice.
+
 The text names what happened, the device and the network, never a secret
 or a full IP address on push services. Every notice links to the session
 list in the profile, where the person can sign out every other session.
@@ -18,7 +24,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal, get_args
 
 from stonks.notify.events import Audience, Event
@@ -26,6 +32,7 @@ from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
     from stonks.notify.settings import NotifySettings
+    from stonks.signup.mailer import TransactionalMailer
 
 #: ``sign_in``: a full sign-in from a new device or after failed tries.
 #: The rest are credential changes.
@@ -86,6 +93,18 @@ class SecurityNotice:
 
 
 SecurityNotifier = Callable[[SqliteState, SecurityNotice], None]
+#: Queue the security email for a notice; True when one was queued.
+SecurityMail = Callable[[SqliteState, SecurityNotice, Event], bool]
+
+#: Credential changes that always go out as a security email too.
+MAILED_KINDS: frozenset[str] = frozenset({"password_changed", "password_reset", "mfa_reset"})
+
+
+def mails_notice(notice: SecurityNotice) -> bool:
+    """This notice also goes out as a security email (REQ-ACCT-REG-18)."""
+    if notice.kind == "sign_in":
+        return notice.new_device
+    return notice.kind in MAILED_KINDS
 
 
 def describe_device(user_agent: str | None) -> str:
@@ -220,15 +239,33 @@ def _event(notice: SecurityNotice, title: str, body: str) -> Event:
 
 def router_notifier(
     publish: Callable[[SqliteState, Event], object],
+    mail: SecurityMail | None = None,
 ) -> SecurityNotifier:
     """A notifier over ``publish(state, event)`` (the app passes the
-    configured notification router)."""
+    configured notification router) and, for the notices
+    :func:`mails_notice` names, ``mail`` (the security email)."""
 
     def notify(state: SqliteState, notice: SecurityNotice) -> None:
-        if notice.worth_sending:
-            publish(state, notice_event(notice))
+        if not notice.worth_sending:
+            return
+        event = notice_event(notice)
+        if mail is not None and mails_notice(notice) and mail(state, notice, event):
+            event = replace(event, skip_channels=("email",))
+        publish(state, event)
 
     return notify
+
+
+def security_mail(mailer: TransactionalMailer) -> SecurityMail:
+    """A :data:`SecurityMail` over the account email queue."""
+    from stonks.signup.mailer import queue_security_email
+
+    def mail(state: SqliteState, notice: SecurityNotice, event: Event) -> bool:
+        return queue_security_email(
+            mailer, state, notice.user_id, event.title, event.body, SESSIONS_LINK
+        )
+
+    return mail
 
 
 def configured_notifier(settings: NotifySettings | None = None) -> SecurityNotifier:
@@ -240,4 +277,6 @@ def configured_notifier(settings: NotifySettings | None = None) -> SecurityNotif
 
         return configured_router(state, settings).publish(event)
 
-    return router_notifier(publish)
+    from stonks.signup.mailer import mailer_from_env
+
+    return router_notifier(publish, security_mail(mailer_from_env()))

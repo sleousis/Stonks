@@ -29,7 +29,8 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
 /**
  * Choose a new password (`/password/reset#t=...`, section 5.9). Spends the
  * link, signs out every session and token, then sends the person to sign
- * in. The second factor stays as it is.
+ * in. The second factor stays as it is: an account that has one also
+ * enters a code or a recovery code before the new password is set.
  */
 @Component({
   selector: 'app-reset-password-page',
@@ -75,6 +76,57 @@ type ResetStep = 'form' | 'done' | 'used' | 'invalid';
                 <span id="reset-new-error" class="error">{{ e }}</span>
               }
             </div>
+            @if (needsFactor()) {
+              <div class="field">
+                <label for="reset-code">{{
+                  useRecovery() ? ('Recovery code' | t) : ('Code from your authenticator app' | t)
+                }}</label>
+                <input
+                  id="reset-code"
+                  class="input"
+                  formControlName="code"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  [attr.inputmode]="useRecovery() ? 'text' : 'numeric'"
+                  [attr.autocomplete]="useRecovery() ? 'off' : 'one-time-code'"
+                  [attr.aria-invalid]="!!codeError()"
+                  [attr.aria-describedby]="
+                    codeError() ? 'reset-factor-hint reset-code-error' : 'reset-factor-hint'
+                  "
+                />
+                <span id="reset-factor-hint" class="hint">{{
+                  'A new password never skips two-step sign-in.' | t
+                }}</span>
+                @if (codeError(); as e) {
+                  <span id="reset-code-error" class="error">{{ e }}</span>
+                }
+                <button type="button" class="text-link" (click)="toggleRecovery()">
+                  {{
+                    useRecovery()
+                      ? ('Use the app code' | t)
+                      : ('Lost your phone? Use a recovery code' | t)
+                  }}
+                </button>
+                @if (recoverySent()) {
+                  <p class="callout" role="status" data-testid="recovery-sent">
+                    {{
+                      'Check your email and open the link. Two-step sign-in resets after the wait the email names, unless a signed-in device cancels it. Then ask for a new password link.'
+                        | t
+                    }}
+                  </p>
+                } @else if (useRecovery()) {
+                  <button
+                    type="button"
+                    class="text-link"
+                    data-testid="lost-both"
+                    [disabled]="busy()"
+                    (click)="requestRecovery()"
+                  >
+                    {{ 'Lost the recovery codes too? Reset two-step sign-in by email' | t }}
+                  </button>
+                }
+              </div>
+            }
             <button
               type="submit"
               class="btn btn-primary wide"
@@ -142,8 +194,16 @@ export class ResetPasswordPage implements OnInit {
   private readonly serverError = signal<string | null>(null);
   private token: string | null = null;
 
+  /** The account has a second factor: the reset also needs a code (REQ-ACCT-REG-8). */
+  protected readonly needsFactor = signal(false);
+  protected readonly useRecovery = signal(false);
+  protected readonly codeError = signal<string | null>(null);
+  /** The lost second factor link was mailed (REQ-ACCT-REG-15). */
+  protected readonly recoverySent = signal(false);
+
   protected readonly form = this.fb.group({
     password: ['', [Validators.required, passwordPolicy(PASSWORD_MIN, PASSWORD_MAX)]],
+    code: [''],
   });
 
   constructor() {
@@ -183,21 +243,66 @@ export class ResetPasswordPage implements OnInit {
       this.form.markAllAsTouched();
       return;
     }
+    const factor = this.form.controls.code.value.trim();
+    if (this.needsFactor() && !factor) {
+      this.codeError.set(t(this.useRecovery() ? 'Enter a recovery code.' : 'Enter the code.'));
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
+    this.codeError.set(null);
     try {
-      await this.auth.resetPassword(this.token, this.form.controls.password.value);
+      await this.auth.resetPassword(
+        this.token,
+        this.form.controls.password.value,
+        !this.needsFactor()
+          ? {}
+          : this.useRecovery()
+            ? { recovery_code: factor }
+            : { code: factor },
+      );
       this.form.reset();
       this.go('done');
     } catch (err) {
       const code = problemCode(err);
       const field = fieldCodes(err)['password'];
-      if (code === 'link_used') this.go('used');
+      if (code === 'second_factor_required') {
+        this.needsFactor.set(true);
+        queueMicrotask(() => document.getElementById('reset-code')?.focus());
+      } else if (code === 'invalid_credentials') {
+        this.form.controls.code.reset('');
+        this.codeError.set(t("That code didn't work. Try the newest one."));
+      } else if (code === 'link_used') this.go('used');
       else if (code === 'link_invalid') this.go('invalid');
       else if (field && fieldMessage(field)) {
         this.form.controls.password.reset('', { emitEvent: false });
         this.serverError.set(fieldMessage(field));
       } else this.error.set(formMessage(err));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected toggleRecovery(): void {
+    this.useRecovery.update((v) => !v);
+    this.form.controls.code.reset('');
+    this.codeError.set(null);
+  }
+
+  /** Lost the password, the app and the recovery codes: mail a recovery link. */
+  protected async requestRecovery(): Promise<void> {
+    if (this.busy() || !this.token) return;
+    this.busy.set(true);
+    this.error.set(null);
+    this.codeError.set(null);
+    try {
+      await this.auth.requestMfaRecoveryByResetLink(this.token);
+      this.recoverySent.set(true);
+    } catch (err) {
+      const code = problemCode(err);
+      if (code === 'link_used') this.go('used');
+      else if (code === 'link_invalid') this.go('invalid');
+      else this.error.set(formMessage(err));
     } finally {
       this.busy.set(false);
     }

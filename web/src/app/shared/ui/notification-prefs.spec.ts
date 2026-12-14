@@ -407,6 +407,29 @@ describe('NotificationPrefs', () => {
     expect(el.textContent).toContain('no push, email or webhook delivery');
   });
 
+  it('sends alerts to another address only after its link (REQ-NOTIF-MAIL-8)', async () => {
+    const el = await render({ ...VIEW, channels: ['inapp', 'email'] });
+    expect(el.textContent).toContain('Alerts go to your account address.');
+    type(el, '#alert-email', 'nope');
+    button(el, 'Send a confirmation link')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#alert-email-error')).not.toBeNull();
+    type(el, '#alert-email', 'friend@example.org');
+    button(el, 'Send a confirmation link')!.click();
+    const req = await nextRequest(controller, '/api/notifications/alert-email', 'PUT');
+    expect(req.request.body).toEqual({ address: 'friend@example.org' });
+    req.flush({
+      ...VIEW,
+      channels: ['inapp', 'email'],
+      alert_email: null,
+      alert_email_pending: 'friend@example.org',
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('We sent a link to friend@example.org.');
+    expect(button(el, 'Use my account address')).toBeTruthy();
+  });
+
   it('saves the webhook write-only and shows only its host afterwards', async () => {
     const el = await render();
     expect(el.textContent).toContain('No webhook set');

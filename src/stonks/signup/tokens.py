@@ -19,7 +19,7 @@ from typing import Literal
 
 from stonks.store.state import SqliteState
 
-Purpose = Literal["verify_email", "reset_password"]
+Purpose = Literal["verify_email", "reset_password", "mfa_recovery", "alert_email"]
 Clock = Callable[[], datetime]
 
 #: Longest token the API accepts (43 characters for 32 bytes).
@@ -77,6 +77,16 @@ class AccountTokens:
             [user_id, purpose, token_hash(token), _iso(now), _iso(now + ttl)],
         )
         return token
+
+    def issued_since(self, user_id: str, purpose: Purpose, since: datetime) -> int:
+        """How many links of this purpose the person asked for after
+        ``since``, spent and revoked ones too."""
+        rows = self._state.sql(
+            "SELECT COUNT(*) AS n FROM account_tokens WHERE user_id = ? AND purpose = ?"
+            " AND created_at > ?",
+            [user_id, purpose, _iso(since)],
+        )
+        return int(rows[0]["n"])
 
     def spend(self, token: str, purpose: Purpose) -> SpentToken:
         """Mark the token used and return whose it was, atomically: of two

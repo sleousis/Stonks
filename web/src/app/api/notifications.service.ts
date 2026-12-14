@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
+  clearAlertEmail,
   clearNotifications,
   createPushSubscription,
   deletePushDevice,
@@ -14,6 +15,7 @@ import {
   markNotificationsRead,
   rotateWebhookSecret,
   sendTestNotification,
+  setAlertEmail,
   setNotificationWebhook,
   setQuietHours,
   updateNotificationPreferences,
@@ -73,6 +75,20 @@ export class NotificationsService {
    */
   setWebhook(url: string | null) {
     return unwrap(setNotificationWebhook({ body: { url } }));
+  }
+
+  /**
+   * Alert emails to another address. It gets a confirmation link first and
+   * no alert until it is opened (REQ-NOTIF-MAIL-8). The account address
+   * takes effect at once.
+   */
+  setAlertEmail(address: string) {
+    return unwrap(setAlertEmail({ body: { address } }));
+  }
+
+  /** Alert emails go to the account address again. */
+  clearAlertEmail() {
+    return unwrap(clearAlertEmail());
   }
 
   /** A new webhook signing secret, shown once. The old one stops working. */

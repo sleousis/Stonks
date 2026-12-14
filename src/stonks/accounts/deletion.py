@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.erasure import AccountErasure, ErasureRefused
@@ -26,6 +27,9 @@ from stonks.accounts.users import UserRepository
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.signup.mailer import TransactionalMailer
 
 _log = get_logger("stonks.accounts.deletion")
 
@@ -45,10 +49,12 @@ class AccountDeletion:
         *,
         clock: Callable[[], datetime] | None = None,
         data_dir: Path | None = None,
+        mailer: TransactionalMailer | None = None,
     ) -> None:
         self._state = state
         self._clock = clock or (lambda: datetime.now(UTC))
         self._data_dir = data_dir
+        self._mailer = mailer
 
     def request(self, user_id: str, *, actor: str, ip: str | None = None) -> str:
         """Stop everything now and erase in seven days. Returns the day
@@ -68,7 +74,25 @@ class AccountDeletion:
                 details={"due_at": due},
                 ip=ip,
             )
+            self._tell(user_id, due)
         return due
+
+    def _tell(self, user_id: str, due: str) -> None:
+        """A security email with the day and how to keep the account
+        (REQ-ACCT-REG-18). The account deleted email follows on that day."""
+        if self._mailer is None:
+            return
+        from stonks.signup.mailer import queue_security_email
+
+        queue_security_email(
+            self._mailer,
+            self._state,
+            user_id,
+            "Your account will be deleted",
+            f"Your personal data goes after {due[:16].replace('T', ' ')} UTC. Sign in before"
+            " then to keep the account. Didn't ask for this? Sign in and change your password.",
+            "/login",
+        )
 
     def _stop(self, user_id: str, *, due: str, actor: str) -> None:
         now = _iso(self._clock())
@@ -104,7 +128,9 @@ class AccountDeletion:
             )
         ]
         erased = blocked = 0
-        erasure = AccountErasure(self._state, clock=self._clock, data_dir=self._data_dir)
+        erasure = AccountErasure(
+            self._state, clock=self._clock, data_dir=self._data_dir, mailer=self._mailer
+        )
         for user_id in ids:
             try:
                 # Asked again inside the write lock: a sign-in may have just

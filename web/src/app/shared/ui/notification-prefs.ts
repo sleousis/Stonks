@@ -377,6 +377,62 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                       | t
                   }}
                 </p>
+                <fieldset class="quiet" data-testid="alert-email">
+                  <legend>{{ 'Alert email address' | t }}</legend>
+                  <p class="current muted">
+                    {{
+                      view()?.alert_email
+                        ? ('Alerts go to {address}.' | t: { address: view()?.alert_email ?? '' })
+                        : ('Alerts go to your account address.' | t)
+                    }}
+                  </p>
+                  @if (view()?.alert_email_pending; as waiting) {
+                    <p class="hint" role="status">
+                      {{
+                        'We sent a link to {address}. Nothing goes there until someone opens it.'
+                          | t: { address: waiting }
+                      }}
+                    </p>
+                  }
+                  <div class="field">
+                    <label for="alert-email">{{ 'Another address' | t }}</label>
+                    <input
+                      id="alert-email"
+                      class="input"
+                      type="email"
+                      autocomplete="email"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      [value]="alertEmail()"
+                      [attr.aria-invalid]="!!alertEmailError()"
+                      [attr.aria-describedby]="alertEmailError() ? 'alert-email-error' : null"
+                      (input)="alertEmail.set($any($event.target).value)"
+                    />
+                  </div>
+                  @if (alertEmailError(); as err) {
+                    <p id="alert-email-error" class="error">{{ err }}</p>
+                  }
+                  <div class="actions">
+                    <button
+                      type="button"
+                      class="btn"
+                      [disabled]="selfLocked()"
+                      (click)="saveAlertEmail()"
+                    >
+                      {{ 'Send a confirmation link' | t }}
+                    </button>
+                    @if (view()?.alert_email || view()?.alert_email_pending) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost"
+                        [disabled]="selfLocked()"
+                        (click)="clearAlertEmail()"
+                      >
+                        {{ 'Use my account address' | t }}
+                      </button>
+                    }
+                  </div>
+                </fieldset>
               }
               @if (hasWebhook()) {
                 <fieldset class="quiet">
@@ -771,6 +827,9 @@ export class NotificationPrefs {
   protected readonly hasWebhook = computed(
     () => this.view()?.channels.includes('webhook') ?? false,
   );
+  /** Another alert address; it gets a link first (REQ-NOTIF-MAIL-8). */
+  protected readonly alertEmail = signal('');
+  protected readonly alertEmailError = signal<string | null>(null);
   /** Write-only: never filled from the server, cleared after each save. */
   protected readonly webhookUrl = signal('');
   protected readonly webhookError = signal<string | null>(null);
@@ -879,6 +938,30 @@ export class NotificationPrefs {
       this.webhookUrl.set('');
       this.newSecret.set(secret);
       this.toasts.success(t('Saved the webhook. Copy its signing secret now.'));
+    }
+  }
+
+  protected async saveAlertEmail(): Promise<void> {
+    const address = this.alertEmail().trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
+      this.alertEmailError.set(t('Enter an email address like name@example.com.'));
+      return;
+    }
+    this.alertEmailError.set(null);
+    if (await this.save(() => this.api.setAlertEmail(address))) {
+      this.alertEmail.set('');
+      this.toasts.success(
+        this.view()?.alert_email_pending
+          ? t('Sent a link. Alerts go there once someone opens it.')
+          : t('Alerts go to your account address.'),
+      );
+    }
+  }
+
+  protected async clearAlertEmail(): Promise<void> {
+    this.alertEmailError.set(null);
+    if (await this.save(() => this.api.clearAlertEmail())) {
+      this.toasts.success(t('Alerts go to your account address.'));
     }
   }
 

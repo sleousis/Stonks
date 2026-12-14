@@ -271,6 +271,8 @@ class NotificationRouter:
         out: list[tuple[str, str]] = []
         chosen: set[str] = set()
         for name, channel in sorted(self._channels.items()):
+            if name in event.skip_channels:
+                continue
             if self._prefs.enabled(
                 user_id, event.category, name, event.strategy_id, default=channel.default_enabled
             ):
@@ -280,7 +282,7 @@ class NotificationRouter:
         has_push = push is not None and bool(push.targets(self._state, user_id))
         if event.urgency == "high" and not has_push:
             for name, channel in sorted(self._channels.items()):
-                if not channel.fallback or name in chosen:
+                if not channel.fallback or name in chosen or name in event.skip_channels:
                     continue
                 if self._prefs.explicit(user_id, event.category, name, event.strategy_id) is False:
                     continue

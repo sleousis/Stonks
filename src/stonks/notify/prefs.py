@@ -62,6 +62,11 @@ class UserNotifySettings:
     quiet_start: str | None
     quiet_end: str | None
     webhook_url: str | None
+    #: A confirmed alert address other than the account's (REQ-NOTIF-MAIL-8).
+    alert_email: str | None = None
+    #: An alert address that waits for its confirmation link. Nothing is
+    #: ever sent to it as an alert.
+    alert_email_pending: str | None = None
 
     @property
     def quiet_hours(self) -> QuietHours | None:
@@ -139,7 +144,8 @@ class PreferenceStore:
 
     def settings(self, user_id: str) -> UserNotifySettings:
         rows = self._state.sql(
-            "SELECT u.id, u.timezone, s.quiet_start, s.quiet_end, s.webhook_url"
+            "SELECT u.id, u.timezone, s.quiet_start, s.quiet_end, s.webhook_url,"
+            " s.alert_email, s.alert_email_pending"
             " FROM users u LEFT JOIN notification_settings s ON s.user_id = u.id"
             " WHERE u.id = ?",
             [user_id],
@@ -148,7 +154,13 @@ class PreferenceStore:
             return UserNotifySettings(user_id, "UTC", None, None, None)
         r = rows[0]
         return UserNotifySettings(
-            user_id, r["timezone"] or "UTC", r["quiet_start"], r["quiet_end"], r["webhook_url"]
+            user_id,
+            r["timezone"] or "UTC",
+            r["quiet_start"],
+            r["quiet_end"],
+            r["webhook_url"],
+            r["alert_email"],
+            r["alert_email_pending"],
         )
 
     def set_quiet_hours(
@@ -176,6 +188,36 @@ class PreferenceStore:
             "SELECT webhook_secret FROM notification_settings WHERE user_id = ?", [user_id]
         )
         return bool(rows and rows[0]["webhook_secret"])
+
+    # ---- the alert address (REQ-NOTIF-MAIL-8) --------------------------------
+
+    def set_alert_email_pending(self, user_id: str, address: str, *, now: datetime) -> None:
+        """An alert address waiting for its link. The confirmed one, if any,
+        stays in use until the new one is confirmed."""
+        self._upsert(user_id, now, alert_email_pending=address)
+
+    def confirm_alert_email(self, user_id: str, *, now: datetime) -> str | None:
+        """Move the waiting address into use; the address, or None when
+        nothing waited."""
+        pending = self.settings(user_id).alert_email_pending
+        if pending is None:
+            return None
+        self._upsert(user_id, now, alert_email=pending, alert_email_pending=None)
+        return pending
+
+    def clear_alert_email(self, user_id: str, *, now: datetime) -> None:
+        """Alerts go to the account address again."""
+        self._upsert(user_id, now, alert_email=None, alert_email_pending=None)
+
+    def alert_address(self, user_id: str) -> str | None:
+        """Where alert emails go: the confirmed alert address, else the
+        account's own address. A waiting address is never used."""
+        rows = self._state.sql(
+            "SELECT COALESCE(s.alert_email, u.email) AS address FROM users u"
+            " LEFT JOIN notification_settings s ON s.user_id = u.id WHERE u.id = ?",
+            [user_id],
+        )
+        return rows[0]["address"] if rows and rows[0]["address"] else None
 
     def _upsert(self, user_id: str, now: datetime, **values: str | None) -> None:
         cols = ", ".join(values)
