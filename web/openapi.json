@@ -2759,7 +2759,7 @@
             "type": "integer"
           },
           "versus_strategies": {
-            "description": "Trades with, against or without a view of the active strategies' signals at the entry.",
+            "description": "Trades with, against or without a view of the signals of the strategies that were active on the entry day.",
             "items": {
               "$ref": "#/components/schemas/BehaviourBucketView"
             },
@@ -16811,6 +16811,18 @@
               }
             ]
           },
+          "shortfall_missing": {
+            "anyOf": [
+              {
+                "const": "no_decision_price",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortfall Missing"
+          },
           "side": {
             "title": "Side",
             "type": "string"
@@ -20414,6 +20426,14 @@
           "look_through": {
             "$ref": "#/components/schemas/LookThrough"
           },
+          "not_looked_through": {
+            "description": "Holdings with no matching ticker, so no list can split them. Each counts whole at its value.",
+            "items": {
+              "$ref": "#/components/schemas/NotLookedThroughView"
+            },
+            "title": "Not Looked Through",
+            "type": "array"
+          },
           "notes": {
             "items": {
               "type": "string"
@@ -23454,6 +23474,27 @@
           "message"
         ],
         "title": "NoTradesView",
+        "type": "object"
+      },
+      "NotLookedThroughView": {
+        "description": "A holding no ticker maps to (a synced account's fund Stonks does not\nknow), counted whole at its value (REQ-BOOKS-LT-9).",
+        "properties": {
+          "symbol": {
+            "description": "The broker's symbol.",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "value": {
+            "description": "Market value in the book.",
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "value"
+        ],
+        "title": "NotLookedThroughView",
         "type": "object"
       },
       "NoteRequest": {
@@ -45757,6 +45798,11 @@
             },
             "title": "Groups Base",
             "type": "array"
+          },
+          "orders_without_decision": {
+            "default": 0,
+            "title": "Orders Without Decision",
+            "type": "integer"
           },
           "portfolio_id": {
             "title": "Portfolio Id",

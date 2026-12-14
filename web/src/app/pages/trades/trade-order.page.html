@@ -79,7 +79,16 @@
               | t
           }}
         </p>
-        @if (!s) {
+        @if (!s && e.shortfall_missing === 'no_decision_price') {
+          <!-- REQ-BOOKS-TCA-11: say why, never a cost that will not come. -->
+          <app-empty-state
+            [title]="'No decision price' | t"
+            [message]="
+              'This order recorded no decision price, for example a manual order placed while prices were stale or an imported trade. It has no shortfall, and cost summaries leave it out.'
+                | t
+            "
+          />
+        } @else if (!s) {
           <app-empty-state
             [title]="'No cost yet' | t"
             [message]="

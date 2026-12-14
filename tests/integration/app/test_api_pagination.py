@@ -129,3 +129,22 @@ def test_a_page_slices_and_counts_the_whole_list(client):
     assert first["total"] == rest["total"] >= 3
     ids = [u["id"] for u in first["items"] + rest["items"]]
     assert len(ids) == len(set(ids)) and {"pg-one", "pg-two", "pg-three"} <= set(ids)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/statement-imports",
+        "/api/portfolios/pf_default/cash-flows",
+        "/api/tca/journal",
+        "/api/journal/trades",
+        "/api/jobs",
+    ],
+)
+def test_a_page_above_the_cap_is_clamped_not_refused(client, settings, path):
+    """REQ-BOOKS-LIM-3: a list pages at ``max_page_size`` (500) at most, and
+    a bigger request gets the capped page instead of an error."""
+    cap = settings.api.max_page_size
+    resp = client.get(path, headers=AUTH, params={"limit": cap * 20})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["limit"] == cap

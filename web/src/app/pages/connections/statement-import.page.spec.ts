@@ -179,6 +179,30 @@ describe('StatementImportPage', () => {
     expect(root.textContent).toContain('Old broker: 1 added');
   });
 
+  it('shows a header and mapping holding markup as text, never as HTML', async () => {
+    // REQ-BOOKS-SEC-1: a script payload in a file or its mapping never runs.
+    const payload = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>';
+    const fixture = await render();
+    const root = fixture.nativeElement as HTMLElement;
+    await pick(fixture);
+    button(root, 'Preview').click();
+    (await nextRequest(http, '/api/statement-imports/preview', 'POST')).flush({
+      ...PREVIEW,
+      headers: [payload, ...PREVIEW.headers],
+      mapping: { ...PREVIEW.mapping, symbol: payload, types: { [payload]: 'trade' } },
+      unmapped: [payload],
+      rows: [{ ...PREVIEW.rows[0], symbol: payload, ticker: null }],
+    });
+    await tick();
+    fixture.detectChanges();
+    const symbol = root.querySelector('#imp-col-symbol') as HTMLSelectElement;
+    expect(symbol.value).toBe(payload);
+    expect(symbol.selectedOptions[0].textContent?.trim()).toBe(payload);
+    expect((root.querySelector('#imp-types') as HTMLInputElement).value).toContain(payload);
+    expect(root.querySelector('img[src="x"], script')).toBeNull();
+    expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
+  });
+
   it('offers dates and exchanges as examples to pick, and opens More options on skipped rows', async () => {
     const fixture = await render();
     const root = fixture.nativeElement as HTMLElement;

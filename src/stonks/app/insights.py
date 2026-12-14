@@ -177,6 +177,14 @@ class InsightsView(BaseModel):
         return self.risk.returns_as_of
 
 
+class NotLookedThroughView(BaseModel):
+    """A holding no ticker maps to (a synced account's fund Stonks does not
+    know), counted whole at its value (REQ-BOOKS-LT-9)."""
+
+    symbol: str = Field(description="The broker's symbol.")
+    value: float = Field(description="Market value in the book.")
+
+
 class LookThroughView(BaseModel):
     """A portfolio's exposure with each held fund split into what it holds
     (roadmap 23.14)."""
@@ -189,6 +197,11 @@ class LookThroughView(BaseModel):
     funds_without_list: list[str] = Field(
         default_factory=list,
         description="Held funds (ETFs) with no holdings list, counted as one name each.",
+    )
+    not_looked_through: list[NotLookedThroughView] = Field(
+        default_factory=list,
+        description="Holdings with no matching ticker, so no list can split them. Each "
+        "counts whole at its value.",
     )
     notes: list[str]
 
@@ -282,8 +295,8 @@ class BehaviourView(BaseModel):
         description="Entries within a day of a losing exit, and how they did."
     )
     versus_strategies: list[BehaviourBucketView] = Field(
-        description="Trades with, against or without a view of the active strategies' "
-        "signals at the entry."
+        description="Trades with, against or without a view of the signals of the "
+        "strategies that were active on the entry day."
     )
     against_strategies_cost: float | None = Field(
         description="P&L of the trades against the strategies (negative: what it cost)."
@@ -449,6 +462,20 @@ class InsightsService:
                 f"{share:.0%} of your fund value is in holdings the lists leave out, "
                 "shown as Not in the fund list."
             )
+        unmatched = [
+            NotLookedThroughView(symbol=h.symbol, value=float(h.market_value or 0.0))
+            for h in book.priced
+            if h.ticker is None
+        ]
+        if unmatched:
+            n = len(unmatched)
+            notes.append(
+                "1 holding has no matching ticker, so it is not looked through. "
+                "Its value counts as one name."
+                if n == 1
+                else f"{n} holdings have no matching ticker, so they are not looked through. "
+                "Their value counts, one name each."
+            )
         if book.unpriced:
             n = len(book.unpriced)
             notes.append(
@@ -463,6 +490,7 @@ class InsightsService:
             total_value=book.total_value,
             look_through=result,
             funds_without_list=without_list,
+            not_looked_through=sorted(unmatched, key=lambda u: (-abs(u.value), u.symbol)),
             notes=notes,
         )
 
@@ -584,31 +612,72 @@ class InsightsService:
 
     def _stance_at_entry(self, tickers: list[str]) -> Any:
         """``(ticker, day, direction) -> stance`` from the stored signals of
-        the strategies active now: the mean score of each strategy's latest
-        signal in the week up to the entry. A positive mean agrees with a
-        long entry, a negative one with a short entry."""
+        the strategies active on the entry day, read from their logged
+        status changes (REQ-BOOKS-INS-7, P12): the mean score of each such
+        strategy's latest signal in the week up to the entry. A positive
+        mean agrees with a long entry, a negative one with a short entry."""
         by_ticker: dict[str, list[tuple[date, str, float]]] = {}
+        current: dict[str, str] = {}
+        history: dict[str, list[tuple[date, str | None, str]]] = {}
         if tickers:
             marks = ",".join("?" for _ in tickers)
             with self._ctx.state() as state:
                 rows = state.sql(
-                    "SELECT s.ticker, s.as_of, s.strategy_id, s.score FROM signals s"
+                    "SELECT s.ticker, s.as_of, s.strategy_id, s.score, st.status FROM signals s"
                     " JOIN strategies st ON st.id = s.strategy_id"
-                    f" WHERE st.status = 'active' AND s.score IS NOT NULL AND s.ticker IN ({marks})"
+                    f" WHERE s.score IS NOT NULL AND s.ticker IN ({marks})"
                     " ORDER BY s.as_of",
                     tickers,
+                )
+                current = {str(r["strategy_id"]): str(r["status"]) for r in rows}
+                ids = sorted(current)
+                changes = (
+                    state.sql(
+                        "SELECT strategy_id, from_status, to_status, created_at"
+                        " FROM status_changes WHERE kind = 'status'"
+                        f" AND strategy_id IN ({','.join('?' for _ in ids)})"
+                        " ORDER BY created_at, id",
+                        ids,
+                    )
+                    if ids
+                    else []
                 )
             for r in rows:
                 by_ticker.setdefault(r["ticker"], []).append(
                     (date.fromisoformat(str(r["as_of"])[:10]), r["strategy_id"], float(r["score"]))
                 )
+            for c in changes:
+                history.setdefault(str(c["strategy_id"]), []).append(
+                    (
+                        date.fromisoformat(str(c["created_at"])[:10]),
+                        c["from_status"],
+                        str(c["to_status"]),
+                    )
+                )
+
+        def active_on(sid: str, day: date) -> bool:
+            """Whether the strategy was active at any time on ``day``: the
+            status it began the day with (before its first change, the one
+            that change left) or one it changed to that day. With no log
+            at all, its status now."""
+            log = history.get(sid)
+            if not log:
+                return current.get(sid) == "active"
+            status = log[0][1]
+            for changed, _, to_status in log:
+                if changed > day:
+                    break
+                if changed == day and "active" in (status, to_status):
+                    return True
+                status = to_status
+            return status == "active"
 
         def stance(ticker: str, day: date, direction: int) -> Literal["with", "against", "no_view"]:
             start = day - timedelta(days=7)
             latest = {
                 sid: score
                 for as_of, sid, score in by_ticker.get(ticker, [])
-                if start <= as_of <= day
+                if start <= as_of <= day and active_on(sid, day)
             }
             if not latest:
                 return "no_view"

@@ -1570,7 +1570,7 @@ How you trade by hand: your manual orders and the trades a broker sync brought i
 | `sources` | dict[str, integer] | yes | Fills by source: manual or broker. |
 | `total_pnl` | number | yes |  |
 | `trades` | integer | yes | Closed round trips: what the report is based on. |
-| `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the active strategies' signals at the entry. |
+| `versus_strategies` | list[[BehaviourBucketView](#behaviourbucketview)] | yes | Trades with, against or without a view of the signals of the strategies that were active on the entry day. |
 | `win_rate` | number \| null | yes | Null for fewer than min_rate_trades closed trades, as in every group. |
 
 ### BenchmarkStatsView
@@ -4269,6 +4269,7 @@ One order: why it was placed, the signal context, the outcome and the notes peop
 | `portfolio_id` | string \| null | yes |  |
 | `quantity` | number | yes |  |
 | `shortfall` | [ShortfallView](#shortfallview) \| null | yes |  |
+| `shortfall_missing` | "no_decision_price" \| null | no |  |
 | `side` | string | yes |  |
 | `status` | string | yes |  |
 | `status_reason` | string \| null | yes |  |
@@ -4873,6 +4874,7 @@ A portfolio's exposure with each held fund split into what it holds (roadmap 23.
 | `currency` | string | yes | Reporting currency. Amounts are not FX-converted. |
 | `funds_without_list` | list[string] | no | Held funds (ETFs) with no holdings list, counted as one name each. |
 | `look_through` | [LookThrough](#lookthrough) | yes |  |
+| `not_looked_through` | list[[NotLookedThroughView](#notlookedthroughview)] | no | Holdings with no matching ticker, so no list can split them. Each counts whole at its value. |
 | `notes` | list[string] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `total_value` | number | yes |  |
@@ -5455,6 +5457,15 @@ Why a backtest traded nothing (``stonks.backtest.no_trades``).
 | `code` | "not_fitted" \| "outside_universe" \| "no_bars" \| "short_history" \| "missing_data" \| "no_earnings" \| "earnings_unranked" \| "no_signals" \| "no_orders" \| "no_fills" | yes |  |
 | `message` | string | yes |  |
 | `params` | dict[str, string \| integer] | no |  |
+
+### NotLookedThroughView
+
+A holding no ticker maps to (a synced account's fund Stonks does not know), counted whole at its value (REQ-BOOKS-LT-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `symbol` | string | yes | The broker's symbol. |
+| `value` | number | yes | Market value in the book. |
 
 ### NoteRequest
 
@@ -9963,6 +9974,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `fx_missing` | list[string] | no |  |
 | `groups` | list[[TcaGroupView](#tcagroupview)] | yes |  |
 | `groups_base` | list[[TcaMoneyView](#tcamoneyview)] | no |  |
+| `orders_without_decision` | integer | no |  |
 | `portfolio_id` | string | yes |  |
 | `since` | date \| null | yes |  |
 | `until` | date \| null | yes |  |
