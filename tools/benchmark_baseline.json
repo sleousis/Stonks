@@ -8,16 +8,34 @@
       "python": "3.13.18",
       "seconds": {
         "ingest": 7.544,
+        "kill_switch": 0.0176,
+        "preview_live": 0.0399,
+        "preview_paper": 0.0267,
+        "reads_p95": 0.0236,
+        "reads_p99": 0.0348,
         "registry": 0.0127,
         "risk": 0.2165,
         "tick": 0.566,
+        "tick_20_portfolios": 0.919,
+        "tick_20_strategies": 1.712,
+        "tick_full": 16.112,
+        "ticket_approval": 0.0181,
         "tickets": 0.0053
       },
       "units": {
         "ingest": 205.488874,
+        "kill_switch": 0.516639,
+        "preview_live": 1.171244,
+        "preview_paper": 0.783765,
+        "reads_p95": 0.692766,
+        "reads_p99": 1.021536,
         "registry": 0.345932,
         "risk": 5.897182,
         "tick": 15.417113,
+        "tick_20_portfolios": 26.976782,
+        "tick_20_strategies": 50.254898,
+        "tick_full": 472.95965,
+        "ticket_approval": 0.531316,
         "tickets": 0.144365
       }
     }

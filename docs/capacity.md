@@ -18,6 +18,9 @@ uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
 uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
+uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
+uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
+uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 ```
 
@@ -101,23 +104,47 @@ Measured on the same PC, best of several runs.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
 - **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
 
+### Large ticks and API latency on the CI runner
+
+Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. These are not numbers of the owner PC, which still has to run `tick-full`, `reads` and `actions`.
+
+| Case | Result | Target |
+|------|--------|--------|
+| Tick, 20 strategies, 1 portfolio | 1.71 s | under 5 s |
+| Tick, 5 strategies, 20 portfolios | 0.92 s | under 5 s |
+| Tick, 20 strategies, 50 portfolios, 500 tickers | 16 s | under 5 min |
+| Reads by 20 signed-in people, p95 | 24 ms | under 150 ms |
+| Reads by 20 signed-in people, p99 | 35 ms | under 500 ms |
+| Kill switch, p95 | 18 ms | under 1 s |
+| Approval of 50 tickets, p95 | 18 ms | under 2 s |
+| Order preview, paper, p95 | 27 ms | under 2 s |
+| Order preview, live, p95, broker time excluded | 40 ms | under 5 s |
+
 ## Slowdown gate
 
-`tools/benchmark_gate.py` runs small versions of five cases and compares them with `tools/benchmark_baseline.json`. CI runs it in the `benchmark` job on every push to main, nightly, and on a pull request that changes the gate's own files.
+`tools/benchmark_gate.py` runs the cases below and compares them with `tools/benchmark_baseline.json`. CI runs it in the `benchmark` job on every push to main, nightly, and on a pull request that changes the gate's own files.
 
 | Case | What runs | Limit | On a breach |
 |------|-----------|-------|-------------|
 | tick | 5 strategies, 1 portfolio, 30 tickers, best of 5 ticks | 1.25x baseline | CI fails (REQ-OPS-PERF-7) |
+| tick_20_strategies | 20 strategies, 1 portfolio, 30 tickers, best of 4 ticks | 1.25x baseline, warns over 5 s | CI fails (REQ-OPS-PERF-2) |
+| tick_20_portfolios | 5 strategies, 20 portfolios, 30 tickers, best of 4 ticks | 1.25x baseline, warns over 5 s | CI fails (REQ-OPS-PERF-2) |
+| tick_full | 20 strategies, 50 portfolios, 500 tickers, best of 2 ticks | 1.5x baseline or over 5 min | warning (REQ-QUAL-PERF-5) |
 | ingest | daily prices for 300 tickers, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
 | risk | one book, 100 positions, every rule on | 1.5x baseline or over 1 s | warning |
 | tickets | p95 of 20 approvals of 50 tickets | 1.5x baseline or over 2 s | warning |
 | registry | slowest read with 2,000 strategies and 20 versions each | 1.5x baseline or over 1 s | warning |
+| reads_p95, reads_p99 | 20 signed-in people reading console pages for 20 s, about a second between reads | 1.5x baseline or over 150 ms, 2x baseline or over 500 ms | warning (REQ-QUAL-PERF-1) |
+| kill_switch | p95 of 20 kill switch calls | 1.5x baseline or over 1 s | warning (REQ-QUAL-PERF-2) |
+| ticket_approval | p95 of 20 approvals of 50 tickets over HTTP | 1.5x baseline or over 2 s | warning (REQ-QUAL-PERF-2) |
+| preview_paper | p95 of 20 order previews of a paper book | 1.5x baseline or over 2 s | warning (REQ-QUAL-PERF-2) |
+| preview_live | p95 of 20 live previews through a fake broker that answers at once | 1.5x baseline or over 5 s | warning (REQ-QUAL-PERF-2) |
 
 - **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
 - **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner (stored from the first CI run) and `local-windows` for a PC (not stored yet). A machine without an entry passes with a notice.
 - **Noise.** A case over its limit is measured once more and keeps its better time. A slowdown under 5 ms is ignored.
-- **Warn, never block.** The risk step, tickets and registry only warn, as the owner decided (EXEC11).
-- **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`.
+- **Warn, never block.** The risk step, tickets and registry only warn, as the owner decided (EXEC11). So do the largest tick and the API cases (QUAL11).
+- **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`. GitHub hands out faster and slower runners, and the calibration does not cancel all of the difference: the tick reads up to 1.4 times higher on a fast one. Take the entry from a run with a `calibration` under 0.04 s, or a blocking case can fail on a fast runner with no change in the code. A new case needs its entry before its pull request can pass.
 
 ## Recommended sizes
 
