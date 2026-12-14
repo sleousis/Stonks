@@ -61,6 +61,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.fair_tests import FairTests, FlowChecksView
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import (
     BACKTEST_JOB,
@@ -311,6 +312,10 @@ class DraftBacktestRow(BaseModel):
     trade_count: int | None
 
 
+class PracticeEndUpdate(BaseModel):
+    practice_end: date = Field(description="The new last day tests may read. It only moves later.")
+
+
 class DraftBacktests(Page[DraftBacktestRow]):
     """A draft's finished backtests, newest first, and how often the draft
     was tried (P2): show the count next to every Sharpe ratio."""
@@ -400,6 +405,8 @@ class StudioService:
                     owner_id,
                 ],
             )
+            if body.kind == "rule":
+                FairTests(self._ctx.settings, state).start_draft(draft_id)
         _log.info("studio.draft_created", draft_id=draft_id, kind=body.kind)
         return self.get_draft(draft_id)
 
@@ -468,6 +475,10 @@ class StudioService:
             return DraftValidation(valid=False, issues=_issues(exc))
         factory = lambda: RuleStrategy({"spec": draft.spec})  # noqa: E731
         if request.tickers and Path(self._ctx.settings.lake.path).exists():
+            with self._ctx.state() as state:
+                end = FairTests(self._ctx.settings, state).practice_end_of(draft.id)
+            if end is not None:  # no signals from the months kept back either
+                request = request.model_copy(update={"as_of": min(request.as_of or end, end)})
             smoke, detail = self._smoke_lake(factory, request)
         else:
             smoke, detail = _smoke_sample(factory, request.bars)
@@ -570,13 +581,22 @@ class StudioService:
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
         self._lab.check_lab_quota(owner_id)
+        asked: dict[str, str] = {}
+        if draft.kind == "rule":
+            request, asked = self._lab.cut_to_practice(
+                RuleStrategy,
+                {"spec": _valid_spec(draft.spec)},
+                request,
+                owner_id=owner_id,
+                draft_id=draft.id,
+            )
         self._lab.check_request_limits(request, owner_id=owner_id)
         opening = self._lab.check_lockbox(request, owner_id=owner_id)
         if request.registers and draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
             )
-        params: dict[str, Any] = {"draft_id": draft.id, "kind": draft.kind}
+        params: dict[str, Any] = {"draft_id": draft.id, "kind": draft.kind, **asked}
         if draft.kind == "rule":
             spec = _valid_spec(draft.spec)
             own = spec["hypothesis"]
@@ -604,6 +624,29 @@ class StudioService:
                 job_id=job.id,
             )
         return job
+
+    # ---- how often it was checked --------------------------------------------
+
+    def checks(self, draft_id: str, principal: Principal | None = None) -> FlowChecksView:
+        """How often the draft's strategy was checked, and the months its
+        tests keep back (REQ-FLOW-HONEST-3, -15, -16)."""
+        self.get_draft(draft_id, principal)
+        with self._ctx.state() as state:
+            return FairTests(self._ctx.settings, state).checks(draft_id)
+
+    def move_practice_end(
+        self, draft_id: str, body: PracticeEndUpdate, principal: Principal | None = None
+    ) -> FlowChecksView:
+        """Move the draft's practice end forward (REQ-FLOW-HONEST-16)."""
+        self.get_draft(draft_id, principal)
+        with self._ctx.state() as state:
+            fair = FairTests(self._ctx.settings, state)
+            fair.move_practice_end(
+                draft_id,
+                body.practice_end,
+                moved_by=None if principal is None else principal.user_id,
+            )
+            return fair.checks(draft_id)
 
     def latest_jobs(self, draft_id: str, principal: Principal | None = None) -> DraftJobs:
         """The draft's newest backtest and lab run (REQ-STRAT-STATE-8)."""

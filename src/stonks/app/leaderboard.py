@@ -30,6 +30,7 @@ from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
 from stonks.app.strategy_names import StrategyNamed
 from stonks.backtest import metrics
+from stonks.core.protocols import needed
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
 from stonks.production.pnl import PnlRow, load_pnl
@@ -224,8 +225,8 @@ class LeaderboardService:
                         paper=figures,
                         book_trades=book_trades.get(h.id, 0),
                         live_since=_live_since(h.status, histories[h.id]),
-                        survival_passed=sum(1 for r in reps if r.passed),
-                        survival_total=len(reps),
+                        survival_passed=sum(1 for r in needed(reps) if r.passed),
+                        survival_total=len(needed(reps)),
                         golive_passed=None,
                         review_due=h.id in due,
                     )

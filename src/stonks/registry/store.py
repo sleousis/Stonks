@@ -233,8 +233,9 @@ class StrategyRegistry:
                 self._state.execute(
                     """
                     INSERT INTO survival_reports
-                        (strategy_id, test_id, passed, metrics_json, notes, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                        (strategy_id, test_id, passed, metrics_json, notes, created_at,
+                         not_needed)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     [
                         sid,
@@ -243,6 +244,7 @@ class StrategyRegistry:
                         json.dumps(dict(r.metrics), sort_keys=True),
                         r.notes,
                         now,
+                        1 if r.not_needed else 0,
                     ],
                 )
             if actor is not None and reason is not None:
@@ -406,7 +408,7 @@ class StrategyRegistry:
 
     def get_reports(self, strategy_id: str) -> list[SurvivalReport]:
         rows = self._state.sql(
-            "SELECT test_id, passed, metrics_json, notes FROM survival_reports "
+            "SELECT test_id, passed, metrics_json, notes, not_needed FROM survival_reports "
             "WHERE strategy_id=? ORDER BY created_at",
             [strategy_id],
         )
@@ -416,6 +418,7 @@ class StrategyRegistry:
                 passed=bool(row["passed"]),
                 metrics=json.loads(row["metrics_json"]),
                 notes=row["notes"] or "",
+                not_needed=bool(row["not_needed"]),
             )
             for row in rows
         ]

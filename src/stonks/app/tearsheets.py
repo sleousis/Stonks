@@ -14,7 +14,7 @@ the backtest's universe, when the lake can give style factor returns.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -23,8 +23,9 @@ import pandas as pd
 from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.fair_tests import FairTests, Sender
 from stonks.app.jobs import JobStore
-from stonks.app.lab import BACKTEST_JOB, BacktestRequest, backtest_report
+from stonks.app.lab import BACKTEST_JOB, BacktestRequest, counted_backtest
 from stonks.app.strategies import StrategyRef, StrategyService
 from stonks.factors.style import style_factor_returns
 from stonks.lab.catalog import resolve_strategy
@@ -39,7 +40,12 @@ from stonks.reporting.factor_attribution import (
 from stonks.reporting.sections import strategy_report_sections
 from stonks.reporting.tearsheet import TearSheet, render_tear_sheet_page
 
-__all__ = ["TearSheetWindow", "render_backtest_tear_sheet", "tear_sheet_request"]
+__all__ = [
+    "TearSheetWindow",
+    "render_backtest_tear_sheet",
+    "tear_sheet_request",
+    "tear_sheet_sender",
+]
 
 _log = get_logger("stonks.app.tearsheets")
 
@@ -105,14 +111,28 @@ def tear_sheet_request(
 
 
 def render_backtest_tear_sheet(
-    context: AppContext, request: BacktestRequest, catalog: CatalogService
+    context: AppContext,
+    request: BacktestRequest,
+    catalog: CatalogService,
+    *,
+    sender: Sender | None = None,
 ) -> str:
-    """Run ``request`` and render its self-contained tear sheet page."""
+    """Run ``request`` and render its self-contained tear sheet page. It
+    counts for ``sender`` (default: the shell) like any other backtest."""
     strategy = StrategyService(context, catalog).resolve(request.strategy)
     ref = request.strategy
     title = ref.strategy_id or f"{ref.class_path} {ref.params or ''}".strip()
-    with context.lake() as lake:
-        report, _ = backtest_report(context.settings, strategy, request, lake)
+    with context.lake() as lake, context.state() as state:
+        ran = counted_backtest(
+            context.settings,
+            strategy,
+            request,
+            lake,
+            state,
+            sender=sender or Sender(),
+            strategy_id=ref.strategy_id,
+        )
+        report, request = ran.report, ran.request
         attribution = _factor_attribution(lake, request, report, title)
     heatmap = _registered_heatmap(context, ref.strategy_id) if ref.strategy_id else None
     sections = tuple(strategy_report_sections(strategy))
@@ -167,6 +187,15 @@ def _registered_heatmap(context: AppContext, strategy_id: str) -> ParameterHeatm
     except (OSError, ValueError, KeyError, TypeError) as exc:
         _log.warning("tearsheet.heatmap.unreadable", strategy_id=strategy_id, error=str(exc))
         return None
+
+
+def tear_sheet_sender(context: AppContext, target: str) -> Sender:
+    """Whose checks a tear sheet of ``target`` adds to: the person whose
+    backtest job it opens again, else the shell."""
+    with context.state() as state:
+        sender = FairTests(context.settings, state).sender_of_job(target)
+    # the tear sheet is a run of its own, not that job going on
+    return replace(sender, job_id=None)
 
 
 def _backtest_job(context: AppContext, target: str) -> dict[str, Any] | None:

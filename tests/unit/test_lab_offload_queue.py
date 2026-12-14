@@ -218,11 +218,17 @@ def test_a_portable_claim_skips_jobs_that_name_a_registered_strategy(path, queue
         "lab_run", {"strategy": {"class_path": "m:C", "strategy_id": None}}, executor="worker"
     )
     sweep = store.create("lab_sweep", {"strategies": ["momentum"]}, executor="worker")
+    # a rule strategy's earlier checks are on the server (REQ-FLOW-HONEST-14)
+    inner = {"inner_class_path": "stonks.strategies.rule_based:RuleStrategy"}
+    rules = store.create(
+        "lab_run", {"strategy": {"class_path": "m:Wrap", "params": inner}}, executor="worker"
+    )
     kinds = ["lab_run", "lab_sweep"]
     assert queue.claim_next("remote", kinds, portable_only=True) == catalog.id
     assert queue.claim_next("remote", kinds, portable_only=True) == sweep.id
     assert queue.claim_next("remote", kinds, portable_only=True) is None
     assert queue.claim_next("local", kinds) == registered.id
+    assert queue.claim_next("local", kinds) == rules.id
 
 
 def test_release_puts_a_running_job_back_unless_a_cancel_was_asked(path, queue):
