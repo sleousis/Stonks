@@ -3,8 +3,8 @@ audience = "admins"
 link = "/health"
 
 [title]
-en = "The Health page tells you more"
-el = "Η σελίδα Υγεία δείχνει περισσότερα"
+en = "The Dashboard tells you more"
+el = "Ο Πίνακας ελέγχου δείχνει περισσότερα"
 
 [body]
 en = "It now warns you when planned work started late, when many sign-ins fail, and when the data for today runs out. On Windows, Stonks also keeps the computer awake while markets are open."
