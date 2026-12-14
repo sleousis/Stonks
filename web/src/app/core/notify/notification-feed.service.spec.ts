@@ -48,10 +48,13 @@ describe('NotificationFeedService', () => {
   /** Let `ms` pass on the fake clock, with every promise on the way. */
   const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
+  /** A read of the feed; `url` carries the query string. */
+  const isFeed = (r: { url: string }) => r.url.split('?')[0] === FEED;
+
   /** The one feed read that is waiting. */
   async function read(ms = 0) {
     await pass(ms);
-    return http.expectOne((r) => r.url === FEED);
+    return http.expectOne(isFeed);
   }
 
   beforeEach(() => {
@@ -90,7 +93,7 @@ describe('NotificationFeedService', () => {
     (await read()).flush({ items: [], unread_count: 1 });
     setVisibility('hidden');
     await pass(3 * POLL_MS);
-    expect(http.match((r) => r.url === FEED).length).toBe(0);
+    expect(http.match(isFeed).length).toBe(0);
 
     setVisibility('visible');
     (await read()).flush({ items: [], unread_count: 2 });
@@ -124,7 +127,7 @@ describe('NotificationFeedService', () => {
     (await read(POLL_MS)).flush({ items: [], unread_count: 0 });
     b.destroy();
     await pass(3 * POLL_MS);
-    expect(http.match((r) => r.url === FEED).length).toBe(0);
+    expect(http.match(isFeed).length).toBe(0);
   });
 
   it('takes the count from a mark-read reply', async () => {
