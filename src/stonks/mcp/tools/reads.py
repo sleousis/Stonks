@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
+from stonks.ingest.quality_config import QuarantineReason
 from stonks.mcp.tools.common import (
     READ,
     AssetClass,
@@ -298,6 +299,34 @@ def register(t: ToolContext) -> None:
         """Market-data ingest runs (source, kind, tickers ok/failed, status)."""
         return await t.get(
             "/api/ingest/runs", {"kind": kind, "status": status, "limit": limit, "offset": offset}
+        )
+
+    @server.tool(annotations=READ)
+    async def list_quarantined_bars(
+        ticker: Ticker | None = None,
+        start: Annotated[str | None, Field(description="bars of this day or later")] = None,
+        end: Annotated[str | None, Field(description="bars of this day or earlier")] = None,
+        reason: Annotated[
+            QuarantineReason | None, Field(description="only bars set aside for this reason")
+        ] = None,
+        include_released: bool = False,
+        limit: Limit = 50,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
+        """Price bars the data checks set aside, so no chart, test or trade uses
+        them: when, why and the values. Reading only: an admin releases one in
+        the shell or the API."""
+        return await t.get(
+            "/api/data/quarantine",
+            {
+                "ticker": ticker,
+                "start": start,
+                "end": end,
+                "reason": reason,
+                "include_released": include_released,
+                "limit": limit,
+                "offset": offset,
+            },
         )
 
     @server.tool(annotations=READ)

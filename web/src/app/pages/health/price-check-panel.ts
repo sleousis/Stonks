@@ -6,6 +6,7 @@ import { formatAgo, formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { AdminDetail } from '../../shared/ui/admin-detail';
 import { ErrorState } from '../../shared/ui/states';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
 
@@ -47,7 +48,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
 @Component({
   selector: 'app-price-check-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState, TranslatePipe],
+  imports: [AdminDetail, StatusPill, ErrorState, TranslatePipe],
   template: `
     @if (check.error(); as err) {
       <section class="panel" aria-labelledby="price-check-title">
@@ -104,6 +105,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
                 <li [class.gap]="i.status === 'gap'">
                   <strong class="key ticker">{{ i.ticker }}</strong>
                   <span class="muted">{{ i.detail | t }}</span>
+                  <app-admin-detail [text]="i.error_detail" />
                 </li>
               }
             </ul>

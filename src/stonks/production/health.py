@@ -51,6 +51,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from stonks.config import HealthConfig
+from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.notify.events import MAX_NAMED, name_some
@@ -60,6 +61,11 @@ from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.health")
+
+
+#: What everyone reads for a check that crashed. The console looks for the
+#: ``check error`` prefix (``web/src/app/pages/health/health-state.ts``).
+CHECK_CRASHED = "check error: an admin can see the details"
 
 
 @dataclass(frozen=True)
@@ -72,6 +78,9 @@ class HealthCheck:
     #: What the alert compares instead of ``detail``, for a check whose
     #: detail moves on every run (an age): the same problem alerts once.
     alert_key: str | None = None
+    #: The raw error of a check that crashed. Shown to admins only
+    #: (REQ-DATA-SURF-14): it can name files and tables.
+    error_detail: str | None = None
 
 
 @dataclass(frozen=True)
@@ -375,7 +384,11 @@ def _guard(name: str, fn: Callable[[], list[HealthCheck]]) -> list[HealthCheck]:
         return fn()
     except Exception as exc:
         _log.error("health.check_crashed", check=name, error=str(exc))
-        return [HealthCheck(name=name, ok=False, detail=f"check error: {exc}")]
+        return [
+            HealthCheck(
+                name=name, ok=False, detail=CHECK_CRASHED, error_detail=format_exception(exc)
+            )
+        ]
 
 
 def _freshness(

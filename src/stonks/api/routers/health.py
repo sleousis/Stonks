@@ -6,11 +6,12 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
-from stonks.api.deps import PrincipalDep, ServicesDep, SignedInDep, needs
+from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.operations import HealthReportView
+from stonks.app.ownership import sees_all
 from stonks.app.price_checks import PriceCheckRunBody, PriceCheckRunView, PriceCheckView
 from stonks.auth import Permission
 
@@ -75,6 +76,7 @@ def health(services: ServicesDep, caller: SignedInDep) -> Health:
 def health_report(
     services: ServicesDep,
     response: Response,
+    principal: OptionalPrincipalDep,
     tickers: Annotated[
         list[str] | None,
         Query(description="freshness check tickers; default [production].universe"),
@@ -86,12 +88,14 @@ def health_report(
     (P49): a stale backfill status, slow state queries, an offline
     assistant model, a lab job with no progress.
     Read-only: it never opens or clears the operational halt."""
+    admin = sees_all(principal)
     return bounded(
         services,
         response,
         "health-report",
-        lambda: services.operations.health_report(tickers),
-        key=tuple(tickers) if tickers is not None else None,
+        lambda: services.operations.health_report(tickers, principal=principal),
+        # admins read raw errors, so their last known answer is their own
+        key=(admin, tuple(tickers) if tickers is not None else None),
         what="the health report",
     )
 
@@ -116,12 +120,14 @@ def run_health_checks(
     response_model=PriceCheckView | None,
     operation_id="getPriceCheck",
 )
-def latest_price_check(services: ServicesDep) -> PriceCheckView | None:
+def latest_price_check(
+    services: ServicesDep, principal: OptionalPrincipalDep
+) -> PriceCheckView | None:
     """The newest second-source price check (roadmap 23.6): each held and
     signalled ticker's vendor close and adjusted return against a second
     source, and the tickers whose opening orders the tick holds. Null
     before the first check."""
-    return services.price_checks.latest()
+    return services.price_checks.latest(principal)
 
 
 @report_router.post(

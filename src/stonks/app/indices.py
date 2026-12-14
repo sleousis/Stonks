@@ -223,7 +223,10 @@ class IndexService:
                 history = source.fetch(index_id)
         except IndexSourceError as exc:
             _log.warning("index.fetch_failed", index_id=index_id, source=source_id, error=str(exc))
-            raise UpstreamError(f"Could not fetch {index_id} from {source_id}: {exc}") from None
+            # the adapter's own words can hold vendor text: they stay in the log
+            raise UpstreamError(
+                f"Could not fetch {index_id} from {source_id}. Try again later, or ask an admin."
+            ) from None
 
         def write() -> None:
             with self._ctx.lake() as lake:

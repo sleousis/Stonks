@@ -143,6 +143,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_portfolios`](#list_portfolios) | read | no |
 | [`list_price_alert_events`](#list_price_alert_events) | read | no |
 | [`list_price_alerts`](#list_price_alerts) | read | no |
+| [`list_quarantined_bars`](#list_quarantined_bars) | read | no |
 | [`list_reconcile_reports`](#list_reconcile_reports) | read | no |
 | [`list_research_sessions`](#list_research_sessions) | read | no |
 | [`list_risk_snapshots`](#list_risk_snapshots) | read | no |
@@ -1538,6 +1539,24 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `limit` | integer | no | `100` | page size |
+| `offset` | integer | no | `0` | rows to skip |
+
+### `list_quarantined_bars`
+
+Price bars the data checks set aside, so no chart, test or trade uses
+them: when, why and the values. Reading only: an admin releases one in
+the shell or the API.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ticker` | string \| null | no | `null` | instrument id, e.g. AAPL.US or BTC-USD.CC |
+| `start` | string \| null | no | `null` | bars of this day or later |
+| `end` | string \| null | no | `null` | bars of this day or earlier |
+| `reason` | "missing_price" \| "non_positive_price" \| "high_below_low" \| "close_out_of_range" \| "duplicate_timestamp" \| "price_spike" \| null | no | `null` | only bars set aside for this reason |
+| `include_released` | boolean | no | `false` |  |
+| `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 
 ### `list_reconcile_reports`

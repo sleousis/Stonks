@@ -279,6 +279,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/data/holds` | Get Holds | `data.read` |  | [DataHoldsView](#dataholdsview) |
 | GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | [Page_QuarantinedBarView_](#page_quarantinedbarview_) |
 | POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
 | GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
@@ -2507,6 +2508,27 @@ Which kinds of data the lake holds at all. Calendars, news, fundamentals and opt
 | `news` | boolean | yes |  |
 | `options` | boolean | yes |  |
 
+### DataHaltView
+
+The open operational halt, when stale or disputed prices opened it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `books` | list[[HoldBook](#holdbook)] | yes |  |
+| `halt_id` | integer | yes |  |
+| `more` | integer | no |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" | yes |  |
+| `since` | string | yes |  |
+| `tickers` | list[string] | yes |  |
+
+### DataHoldsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `halt` | [DataHaltView](#datahaltview) \| null | no |  |
+| `held_orders` | list[[HeldOrderView](#heldorderview)] | no |  |
+| `held_tickers` | list[[HeldTickerView](#heldtickerview)] | no |  |
+
 ### DataSourceInfo
 
 | Field | Type | Required | Description |
@@ -2514,6 +2536,7 @@ Which kinds of data the lake holds at all. Calendars, news, fundamentals and opt
 | `configured` | boolean | yes |  |
 | `default` | boolean | yes |  |
 | `detail` | string \| null | no |  |
+| `error_detail` | string \| null | no |  |
 | `id` | "eodhd" \| "yahoo" \| "defillama" | yes |  |
 
 ### DayChangeView
@@ -3861,6 +3884,7 @@ Results of one group of closed legs, money in the base currency.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `detail` | string | yes |  |
+| `error_detail` | string \| null | no |  |
 | `name` | string | yes |  |
 | `ok` | boolean | yes |  |
 | `warning` | boolean | no |  |
@@ -3945,6 +3969,28 @@ Scores over ``y_values`` (rows) by ``x_values`` (columns), ``None`` for a cell t
 | `y` | string | yes |  |
 | `y_values` | list[any] | yes |  |
 
+### HeldOrderView
+
+New buys of ``ticker`` our data held back.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | yes |  |
+| `books` | list[[HoldBook](#holdbook)] | yes |  |
+| `detail` | string | yes |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" | yes |  |
+| `ticker` | string | yes |  |
+
+### HeldTickerView
+
+A ticker the reader's portfolios hold.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `books` | list[[HoldBook](#holdbook)] | yes |  |
+| `live` | boolean | yes | At least one of the portfolios trades real money. |
+| `ticker` | string | yes |  |
+
 ### HistoryRecord
 
 One line of ``history.jsonl`` per finished deploy attempt (CD-25).
@@ -3968,6 +4014,16 @@ One line of ``history.jsonl`` per finished deploy attempt (CD-25).
 | `started_at` | date-time | yes |  |
 | `title` | string \| null | no |  |
 | `trigger` | "auto" \| "manual" | no |  |
+
+### HoldBook
+
+One of the reader's portfolios, PAPER or LIVE.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `live` | boolean | yes | The book trades real money (LIVE). False: PAPER. |
+| `portfolio_id` | string | yes |  |
+| `portfolio_name` | string | yes |  |
 
 ### HoldingAgreement
 
@@ -7677,6 +7733,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `adjustment_gap` | number \| null | no |  |
 | `close_gap` | number \| null | no |  |
 | `detail` | string | yes |  |
+| `error_detail` | string \| null | no |  |
 | `second_close` | number \| null | no |  |
 | `source` | string | no |  |
 | `status` | string | yes |  |

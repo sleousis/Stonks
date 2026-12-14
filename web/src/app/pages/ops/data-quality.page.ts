@@ -21,6 +21,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { DataTabs } from '../data/data-tabs';
+import { SetAsidePanel } from '../data/set-aside-panel';
 
 export const FLAGS_PAGE_SIZE = 50;
 type SeverityFilter = '' | StatementFlagView['severity'];
@@ -30,6 +31,7 @@ type SeverityFilter = '' | StatementFlagView['severity'];
  * cash flow failed a check (totals that do not add up, impossible values).
  * The lab preflight warns when a run's universe has `error` flags. The shown
  * page stays while the next loads, and the list reloads every minute.
+ * Prices the checks set aside follow in their own list (REQ-DATA-QUAL-11).
  */
 @Component({
   selector: 'app-data-quality-page',
@@ -46,6 +48,7 @@ type SeverityFilter = '' | StatementFlagView['severity'];
     UpdatedAgo,
     TickerInput,
     DataTabs,
+    SetAsidePanel,
     TranslatePipe,
   ],
   template: `
@@ -153,6 +156,8 @@ type SeverityFilter = '' | StatementFlagView['severity'];
         </app-data-table>
       }
     </section>
+
+    <app-set-aside-panel />
   `,
   styles: `
     @use 'breakpoints' as bp;

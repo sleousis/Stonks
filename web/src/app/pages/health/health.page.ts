@@ -282,6 +282,7 @@ export class HealthPage {
         tone: pill.tone,
         meaning: checkMeaning(c.name),
         detail: plainDetail(c),
+        adminDetail: c.error_detail,
         limit: this.threshold(c.name),
         action: this.canRunChecks() ? this.checkAction(c.name) : null,
         ...(c.name === 'ingest_failures' && !c.ok ? this.ingestFailures(c.detail) : {}),

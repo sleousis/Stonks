@@ -59,21 +59,15 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
-from stonks.ingest.quality_config import DataQualityConfig
+from stonks.ingest.quality_config import (  # noqa: F401 (the reasons are read from here too)
+    QUARANTINE_REASONS,
+    DataQualityConfig,
+    QuarantineReason,
+)
 from stonks.store.duck import registered
 
 if TYPE_CHECKING:
     from stonks.store.lake import DuckDBLake
-
-QuarantineReason = Literal[
-    "missing_price",
-    "non_positive_price",
-    "high_below_low",
-    "close_out_of_range",
-    "duplicate_timestamp",
-    "price_spike",
-]
-QUARANTINE_REASONS: tuple[str, ...] = QuarantineReason.__args__  # type: ignore[attr-defined]
 
 WarningCode = Literal[
     "extreme_move",

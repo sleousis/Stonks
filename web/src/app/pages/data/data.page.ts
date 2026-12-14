@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { IngestRunView } from '../../api/models';
+import type { DataHoldsView, IngestRunView } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -24,6 +24,8 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { commonIntervals, kindLabel, runStatusLabel, updateOutcome } from './data-labels';
 import { type CoveragePick, CoveragePanel } from './coverage-panel';
+import { DataHoldsPanel } from './data-holds-panel';
+import { EmptyDataHints } from './empty-data';
 import { IngestPanel } from './ingest-panel';
 import { IngestRunsPanel } from './ingest-runs-panel';
 import { OptionStoragePanel } from './option-storage-panel';
@@ -55,6 +57,7 @@ const FRESHNESS_LIMIT = 500;
     StatTile,
     InstrumentSearch,
     CoveragePanel,
+    DataHoldsPanel,
     PricePanel,
     IngestPanel,
     IngestRunsPanel,
@@ -69,6 +72,8 @@ export class DataPage {
   private readonly market = inject(MarketService);
   protected readonly session = inject(SessionService);
   private readonly host = inject(ElementRef<HTMLElement>);
+
+  private readonly hints = inject(EmptyDataHints);
 
   /** Query param `?instrument=` (e.g. from the command palette) preselects a ticker. */
   readonly instrument = input<string | undefined>();
@@ -87,6 +92,15 @@ export class DataPage {
     this.daily.hasValue()
       ? priceFreshnessLine(this.daily.value().items, this.daily.value().total)
       : null,
+  );
+  /** A fresh install: no daily price is stored. */
+  protected readonly empty = computed(
+    () => this.daily.hasValue() && this.daily.value().total === 0,
+  );
+  /** What our data holds back, and the tickers the reader's portfolios hold. */
+  protected readonly holds = signal<DataHoldsView | null>(null);
+  protected readonly liveTickers = computed(
+    () => new Set((this.holds()?.held_tickers ?? []).filter((h) => h.live).map((h) => h.ticker)),
   );
   /** Reloads the lead every minute; each reload refreshes the panels too. */
   protected readonly auto = autoRefresh(() => [this.daily]);
@@ -127,7 +141,7 @@ export class DataPage {
         : '';
     if (fresh) return fresh + running;
     if (this.daily.hasValue()) {
-      return `${t('No daily prices stored yet. Use Update data below to fetch them.')}${running}`;
+      return `${t('No daily prices stored yet.')} ${t(this.hints.firstLoad())}${running}`;
     }
     if (!last) return t('The price data we hold, how fresh it is, and the updates that fill it.');
     const what = kindLabel(last.kind).toLowerCase();

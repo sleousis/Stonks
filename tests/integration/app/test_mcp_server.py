@@ -130,6 +130,7 @@ READ_TOOLS = {
     "list_halts",
     "list_reconcile_reports",
     "get_reconcile_report",
+    "list_quarantined_bars",
     "list_statement_flags",
     "tca_summary",
     "trade_journal",
@@ -394,6 +395,14 @@ async def test_market(mcp):
     assert len(bars["bars"]) == 5
     coverage = await call(mcp, "get_coverage", {"ticker": "UP.US"})
     assert coverage["items"][0]["ticker"] == "UP.US"
+
+
+@pytest.mark.anyio
+async def test_quarantined_bars(mcp):
+    """REQ-DATA-QUAL-11: the assistant lists them, by ticker, day and reason."""
+    args = {"ticker": "UP.US", "start": "2026-01-01", "end": "2026-02-01", "reason": "price_spike"}
+    page = await call(mcp, "list_quarantined_bars", args)
+    assert page == {"items": [], "total": 0, "limit": 50, "offset": 0}
 
 
 @pytest.mark.anyio

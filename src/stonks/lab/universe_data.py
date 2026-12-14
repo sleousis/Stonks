@@ -27,6 +27,7 @@ from typing import Any
 
 from stonks.backtest.benchmark import normalize_spec
 from stonks.lab.dataset import LabDataset, embargo_calendar_days
+from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.universe import resolve_window
 from stonks.logging import get_logger
 from stonks.strategies.base import strategy_data_tickers
@@ -39,7 +40,8 @@ def prepare_dataset(
 ) -> tuple[LabDataset, Any]:
     """The dataset with its universe resolved, and the ensure report
     (``None`` without an ensurer). An unknown universe id is left for the
-    preflight to report."""
+    preflight to report. A fetch that fails as a whole raises: see
+    :func:`prepare_or_warn`."""
     universe_id = getattr(dataset, "universe_id", None)
     if universe_id and not dataset.universe and dataset.lake is not None:
         try:
@@ -60,6 +62,30 @@ def prepare_dataset(
     start = dataset.start - timedelta(days=embargo_calendar_days(warmup, dataset.interval))
     report = ensurer.ensure(list(dict.fromkeys(tickers)), start, dataset.end, dataset.interval)
     return by_session(with_reused_members(dataset)), report
+
+
+def prepare_or_warn(
+    dataset: LabDataset, *, ensurer: Any = None, strategy: Any = None
+) -> tuple[LabDataset, Any, EnsureShortfall | None]:
+    """:func:`prepare_dataset` for a run that goes on when the fetch fails
+    (REQ-DATA-ENS-10): the dataset, the ensure report, and what the fetch
+    could not get, for the preflight to name."""
+    failure: EnsureShortfall | None = None
+
+    class _Guarded:
+        def ensure(self, *args: Any, **kwargs: Any) -> Any:
+            nonlocal failure
+            try:
+                return ensurer.ensure(*args, **kwargs)
+            except Exception as exc:
+                _log.warning("lab.ensure.failed", error=str(exc), error_type=type(exc).__name__)
+                failure = EnsureShortfall.of_error(exc)
+                return None
+
+    dataset, report = prepare_dataset(
+        dataset, ensurer=_Guarded() if ensurer is not None else None, strategy=strategy
+    )
+    return dataset, report, failure or EnsureShortfall.of_report(report)
 
 
 def with_reused_members(dataset: LabDataset) -> LabDataset:

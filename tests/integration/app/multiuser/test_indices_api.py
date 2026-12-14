@@ -196,7 +196,8 @@ def test_unknown_index_is_404(client, people):
 def test_vendor_failure_fails_the_job_in_plain_words(client, people):
     job = _wait(client, _fetch(client, people["alice"], "broken"))
     assert job.status == "failed"
-    assert "the vendor said no" in (job.error or "")
+    assert (job.error or "").startswith("Could not fetch broken from")
+    assert "the vendor said no" not in (job.error or "")  # raw vendor text stays in the log
 
 
 def test_no_configured_source_is_503(client, people):

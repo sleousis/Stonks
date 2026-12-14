@@ -6,6 +6,8 @@
 <!-- Prices, the in-app backfill and data quality (System > Data). -->
 <app-data-tabs />
 
+<app-data-holds-panel [refresh]="refreshKey()" (loaded)="holds.set($event)" />
+
 @if (troubled(); as n) {
   <div class="band-warn trouble" role="status">
     <p>
@@ -57,6 +59,7 @@
     class="coverage"
     [ticker]="ticker()"
     [refresh]="refreshKey()"
+    [liveTickers]="liveTickers()"
     (picked)="pickSeries($event)"
     (cleared)="ticker.set(null)"
   />
@@ -66,6 +69,7 @@
     [(ticker)]="ticker"
     [(interval)]="interval"
     [intervals]="priceIntervals()"
+    [empty]="empty()"
     [refresh]="refreshKey()"
   />
   <app-ingest-runs-panel class="runs" [refresh]="refreshKey()" (latest)="recent.set($event)" />

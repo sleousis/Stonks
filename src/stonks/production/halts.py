@@ -87,6 +87,8 @@ HALT_KINDS: tuple[str, ...] = get_args(HaltKind)
 
 TABLE = "risk_halts"
 #: Health checks whose failure opens the operational halt (by name prefix).
+#: Failing checks an operational halt's reason names before "and N more".
+HALT_REASON_CHECKS = 10
 OPERATIONAL_CHECKS = ("freshness", "stuck_ticks", "stuck_ingest_runs", "price_check")
 HEALTH_ACTOR = "service:health"
 
@@ -381,7 +383,7 @@ def sync_operational_halt(
     failing = [c for c in report.failures if c.name.split(":", 1)[0] in OPERATIONAL_CHECKS]
     on = report.checked_at.date()
     if failing:
-        names = name_some(sorted(c.name for c in failing))
+        names = name_some(sorted(c.name for c in failing), HALT_REASON_CHECKS)
         halt, _ = trip_halt(
             state,
             "operational",

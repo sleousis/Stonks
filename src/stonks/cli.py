@@ -1323,7 +1323,8 @@ def health(
             if c.warning
             else "[red]FAIL[/red]"
         )
-        table.add_row(c.name, status, c.detail)
+        detail = f"{c.detail} ({c.error_detail})" if c.error_detail else c.detail
+        table.add_row(c.name, status, detail)
     console.print(table)
 
     if report.healthy:

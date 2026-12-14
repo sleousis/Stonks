@@ -35,6 +35,16 @@ describe('CheckList', () => {
     expect(rows[0].querySelector('a')).toBeNull();
   });
 
+  it('folds the raw error an admin gets under the plain one (REQ-DATA-SURF-14)', () => {
+    const el = render([
+      { key: 'a', title: 'A', state: 'failed', detail: 'Could not run.', adminDetail: 'OSError x' },
+      { key: 'b', title: 'B', state: 'failed', detail: 'Could not run.' },
+    ]);
+    const folds = [...el.querySelectorAll('app-admin-detail details')];
+    expect(folds.map((f) => f.querySelector('.raw')!.textContent)).toEqual(['OSError x']);
+    expect(folds[0].hasAttribute('open')).toBe(false);
+  });
+
   it('takes a custom word and tone', () => {
     const el = render([
       { key: 'a', title: 'Risk estimate', state: 'not_run', label: 'Not enough data yet' },
