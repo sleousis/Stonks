@@ -514,6 +514,18 @@
             ],
             "title": "Condition"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown.",
+            "title": "Currency"
+          },
           "detail": {
             "description": "The alert's text, as it was sent to you.",
             "title": "Detail",

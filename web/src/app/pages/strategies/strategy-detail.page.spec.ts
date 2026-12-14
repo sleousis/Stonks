@@ -204,6 +204,14 @@ function sheetFor(
   };
 }
 
+describe('historyEntries', () => {
+  it('says You for your own change (REQ-UX-AUDIT-1)', () => {
+    const mine = [{ ...HISTORY[0], actor: 'user:usr_1', actor_name: 'Ann' }];
+    expect(historyEntries(mine, 'usr_1')[0].actor).toBe('You');
+    expect(historyEntries(mine, 'usr_2')[0].actor).toBe('Ann');
+  });
+});
+
 describe('StrategyDetailPage', () => {
   let fixture: ComponentFixture<StrategyDetailPage>;
   let controller: HttpTestingController;
@@ -544,12 +552,6 @@ describe('StrategyDetailPage', () => {
     // The system is "Stonks", not a service id (F31).
     expect(items[1].textContent).toContain('By Stonks');
     expect(historyEntries(HISTORY).map((h) => h.id)).toEqual([2, 1]);
-  });
-
-  it('says You for your own change (REQ-UX-AUDIT-1)', () => {
-    const mine = [{ ...HISTORY[0], actor: 'user:usr_1', actor_name: 'Ann' }];
-    expect(historyEntries(mine, 'usr_1')[0].actor).toBe('You');
-    expect(historyEntries(mine, 'usr_2')[0].actor).toBe('Ann');
   });
 
   it('keeps the page when only the history fails', async () => {

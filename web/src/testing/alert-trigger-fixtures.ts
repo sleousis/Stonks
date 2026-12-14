@@ -19,6 +19,7 @@ export function trigger(over: Partial<AlertTriggerView> = {}): AlertTriggerView 
     fired_at: '2026-04-01T22:00:00Z',
     last_price: 260.25,
     last_price_as_of: '2026-04-03',
+    currency: 'USD',
     tickers: [],
     matched: null,
     screen_id: null,

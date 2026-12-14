@@ -24,6 +24,7 @@ export function ruleText(a: AlertTriggerView): string {
     level: a.level ?? null,
     pct: a.pct ?? null,
     window_days: a.window_days ?? null,
+    currency: a.currency ?? null,
   });
   return a.rule_name ? `${a.rule_name}: ${rule}` : rule;
 }

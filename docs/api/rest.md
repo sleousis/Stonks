@@ -1338,6 +1338,7 @@ What triggered one alert, for the ticker page and the order ticket.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" \| null | no |  |
+| `currency` | string \| null | no | The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown. |
 | `detail` | string | yes | The alert's text, as it was sent to you. |
 | `fired_at` | date-time | yes |  |
 | `kind` | "price" \| "screen" \| "signal" | yes |  |

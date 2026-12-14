@@ -328,6 +328,12 @@ export type AlertTriggerView = {
      */
     condition?: 'crosses_above' | 'crosses_below' | 'moves_pct' | null;
     /**
+     * Currency
+     *
+     * The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown.
+     */
+    currency?: string | null;
+    /**
      * Detail
      *
      * The alert's text, as it was sent to you.
