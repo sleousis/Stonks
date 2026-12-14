@@ -68,6 +68,12 @@ ROUTE_READS: tuple[RouteRead, ...] = (
         "conditions, ranking. Use it to write a draft's spec.",
     ),
     RouteRead(
+        "get_flow_schema",
+        "/api/studio/flow/schema",
+        "JSON Schema of a strategy as blocks: every block kind with its settings, bounds and "
+        "inputs.",
+    ),
+    RouteRead(
         "get_studio_capabilities",
         "/api/studio/capabilities",
         "What the Studio allows on this server: whether Python code drafts are allowed "
@@ -100,6 +106,27 @@ SourceCode = Annotated[
 ]
 
 
+StrategyBlocks = Annotated[
+    dict[str, Any],
+    Field(
+        description="a strategy as blocks (see get_flow_schema): blocks, and for each the blocks "
+        "it reads under in"
+    ),
+]
+FlowEdits = Annotated[
+    list[dict[str, Any]],
+    Field(
+        min_length=1,
+        max_length=500,
+        description="in order, each with op: add_block {block: {id, kind, set, in}}, "
+        "remove_block {id}, set_fields {id, set} (null is the default), "
+        "connect {to, input, from}, disconnect {to, input}, "
+        "set_text {name, description, hypothesis}, set_interval {interval}, "
+        "set_view {id, view: {x, y, colour, collapsed}} (layout only)",
+    ),
+]
+
+
 #: Fields of a draft or its check that never leave through a tool: what a
 #: tool returns is read by a model (REQ-STRAT-SEC-7).
 _WITHHELD = frozenset({"source_code", "error_detail"})
@@ -122,6 +149,46 @@ def register(t: ToolContext) -> None:
     async def validate_rule_spec(spec: Spec) -> dict[str, Any]:
         """Validate a rule spec without saving it (no smoke run): valid + issues."""
         return _shown(await t.post("/api/studio/spec/validate", {"spec": spec}))
+
+    @server.tool(annotations=READ)
+    async def get_block_catalogue(
+        search: Annotated[
+            str, Field(max_length=100, description="words of a name, English or Greek")
+        ] = "",
+    ) -> dict[str, Any]:
+        """The blocks a strategy is made of: what each gives and reads, its
+        settings with bounds, and its names in English and Greek. Search to
+        keep the answer short, for example 'average' or 'fallen'."""
+        return await t.get("/api/studio/blocks", {"q": search})
+
+    @server.tool(annotations=READ)
+    async def check_flow(document: StrategyBlocks) -> dict[str, Any]:
+        """Check a strategy as blocks without saving it: ready, and every
+        problem with the block, the field and one fix (its edits can go to
+        edit_draft_flow)."""
+        return await t.post("/api/studio/flow/check", {"document": document})
+
+    @server.tool(annotations=READ)
+    async def get_draft_flow(draft_id: str) -> dict[str, Any]:
+        """One rule draft as blocks, with its layout, its check and the
+        revision edit_draft_flow needs. Say its notes with every result: they
+        mark names chosen knowing what happened later."""
+        return await t.get(draft_path(draft_id, "flow"))
+
+    @server.tool(annotations=EDIT)
+    async def edit_draft_flow(draft_id: str, revision: str, edits: FlowEdits) -> dict[str, Any]:
+        """Change a rule draft as blocks: all edits or none. Give the revision
+        of get_draft_flow (or of the last change). A 409 means somebody else
+        changed the draft: read it again. The answer has the new revision and
+        undo, the edits that take the change back."""
+        body = {"revision": revision, "edits": edits}
+        return await t.post(draft_path(draft_id, "flow/edits"), body)
+
+    @server.tool(annotations=READ)
+    async def get_strategy_flow(strategy_id: str) -> dict[str, Any]:
+        """A registered rule strategy as blocks, to read only. Copy its
+        document into create_draft (flow) to change it."""
+        return await t.get(f"/api/studio/strategies/{seg(strategy_id)}/flow")
 
     @server.tool(annotations=READ)
     async def list_drafts(limit: Limit = 50, offset: Offset = 0) -> dict[str, Any]:
@@ -152,12 +219,15 @@ def register(t: ToolContext) -> None:
         spec: Spec | None = None,
         kind: Literal["rule", "code"] = "rule",
         source_code: SourceCode = None,
+        flow: StrategyBlocks | None = None,
     ) -> dict[str, Any]:
         """Create a Studio draft (saved, not registered, never traded). Rule
-        drafts take a spec; code drafts (kind code) take source_code, run only
+        drafts take a spec, or a flow (the strategy as blocks); code drafts (kind code) take source_code, run only
         in the sandbox and are refused (403) unless get_studio_capabilities
         says code_strategies is true. Test a draft with validate_draft."""
-        body = drop_none({"name": name, "kind": kind, "spec": spec, "source_code": source_code})
+        body = drop_none(
+            {"name": name, "kind": kind, "spec": spec, "source_code": source_code, "flow": flow}
+        )
         return _shown(await t.post("/api/studio/drafts", body, hints=HINTS))
 
     @server.tool(annotations=EDIT)

@@ -20,7 +20,6 @@ from stonks.strategies.flow import (
     check,
     diff,
     meaning_of,
-    meaning_of_rules,
     open_rules,
 )
 from stonks.strategies.flow.edits import MAX_EDITS, parse_edits
@@ -230,13 +229,14 @@ def test_a_real_change_changes_the_meaning(change):
 
 
 def test_rules_typed_again_mean_the_same():
-    """The count of checks can match a plain rule spec to a drawn strategy."""
+    """Rules opened as blocks mean the same as the blocks they came from."""
     result = check(dip())
     assert result.rules is not None
     spec = result.rules.model_dump(mode="json")
-    assert meaning_of_rules(spec) == _meaning(dip())
+    assert _meaning(open_rules(spec).document.as_json()) == _meaning(dip())
     spec["indicators"].reverse()
-    assert meaning_of_rules(spec | {"name": "Again"}) == _meaning(dip())
+    again = open_rules(spec | {"name": "Again"}).document
+    assert _meaning(again.as_json()) == _meaning(dip())
 
 
 # ---- names typed by hand ---------------------------------------------------------------------

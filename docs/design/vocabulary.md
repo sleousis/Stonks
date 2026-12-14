@@ -82,6 +82,19 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 | Sandbox | Where a code strategy runs: walled off from Stonks, the internet and everyone's data. |
 | Stopped: it ran too long | A code strategy step passed its time limit and was stopped. |
 
+## Block words
+
+A strategy drawn in Build a strategy is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
+
+| Words people see | Greek | Meaning |
+|---|---|---|
+| Block | Μπλοκ | One box of a strategy. Never node. |
+| Connection | Σύνδεση | What one block reads from another. Never edge, wire or port. |
+| Choose from, Measure, Decide, How much, Holdings | Επιλογή από, Μέτρηση, Απόφαση, Πόσα, Θέσεις | The five columns, in the order a strategy works. |
+| Names, Prices, Number, Yes or no, Score, Picks, Targets | See the catalogue | The seven things a connection carries. |
+| Off, Not used, Needs setup, Failed, Check this, Updating, Ready | Κλειστό, Δεν χρησιμοποιείται, Χρειάζεται ρύθμιση, Απέτυχε, Ελέγξτε το, Ενημερώνεται, Έτοιμο | What a block says about itself. The first that applies is shown. |
+| Chosen knowing what happened later | Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα | Names typed by hand. Shown with the block and beside every result. |
+
 ## Status words
 
 One word per state, on every page.

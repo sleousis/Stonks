@@ -1,0 +1,623 @@
+"""Strategies as blocks: the catalogue, and reading, checking and changing a
+draft's document (docs/design/visual-studio.md).
+
+The rules of the document itself live in :mod:`stonks.strategies.flow`. This
+service stores it on the draft, beside the version 1 rules it runs as, so
+backtests, lab runs and registration keep their one path. Nothing is stored
+until the owner first changes the strategy as blocks: until then the version 1
+rules are opened as blocks on every read (REQ-FLOW-MIG-1).
+
+A change names the ``revision`` it was made on. The revision is a short code
+of what is stored, so two editors, two tabs or a person and a program never
+overwrite each other without knowing (REQ-FLOW-API-3).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal, Self
+
+from pydantic import BaseModel, Field
+
+from stonks.app.context import AppContext
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.ownership import check_owner
+from stonks.auth.principal import Principal
+from stonks.strategies.flow import (
+    Applied,
+    Check,
+    FlowDocument,
+    FlowEdit,
+    FlowRefused,
+    FlowState,
+    Problem,
+    Words,
+    apply_edits,
+    block_registry,
+    check,
+    diff,
+    meaning_of,
+    open_rules,
+    search_blocks,
+)
+from stonks.strategies.flow.base import LANE_WORDS, Block, Lane, Unit
+from stonks.strategies.flow.catalogue import (
+    LIMITS,
+    STATE_WORDS,
+    BlockState,
+    SettingType,
+    document_schema,
+    setting_facts,
+)
+from stonks.strategies.flow.document import BlockView
+from stonks.strategies.flow.edits import MAX_EDITS, parse_edits
+from stonks.strategies.flow.notes import notes_of
+from stonks.strategies.flow.types import TYPE_WORDS, FlowType
+from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
+from stonks.strategies.rules import RuleSpec
+
+#: ``rules``: never changed as blocks, the version 1 rules are the draft.
+DraftFormat = Literal["rules", "blocks"]
+
+#: Problems named in the one sentence of an error. All are in ``errors``.
+_NAMED = 3
+
+
+# ---- words and the catalogue ---------------------------------------------------
+
+
+class Text(BaseModel):
+    """One text in both console languages."""
+
+    en: str
+    el: str
+
+    @classmethod
+    def of(cls, words: Words) -> Self:
+        return cls(en=words.en, el=words.el)
+
+
+class CatalogueType(BaseModel):
+    id: FlowType
+    name: Text
+    gives: Text = Field(description='Ends a sentence: "The average price is a number".')
+    needs: Text = Field(description='Ends a sentence: "Buy needs a yes or no".')
+
+
+class CatalogueState(BaseModel):
+    id: BlockState
+    name: Text
+
+
+class CatalogueLane(BaseModel):
+    id: Lane
+    name: Text
+
+
+class CatalogueQuestion(BaseModel):
+    id: str
+    text: Text
+
+
+class CatalogueInput(BaseModel):
+    name: str
+    takes: FlowType
+    label: Text
+    required: bool
+
+
+class CatalogueChoice(BaseModel):
+    value: str
+    name: Text
+
+
+class CatalogueSetting(BaseModel):
+    name: str
+    type: SettingType = Field(
+        description="`choices` is several of a list, `texts` a list of texts, `rows` a list of "
+        "conditions and `row` one condition."
+    )
+    label: Text
+    help: Text | None
+    unit: Unit | None
+    required: bool
+    default: Any = Field(description="What a setting that is left out means.")
+    minimum: float | None
+    maximum: float | None
+    above: float | None = Field(description="The value must be greater than this.")
+    below: float | None = Field(description="The value must be less than this.")
+    choices: list[CatalogueChoice] | None
+    stamped: bool = Field(description="Stonks writes it. An edit cannot.")
+
+
+class CatalogueBlock(BaseModel):
+    kind: str
+    version: int
+    lane: Lane
+    question: str = Field(description="Id of the question it answers.")
+    name: Text
+    trade_name: Text
+    sentence: Text
+    offered: bool = Field(description="In the Add list. Others only open older strategies.")
+    outputs: list[FlowType]
+    inputs: list[CatalogueInput]
+    named_inputs: FlowType | None = Field(
+        description="Also takes any number of inputs of this type, each under a name of its own."
+    )
+    settings: list[CatalogueSetting]
+    asset_class: str | None = Field(description="The one asset class it has values for.")
+    hindsight: Text | None = Field(description="Show this with the block and every result.")
+
+
+class BlockCatalogue(BaseModel):
+    """Everything a client needs to draw, label and check blocks."""
+
+    blocks: list[CatalogueBlock] = Field(description="In the order of the Add list.")
+    questions: list[CatalogueQuestion] = Field(description="The groups of the Add list, in order.")
+    lanes: list[CatalogueLane]
+    types: list[CatalogueType]
+    states: list[CatalogueState] = Field(description="In order: the first that applies is shown.")
+    limits: dict[str, int]
+
+
+# ---- documents -----------------------------------------------------------------
+
+
+class FlowFix(BaseModel):
+    text: Text
+    edits: list[dict[str, Any]] = Field(
+        description="Edits that do it, for one tap. Empty when a person has to decide."
+    )
+
+
+class FlowProblem(BaseModel):
+    code: str
+    blocks: list[str]
+    field: str
+    message: Text
+    fix: FlowFix
+    weight: Literal["refused", "unfinished", "warning"] = Field(
+        description="`refused` cannot be saved, `unfinished` cannot be tested, `warning` stops "
+        "nothing."
+    )
+
+    @classmethod
+    def of(cls, p: Problem) -> Self:
+        return cls(
+            code=p.code,
+            blocks=list(p.blocks),
+            field=p.field,
+            message=Text.of(p.message),
+            fix=FlowFix(text=Text.of(p.fix.text), edits=list(p.fix.edits)),
+            weight=p.weight,
+        )
+
+
+class FlowCheck(BaseModel):
+    ready: bool = Field(description="It can be tested.")
+    problems: list[FlowProblem]
+    unused: list[str] = Field(description="Blocks that do not reach Holdings.")
+    rules: dict[str, Any] | None = Field(
+        description="The version 1 rule spec it runs as, or null while it cannot be tested."
+    )
+    meaning: str | None = Field(
+        description="A code of what the strategy does. Layout, order, ids and texts do not "
+        "change it."
+    )
+
+    @classmethod
+    def of(cls, result: Check) -> Self:
+        whole = result.document if not result.refused else None
+        return cls(
+            ready=result.ready,
+            problems=[FlowProblem.of(p) for p in result.problems],
+            unused=list(result.unused),
+            rules=result.rules.model_dump(mode="json") if result.rules is not None else None,
+            meaning=meaning_of(whole) if whole is not None else None,
+        )
+
+
+class FlowCheckRequest(BaseModel):
+    document: dict[str, Any]
+
+
+class FlowNote(BaseModel):
+    block: str
+    text: Text
+    made_on: str | None
+
+
+class _Flow(BaseModel):
+    document: FlowDocument
+    check: FlowCheck
+    notes: list[FlowNote] = Field(description="Show these with the block and beside every result.")
+
+
+class DraftFlow(_Flow):
+    """A draft as blocks."""
+
+    draft_id: str
+    revision: str = Field(description="Send it with the next change.")
+    format: DraftFormat = Field(
+        description="`rules` until the first change, then `blocks` for good."
+    )
+    view: dict[str, BlockView] = Field(description="Where each block sits. Never a rule.")
+    left_out: list[str] = Field(
+        description="Parts of an unfinished version 1 draft that no block can hold. They stay in "
+        "the draft until the first change."
+    )
+
+
+class SavedFlow(DraftFlow):
+    undo: list[dict[str, Any]] = Field(description="Edits that take this change back.")
+
+
+class StrategyFlow(_Flow):
+    """A registered rule strategy as blocks, to read only."""
+
+    strategy_id: str
+
+
+class FlowEditRequest(BaseModel):
+    revision: str = Field(
+        min_length=1, max_length=64, description="The revision the edits were made on."
+    )
+    edits: Annotated[list[FlowEdit], Field(min_length=1, max_length=MAX_EDITS)]
+
+
+# ---- errors --------------------------------------------------------------------
+
+
+class FlowError(ValidationError):
+    """Blocks with problems. Each is in ``errors``, in both languages."""
+
+    title = "The strategy has problems"
+    code = "flow_refused"
+
+    def __init__(self, problems: Iterable[Problem]) -> None:
+        self.problems = list(problems)
+        named = [f"{p.message.en} {p.fix.text.en}" for p in self.problems[:_NAMED]]
+        more = len(self.problems) - len(named)
+        if more:
+            named.append(f"And {more} more.")
+        super().__init__(" ".join(named))
+
+    def problem_extensions(self) -> dict[str, object]:
+        return {"errors": [FlowProblem.of(p).model_dump(mode="json") for p in self.problems]}
+
+
+class FlowUnfinishedError(FlowError):
+    """A test of a strategy that is not finished."""
+
+    title = "The strategy is not finished"
+    code = "flow_unfinished"
+
+
+class DraftChangedError(ConflictError):
+    """The draft is not what the caller last read."""
+
+    title = "The draft changed"
+    code = "draft_changed"
+
+    def __init__(self, revision: str) -> None:
+        super().__init__("This draft was changed somewhere else. Open it again and repeat.")
+        self.revision = revision
+
+    def problem_extensions(self) -> dict[str, object]:
+        return {"revision": self.revision}
+
+
+class RulesWouldLoseBlocksError(ConflictError):
+    """A rule spec sent to a draft whose blocks it cannot hold."""
+
+    title = "The rules cannot hold these blocks"
+    code = "draft_is_blocks"
+
+
+# ---- service -------------------------------------------------------------------
+
+
+class StudioFlow:
+    def __init__(self, context: AppContext) -> None:
+        self._ctx = context
+
+    # ---- without a draft -------------------------------------------------------
+
+    def catalogue(self, search: str = "") -> BlockCatalogue:
+        """Every block, or the blocks of the Add list that match ``search``
+        in English or Greek, best match first."""
+        blocks = search_blocks(search) if search.strip() else list(block_registry().values())
+        questions = {b.question.id: b.question for b in block_registry().values()}
+        shown = {b.question.id for b in blocks}
+        return BlockCatalogue(
+            blocks=[_block(b) for b in blocks],
+            questions=[
+                CatalogueQuestion(id=q.id, text=Text.of(q.words))
+                for q in questions.values()
+                if q.id in shown
+            ],
+            lanes=[CatalogueLane(id=i, name=Text.of(w)) for i, w in LANE_WORDS.items()],
+            types=[
+                CatalogueType(
+                    id=i, name=Text.of(w.name), gives=Text.of(w.gives), needs=Text.of(w.needs)
+                )
+                for i, w in TYPE_WORDS.items()
+            ],
+            states=[CatalogueState(id=i, name=Text.of(w)) for i, w in STATE_WORDS.items()],
+            limits=LIMITS,
+        )
+
+    def schema(self) -> dict[str, Any]:
+        return document_schema()
+
+    def check(self, document: dict[str, Any]) -> FlowCheck:
+        return FlowCheck.of(check(document))
+
+    def of_strategy(self, strategy_id: str) -> StrategyFlow:
+        """The rules a strategy was registered with, as blocks. Nothing about
+        the strategy is written (REQ-FLOW-MIG-3)."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT class_path, params_json, created_at FROM strategies WHERE id = ?",
+                [strategy_id],
+            )
+        if not rows:
+            raise NotFoundError(f"no strategy with id {strategy_id!r}")
+        spec = json.loads(rows[0]["params_json"] or "{}").get("spec")
+        if rows[0]["class_path"] != RULE_STRATEGY_CLASS_PATH or spec is None:
+            raise ValidationError("This strategy is not made of rules, so it has no blocks.")
+        document = open_rules(spec, made_on=_day(rows[0]["created_at"])).document
+        return StrategyFlow(strategy_id=strategy_id, **_flow(document))
+
+    # ---- a draft ---------------------------------------------------------------
+
+    def get(self, draft_id: str, principal: Principal | None = None) -> DraftFlow:
+        with self._ctx.state() as state:
+            row = _rule_row(state, draft_id, principal)
+        return DraftFlow(**_draft_flow(row))
+
+    def edit(
+        self, draft_id: str, request: FlowEditRequest, principal: Principal | None = None
+    ) -> SavedFlow:
+        """Apply all of the edits or none, and store the result."""
+        with self._ctx.state() as state, state.transaction():
+            row = _rule_row(state, draft_id, principal)
+            revision = revision_of(row)
+            if request.revision != revision:
+                raise DraftChangedError(revision)
+            before = _opened(row)[0]
+            applied = _apply(before, request.edits)
+            changed = applied.state.document != before.document
+            _store(state, draft_id, applied, document=changed or row["flow_json"] is not None)
+            row = _rule_row(state, draft_id, principal)
+        return SavedFlow(**_draft_flow(row), undo=applied.undo)
+
+    # ---- for the rest of the Studio --------------------------------------------
+
+    def rules(self, draft_id: str) -> RuleSpec | None:
+        """The rules a draft made of blocks runs as. ``None`` for a draft that
+        is still version 1 rules. Problems are :class:`FlowUnfinishedError`."""
+        with self._ctx.state() as state:
+            row = _rule_row(state, draft_id, None)
+        if row["flow_json"] is None:
+            return None
+        result = check(_opened(row)[0].document.as_json())
+        if result.rules is None:
+            raise FlowUnfinishedError(p for p in result.problems if p.weight != "warning")
+        return result.rules
+
+    def new(self, document: dict[str, Any], *, name: str) -> dict[str, str]:
+        """Columns of a new draft made from ``document``."""
+        result = check({**document, "name": name})
+        if result.document is None or result.refused:
+            raise FlowError(result.refused)
+        # As edits on an empty document, so Stonks dates a typed list itself.
+        empty = FlowState(FlowDocument())
+        applied = _apply(empty, parse_edits(diff(empty, FlowState(result.document))))
+        return _columns(applied)
+
+    def replace(
+        self, state: Any, row: Any, *, name: str | None, spec: dict[str, Any] | None
+    ) -> None:
+        """A name or version 1 rules written to a draft made of blocks, by a
+        client that knows no blocks. They become edits, so there is still one
+        document and one way to change it."""
+        before = _opened(row)[0]
+        edits: list[dict[str, Any]] = []
+        if spec is not None:
+            edits += _rules_as_edits(before, spec)
+        if name is not None:
+            edits.append({"op": "set_text", "name": name})
+        if edits:
+            _store(state, row["id"], _apply(before, parse_edits(edits)), document=True)
+
+
+def is_blocks(row: Any) -> bool:
+    return row["flow_json"] is not None
+
+
+def revision_of(row: Any) -> str:
+    """A code of everything an editor can change in a draft."""
+    parts = [row["name"], row["spec_json"], row["flow_json"], row["view_json"]]
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
+
+
+# ---- helpers -------------------------------------------------------------------
+
+
+def _rule_row(state: Any, draft_id: str, principal: Principal | None) -> Any:
+    """The draft's row: another person's is not found, before anything in it
+    is read (REQ-FLOW-SAFE-2)."""
+    missing = f"no draft with id {draft_id!r}"
+    rows = state.sql("SELECT * FROM strategy_drafts WHERE id = ?", [draft_id])
+    if not rows:
+        raise NotFoundError(missing)
+    check_owner(rows[0]["owner_id"], principal, missing)
+    if rows[0]["kind"] != "rule":
+        raise ValidationError("A strategy written in Python has no blocks.")
+    return rows[0]
+
+
+def _opened(row: Any) -> tuple[FlowState, tuple[str, ...]]:
+    """The draft's document and layout, and what no block could hold. A
+    draft has one name, its own, whatever the stored rules call it."""
+    left_out: tuple[str, ...] = ()
+    if row["flow_json"] is not None:
+        document = FlowDocument.model_validate(json.loads(row["flow_json"]))
+    else:
+        opened = open_rules(json.loads(row["spec_json"] or "{}"), made_on=_day(row["updated_at"]))
+        document, left_out = opened.document, opened.left_out
+    document = document.model_copy(update={"name": row["name"]})
+    ids = {b.id for b in document.blocks}
+    raw = json.loads(row["view_json"] or "{}")
+    view = {i: BlockView.model_validate(v) for i, v in raw.items() if i in ids}
+    return FlowState(document, view), left_out
+
+
+def _apply(before: FlowState, edits: list[FlowEdit]) -> Applied:
+    for edit in edits:
+        if edit.op == "set_text" and edit.name is not None:
+            edit.name = edit.name.strip()
+            if not edit.name:
+                raise ValidationError("name must not be blank")
+    try:
+        return apply_edits(before, edits, today=datetime.now(UTC).date().isoformat())
+    except FlowRefused as exc:
+        raise FlowError(exc.problems) from None
+
+
+def _columns(applied: Applied) -> dict[str, str]:
+    rules = applied.check.rules
+    return {
+        "name": applied.state.document.name,
+        "spec_json": _dumps(rules.model_dump(mode="json") if rules is not None else {}),
+        "flow_json": json.dumps(applied.state.document.as_json()),
+        "view_json": _view_json(applied),
+    }
+
+
+def _view_json(applied: Applied) -> str:
+    return _dumps(
+        {i: v.model_dump(mode="json", exclude_defaults=True) for i, v in applied.state.view.items()}
+    )
+
+
+def _store(state: Any, draft_id: str, applied: Applied, *, document: bool) -> None:
+    """Write the change. ``document=False`` is a change of layout alone: the
+    version 1 rules stay the draft (REQ-FLOW-MIG-1)."""
+    values = _columns(applied) if document else {"view_json": _view_json(applied)}
+    values["updated_at"] = datetime.now(UTC).isoformat()
+    state.execute(
+        f"UPDATE strategy_drafts SET {', '.join(f'{c} = ?' for c in values)} WHERE id = ?",
+        [*values.values(), draft_id],
+    )
+
+
+def _rules_as_edits(before: FlowState, spec: dict[str, Any]) -> list[dict[str, Any]]:
+    """The edits that turn the blocks into ``spec``. Refused when that would
+    drop a block or a part of the spec nobody asked to drop."""
+    result = check(before.document.as_json())
+    now = result.rules.model_dump(mode="json") if result.rules is not None else None
+    texts = ("description", "hypothesis")
+    if now is not None and _rest(spec, texts) == _rest(now, texts):
+        return [{"op": "set_text", **{k: spec[k] for k in texts if isinstance(spec.get(k), str)}}]
+    opened = open_rules(spec, roles=_roles(before.document))
+    if opened.left_out:
+        raise ValidationError(f"these parts are not version 1 rules: {', '.join(opened.left_out)}")
+    if now is None or result.left_out:
+        raise RulesWouldLoseBlocksError(
+            "This draft has blocks that version 1 rules cannot hold. Change it as blocks."
+        )
+    after = opened.document.model_copy(update={"name": before.document.name})
+    return diff(FlowState(before.document), FlowState(after))
+
+
+def _rest(spec: Mapping[str, Any], texts: tuple[str, ...]) -> dict[str, Any]:
+    return {k: v for k, v in spec.items() if k not in (*texts, "name")}
+
+
+def _roles(document: FlowDocument) -> dict[str, str]:
+    """The ids of the blocks every version 1 strategy has."""
+    out = next((b for b in document.blocks if b.kind == "targets"), None)
+    size = document.block(out.inputs.get("weights", "")) if out else None
+    hold = document.block(size.inputs.get("picks", "")) if size else None
+    found = {
+        "out": out.id if out else None,
+        "size": size.id if size else None,
+        "hold": hold.id if hold else None,
+        **{r: hold.inputs.get(r) if hold else None for r in ("names", "buy", "sell")},
+    }
+    return {role: block_id for role, block_id in found.items() if block_id}
+
+
+def _draft_flow(row: Any) -> dict[str, Any]:
+    state, left_out = _opened(row)
+    return {
+        "draft_id": row["id"],
+        "revision": revision_of(row),
+        "format": "blocks" if is_blocks(row) else "rules",
+        "view": state.view,
+        "left_out": list(left_out),
+        **_flow(state.document),
+    }
+
+
+def _flow(document: FlowDocument) -> dict[str, Any]:
+    return {
+        "document": document,
+        "check": FlowCheck.of(check(document.as_json())),
+        "notes": [
+            FlowNote(block=n.block, text=Text.of(n.text), made_on=n.made_on)
+            for n in notes_of(document)
+        ],
+    }
+
+
+def _block(block: Block) -> CatalogueBlock:
+    settings = []
+    for name, fact in setting_facts(block).items():
+        words = block.settings[name]
+        choices = fact.pop("choices")
+        settings.append(
+            CatalogueSetting(
+                name=name,
+                label=Text.of(words.label),
+                help=Text.of(words.help) if words.help is not None else None,
+                unit=words.unit,
+                stamped=words.stamped,
+                choices=None
+                if choices is None
+                else [CatalogueChoice(value=c, name=Text.of(words.choices[c])) for c in choices],
+                **fact,
+            )
+        )
+    return CatalogueBlock(
+        kind=block.kind,
+        version=block.version,
+        lane=block.lane,
+        question=block.question.id,
+        name=Text.of(block.name),
+        trade_name=Text.of(block.trade_name),
+        sentence=Text.of(block.sentence),
+        offered=block.offered,
+        outputs=list(block.outputs),
+        inputs=[
+            CatalogueInput(name=i.name, takes=i.takes, label=Text.of(i.label), required=i.required)
+            for i in block.inputs
+        ],
+        named_inputs=block.named_inputs,
+        settings=settings,
+        asset_class=block.only_for,
+        hindsight=Text.of(block.hindsight) if block.hindsight is not None else None,
+    )
+
+
+def _dumps(value: Any) -> str:
+    return json.dumps(value, sort_keys=True)
+
+
+def _day(stamp: str | None) -> str | None:
+    return stamp[:10] if stamp else None

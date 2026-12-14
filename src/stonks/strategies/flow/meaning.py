@@ -7,7 +7,9 @@ the order of the blocks and the ids a person gave them. So a retyped strategy
 gets the code of the first one, and a block that changes nothing does not
 change it.
 
-The count of checks follows this code, never a compiled spec.
+This is the code of a document, finished or not. How often a strategy was
+checked is counted on the rules it runs as, which keeps old and new drafts in
+one count.
 """
 
 from __future__ import annotations
@@ -18,7 +20,6 @@ from typing import Any
 
 from stonks.strategies.flow.document import FlowDocument
 from stonks.strategies.flow.registry import get_block
-from stonks.strategies.flow.rules_v1 import open_rules
 
 
 def meaning_of(document: FlowDocument) -> str:
@@ -44,11 +45,6 @@ def meaning_of(document: FlowDocument) -> str:
 
     ends = [b.id for b in document.blocks if b.kind == "targets"] or list(blocks)
     return _digest([document.decides.interval, sorted(code(i) for i in ends)])
-
-
-def meaning_of_rules(spec: Any) -> str:
-    """The same code for a version 1 rule spec."""
-    return meaning_of(open_rules(spec).document)
 
 
 def _with_defaults(block: Any, settings: dict[str, Any]) -> dict[str, Any]:

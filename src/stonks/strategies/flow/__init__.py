@@ -11,7 +11,7 @@
 from stonks.strategies.flow.checking import Check, check
 from stonks.strategies.flow.document import FlowDocument, FlowView
 from stonks.strategies.flow.edits import Applied, FlowEdit, FlowState, apply_edits, diff
-from stonks.strategies.flow.meaning import meaning_of, meaning_of_rules
+from stonks.strategies.flow.meaning import meaning_of
 from stonks.strategies.flow.problems import FlowRefused, Problem
 from stonks.strategies.flow.registry import block_registry, search_blocks
 from stonks.strategies.flow.rules_v1 import open_rules
@@ -32,7 +32,6 @@ __all__ = [
     "check",
     "diff",
     "meaning_of",
-    "meaning_of_rules",
     "open_rules",
     "search_blocks",
 ]

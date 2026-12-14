@@ -486,6 +486,12 @@ CASES: dict[str, Case] = {
     "list_studio_templates": _c("GET", "/api/studio/templates"),
     "get_rule_schema": _c("GET", "/api/studio/schema"),
     "validate_rule_spec": _c("POST", "/api/studio/spec/validate", lambda i: {"spec": _RULE}),
+    "get_flow_schema": _c("GET", "/api/studio/flow/schema"),
+    "get_block_catalogue": _c("GET", "/api/studio/blocks"),
+    "check_flow": _c("POST", "/api/studio/flow/check", lambda i: {"document": {"blocks": []}}),
+    "get_draft_flow": _c(
+        "GET", "/api/studio/drafts/{draft_id}/flow", lambda i: {"draft_id": i["draft"]}
+    ),
     "list_drafts": _c("GET", "/api/studio/drafts"),
     "get_draft": _c("GET", "/api/studio/drafts/{draft_id}", lambda i: {"draft_id": i["draft"]}),
     "list_draft_backtests": _c(
