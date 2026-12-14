@@ -2540,7 +2540,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Every strategy ranked by its risk-adjusted paper result (the\nmodel book the tick keeps for it): total return, CAGR, Sharpe,\nSortino, worst drawdown, trades in the model book and in real books,\nsurvival tests passed and the go-live verdict.",
+      "description": "Every strategy ranked by its verdict, with its paper result: total\nreturn, CAGR, Sharpe, Sortino, worst drawdown, trades in the model\nbook and in real books, survival tests passed and the go-live\nverdict. ``figures`` gives the source, period and lab trials to quote\nwith any return; when ``too_early`` is true quote only the days.",
       "input_schema": {
         "properties": {
           "include_retired": {
@@ -2549,11 +2549,11 @@
             "type": "boolean"
           },
           "sort": {
-            "default": "sharpe",
-            "description": "rank by paper Sharpe, total return, drawdown or trades",
+            "default": "verdict",
+            "description": "rank by verdict, paper Sharpe, drawdown or trades",
             "enum": [
+              "verdict",
               "sharpe",
-              "return",
               "drawdown",
               "trades"
             ],
@@ -4043,7 +4043,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "One strategy on one page: paper figures and value curve, monthly\nreturns, recent model-book trades, survival verdicts, the go-live\nreport and the status history.",
+      "description": "One strategy on one page: paper figures (with ``figures``: their\nsource, period and whether it is too early) and value curve, monthly\nreturns, recent model-book trades, survival verdicts, the go-live\nreport and the status history.",
       "input_schema": {
         "properties": {
           "strategy_id": {
@@ -6382,7 +6382,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Latest value, return and worst drawdown of every shadow strategy's\nvirtual portfolio.",
+      "description": "Latest value, return and worst drawdown of every shadow strategy's\nvirtual portfolio: paper results. ``figures`` gives the period to\nquote; when ``too_early`` is true quote only the days.",
       "input_schema": {
         "properties": {
           "limit": {

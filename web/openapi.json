@@ -21081,6 +21081,9 @@
             "title": "Class Path",
             "type": "string"
           },
+          "figures": {
+            "$ref": "#/components/schemas/StrategyFigures"
+          },
           "golive_passed": {
             "anyOf": [
               {
@@ -21151,6 +21154,7 @@
           "class_path",
           "status",
           "paper",
+          "figures",
           "book_trades",
           "live_since",
           "survival_passed",
@@ -21183,6 +21187,7 @@
           },
           "sort": {
             "enum": [
+              "verdict",
               "sharpe",
               "return",
               "drawdown",
@@ -43890,6 +43895,16 @@
             "title": "Days",
             "type": "integer"
           },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyFigures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "first_day": {
             "anyOf": [
               {
@@ -46163,6 +46178,22 @@
             "title": "Actor",
             "type": "string"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "automatic": {
+            "default": false,
+            "title": "Automatic",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -46647,6 +46678,9 @@
             "title": "Params",
             "type": "object"
           },
+          "provenance": {
+            "$ref": "#/components/schemas/StrategyProvenance"
+          },
           "quit_rule": {
             "$ref": "#/components/schemas/QuitRuleView"
           },
@@ -46714,6 +46748,123 @@
         "title": "StrategyDetail",
         "type": "object"
       },
+      "StrategyFigures": {
+        "description": "How to read the result figures of one strategy.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest day the figures cover.",
+            "title": "As Of"
+          },
+          "days": {
+            "default": 0,
+            "description": "Days with a value.",
+            "title": "Days",
+            "type": "integer"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First day the figures cover.",
+            "title": "First Day"
+          },
+          "min_days": {
+            "default": 0,
+            "description": "Days the go-live check needs before the figures mean anything.",
+            "title": "Min Days",
+            "type": "integer"
+          },
+          "source": {
+            "default": "paper",
+            "description": "Where the return was earned: backtest, paper (no real money) or live.",
+            "enum": [
+              "backtest",
+              "paper",
+              "live"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "description": "Older than one trading day.",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "run_failed",
+                  "book_failed",
+                  "halted",
+                  "data_missing",
+                  "no_run"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why they are old, when known.",
+            "title": "Stale Reason"
+          },
+          "too_early": {
+            "default": false,
+            "description": "On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio.",
+            "title": "Too Early",
+            "type": "boolean"
+          },
+          "trials": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lab trials run on its class before it was registered.",
+            "title": "Trials"
+          },
+          "unavailable": {
+            "default": false,
+            "description": "The figures could not be worked out for this strategy.",
+            "title": "Unavailable",
+            "type": "boolean"
+          },
+          "unavailable_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why they are unavailable (admins only).",
+            "title": "Unavailable Detail"
+          }
+        },
+        "title": "StrategyFigures",
+        "type": "object"
+      },
       "StrategyMetadataView": {
         "description": "The strategy's hypothesis card and capability hooks (BL-26).",
         "properties": {
@@ -46763,6 +46914,81 @@
           "required_history_bars"
         ],
         "title": "StrategyMetadataView",
+        "type": "object"
+      },
+      "StrategyProvenance": {
+        "description": "Where a strategy came from: the lab run that registered it. Every\nfield is null when nothing is on record.",
+        "properties": {
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "lab_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Run Id"
+          },
+          "premortem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premortem"
+          },
+          "tested_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tested From"
+          },
+          "tested_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tested To"
+          },
+          "trials": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trials"
+          }
+        },
+        "title": "StrategyProvenance",
         "type": "object"
       },
       "StrategyRef": {
@@ -50286,6 +50512,9 @@
             "title": "Curve",
             "type": "array"
           },
+          "figures": {
+            "$ref": "#/components/schemas/StrategyFigures"
+          },
           "golive": {
             "anyOf": [
               {
@@ -50339,6 +50568,7 @@
         "required": [
           "strategy",
           "paper",
+          "figures",
           "curve",
           "monthly_returns",
           "recent_trades",
@@ -105492,18 +105722,19 @@
     },
     "/api/strategies/leaderboard": {
       "get": {
-        "description": "Every strategy ranked by its risk-adjusted paper result (the model\nbook the tick keeps for it): return, Sharpe, Sortino and worst\ndrawdown, trade counts, survival tests passed and the go-live verdict.",
+        "description": "Every strategy ranked by its verdict, never by return alone: its paper\nresult (the model book the tick keeps for it), trade counts, survival\ntests passed and the go-live verdict. ``figures`` says how to read the\nresult: its source and period, whether it is too early or old, and the\nlab trials behind it. One strategy that cannot be read is marked\n``unavailable`` and the others still show.",
         "operationId": "getLeaderboard",
         "parameters": [
           {
-            "description": "rank by paper Sharpe, total return, drawdown or trades",
+            "description": "rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)",
             "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
-              "default": "sharpe",
-              "description": "rank by paper Sharpe, total return, drawdown or trades",
+              "default": "verdict",
+              "description": "rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)",
               "enum": [
+                "verdict",
                 "sharpe",
                 "return",
                 "drawdown",

@@ -11311,6 +11311,7 @@ export type LeaderboardRow = {
      * Class Path
      */
     class_path: string;
+    figures: StrategyFigures;
     /**
      * Golive Passed
      */
@@ -11367,7 +11368,7 @@ export type LeaderboardView = {
     /**
      * Sort
      */
-    sort: 'sharpe' | 'return' | 'drawdown' | 'trades';
+    sort: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
 };
 
 /**
@@ -23994,6 +23995,7 @@ export type ShadowPnlSummary = {
      * Days
      */
     days: number;
+    figures?: StrategyFigures | null;
     /**
      * First Day
      */
@@ -25204,6 +25206,14 @@ export type StatusChangeView = {
      */
     actor: string;
     /**
+     * Actor Name
+     */
+    actor_name?: string | null;
+    /**
+     * Automatic
+     */
+    automatic?: boolean;
+    /**
      * Created At
      */
     created_at: string;
@@ -25497,6 +25507,7 @@ export type StrategyDetail = {
     params: {
         [key: string]: unknown;
     };
+    provenance?: StrategyProvenance;
     quit_rule: QuitRuleView;
     /**
      * Retrainable
@@ -25529,6 +25540,80 @@ export type StrategyDetail = {
 };
 
 /**
+ * StrategyFigures
+ *
+ * How to read the result figures of one strategy.
+ */
+export type StrategyFigures = {
+    /**
+     * As Of
+     *
+     * Newest day the figures cover.
+     */
+    as_of?: string | null;
+    /**
+     * Days
+     *
+     * Days with a value.
+     */
+    days?: number;
+    /**
+     * First Day
+     *
+     * First day the figures cover.
+     */
+    first_day?: string | null;
+    /**
+     * Min Days
+     *
+     * Days the go-live check needs before the figures mean anything.
+     */
+    min_days?: number;
+    /**
+     * Source
+     *
+     * Where the return was earned: backtest, paper (no real money) or live.
+     */
+    source?: 'backtest' | 'paper' | 'live';
+    /**
+     * Stale
+     *
+     * Older than one trading day.
+     */
+    stale?: boolean;
+    /**
+     * Stale Reason
+     *
+     * Why they are old, when known.
+     */
+    stale_reason?: 'run_failed' | 'book_failed' | 'halted' | 'data_missing' | 'no_run' | null;
+    /**
+     * Too Early
+     *
+     * On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio.
+     */
+    too_early?: boolean;
+    /**
+     * Trials
+     *
+     * Lab trials run on its class before it was registered.
+     */
+    trials?: number | null;
+    /**
+     * Unavailable
+     *
+     * The figures could not be worked out for this strategy.
+     */
+    unavailable?: boolean;
+    /**
+     * Unavailable Detail
+     *
+     * Why they are unavailable (admins only).
+     */
+    unavailable_detail?: string | null;
+};
+
+/**
  * StrategyMetadataView
  *
  * The strategy's hypothesis card and capability hooks (BL-26).
@@ -25554,6 +25639,39 @@ export type StrategyMetadataView = {
      * Required History Bars
      */
     required_history_bars: number;
+};
+
+/**
+ * StrategyProvenance
+ *
+ * Where a strategy came from: the lab run that registered it. Every
+ * field is null when nothing is on record.
+ */
+export type StrategyProvenance = {
+    /**
+     * Hypothesis
+     */
+    hypothesis?: string | null;
+    /**
+     * Lab Run Id
+     */
+    lab_run_id?: string | null;
+    /**
+     * Premortem
+     */
+    premortem?: string | null;
+    /**
+     * Tested From
+     */
+    tested_from?: string | null;
+    /**
+     * Tested To
+     */
+    tested_to?: string | null;
+    /**
+     * Trials
+     */
+    trials?: number | null;
 };
 
 /**
@@ -27498,6 +27616,7 @@ export type TearSheetView = {
      * Curve
      */
     curve: Array<PnlRowView>;
+    figures: StrategyFigures;
     golive: GoLiveReport | null;
     /**
      * Live Since
@@ -54954,9 +55073,9 @@ export type GetLeaderboardData = {
         /**
          * Sort
          *
-         * rank by paper Sharpe, total return, drawdown or trades
+         * rank by verdict, paper Sharpe, drawdown or trades (return is accepted from older clients and ranks by verdict)
          */
-        sort?: 'sharpe' | 'return' | 'drawdown' | 'trades';
+        sort?: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
         /**
          * Include Retired
          *
