@@ -15,11 +15,11 @@ import re
 import typing
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, WrapSerializer
+from pydantic import AfterValidator, BaseModel, WrapSerializer
 
 from stonks.app.serialize import UtcDatetime, UtcText, as_utc, utc_text
 
@@ -330,7 +330,13 @@ def test_every_response_time_is_written_with_its_utc_offset():
 
 
 def _is_utc_input(metadata: list[Any]) -> bool:
-    return any(getattr(m, "func", None) is as_utc for m in metadata)
+    """A validator that reads a naive time as UTC. It is judged by what it
+    does, since the deployer's contract keeps its own copy of ``as_utc``."""
+    naive = datetime(2026, 12, 1, 9, 30)
+    return any(
+        isinstance(m, AfterValidator) and cast(Any, m.func)(naive) == as_utc(naive)
+        for m in metadata
+    )
 
 
 def _naive_inputs(

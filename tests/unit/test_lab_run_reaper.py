@@ -9,7 +9,13 @@ from datetime import date as _date
 import pytest
 
 from stonks.lab.offload.queue import LabQueue
-from stonks.lab.trials import LAB_RUN_STOPPED_MESSAGE, LabRunSpec, TrialLedger, TrialRecord
+from stonks.lab.trials import (
+    LAB_RUN_PARKED_MESSAGE,
+    LAB_RUN_STOPPED_MESSAGE,
+    LabRunSpec,
+    TrialLedger,
+    TrialRecord,
+)
 from stonks.store.state import SqliteState
 
 
@@ -99,6 +105,34 @@ def test_a_run_with_a_recent_heartbeat_is_not_reaped(ledger):
     _age(ledger, live, 600)
     ledger.touch(live)
     assert ledger.reap_unfinished(lease_seconds=120) == []
+
+
+@pytest.mark.parametrize(
+    ("job_status", "closed"), [("queued", False), ("running", False), ("cancelled", True)]
+)
+def test_a_parked_run_stays_open_while_its_job_waits(ledger, job_status, closed):
+    """A restart longer than the lease never costs a parked run, and one
+    whose job ended is closed like any other."""
+    ledger.state.execute(
+        "INSERT INTO jobs (id, kind, params_json, status, created_at)"
+        " VALUES ('job_1', 'lab_run', '{}', ?, '2026')",
+        [job_status],
+    )
+    run_id = ledger.start_run(LabRunSpec("a:A", budget=6, job_id="job_1"))
+    ledger.park_run(run_id)
+    parked = ledger.run(run_id)
+    assert parked["verdict"] is None and parked["error"] == LAB_RUN_PARKED_MESSAGE
+    _age(ledger, run_id, 600)
+    assert ledger.reap_unfinished(lease_seconds=120) == ([run_id] if closed else [])
+
+
+def test_reopening_a_parked_run_clears_the_pause(ledger):
+    run_id = ledger.start_run(LabRunSpec("a:A", budget=6))
+    ledger.record_trials(run_id, _trials(2))
+    ledger.park_run(run_id)
+    assert ledger.reopen_run(run_id, {"resumed": True}) == 2
+    run = ledger.run(run_id)
+    assert run["verdict"] is None and run["error"] is None and run["manifest"] == {"resumed": True}
 
 
 def test_the_queue_reaper_also_closes_stale_lab_runs(ledger, state_path):

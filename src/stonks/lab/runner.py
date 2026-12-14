@@ -71,7 +71,6 @@ from stonks.lab.survival.forecast_skill import ForecastSkillTest
 from stonks.lab.survival.plateau import PlateauOptions
 from stonks.lab.trial_memory import RunParking, TrialMemory, same_search
 from stonks.lab.trials import (
-    LAB_RUN_PARKED_MESSAGE,
     LAB_RUN_STOPPED_MESSAGE,
     LabRunContext,
     LabRunSpec,
@@ -388,12 +387,11 @@ class LabRunner:
         except BaseException as exc:
             if self._ledger is not None:
                 try:
-                    error, detail = (
-                        (LAB_RUN_PARKED_MESSAGE, None)
-                        if self._park(run_id, memory)
-                        else self._failure(exc)
-                    )
-                    self._ledger.finish_run(run_id, "error", error=error, error_detail=detail)
+                    if self._park(run_id, memory):
+                        self._ledger.park_run(run_id)
+                    else:
+                        error, detail = self._failure(exc)
+                        self._ledger.finish_run(run_id, "error", error=error, error_detail=detail)
                 except Exception as exc:  # keep the run's own exception
                     _log.warning("lab.ledger.finish_failed", run_id=run_id, error=str(exc))
             raise
@@ -414,12 +412,13 @@ class LabRunner:
         """The parked ledger run this one goes on with, its trials loaded
         into ``memory``; ``None`` for a new run. When the data or the search
         changed meanwhile its scores no longer hold, so a new run starts
-        (the old trials still count, P2)."""
+        (the old trials still count, P2). So does one whose run got a verdict
+        meanwhile, which is frozen (REQ-LAB-LEDG-9)."""
         old = self._parking.resume_run_id if self._parking is not None else None
         if old is None or memory is None or self._ledger is None:
             return None
         run = self._ledger.run(old)
-        if run is None or run.get("verdict") in ("pass", "fail"):
+        if run is None or run.get("verdict") is not None:
             return None
         if not same_search(run["manifest"], manifest):
             _log.warning("lab.resume.changed", run_id=old)

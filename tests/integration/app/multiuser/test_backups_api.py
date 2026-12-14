@@ -49,6 +49,17 @@ def test_verify_reports_problems(client, settings, people, backup_id):
     assert missing.status_code == 404
 
 
+def _live_rows(settings) -> dict[str, list[dict]]:
+    """The rows a restore changes in its copy, as the live file has them."""
+    from stonks.store.state import SqliteState
+
+    with SqliteState(settings.state.path) as state:
+        return {
+            table: [dict(r) for r in state.sql(f"SELECT * FROM {table} ORDER BY rowid")]
+            for table in ("users", "sessions", "risk_halts", "portfolios", "subscriptions")
+        }
+
+
 def test_restore_needs_a_step_up_and_the_typed_confirmation(
     app, client, settings, people, backup_id
 ):
@@ -70,7 +81,7 @@ def test_restore_needs_a_step_up_and_the_typed_confirmation(
         url, json={"confirmation": "restore", "reason": "check the copy"}, headers=ada
     )
     assert wrong.status_code == 422
-    live_state = Path(settings.state.path).read_bytes()
+    live_file, live_rows = Path(settings.state.path).stat().st_ino, _live_rows(settings)
     started = client.post(
         url, json={"confirmation": f"RESTORE {backup_id}", "reason": "check the copy"}, headers=ada
     )
@@ -81,8 +92,10 @@ def test_restore_needs_a_step_up_and_the_typed_confirmation(
     data_dir = Path(result["data_dir"])
     assert (data_dir / "state.sqlite").is_file() and (data_dir / "lake.duckdb").is_file()
     assert result["backup_id"] == backup_id and result["next_steps"]
-    # The live data is never touched: the restore is staged beside it.
-    assert Path(settings.state.path).read_bytes()[:100] == live_state[:100]
+    # The live data is never touched: the restore is staged beside it. The app
+    # still writes its job and audit rows, so the file's bytes may change.
+    assert Path(settings.state.path).stat().st_ino == live_file
+    assert _live_rows(settings) == live_rows
 
 
 # ---- audit (REQ-OPS-BAK-20) ---------------------------------------------------------

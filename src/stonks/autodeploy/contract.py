@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -39,6 +40,15 @@ def _utc_datetime(value: Any, handler: SerializerFunctionWrapHandler):
 
 #: A time written with its UTC offset in JSON. The Python value is unchanged.
 UtcDatetime = Annotated[datetime, WrapSerializer(_utc_datetime, when_used="json")]
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+#: A time the app receives: one without an offset is read as UTC (a copy of
+#: ``stonks.app.serialize.UtcInput``, REQ-API-CORE-13).
+UtcInput = Annotated[datetime, AfterValidator(_as_utc)]
 
 
 # ---- constants -------------------------------------------------------------
@@ -586,7 +596,7 @@ class DeployAuditRecord(_Model):
     #: The release it went back to, and the one that was current before.
     sha: str | None = Field(default=None, max_length=64)
     from_sha: str | None = Field(default=None, max_length=64)
-    at: datetime
+    at: UtcInput
 
 
 class BannerRequest(_Model):

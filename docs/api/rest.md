@@ -1000,6 +1000,7 @@ it leaves a `request.refused` row in the audit log.
 | `too_many_attempts` | 429 | Too many failed tries. | Wait a few minutes, then try again. |
 | `too_many_streams` | 429 | Too many open live streams for your account. | Close another tab or chat and try again. |
 | `unauthorized` | 401 | The request has no valid sign-in. | Sign in again. |
+| `universe_in_use` | 409 | Something still uses this universe, so it was not deleted. | Point the items listed in used_by at another universe, then delete it. |
 | `unknown_model` | 422 | That model is not one of the assistant's models. | Pick a model from the list. |
 | `unsupported` | 415 | This file type is not accepted. | Attach a supported file type. |
 | `upstream_failed` | 502 | A broker or data vendor answered with an error. | Try again later. If it keeps happening, check the provider's status. |

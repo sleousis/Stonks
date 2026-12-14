@@ -622,6 +622,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  universe_in_use: {
+    status: 409,
+    meaning: 'Something still uses this universe, so it was not deleted.',
+    action: 'Point the items listed in used_by at another universe, then delete it.',
+    refusal: false,
+    generic: false,
+  },
   unknown_model: {
     status: 422,
     meaning: "That model is not one of the assistant's models.",
