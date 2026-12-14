@@ -23,7 +23,7 @@ dependencies = [
     "scipy>=1.14",
     "cryptography>=51.0.1",
     "exchange-calendars!=4.13.3,>=4.13.4",  # 4.13.3 cannot build XTAE (Tel Aviv)
-    "filelock>=4.5.0",
+    "filelock>=4.5.1",
     "pywebpush>=2.5.0",
     "argon2-cffi>=25.1.0",
     "pyotp>=2.12.5",
@@ -78,7 +78,7 @@ packages = ["src/stonks"]
 dev = [
     "axe-playwright-python>=0.1.10",
     "httpx2>=2.18.1",
-    "hypothesis>=6.170.44",
+    "hypothesis>=6.173.0",
     "moto[s3]>=5.1",
     "py-spy>=0.4",
     "pyright>=1.1.414",
@@ -86,7 +86,7 @@ dev = [
     "pytest-cov>=5.0",
     "pytest-playwright>=0.10.0",
     "pytest-socket>=0.8.1",
-    "pytest-xdist>=3.8.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.7",
 ]
 
