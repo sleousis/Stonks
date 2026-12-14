@@ -10,7 +10,7 @@ import { TRADER } from '../../../testing/auth-fixtures';
 import { setTickers, submitButton } from '../../../testing/ticker-field';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { CATALOG, MOMENTUM, lockboxView } from '../../../testing/lab-fixtures';
-import type { Job, MeView } from '../../api/models';
+import type { Job, MeView, SweepResultView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -37,10 +37,14 @@ describe('SweepsPage', () => {
   let el: HTMLElement;
   let posted: unknown[];
   let resultStatus: number;
+  let status: Job['status'];
+  let sweep: SweepResultView;
 
   beforeEach(() => {
     posted = [];
     resultStatus = 200;
+    status = 'succeeded';
+    sweep = SWEEP_RESULT;
     TestBed.configureTestingModule({
       imports: [SweepsPage],
       providers: [
@@ -73,6 +77,10 @@ describe('SweepsPage', () => {
       posted.push(req.request.body);
       return req.flush(job({ status: 'queued', progress: 0 }));
     }
+    if (req.request.method === 'POST' && path === '/api/jobs/sw-1/cancel') {
+      status = 'cancelled';
+      return req.flush(job({ status }));
+    }
     switch (path) {
       case '/api/catalog/strategies':
         return req.flush(CATALOG);
@@ -83,10 +91,10 @@ describe('SweepsPage', () => {
       case '/api/universes':
         return req.flush(page([{ id: 'sp500', kind: 'index', name: 'S&P 500' }]));
       case '/api/jobs/sw-1':
-        return req.flush(job({}));
+        return req.flush(job({ status }));
       case '/api/lab/sweeps/sw-1/result':
         return resultStatus === 200
-          ? req.flush(SWEEP_RESULT)
+          ? req.flush(sweep)
           : req.flush(
               { title: 'x', status: resultStatus, detail: 'Result store is down.' },
               { status: resultStatus, statusText: 'x' },
@@ -180,9 +188,52 @@ describe('SweepsPage', () => {
 
   it('shows a note instead of Start to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
-    const start = submitButton(el);
-    expect(start.disabled).toBe(true);
-    expect(el.querySelector('.permission-note')?.textContent).toContain('Traders and admins only.');
+    expect(() => submitButton(el)).toThrow('No submit button');
+    expect(el.querySelector('.permission-note')?.textContent).toContain(
+      'This needs the Trader role. Ask an admin to give it to you.',
+    );
+  });
+
+  it('a running sweep can be cancelled and keeps its finished rows (REQ-LAB-SWEEP-7)', async () => {
+    status = 'running';
+    await create();
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    why();
+    submitButton(el).click();
+    await settle(4);
+    sweep = {
+      ...SWEEP_RESULT,
+      stopped: true,
+      cancelled: 1,
+      rows: [
+        SWEEP_RESULT.rows[0],
+        { strategy: 'momentum', ticker: null, verdict: 'cancelled', best_score: null },
+      ],
+    };
+    [...el.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent!.includes('Cancel sweep'))!
+      .click();
+    await settle();
+    const text = el.querySelector('app-sweep-result')!.textContent!;
+    expect(text).toContain('Stopped before the end');
+    expect(text).toContain('Cancelled');
+    expect(text).toContain('Not run, the sweep was stopped');
+    expect(el.querySelectorAll('app-sweep-result tbody tr')).toHaveLength(2);
+  });
+
+  it('shows how many settings were tried in all runs of each strategy (REQ-LAB-LEDG-8)', async () => {
+    sweep = {
+      ...SWEEP_RESULT,
+      rows: [{ ...SWEEP_RESULT.rows[2], n_trials: 20, n_trials_class: 3140 }],
+    };
+    await create();
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    why();
+    submitButton(el).click();
+    await settle();
+    const table = el.querySelector('app-sweep-result')!.textContent!;
+    expect(table).toContain('Settings tried in all runs');
+    expect(table).toContain('3,140');
   });
 
   it('ranks passes first, then higher scores, errors last', () => {

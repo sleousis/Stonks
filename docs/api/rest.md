@@ -516,6 +516,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/lab/lockbox` | Get Lockbox | `data.read` |  | [LockboxView](#lockboxview) |
 | GET | `/api/lab/objectives` | List Lab Objectives | sign-in |  | list[[ObjectiveInfo](#objectiveinfo)] |
 | POST | `/api/lab/runs` | Start Lab Run | `lab.run` | [LabRunRequest](#labrunrequest) | [Job](#job) |
+| GET | `/api/lab/runs/{job_id}/partial` | Get Lab Run Partial | `data.read` |  | [LabRunPartial](#labrunpartial) |
+| POST | `/api/lab/runs/{job_id}/register` | Register Lab Run | `strategy.trial` |  | [LabRunView](#labrunview) |
 | GET | `/api/lab/runs/{job_id}/result` | Get Lab Run Result | sign-in |  | [LabRunView](#labrunview) |
 | GET | `/api/lab/runs/{job_id}/trials` | Get Lab Run Trials | `data.read` |  | [LabRunTrials](#labruntrials) |
 | POST | `/api/lab/signal-ic` | Start Signal Ic | `lab.run` | [SignalICRequest](#signalicrequest) | [Job](#job) |
@@ -5116,6 +5118,20 @@ The results of one lab run: the best settings over the validation window, which 
 | `validation_return` | number \| null | no | Total return of the best settings over the validation window. |
 | `validation_sharpe` | number \| null | no |  |
 
+### LabRunPartial
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `has_verdict` | boolean | yes | The run was judged before it ended. Its verdict is in the ledger. |
+| `job_id` | string | yes |  |
+| `n_trials_class` | integer | no | Trials of the strategy across every recorded run (P2). |
+| `n_trials_run` | integer | no | Trials this run recorded. |
+| `reason` | string \| null | no | Why it ended, in plain words; null for a plain cancel. |
+| `run_id` | string \| null | no | The ledger run; null when it stopped before the search began. |
+| `stages` | list[[LabStageView](#labstageview)] | no | The run's stages, in order. |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
+| `trials` | [LabRunTrials](#labruntrials) | yes |  |
+
 ### LabRunRequest
 
 Tunes the class the ``strategy`` ref points at over its parameter space. The ref's ``params`` stay fixed for the whole search, such as the ``factor`` of the ``factor`` strategy.
@@ -5180,7 +5196,9 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `best_params` | object | yes |  |
 | `best_score` | number \| null | yes |  |
 | `class_path` | string | yes |  |
+| `end` | date \| null | no |  |
 | `ensure_job_id` | string \| null | no |  |
+| `fitted_sha256` | string \| null | no |  |
 | `heatmap` | [HeatmapView](#heatmapview) \| null | no |  |
 | `n_trials_class` | integer | no |  |
 | `n_trials_family` | integer | no |  |
@@ -5189,8 +5207,24 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `registered_strategy_id` | string \| null | yes |  |
 | `robustness` | "survived" \| "did_not_survive" | no |  |
 | `run_id` | string | no |  |
+| `start` | date \| null | no |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
+| `validation_end` | date \| null | no |  |
+| `validation_start` | date \| null | no |  |
 | `verdict` | "pass" \| "fail" | yes |  |
+
+### LabStageView
+
+One stage of the run, as far as it got.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `done` | integer | no |  |
+| `key` | string | yes |  |
+| `label` | string | yes |  |
+| `state` | "done" \| "stopped" \| "not_reached" | yes |  |
+| `total` | integer \| null | no |  |
+| `unit` | string \| null | no |  |
 
 ### LabTrialView
 
@@ -5261,6 +5295,7 @@ Counts of one trading run over every book, for admins only.
 | `figures` | [StrategyFigures](#strategyfigures) | yes |  |
 | `golive_passed` | boolean \| null | yes |  |
 | `live_since` | date-time \| null | yes |  |
+| `n_trials` | integer | no |  |
 | `paper` | [PaperFigures](#paperfigures) | yes |  |
 | `rank` | integer | yes |  |
 | `review_due` | boolean | no |  |
@@ -5333,6 +5368,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `interval` | string \| null | no |  |
 | `n_failed` | integer | yes | Trials that failed (no finite score). |
 | `n_trials` | integer | yes | Trials this run evaluated. |
+| `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
 | `objective` | string \| null | yes |  |
 | `premortem` | string \| null | yes |  |
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
@@ -10437,6 +10473,7 @@ A position at a broker, as of the last sync.
 | `in_words` | string | no |  |
 | `kind` | string | no |  |
 | `metadata` | [StrategyMetadataView](#strategymetadataview) | yes |  |
+| `n_trials` | integer | no |  |
 | `name` | string | no |  |
 | `params` | object | yes |  |
 | `provenance` | [StrategyProvenance](#strategyprovenance) | no |  |
@@ -10809,10 +10846,14 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `cancelled` | integer | no |  |
+| `end` | date \| null | no |  |
 | `errors` | integer | yes |  |
 | `failed` | integer | yes |  |
 | `passed` | integer | yes |  |
 | `rows` | list[[SweepRowView](#sweeprowview)] | yes |  |
+| `start` | date \| null | no |  |
+| `stopped` | boolean | no |  |
 | `universe` | list[string] | yes |  |
 | `universe_id` | string \| null | no |  |
 
@@ -10824,11 +10865,12 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `best_score` | number \| null | no |  |
 | `error` | string \| null | no |  |
 | `n_trials` | integer | no |  |
+| `n_trials_class` | integer | no |  |
 | `run_id` | string | no |  |
 | `strategy` | string | yes |  |
 | `survival` | dict[str, object] | no |  |
 | `ticker` | string \| null | yes |  |
-| `verdict` | "pass" \| "fail" \| "error" | yes |  |
+| `verdict` | "pass" \| "fail" \| "error" \| "cancelled" | yes |  |
 
 ### SwitchRequest
 

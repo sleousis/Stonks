@@ -20,7 +20,12 @@ export interface RankedSweepRow extends SweepRowView {
   testsRun: number;
 }
 
-const VERDICT_ORDER: Record<SweepRowView['verdict'], number> = { pass: 0, fail: 1, error: 2 };
+const VERDICT_ORDER: Record<SweepRowView['verdict'], number> = {
+  pass: 0,
+  fail: 1,
+  error: 2,
+  cancelled: 3,
+};
 
 function testsPassed(row: SweepRowView): [number, number] {
   const tests = Object.values(row.survival ?? {});
@@ -28,7 +33,7 @@ function testsPassed(row: SweepRowView): [number, number] {
 }
 
 /**
- * Best first: passed runs, then failed, then errors; within each, the
+ * Best first: passed runs, then failed, errors, and those a stop cut off; within each, the
  * higher tuning score first and missing scores last.
  */
 export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
@@ -60,11 +65,25 @@ export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
   template: `
     @let r = result();
     <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
-    <app-research-only kind="simulated" />
+    <app-research-only kind="hypothetical" />
+    @if (r.stopped) {
+      <section class="callout" aria-labelledby="sweep-stopped-title">
+        <h3 id="sweep-stopped-title">{{ 'Stopped before the end' | t }}</h3>
+        <p>
+          {{
+            'The runs that finished are below and stay in the Lab history. The rest are marked as cancelled.'
+              | t
+          }}
+        </p>
+      </section>
+    }
     <div class="summary">
       <app-stat-tile [label]="'Passed' | t" [value]="count(r.passed)" detailTone="gain" />
       <app-stat-tile [label]="'Failed' | t" [value]="count(r.failed)" />
       <app-stat-tile [label]="'Errors' | t" [value]="count(r.errors)" />
+      @if (r.cancelled) {
+        <app-stat-tile [label]="'Cancelled' | t" [value]="count(r.cancelled)" />
+      }
       <app-stat-tile
         [label]="'Basket' | t"
         [value]="count(r.universe.length)"
@@ -76,6 +95,9 @@ export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
         'Each strategy was tuned and tested on the same data. Nothing went on trial, and every setting tried is kept in the Lab history.'
           | t
       }}
+      @if (r.start && r.end) {
+        {{ 'Data from {start} to {end}.' | t: { start: r.start, end: r.end } }}
+      }
     </p>
     @if (rows().length === 0) {
       <p class="muted">{{ 'The sweep found no strategy to run on this basket.' | t }}</p>
@@ -102,7 +124,7 @@ export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
         </ng-template>
         <ng-template appCell="best_score" [appCellOf]="rows()" let-row>
           <span class="num" [class.na]="na(row.best_score)"
-            ><app-value [text]="score(row.best_score)"
+            ><app-value [text]="score(row.best_score)" [reason]="noScore(row)"
           /></span>
         </ng-template>
         <ng-template appCell="tests" [appCellOf]="rows()" let-row>
@@ -123,6 +145,13 @@ export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
       display: grid;
       gap: var(--space-3);
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+    }
+    .callout h3,
+    .callout p {
+      margin: 0;
+    }
+    .callout h3 {
+      font-size: var(--text-lead);
     }
     .lead {
       margin: 0;
@@ -181,7 +210,13 @@ export class SweepResult {
       align: 'end',
       help: false,
     },
-    { key: 'n_trials', label: msg('Settings tried'), format: 'number', help: 'trials' },
+    { key: 'n_trials', label: msg('Settings tried'), format: 'integer', help: 'trials' },
+    {
+      key: 'n_trials_class',
+      label: msg('Settings tried in all runs'),
+      format: 'integer',
+      help: false,
+    },
   ];
 
   /** Not computable: shown as the empty mark in a muted colour. */
@@ -195,6 +230,14 @@ export class SweepResult {
 
   protected score(v: number | null | undefined): string {
     return numOrNa(v ?? null, 2);
+  }
+
+  /** Why a row has no score, for a screen reader; the verdict beside it shows it. */
+  protected noScore(r: RankedSweepRow): string {
+    if (r.verdict === 'cancelled') return msg('Not run, the sweep was stopped');
+    return r.verdict === 'error'
+      ? msg('The run ended with an error')
+      : msg('No setting ran to a score');
   }
 
   protected testsText(r: RankedSweepRow): string {

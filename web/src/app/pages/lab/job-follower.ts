@@ -4,7 +4,8 @@ import type { JobHandle, JobsService } from '../../core/jobs/jobs.service';
 
 /**
  * Follows one background job at a time and loads its result when it
- * succeeds. A result that fails to load is kept in `error` so the page can
+ * succeeds. With `keepsPartial` it also asks for what a job that was
+ * cancelled or stopped part way kept, and shows nothing when there is none. A result that fails to load is kept in `error` so the page can
  * show it inline with Retry (the error interceptor does not toast GETs).
  */
 export class JobFollower<T> {
@@ -18,6 +19,7 @@ export class JobFollower<T> {
     private readonly jobs: JobsService,
     private readonly destroyRef: DestroyRef,
     private readonly load: (jobId: string) => Promise<T>,
+    private readonly keepsPartial = false,
   ) {}
 
   /** Track `jobId`; resolves once it ended and its result loaded (or failed to). */
@@ -33,6 +35,7 @@ export class JobFollower<T> {
     const last = await handle.finished;
     if (this.jobId() !== jobId) return;
     if (last?.status === 'succeeded') await this.loadResult(jobId);
+    else if (this.keepsPartial && last) await this.loadPartial(jobId);
   }
 
   /** Stop following and forget the last job and its result. */
@@ -49,6 +52,15 @@ export class JobFollower<T> {
   retry(): void {
     const id = this.jobId();
     if (id) void this.loadResult(id);
+  }
+
+  private async loadPartial(jobId: string): Promise<void> {
+    try {
+      const result = await this.load(jobId);
+      if (this.jobId() === jobId) this.result.set(result);
+    } catch {
+      // It ended before anything finished: the job's own line says why.
+    }
   }
 
   private async loadResult(jobId: string): Promise<void> {

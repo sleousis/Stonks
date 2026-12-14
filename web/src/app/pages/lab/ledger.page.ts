@@ -283,6 +283,13 @@ export class LedgerPage {
       sortable: false,
       help: false,
     },
+    {
+      key: 'n_trials_class',
+      label: msg('Settings tried in all runs'),
+      format: 'integer',
+      sortable: false,
+      help: false,
+    },
     { key: 'n_failed', label: msg('Errors'), format: 'integer', sortable: false, mobile: 'hide' },
     {
       key: 'hypothesis',

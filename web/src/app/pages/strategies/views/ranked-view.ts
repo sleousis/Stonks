@@ -339,15 +339,16 @@ export class RankedView {
     },
     {
       key: 'trials',
-      label: msg('Lab trials'),
-      value: (r) => r.figures.trials ?? null,
+      // How many settings the lab tried for it: a score never stands without it (P2).
+      label: msg('Settings tried'),
+      value: (r) => r.n_trials || (r.figures.trials ?? null),
       // An unknown count is news too: the search behind the return is not on record.
       keepEmpty: () => true,
       missing: msg('Not recorded'),
       format: 'integer',
       hoist: 'never',
       mobile: 'show',
-      help: false,
+      help: 'trials',
     },
     {
       key: 'max_drawdown',

@@ -2673,7 +2673,14 @@ def lab_sweep(
     """
     from stonks.app.lab import LabRunRequest
     from stonks.app.strategies import StrategyRef
-    from stonks.app.sweep import plan_sweep, run_sweep, write_csv, write_json
+    from stonks.app.sweep import (
+        class_trial_counts,
+        plan_sweep,
+        run_sweep,
+        with_class_counts,
+        write_csv,
+        write_json,
+    )
     from stonks.core.interval import Interval
     from stonks.lab.governance import check_sweep_limits, hypothesis_problem
 
@@ -2758,11 +2765,12 @@ def lab_sweep(
     _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     try:
         rows = run_sweep(settings, tasks, request, lake=lake, parallel=parallel)
+        rows = with_class_counts(rows, class_trial_counts(settings, tasks))
     finally:
         lake.close()
 
     table = Table(title=f"lab sweep: {len(rows)} runs")
-    for col in ("strategy", "ticker", "verdict", "score", "failed tests", "best params"):
+    for col in ("strategy", "ticker", "verdict", "score", "tried", "failed tests", "best params"):
         table.add_column(col)
     for row in rows:
         colour = {"pass": "green", "fail": "red"}.get(row.verdict, "yellow")
@@ -2772,6 +2780,7 @@ def lab_sweep(
             row.ticker or "*",
             f"[{colour}]{row.verdict}[/{colour}]",
             "-" if row.best_score is None else f"{row.best_score:.3g}",
+            f"{row.n_trials} of {row.n_trials_class}",
             ",".join(failed) if row.verdict != "error" else (row.error or "")[:60],
             ",".join(f"{k}={v}" for k, v in sorted(row.best_params.items()) if k != "ticker"),
         )

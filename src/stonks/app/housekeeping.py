@@ -2,12 +2,14 @@
 
 - Deletes finished jobs older than ``[api] job_retention_days`` (30); their
   ids then answer 404 ``job_expired`` (REQ-API-JOBS-13).
+- Deletes the fitted strategies that passing lab runs kept for a later
+  registration, once their job is gone (REQ-LAB-XAREA-7).
 - Deletes kept Idempotency-Key answers past ``[api] idempotency_hours``
   (REQ-API-WRITE-2).
 - Tells each person, once, that one of their API tokens expires within 7
   days (REQ-ACCT-TOK-8).
 
-State only (SQLite), so every scheduler backend runs it the same way.
+SQLite and the artifacts folder only, so every scheduler backend runs it the same way.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from typing import Any
 
 from stonks.app.idempotency import prune as prune_idempotency
 from stonks.app.jobs import JobStore
+from stonks.app.lab_register import prune_fitted
 from stonks.auth.service import TOKEN_NOTICE_DAYS
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
@@ -50,9 +53,11 @@ def run_api_housekeeping(
             "DELETE FROM pruned_jobs WHERE pruned_at < ?",
             [_iso(now - timedelta(days=TOMBSTONE_DAYS))],
         ).rowcount
+        fitted = prune_fitted(state, settings.registry.artifacts_dir)
         notices = token_expiry_notices(state, now=now, notify_settings=notify_settings)
     counts = {
         "jobs_pruned": jobs,
+        "lab_strategies_pruned": fitted,
         "idempotency_keys_pruned": keys,
         "job_tombstones_pruned": tombstones,
         "token_expiry_notices": notices,
