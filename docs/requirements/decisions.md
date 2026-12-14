@@ -192,3 +192,27 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 | EXEC12 | A real-money portfolio needs protective stops, or its owner accepts the risk in writing. | 2026-12-13 | REQ-EXEC-DOWN-2 |
 | DATA11 | Yahoo does not stand in for EODHD on real-money portfolios. They open nothing new until EODHD is back. | 2026-12-13 | REQ-DATA-LOSS-2 |
 | S10 | Real money is the full responsibility of each trader alone, who has been warned and accepted the risk notice. Admins have no part in it. Replaces S2 and ACCT13. | 2026-12-13 | REQ-ACCT-REG-20, REQ-OPS-ABS-5 |
+
+## Visual strategy building: decided by Claude
+
+On 2026-12-14 the owner asked for visual strategy building in the Studio and asked Claude to decide. These are Claude's choices, not the owner's answers, and the owner can change any of them. The reasons in full are in [visual-studio.md](../design/visual-studio.md).
+
+| ID | Decision | Reason | Date | Changes |
+|---|---|---|---|---|
+| FLOW1 | One versioned document of typed blocks is the strategy. The map, steps, sentences, API, MCP and assistant all edit it. | One source of truth, and the assistant and phone get everything the desktop has. | 2026-12-14 | REQ-FLOW-DOC-1 to -6 |
+| FLOW2 | The editor is a guided map with five lanes plus an equal step list. Wide screens open on the map, phones on the steps, and a test with people may change the first view. | The owner asked for visual building, while the best study found that people did better with steps. | 2026-12-14 | REQ-FLOW-MAP-1, -2, REQ-FLOW-STEP-1, REQ-FLOW-GOAL-2 |
+| FLOW3 | Conditions are nested rows inside one block, never wired, and look the same in both views. | Mixing two notations in one task slowed people down. | 2026-12-14 | REQ-FLOW-MAP-4 |
+| FLOW4 | Connections have seven types, and a wrong one cannot be made and says why. | A domain language prevents mistakes that a general tool allows. | 2026-12-14 | REQ-FLOW-WIRE-1, -2, -3 |
+| FLOW5 | A strategy ends in targets, never orders. Limits, risk rules, halts, the paper period and go-live checks stay outside it. | Safety must not be something a person can delete from a drawing. | 2026-12-14 | REQ-FLOW-TEST-4, REQ-FLOW-BLOCK-8, -9 |
+| FLOW6 | Blocks come from a registry, carry versions, and prove by test that they cannot read the future. | One module adds one block everywhere, and running strategies never change by surprise. | 2026-12-14 | REQ-FLOW-BLOCK-1, REQ-FLOW-TIME-2, REQ-FLOW-VER-4 |
+| FLOW7 | Live values show signals and counts only, free of charge. Performance needs a tap and counts as a look. | Play stays instant and each look at a result is deliberate (P2). | 2026-12-14 | REQ-FLOW-LIVE-3, REQ-FLOW-HONEST-1, -2 |
+| FLOW8 | Looks belong to a strategy with all its copies and versions, and the lab judges it by that count. | All rule drafts share one class count today, which says nothing about one draft. | 2026-12-14 | REQ-FLOW-HONEST-3, -4 |
+| FLOW9 | All tests of a Studio strategy stop at its practice end, at least 12 months back. This changes Studio backtests, which read up to today now. | A locked year that backtests can read is not locked (P7). | 2026-12-14 | REQ-FLOW-HONEST-7, REQ-FLOW-MIG-5 |
+| FLOW10 | The locked year opens once per strategy and answers in words. LAB2 still says who may open it (question FLOW18). | A reused final check wears out. | 2026-12-14 | REQ-FLOW-HONEST-8, -9 |
+| FLOW11 | A quick test uses up to 20 names and 5 years with the real engine and costs on. | Saving on years makes luck look best, so it saves on names. | 2026-12-14 | REQ-FLOW-TEST-1, REQ-FLOW-SPEED-3 |
+| FLOW12 | Previews run on the server in their own lane, never in the browser. | One answer, point in time data, honest counting, and no looser content policy. | 2026-12-14 | REQ-FLOW-LIVE-4, -7, REQ-FLOW-SAFE-1 |
+| FLOW13 | The first map is our own SVG. Foblex Flow adds drag and connect in stage 2, behind one adapter and after a two day trial. | It fits Angular templates and has keyboard connecting, but one person maintains it. | 2026-12-14 | REQ-FLOW-MAP-3, REQ-FLOW-SPEED-4, -5 |
+| FLOW14 | Layout is automatic and saved apart from the meaning. | Moving a box must never change a result or a count. | 2026-12-14 | REQ-FLOW-DOC-4 |
+| FLOW15 | No live co-editing. Saves carry a revision and a conflict is refused with a choice. Sharing sends a copy. | A merge can create a strategy that nobody chose. | 2026-12-14 | REQ-FLOW-VER-1, -2, REQ-FLOW-SHARE-2 |
+| FLOW16 | The assistant proposes small checked edits that the trader accepts, and never opens the locked year or puts a strategy on trial. | A valid strategy is not the same as the one that was meant. | 2026-12-14 | REQ-FLOW-AI-1 to -5 |
+| FLOW17 | Version 1 drafts open as flows and keep their engine until 50 golden specs give identical orders. The old form goes away afterwards. | Nothing may change under a running strategy, and two editors must not live on. | 2026-12-14 | REQ-FLOW-MIG-1 to -4 |
