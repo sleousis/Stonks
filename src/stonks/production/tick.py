@@ -146,6 +146,8 @@ from stonks.production.decay import DecaySettings
 from stonks.production.decisions import prune_decisions
 from stonks.production.decisions import record_decisions as _store_decisions
 from stonks.production.decisions_settings import DecisionSettings
+from stonks.production.demotions import GATE as STRATEGY_DEMOTED_GATE
+from stonks.production.demotions import demoted_strategies
 from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.financing import (
     broker_borrow_source,
@@ -1190,16 +1192,15 @@ def _expect_consumers(run: _TickRun) -> None:
             run.pool.expect(sid)
 
 
-def _gate_strategy_stops(
-    state: SqliteState,
-    portfolio_ids: tuple[str | None, ...],
+def _gate_stopped_strategies(
+    stopped: set[str],
+    gate: str,
     proposed: list[Order],
     decisions: Any,
     log: Any,
 ) -> tuple[list[Order], Any]:
-    """Drop the opening orders of strategies stopped in these portfolios
-    (PORT5) and mark their decisions as held by the ``strategy_stop`` gate."""
-    stopped = stopped_strategies(state, portfolio_ids)
+    """Drop the opening orders of ``stopped`` strategies, keep their exits,
+    and mark their decisions as held by ``gate``."""
     if not stopped or not proposed:
         return proposed, decisions
     before = {o.ticker for o in proposed}
@@ -1207,6 +1208,7 @@ def _gate_strategy_stops(
     if dropped:
         log.warning(
             "tick.strategy_stopped",
+            gate=gate,
             strategies=sorted(stopped),
             tickers=sorted({o.ticker for o in dropped}),
         )
@@ -1215,7 +1217,7 @@ def _gate_strategy_stops(
             decisions,
             before - {o.ticker for o in kept},
             "halt",
-            {"halt": "buys", "gate": STRATEGY_STOP_GATE},
+            {"halt": "buys", "gate": gate},
         )
     return kept, decisions
 
@@ -1782,8 +1784,15 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             )
     # PORT5: a strategy its owner stopped in this portfolio (or in the broker
     # portfolio this paper account mirrors) opens nothing; its exits go on.
-    proposed, decisions = _gate_strategy_stops(
-        state, (portfolio_id, book.parent_id), proposed, decisions, log
+    stopped = stopped_strategies(state, (portfolio_id, book.parent_id))
+    proposed, decisions = _gate_stopped_strategies(
+        stopped, STRATEGY_STOP_GATE, proposed, decisions, log
+    )
+    # REQ-EXEC-X-11: a strategy moved back to On trial opens nothing in the
+    # paper books that followed it while it was approved; its exits go on.
+    demoted = demoted_strategies(state, book.subscription_ids.values()) if run.scoped else set()
+    proposed, decisions = _gate_stopped_strategies(
+        demoted, STRATEGY_DEMOTED_GATE, proposed, decisions, log
     )
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")

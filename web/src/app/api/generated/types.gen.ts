@@ -16240,6 +16240,28 @@ export type PagePlaybookView = {
 };
 
 /**
+ * Page[PortfolioShareView]
+ */
+export type PagePortfolioShareView = {
+    /**
+     * Items
+     */
+    items: Array<PortfolioShareView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[PortfolioSummaryView]
  */
 export type PagePortfolioSummaryView = {
@@ -19062,6 +19084,36 @@ export type PortfolioRename = {
      * Name
      */
     name: string;
+};
+
+/**
+ * PortfolioShareCreate
+ */
+export type PortfolioShareCreate = {
+    /**
+     * Email
+     *
+     * The email the person signs in with.
+     */
+    email: string;
+};
+
+/**
+ * PortfolioShareView
+ */
+export type PortfolioShareView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Id
+     */
+    id: string;
 };
 
 /**
@@ -22807,6 +22859,7 @@ export type RuleSettings = {
     stop_cooldown?: StopCooldownSettings;
     stop_guard?: StopGuardSettings;
     style_exposure?: StyleExposureSettings;
+    tradable_scope?: TradableScopeSettings;
 };
 
 /**
@@ -28091,6 +28144,18 @@ export type TicketView = {
         [key: string]: unknown;
     }>;
     /**
+     * Shared By
+     *
+     * Who shared the portfolio with you. Null on your own. Set: you only read it.
+     */
+    shared_by?: string | null;
+    /**
+     * Shared Currency
+     *
+     * The currency of a portfolio shared with you. Null on your own.
+     */
+    shared_currency?: string | null;
+    /**
      * Side
      */
     side: 'buy' | 'sell';
@@ -28452,6 +28517,20 @@ export type TraceStepView = {
 };
 
 /**
+ * TradableScopeSettings
+ */
+export type TradableScopeSettings = {
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     */
+    markets?: Array<string> | null;
+};
+
+/**
  * TradeDecisionView
  *
  * One ticker in one book on one tick: the step that kept it out or
@@ -28809,6 +28888,50 @@ export type TradingModeView = {
      * paper: simulated fills or a paper broker account. live: real money.
      */
     trading: 'paper' | 'live';
+};
+
+/**
+ * TradingScopeUpdate
+ *
+ * Replaces the scope. A null list is no limit.
+ */
+export type TradingScopeUpdate = {
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     */
+    markets?: Array<string> | null;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+};
+
+/**
+ * TradingScopeView
+ */
+export type TradingScopeView = {
+    /**
+     * Asset Classes
+     *
+     * The asset classes the portfolio may open. Null is every one.
+     */
+    asset_classes: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     *
+     * The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one.
+     */
+    markets: Array<string> | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
 };
 
 /**
@@ -51623,6 +51746,251 @@ export type PromoteLiveStageResponses = {
 
 export type PromoteLiveStageResponse = PromoteLiveStageResponses[keyof PromoteLiveStageResponses];
 
+export type ListPortfolioSharesData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/portfolios/{portfolio_id}/shares';
+};
+
+export type ListPortfolioSharesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListPortfolioSharesError = ListPortfolioSharesErrors[keyof ListPortfolioSharesErrors];
+
+export type ListPortfolioSharesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PagePortfolioShareView;
+};
+
+export type ListPortfolioSharesResponse = ListPortfolioSharesResponses[keyof ListPortfolioSharesResponses];
+
+export type SharePortfolioData = {
+    body: PortfolioShareCreate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/shares';
+};
+
+export type SharePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SharePortfolioError = SharePortfolioErrors[keyof SharePortfolioErrors];
+
+export type SharePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    201: PortfolioShareView;
+};
+
+export type SharePortfolioResponse = SharePortfolioResponses[keyof SharePortfolioResponses];
+
+export type UnsharePortfolioData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+        /**
+         * Share Id
+         */
+        share_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/shares/{share_id}';
+};
+
+export type UnsharePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UnsharePortfolioError = UnsharePortfolioErrors[keyof UnsharePortfolioErrors];
+
+export type UnsharePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UnsharePortfolioResponse = UnsharePortfolioResponses[keyof UnsharePortfolioResponses];
+
+export type GetPortfolioTradingScopeData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/trading-scope';
+};
+
+export type GetPortfolioTradingScopeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioTradingScopeError = GetPortfolioTradingScopeErrors[keyof GetPortfolioTradingScopeErrors];
+
+export type GetPortfolioTradingScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingScopeView;
+};
+
+export type GetPortfolioTradingScopeResponse = GetPortfolioTradingScopeResponses[keyof GetPortfolioTradingScopeResponses];
+
+export type SetPortfolioTradingScopeData = {
+    body: TradingScopeUpdate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/trading-scope';
+};
+
+export type SetPortfolioTradingScopeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPortfolioTradingScopeError = SetPortfolioTradingScopeErrors[keyof SetPortfolioTradingScopeErrors];
+
+export type SetPortfolioTradingScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingScopeView;
+};
+
+export type SetPortfolioTradingScopeResponse = SetPortfolioTradingScopeResponses[keyof SetPortfolioTradingScopeResponses];
+
 export type ListPriceAlertsData = {
     body?: never;
     path?: never;
@@ -58296,6 +58664,12 @@ export type ListTicketsData = {
          * Tick Id
          */
         tick_id?: string | null;
+        /**
+         * Shared
+         *
+         * Add the tickets of portfolios shared with you. You only read those.
+         */
+        shared?: boolean;
         /**
          * Limit
          *

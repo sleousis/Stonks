@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.core.types import Order
 from stonks.production.rules import (
     EPS,
+    Breach,
     RiskAdjustment,
     RiskContext,
     RiskRule,
@@ -59,24 +60,34 @@ def _opens(order: Order, positions: dict[str, float]) -> bool:
     return not (held < -EPS and order.quantity <= -held + EPS)
 
 
-def refusal(settings: ManualDisciplineSettings, manual: ManualContext) -> str | None:
+def refusal(settings: ManualDisciplineSettings, manual: ManualContext) -> Breach | None:
     """Why a new manual entry is refused now, or ``None``."""
     if settings.require_stop_live and manual.live and not manual.has_stop:
-        return "a manual entry in a real-money book needs a protective stop"
+        return Breach("a manual entry in a real-money book needs a protective stop")
     last = manual.last_losing_exit_at
     if settings.cooldown_minutes is not None and last is not None:
         until = last + timedelta(minutes=settings.cooldown_minutes)
         if manual.now < until:
-            return (
+            return Breach(
                 f"cooling down after a losing manual exit at {last:%H:%M} UTC; "
-                f"new entries from {until:%H:%M} UTC"
+                f"new entries from {until:%H:%M} UTC",
+                limit=float(settings.cooldown_minutes),
+                observed=float((manual.now - last) // timedelta(minutes=1)),
             )
     cap = settings.max_entries_per_day
     if cap is not None and manual.entries_today >= cap:
-        return f"already {manual.entries_today} manual entries today (limit {cap})"
+        return Breach(
+            f"already {manual.entries_today} manual entries today (limit {cap})",
+            limit=float(cap),
+            observed=float(manual.entries_today),
+        )
     limit = settings.max_daily_loss
     if limit is not None and -manual.pnl_today >= limit - EPS:
-        return f"today's manual loss {-manual.pnl_today:,.2f} reached the limit {limit:,.2f}"
+        return Breach(
+            f"today's manual loss {-manual.pnl_today:,.2f} reached the limit {limit:,.2f}",
+            limit=limit,
+            observed=-manual.pnl_today,
+        )
     return None
 
 
@@ -113,7 +124,9 @@ class ManualDiscipline(RiskRule):
                     rule=self.name,
                     original_quantity=order.quantity,
                     adjusted_quantity=0.0,
-                    reason=why,
+                    reason=why.reason,
+                    limit=why.limit,
+                    observed=why.observed,
                 )
             )
         return kept, adjustments

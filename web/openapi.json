@@ -29716,6 +29716,37 @@
         "title": "Page[PlaybookView]",
         "type": "object"
       },
+      "Page_PortfolioShareView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioShareView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[PortfolioShareView]",
+        "type": "object"
+      },
       "Page_PortfolioSummaryView_": {
         "properties": {
           "items": {
@@ -34589,6 +34620,47 @@
           "name"
         ],
         "title": "PortfolioRename",
+        "type": "object"
+      },
+      "PortfolioShareCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "The email the person signs in with.",
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "PortfolioShareCreate",
+        "type": "object"
+      },
+      "PortfolioShareView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "created_at"
+        ],
+        "title": "PortfolioShareView",
         "type": "object"
       },
       "PortfolioSubmitView": {
@@ -40965,7 +41037,8 @@
                   "value",
                   "volatility"
                 ]
-              }
+              },
+              "tradable_scope": {}
             }
           }
         },
@@ -41761,6 +41834,10 @@
                 "volatility"
               ]
             }
+          },
+          "tradable_scope": {
+            "$ref": "#/components/schemas/TradableScopeSettings",
+            "default": {}
           }
         },
         "title": "RuleSettings",
@@ -51407,6 +51484,30 @@
             "title": "Rules",
             "type": "array"
           },
+          "shared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who shared the portfolio with you. Null on your own. Set: you only read it.",
+            "title": "Shared By"
+          },
+          "shared_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of a portfolio shared with you. Null on your own.",
+            "title": "Shared Currency"
+          },
           "side": {
             "enum": [
               "buy",
@@ -52025,6 +52126,47 @@
         "title": "TraceStepView",
         "type": "object"
       },
+      "TradableScopeSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "equity",
+                    "crypto",
+                    "commodity",
+                    "bond"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Classes"
+          },
+          "markets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markets"
+          }
+        },
+        "title": "TradableScopeSettings",
+        "type": "object"
+      },
       "TradeDecisionView": {
         "description": "One ticker in one book on one tick: the step that kept it out or\ntrimmed it. ``step`` is one of universe, rank, constructor, buffer,\nstale_price, risk_rule, lots, scope, external, halt, held or traded.",
         "properties": {
@@ -52640,6 +52782,113 @@
           "detail"
         ],
         "title": "TradingModeView",
+        "type": "object"
+      },
+      "TradingScopeUpdate": {
+        "additionalProperties": false,
+        "description": "Replaces the scope. A null list is no limit.",
+        "properties": {
+          "asset_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "equity",
+                    "crypto",
+                    "commodity",
+                    "bond"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Classes"
+          },
+          "markets": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[A-Za-z0-9]{1,16}$",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markets"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "TradingScopeUpdate",
+        "type": "object"
+      },
+      "TradingScopeView": {
+        "properties": {
+          "asset_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "equity",
+                    "crypto",
+                    "commodity",
+                    "bond"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The asset classes the portfolio may open. Null is every one.",
+            "title": "Asset Classes"
+          },
+          "markets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one.",
+            "title": "Markets"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "asset_classes",
+          "markets"
+        ],
+        "title": "TradingScopeView",
         "type": "object"
       },
       "TripLineView": {
@@ -98659,6 +98908,505 @@
         "x-permission": "live.manage"
       }
     },
+    "/api/portfolios/{portfolio_id}/shares": {
+      "get": {
+        "description": "The people who may read the order tickets of one of your portfolios.",
+        "operationId": "listPortfolioShares",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PortfolioShareView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Shares",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "data.read"
+      },
+      "post": {
+        "description": "Let the person who signs in with this email read the portfolio's\norder tickets. They never approve or reject one. The answer is the same\nwhether or not the address has an account.",
+        "operationId": "sharePortfolio",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioShareCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioShareView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Share Portfolio",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "paper.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/shares/{share_id}": {
+      "delete": {
+        "description": "Stop sharing. The person sees the tickets no more from their next request.",
+        "operationId": "unsharePortfolio",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Share Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unshare Portfolio",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "paper.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/trading-scope": {
+      "get": {
+        "description": "The asset classes and markets one of your portfolios may open\npositions in. A null list is no limit.",
+        "operationId": "getPortfolioTradingScope",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingScopeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Trading Scope",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "data.read"
+      },
+      "put": {
+        "description": "Choose what one of your portfolios may open. It holds for strategies,\norders you place yourself and rebalance plans. Closing a position always\npasses. Needs a ``reason``. A broker portfolio needs the trader role.",
+        "operationId": "setPortfolioTradingScope",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TradingScopeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradingScopeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Trading Scope",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "paper.manage"
+      }
+    },
     "/api/price-alerts": {
       "get": {
         "description": "Your price alert rules, oldest first, with the price each last saw.",
@@ -112556,6 +113304,18 @@
                 }
               ],
               "title": "Tick Id"
+            }
+          },
+          {
+            "description": "Add the tickets of portfolios shared with you. You only read those.",
+            "in": "query",
+            "name": "shared",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Add the tickets of portfolios shared with you. You only read those.",
+              "title": "Shared",
+              "type": "boolean"
             }
           },
           {

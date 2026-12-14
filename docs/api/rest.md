@@ -737,6 +737,11 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
+| GET | `/api/portfolios/{portfolio_id}/shares` | List Shares | `data.read` |  | [Page_PortfolioShareView_](#page_portfolioshareview_) |
+| POST | `/api/portfolios/{portfolio_id}/shares` | Share Portfolio | `paper.manage` | [PortfolioShareCreate](#portfoliosharecreate) | [PortfolioShareView](#portfolioshareview) |
+| DELETE | `/api/portfolios/{portfolio_id}/shares/{share_id}` | Unshare Portfolio | `paper.manage` |  |  |
+| GET | `/api/portfolios/{portfolio_id}/trading-scope` | Get Trading Scope | `data.read` |  | [TradingScopeView](#tradingscopeview) |
+| PUT | `/api/portfolios/{portfolio_id}/trading-scope` | Set Trading Scope | `paper.manage` | [TradingScopeUpdate](#tradingscopeupdate) | [TradingScopeView](#tradingscopeview) |
 
 ## price-alerts endpoints
 
@@ -6989,6 +6994,15 @@ What is down now that a signed-in person should know about.
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_PortfolioShareView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PortfolioShareView](#portfolioshareview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_PortfolioSummaryView_
 
 | Field | Type | Required | Description |
@@ -8018,6 +8032,20 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `name` | string | yes |  |
+
+### PortfolioShareCreate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `email` | string | yes | The email the person signs in with. |
+
+### PortfolioShareView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `email` | string | yes |  |
+| `id` | string | yes |  |
 
 ### PortfolioSubmitView
 
@@ -9376,6 +9404,7 @@ Type: "viewer" \| "trader" \| "admin"
 | `stop_cooldown` | [StopCooldownSettings](#stopcooldownsettings) | no |  |
 | `stop_guard` | [StopGuardSettings](#stopguardsettings) | no |  |
 | `style_exposure` | [StyleExposureSettings](#styleexposuresettings) | no |  |
+| `tradable_scope` | [TradableScopeSettings](#tradablescopesettings) | no |  |
 
 ### RuleTemplateView
 
@@ -11250,6 +11279,8 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `reason` | object | yes | Signal score, rank, target weight, trigger. |
 | `reference_price` | number \| null | yes | The price the book decided at. |
 | `rules` | list[object] | yes | The risk and account rules that touched it. |
+| `shared_by` | string \| null | no | Who shared the portfolio with you. Null on your own. Set: you only read it. |
+| `shared_currency` | string \| null | no | The currency of a portfolio shared with you. Null on your own. |
 | `side` | "buy" \| "sell" | yes |  |
 | `status` | "awaiting_approval" \| "approved" \| "rejected" \| "expired" \| "submitted" \| "filled" \| "unfilled" \| "cancelled" \| "failed" | yes |  |
 | `status_reason` | string \| null | yes |  |
@@ -11392,6 +11423,13 @@ Paper books or real-money books alone, in the totals currency.
 | `status` | string | yes |  |
 | `tool` | string | yes |  |
 
+### TradableScopeSettings
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | no |  |
+| `markets` | list[string] \| null | no |  |
+
 ### TradeDecisionView
 
 One ticker in one book on one tick: the step that kept it out or trimmed it. ``step`` is one of universe, rank, constructor, buffer, stale_price, risk_rule, lots, scope, external, halt, held or traded.
@@ -11500,6 +11538,24 @@ Whether a portfolio trades paper or live money, and through what.
 | `name` | string | yes |  |
 | `portfolio_id` | string | yes |  |
 | `trading` | "paper" \| "live" | yes | paper: simulated fills or a paper broker account. live: real money. |
+
+### TradingScopeUpdate
+
+Replaces the scope. A null list is no limit.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | no |  |
+| `markets` | list[string] \| null | no |  |
+| `reason` | string | yes | Why, kept in the audit log. |
+
+### TradingScopeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | yes | The asset classes the portfolio may open. Null is every one. |
+| `markets` | list[string] \| null | yes | The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one. |
+| `portfolio_id` | string | yes |  |
 
 ### TripLineView
 

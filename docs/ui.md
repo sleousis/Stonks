@@ -807,6 +807,11 @@ top of Settings, System. It reads `GET /api/settings/system` through
   single ticket or a whole run. Approve all shows one ticket for the run
   (orders, notional, send by) before the code. Reject opens a sheet that
   asks for a reason, kept in the audit log.
+- **Shared with you** lists the tickets of portfolios other people share
+  with you (REQ-EXEC-TKT-18), read only: no Approve or Reject, and none
+  counts as waiting. The owner shares from Portfolios, Share approvals in
+  the row's detail, by the email the person signs in with. The API is
+  `GET /api/tickets?shared=true` and `/api/portfolios/{id}/shares`.
 - The push that tickets wait is high urgency and names only the count and
   the portfolio. It opens `/tickets`. Approvals sits in the More group of
   the menu, for people who may trade. It has no `g` shortcut because every

@@ -57,6 +57,7 @@ from stonks.app.ownership import check_owner, owner_filter, owner_of, sees_all
 from stonks.app.pagination import CursorPage
 from stonks.app.planner import ExecutionService
 from stonks.app.portfolio import PortfolioService
+from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.real_money import RealMoneyService
@@ -279,6 +280,7 @@ class Services:
     jobs: JobService
     catalog: CatalogService
     portfolio: PortfolioService
+    portfolio_access: PortfolioAccessService
     strategies: StrategyService
     model_versions: ModelVersionService
     lab_verify: LabVerifyService
@@ -461,6 +463,7 @@ class Services:
             ),
             catalog=catalog,
             portfolio=portfolio,
+            portfolio_access=PortfolioAccessService(context),
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
             lab_verify=LabVerifyService(context, runner, objectives=lab_objectives()),
