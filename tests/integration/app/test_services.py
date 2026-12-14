@@ -88,6 +88,21 @@ def test_portfolio_without_snapshot_is_seeded_from_initial_cash(settings, tmp_pa
     assert view.cash == settings.production.initial_cash
 
 
+def test_a_new_portfolio_shows_its_own_starting_cash(services):
+    """REQ-PORT-PNL-17: before the first run the value is the cash the first
+    tick will seed, not the install's default."""
+    with services.context.state() as state:
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, initial_cash,"
+            " created_at) SELECT 'pf_new', owner_id, 'Fresh', 'simulated', base_currency, 2500,"
+            " created_at FROM portfolios LIMIT 1"
+        )
+    view = services.portfolio.current("pf_new")
+    assert view.taken_at is None
+    assert view.cash == 2_500
+    assert view.total_value == 2_500
+
+
 def test_start_closes_data_updates_a_killed_process_left_running(settings, seeded):
     """2026-12-06: every hard kill of serve left its data update
     ``running`` for ever, and the stuck check halted trading."""

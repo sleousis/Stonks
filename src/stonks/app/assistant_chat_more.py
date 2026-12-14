@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from stonks.accounts.timezones import user_zone_name
 from stonks.app.assistant_views import (
     AttachmentView,
     ChatError,
@@ -195,9 +196,7 @@ class ChatExtrasMixin:
 
     def _user_time_zone(self, user_id: str) -> str:
         with self._ctx.state() as state:
-            rows = state.sql("SELECT timezone FROM users WHERE id = ?", [user_id])
-        zone = rows[0]["timezone"] if rows else None
-        return zone if zone and zone != "UTC" else "Europe/Berlin"
+            return user_zone_name(state, user_id)
 
     def prefs(self, principal: Principal) -> PrefsView:
         require(principal, Permission.READ)

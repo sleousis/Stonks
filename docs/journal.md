@@ -75,7 +75,7 @@ they close.
 
 ## Where the stop comes from
 
-Stop sources live in `journal/stops/`. Each is one module, found at start.
+Stop sources are in `journal/stops/`. Each is one module, found at start.
 The first that finds a stop wins.
 
 1. `order_plan`: a stop written on the opening order (`stop_price` in its

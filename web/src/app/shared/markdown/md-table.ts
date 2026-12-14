@@ -177,6 +177,8 @@ type Sort = { col: number; dir: 'ascending' | 'descending' } | null;
       display: inline-flex;
       gap: var(--space-1);
       align-items: center;
+      min-width: 24px;
+      min-height: 24px;
       padding: 0;
       border: 0;
       background: transparent;
@@ -210,6 +212,10 @@ type Sort = { col: number; dir: 'ascending' | 'descending' } | null;
       color: var(--ink);
     }
     @media (pointer: coarse) {
+      .sort {
+        min-width: var(--touch-min);
+        min-height: var(--touch-min);
+      }
       .tool {
         min-height: var(--touch-min);
       }

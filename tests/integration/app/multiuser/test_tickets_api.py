@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
-from stonks.accounts import PortfolioRepository, Scope
+from stonks.accounts import PortfolioRepository, Scope, UserRepository
 from stonks.accounts.credential import acting_through
 from stonks.core.types import Order
 from stonks.production.tickets import SubmitWindow, decide_tickets, write_tickets
@@ -92,6 +92,15 @@ def test_approving_needs_a_fresh_second_factor(app, client, settings, people):
     assert again.status_code == 409  # decided already
     # REQ-EXEC-TKT-16: the second press says who approved it and when.
     assert f"already approved by user:{people['alice']['id']} at" in again.json()["detail"]
+    assert again.json()["detail"].endswith(" UTC")
+    with SqliteState(settings.state.path) as state:
+        UserRepository(state).set_timezone(
+            people["alice"]["id"], "Europe/Athens", actor="service:test"
+        )
+    later = client.post(
+        "/api/tickets/approve", json={"ticket_ids": ids[:1], "reason": "checked"}, headers=alice
+    )
+    assert later.json()["detail"].endswith(" Athens time")  # REQ-ACCT-ID-9
     with SqliteState(settings.state.path) as state:
         actions = [r["action"] for r in state.sql("SELECT action FROM audit_log")]
     assert actions.count("ticket.approve") == 2

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/going-live"
+
+[title]
+en = "Nothing is left behind when you remove a broker"
+el = "Τίποτα δεν μένει πίσω όταν αφαιρείτε χρηματιστή"
+
+[body]
+en = "You can't remove a broker connection by mistake while a portfolio still has open orders there, orders waiting for your approval or is past the practice stage. Stonks names the portfolio and tells you what to do first."
+el = "Δεν μπορείτε να αφαιρέσετε κατά λάθος μια σύνδεση χρηματιστή όσο ένα χαρτοφυλάκιο έχει εκεί ανοιχτές εντολές, εντολές που περιμένουν την έγκρισή σας ή έχει περάσει το στάδιο της εξάσκησης. Το Stonks σας λέει ποιο χαρτοφυλάκιο είναι και τι να κάνετε πρώτα."

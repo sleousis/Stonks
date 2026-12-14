@@ -42,6 +42,7 @@ function view(days: number): ChartView {
         side: 'buy',
         quantity: 10,
         price: 120,
+        ticker: 'UP.US',
         order_client_id: 'o1',
         strategy_id: 'momentum_3fa9c21b',
       },

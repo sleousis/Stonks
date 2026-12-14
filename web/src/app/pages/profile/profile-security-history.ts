@@ -53,6 +53,7 @@ const ACTIONS: Readonly<Record<string, string>> = {
   'user.real_money_granted': msg('Real money allowed'),
   'user.real_money_revoked': msg('Real money taken back'),
   'user.language': msg('Console language changed'),
+  'user.timezone': msg('Time zone changed'),
   'signup.created': msg('Account created'),
   'signup.email_verified': msg('Email confirmed'),
   'signup.approved': msg('Account approved'),

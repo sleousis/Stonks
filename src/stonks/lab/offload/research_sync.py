@@ -34,6 +34,7 @@ from stonks.app.errors import ConflictError, ValidationError
 from stonks.core.paths import resolve_stored_path
 from stonks.lab.trials import TRIALS_SUBDIR
 from stonks.registry.ids import UnsafeStrategyId, check_name
+from stonks.registry.store import FITTED_SUBDIR
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -162,6 +163,9 @@ def collect_delta(
                     content_b64=base64.b64encode(matrix.read_bytes()).decode("ascii"),
                 )
             )
+        # a passing run nobody registered keeps its fitted strategy
+        kept = f"{FITTED_SUBDIR}/{run_id}"
+        files.extend(_files_under(artifacts / FITTED_SUBDIR / run_id, kept))
     return ResearchRows(
         lab_runs=runs,
         lab_trials=trials,
@@ -213,7 +217,7 @@ def apply_rows(
     Imported strategies are ``shadow`` unless ``keep_status`` (the seed a
     worker loads); promotion stays with the governance path. A file is
     written only under the bundle of a strategy imported here, or as the
-    trial matrix of a run in ``rows``.
+    trial matrix or the fitted strategy of a run in ``rows``.
 
     The files are decoded and stored in a staging folder first, so the
     transaction holds the write lock for row writes and renames only, never
@@ -260,9 +264,11 @@ def _apply(
         for run in rows.lab_runs:
             if _insert(state, "lab_runs", run, or_ignore=True):
                 # only a run this upload adds may bring its trial matrix
+                # and its fitted strategy
                 runs += 1
                 added.add(str(run["id"]))
                 allowed.add((TRIALS_SUBDIR, f"{run['id']}.npz"))
+                allowed.add((FITTED_SUBDIR, str(run["id"])))
         for trial in rows.lab_trials:
             trials += _insert(state, "lab_trials", trial, or_ignore=True)
         for outcome in rows.lab_run_results:

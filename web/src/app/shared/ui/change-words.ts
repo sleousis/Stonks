@@ -28,7 +28,7 @@ const ACTIONS: Readonly<Record<string, string>> = {
   'engine_book.stop': msg('Intraday trading stopped'),
   'live.stage_promoted': msg('Moved up a live stage'),
   'live.stage_demoted': msg('Moved down a live stage'),
-  'live.allocation_set': msg('Live amount set'),
+  'live.allocation_set': msg('Real-money amount set'),
   'live.account_profile_set': msg('Account rules set'),
   'options.approval_set': msg('Options level set'),
   'ticket.approve': msg('Order ticket approved'),

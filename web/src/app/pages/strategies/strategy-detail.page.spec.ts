@@ -10,11 +10,11 @@ import type {
   PnlRowView,
   StatusChangeView,
   StrategyDetail,
+  StrategyFigures,
   TearSheetView,
 } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { actorWords } from '../../shared/actor-name';
 import { ToastService } from '../../core/notify/toast.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
@@ -25,10 +25,11 @@ import {
   goLiveReport,
   isHoldDialog,
 } from '../../../testing/status-dialog';
-import { QUIT_RULE, STRATEGY_METADATA, paper } from '../../../testing/strategy-fixtures';
+import { QUIT_RULE, STRATEGY_METADATA, figures, paper } from '../../../testing/strategy-fixtures';
 import { LIFECYCLE } from '../../shared/governance-labels';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { FollowPanel } from './follow-panel';
+import { actorName } from './strategy-format';
 import {
   StrategyDetailPage,
   asTab,
@@ -168,7 +169,7 @@ const page = <T>(items: T[]) => ({ items, total: items.length, limit: 10, offset
 
 function sheetFor(
   detail: StrategyDetail,
-  opts: { golive?: GoLiveReport | null; curve?: PnlRowView[] } = {},
+  opts: { golive?: GoLiveReport | null; curve?: PnlRowView[]; figures?: StrategyFigures } = {},
 ): TearSheetView {
   const curve = opts.curve ?? PNL;
   return {
@@ -180,6 +181,13 @@ function sheetFor(
       max_drawdown: curve.length ? -0.05 : null,
       trades: 2,
     }),
+    figures:
+      opts.figures ??
+      figures({
+        days: curve.length,
+        first_day: curve[0]?.day ?? null,
+        as_of: curve.at(-1)?.day ?? null,
+      }),
     curve,
     monthly_returns: [],
     recent_trades: [],
@@ -253,6 +261,7 @@ describe('StrategyDetailPage', () => {
       curve?: PnlRowView[];
       orders?: OrderView[];
       broker?: BrokerInfo;
+      figures?: StrategyFigures;
     } = {},
   ): Promise<void> {
     (await nextRequest(controller, '/api/strategies/momentum-v3')).flush(detail);
@@ -266,6 +275,7 @@ describe('StrategyDetailPage', () => {
               ? goLiveReport(detail.id, opts.passed)
               : undefined,
         curve: opts.curve,
+        figures: opts.figures,
       }),
     );
     (await nextRequest(controller, '/api/orders')).flush(page(opts.orders ?? []));
@@ -354,6 +364,102 @@ describe('StrategyDetailPage', () => {
     expect(chart.last?.[0].points).toHaveLength(3);
   });
 
+  it('says the day count instead of the return and Sharpe while it is too early (REQ-STRAT-STATE-4)', async () => {
+    await load(DETAIL, HISTORY, { figures: figures({ days: 3, too_early: true }) });
+    const strip = () => el.querySelector('.summary-strip')!.textContent!;
+    expect(strip()).toContain('Day 3 of at least 63');
+    const overview = el.cloneNode(true) as HTMLElement;
+    expect(overview.textContent).not.toContain('8.00%');
+    await openTab('Results');
+    const tiles = [...el.querySelectorAll('.tiles app-stat-tile')].map((x) => x.textContent ?? '');
+    expect(tiles.filter((x) => x.includes('Day 3 of at least 63'))).toHaveLength(2);
+    expect(el.textContent).not.toContain('8.00%');
+  });
+
+  it('labels its figures with source, period and why they are old (REQ-STRAT-STATE-5)', async () => {
+    await load(DETAIL, HISTORY, {
+      figures: figures({ stale: true, stale_reason: 'data_missing' }),
+    });
+    const note = el.querySelector('app-figures-note.figures-note')!.textContent!;
+    expect(note).toMatch(/Paper, .* to .*/);
+    expect(note).toContain('Stale: prices missing');
+  });
+
+  it('marks figures that cannot be worked out, with the reason it was given (REQ-STRAT-STATE-7)', async () => {
+    const gone = figures({ unavailable: true, unavailable_detail: 'Its files are missing' });
+    await load(DETAIL, HISTORY, { figures: gone, curve: [] });
+    expect(el.querySelector('app-figures-note')!.textContent).toContain('Its files are missing');
+    expect(el.querySelector('#perf-title')!.closest('section')!.textContent).toContain(
+      'Figures unavailable',
+    );
+    expect(el.querySelector('h1')!.textContent).toBeTruthy();
+  });
+
+  it('keeps what it shows when a refresh fails (REQ-STRAT-STATE-6)', async () => {
+    await load();
+    const page = fixture.componentInstance as unknown as Record<
+      'strategy' | 'sheet' | 'history',
+      { reload(): void }
+    >;
+    const urls = {
+      strategy: '/api/strategies/momentum-v3',
+      sheet: '/api/strategies/momentum-v3/tearsheet',
+      history: '/api/strategies/momentum-v3/history',
+    } as const;
+    for (const key of ['strategy', 'sheet', 'history'] as const) {
+      page[key].reload();
+      (await nextRequest(controller, urls[key])).flush(
+        { title: 'x', status: 503 },
+        { status: 503, statusText: 'x' },
+      );
+    }
+    await settle();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('.summary-strip')!.textContent).toContain('+8.00%');
+    expect(el.querySelector('app-refresh-note')).not.toBeNull();
+    await openTab('Review');
+    expect(el.querySelectorAll('.timeline li')).toHaveLength(2);
+  });
+
+  it('shows who changed it, what Stonks did alone and the time in UTC on hover (REQ-STRAT-AUD-3)', async () => {
+    await load(DETAIL, [
+      { ...HISTORY[0], automatic: true },
+      { ...HISTORY[1], actor: 'user:usr_1', actor_name: 'Ann' },
+    ]);
+    await openTab('Review');
+    const [newest, first] = [...el.querySelectorAll('.timeline li')];
+    expect(newest.textContent).toContain('By Ann');
+    expect(newest.textContent).toContain('Check overridden');
+    expect(newest.textContent).toContain('paper period looked fine but was short');
+    expect(newest.textContent).not.toContain('Automatic');
+    expect(newest.querySelector('time')!.title).toBe('2026-09-10 10:00 UTC');
+    expect(first.textContent).toContain('By Stonks');
+    expect(first.textContent).toContain('Automatic');
+  });
+
+  it('shows the lab run behind it on the Details tab (REQ-STRAT-INV-4)', async () => {
+    await load({
+      ...DETAIL,
+      provenance: {
+        lab_run_id: 'lab_x',
+        trials: 42,
+        hypothesis: 'Winners keep winning.',
+        premortem: 'Momentum can crash.',
+        tested_from: '2020-01-02',
+        tested_to: '2024-12-31',
+      },
+    });
+    await openTab('Details');
+    const lab = el.querySelector('section[aria-labelledby="lab-title"]')!;
+    expect(lab.querySelector('a')!.getAttribute('href')).toBe('/lab/ledger/lab_x');
+    expect(lab.textContent).toContain('42');
+    expect(lab.textContent).toContain('Momentum can crash.');
+    expect(el.querySelector('blockquote')!.textContent).toContain('Winners keep winning.');
+    expect(el.querySelector('section[aria-labelledby="survival-title"]')!.textContent).toMatch(
+      /Backtest, .*2020.* to .*2024/,
+    );
+  });
+
   it('shows an approved strategy its trial record, never an empty page (F28)', async () => {
     await load({ ...DETAIL, status: 'active' }, HISTORY, { passed: true });
     expect(el.querySelector('.summary-strip')!.textContent).toContain('+8.00%');
@@ -371,7 +477,7 @@ describe('StrategyDetailPage', () => {
   it('never calls the strategy live and uses the ladder words (B1)', async () => {
     await load({ ...DETAIL, status: 'active' });
     const subtitle = el.querySelector('app-page-header .standfirst')?.textContent ?? '';
-    expect(subtitle).toContain('Momentum strategy. Up 8.00% over 3 trial days');
+    expect(subtitle).toMatch(/Momentum strategy\. Paper, .* to .*: \+8\.00%, worst drop -5\.00%\./);
     const copy = el.cloneNode(true) as HTMLElement;
     copy.querySelectorAll('.timeline .reason').forEach((r) => r.remove());
     expect(copy.textContent).not.toMatch(/(?<!go-)\blive\b|shadow|promot|regist/i);
@@ -532,6 +638,8 @@ describe('StrategyDetailPage', () => {
   it('shows the LIVE stamp by the title of an approved strategy on a real broker', async () => {
     await load({ ...DETAIL, status: 'active' }, HISTORY, { broker: REAL });
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('LIVE');
+    // Its trial figures stay simulated, whatever its followers trade (REQ-QUAL-COMP-2).
+    expect(el.querySelector('app-disclaimer')!.textContent).toContain('simulated with paper money');
   });
 
   it('stamps LIVE when a follower portfolio is at a real-money stage (STRAT-UI-4)', async () => {
@@ -862,10 +970,10 @@ describe('strategy page helpers', () => {
     expect(asTab('review')).toBe('review');
     expect(asTab('nope')).toBe('overview');
     expect(asTab(undefined)).toBe('overview');
-    expect(actorWords('service:system', null, 'me')).toBe('Stonks');
-    expect(actorWords('user:usr_1', 'Ann', 'me')).toBe('Ann');
-    expect(actorWords('user:me', 'Ann', 'me')).toBe('You');
-    expect(actorWords('user:usr_1', null, 'me')).toBe('Another person');
+    expect(actorName('service:system')).toBe('Stonks');
+    expect(actorName('user:ann')).toBe('ann');
+    expect(actorName('service:cli')).toBe('An admin on the server');
+    expect(actorName('user:usr_98cea170b5a3')).toBe('A closed account');
   });
 
   it('computes performance from the P&L rows', () => {

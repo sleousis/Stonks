@@ -1,15 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { oldestDay } from '../../core/format/data-day';
 import {
   MISSING,
   formatMoney,
   formatNumber,
   formatPercent,
   toneClass,
+  formatPrice,
 } from '../../core/format/format';
-import { EmptyState } from '../../shared/ui/states';
+import { AsOf, EmptyState, PartialNote } from '../../shared/ui/states';
 import { ValueText } from '../../shared/ui/value-text';
+import { t } from '../../core/i18n/translate';
 import { HomeStore } from './home-store';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -24,7 +27,7 @@ const TOP_HOLDINGS = 8;
 @Component({
   selector: 'app-holdings-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, EmptyState, ValueText],
+  imports: [TranslatePipe, RouterLink, AsOf, EmptyState, PartialNote, ValueText],
   template: `
     @if (book()) {
       <section class="page-section" aria-labelledby="home-holdings">
@@ -71,6 +74,8 @@ const TOP_HOLDINGS = 8;
               </li>
             }
           </ul>
+          <app-partial-note [missing]="unpriced()" [total]="count()" [note]="unpricedNote()" />
+          <app-as-of class="as-of" [day]="priceDay()" />
           @if (more() > 0) {
             <a routerLink="/insights" class="text-link more">{{
               'And {n} more on Insights' | t: { n: more() }
@@ -82,6 +87,9 @@ const TOP_HOLDINGS = 8;
   `,
   styles: `
     @use 'breakpoints' as bp;
+    .as-of {
+      margin-top: var(--space-3);
+    }
     :host {
       display: block;
       min-width: 0;
@@ -189,6 +197,17 @@ export class HoldingsSection {
       (a, b) => (b.market_value ?? 0) - (a.market_value ?? 0),
     ),
   );
+  /** Holdings with no price: counted and named, never a blank (REQ-UX-PAGE-10). */
+  protected readonly unpriced = computed(() =>
+    this.sorted()
+      .filter((p) => p.market_value == null)
+      .map((p) => p.ticker),
+  );
+  protected readonly unpricedNote = computed(() =>
+    t('They have no price yet, so the total leaves them out.'),
+  );
+  /** The oldest price among the holdings, so the date covers them all. */
+  protected readonly priceDay = computed(() => oldestDay(this.sorted().map((p) => p.price_date)));
   protected readonly count = computed(() => this.sorted().length);
   private readonly maxWeight = computed(() =>
     Math.max(0, ...this.sorted().map((p) => Math.abs(p.weight ?? 0))),
@@ -200,8 +219,8 @@ export class HoldingsSection {
       .slice(0, TOP_HOLDINGS)
       .map((p) => ({
         ticker: p.ticker,
-        quantity: `${formatNumber(p.quantity, { digits: 2 })} shares`,
-        price: p.price == null ? '' : formatMoney(p.price, { currency: p.currency ?? currency }),
+        quantity: `${formatNumber(p.quantity)} shares`,
+        price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
         value:
           p.market_value == null
             ? MISSING

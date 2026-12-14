@@ -690,7 +690,9 @@ class PrefsView(Camel):
     single_key_shortcuts: bool = True
     notify_on_ready: bool = False
     retention_days: int | None = None
-    time_zone: str = "Europe/Berlin"
+    #: The zone on the account (``PUT /api/auth/me/timezone``), unless one
+    #: was set for the assistant alone.
+    time_zone: str = "UTC"
 
 
 class PrefsUpdate(CamelIn):

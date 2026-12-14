@@ -26,13 +26,13 @@ import { PctPipe } from '../../shared/format.pipes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { rowStrategyName } from '../../shared/strategy-names';
-import { activeFormat, formatDate } from '../../core/format/format';
+import { formatDate, formatPrice, splitMoney } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SideTag } from '../../shared/ui/side-tag';
 import type { PillTone } from '../../shared/ui/status-pill';
 import { NoBook } from '../../shared/ui/no-book';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import { AlertCallout } from './alert-callout';
@@ -91,6 +91,7 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
     SideTag,
     WatchlistFilter,
     LoadingState,
+    PartialNote,
     EmptyState,
     ErrorState,
     NoBook,
@@ -222,14 +223,10 @@ export class ChartPage {
     if (!last) return null;
     const prev = candles.at(-2);
     const first = candles[0];
-    const text = last.close.toLocaleString(activeFormat().locale, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-    const [whole, cents] = text.split(/([.,]\d+)$/);
+    const [whole, cents] = splitMoney(formatPrice(last.close, this.data()?.currency));
     return {
       whole,
-      cents: cents ?? '',
+      cents,
       day: prev && prev.close > 0 ? last.close / prev.close - 1 : null,
       range: first.close > 0 ? last.close / first.close - 1 : null,
     };
@@ -299,8 +296,8 @@ export class ChartPage {
   protected readonly fillColumns: TableColumn<ChartFillView>[] = [
     { key: 'filled_at', label: msg('Date'), format: 'date', mobile: 'title' },
     { key: 'side', label: msg('Side'), format: 'side', hoist: 'never' },
-    { key: 'quantity', label: msg('Qty'), value: (f) => Math.abs(f.quantity), format: 'number' },
-    { key: 'price', label: msg('Price'), format: 'money' },
+    { key: 'quantity', label: msg('Qty'), value: (f) => Math.abs(f.quantity), format: 'quantity' },
+    { key: 'price', label: msg('Price'), format: 'price', currency: (f) => f.currency },
     {
       key: 'strategy_id',
       label: msg('Strategy'),

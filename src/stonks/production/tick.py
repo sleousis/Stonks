@@ -78,6 +78,7 @@ from stonks.backtest.simulated_broker import FinancingEvent, SimulatedBroker
 from stonks.config_overrides.fingerprint import settings_fingerprint
 from stonks.config_overrides.store import OverrideStore
 from stonks.core.interval import Interval
+from stonks.core.progress import counted
 from stonks.core.protocols import Broker, Strategy
 from stonks.core.types import Fill, Order, OrderStatus, Portfolio
 from stonks.execution.borrow import BorrowSource
@@ -622,7 +623,7 @@ def _run_tick(
             notifier,
             Notification(
                 level="error",
-                title="tick failed",
+                title="trading run failed",
                 message=f"{type(exc).__name__}: {exc}",
                 fields={"tick_id": tick_id, "as_of": as_of.isoformat(), "status": "error"},
             ),
@@ -701,7 +702,10 @@ def _partial_notification(result: TickResult, as_of: date) -> Notification:
     if raised:
         fields["broker_errors_in"] = raised
     return Notification(
-        level="warning", title="tick partially failed", message="; ".join(parts), fields=fields
+        level="warning",
+        title="trading run partially failed",
+        message="; ".join(parts),
+        fields=fields,
     )
 
 
@@ -1322,7 +1326,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 Notification(
                     level="warning",
                     title="corporate actions deferred",
-                    message="no bar on or after the ex-date yet; applied once it is ingested",
+                    message="no bar on or after the ex-date yet; applied once it is stored",
                     fields={
                         "tick_id": tick_id,
                         "as_of": as_of.isoformat(),
@@ -1337,7 +1341,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 category="system",
                 title="Corporate actions deferred",
                 body=(
-                    "No bar on or after the ex-date yet, applied once it is ingested: "
+                    "No bar on or after the ex-date yet, applied once it is stored: "
                     + name_some(
                         f"{e.ticker} {event_as_dict(e)['kind']} {e.ex_date.isoformat()}"
                         for e in plan.deferred
@@ -2092,7 +2096,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             Notification(
                 level="warning",
                 title="orders rejected",
-                message=f"{len(rejected)} order(s) rejected by the broker",
+                message=f"{counted(len(rejected), 'order')} rejected by the broker",
                 fields={"tick_id": tick_id, "as_of": as_of.isoformat(), "rejected": len(rejected)},
             ),
             log,
@@ -2103,7 +2107,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 portfolio_id,
                 category="order",
                 title="Orders rejected",
-                body=f"The broker rejected {len(rejected)} order(s): {name_some(rejected)}",
+                body=f"The broker rejected {counted(len(rejected), 'order')}: {name_some(rejected)}",
                 # the run, so a second batch on one day still notifies
                 key=f"rejected:{portfolio_id}:{tick_id}",
                 deep_link=f"/orders?tick={quote(str(tick_id), safe='')}&status=not_filled",
@@ -2263,7 +2267,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             level="warning",
             title="orders not reconciled",
             message=(
-                f"{len(unresolved)} order(s) in an unknown state at the broker;"
+                f"{counted(len(unresolved), 'order')} in an unknown state at the broker;"
                 " the book waits for reconciliation"
             ),
             fields={"tick_id": run.tick_id, "unknown_orders": len(unresolved)},
@@ -2277,7 +2281,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             category="order",
             title="Orders not reconciled",
             body=(
-                f"{len(unresolved)} order(s) are in an unknown state at the broker, so the"
+                f"{counted(len(unresolved), 'order')} in an unknown state at the broker, so the"
                 " book waits for reconciliation: " + name_some(_tickers_of(run.state, unresolved))
             ),
             key=(

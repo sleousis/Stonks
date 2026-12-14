@@ -150,7 +150,7 @@ def test_the_health_report_tells_what_waits_what_died_and_who_delivers(
     clock.now += timedelta(minutes=6)
     stuck = _checks(state, clock)
     assert not stuck["notification_backlog"].ok and not stuck["notification_backlog"].warning
-    assert stuck["notification_backlog"].detail == "1 notification(s) waiting over 5 min"
+    assert stuck["notification_backlog"].detail == "1 notification waiting over 5 min"
     assert not stuck["notification_worker"].ok and not stuck["notification_worker"].warning
 
     Heartbeat(state).beat(clock())

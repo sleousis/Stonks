@@ -33,7 +33,9 @@ from stonks.app.strategy_access import (
     refuse_restarting_others,
     require_manager,
 )
+from stonks.app.strategy_figures import StrategyProvenance, load_provenance
 from stonks.app.strategy_names import draft_refs, strategy_authors, strategy_display_name
+from stonks.app.strategy_trials import strategy_trials
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Strategy
 from stonks.ingest.redact import format_exception
@@ -132,8 +134,10 @@ class StatusChangeView(BaseModel):
     from_status: str | None
     to_status: str | None
     actor: str
-    #: The person's name when the actor is one.
+    #: The person's display name; null for the system or a deleted account.
     actor_name: str | None = None
+    #: Stonks made the change on its own (the quit rule, a registration).
+    automatic: bool = False
     reason: str
     override: bool
     golive_passed: bool | None
@@ -253,9 +257,14 @@ class StrategyDetail(StrategySummary):
     #: Who made the strategy, named in the follow dialog (REQ-QUAL-COMP-6),
     #: or null when nobody is on record.
     author: str | None = None
+    #: Settings the lab ever tried for it (P2): its Studio draft's, or its
+    #: class's over every recorded run. 0 when the lab never ran it.
+    n_trials: int = 0
     survival_reports: list[SurvivalReportView]
     status_history: list[StatusChangeView]
     quit_rule: QuitRuleView
+    #: The lab run that registered it (REQ-STRAT-INV-4).
+    provenance: StrategyProvenance = Field(default_factory=StrategyProvenance)
     #: The caller may demote, retire, review or swap it: its author or an
     #: admin (the API checks again).
     can_manage: bool = False
@@ -320,10 +329,12 @@ class StrategyService:
             review = self._reviews(state, [strategy_id]).get(strategy_id)
             quit_view = self._quit_view(state, strategy_id, reports)
             can_manage = manages(state, principal, strategy_id)
-            names = actor_names(state, (c.actor for c in history))
+            people = actor_names(state, (c.actor for c in history))
+            n_trials = strategy_trials(state, strategy_id, handle.class_path)
         return StrategyDetail(
             **self._summary(handle, draft, review).model_dump(),
             author=author,
+            n_trials=n_trials,
             survival_reports=[
                 SurvivalReportView(
                     test_id=r.test_id,
@@ -334,8 +345,9 @@ class StrategyService:
                 )
                 for r in reports
             ],
-            status_history=[_change_view(c, names) for c in history],
+            status_history=[_change_view(c, people) for c in history],
             quit_rule=quit_view,
+            provenance=load_provenance(handle.artifact_path),
             can_manage=can_manage,
         )
 
@@ -685,14 +697,20 @@ def _promotion_warnings(meta: StrategyMetadata | StrategyMetadataView) -> list[s
     return warnings
 
 
-def _change_view(c: StatusChange, names: dict[str, str]) -> StatusChangeView:
+def _is_automatic(actor: str) -> bool:
+    """Stonks itself, not a person. ``service:cli`` is someone at the shell."""
+    return actor == "system" or (actor.startswith("service:") and actor != "service:cli")
+
+
+def _change_view(c: StatusChange, people: dict[str, str]) -> StatusChangeView:
     return StatusChangeView(
         id=c.id,
         kind=c.kind,
         from_status=c.from_status,
         to_status=c.to_status,
         actor=c.actor,
-        actor_name=names.get(c.actor),
+        actor_name=people.get(c.actor),
+        automatic=_is_automatic(c.actor),
         reason=c.reason,
         override=c.override,
         golive_passed=c.golive_passed,

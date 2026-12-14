@@ -6,7 +6,7 @@ import type { TearSheetView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
-import { QUIT_RULE, STRATEGY_METADATA, paper } from '../../../testing/strategy-fixtures';
+import { QUIT_RULE, STRATEGY_METADATA, figures, paper } from '../../../testing/strategy-fixtures';
 import { PrintService } from '../../shared/print.service';
 import { curveSeries, yearRows } from './tearsheet-data';
 import { TearsheetPage } from './tearsheet.page';
@@ -48,6 +48,7 @@ const SHEET: TearSheetView = {
     quit_rule: QUIT_RULE,
   },
   paper: paper({ days: 2, trades: 1 }),
+  figures: figures({ days: 2, too_early: true }),
   curve: CURVE,
   monthly_returns: [
     { month: '2025-12', value: -0.02 },
@@ -106,7 +107,7 @@ describe('tear sheet data', () => {
   });
 
   it('draws the test book value in cool blue, never brass', () => {
-    const [value, dd] = curveSeries(CURVE);
+    const [value, dd] = curveSeries(CURVE, 'USD');
     expect(value.color).toBe('primary');
     expect(dd).toMatchObject({ kind: 'area', pane: 1, color: 'loss' });
   });
@@ -145,11 +146,18 @@ describe('TearsheetPage', () => {
     // Only trial days are short: on trial, information (R03, F33).
     expect(el.querySelector('app-strategy-verdict')?.textContent).toContain('On trial');
     expect(el.textContent).toContain('Sharpe');
+    // The figures say they are simulated, on screen too (REQ-QUAL-COMP-2).
+    expect(el.querySelector('app-disclaimer')!.textContent).toContain('simulated with paper money');
     // A few weeks of trial say nothing about ratios (R09).
     expect(el.textContent).toContain('Too early to tell');
+    // Nor do they say anything about the return (REQ-STRAT-STATE-4).
+    expect(el.querySelector('.tiles')!.textContent).toContain('Day 2 of at least 63');
+    expect(el.querySelector('.tiles')!.textContent).not.toContain('+3.00%');
     expect(el.textContent).toContain('Failed');
     expect(el.textContent).toContain('first paper run');
-    expect(el.querySelectorAll('.months tbody tr').length).toBe(2);
+    expect(el.querySelector('#months-title')!.closest('section')!.textContent).toContain(
+      'Too early to show: Day 2 of at least 63.',
+    );
     expect(el.querySelector('app-side-tag')).not.toBeNull();
     expect(engine.last?.map((s) => s.id)).toEqual(['value', 'drawdown']);
     const backtest = [...el.querySelectorAll('a')].find((a) =>

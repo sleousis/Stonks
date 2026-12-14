@@ -414,8 +414,8 @@ export class TickDetailPage {
       priority: 1,
       value: (r) => liveAdjustmentLabel(r.rule) ?? humanize(r.rule),
     },
-    { key: 'original_quantity', label: msg('Asked'), format: 'number' },
-    { key: 'adjusted_quantity', label: msg('Allowed'), format: 'number', mobile: 'figure' },
+    { key: 'original_quantity', label: msg('Asked'), format: 'quantity' },
+    { key: 'adjusted_quantity', label: msg('Allowed'), format: 'quantity', mobile: 'figure' },
     // REQ-EXEC-SAFE-15: the limit the rule enforced and the value it saw.
     { key: 'limit', label: msg('Limit'), format: 'number', priority: 3 },
     { key: 'observed', label: msg('Measured'), format: 'number', priority: 3 },
@@ -444,6 +444,7 @@ export class TickDetailPage {
       key: 'total_value',
       label: msg('Value'),
       format: 'money',
+      currency: (o) => o.currency,
       mobile: 'figure',
       hoist: 'never',
     },

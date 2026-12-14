@@ -16,6 +16,7 @@ import type { Permission } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDateTime, parseInstant } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
+import { startedText } from '../../core/halts/halt-view';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { msg, t } from '../../core/i18n/translate';
@@ -34,7 +35,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { DataHoldsPanel } from '../data/data-holds-panel';
 import { HALT_KIND_LABEL, HALT_STOPS_LABEL, haltAction } from './halt-labels';
-import { endedText, startedText } from './halt-people';
+import { endedText } from './halt-people';
 import { LinkedHalt } from './linked-halt';
 import { ResumeSheet } from './resume-sheet';
 import { ControlsReviewCard } from './controls-review-card';
@@ -42,7 +43,7 @@ import { StrategyStopsPanel } from './strategy-stops-panel';
 
 type KillScope = KillSwitchRequest['scope'];
 
-export { actorText, endedText, startedText } from './halt-people';
+export { endedText } from './halt-people';
 
 /** How long a past halt held, in milliseconds; null while it holds. */
 export function haltMs(h: Pick<HaltView, 'tripped_at' | 'cleared_at'>): number | null {

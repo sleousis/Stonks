@@ -160,7 +160,7 @@ describe('GoingLivePage', () => {
     });
     await settle();
     const alert = el.querySelector('app-error-state');
-    expect(alert?.textContent).toContain('state is busy');
+    expect(alert?.textContent).toContain('State is busy. Try again.');
     const retry = [...alert!.querySelectorAll('button')].find((b) =>
       b.textContent?.includes('Try again'),
     )!;

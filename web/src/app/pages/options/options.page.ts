@@ -12,7 +12,7 @@ import {
 
 import type { OptionChainRow, OptionPayoffView, OptionStructureView } from '../../api/models';
 import { OptionsService } from '../../api/options.service';
-import { formatDate, formatNumber } from '../../core/format/format';
+import { formatDate, formatNumber, formatPrice } from '../../core/format/format';
 import { currencyLabel } from '../../shared/ui/data-table/cell-format';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -149,9 +149,10 @@ export class OptionsPage {
   );
 
   /** Bid and ask are in the chain's currency, named once under their header. */
-  protected readonly currencySub = computed(() =>
-    this.chain.hasValue() ? currencyLabel(this.chain.value().currency ?? 'USD') : null,
-  );
+  protected readonly currencySub = computed(() => {
+    const code = this.chainCurrency();
+    return code ? currencyLabel(code) : null;
+  });
   /** Columns each side keeps on phones (bid, ask, delta). */
   protected readonly phoneCount = computed(() => this.layout().puts.filter((c) => c.phone).length);
   /** Columns each side keeps on tablets when both sides show (bid, ask, IV, delta). */
@@ -212,7 +213,7 @@ export class OptionsPage {
   }
 
   protected spotText(spot: number | null | undefined): string {
-    return spot === null || spot === undefined ? '' : formatNumber(spot, { digits: 2 });
+    return spot === null || spot === undefined ? '' : formatPrice(spot, this.chainCurrency());
   }
 
   /** "AAA.US at 97.04. 14 strikes, expiry in 42 days." */
@@ -230,10 +231,11 @@ export class OptionsPage {
             underlying: this.underlying(),
             price: this.spotText(c.spot),
           });
-    return `${head}. ${t('{n} strikes, expiry in {days} days. Nothing here trades.', {
-      n: c.rows.length,
-      days: c.days_to_expiry ?? '',
-    })}`;
+    const days = c.days_to_expiry;
+    const strikes = c.rows.length === 1 ? t('1 strike') : t('{n} strikes', { n: c.rows.length });
+    const expiry =
+      days === 1 ? t('expiry in 1 day') : t('expiry in {days} days', { days: days ?? '' });
+    return `${head}. ${strikes}, ${expiry}. ${t('Nothing here trades.')}`;
   });
 
   protected readonly payoffForm = signal<PayoffForm>({ structure: '', values: {} });
@@ -278,7 +280,10 @@ export class OptionsPage {
     const values = { underlying: this.underlying(), date: formatDate(asOf) };
     return spot === null || spot === undefined
       ? t('{underlying} on {date}', values)
-      : t('{underlying} on {date}, price {price}', { ...values, price: formatNumber(spot) });
+      : t('{underlying} on {date}, price {price}', {
+          ...values,
+          price: formatPrice(spot, this.chainCurrency()),
+        });
   }
 
   protected pickStructure(name: string): void {

@@ -17,6 +17,7 @@ import { isMac } from '../shell/shortcuts';
 import { LIST_STYLES } from './command-palette';
 import { chatChord, isComposing } from './composer-keys';
 import { type PromptEntry, searchHistory } from './prompt-history';
+import { personZone } from '../../../core/format/format';
 
 /** How many matches the list shows at most. */
 export const HISTORY_ROWS = 50;
@@ -171,7 +172,7 @@ export class HistorySearch {
   readonly entries = input<readonly PromptEntry[]>([]);
   readonly conversationId = input<string | null>(null);
   readonly initialQuery = input('');
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   readonly choose = output<string>();
   readonly sendNow = output<string>();
   readonly closed = output<void>();

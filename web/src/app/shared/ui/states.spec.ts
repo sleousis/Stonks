@@ -1,12 +1,12 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { ApiError } from '../../core/http/api-error';
-import { LoadRetryService } from '../../core/http/load-watch';
 import { provideRouter } from '@angular/router';
 
-import { toApiError } from '../../core/http/api-error';
-import { EmptyState, ErrorState, LoadingState } from './states';
+import { ApiError, toApiError } from '../../core/http/api-error';
+import { LoadRetryService } from '../../core/http/load-watch';
+import { StaleReasonService } from '../../core/status/stale-reason.service';
+import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from './states';
 
 @Component({
   imports: [LoadingState, EmptyState, ErrorState],
@@ -169,5 +169,77 @@ describe('ErrorState for one linked item (REQ-UX-NAV-13)', () => {
   it('keeps the error for a failed read and for a list', () => {
     expect(text(500, true)).toContain('Try again');
     expect(text(404, false)).toContain('Try again');
+  });
+});
+
+describe('AsOf (REQ-UX-RESIL-6, REQ-UX-STATE-2)', () => {
+  function render(inputs: Record<string, unknown>) {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: StaleReasonService, useValue: { prices: () => 'No newer prices came.' } },
+      ],
+    });
+    const fixture = TestBed.createComponent(AsOf);
+    for (const [key, value] of Object.entries(inputs)) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+  it('states the date quietly while the data is fresh', () => {
+    const el = render({ day: daysAgo(0) });
+    expect(el.textContent).toContain('As of');
+    expect(el.querySelector('.stale')).toBeNull();
+    expect(el.textContent).not.toContain('No newer prices');
+  });
+
+  it('turns orange and says why once the data is old', () => {
+    const el = render({ day: daysAgo(10) });
+    expect(el.querySelector('.stale[role="status"]')).not.toBeNull();
+    expect(el.textContent).toContain('No newer prices came.');
+  });
+
+  it("takes the server's verdict and another reason", () => {
+    const el = render({ day: daysAgo(0), stale: true, why: 'The broker is quiet.' });
+    expect(el.querySelector('.stale')?.textContent).toContain('The broker is quiet.');
+  });
+
+  it('shows nothing without a date', () => {
+    expect(render({ day: null }).textContent?.trim()).toBe('');
+  });
+});
+
+describe('PartialNote (REQ-UX-PAGE-10)', () => {
+  function render(missing: string[], total: number, extra: Record<string, unknown> = {}) {
+    const fixture = TestBed.createComponent(PartialNote);
+    fixture.componentRef.setInput('missing', missing);
+    fixture.componentRef.setInput('total', total);
+    for (const [key, value] of Object.entries(extra)) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('says how many are missing and which', () => {
+    const el = render(['AAA.US', 'BBB.US'], 5).nativeElement as HTMLElement;
+    expect(el.querySelector('[role="status"]')?.textContent).toContain(
+      '2 of 5 did not load: AAA.US, BBB.US.',
+    );
+    expect(el.querySelector('button')).toBeNull();
+  });
+
+  it('counts the rest of a long list', () => {
+    const names = Array.from({ length: 9 }, (_, i) => `T${i}`);
+    const el = render(names, 20).nativeElement as HTMLElement;
+    expect(el.textContent).toContain('T5 and 3 more');
+    expect(el.textContent).not.toContain('T6');
+  });
+
+  it('offers Try again when the page can, and stays away when nothing is missing', () => {
+    const fixture = render(['AAA.US'], 1, { canRetry: true });
+    let retried = 0;
+    fixture.componentInstance.retry.subscribe(() => retried++);
+    (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+    expect(retried).toBe(1);
+    expect((render([], 5).nativeElement as HTMLElement).textContent?.trim()).toBe('');
   });
 });

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
 import { RouterLink } from '@angular/router';
 
 import type { RiskAdjustmentView } from '../../api/models';
-import { formatMoney, formatNumber } from '../../core/format/format';
+import { formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { ApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -26,14 +26,15 @@ export interface OrderRefusal {
 export interface RefusalContext {
   /** The portfolio's display name ("Jamie's paper portfolio"). */
   portfolio: string;
-  currency: string;
+  /** The portfolio's currency: the cash the refusal names is in it. */
+  currency: string | null;
 }
 
 const DEFAULT_CONTEXT: RefusalContext = {
   get portfolio() {
     return t('this portfolio');
   },
-  currency: 'USD',
+  currency: null,
 };
 
 /** A 409 `order_refused` as an OrderRefusal, or null for any other failure. */
@@ -62,7 +63,7 @@ export function tidyMessage(raw: string): string {
     .replace(/\s*\((?:portfolio|user)\s+[^)]*\)/gi, '')
     .replace(/\b(\d+)\.0\b/g, '$1')
     .trim();
-  if (!text) return t('The order was not placed.');
+  if (!text) return t('The order was not placed. Check it and try again.');
   text = text[0].toUpperCase() + text.slice(1);
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
@@ -97,15 +98,22 @@ export function plainRefusal(
         ),
       );
     }
-    return plain(t('The risk limits refuse this order. Each limit is listed below.'));
+    return plain(
+      t(
+        'The risk limits refuse this order. Each limit is listed below. Change the order to fit them.',
+      ),
+    );
   }
   const allow = /^the risk rules allow ([\d.,]+) of the ([\d.,]+) asked for/i.exec(m);
   if (allow) {
     return plain(
-      t('The risk limits allow {allowed} of the {asked} you asked for.', {
-        allowed: plainNumber(allow[1]),
-        asked: plainNumber(allow[2]),
-      }),
+      t(
+        'The risk limits allow {allowed} of the {asked} you asked for. Accept the smaller order, or change yours.',
+        {
+          allowed: plainNumber(allow[1]),
+          asked: plainNumber(allow[2]),
+        },
+      ),
     );
   }
   const side = /^the (stop|target) of a (buy|short sale) must be (below|above)/i.exec(m);
@@ -164,8 +172,8 @@ export function ruleLabel(rule: string): string {
 export function adjustmentText(a: RiskAdjustmentView): string {
   if (a.adjusted_quantity <= 0) return t('Drops the order');
   return t('Cuts {from} to {to}', {
-    from: formatNumber(a.original_quantity),
-    to: formatNumber(a.adjusted_quantity),
+    from: formatQuantity(a.original_quantity),
+    to: formatQuantity(a.adjusted_quantity),
   });
 }
 
@@ -273,5 +281,5 @@ export class OrderRefusalPanel {
   protected readonly label = ruleLabel;
   protected readonly text = adjustmentText;
   protected readonly why = ruleReason;
-  protected readonly num = (v: number) => formatNumber(v);
+  protected readonly num = formatQuantity;
 }

@@ -1,6 +1,7 @@
 import { COPY } from './copy';
 import type { ChatSummary } from './models';
 import { t } from '../../../core/i18n/translate';
+import { personZone } from '../../../core/format/format';
 
 export interface ChatGroup {
   label: string;
@@ -38,7 +39,7 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
 export function groupChats(
   chats: readonly ChatSummary[],
   now: number,
-  timeZone = 'Europe/Berlin',
+  timeZone = personZone(),
 ): readonly ChatGroup[] {
   const fmt = formatter(timeZone);
   const today = dayIn(fmt, now);

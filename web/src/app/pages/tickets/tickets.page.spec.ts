@@ -192,14 +192,14 @@ describe('TicketsPage', () => {
     expect(count.waiting()).toBe(1);
   });
 
-  it("shows a ticket's money in its portfolio's currency", async () => {
+  it("shows a ticket's money in its instrument's currency (REQ-UX-MONEY-10)", async () => {
     const ctx = TestBed.inject(PortfolioContextService);
     const loading = ctx.load();
     (await nextRequest(controller, '/api/portfolios')).flush(
-      page([book({ id: 'pf_live', name: 'Growth', trading: 'live', base_currency: 'EUR' })]),
+      page([book({ id: 'pf_live', name: 'Growth', trading: 'live', base_currency: 'USD' })]),
     );
     await loading;
-    const el = await render([ticket()]);
+    const el = await render([ticket({ currency: 'EUR' })]);
     const card = el.querySelector('article.ticket')!;
     expect(card.textContent).toContain('€');
     expect(card.textContent).not.toContain('$');

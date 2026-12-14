@@ -30,7 +30,7 @@ import numpy as np
 from stonks.backtest import metrics
 from stonks.reporting.charts import line_chart
 from stonks.reporting.heatmap import heatmap_html
-from stonks.reporting.html import CSS, e, money, num, pct, table, tile
+from stonks.reporting.html import CSS, disclaimer_footer, e, money, num, pct, table, tile
 
 __all__ = [
     "DrawdownPeriod",
@@ -391,6 +391,7 @@ _PAGE = Template(
 <main>
 $body
 </main>
+$disclaimer
 </body>
 </html>
 """
@@ -400,5 +401,8 @@ $body
 def render_tear_sheet_page(sheet: TearSheet) -> str:
     """A self-contained HTML page with one tear sheet."""
     return _PAGE.substitute(
-        title=e(f"Tear sheet: {sheet.title}"), css=CSS, body=render_tear_sheet(sheet)
+        title=e(f"Tear sheet: {sheet.title}"),
+        css=CSS,
+        body=render_tear_sheet(sheet),
+        disclaimer=disclaimer_footer(),
     )
