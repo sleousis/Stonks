@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field
 from stonks.app.fair_tests import Flow, TestCheck
 from stonks.app.lab_outcome import curve_points
 from stonks.app.lab_views import BenchmarkStatsView, EquityPoint
-from stonks.app.serialize import FiniteFloat, finite
+from stonks.app.serialize import FiniteFloat, UtcDatetime, finite
 from stonks.backtest import metrics
 from stonks.backtest.benchmark import EQUAL_WEIGHT, BenchmarkCurve, benchmark_curve
 from stonks.core.interval import Interval
@@ -186,8 +186,8 @@ class FlowLuck(BaseModel):
 
 class FlowTrade(BaseModel):
     ticker: str
-    bought: datetime
-    sold: datetime | None = Field(description="Null while it is still held.")
+    bought: UtcDatetime
+    sold: UtcDatetime | None = Field(description="Null while it is still held.")
     return_pct: FiniteFloat
 
 

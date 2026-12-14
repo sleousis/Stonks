@@ -334,7 +334,10 @@ def register(t: ToolContext) -> None:
                 strategy = await t.get(f"/api/strategies/{seg(sid)}")
             extra = {k: v for k, v in (body or {}).items() if k != "actor"}
             if action == "register":  # names that test well and then never trade
-                extra["daily_run"] = await t.get(draft_path(draft_id, "trial-check"), hints=HINTS)
+                try:
+                    extra["daily_run"] = await t.get(draft_path(draft_id, "trial-check"))
+                except ToolError as err:  # a preview needs no token, this check does
+                    extra["daily_run"] = {"not_checked": str(err)}
             return draft_preview(draft, action, strategy) | extra
         updated = await t.post(draft_path(draft_id, action), body, hints=HINTS | STATUS_HINTS)
         return applied(

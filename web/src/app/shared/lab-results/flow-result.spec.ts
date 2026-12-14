@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import type { FlowNext, FlowResultView, FlowVerdict } from '../../api/models';
+import { activeFormat, browserFormat } from '../../core/format/format';
 import { GLOSSARY } from '../../core/help/glossary';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { flowSummary, tooFewSummary } from '../../../testing/flow-fixtures';
@@ -133,6 +134,26 @@ describe('FlowResult', () => {
     expect(words(lists[0].children[0])).toContain('Bought T0.US, still held');
     expect(words(part('trades'))).toContain('More trades (2)');
     expect(words(part('trades'))).toContain('Only the newest are shown (7).');
+  });
+
+  it('keeps a daily trade on its own day in a zone west of UTC', async () => {
+    activeFormat.set({ locale: 'en-US', timeZone: 'America/New_York', dateStyle: 'iso' });
+    try {
+      const summary = flowSummary();
+      summary.trades = [
+        {
+          ticker: 'AAA.US',
+          bought: '2025-03-03T00:00:00Z',
+          sold: '2025-03-10T00:00:00+00:00',
+          return_pct: 0.02,
+        },
+      ];
+      const { part } = await render(summary);
+      expect(words(part('trades'))).toContain('2025-03-03');
+      expect(words(part('trades'))).toContain('Bought AAA.US, sold 2025-03-10');
+    } finally {
+      activeFormat.set(browserFormat());
+    }
   });
 
   it('offers one next step with its reason, and a button only when the page can do it (REQ-FLOW-TEST-9)', async () => {

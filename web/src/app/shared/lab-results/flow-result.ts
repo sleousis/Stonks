@@ -13,6 +13,11 @@ import { NEXT_BUTTONS, NEXT_TEXTS, holdingName, honestLines, verdictText } from 
 import { TOO_FEW, numOrNa, pctOrNa, rebase } from './result-figures';
 import { windowSentences } from './test-check-note';
 
+/** A daily bar's day, whatever the reader's time zone. An intraday time stays a time. */
+function barDay(time: string): string {
+  return time.slice(11, 16) === '00:00' ? time.slice(0, 10) : time;
+}
+
 /** Trades shown before "All trades". */
 const FIRST_TRADES = 5;
 
@@ -364,11 +369,11 @@ export class FlowResult {
 
   protected readonly rows = computed(() =>
     this.summary().trades.map((x) => ({
-      day: formatDate(x.bought),
+      day: formatDate(barDay(x.bought)),
       what: x.sold
         ? t('Bought {ticker}, sold {day}', {
             ticker: x.ticker,
-            day: formatDate(x.sold),
+            day: formatDate(barDay(x.sold)),
           })
         : t('Bought {ticker}, still held', { ticker: x.ticker }),
       result: pctOrNa(x.return_pct, true),

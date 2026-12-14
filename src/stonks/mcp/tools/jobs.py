@@ -71,6 +71,21 @@ RESULT_ROUTES: dict[str, str] = {
 
 Metric = Literal["sharpe", "cagr", "final_return"]
 
+
+def lean_result(result: Any) -> Any:
+    """A rule strategy's result with its summary first and without the
+    summary's curves: they are drawn, not read, and would push the verdict
+    over the result cap."""
+    summary = result.get("summary") if isinstance(result, dict) else None
+    if not isinstance(summary, dict):
+        return result
+    lean = {k: v for k, v in summary.items() if k != "equity"}
+    lean["comparisons"] = [
+        {k: v for k, v in c.items() if k != "equity"} for c in summary.get("comparisons") or []
+    ]
+    return {"summary": lean} | {k: v for k, v in result.items() if k != "summary"}
+
+
 OptionalTickers = Annotated[
     list[str] | None, Field(description="instrument ids, or give universe_id")
 ]
@@ -575,7 +590,9 @@ def register(t: ToolContext) -> None:
         while True:
             job = await t.get(f"/api/jobs/{jid}")
             if job.get("status") in TERMINAL_JOB_STATUSES:
-                return {"timed_out": False, "job": job, "result": await typed_result(jid, job)}
+                result = lean_result(await typed_result(jid, job))
+                job = job | {"result": lean_result(job.get("result"))}
+                return {"timed_out": False, "job": job, "result": result}
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return {"timed_out": True, "job": job, "result": None}

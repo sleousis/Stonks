@@ -111,6 +111,11 @@ async def test_backtest_and_lab_run_a_draft(mcp):
     assert tried["n_tries"] == 1
     # the result carries its check, and the draft its count (REQ-FLOW-HONEST-14)
     assert done["result"]["checks"]["n_checks"] == 1
+    # and leads with its summary, without the curves nobody reads
+    assert next(iter(done["result"])) == "summary"
+    assert done["result"]["summary"]["verdict"]["message"]
+    assert "equity" not in done["result"]["summary"]
+    assert all("equity" not in c for c in done["result"]["summary"]["comparisons"])
     checks = await call(mcp, "get_draft_checks", {"draft_id": draft["id"]})
     assert (checks["n_checks"], checks["n_checks_person"]) == (1, 1)
 
