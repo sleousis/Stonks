@@ -13,6 +13,7 @@ from stonks.accounts import Role
 from stonks.accounts.users import UserRepository
 from stonks.app.errors import ValidationError
 from stonks.app.lab import BacktestRequest, LabRunRequest
+from stonks.app.signals import SignalICRequest
 from stonks.app.strategies import StrategyRef
 from stonks.app.studio import (
     DraftBacktestRequest,
@@ -215,6 +216,14 @@ def test_a_tear_sheet(services, studio):
     page = render_backtest_tear_sheet(context, tear_sheet_request(context, sid, window), catalog)
     assert "2026-04-01" not in page
     _only(services, "backtest", "backtest")
+
+
+def test_a_signal_study(services):
+    request = SignalICRequest(strategy=_rule(), **WINDOW, horizons=[1], min_names=2)
+    view = _done(services, services.signals.submit_signal_ic(request)).result
+    assert view["checks"]["asked_end"] == "2026-04-01"
+    assert view["window"][1][:10] <= str(PRACTICE_END)
+    _only(services, "signal_ic")
 
 
 def test_the_api_routes(client, services):

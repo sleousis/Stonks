@@ -367,10 +367,14 @@ from sending one (REQ-LAB-DATA-17):
   window that ends the day before the lockbox: the simple test, the Lab run
   tab, Sweeps, a factor's lab run and Studio's Test tab. The start comes
   from `GET /api/lab/lockbox`. Until it answers, 12 months stand in.
-- Studio's Test tab has one window for the backtest and the lab run. The
-  backtest reads up to today. The lab run ends the day before the lockbox,
-  and the setup says so. One window keeps the form short, and the backtest
-  still sees the recent months.
+- Studio's Test tab has one window for the backtest and the lab run. Both end
+  at the strategy's practice end (REQ-FLOW-HONEST-7), and the setup says so.
+  `<app-practice-note>` (`pages/studio/practice-note.ts`) shows that day, how
+  often the strategy was checked, and moves the day forward. A draft in
+  Python has no practice end: its backtest reads up to today and its lab run
+  ends the day before the lockbox.
+- A result of a rule strategy says where it stopped and how often the
+  strategy was checked (`<app-test-check-note>` in `shared/lab-results`).
 - A window that reaches into the lockbox shows a note next to the window
   (`<app-lockbox-note>`, `pages/lab/lockbox-note.ts`) with an
   **End on** button that names the day before the lockbox. The run is held

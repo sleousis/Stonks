@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "Your tests now keep the last year aside"
+el = "Οι δοκιμές σας κρατούν πλέον το τελευταίο έτος στην άκρη"
+
+[body]
+en = "Every test of a strategy you build from rules now stops about a year back, so you can check it one last time on months you have not seen. Stonks also counts your checks, because a good result is likelier to be luck the more often you look. Your old results stay, and the Test tab says when one of them already read those months."
+el = "Κάθε δοκιμή στρατηγικής που φτιάχνετε με κανόνες σταματά πλέον περίπου ένα έτος πίσω, ώστε να την ελέγξετε μια τελευταία φορά σε μήνες που δεν έχετε δει. Το Stonks μετρά και τους ελέγχους σας, γιατί όσο συχνότερα κοιτάτε, τόσο πιθανότερη είναι η τύχη. Τα παλιά αποτελέσματα μένουν, και η καρτέλα «Δοκιμή» λέει αν κάποιο διάβασε ήδη αυτούς τους μήνες."

@@ -208,6 +208,10 @@ A new account is a Trader with paper money at once. Real money is each trader's 
 | Hypothesis | What edge a strategy exploits and who pays for it, written before the run. A run that registers a strategy and every sweep need one of at least 20 characters. |
 | What could go wrong | The premortem: how the strategy is expected to fail. Needed with the hypothesis. |
 | Lockbox | The last 12 months before today, kept back from every lab run and sweep so a final check sees data nobody tuned on. Only an admin opens it, with a reason. |
+| Practice window, practice end | The months every test of a Studio strategy may read, and their last day. It is fixed when the strategy is made, a year before that day, and only moves forward, by hand. |
+| Check | One new result seen for a strategy. "This strategy was checked 3 times so far." The same test again adds none. |
+| Already looked at these months | An earlier test read past the practice end, so those months are not new for the final check. |
+| Not needed | A robustness test that has nothing to judge, such as the overfitting tests for a strategy with one setting. Neither passed nor failed. |
 | Open the lockbox | The admin's action on a lab run: the run may read the lockbox, and the reason is recorded. |
 | Lab jobs at once | The fairness cap: each person runs at most 2 lab jobs and queues at most 10 more. Admins are exempt. |
 | Stalled | A lab run whose progress has not moved for 30 minutes. Its owner and the admins get one alert. Nothing stops it. |

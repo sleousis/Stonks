@@ -528,23 +528,29 @@ class FairTests:
 
 @contextmanager
 def counted_signals(
-    settings: Any, strategy: Any, window: SignalWindow
-) -> Iterator[tuple[SignalWindow, Watch]]:
-    """Count a look at how a strategy's signals did (``stonks lab ic``), and
-    hand back the window it may read. The state is opened for a rule strategy
-    only: nothing else is counted."""
+    settings: Any,
+    strategy: Any,
+    request: Any,
+    *,
+    job_id: str | None = None,
+    strategy_id: str | None = None,
+) -> Iterator[tuple[Any, Watch]]:
+    """Count a look at how a strategy's signals did (a signal study, ``stonks
+    lab ic``), and hand back ``request`` with the window it may read. The
+    state is opened for a rule strategy only: nothing else is counted."""
     if rule_inside(strategy) is None:
-        yield window, Watch()
+        yield request, Watch()
         return
     with SqliteState(settings.state.path) as state:
         state.migrate()
         fair = FairTests(settings, state)
-        flow = fair.flow(strategy, sender=Sender())
-        window, sender = fair.cut(flow, window, Sender())
+        sender = fair.sender_of_job(job_id)
+        flow = fair.flow(strategy, sender=sender, strategy_id=strategy_id)
+        request, sender = fair.cut(flow, request, sender)
         with fair.looking(
-            flow, window, kind="signal_ic", costs=settings.backtest.costs, sender=sender
+            flow, request, kind="signal_ic", costs=settings.backtest.costs, sender=sender
         ) as watch:
-            yield window, watch
+            yield request, watch
 
 
 def daily_returns(report: Any, interval: str) -> tuple[np.ndarray | None, float | None]:

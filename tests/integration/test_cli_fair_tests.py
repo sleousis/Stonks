@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from stonks.cli import app
 from stonks.store.state import SqliteState
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
+from stonks.strategies.rules.meaning import rule_inside
 from tests.integration.test_cli_lab import FAST, UNIVERSE, WINDOW, lab_env  # noqa: F401
 from tests.integration.test_rule_strategy_integration import TREND
 
@@ -52,6 +53,28 @@ def test_lab_run_can_still_open_the_lockbox(lab_env):  # noqa: F811
     r = _invoke("lab", "run", *args, "--tests", "oos", "--open-lockbox", "the final check")
     assert r.exit_code == 0, r.output
     assert _looks(lab_env) == [("lab_run", "2026-04-01")]
+
+
+def test_lab_sweep_counts_each_rule_strategy_it_names(lab_env, monkeypatch):  # noqa: F811
+    from stonks.app import sweep
+    from stonks.lab.lineage import LineageStore
+    from stonks.strategies.rule_based import RuleStrategy
+
+    classes = {RuleStrategy.id: RuleStrategy}
+    monkeypatch.setattr(sweep, "strategy_catalog", lambda: classes)
+    monkeypatch.setattr(sweep, "resolve_strategy", lambda name: classes[name])
+    # the strategy was made before today's lockbox, so its practice end is earlier
+    with SqliteState(lab_env / "data" / "state.sqlite") as state:
+        state.migrate()
+        store = LineageStore(state)
+        meaning = rule_inside(RuleStrategy).meaning
+        store.add_meaning(store.start(None, practice_end=date(2026, 1, 5)).id, meaning)
+    args = ["--strategies", RuleStrategy.id, *UNIVERSE, "--start", "2025-10-01"]
+    why = ["--hypothesis", "Winners keep winning for months", "--premortem", "Chop"]
+    r = _invoke("lab", "sweep", *args, "--end", "2026-01-10", "--budget", "2", "--workers", "1",
+                "--tests", "deflated_sharpe", *why)  # fmt: skip
+    assert r.exit_code == 0, r.output
+    assert _looks(lab_env) == [("lab_run", "2026-01-05")]
 
 
 def test_lab_ic_and_the_tear_sheet(lab_env, lake_trending):  # noqa: F811
