@@ -14,9 +14,13 @@ import httpx2
 import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from mcp.shared.exceptions import MCPError
 from pydantic import ValidationError
+from structlog.testing import capture_logs
 
 from stonks.config import Settings
+from stonks.logging import get_logger
+from stonks.mcp import call_log
 from stonks.mcp.remote.app import build_remote_app
 from stonks.mcp.remote.network import is_private_peer, is_tailnet_or_loopback_host
 from stonks.mcp.remote.settings import McpRemoteSettings
@@ -251,7 +255,7 @@ async def test_sign_in_refuses_the_shared_token_and_a_bad_one():
 
 
 @pytest.mark.anyio
-async def test_signed_in_tools_act_as_the_user_and_results_are_capped():
+async def test_signed_in_tools_act_as_the_user_and_results_are_capped(monkeypatch):
     async with _remote() as (http, provider, seen, transport):
         tokens = await _sign_in(http)
         authed = httpx2.AsyncClient(
@@ -262,8 +266,18 @@ async def test_signed_in_tools_act_as_the_user_and_results_are_capped():
         async with authed, Client(streamable_http_client(f"{BASE}/mcp", http_client=authed)) as c:
             names = {t.name for t in (await c.list_tools()).tools}
             assert {"whoami", "list_strategies"} <= names
-            res = await c.call_tool("list_strategies", {})
+            with capture_logs() as logs:
+                monkeypatch.setattr(call_log, "_log", get_logger("test"))
+                res = await c.call_tool("list_strategies", {})
             assert not res.is_error, res.content
+            [line] = [e for e in logs if e["event"] == "mcp.tool_call"]
+            assert (line["tool"], line["user_id"], line["outcome"]) == (
+                "list_strategies",
+                "u1",
+                "ok",
+            )
+            assert len((await c.list_resources()).resources) == 2
+            assert len((await c.list_resource_templates()).resource_templates) == 1
             data = res.structured_content
             assert data is not None
             assert len(data["items"]) == 50
@@ -276,7 +290,7 @@ async def test_signed_in_tools_act_as_the_user_and_results_are_capped():
 
 
 @pytest.mark.anyio
-async def test_a_limited_token_sees_and_calls_only_its_groups():
+async def test_a_limited_token_sees_and_calls_only_its_groups(monkeypatch):
     async with _remote() as (http, _, _, transport):
         tokens = await _sign_in(http, LIMITED)
         authed = httpx2.AsyncClient(
@@ -289,8 +303,20 @@ async def test_a_limited_token_sees_and_calls_only_its_groups():
             assert "whoami" in names
             assert "list_strategies" not in names
             assert "list_trade_decisions" in names
-            res = await c.call_tool("list_strategies", {})
+            with capture_logs() as logs:
+                monkeypatch.setattr(call_log, "_log", get_logger("test"))
+                res = await c.call_tool("list_strategies", {})
             assert res.is_error
+            [line] = [e for e in logs if e["event"] == "mcp.tool_call"]
+            assert (line["tool"], line["user_id"], line["outcome"]) == (
+                "list_strategies",
+                "u2",
+                "refused",
+            )
+            assert (await c.list_resources()).resources == []
+            assert (await c.list_resource_templates()).resource_templates == []
+            with pytest.raises(MCPError, match="tool groups"):
+                await c.read_resource("stonks://portfolios")
             assert "tool groups" in res.content[0].text  # type: ignore[union-attr]
             prompts = {p.name for p in (await c.list_prompts()).prompts}
             assert "morning_check" not in prompts

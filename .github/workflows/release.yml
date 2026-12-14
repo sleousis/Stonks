@@ -60,6 +60,11 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: python3 -m tools.asvs_check --release "$VERSION"
+      # REQ-API-MCP-16: is the MCP protocol revision we offer still the
+      # newest? It asks an outside site, so it warns and never stops a release.
+      - name: MCP protocol revision is current
+        continue-on-error: true
+        run: python3 -m tools.mcp_revision_check
 
   image:
     needs: verify

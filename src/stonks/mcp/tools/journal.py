@@ -131,6 +131,6 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/journal/breakdown", params=query)
 
     @server.tool(annotations=READ)
-    async def list_playbooks(include_archived: bool = False) -> Any:
+    async def list_playbooks(include_archived: bool = False) -> dict[str, Any]:
         """Your playbooks: the setups you trade, with their rules."""
         return await t.get("/api/journal/playbooks", params={"include_archived": include_archived})

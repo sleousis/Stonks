@@ -176,7 +176,10 @@ class McpToolBridge(ToolBridge):
         )
         # a token limited to some MCP toolsets keeps the same limit here (23.8)
         self._server = build_server(
-            self._api, max_wait_seconds=min(timeout, 60.0), toolsets=principal.toolsets
+            self._api,
+            max_wait_seconds=min(timeout, 60.0),
+            toolsets=principal.toolsets,
+            caller=lambda: principal.user_id,
         )
         self._tools: list[ToolInfo] | None = None
 
