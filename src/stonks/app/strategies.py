@@ -25,6 +25,7 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
 from stonks.app.strategy_access import (
     approver_id,
+    hold_live_follows,
     manages,
     refuse_restarting_others,
     require_manager,
@@ -549,7 +550,8 @@ def change_status(
             )
             with state.transaction():
                 approver = approver_id(actor)
-                if status == "active" and _status_of(state, strategy_id) == "retired":
+                current = _status_of(state, strategy_id)
+                if status == "active" and current == "retired":
                     refuse_restarting_others(state, strategy_id, approver)
                 change = registry.set_status(
                     strategy_id,
@@ -560,6 +562,7 @@ def change_status(
                     override=override,
                 )
                 if change is not None and status == "active":
+                    hold_live_follows(state, strategy_id, str(current))
                     # the default book follows what its owner approves, in
                     # paper at every broker (REQ-STRAT-GATE-18)
                     ensure_default_subscription(state, strategy_id, approved_by=approver)

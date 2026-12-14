@@ -27,6 +27,7 @@ __all__ = [
     "REGISTERED_REASON",
     "approver_id",
     "author_ids",
+    "hold_live_follows",
     "manages",
     "record_author",
     "record_job_author",
@@ -111,13 +112,25 @@ def approver_id(actor: str) -> str:
     return actor.removeprefix("user:") if actor.startswith("user:") else DEFAULT_OWNER_ID
 
 
+def hold_live_follows(state: Any, strategy_id: str, status: str) -> None:
+    """Part of an approval, with the ``status`` the strategy left. An
+    approve or auto follow of a strategy that is not active may not trade,
+    and the next trading run would pause it (BE-01). Pause one that nobody
+    paused yet, or this approval would start its real orders. Its owner
+    resumes it through the checklist."""
+    from stonks.production.auto_pause import pause_auto_for_strategy
+
+    pause_auto_for_strategy(state, strategy_id, status)
+
+
 def refuse_restarting_others(state: Any, strategy_id: str, approver: str) -> None:
-    """Approving a stopped strategy would start the follows that are still
-    on it again. When one of them is somebody else's, refuse: an approval
-    never starts or changes another person's trading."""
+    """Approving a stopped strategy would start the paper follows that are
+    still on it again. When one of them is somebody else's, refuse: an
+    approval never starts or changes another person's trading. Approve and
+    auto follows stay paused (:func:`hold_live_follows`)."""
     others = state.sql(
         "SELECT 1 FROM subscriptions WHERE strategy_id = ? AND enabled = 1"
-        " AND mode <> 'notify' AND portfolio_id IS NOT NULL AND user_id <> ? LIMIT 1",
+        " AND mode = 'paper' AND portfolio_id IS NOT NULL AND user_id <> ? LIMIT 1",
         [strategy_id, approver],
     )
     if others:

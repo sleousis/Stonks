@@ -36,7 +36,7 @@ Real money is the full responsibility of each trader, who has been warned and ac
 2. An authenticator app is set up.
 3. The current terms and risk notice are accepted.
 
-They come before a new real-money step: connecting a broker, moving a follow to Approve each trade or Automatic, a first order on a real-money portfolio, and moving a portfolio up to a Real money stage. An account an admin created accepts the terms and the risk notice too. If it traded before the notice was asked for, its trading goes on and only the next new step asks.
+They come before a new real-money step: connecting a broker, moving a follow to Approve each trade or Automatic, a first order on a real-money portfolio, and moving a portfolio up to a Real money stage. An account an admin created accepts the terms and the risk notice too. Follows that run already keep trading, and the next thing that opens a position asks.
 
 Closing a position, cancelling an order, rejecting a ticket, moving a stage down and Stop trading never wait, not even when a new version of the terms is out.
 
@@ -74,7 +74,7 @@ The family install is reachable only over Tailscale, so the sign-up limits, the 
 
 ## Terms and notices
 
-New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). Raise one after changing the text: everyone accepts again at their next change. Until then, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work.
+New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). Raise one after changing the text: everyone accepts again at their next change. Until then, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work, and so does whatever only closes a position or stops trading: a sale, a cancel, rejecting a ticket, turning a follow off, disconnecting a broker and Stop trading. The Orders and Stop trading pages stay open in the console for that.
 
 ## Quotas and the vendor budget
 

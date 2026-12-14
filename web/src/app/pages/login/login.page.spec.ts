@@ -364,6 +364,9 @@ describe('LoginPage', () => {
       b.textContent?.includes('Accept and continue'),
     )!;
     expect(accept.disabled).toBe(true);
+    // Closing and stopping never wait for the notices (REQ-ACCT-REG-5).
+    const links = Array.from(el.querySelectorAll('.links a')).map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/orders', '/ops/halts']);
     for (const box of Array.from(el.querySelectorAll<HTMLInputElement>('.consents input'))) {
       box.click();
     }

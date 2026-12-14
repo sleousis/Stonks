@@ -121,3 +121,111 @@ def test_stopping_never_waits_for_a_new_version_of_the_terms(app):
     paths = app.openapi()["paths"]
     for method, path in CONSENT_EXEMPT:
         assert method.lower() in paths[path], (method, path)
+
+
+# ---- the server asks for the notices, as it does outside tests ------------------
+
+
+@pytest.fixture
+def asked(auth, settings) -> None:
+    """The versions the running server asks for (``app/services.py``), so
+    Dan has every notice still to accept."""
+    auth._consent_versions = lambda: settings.accounts.signup.versions
+
+
+def _holding(settings, pid: str, positions: dict[str, float]) -> None:
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, finished_at, status) VALUES ('t1', ?, ?, 'ok')",
+            ["2026-04-01T22:00:00+00:00", "2026-04-01T22:00:00+00:00"],
+        )
+        state.execute(
+            "INSERT INTO portfolio_snapshots (tick_id, as_of, taken_at, cash, positions_json,"
+            " total_value, portfolio_id) VALUES ('t1', '2026-04-01', '2026-04-01T22:00:00+00:00',"
+            " 1000, ?, 5000, ?)",
+            [json.dumps(positions), pid],
+        )
+
+
+@pytest.mark.parametrize("kind", ["broker", "simulated"])
+def test_a_sale_goes_out_while_the_notices_wait(asked, client, settings, dan, brokers, kind):
+    pid = _book(settings, dan["id"], name="Mine", kind=kind)
+    brokers[pid] = WorkingBroker() if kind == "broker" else None
+    if kind == "simulated":
+        brokers.pop(pid)
+    _holding(settings, pid, {"UP.US": 5.0})
+    url, headers = "/api/orders/manual", dan["headers"]
+    for path in (f"{url}/preview", url):
+        opens = client.post(path, json=_body(pid), headers=headers)
+        assert opens.status_code == 403, opens.text
+        assert opens.json()["code"] == "consent_required"
+        closes = client.post(path, json=_body(pid, side="sell"), headers=headers)
+        assert closes.status_code != 403, closes.text
+
+
+def test_changing_an_opening_order_waits_for_the_notices(asked, client, settings, dan, brokers):
+    pid = _book(settings, dan["id"], name="Live", kind="broker")
+    brokers[pid] = WorkingBroker()
+    with SqliteState(settings.state.path) as state:
+        for client_id, side in (("in", "buy"), ("out", "sell")):
+            state.execute(
+                "INSERT INTO orders (client_id, ticker, side, quantity, order_type, limit_price,"
+                " status, created_at, updated_at, portfolio_id) VALUES (?, 'UP.US', ?, 1,"
+                " 'limit', 9, 'pending', ?, ?, ?)",
+                [client_id, side, "2026-04-02T14:00:00+00:00", "2026-04-02T14:00:00+00:00", pid],
+            )
+    body = {"portfolio_id": pid, "limit_price": 10, "reason": "nearer the market"}
+    r = client.post("/api/orders/in/change", json=body, headers=dan["headers"])
+    assert r.status_code == 403 and r.json()["code"] == "consent_required"
+    r = client.post("/api/orders/out/change", json=body, headers=dan["headers"])
+    assert r.status_code != 403, r.text
+
+
+def test_approving_waits_for_the_notices_unless_it_only_closes(
+    app, asked, client, settings, dan, monkeypatch
+):
+    _, ids = _book_with_tickets(settings, dan)
+    allow_step_up(app)
+    body = {"ticket_ids": ids}
+    r = client.post("/api/tickets/approve", json=body, headers=dan["headers"])
+    assert r.status_code == 403 and r.json()["code"] == "consent_required"
+    monkeypatch.setattr("stonks.production.submit._reduces", lambda ticket: True)
+    r = client.post("/api/tickets/approve", json=body, headers=dan["headers"])
+    assert r.status_code == 200, r.text
+
+
+def test_a_follow_stops_or_steps_back_while_the_notices_wait(
+    app, asked, client, settings, dan, seeded
+):
+    pid = _book(settings, dan["id"], name="Live", kind="broker")
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, created_at,"
+            " updated_at) VALUES ('sub_dan', ?, ?, ?, 'auto', '2026-12-01', '2026-12-01')",
+            [dan["id"], seeded["active_id"], pid],
+        )
+    allow_step_up(app)
+
+    def patch(**body):
+        return client.patch("/api/subscriptions/sub_dan", json=body, headers=dan["headers"])
+
+    assert patch(enabled=False).status_code == 200
+    assert patch(enabled=True).json()["code"] == "consent_required"
+    assert patch(mode="paper").status_code == 200  # automatic to paper is a step back
+    assert patch(mode="notify").status_code == 200
+    for starts in ("paper", "approve", "auto"):
+        assert patch(mode=starts).json()["code"] == "consent_required", starts
+
+
+def test_other_stops_go_through_while_the_notices_wait(asked, client, dan):
+    """Nothing of that name exists, so each answers 404 and never 403."""
+    calls = [
+        ("DELETE", "/api/connections/conn_nothere", None),
+        ("POST", "/api/orders/drafts/odr_nothere/reject", {"reason": "not this one"}),
+        ("POST", "/api/stream/engine-books/nothere/stop", {"reason": "stop it now"}),
+    ]
+    for method, path, body in calls:
+        r = client.request(method, path, json=body, headers=dan["headers"])
+        assert r.status_code == 404, (path, r.text)
+    new = client.post("/api/portfolios", json={"name": "New"}, headers=dan["headers"])
+    assert new.status_code == 403 and new.json()["code"] == "consent_required"

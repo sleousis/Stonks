@@ -21,15 +21,17 @@ OVERRIDE = {"override": True, "reason": "I read the report and accept the risk"}
 STOP = {"reason": "it stopped working"}
 
 
-def _follow(settings, person: dict, strategy_id: str, mode: str, *, sub_id: str) -> str:
+def _follow(
+    settings, person: dict, strategy_id: str, mode: str, *, sub_id: str, paused: str | None = None
+) -> str:
     """A follow written straight to the store, at a broker portfolio."""
     with SqliteState(settings.state.path) as state:
         scope = Scope(user_id=person["id"], role=person["role"])
         pf = PortfolioRepository(state).create(scope, name=f"Book {sub_id}", kind="broker").id
         state.execute(
             "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, created_at,"
-            " updated_at) VALUES (?, ?, ?, ?, ?, '2026-12-01', '2026-12-01')",
-            [sub_id, person["id"], strategy_id, pf, mode],
+            " updated_at, paused_reason) VALUES (?, ?, ?, ?, ?, '2026-12-01', '2026-12-01', ?)",
+            [sub_id, person["id"], strategy_id, pf, mode, paused],
         )
     return pf
 
@@ -57,7 +59,8 @@ def test_a_trader_approves_with_an_override_and_nobody_else_is_touched(
     app, client, people, settings, seeded
 ):
     sid = seeded["shadow_id"]
-    _follow(settings, people["bob"], sid, "auto", sub_id="sub_bob")
+    held = "strategy_not_active: shadow"  # what leaving active wrote (BE-01)
+    _follow(settings, people["bob"], sid, "auto", sub_id="sub_bob", paused=held)
     _follow(settings, people["ada"], sid, "paper", sub_id="sub_ada")
     before = _trading(settings)
     alice = people["alice"]["headers"]
@@ -82,6 +85,27 @@ def test_a_trader_approves_with_an_override_and_nobody_else_is_touched(
 
     # No follow, mode or portfolio changed, and pf_default follows nothing new.
     assert _trading(settings) == before
+
+
+@pytest.mark.parametrize("mode", ["auto", "approve"])
+def test_an_approval_never_starts_a_live_follow_that_was_not_paused(
+    app, client, people, settings, seeded, mode
+):
+    """A live follow of a strategy on trial may not trade. One that nobody
+    paused yet stays held, so the approval sends none of its orders."""
+    sid = seeded["shadow_id"]
+    _follow(settings, people["bob"], sid, mode, sub_id="sub_bob")
+    allow_step_up(app)
+    r = client.post(
+        f"/api/strategies/{sid}/promote", json=OVERRIDE, headers=people["alice"]["headers"]
+    )
+    assert r.status_code == 200, r.text
+    with SqliteState(settings.state.path) as state:
+        [sub] = state.sql(
+            "SELECT mode, enabled, paused_reason FROM subscriptions WHERE id='sub_bob'"
+        )
+    assert (sub["mode"], sub["enabled"]) == (mode, 1)
+    assert sub["paused_reason"] == "strategy_not_active: shadow"
 
 
 def test_the_default_book_follows_only_its_owners_approval(settings, seeded):

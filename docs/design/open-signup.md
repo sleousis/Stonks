@@ -110,7 +110,7 @@ Unchanged screens from `/login` (`enrol`, then `codes`). This is where "mandator
 
 ### 5.8 Consent screen (inside `/login`, step `consent`)
 
-Shown after the second factor when the account has not accepted the current version of the terms, privacy notice or risk notice. Lists only what changed, each with a link to read it and one checkbox. "Accept and continue" records the acceptance. "Sign out" is the way out. The server enforces it: while consent is due, unsafe requests other than consent, sign-out, export and deletion return 403 `consent_required`. Existing admin-made users see it once when terms version 1 ships.
+Shown after the second factor when the account has not accepted the current version of the terms, privacy notice or risk notice. Lists only what changed, each with a link to read it and one checkbox. "Accept and continue" records the acceptance. "Sign out" is the way out. The server enforces it: while consent is due, unsafe requests other than consent, sign-out, export, deletion and whatever only closes a position or stops trading return 403 `consent_required`. Existing admin-made users see it once when terms version 1 ships.
 
 ### 5.9 Forgot and reset password (`/password/forgot`, `/password/reset#t=...`)
 

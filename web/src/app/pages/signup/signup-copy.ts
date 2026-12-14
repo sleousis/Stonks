@@ -71,7 +71,12 @@ export const COPY = {
   D20: UNREACHABLE_MESSAGE,
   D22: msg('You are the only admin. Make someone else an admin first.'),
   D24: msg('No new sign-ups. New accounts show here.'),
-  C1: { action: msg('Accept and continue'), signOut: msg('Sign out') },
+  C1: {
+    action: msg('Accept and continue'),
+    orders: msg('Close a position first'),
+    stop: msg('Stop trading first'),
+    signOut: msg('Sign out'),
+  },
   P1: {
     action: msg('Download my data'),
     help: msg("We'll ask for a code from your authenticator app. The file is ready for 7 days."),

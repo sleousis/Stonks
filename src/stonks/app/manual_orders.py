@@ -39,7 +39,7 @@ from stonks.app.drain_gates import OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.tick_summary import RiskAdjustmentView
 from stonks.auth.errors import PermissionDenied
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import close_broker
@@ -403,7 +403,7 @@ class ManualOrdersService:
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
             live = self._live(state, account)
-            closes = live and self._change_closes(state, account, client_id, body.quantity)
+            closes = self._change_closes(state, account, client_id, body.quantity)
             self._authorize(state, who, live, confirm_live, account=account, closes=closes)
             book = self._book(state, account)
             tick = build_tick_settings(self._ctx.settings, [])
@@ -440,7 +440,7 @@ class ManualOrdersService:
         strategy's). Cancelling only lowers risk, so no second factor."""
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
-            self._authorize(state, who, False, confirm_live, account=account)
+            self._authorize(state, who, False, confirm_live, account=account, closes=True)
             broker = self._broker(account)
             try:
                 result: CancelResult = cancel_order(
@@ -510,7 +510,7 @@ class ManualOrdersService:
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
             live = self._live(state, account)
-            closes = live and self._closes(state, account, body.ticker, body.side, body.quantity)
+            closes = self._closes(state, account, body.ticker, body.side, body.quantity)
             self._authorize(
                 state, who, live and not preview, confirm_live, account=account, closes=closes
             )
@@ -585,8 +585,11 @@ class ManualOrdersService:
         closes: bool = False,
     ) -> None:
         """Real money asks a fresh second factor for every order. Opening a
-        position also asks the account checks (REQ-ACCT-REG-5,
-        REQ-ACCT-REG-20); ``closes`` (the order only closes one) does not."""
+        position also asks the current notices accepted, paper included, and
+        the account checks (REQ-ACCT-REG-5, REQ-ACCT-REG-20); ``closes``
+        (the order only closes one) does not."""
+        if not closes and isinstance(who, Principal):
+            require_consent(who)
         if not live:
             return
         if isinstance(who, Principal):

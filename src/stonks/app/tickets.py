@@ -33,7 +33,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
-from stonks.auth.policy import POLICY, Permission, require
+from stonks.auth.policy import POLICY, Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.production.live.stamp import BookStamps
@@ -310,6 +310,8 @@ class TicketService:
 
         with self._ctx.state() as state, _errors():
             if not self._only_close(state, principal, body.ticket_ids):
+                if isinstance(principal, Principal):
+                    require_consent(principal)
                 require_real_money(
                     state,
                     principal.user_id,

@@ -1660,7 +1660,8 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 - All words come from one copy deck, `pages/signup/signup-copy.ts`.
 - Sign-in has a consent step (`/login?step=consent`): `consentGuard` sends a
   signed-in person there while a notice is due, and the session interceptor
-  does the same on a 403 `consent_required`.
+  does the same on a 403 `consent_required`. Orders, Approvals and Stop
+  trading open without it, because closing and stopping never wait.
 - Profile, Your data: limits, Download my data and Delete my account.
 - People, New sign-ups (`/admin/users?view=signups`): waiting accounts on
   top, Approve, Disable, Delete. The nav shows the waiting count.

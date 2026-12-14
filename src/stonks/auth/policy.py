@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from stonks.accounts import Role
-from stonks.auth.errors import PermissionDenied, StepUpRequired
+from stonks.auth.errors import ConsentRequired, PermissionDenied, StepUpRequired
 from stonks.auth.principal import ApiScope, Principal
 
 _ALL = frozenset(Role)
@@ -210,6 +210,13 @@ def allowed(principal: Principal, permission: Permission) -> bool:
     except PermissionDenied:
         return False
     return True
+
+
+def require_consent(principal: Principal) -> None:
+    """Raise :class:`ConsentRequired` while ``principal`` has not accepted
+    the current terms, privacy notice or risk notice."""
+    if principal.consent_due:
+        raise ConsentRequired(list(principal.consent_due))
 
 
 def require(principal: Principal, permission: Permission) -> None:
