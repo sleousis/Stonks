@@ -993,9 +993,9 @@ The research pages follow the page pattern: a title with a standfirst built
 from the data, a summary strip, then sections on ink rules.
 
 - **Strategies** (`/strategies`). Actions: New strategy, Test a strategy,
-  Leaderboard. A summary strip (Approved, On trial, Best trial return, Worst
-  drop), filter pills with a count each (All, Approved, On trial, Retired,
-  filtered in the browser), a labelled search and a Refresh icon button.
+  Ranked. A standfirst with the counts (no best return, no leader), filter
+  pills with a count each (All, Approved, On trial, Retired, filtered in the
+  browser) and a labelled search.
   Each row: the name and kind, a status chip, the trial return, a 60-day
   trend line of its test book, the worst drop, days on trial beside a ring
   (filling toward the 63 days the go-live check asks for by default), how
@@ -1021,8 +1021,9 @@ from the data, a summary strip, then sections on ink rules.
   Columns menu instead of scrolling sideways, remembered in this browser.
   Robustness tests are rows with a chip. The parameter heatmap mixes up and
   down into the page colour.
-- **Trial results** (`/paper`). A summary strip, the comparison chart, and
-  the strategies with a trial-day meter (20 ticks toward the go-live days).
+- **Trial results** (`/strategies?view=on-trial`). The comparison chart (the
+  six strategies longest on trial, never the best returns), and the strategies
+  with a trial-day meter (20 ticks toward the go-live days).
 - **Strategy review** (`/go-live`, traders and admins). A summary strip (Ready to approve, On
   trial, Approved), the queue with the go-live check as a pass, fail or
   warning chip, days on trial with a ring, and the broker in a side column.
@@ -1039,10 +1040,27 @@ from the data, a summary strip, then sections on ink rules.
 One strategy page judges a strategy, and the Leaderboard compares them.
 Every other page links there.
 
+### How a strategy return is shown
+
+Every strategy return goes through `<app-strategy-return>` or sits above
+`<app-figures-note>` (`shared/ui/figures-note.ts`), fed by the `figures` the
+API sends with it (`src/stonks/app/strategy_figures.py`). So each one says the
+same things on every page:
+
+| What is true | What the page shows |
+|---|---|
+| Always | Backtest, Paper or Live, and the first and last day: "Paper, 2026-08-01 to 2026-09-25" |
+| On trial for fewer days than the approval check needs | "Day 12 of at least 63" in place of the return and the Sharpe ratio |
+| A whole trading day passed with no new value | A Stale tag, with the reason when it is known |
+| The figures cannot be worked out | "Figures unavailable", with the reason for admins. Other rows are not affected |
+
+A page keeps what it shows when a refresh fails: read the resource through
+`keepLoaded(res, of)` and put `<app-refresh-note>` above it.
+
 | Page | Route | What it does |
 |---|---|---|
 | Strategy page | `/strategies/:id?tab=` | Tabs: Overview (verdict, follow, trial results, orders in this portfolio), Results (the tear sheet's figures), Review (the go-live check, Change its status, status history), Details (why it should work, parameters, robustness tests, technical details), Model versions |
-| Leaderboard | `/leaderboard` | Every strategy side by side with its verdict, status and trial figures |
+| Ranked | `/strategies?view=ranked` | Every strategy side by side, by verdict: approved and passing, ready to approve, needs more data, approved by override, failed tests. Also by Sharpe, smallest drop or trades, never by return |
 | Trial results | `/paper` (`/shadow` redirects) | Each test book against your portfolio over the same days, with a Review link |
 | Strategy review | `/go-live` | Admins: strategies on trial, the ready ones first, each linking to its Review tab, and the broker an approval sends orders to. `?strategy=<id>` opens that Review tab |
 

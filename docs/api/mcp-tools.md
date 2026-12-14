@@ -583,16 +583,17 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_leaderboard`
 
-Every strategy ranked by its risk-adjusted paper result (the
-model book the tick keeps for it): total return, CAGR, Sharpe,
-Sortino, worst drawdown, trades in the model book and in real books,
-survival tests passed and the go-live verdict.
+Every strategy ranked by its verdict, with its paper result: total
+return, CAGR, Sharpe, Sortino, worst drawdown, trades in the model
+book and in real books, survival tests passed and the go-live
+verdict. ``figures`` gives the source, period and lab trials to quote
+with any return; when ``too_early`` is true quote only the days.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `sort` | "sharpe" \| "return" \| "drawdown" \| "trades" | no | `"sharpe"` | rank by paper Sharpe, total return, drawdown or trades |
+| `sort` | "verdict" \| "sharpe" \| "drawdown" \| "trades" | no | `"verdict"` | rank by verdict, paper Sharpe, drawdown or trades |
 | `include_retired` | boolean | no | `false` |  |
 
 ### `get_ledger_run`
@@ -1138,7 +1139,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_tear_sheet`
 
-One strategy on one page: paper figures and value curve, monthly
+One strategy on one page: paper figures (with ``figures``: their
+source, period and whether it is too early) and value curve, monthly
 returns, recent model-book trades, survival verdicts, the go-live
 report and the status history.
 
@@ -1768,7 +1770,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `list_shadow_pnl`
 
 Latest value, return and worst drawdown of every shadow strategy's
-virtual portfolio.
+virtual portfolio: paper results. ``figures`` gives the period to
+quote; when ``too_early`` is true quote only the days.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

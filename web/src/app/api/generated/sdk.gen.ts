@@ -6661,9 +6661,12 @@ export const exportStrategyInventory = <ThrowOnError extends boolean = false>(op
 /**
  * Get Leaderboard
  *
- * Every strategy ranked by its risk-adjusted paper result (the model
- * book the tick keeps for it): return, Sharpe, Sortino and worst
- * drawdown, trade counts, survival tests passed and the go-live verdict.
+ * Every strategy ranked by its verdict, never by return alone: its paper
+ * result (the model book the tick keeps for it), trade counts, survival
+ * tests passed and the go-live verdict. ``figures`` says how to read the
+ * result: its source and period, whether it is too early or old, and the
+ * lab trials behind it. One strategy that cannot be read is marked
+ * ``unavailable`` and the others still show.
  */
 export const getLeaderboard = <ThrowOnError extends boolean = false>(options?: Options<GetLeaderboardData, ThrowOnError>): RequestResult<GetLeaderboardResponses, GetLeaderboardErrors, ThrowOnError> => (options?.client ?? client).get<GetLeaderboardResponses, GetLeaderboardErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
