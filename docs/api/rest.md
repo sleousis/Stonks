@@ -3734,10 +3734,14 @@ Thresholds for ``stonks health`` (``[production.health]``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `failed_signin_warn_per_day` | integer | no |  |
 | `ingest_failure_lookback_hours` | integer | no |  |
+| `late_fire_lookback_hours` | integer | no |  |
+| `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
+| `scheduler_heartbeat_minutes` | integer | no |  |
 | `slow_query_window_minutes` | integer | no |  |
 | `stalled_lab_job_minutes` | integer | no |  |
 | `stuck_ingest_minutes` | integer | no |  |

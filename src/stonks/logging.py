@@ -8,11 +8,14 @@ numbers, vendor keys or user content (REQ-API-OPS-9, REQ-QUAL-PRIV-5).
 from __future__ import annotations
 
 import logging
+import os
 import sys
+import threading
 import uuid
 from collections.abc import Iterable, Iterator, MutableMapping
-from contextlib import contextmanager
-from typing import Any
+from contextlib import contextmanager, suppress
+from pathlib import Path
+from typing import IO, Any
 
 import structlog
 
@@ -114,15 +117,134 @@ class ScrubFilter(logging.Filter):
         return True
 
 
-def configure_logging(level: str = "INFO", *, secrets: Iterable[str] | None = None) -> None:
-    global _CONFIGURED
+#: The stdlib handler that writes to the log file, so a second
+#: :func:`configure_logging` replaces it instead of adding another.
+_FILE_HANDLER: logging.Handler | None = None
+
+
+class RotatingLogFile:
+    """A log file that rotates by size (REQ-OPS-OBS-7): past ``max_bytes``
+    the file moves to ``.1``, ``.1`` to ``.2`` and so on, keeping ``files``
+    files in all. One lock serializes writers, so lines from many threads
+    stay whole. A rename the OS refuses (Windows, while another program
+    holds the file open) is tried again at the next line, and no older file
+    moves until the live one has. A line the disk refuses (full) is dropped:
+    logging never raises into the app."""
+
+    def __init__(self, path: str | Path, *, max_bytes: int, files: int) -> None:
+        self.path = Path(path)
+        self.max_bytes = max(1, int(max_bytes))
+        self.files = max(1, int(files))
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._stream: IO[str] | None = None
+        self._size = self.path.stat().st_size if self.path.exists() else 0
+
+    def write(self, text: str) -> int:
+        size = len(text.encode("utf-8", "replace"))
+        with self._lock:
+            try:
+                if self._size and self._size + size > self.max_bytes:
+                    self._rotate()
+                stream = self._open()
+                stream.write(text)
+                stream.flush()
+                self._size += size
+            except OSError:
+                self._drop_stream()
+        return len(text)
+
+    def flush(self) -> None:
+        with self._lock:
+            if self._stream is not None:
+                self._stream.flush()
+
+    def close(self) -> None:
+        with self._lock:
+            if self._stream is not None:
+                self._stream.close()
+                self._stream = None
+
+    def _drop_stream(self) -> None:
+        """Forget a stream that failed, so the next line opens a fresh one."""
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            with suppress(OSError):
+                stream.close()
+
+    def _open(self) -> IO[str]:
+        if self._stream is None:
+            self._stream = self.path.open("a", encoding="utf-8", errors="replace")
+        return self._stream
+
+    def _rotate(self) -> None:
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
+        if self.files == 1:
+            with suppress(OSError):
+                self.path.open("w").close()
+                self._size = 0
+            return
+        # The live file moves aside first: when it is in use nothing else
+        # has moved, and the next line tries again.
+        aside = self._numbered("rotating")
+        try:
+            os.replace(self.path, aside)
+        except OSError:
+            return
+        self._size = 0
+        # A file that cannot move is overwritten by the next one down.
+        for i in range(self.files - 2, 0, -1):
+            with suppress(OSError):
+                os.replace(self._numbered(i), self._numbered(i + 1))
+        with suppress(OSError):
+            os.replace(aside, self._numbered(1))
+
+    def _numbered(self, suffix: int | str) -> Path:
+        return self.path.with_name(f"{self.path.name}.{suffix}")
+
+
+def configure_logging(
+    level: str = "INFO",
+    *,
+    secrets: Iterable[str] | None = None,
+    file: str | Path | None = None,
+    max_mb: int = 50,
+    files: int = 10,
+) -> None:
+    """JSON lines through structlog. With ``file``, every line (structlog
+    and the stdlib loggers, uvicorn's too) goes to that file, rotated at
+    ``max_mb`` MB with ``files`` files kept (``[logging]``, REQ-OPS-OBS-7).
+    Without it, structlog writes to stdout and the stdlib to stderr. Every
+    line is scrubbed, the file's too. ``secrets`` are the values to remove."""
+    global _CONFIGURED, _FILE_HANDLER
     numeric = getattr(logging, level.upper(), logging.INFO)
     logging.basicConfig(level=numeric, stream=sys.stderr, format="%(message)s")
     for name in _QUIET_HTTP_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
-    for handler in logging.getLogger().handlers:
-        if not any(isinstance(f, ScrubFilter) for f in handler.filters):
-            handler.addFilter(ScrubFilter())
+
+    root = logging.getLogger()
+    if _FILE_HANDLER is not None:
+        root.removeHandler(_FILE_HANDLER)
+        _FILE_HANDLER.close()
+        _FILE_HANDLER = None
+    sink: RotatingLogFile | None = None
+    if file is not None:
+        sink = RotatingLogFile(file, max_bytes=int(max_mb) * 1024 * 1024, files=files)
+        handler = _SinkHandler(sink)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        root.addHandler(handler)
+        root.setLevel(numeric)
+        for other in list(root.handlers):
+            # Lines go to the file only, not twice through the console.
+            if other is not handler and getattr(other, "stream", None) is sys.stderr:
+                root.removeHandler(other)
+        _FILE_HANDLER = handler
+
+    for each in root.handlers:  # the log file's handler too
+        if not any(isinstance(f, ScrubFilter) for f in each.filters):
+            each.addFilter(ScrubFilter())
     if secrets is not None:
         set_log_secrets(secrets)
 
@@ -139,9 +261,22 @@ def configure_logging(level: str = "INFO", *, secrets: Iterable[str] | None = No
     structlog.configure(
         processors=_PROCESSORS,
         wrapper_class=structlog.make_filtering_bound_logger(numeric),
+        logger_factory=structlog.PrintLoggerFactory(file=sink),  # type: ignore[arg-type]
         cache_logger_on_first_use=True,
     )
     _CONFIGURED = True
+
+
+class _SinkHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """A stdlib handler on a :class:`RotatingLogFile`. Closing it closes the file."""
+
+    def __init__(self, sink: RotatingLogFile) -> None:
+        super().__init__(stream=sink)  # type: ignore[arg-type]
+        self.sink = sink
+
+    def close(self) -> None:
+        super().close()
+        self.sink.close()
 
 
 def privacy_processors() -> list[Any]:

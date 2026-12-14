@@ -65,6 +65,14 @@ describe('checkLevel', () => {
     expect(checkLevel(check('ingest_failures', false, 'check error: locked'))).toBe('critical');
   });
 
+  it('is a warning when the server sends it as a warning', () => {
+    const late = { ...check('missed_fires', false, 'tick started 3h late'), warning: true };
+    expect(checkLevel(late)).toBe('warning');
+    expect(checkLevel(check('scheduler_heartbeat', false, 'no scheduler heartbeat'))).toBe(
+      'critical',
+    );
+  });
+
   it('is critical for a failing check it does not know', () => {
     expect(checkLevel(check('something_new', false, 'bad'))).toBe('critical');
   });
@@ -384,5 +392,21 @@ describe('degradedTitle', () => {
       'Assistant model',
       'Lab job',
     ]);
+  });
+});
+
+describe('how the install runs', () => {
+  it('names each check and says what it watches', () => {
+    const titles = {
+      scheduler_heartbeat: 'Scheduler heartbeat',
+      missed_fires: 'Late scheduled runs',
+      access_rates: 'Sign-ups and failed sign-ins',
+      vendor_budget: 'Data calls left today',
+      deploys: 'Automatic updates',
+    };
+    for (const [id, title] of Object.entries(titles)) {
+      expect(checkTitle(id)).toBe(title);
+      expect(checkMeaning(id)).toBeTruthy();
+    }
   });
 });

@@ -452,7 +452,7 @@ class Services:
             # Roadmap 14.9: the lab queue over the API for remote workers.
             lab_workers=LabWorkerService(context, runner),
             operations=OperationsService(
-                context, degraded=degraded.blocks, deploy_warnings=deploys.health_warnings
+                context, degraded=degraded.blocks, deploy_check=deploys.health_check
             ),
             price_checks=PriceCheckService(context),
             brokers=BrokerService(

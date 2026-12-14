@@ -13799,10 +13799,28 @@
         "additionalProperties": false,
         "description": "Thresholds for ``stonks health`` (``[production.health]``).",
         "properties": {
+          "failed_signin_warn_per_day": {
+            "default": 50,
+            "minimum": 1.0,
+            "title": "Failed Signin Warn Per Day",
+            "type": "integer"
+          },
           "ingest_failure_lookback_hours": {
             "default": 24,
             "minimum": 1.0,
             "title": "Ingest Failure Lookback Hours",
+            "type": "integer"
+          },
+          "late_fire_lookback_hours": {
+            "default": 24,
+            "minimum": 1.0,
+            "title": "Late Fire Lookback Hours",
+            "type": "integer"
+          },
+          "late_fire_minutes": {
+            "default": 30,
+            "minimum": 1.0,
+            "title": "Late Fire Minutes",
             "type": "integer"
           },
           "max_bar_age_days": {
@@ -13823,6 +13841,12 @@
             "minimum": 0.0,
             "title": "Min Free Disk Pct",
             "type": "number"
+          },
+          "scheduler_heartbeat_minutes": {
+            "default": 5,
+            "minimum": 1.0,
+            "title": "Scheduler Heartbeat Minutes",
+            "type": "integer"
           },
           "slow_query_window_minutes": {
             "default": 15,

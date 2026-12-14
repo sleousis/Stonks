@@ -53,8 +53,8 @@ x-app: &app
   logging: &logging
     driver: json-file
     options:
-      max-size: 10m
-      max-file: "5"
+      max-size: 50m
+      max-file: "10"
 
 # Shared by both IB Gateway services (ghcr.io/gnzsnz/ib-gateway, IBC inside).
 # Pinned to a version tag. To pin the digest as well, run

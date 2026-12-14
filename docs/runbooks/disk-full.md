@@ -28,7 +28,7 @@ Everything lives in the data folder (`STONKS_DATA_DIR`, `/data` in the container
 | `lab_snapshots/` | Read-only lake copies for lab workers. | The newest two are kept. | Stonks prunes them. Leave them alone. |
 | `lab_tmp/` | Lab worker pool files (Compose sets `TMPDIR` there). | Large lab runs. | Only while no lab worker runs. |
 | `reports/`, `engine/`, `broker_journal/` | The daily report, engine control files, the IBKR event journal. | Slowly. | No. |
-| Container logs | Docker JSON logs. | Capped at 5 x 10 MB per container by Compose. | Docker rotates them. |
+| Container logs | Docker JSON logs. | Capped at 10 x 50 MB per container by Compose. | Docker rotates them. |
 | `~/stonks-cron.log` | Host cron output. | Trimmed to 5000 lines every Sunday. | Yes. |
 | Your own log files | Output a service, cron line or scheduled task appends to, such as a long backfill's log. | A full backfill log can reach 1 GB. | Yes, rotate them (below). |
 

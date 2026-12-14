@@ -1249,6 +1249,7 @@ def health(
             report = run_health(
                 state, lake, universe, settings.production.health, settings=settings
             )
+        report = _with_deploy_check(report, settings)
         if notify:
             # Alerts only on a change, a daily reminder or the recovery.
             notify_health_change(report, notifier_from_settings(settings), state)
@@ -1259,7 +1260,14 @@ def health(
     for col in ("check", "status", "detail"):
         table.add_column(col)
     for c in report.checks:
-        table.add_row(c.name, "[green]ok[/green]" if c.ok else "[red]FAIL[/red]", c.detail)
+        status = (
+            "[green]ok[/green]"
+            if c.ok
+            else "[yellow]warn[/yellow]"
+            if c.warning
+            else "[red]FAIL[/red]"
+        )
+        table.add_row(c.name, status, c.detail)
     console.print(table)
 
     if report.healthy:
@@ -1267,6 +1275,19 @@ def health(
         return
     console.print(f"[red]UNHEALTHY[/red]: {len(report.failures)} check(s) failed")
     raise typer.Exit(code=1)
+
+
+def _with_deploy_check(report: Any, settings: Settings) -> Any:
+    """The report plus the ``deploys`` warning the Health page shows
+    (REQ-OPS-CD-39). Unchanged while automatic deploys are off."""
+    from stonks.app.deploys import DeployService
+    from stonks.cli_common import shell_context
+    from stonks.production.health import HealthReport
+
+    check = DeployService(shell_context(migrate_state=False, settings=settings)).health_check()
+    if check is None:
+        return report
+    return HealthReport(checks=[*report.checks, check], checked_at=report.checked_at)
 
 
 @app.command("pnl")

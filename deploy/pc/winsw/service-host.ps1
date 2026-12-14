@@ -27,7 +27,7 @@ function Invoke-AppLogRoll {
     $log = [string]$cfg.app_log
     if (-not $log -or -not (Test-Path -LiteralPath $log)) { return }
     $maxBytes = [double]$(if ($cfg.app_log_max_mb) { $cfg.app_log_max_mb } else { 50 }) * 1MB
-    $keep = [int]$(if ($cfg.app_log_keep) { $cfg.app_log_keep } else { 5 })
+    $keep = [int]$(if ($cfg.app_log_keep) { $cfg.app_log_keep } else { 9 })
     if ((Get-Item -LiteralPath $log).Length -lt $maxBytes) { return }
     $oldest = "$log.$keep"
     if (Test-Path -LiteralPath $oldest) { Remove-Item -LiteralPath $oldest -Force }

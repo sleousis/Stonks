@@ -51,7 +51,7 @@ export function checkLevel(check: HealthCheckView): HealthLevel {
     const [age, max] = [Number(m[1]), Number(m[2])];
     return age > 2 * Math.max(max, 1) ? 'critical' : 'warning';
   }
-  if (check.name === 'ingest_failures') return 'warning';
+  if (check.warning || check.name === 'ingest_failures') return 'warning';
   return 'critical';
 }
 
@@ -248,6 +248,36 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Trading stops'),
     meaning: msg(
       'Whether a stop on trading is in force: Stop trading, a loss limit or a data problem.',
+    ),
+  },
+  scheduler_heartbeat: {
+    title: msg('Scheduler heartbeat'),
+    meaning: msg(
+      'The scheduler reports every minute. A long silence means it died and no job runs.',
+    ),
+  },
+  missed_fires: {
+    title: msg('Late scheduled runs'),
+    meaning: msg(
+      'Scheduled runs start on time. A late one usually means the computer slept or the app was down.',
+    ),
+  },
+  access_rates: {
+    title: msg('Sign-ups and failed sign-ins'),
+    meaning: msg(
+      'Counts new accounts and failed sign-ins in the last 24 hours. Many failures can mean someone is guessing passwords.',
+    ),
+  },
+  vendor_budget: {
+    title: msg('Data calls left today'),
+    meaning: msg(
+      'Calls to the data vendor left today. At zero, data updates wait for midnight UTC.',
+    ),
+  },
+  deploys: {
+    title: msg('Automatic updates'),
+    meaning: msg(
+      'Whether automatic updates of the app work: none failed, waited too long or went silent.',
     ),
   },
 };
