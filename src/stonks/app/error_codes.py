@@ -165,6 +165,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Type the portfolio's name to confirm."),
     _E("portfolio_name_mismatch", 422, "The name you typed is not this portfolio's name.",
        "Type the name exactly as shown."),
+    _E("order_held", 409, "Stonks is updating, so the order was not sent.",
+       "Confirm it again in Approvals after the update."),
     _E("price_moved", 409, "The price moved too far since the draft was made.",
        "Review the new price and make a new draft."),
     _E("draft_voided", 409, "This order draft is no longer valid.",

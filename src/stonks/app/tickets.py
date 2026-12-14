@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.accounts import Scope
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
+from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
@@ -247,6 +248,9 @@ class TicketService:
     def __init__(self, context: AppContext, *, clock: Callable[[], datetime] | None = None) -> None:
         self._ctx = context
         self._clock = clock or (lambda: datetime.now(UTC))
+        #: Closed while the app prepares to restart: no ticket is approved
+        #: or sent then (REQ-OPS-CD-51). The services share one.
+        self.order_gate = OrderGate()
 
     def _costs(self) -> OrderCostEstimator:
         """The cost model the tickets' estimates come from (settings are re-read)."""
@@ -301,6 +305,8 @@ class TicketService:
         (a bare scope) sends ``confirmation``, which must be
         :data:`APPROVE_PHRASE`."""
         _allow(principal, Permission.ORDER_APPROVE)
+        # The app prepares to restart: the tickets keep waiting for you.
+        self.order_gate.check_open(APPROVAL_HELD_MESSAGE)
         if isinstance(principal, Scope) and (confirmation or "").strip() != APPROVE_PHRASE:
             raise ValidationError(f"type {APPROVE_PHRASE!r} to approve tickets")
         # REQ-ACCT-REG-5, REQ-ACCT-REG-20: approving sends real orders.
@@ -345,7 +351,7 @@ class TicketService:
         from stonks.production.settings_builder import submit_broker_opener
         from stonks.production.submit import submit_tickets
 
-        with self._ctx.state() as state:
+        with self.order_gate.send(), self._ctx.state() as state:
             settings = self._ctx.settings
             result = submit_tickets(
                 state,

@@ -20,6 +20,13 @@ PRICES = {"A.US": 10.0, "B.US": 20.0}
 CLASSES = {"A.US": "equity", "B.US": "equity"}
 
 
+@pytest.fixture(autouse=True)
+def _fresh_log(monkeypatch):
+    # An earlier test in the same worker may have configured logging and
+    # cached this module's logger, which capture_logs then cannot see.
+    monkeypatch.setattr(risk_module, "_log", structlog.get_logger(risk_module.__name__))
+
+
 def _orders() -> list[Order]:
     return [
         Order(client_id="b:A", ticker="A.US", side="buy", quantity=10),

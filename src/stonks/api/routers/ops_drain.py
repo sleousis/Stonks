@@ -14,6 +14,7 @@ from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.drain import DrainRefused
 from stonks.app.errors import ConflictError
 from stonks.auth import Permission
+from stonks.auth.policy import require
 from stonks.autodeploy.contract import DrainRequest, DrainStatus, ResumeReport
 
 router = APIRouter(
@@ -69,7 +70,11 @@ def get_drain(services: ServicesDep) -> DrainStatus | Response:
 def start_drain(body: DrainRequest, services: ServicesDep, principal: PrincipalDep) -> DrainStatus:
     """Prepare for restart: new jobs are held, running work goes to a safe
     point, the scheduler starts nothing new. 409 with the blockers when a
-    trading run, a submit window, the engine or a restore holds now."""
+    trading run, a submit window, the engine or a restore holds now. An
+    admin may drain past them with ``override_reason`` (audited), but a deploy
+    agent token may not."""
+    if (body.override_reason or "").strip():
+        require(principal, Permission.DEPLOY_MANAGE)
     try:
         return services.drain.start(body, actor=principal.actor)
     except DrainRefused as exc:

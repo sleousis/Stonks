@@ -21,6 +21,11 @@ One pass (:meth:`DeliveryWorker.run_once`):
    exponential backoff (``Retry-After`` honoured) until ``max_attempts``,
    then ``dead``; ``dead`` and ``gone`` are dead at once (the channel hook
    revokes a gone push subscription).
+5. **Stop.** When the stop event is set (a restart), the pass ends after the
+   send in progress, every row it claimed but did not send goes back to the
+   outbox at once (:meth:`DeliveryWorker.release`), and no new row is
+   claimed. So no notice is lost or sent twice across a restart
+   (REQ-OPS-CD-52).
 
 A worker holds one ``SqliteState`` connection, so build it on the thread
 that runs it (SQLite connections are per thread).
@@ -79,6 +84,8 @@ class DeliveryWorker:
         self._prefs = PreferenceStore(state)
         #: Written to ``claimed_by`` on every row this worker claims.
         self.token = uuid.uuid4().hex
+        #: Set by :meth:`run_forever`: a pass stops between sends once set.
+        self._stop: threading.Event | None = None
 
     def run_forever(
         self,
@@ -89,20 +96,51 @@ class DeliveryWorker:
     ) -> None:
         """Deliver until ``stop`` is set; sleeps only when a pass found nothing.
         ``active``, when given, is asked before each pass: a pass it turns
-        down sends nothing (a standby worker, ``scheduling.delivery``)."""
-        while not stop.is_set():
+        down sends nothing (a standby worker, ``scheduling.delivery``).
+        On the way out the rows it still holds go back to the outbox."""
+        self._stop = stop
+        try:
+            while not stop.is_set():
+                try:
+                    busy = (active is None or active()) and self.run_once().total > 0
+                except Exception as exc:  # keep the loop alive; the next pass retries
+                    _log.error("notify.worker.pass_failed", error_type=type(exc).__name__)
+                    busy = False
+                if not busy:
+                    stop.wait(interval_seconds)
+        finally:
             try:
-                busy = (active is None or active()) and self.run_once().total > 0
-            except Exception as exc:  # keep the loop alive; the next pass retries
-                _log.error("notify.worker.pass_failed", error_type=type(exc).__name__)
-                busy = False
-            if not busy:
-                stop.wait(interval_seconds)
+                self.release()
+            except Exception as exc:  # the lease still frees them later
+                _log.error("notify.worker.release_failed", error_type=type(exc).__name__)
+
+    @property
+    def stopping(self) -> bool:
+        return self._stop is not None and self._stop.is_set()
+
+    def release(self) -> int:
+        """Put every row this worker claimed and has not finished back in
+        the outbox, due now, so the next worker sends it without waiting
+        for the lease. A row held by quiet hours stays ``deferred``."""
+        now = iso(self._clock())
+        cur = self._state.execute(
+            "UPDATE notification_deliveries SET"
+            " status = CASE WHEN deferred = 1 THEN 'deferred' ELSE 'pending' END,"
+            " next_attempt_at = ?, updated_at = ?, claimed_by = NULL"
+            " WHERE status = 'sending' AND claimed_by = ?",
+            [now, now, self.token],
+        )
+        released = cur.rowcount or 0
+        if released:
+            _log.info("notify.worker.released", deliveries=released)
+        return released
 
     def run_once(self) -> WorkerStats:
         now = self._clock()
         stats = WorkerStats()
         stats.sent += self._account_emails(now)
+        if self.stopping:
+            return stats
         rows = self._claim(now)
         if not rows:
             return stats
@@ -132,8 +170,12 @@ class DeliveryWorker:
             else:
                 singles.append(row)
         for row in singles:
+            if self.stopping:
+                break
             self._deliver([row], self._message(notes[row["notification_id"]]), now, stats)
         for (user_id, _, _), group in digests.items():
+            if self.stopping:
+                break
             if len(group) == 1:
                 message = self._message(notes[group[0]["notification_id"]])
             else:
