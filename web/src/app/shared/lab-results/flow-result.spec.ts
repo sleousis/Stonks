@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import type { FlowNext, FlowResultView, FlowVerdict } from '../../api/models';
 import { activeFormat, browserFormat } from '../../core/format/format';
 import { GLOSSARY } from '../../core/help/glossary';
+import { activeLanguage } from '../../core/i18n/language';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { flowSummary, tooFewSummary } from '../../../testing/flow-fixtures';
 import { tick } from '../../../testing/http';
@@ -134,6 +135,21 @@ describe('FlowResult', () => {
     expect(words(lists[0].children[0])).toContain('Bought T0.US, still held');
     expect(words(part('trades'))).toContain('More trades (2)');
     expect(words(part('trades'))).toContain('Only the newest are shown (7).');
+  });
+
+  it('says the three figures in Greek as money made, not as made on a day', async () => {
+    activeLanguage.set('el');
+    try {
+      const { part } = await render(flowSummary());
+      const tiles = [...part('figures').querySelectorAll('app-stat-tile')];
+      expect(tiles.map((n) => words(n.querySelector('.label')))).toEqual([
+        'Απόδοση',
+        'Μεγαλύτερη πτώση',
+        'Κλεισμένες συναλλαγές',
+      ]);
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 
   it('keeps a daily trade on its own day in a zone west of UTC', async () => {
