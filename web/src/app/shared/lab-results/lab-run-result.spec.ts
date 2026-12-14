@@ -26,7 +26,7 @@ describe('LabRunResultView', () => {
     fixture.componentRef.setInput('result', { ...LAB_RUN_VIEW, data_as_of: '2026-12-01' });
     fixture.detectChanges();
     const day = (fixture.nativeElement as HTMLElement).querySelector('.data-day');
-    expect(day?.textContent).toContain('Prices up to Dec 1, 2026.');
+    expect(day?.textContent).toContain('Prices up to 2026-12-01.');
   });
 
   it('says nothing about a data job when there was none, and links the Lab history', () => {

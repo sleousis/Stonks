@@ -219,7 +219,7 @@ describe('PortfolioCard', () => {
     const books = [book({ id: 'pf_1', name: 'Paper', is_default: true })];
     const old = await render(books, '2026-12-01', { pnl: { stale: true, as_of: '2026-12-01' } });
     const marker = old.querySelector('.change .stale');
-    expect(marker?.textContent?.trim()).toBe('Prices from Dec 1, 2026');
+    expect(marker?.textContent?.trim()).toBe('Prices from 2026-12-01');
     expect(marker?.getAttribute('title')).toBe('Stale');
   });
 

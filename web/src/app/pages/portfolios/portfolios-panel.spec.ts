@@ -86,7 +86,7 @@ describe('PortfoliosPanel', () => {
     const old = { ...MAIN, stale: true, prices_from: '2026-12-01' };
     const el = await render([old, LIVE]);
     const notes = [...el.querySelectorAll('.old-prices')].map((n) => n.textContent?.trim());
-    expect(new Set(notes)).toEqual(new Set(['Prices from Dec 1, 2026']));
+    expect(new Set(notes)).toEqual(new Set(['Prices from 2026-12-01']));
   });
 
   it('lists your portfolios with a paper or live stamp', async () => {
