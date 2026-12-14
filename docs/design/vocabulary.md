@@ -182,6 +182,8 @@ A new account is a Trader with paper money at once. Real money is each trader's 
 | N orders waiting for your approval are held and come back when you resume. | What Stop trading does to suggested orders in its scope. They cannot be approved and do not expire while trading is stopped. |
 | Held while trading is stopped. It comes back when you resume. | The line on a suggested order Stop trading holds. Approve is off until trading resumes. |
 | Trading stopped in Telegram, on the server (the CLI), with an API token, by the assistant, by Stonks | The red rail's title when Stop trading was turned on outside the console. The console itself adds nothing. |
+| Cancelling…, Cancel sent, Cancelled, Filled before the cancel, Not cancelled | What came of one broker order Stop trading set out to cancel. Not cancelled always says the next step. |
+| Trading resumed, Halt cleared, Buying resumed (messages) | A halt ended. Buying resumed is the one that ended by itself, once the health checks passed. Never sent while another halt still holds the same orders. |
 | Daily loss limit (halt kind `day_loss`) | A portfolio lost more than 3% since the last run: no new buys for the rest of that day. |
 | Resume trading (paper) | Ends a Stop trading that covers paper only. A reason is enough: no typed words, no fresh code. |
 | Resume trading (LIVE) | Ends a Stop trading over real money. The reason, the typed words RESUME TRADING and a fresh code. |

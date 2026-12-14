@@ -120,6 +120,8 @@
                   <dd class="started">{{ started(h) }}</dd>
                 </div>
               </dl>
+              <!-- Each order at the broker and what came of its cancel (REQ-PORT-HALT-9). -->
+              <app-halt-cancels [halt]="h" />
             </div>
             <div class="cell-action">
               @if (action(h) === 'resume') {
@@ -171,6 +173,15 @@
       }
     </span>
     <app-permission-note permission="killswitch.user" />
+  </p>
+  <!-- Stonks itself down: the way out that does not need it (REQ-PORT-HALT-24). -->
+  <p class="kill-more muted">
+    <span>
+      {{ 'If Stonks does not answer, you can stop and cancel orders at your broker yourself.' | t }}
+      <a [href]="runbookUrl" target="_blank" rel="noopener">{{
+        'How to stop at your broker' | t
+      }}</a>
+    </span>
   </p>
 
   <!-- One strategy in your own portfolios (PORT5): its exits go on. -->

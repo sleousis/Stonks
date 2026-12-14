@@ -279,6 +279,7 @@ class BackupService:
                 f"Point STONKS_DATA_DIR at {data_dir}, or move its files over the live data.",
                 "Start Stonks again. Everyone signs in again, and each person gets a notice"
                 " that says which of their API tokens still work.",
+                "Run the health checks. New buys stay stopped until they pass.",
                 *(
                     ["Run a reconcile on each halted book, then an admin clears its halt."]
                     if result.secured.halted

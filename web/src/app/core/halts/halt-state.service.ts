@@ -15,6 +15,7 @@ import type { HaltView } from '../../api/models';
 import { SessionService } from '../auth/session.service';
 import { ConsoleEventsService } from '../live/console-events.service';
 import { PortfolioContextService } from '../portfolio/portfolio-context.service';
+import { cancelsSettling, haltCancelText } from './halt-cancels';
 import {
   type HaltScope,
   haltCovers,
@@ -34,12 +35,22 @@ export type HaltReadStatus = 'loading' | 'known' | 'unknown';
 
 /**
  * How often the app re-reads active halts while the console event stream is
- * down (REQ-UX-SHELL-13: a halt shows within 30 s even then). While the
- * stream is up a halt arrives as an event within seconds and the poll rests.
+ * down, so a halt from another device still shows within 10 s
+ * (REQ-PORT-HALT-26). While the stream is up a halt arrives as an event
+ * within seconds and the poll rests.
  */
 export const HALT_POLL_MS = new InjectionToken<number>('HALT_POLL_MS', {
   providedIn: 'root',
-  factory: () => 30_000,
+  factory: () => 8_000,
+});
+
+/**
+ * How often active halts are read again while cancels Stop trading sent are
+ * still to be answered (REQ-PORT-HALT-9).
+ */
+export const HALT_SETTLE_MS = new InjectionToken<number>('HALT_SETTLE_MS', {
+  providedIn: 'root',
+  factory: () => 2_000,
 });
 
 /**
@@ -53,6 +64,7 @@ export const HALT_POLL_MS = new InjectionToken<number>('HALT_POLL_MS', {
 export class HaltStateService {
   private readonly api = inject(HaltsService);
   private readonly pollMs = inject(HALT_POLL_MS);
+  private readonly settleMs = inject(HALT_SETTLE_MS);
   private readonly session = inject(SessionService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly injector = inject(Injector);
@@ -76,11 +88,13 @@ export class HaltStateService {
   readonly readAt = this.lastRead.asReadonly();
   /**
    * What the person's own Stop trading did, in plain words, while that halt
-   * is still active (REQ-UX-SAFE-11). The rail says it; no toast competes.
+   * is still active (REQ-UX-SAFE-11), with what came of the cancels so far
+   * (REQ-PORT-HALT-9). The rail says it; no toast competes.
    */
   readonly receipt = computed(() => {
     const r = this.stopReceipt();
-    return r && this.halts().some((h) => h.id === r.id && h.active) ? r.text : null;
+    const halt = r && this.halts().find((h) => h.id === r.id && h.active);
+    return halt ? [r.text, haltCancelText(halt)].filter(Boolean).join(' ') : null;
   });
 
   /** Does a halt cover the portfolio picked in the rail (ux-ease, Halt scope)? */
@@ -131,6 +145,17 @@ export class HaltStateService {
       { injector: this.injector },
     );
     destroyRef.onDestroy(() => ref.destroy());
+    // The stream just went: read at once, then poll (REQ-PORT-HALT-26).
+    let streamed = false;
+    const lost = effect(
+      () => {
+        const connected = this.events.connected();
+        if (streamed && !connected) untracked(() => void this.refresh());
+        streamed = connected;
+      },
+      { injector: this.injector },
+    );
+    destroyRef.onDestroy(() => lost.destroy());
     // Offline, the last known state stays but is marked unknown at once,
     // and back online it is read again (REQ-UX-RESIL-2). A read still in
     // flight is dropped: its answer must not turn the state known again.
@@ -145,6 +170,13 @@ export class HaltStateService {
       globalThis.removeEventListener?.('offline', offline);
       globalThis.removeEventListener?.('online', online);
     });
+    const settle = setInterval(() => {
+      const now = Date.now();
+      if (this.reading === 0 && this.halts().some((h) => cancelsSettling(h, now))) {
+        void this.refresh();
+      }
+    }, this.settleMs);
+    destroyRef.onDestroy(() => clearInterval(settle));
     if (this.timer || this.pollMs <= 0) return;
     this.timer = setInterval(() => {
       if (this.reading === 0 && !this.events.connected()) void this.refresh();

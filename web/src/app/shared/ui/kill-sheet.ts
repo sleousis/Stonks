@@ -4,17 +4,20 @@ import {
   DestroyRef,
   InjectionToken,
   computed,
+  effect,
   inject,
   linkedSignal,
   model,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { HaltsService } from '../../api/halts.service';
 import type { HaltView, KillSwitchRequest } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
+import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { toApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
@@ -24,13 +27,6 @@ import { ModeStamp } from './mode-stamp';
 import { Sheet } from './sheet';
 
 type KillScope = KillSwitchRequest['scope'];
-
-/**
- * How to stop at the broker when Stonks cannot be reached (REQ-PORT-UX-13).
- * On GitHub, so it opens even when Stonks itself is down.
- */
-export const BROKER_RUNBOOK_URL =
-  'https://github.com/sleousis/Stonks/blob/main/docs/runbooks/broker-outage.md#when-stonks-itself-is-down';
 
 /**
  * How long Stop trading waits for Stonks to answer before it says trading
@@ -384,7 +380,41 @@ export class KillSheet {
       : this.portfolios.options().some((p) => p.trading === 'live'),
   );
 
+  /**
+   * The last press that may still land. The halt is recorded before the
+   * cancels go to the broker, so the live halt state can show it while the
+   * call still waits for a slow broker (REQ-PORT-HALT-9).
+   */
+  private readonly press = signal<{
+    body: KillSwitchRequest;
+    known: ReadonlySet<number>;
+    receipt: string;
+  } | null>(null);
+  private readonly landed = computed(() => {
+    const p = this.press();
+    if (!p) return null;
+    const meId = this.session.me()?.user_id ?? null;
+    return (
+      this.state
+        .active()
+        .find(
+          (h) =>
+            h.active &&
+            h.kind === 'kill' &&
+            h.scope === p.body.scope &&
+            (h.scope !== 'portfolio' || h.portfolio_id === p.body.portfolio_id) &&
+            (h.scope !== 'user' || h.user_id === meId) &&
+            (h.halt === 'all' || !!p.body.buys_only) &&
+            !p.known.has(h.id),
+        ) ?? null
+    );
+  });
+
   constructor() {
+    effect(() => {
+      const halt = this.landed();
+      if (halt) untracked(() => this.stopped(halt));
+    });
     const update = () => this.offline.set(globalThis.navigator?.onLine === false);
     globalThis.addEventListener?.('online', update);
     globalThis.addEventListener?.('offline', update);
@@ -405,10 +435,10 @@ export class KillSheet {
 
   /**
    * What the stop did, in plain words, for the rail (REQ-UX-SAFE-11):
-   * "Trading stopped for Main. 2 orders waiting for approval are held. 1
-   * working order is cancelled at your broker."
+   * "Trading stopped for Main. 2 orders waiting for approval are held." The
+   * rail adds what came of the cancels at the broker, as each result comes.
    */
-  private receipt(scope: KillScope, buysOnly: boolean, halt: HaltView): string {
+  private receipt(scope: KillScope, buysOnly: boolean): string {
     const who =
       scope === 'portfolio'
         ? (this.picked()?.name ?? t('this portfolio'))
@@ -423,16 +453,23 @@ export class KillSheet {
     const held = this.heldCount(scope);
     if (held === 1) parts.push(t('1 order waiting for approval is held.'));
     else if (held) parts.push(t('{n} orders waiting for approval are held.', { n: held }));
-    const cancels = halt.cancels_pending?.length ?? 0;
-    if (cancels === 1) parts.push(t('1 working order is cancelled at your broker.'));
-    else if (cancels) {
-      parts.push(t('{n} working orders are cancelled at your broker.', { n: cancels }));
-    }
     return parts.join(' ');
   }
 
+  /** The halt is on: the rail turns red at once and names what stopped. */
+  private stopped(halt: HaltView): void {
+    const press = this.press();
+    if (!press) return;
+    this.press.set(null);
+    // No toast competes with the rail (ux-ease, flow 1; REQ-UX-SAFE-11).
+    this.state.add(halt, press.receipt);
+    this.busy.set(false);
+    this.open.set(false);
+    void this.state.refresh();
+  }
+
   /** The kill call, or {@link NoAnswer} once the wait runs out. A late answer still lands. */
-  private killWithin(body: KillSwitchRequest, receipt: (h: HaltView) => string): Promise<HaltView> {
+  private killWithin(body: KillSwitchRequest, receipt: string): Promise<HaltView> {
     const call = this.api.kill(body);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const wait = new Promise<never>((_, reject) => {
@@ -443,7 +480,7 @@ export class KillSheet {
       // An answer after the wait ran out: the rail shows it at once.
       void call.then(
         (halt) => {
-          if (!this.open() || this.failure()) this.state.add(halt, receipt(halt));
+          if (!this.open() || this.failure()) this.state.add(halt, receipt);
         },
         () => undefined,
       );
@@ -451,7 +488,9 @@ export class KillSheet {
   }
 
   protected close(): void {
-    if (!this.busy()) this.open.set(false);
+    if (this.busy()) return;
+    this.press.set(null);
+    this.open.set(false);
   }
 
   protected async submit(): Promise<void> {
@@ -465,16 +504,15 @@ export class KillSheet {
     };
     this.busy.set(true);
     this.failure.set(null);
-    const receipt = (halt: HaltView) => this.receipt(scope, body.buys_only ?? false, halt);
+    const receipt = this.receipt(scope, body.buys_only ?? false);
+    const press = { body, receipt, known: new Set(this.state.active().map((h) => h.id)) };
+    this.press.set(press);
     try {
       const halt = await this.killWithin(body, receipt);
-      // The rail turns red at once and names what stopped; no toast competes
-      // with it (ux-ease, flow 1; REQ-UX-SAFE-11).
-      this.state.add(halt, receipt(halt));
-      this.busy.set(false);
-      this.open.set(false);
-      void this.state.refresh();
+      if (this.press() === press) this.stopped(halt);
     } catch (err) {
+      // The live halt state showed the stop before the call ended.
+      if (this.press() !== press) return;
       // The error interceptor already toasted the API's message. The sheet
       // stays open and says in one line that trading was NOT stopped. A press
       // that never reached Stonks also points to the broker, because the
@@ -485,9 +523,10 @@ export class KillSheet {
           why: t('Stonks did not answer in time. Try again, or stop at your broker.'),
           network: true,
         });
-        // If the stop did land, the next read turns the rail red.
+        // If the stop did land, this read shows it and the sheet closes.
         void this.state.refresh();
       } else {
+        this.press.set(null);
         const apiError = toApiError(err);
         this.failure.set({
           headline: apiError.isNetwork

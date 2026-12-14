@@ -3,7 +3,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { HaltsService } from '../../api/halts.service';
-import type { OrderDraftView } from '../../api/models';
+import type { HaltView, OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { ToastService } from '../../core/notify/toast.service';
@@ -11,7 +11,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { book } from '../../../testing/portfolio-fixtures';
 import { toApiError } from '../../core/http/api-error';
-import { BROKER_RUNBOOK_URL, KILL_ANSWER_MS, KillSheet } from './kill-sheet';
+import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
+import { KILL_ANSWER_MS, KillSheet } from './kill-sheet';
 
 describe('KillSheet', () => {
   function render(books = [book({ id: 'pf_1', name: 'Main', is_default: true })]) {
@@ -105,6 +106,7 @@ describe('KillSheet', () => {
       });
       const success = vi.fn();
       const add = vi.fn();
+      const active = signal<HaltView[]>([]);
       TestBed.configureTestingModule({
         providers: [
           { provide: HaltsService, useValue: { kill } },
@@ -116,6 +118,7 @@ describe('KillSheet', () => {
             provide: HaltStateService,
             useValue: {
               add,
+              active,
               refresh: vi.fn().mockResolvedValue(undefined),
               scopeText: () => () => 'Portfolio Main',
             },
@@ -144,7 +147,7 @@ describe('KillSheet', () => {
         fixture.detectChanges();
       };
       const line = () => el.querySelector('.waiting-line')?.textContent?.trim() ?? null;
-      return { fixture, el, pick, line, kill, success, add };
+      return { fixture, el, pick, line, kill, success, add, active };
     }
 
     it('names the waiting orders on the picked portfolio, and the count follows the scope', async () => {
@@ -193,8 +196,41 @@ describe('KillSheet', () => {
       await fixture.whenStable();
       expect(add).toHaveBeenCalledWith(
         expect.objectContaining({ id: 5 }),
-        'Trading stopped for Main. 2 orders waiting for approval are held. 2 working orders are cancelled at your broker.',
+        'Trading stopped for Main. 2 orders waiting for approval are held.',
       );
+    });
+
+    it('closes as soon as the halt shows, while the broker still answers (REQ-PORT-HALT-9)', async () => {
+      const { fixture, el, kill, add, active } = await open({});
+      let answer!: (v: unknown) => void;
+      kill.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const halt = {
+        id: 5,
+        kind: 'kill',
+        scope: 'portfolio',
+        portfolio_id: 'pf_main',
+        halt: 'all',
+        active: true,
+      } as HaltView;
+      // One that was on before the press is not this press.
+      active.set([{ ...halt, id: 4, halt: 'buys' }]);
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.open()).toBe(true);
+      // Another portfolio's halt is not this press either.
+      active.update((l) => [...l, { ...halt, id: 6, portfolio_id: 'pf_side' }]);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.open()).toBe(true);
+      active.update((l) => [...l, halt]);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.open()).toBe(false);
+      expect(add).toHaveBeenCalledWith(halt, 'Trading stopped for Main.');
+      // The late answer brings the results to the rail.
+      const done = { ...halt, cancels: [] };
+      answer(done);
+      await fixture.whenStable();
+      expect(add).toHaveBeenLastCalledWith(done, 'Trading stopped for Main.');
+      expect(fixture.componentInstance.open()).toBe(false);
     });
 
     it('sends once when the button is pressed twice (REQ-UX-MONEY-12)', async () => {

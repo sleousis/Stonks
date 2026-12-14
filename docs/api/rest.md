@@ -4312,11 +4312,27 @@ Results of one group of closed legs, money in the base currency.
 | `win_rate` | number \| null | yes |  |
 | `wins` | integer | yes |  |
 
+### HaltCancelView
+
+What became of one broker order Stop trading set out to cancel.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | string | yes |  |
+| `client_id` | string | yes |  |
+| `next_step` | "again" \| "by_hand" \| null | yes |  |
+| `portfolio_id` | string | yes |  |
+| `quantity` | number \| null | yes |  |
+| `side` | "buy" \| "sell" \| null | yes |  |
+| `status` | "waiting" \| "sent" \| "confirmed" \| "filled" \| "failed" | yes |  |
+| `ticker` | string \| null | yes |  |
+
 ### HaltView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `active` | boolean | yes |  |
+| `cancels` | list[[HaltCancelView](#haltcancelview)] | no |  |
 | `cancels_pending` | list[string] | no |  |
 | `clear_reason` | string \| null | yes |  |
 | `cleared_at` | string \| null | yes |  |
