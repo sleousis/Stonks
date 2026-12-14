@@ -53282,6 +53282,251 @@ export type ChooseLiveStopsResponses = {
 
 export type ChooseLiveStopsResponse = ChooseLiveStopsResponses[keyof ChooseLiveStopsResponses];
 
+export type ListPortfolioSharesData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/portfolios/{portfolio_id}/shares';
+};
+
+export type ListPortfolioSharesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListPortfolioSharesError = ListPortfolioSharesErrors[keyof ListPortfolioSharesErrors];
+
+export type ListPortfolioSharesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PagePortfolioShareView;
+};
+
+export type ListPortfolioSharesResponse = ListPortfolioSharesResponses[keyof ListPortfolioSharesResponses];
+
+export type SharePortfolioData = {
+    body: PortfolioShareCreate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/shares';
+};
+
+export type SharePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SharePortfolioError = SharePortfolioErrors[keyof SharePortfolioErrors];
+
+export type SharePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    201: PortfolioShareView;
+};
+
+export type SharePortfolioResponse = SharePortfolioResponses[keyof SharePortfolioResponses];
+
+export type UnsharePortfolioData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+        /**
+         * Share Id
+         */
+        share_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/shares/{share_id}';
+};
+
+export type UnsharePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UnsharePortfolioError = UnsharePortfolioErrors[keyof UnsharePortfolioErrors];
+
+export type UnsharePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UnsharePortfolioResponse = UnsharePortfolioResponses[keyof UnsharePortfolioResponses];
+
+export type GetPortfolioTradingScopeData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/trading-scope';
+};
+
+export type GetPortfolioTradingScopeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioTradingScopeError = GetPortfolioTradingScopeErrors[keyof GetPortfolioTradingScopeErrors];
+
+export type GetPortfolioTradingScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingScopeView;
+};
+
+export type GetPortfolioTradingScopeResponse = GetPortfolioTradingScopeResponses[keyof GetPortfolioTradingScopeResponses];
+
+export type SetPortfolioTradingScopeData = {
+    body: TradingScopeUpdate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/trading-scope';
+};
+
+export type SetPortfolioTradingScopeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPortfolioTradingScopeError = SetPortfolioTradingScopeErrors[keyof SetPortfolioTradingScopeErrors];
+
+export type SetPortfolioTradingScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingScopeView;
+};
+
+export type SetPortfolioTradingScopeResponse = SetPortfolioTradingScopeResponses[keyof SetPortfolioTradingScopeResponses];
+
 export type ListPriceAlertsData = {
     body?: never;
     path?: never;

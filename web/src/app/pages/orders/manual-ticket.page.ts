@@ -339,7 +339,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               } @else if (errors().side; as e) {
                 <span class="hint error" data-error="side">{{ e }}</span>
               } @else {
-                {{ 'Pick Buy or Sell. Your alert does not choose for you.' | t }}
+                {{ 'Pick buy or sell. Your alert does not choose for you.' | t }}
               }
             </span>
           </div>
@@ -1048,7 +1048,8 @@ export class ManualTicketPage implements OnInit {
   /** The halt that holds this order's side in the picked portfolio. */
   private readonly halt = computed(() => {
     const id = this.ctx.current()?.id;
-    return id ? this.halts.holding()(id, this.sideField()) : null;
+    // No side picked yet (from an alert): only a stop on all orders holds it.
+    return id ? this.halts.holding()(id, this.sideField() ?? 'sell') : null;
   });
   /** A halt on buys still lets a buy close a short, so look whether there is one. */
   private readonly holdings = resource({
@@ -1086,7 +1087,7 @@ export class ManualTicketPage implements OnInit {
   protected readonly errors = computed(() => {
     const out: TicketErrors = { ...this.serverErrors() };
     if (this.triedPlan()) this.planErrors(out);
-    if ((this.tried() || this.triedPlan()) && !this.sideField()) out.side = t('Pick Buy or Sell.');
+    if ((this.tried() || this.triedPlan()) && !this.sideField()) out.side = t('Pick buy or sell.');
     if (!this.tried()) return out;
     if (!this.tickerField().trim()) out.ticker = t('Enter a ticker, like AAPL.US.');
     const qty = Number(this.quantity());

@@ -985,6 +985,18 @@ describe('ManualTicketPage', () => {
       expect(review(el).disabled).toBe(false);
     });
 
+    it('holds a ticket from an alert only when all orders are stopped', async () => {
+      setup();
+      TestBed.inject(HaltStateService).add(halt('buys'));
+      const el = await render({ ticker: 'UP.US', alert: 'price.12' });
+      (await nextRequest(http, '/api/alert-triggers/price.12')).flush(trigger());
+      await settle();
+      expect(review(el).disabled).toBe(false);
+      TestBed.inject(HaltStateService).add({ ...halt('all'), id: 2 });
+      await settle();
+      expect(review(el).disabled).toBe(true);
+    });
+
     it('never holds a sell when only buys are stopped', async () => {
       setup();
       TestBed.inject(HaltStateService).add(halt('buys'));
@@ -1014,7 +1026,7 @@ describe('ManualTicketPage', () => {
     type(el, '#mo-reason', 'breakout held');
     await fixture.componentInstance.place();
     await settle();
-    expect(el.querySelector('[data-error="side"]')?.textContent).toContain('Pick Buy or Sell.');
+    expect(el.querySelector('[data-error="side"]')?.textContent).toContain('Pick buy or sell.');
     http.expectNone('/api/orders/manual/preview');
     pick(el, 'Side', 'Sell');
     await settle();

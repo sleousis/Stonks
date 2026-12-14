@@ -80,15 +80,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
 @Component({
   selector: 'app-waiting-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    PermissionNote,
-    TranslatePipe,
-    RouterLink,
-    SideTag,
-    ModeStamp,
-    RejectSheet,
-    HaltNote,
-  ],
+  imports: [PermissionNote, TranslatePipe, RouterLink, SideTag, ModeStamp, RejectSheet, HaltNote],
   template: `
     @if (count() > 0) {
       <section class="waiting band" aria-labelledby="home-waiting">

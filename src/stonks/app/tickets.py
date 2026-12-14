@@ -367,9 +367,7 @@ class TicketService:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
             stamps = BookStamps(state, self._ctx.settings)
             sure = _confirmed(state, [ticket])
-            view = _view(
-                ticket, names, self._costs(), stamps=stamps, confirmed=sure, shared=theirs
-            )
+            view = _view(ticket, names, self._costs(), stamps=stamps, confirmed=sure, shared=theirs)
         price_views(self._ctx, [view])
         return view
 
