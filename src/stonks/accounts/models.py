@@ -40,6 +40,9 @@ class Role(StrEnum):
     VIEWER = "viewer"
     TRADER = "trader"
     ADMIN = "admin"
+    #: The person who can stop all trading while the owner is away, and
+    #: nothing else (REQ-OPS-ABS-2, Owner OPS12).
+    DEPUTY = "deputy"
 
     @property
     def can_trade(self) -> bool:
@@ -48,6 +51,27 @@ class Role(StrEnum):
     @property
     def is_admin(self) -> bool:
         return self is Role.ADMIN
+
+    @property
+    def can_stop_all(self) -> bool:
+        """May stop trading in every portfolio."""
+        return self in (Role.ADMIN, Role.DEPUTY)
+
+
+def stored_role(role: Role | str) -> tuple[str, int]:
+    """``(users.role, users.is_deputy)`` for ``role``. A deputy is stored as
+    a viewer with a flag, so a query that reads ``role`` alone sees the role
+    with the fewest rights (migration ``117_deputy_role.sql``)."""
+    role = Role(role)
+    return (Role.VIEWER.value, 1) if role is Role.DEPUTY else (role.value, 0)
+
+
+def role_of_row(row: Any) -> Role:
+    """The role in a ``users`` row that has ``role`` and ``is_deputy``."""
+    keys = row.keys() if hasattr(row, "keys") else ()
+    if "is_deputy" in keys and row["is_deputy"]:
+        return Role.DEPUTY
+    return Role(row["role"])
 
 
 class Mode(StrEnum):
@@ -164,7 +188,7 @@ class User:
             kind=row["kind"],
             email=row["email"],
             display_name=row["display_name"],
-            role=Role(row["role"]),
+            role=role_of_row(row),
             status=row["status"],
             timezone=row["timezone"],
             created_at=row["created_at"],

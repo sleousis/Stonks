@@ -224,6 +224,7 @@ describe('AdminUsersPage', () => {
       'Viewer: sees everything and runs paper portfolios. No real money.',
       'Trader: follows strategies and approves orders on their own portfolios.',
       'Admin: everything, including people and settings.',
+      'Deputy: can stop all trading while you are away, and nothing else.',
     ]);
     expect(roles.find((r) => r.checked)?.value).toBe('trader');
     roles[0].click();

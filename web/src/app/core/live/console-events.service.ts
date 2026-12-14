@@ -159,7 +159,8 @@ export class ConsoleEventsService {
     let wait = this.retryMs;
     while (!signal.aborted) {
       let healthy = false;
-      if (this.session.canRead()) {
+      // A deputy has no stream: the 30 s poll tells them (REQ-OPS-ABS-2).
+      if (this.session.canRead() && this.session.me?.()?.role !== 'deputy') {
         try {
           healthy = await this.read(signal);
         } catch {

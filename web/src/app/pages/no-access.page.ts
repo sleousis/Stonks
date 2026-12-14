@@ -13,12 +13,14 @@ const ROLE_WORDS: Record<string, string> = {
   viewer: msg('viewers'),
   trader: msg('traders'),
   admin: msg('admins'),
+  deputy: msg('deputies'),
 };
 
 const ROLE_NAME: Record<string, string> = {
   viewer: msg('viewer'),
   trader: msg('trader'),
   admin: msg('admin'),
+  deputy: msg('deputy'),
 };
 
 /**

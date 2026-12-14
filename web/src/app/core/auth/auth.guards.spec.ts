@@ -56,6 +56,13 @@ describe('auth guards', () => {
       expect(language.followAccount).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a deputy on their one page (REQ-OPS-ABS-2)', async () => {
+      const deputy = fakeSession('signed-in', { ...TRADER, role: 'deputy' });
+      expect(serialize(await run(authGuard, deputy, '/orders?x=1'))).toBe('/deputy');
+      TestBed.resetTestingModule();
+      expect(await run(authGuard, deputy, '/deputy')).toBe(true);
+    });
+
     it('lets people through when reads are open (dev) or the API is down', async () => {
       expect(await run(authGuard, fakeSession('open'))).toBe(true);
       TestBed.resetTestingModule();

@@ -155,6 +155,12 @@ export const routes: Routes = withConsent([
     redirectTo: movedTo('/orders', { tab: 'approvals' }),
   },
   { path: 'subscriptions', pathMatch: 'full', redirectTo: '/' },
+  // A deputy's one page, without the app frame (REQ-OPS-ABS-1).
+  {
+    path: 'deputy',
+    data: { bare: true },
+    loadChildren: () => import('./pages/deputy/deputy.routes'),
+  },
   { path: 'studio', loadChildren: () => import('./pages/studio/studio.routes') },
   { path: 'lab', loadChildren: () => import('./pages/lab/lab.routes') },
   { path: 'data', loadChildren: () => import('./pages/data/data.routes') },

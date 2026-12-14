@@ -48,7 +48,7 @@ from stonks.accounts import (
 from stonks.accounts.consents import ConsentService, ConsentStatus
 from stonks.accounts.credential import Credential
 from stonks.accounts.deletion import AccountDeletion
-from stonks.accounts.models import UiLanguage
+from stonks.accounts.models import UiLanguage, stored_role
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
 from stonks.auth import lockout
@@ -1905,7 +1905,7 @@ class AuthService:
     ) -> UserAuthInfo:
         """Change role or status. Disabling revokes every session and token
         (the repository also pauses approve and auto follows), and a demotion
-        to viewer pauses them too. The last active
+        to viewer or deputy pauses them too. The last active
         admin can't be demoted or disabled."""
         require(principal, Permission.USERS_MANAGE)
         return self._update_user(principal.actor, user_id, role=role, status=status, ip=ip)
@@ -1935,7 +1935,11 @@ class AuthService:
                 if admins <= 1:
                     raise ConflictError("the last active admin can't be demoted or disabled")
             if role is not None and Role(role) is not user.role:
-                state.execute("UPDATE users SET role = ? WHERE id = ?", [Role(role).value, user_id])
+                base_role, is_deputy = stored_role(role)
+                state.execute(
+                    "UPDATE users SET role = ?, is_deputy = ? WHERE id = ?",
+                    [base_role, is_deputy, user_id],
+                )
                 AuditLog(state).record(
                     actor,
                     "user.role",
@@ -1946,7 +1950,7 @@ class AuthService:
                 )
                 self._notify(state, SecurityNotice(user_id, "role_changed", role=Role(role).value))
                 if not Role(role).can_trade:
-                    # a viewer may not trade: their books stop sending orders
+                    # a viewer or a deputy may not trade: their books stop sending orders
                     repo.pause_trading_follows(user_id, "user_viewer", actor=actor)
             if status is not None and status != user.status:
                 # Notices reach active accounts only, so the one about the

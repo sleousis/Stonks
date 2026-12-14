@@ -24,6 +24,13 @@ export function safeNext(next: string | null | undefined): string {
   return next;
 }
 
+/** The only page of a deputy (REQ-OPS-ABS-1). */
+export const DEPUTY_PATH = '/deputy';
+
+function isDeputyPage(url: string): boolean {
+  return url.split(/[?#]/, 1)[0] === DEPUTY_PATH;
+}
+
 /**
  * Every app page: signed in (session or API token), or reads are open (dev
  * profile, the console then works read-only as before). Otherwise the
@@ -38,7 +45,10 @@ export const authGuard: CanActivateFn = async (_route, state) => {
     case 'signed-in':
       // The account's language and its text first: pages read it when built.
       await language.followAccount();
-      return true;
+      // A deputy has one page. The server refuses them everything else.
+      return session.me()?.role === 'deputy' && !isDeputyPage(state.url)
+        ? router.parseUrl(DEPUTY_PATH)
+        : true;
     case 'open':
     case 'unreachable':
       return true;

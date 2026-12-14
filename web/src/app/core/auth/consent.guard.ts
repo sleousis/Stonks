@@ -8,7 +8,7 @@ import { SessionService } from './session.service';
  * open while a notice waits: stopping never does (Owner S10). The server
  * still asks for the notice before anything that opens a position.
  */
-const STOPPING_PAGES = ['/orders', '/tickets', '/ops/halts'] as const;
+const STOPPING_PAGES = ['/orders', '/tickets', '/ops/halts', '/deputy'] as const;
 
 function canStopThere(url: string): boolean {
   const path = url.split(/[?#]/, 1)[0];

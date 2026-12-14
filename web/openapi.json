@@ -1005,7 +1005,8 @@
           "lab_worker",
           "status_probe",
           "paper",
-          "deploy_agent"
+          "deploy_agent",
+          "stop"
         ],
         "title": "ApiScope",
         "type": "string"
@@ -15832,6 +15833,12 @@
             "default": 5,
             "minimum": 1.0,
             "title": "Delivery Waiting Minutes",
+            "type": "integer"
+          },
+          "deputy_sign_in_days": {
+            "default": 90,
+            "minimum": 1.0,
+            "title": "Deputy Sign In Days",
             "type": "integer"
           },
           "failed_signin_warn_per_day": {
@@ -41425,7 +41432,8 @@
         "enum": [
           "viewer",
           "trader",
-          "admin"
+          "admin",
+          "deputy"
         ],
         "title": "Role",
         "type": "string"
@@ -79061,7 +79069,7 @@
     },
     "/api/halts/kill": {
       "post": {
-        "description": "Stop new orders: every portfolio (``global``, admins only), all of\nyours (``user``) or one of yours (``portfolio``). ``buys_only`` stops\nbuys only, so sells and exits still go through and no position is\nclosed (``flatten`` is its deprecated name). Returns the open kill switch\nwhen one is already on at that scope.",
+        "description": "Stop new orders: every portfolio (``global``, admins and the deputy), all of\nyours (``user``) or one of yours (``portfolio``). ``buys_only`` stops\nbuys only, so sells and exits still go through and no position is\nclosed (``flatten`` is its deprecated name). Returns the open kill switch\nwhen one is already on at that scope.",
         "operationId": "engageKillSwitch",
         "requestBody": {
           "content": {
@@ -79144,7 +79152,7 @@
         "tags": [
           "halts"
         ],
-        "x-permission": "killswitch.user"
+        "x-permission": "trading.stop"
       }
     },
     "/api/halts/strategy-stops": {

@@ -27,6 +27,7 @@ const ROLE_LABEL: Readonly<Record<Role, string>> = {
   viewer: msg('Viewer'),
   trader: msg('Trader'),
   admin: msg('Admin'),
+  deputy: msg('Deputy'),
 };
 
 /**

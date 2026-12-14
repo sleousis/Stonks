@@ -25,7 +25,7 @@ import math
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from stonks.accounts import NotFound, UserRepository
+from stonks.accounts import NotFound, Role, UserRepository
 from stonks.accounts.credential import acting_through
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError
@@ -71,12 +71,13 @@ Clock = Callable[[], datetime]
 
 def principal_for(state: SqliteState, user_id: str) -> Principal | None:
     """The linked user as a principal, or ``None`` when the account is
-    gone or disabled."""
+    gone or disabled, or belongs to a deputy, who acts in the app only
+    (REQ-OPS-ABS-2)."""
     try:
         user = UserRepository(state).get(user_id)
     except NotFound:
         return None
-    if user.status != "active":
+    if user.status != "active" or user.role is Role.DEPUTY:
         return None
     return Principal.create(
         user_id=user.id,

@@ -18,6 +18,7 @@ from typing import Any
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.credential import Credential
+from stonks.accounts.models import role_of_row
 from stonks.assistant.model import ChatMessage, ToolCall
 from stonks.store.state import SqliteState
 
@@ -1280,8 +1281,8 @@ class ChatStore:
     def user_role(self, user_id: str) -> str | None:
         """The person's role as stored now (None: no such user)."""
         with self._open() as state:
-            rows = state.sql("SELECT role FROM users WHERE id = ?", [user_id])
-        return str(rows[0]["role"]) if rows else None
+            rows = state.sql("SELECT role, is_deputy FROM users WHERE id = ?", [user_id])
+        return role_of_row(rows[0]).value if rows else None
 
     # ---- summaries -----------------------------------------------------------------------
 
