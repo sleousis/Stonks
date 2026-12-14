@@ -29,6 +29,7 @@ from stonks.app.operations import PnlRowView, ShadowDecisionView
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
 from stonks.app.strategy_names import StrategyNamed
+from stonks.app.strategy_trials import strategy_trials
 from stonks.backtest import metrics
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
@@ -66,6 +67,8 @@ class LeaderboardRow(StrategyNamed):
     class_path: str
     status: str
     paper: PaperFigures
+    #: Settings the lab ever tried for it (P2), 0 when the lab never ran it.
+    n_trials: int = 0
     #: Filled orders this strategy placed in real (paper or live) books.
     book_trades: int
     #: When it last went live; null unless it is live now.
@@ -222,6 +225,7 @@ class LeaderboardService:
                         class_path=h.class_path,
                         status=h.status,
                         paper=figures,
+                        n_trials=strategy_trials(state, h.id, h.class_path),
                         book_trades=book_trades.get(h.id, 0),
                         live_since=_live_since(h.status, histories[h.id]),
                         survival_passed=sum(1 for r in reps if r.passed),

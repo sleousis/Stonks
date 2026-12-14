@@ -233,8 +233,8 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
       color: var(--muted);
       font-size: var(--text-xs);
     }
-    /* Narrower than its columns (tablets, small laptops): Trades and Tests
-       passed go; the strategy page shows both. Phones keep the card list. */
+    /* Narrower than its columns (tablets, small laptops): Days on trial,
+       Trades and Tests passed go; the strategy page shows them. Phones keep the card list. */
     .board {
       container: board / inline-size;
       min-width: 0;
@@ -335,6 +335,14 @@ export class RankedView {
       format: 'number',
       digits: 2,
       help: 'sharpe',
+    },
+    // How many settings the lab tried for it: a Sharpe never stands without it (P2).
+    {
+      key: 'n_trials',
+      label: msg('Settings tried'),
+      value: (r) => r.n_trials || null,
+      format: 'integer',
+      help: 'trials',
     },
     {
       key: 'days',

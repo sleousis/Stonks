@@ -268,15 +268,18 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
             </fieldset>
 
             <div class="actions">
-              <button
-                type="submit"
-                class="btn btn-primary"
-                [disabled]="starting() || !canRun()"
-                [attr.aria-busy]="starting()"
-              >
-                {{ starting() ? ('Starting…' | t) : ('Start research' | t) }}
-              </button>
-              <app-permission-note permission="lab.run" />
+              @if (canRun()) {
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  [disabled]="starting()"
+                  [attr.aria-busy]="starting()"
+                >
+                  {{ starting() ? ('Starting…' | t) : ('Start research' | t) }}
+                </button>
+              } @else {
+                <app-permission-note permission="lab.run" instead />
+              }
             </div>
           </form>
 

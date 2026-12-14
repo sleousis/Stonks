@@ -10862,6 +10862,57 @@ export type LabRunOutcome = {
 };
 
 /**
+ * LabRunPartial
+ */
+export type LabRunPartial = {
+    /**
+     * Has Verdict
+     *
+     * The run was judged before it ended. Its verdict is in the ledger.
+     */
+    has_verdict: boolean;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * N Trials Class
+     *
+     * Trials of the strategy across every recorded run (P2).
+     */
+    n_trials_class?: number;
+    /**
+     * N Trials Run
+     *
+     * Trials this run recorded.
+     */
+    n_trials_run?: number;
+    /**
+     * Reason
+     *
+     * Why it ended, in plain words; null for a plain cancel.
+     */
+    reason?: string | null;
+    /**
+     * Run Id
+     *
+     * The ledger run; null when it stopped before the search began.
+     */
+    run_id?: string | null;
+    /**
+     * Stages
+     *
+     * The run's stages, in order.
+     */
+    stages?: Array<LabStageView>;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
+    trials: LabRunTrials;
+};
+
+/**
  * LabRunRequest
  *
  * Tunes the class the ``strategy`` ref points at over its parameter
@@ -11097,9 +11148,17 @@ export type LabRunView = {
      */
     class_path: string;
     /**
+     * End
+     */
+    end?: string | null;
+    /**
      * Ensure Job Id
      */
     ensure_job_id?: string | null;
+    /**
+     * Fitted Sha256
+     */
+    fitted_sha256?: string | null;
     heatmap?: HeatmapView | null;
     /**
      * N Trials Class
@@ -11127,13 +11186,57 @@ export type LabRunView = {
      */
     run_id?: string;
     /**
+     * Start
+     */
+    start?: string | null;
+    /**
      * Survival Reports
      */
     survival_reports: Array<SurvivalReportView>;
     /**
+     * Validation End
+     */
+    validation_end?: string | null;
+    /**
+     * Validation Start
+     */
+    validation_start?: string | null;
+    /**
      * Verdict
      */
     verdict: 'pass' | 'fail';
+};
+
+/**
+ * LabStageView
+ *
+ * One stage of the run, as far as it got.
+ */
+export type LabStageView = {
+    /**
+     * Done
+     */
+    done?: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * State
+     */
+    state: 'done' | 'stopped' | 'not_reached';
+    /**
+     * Total
+     */
+    total?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
 };
 
 /**
@@ -11319,6 +11422,10 @@ export type LeaderboardRow = {
      * Live Since
      */
     live_since: string | null;
+    /**
+     * N Trials
+     */
+    n_trials?: number;
     paper: PaperFigures;
     /**
      * Rank
@@ -11604,6 +11711,12 @@ export type LedgerRunView = {
      * Trials this run evaluated.
      */
     n_trials: number;
+    /**
+     * N Trials Class
+     *
+     * Trials of this strategy class across every recorded run (what P2 counts).
+     */
+    n_trials_class: number;
     /**
      * Objective
      */
@@ -25488,6 +25601,10 @@ export type StrategyDetail = {
     kind?: string;
     metadata: StrategyMetadataView;
     /**
+     * N Trials
+     */
+    n_trials?: number;
+    /**
      * Name
      */
     name?: string;
@@ -26468,6 +26585,14 @@ export type SweepRequest = {
  */
 export type SweepResultView = {
     /**
+     * Cancelled
+     */
+    cancelled?: number;
+    /**
+     * End
+     */
+    end?: string | null;
+    /**
      * Errors
      */
     errors: number;
@@ -26483,6 +26608,14 @@ export type SweepResultView = {
      * Rows
      */
     rows: Array<SweepRowView>;
+    /**
+     * Start
+     */
+    start?: string | null;
+    /**
+     * Stopped
+     */
+    stopped?: boolean;
     /**
      * Universe
      */
@@ -26516,6 +26649,10 @@ export type SweepRowView = {
      */
     n_trials?: number;
     /**
+     * N Trials Class
+     */
+    n_trials_class?: number;
+    /**
      * Run Id
      */
     run_id?: string;
@@ -26538,7 +26675,7 @@ export type SweepRowView = {
     /**
      * Verdict
      */
-    verdict: 'pass' | 'fail' | 'error';
+    verdict: 'pass' | 'fail' | 'error' | 'cancelled';
 };
 
 /**
@@ -45645,6 +45782,98 @@ export type StartLabRunResponses = {
 };
 
 export type StartLabRunResponse = StartLabRunResponses[keyof StartLabRunResponses];
+
+export type GetLabRunPartialData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/lab/runs/{job_id}/partial';
+};
+
+export type GetLabRunPartialErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLabRunPartialError = GetLabRunPartialErrors[keyof GetLabRunPartialErrors];
+
+export type GetLabRunPartialResponses = {
+    /**
+     * Successful Response
+     */
+    200: LabRunPartial;
+};
+
+export type GetLabRunPartialResponse = GetLabRunPartialResponses[keyof GetLabRunPartialResponses];
+
+export type RegisterLabRunData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/lab/runs/{job_id}/register';
+};
+
+export type RegisterLabRunErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RegisterLabRunError = RegisterLabRunErrors[keyof RegisterLabRunErrors];
+
+export type RegisterLabRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: LabRunView;
+};
+
+export type RegisterLabRunResponse = RegisterLabRunResponses[keyof RegisterLabRunResponses];
 
 export type GetLabRunResultData = {
     body?: never;

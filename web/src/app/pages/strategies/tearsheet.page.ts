@@ -98,11 +98,18 @@ export class TearsheetPage {
     const num = (v: number | null | undefined) =>
       v === null || v === undefined ? NA : formatNumber(v, { digits: 2 });
     // Ratios over a few weeks say nothing: CAGR +109% after 10 days (R09).
+    // How many settings the lab ever tried for it: a Sharpe never stands without it (P2).
+    const tried = this.sheet.value().strategy.n_trials;
     const early = p.days < DAYS_FOR_RATIOS;
     return [
       { label: msg('Total return'), value: pct(p.total_return, true), help: 'total_return' },
       { label: 'CAGR', value: early ? t(TOO_EARLY) : pct(p.cagr, true), help: 'cagr' },
       { label: 'Sharpe', value: early ? t(TOO_EARLY) : num(p.sharpe), help: 'sharpe' },
+      {
+        label: msg('Settings tried'),
+        value: tried ? formatNumber(tried) : NA,
+        help: 'trials',
+      },
       { label: 'Sortino', value: early ? t(TOO_EARLY) : num(p.sortino), help: 'sortino' },
       { label: msg('Worst drop'), value: pct(p.max_drawdown), help: 'max_drawdown' },
       { label: msg('Volatility'), value: pct(p.volatility), help: 'volatility' },

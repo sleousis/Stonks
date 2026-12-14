@@ -31,6 +31,13 @@ from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
 from stonks.app.lab_outcome import outcome_of, price_currency, save_outcome
+from stonks.app.lab_register import (
+    LAB_ACTOR,
+    keep_fitted,
+    register_run,
+    registered_by_run,
+    registration_reason,
+)
 from stonks.app.lab_views import BenchmarkStatsView, EquityPoint
 from stonks.app.part_cursor import park_asked
 from stonks.app.run_limits import code_run_limit
@@ -274,9 +281,6 @@ _log = get_logger("stonks.app.lab")
 #: :meth:`~stonks.registry.store.StrategyRegistry.register`.
 RegisterFn = Callable[..., str]
 
-#: The actor of the ``status_changes`` row a lab registration writes.
-LAB_ACTOR = "lab"
-
 
 class LabRegisterFailed(AppError):
     """A finished run whose strategy could not be registered
@@ -285,11 +289,6 @@ class LabRegisterFailed(AppError):
 
     title = "Registration failed"
     code = "lab_register_failed"
-
-
-def registration_reason(run_id: str) -> str:
-    """The ``status_changes`` reason of a lab registration (REQ-LAB-XAREA-1)."""
-    return f"registered by lab run {run_id}"
 
 
 class _WindowRequest(BaseModel):
@@ -793,6 +792,16 @@ class LabRunView(BaseModel):
     robustness: Literal["survived", "did_not_survive"] = "did_not_survive"
     survival_reports: list[SurvivalReportView]
     registered_strategy_id: str | None
+    #: Set when the run passed and kept its fitted strategy (the hash of its
+    #: files), so ``POST /api/lab/runs/{job_id}/register`` can put it on
+    #: trial without a new run. Null once it is registered.
+    fitted_sha256: str | None = None
+    #: The days the run read, the ones the search tuned on, and the later
+    #: ones the benchmark comparison and the validation tests read.
+    start: date | None = None
+    end: date | None = None
+    validation_start: date | None = None
+    validation_end: date | None = None
     #: The run's id in the trial ledger (``lab_runs``).
     run_id: str = ""
     #: Tuning trials this run evaluated.
@@ -821,6 +830,12 @@ class LabExecution:
     registered_id: str | None
     #: The fitted strategy's validation-window benchmark comparison.
     benchmark: BenchmarkResult | None = None
+    #: The hash of the fitted strategy kept for a later registration.
+    fitted_sha256: str | None = None
+    #: The validation window (embargo applied).
+    validation: tuple[date, date] | None = None
+    #: The whole window.
+    window: tuple[date, date] | None = None
 
     def view(self) -> LabRunView:
         result = self.result
@@ -842,6 +857,11 @@ class LabExecution:
                 for r in result.survival_reports
             ],
             registered_strategy_id=self.registered_id,
+            fitted_sha256=self.fitted_sha256,
+            start=self.window[0] if self.window else None,
+            end=self.window[1] if self.window else None,
+            validation_start=self.validation[0] if self.validation else None,
+            validation_end=self.validation[1] if self.validation else None,
             run_id=result.run_id,
             n_trials_run=result.n_trials_run,
             n_trials_class=result.n_trials_class,
@@ -896,6 +916,7 @@ def execute_lab_run(
     shortfall: EnsureShortfall | None = None,
     family: str | None = None,
     job_id: str | None = None,
+    keep: bool = False,
 ) -> LabExecution:
     """Tune ``cls`` on ``lake`` and run the survival suite; the one lab-run
     code path (see the module doc).
@@ -915,6 +936,8 @@ def execute_lab_run(
     missing bars before the preflight (``stonks lab run --ensure-data``).
     ``shortfall`` is what a fetch that already ran could not get
     (REQ-DATA-ENS-10).
+    ``keep`` keeps the fitted strategy of a passing run that was not asked
+    to register, so it can go on trial later (REQ-LAB-XAREA-7).
     ``job_id`` (default: ``progress``'s job) links the ledger run to its
     job, so the trials so far can be read while it runs. The run reports
     its stages to the ambient progress tracker (``lab_run_stages``)."""
@@ -991,7 +1014,24 @@ def execute_lab_run(
         _log.info(
             "lab.registered", run_id=result.run_id, strategy_id=registered, verdict=result.verdict
         )
-    return LabExecution(result=result, registered_id=registered, benchmark=benchmark)
+    fitted: str | None = None
+    if keep and state is not None and registered is None:
+        artifacts = settings.registry.artifacts_dir
+        fitted = keep_fitted(StrategyRegistry(state=state, artifacts_dir=artifacts), result)
+    return LabExecution(
+        result=result,
+        registered_id=registered,
+        benchmark=benchmark,
+        fitted_sha256=fitted,
+        validation=_window_or_none(scoring_window(dataset, result.strategy)),
+        window=dataset.full_window,
+    )
+
+
+def _window_or_none(window: tuple[date, date]) -> tuple[date, date] | None:
+    """``window``, or ``None`` for an empty one (no session after the
+    embargo)."""
+    return window if window[0] <= window[1] else None
 
 
 def _run_parking(job: Any) -> RunParking | None:
@@ -1597,6 +1637,35 @@ class LabService:
             progress=progress,
             fixed_params=pinned_params(cls, request.strategy),
             shortfall=shortfall,
+            keep=progress is not None,
+        )
+
+    def lab_run_result(self, view: LabRunView) -> LabRunView:
+        """A finished run's stored result with the strategy it put on trial
+        since, if somebody registered it later (REQ-LAB-XAREA-7)."""
+        if view.registered_strategy_id is not None or view.verdict != "pass":
+            return view
+        with self._ctx.state() as state:
+            registered = registered_by_run(state, view.run_id)
+        if registered is None:
+            return view
+        return view.model_copy(update={"registered_strategy_id": registered, "fitted_sha256": None})
+
+    def register_run(self, job_id: str, view: LabRunView) -> LabRunView:
+        """Put the strategy a finished, passing run fitted on trial. The
+        job's owner becomes its author. Asking twice changes nothing."""
+        if view.registered_strategy_id is not None:
+            return view
+        strategy_id = register_run(
+            self._ctx,
+            job_id=job_id,
+            run_id=view.run_id,
+            class_path=view.class_path,
+            verdict=view.verdict,
+            sha256=view.fitted_sha256,
+        )
+        return view.model_copy(
+            update={"registered_strategy_id": strategy_id, "fitted_sha256": None}
         )
 
     def ensure_lab_data(
@@ -1651,6 +1720,12 @@ class LabService:
                 mirror_job_progress(ensure, final, f"Data job {job.id}")
                 if final.is_terminal:
                     break
+                # one job writes at a time: the run waits its turn (REQ-LAB-XAREA-5)
+                ensure.detail(
+                    "Waiting for the data writer"
+                    if final.status == "queued"
+                    else f"Data job {job.id}"
+                )
                 ctx.check_cancelled()
                 if not self._runner.is_tracked(job.id):
                     # read again: it may have ended since the wait gave up
@@ -1690,10 +1765,11 @@ class LabService:
         family: str | None = None,
         fixed_params: Mapping[str, Any] | None = None,
         shortfall: EnsureShortfall | None = None,
+        keep: bool = False,
     ) -> LabRunView:
         """Run :func:`execute_lab_run` for ``cls`` (``request.strategy`` is
         not resolved here) on this context's lake and state. ``family`` and
-        ``fixed_params`` and ``shortfall``: see :func:`execute_lab_run`. A
+        ``fixed_params``, ``shortfall`` and ``keep``: see :func:`execute_lab_run`. A
         code strategy has ``[sandbox] lab_run_timeout_seconds`` for the whole
         run (REQ-STRAT-CODE-6)."""
         limit = (
@@ -1717,6 +1793,7 @@ class LabService:
                     fixed_params=fixed_params,
                     family=family,
                     shortfall=shortfall,
+                    keep=keep,
                 )
         return execution.view()
 
@@ -1802,11 +1879,16 @@ class LabService:
                 rows.append(to_jsonable(asdict(row)))
                 job.cursor = {**_cursor(job), SWEEP_CURSOR: rows}
 
+            def planned(stopped: Callable[[list[SweepRow]], Any]) -> None:
+                # a cancel, or a stop by the app, keeps the finished rows
+                job.partial = lambda: stopped([SweepRow(**row) for row in rows])
+
             parts = {
                 "done": [SweepRow(**row) for row in rows],
                 "on_row": keep,
                 "checkpoint": lambda: _between_units(job),
                 "whole_rows": job.whole_units,
+                "on_plan": planned,
             }
         with self._ctx.lake() as lake:
             interrupt = job.interrupting(lake.interrupt) if job is not None else nullcontext()

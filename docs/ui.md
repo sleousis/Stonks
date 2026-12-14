@@ -424,7 +424,9 @@ check links straight to a prefilled run. `/lab?universe=` opens both forms
 with that stored universe picked. A universe's page (Test in the lab) and a
 screen saved as a universe link there. A backtest or plain lab run starts with
 no confirm; a run that may put a strategy on trial asks once, plainly. A
-finished run shows a next step: Put it on trial (a prefilled re-run),
+finished run shows a next step: Put it on trial (the finished run itself, no
+new run, when its hypothesis and premortem were written before it, else a
+prefilled re-run),
 what failed and "Change and run again", or Open strategy and Follow. Costs
 use the shared `<app-cost-field>` (`pages/lab/cost-field.ts`), and
 Studio's backtests default to the configured costs and run the same suites. Walk-forward,
@@ -870,9 +872,21 @@ top of Settings, System. It reads `GET /api/settings/system` through
   READ ONLY stamp. The approval ticket lists each of your portfolios that
   will trade the strategy with its own stamp and follow mode.
 - **Research, never money.** Lab and backtest results, the forecast fan and
-  generated option chains carry one muted line from `<app-research-only>`
-  ("Simulated research on past prices, nothing trades."). They never carry a
+  generated option chains carry one muted line from `<app-research-only>`.
+  A result with returns uses `kind="hypothetical"`: nothing trades, the
+  figures come from past prices with estimated costs, and they do not promise
+  future returns. A signal check uses `kind="simulated"`. They never carry a
   PAPER or LIVE stamp and never use brass.
+- **Scores carry their count.** A lab Sharpe or score always shows how many
+  settings were tried for that strategy (`scoreWithTries`, or a "Settings
+  tried" column or tile beside it). Every figure shows its unit or period
+  under it, and a missing one shows why (`figureNote`), never 0.
+- **Stopped runs.** A cancelled or timed-out lab run shows
+  `<app-lab-partial-result>`: "Stopped before the verdict", the stages that
+  finished and the settings it tried. A cancelled sweep keeps its finished
+  rows and marks the rest Cancelled.
+- **Buttons a role cannot use.** In the lab, `<app-permission-note instead>`
+  takes the button's place. It names the role and how to get it.
 - **Strategy status.** One vocabulary in `shared/governance-labels.ts`
   (`docs/design/vocabulary.md`): Put on trial, Approve, Back on trial,
   Retire, and the ladder Draft, On trial, Approved, Retired. A strategy is

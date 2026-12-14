@@ -23,6 +23,7 @@ import {
   pctOrNa,
 } from './result-figures';
 import { robustnessWords } from './robustness';
+import { scoreWithTries } from './tries';
 import { ValueText } from '../ui/value-text';
 import { ResearchOnly } from '../ui/research-only';
 
@@ -130,7 +131,7 @@ function paramText(v: unknown): string {
   template: `
     @let r = result();
     <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
-    <app-research-only kind="simulated" />
+    <app-research-only kind="hypothetical" />
     <div
       class="plain plain-verdict callout"
       [class.failed]="!held()"
@@ -167,6 +168,9 @@ function paramText(v: unknown): string {
     <p class="best-score muted">
       {{ 'Best score on past data (tuned): {score}' | t: { score: score() } }}
     </p>
+    @if (window(); as w) {
+      <p class="window muted">{{ w }}</p>
+    }
 
     @if (r.registered_strategy_id; as id) {
       <p class="registered">
@@ -226,7 +230,7 @@ function paramText(v: unknown): string {
     }
 
     @if (r.heatmap; as h) {
-      <section aria-labelledby="lr-heatmap-result-title">
+      <section class="heatmap" aria-labelledby="lr-heatmap-result-title">
         <h3 id="lr-heatmap-result-title">{{ 'Parameter heatmap' | t }}</h3>
         <app-param-heatmap [heatmap]="h" />
       </section>
@@ -241,6 +245,12 @@ function paramText(v: unknown): string {
         <h3 id="survival-title">
           {{ 'Robustness tests' | t }} <app-help-tip term="robustness_tests" />
         </h3>
+        <p class="muted units">
+          {{
+            'Sharpe, returns and costs are per year, and drops are over the whole period, unless a figure says otherwise.'
+              | t
+          }}
+        </p>
         <ul class="tests">
           @for (t of tests(); track t.id) {
             <li class="test" [class.failed]="!t.passed">
@@ -260,6 +270,9 @@ function paramText(v: unknown): string {
                       <dd class="num" [class.na]="m.value === missing">
                         <app-value [text]="m.value" />
                       </dd>
+                      @if (m.value === missing) {
+                        <dd class="why">{{ noFigure | t }}</dd>
+                      }
                     </div>
                   }
                 </dl>
@@ -274,6 +287,9 @@ function paramText(v: unknown): string {
                         <dd class="num" [class.na]="m.value === missing">
                           <app-value [text]="m.value" />
                         </dd>
+                        @if (m.value === missing) {
+                          <dd class="why">{{ noFigure | t }}</dd>
+                        }
                       </div>
                     }
                   </dl>
@@ -319,6 +335,22 @@ function paramText(v: unknown): string {
       margin: 0;
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
+    }
+    .heatmap {
+      min-width: 0;
+    }
+    .window,
+    .units {
+      margin: 0;
+      font-size: var(--text-sm);
+    }
+    .units {
+      margin-bottom: var(--space-2);
+    }
+    dd.why {
+      color: var(--muted);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-regular);
     }
     .hint {
       font-size: var(--text-sm);
@@ -418,6 +450,7 @@ function paramText(v: unknown): string {
 })
 export class LabRunResultView {
   protected readonly missing = MISSING;
+  protected readonly noFigure = msg('Not enough data to work it out');
   readonly result = input.required<LabRunView>();
   /** The strategy's plain name when the page knows it (else read from its class). */
   readonly strategyName = input<string | null>(null);
@@ -433,7 +466,18 @@ export class LabRunResultView {
   );
   protected readonly score = computed(() => {
     const s = this.result().best_score;
-    return s === null ? MISSING : formatNumber(s, { digits: 3 });
+    if (s === null) return t('not available, no setting ran to a score');
+    const r = this.result();
+    return scoreWithTries(formatNumber(s, { digits: 3 }), r.n_trials_class || r.n_trials_run);
+  });
+  /** The days the run read and the ones its search never saw. */
+  protected readonly window = computed(() => {
+    const r = this.result();
+    if (!r.start || !r.end) return null;
+    const all = t('Data from {start} to {end}.', { start: r.start, end: r.end });
+    if (!r.validation_start || !r.validation_end) return all;
+    const unseen = { start: r.validation_start, end: r.validation_end };
+    return `${all} ${t('The search never saw {start} to {end}.', unseen)}`;
   });
 
   /** The verdict in one plain sentence, naming what failed. */

@@ -11,7 +11,7 @@ import {
 import { benchmarkName, pctOrNa } from '../../shared/lab-results/result-figures';
 import { robustnessWords } from '../../shared/lab-results/robustness';
 import { testLabel } from '../../shared/lab-results/survival-tests';
-import { scoreText, settingLabel, settingText } from '../../shared/lab-results/trial-settings';
+import { settingLabel, settingText } from '../../shared/lab-results/trial-settings';
 import { zipLines } from '../studio/backtest-compare';
 import { intervalWord } from '../studio/rule-spec';
 import { type SpecLine, specLines } from '../studio/spec-words';
@@ -100,7 +100,7 @@ export function runGroups(
         row(msg('Status'), (r) => robustnessWords(r.robustness).label, 'lab_verdict'),
         row(msg('Settings tried'), (r) => whole(r.n_trials)),
         row(msg('Settings tried in all runs of the strategy'), (r) => whole(r.n_trials_class)),
-        row(msg('Best score on past data'), (r) => scoreText(r.best_score)),
+        row(msg('Best score on past data'), (r) => sharpeWithTries(r.best_score, r.n_trials_class)),
       ],
     },
     {

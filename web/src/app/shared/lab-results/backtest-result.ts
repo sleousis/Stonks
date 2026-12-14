@@ -11,6 +11,8 @@ import {
   FigureGrid,
   benchmarkFigures,
   benchmarkName,
+  figureNote,
+  headlineFigures,
   numOrNa,
   pctOrNa,
   rebase,
@@ -47,7 +49,7 @@ export function chartTime(timestamp: string, interval: string): string {
   template: `
     @let r = result();
     <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
-    <app-research-only kind="simulated" />
+    <app-research-only kind="hypothetical" />
     <p class="meta muted">
       <span class="num">{{ r.strategy_id }}</span> ·
       {{ '{interval} bars' | t: { interval: r.interval } }} ·
@@ -62,10 +64,9 @@ export function chartTime(timestamp: string, interval: string): string {
         [detail]="endValue()"
         [detailTone]="tone(r.final_return)"
       />
-      <app-stat-tile label="CAGR" [value]="pct(r.cagr, true)" />
-      <app-stat-tile label="Sharpe" [value]="num(r.sharpe, 2)" />
-      <app-stat-tile [label]="'Max drawdown' | t" [value]="pct(r.max_drawdown)" />
-      <app-stat-tile [label]="'Profit factor' | t" [value]="num(r.profit_factor, 2)" />
+      @for (f of headline(); track f.label) {
+        <app-stat-tile [label]="f.label" [value]="f.value" [detail]="note(f)" />
+      }
       @if (trades() !== null) {
         <app-stat-tile [label]="'Trades' | t" [value]="num(trades(), 0)" />
       }
@@ -213,6 +214,8 @@ export class BacktestResultView {
     return b ? benchmarkName(b) : t('Benchmark');
   });
 
+  protected readonly headline = computed(() => headlineFigures(this.result()));
+  protected readonly note = figureNote;
   protected readonly risk = computed(() => riskFigures(this.result()));
   protected readonly tradeStats = computed(() => {
     const t = this.result().trade_stats;

@@ -78,7 +78,7 @@ A Studio draft has its own backtest on its Test tab.
 A strategy On trial runs its own test book every trading run with simulated money. Its signals are real signals.
 
 - Studio: Put on trial, on the Ship tab of the draft. A trader may do this for their own draft.
-- Lab: after a test that held up, click Put it on trial. It fills in the form again with "Put it on trial if it passes" ticked. Start that lab run.
+- Lab: after a test that held up, click Put it on trial. It needs no new run. If you left out why it should work or what could go wrong, the Lab asks you to fill them in and run it again first.
 - Shell: `stonks lab run ... --register` puts it on trial when every robustness test passes.
 
 ### 5. What "turn it on" means when you only want alerts
