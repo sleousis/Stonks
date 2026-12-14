@@ -8403,7 +8403,7 @@
   "Failed, {reason}": "Απέτυχε, {reason}",
   "Research only, nothing trades.": "Μόνο έρευνα, τίποτα δεν συναλλάσσεται.",
   "Simulated research on past prices, nothing trades.": "Προσομοιωμένη έρευνα σε παλιές τιμές, τίποτα δεν συναλλάσσεται.",
-  "Your portfolios that will trade it": "Τα χαρτοφυλάκιά σας που θα τη χρησιμοποιούν για συναλλαγές",
+  "Portfolios that will trade it": "Χαρτοφυλάκια που θα τη χρησιμοποιούν για συναλλαγές",
   "Made by {author}.": "Δημιουργός: {author}.",
   "Its author is not recorded.": "Ο δημιουργός της δεν έχει καταγραφεί.",
   "Signals and strategies are not advice, and trading can lose money.": "Τα σήματα και οι στρατηγικές δεν είναι συμβουλές, και οι συναλλαγές μπορεί να φέρουν ζημιά.",
@@ -9399,5 +9399,16 @@
   "Wait for the approval email.": "Περιμένετε το email έγκρισης.",
   "The risk limits refuse this order. Each limit is listed below. Change the order to fit them.": "Τα όρια κινδύνου απορρίπτουν αυτή την εντολή. Κάθε όριο αναφέρεται παρακάτω. Αλλάξτε την εντολή ώστε να είναι μέσα στα όρια.",
   "The risk limits allow {allowed} of the {asked} you asked for. Accept the smaller order, or change yours.": "Τα όρια κινδύνου επιτρέπουν {allowed} από τα {asked} που ζητήσατε. Δεχτείτε τη μικρότερη εντολή ή αλλάξτε τη δική σας.",
-  "Time zone changed": "Η ζώνη ώρας άλλαξε"
+  "Time zone changed": "Η ζώνη ώρας άλλαξε",
+  "1 portfolio of someone else": "1 χαρτοφυλάκιο άλλου ατόμου",
+  "{count} portfolios of other people": "{count} χαρτοφυλάκια άλλων ατόμων",
+  "Stonks is not a broker and not an adviser.": "Το Stonks δεν είναι χρηματιστηριακή εταιρεία ούτε σύμβουλος.",
+  "Signals and strategies are not advice.": "Τα σήματα και οι στρατηγικές δεν είναι συμβουλές.",
+  "Backtest and paper results are hypothetical.": "Τα αποτελέσματα από δοκιμές στο παρελθόν και από εικονικές συναλλαγές είναι υποθετικά.",
+  "Live trading can lose money.": "Οι πραγματικές συναλλαγές μπορεί να φέρουν απώλειες.",
+  "Follow {name}?": "Να ακολουθήσετε τη στρατηγική {name};",
+  "This is the first strategy you follow. It trades pretend money only.": "Είναι η πρώτη στρατηγική που ακολουθείτε. Συναλλάσσεται μόνο με εικονικά χρήματα.",
+  "This is the first strategy you follow. It sends you alerts and trades nothing.": "Είναι η πρώτη στρατηγική που ακολουθείτε. Σας στέλνει ειδοποιήσεις και δεν κάνει συναλλαγές.",
+  "Days with no saved value are left blank.": "Οι ημέρες χωρίς αποθηκευμένη αξία μένουν κενές.",
+  "Last change": "Τελευταία αλλαγή"
 }

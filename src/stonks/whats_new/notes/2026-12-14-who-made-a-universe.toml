@@ -1,0 +1,10 @@
+kind = "better"
+link = "/universes"
+
+[title]
+en = "See who made a universe and who changed it"
+el = "Δείτε ποιος έφτιαξε ένα σύμπαν και ποιος το άλλαξε"
+
+[body]
+en = "Each universe (a saved list of tickers) now shows who made it and who changed it last. Old ones with nobody's name on them can still be read by everyone, but only an admin can change them."
+el = "Κάθε σύμπαν (μια αποθηκευμένη λίστα μετοχών) δείχνει τώρα ποιος το έφτιαξε και ποιος το άλλαξε τελευταίος. Τα παλιά που δεν έχουν όνομα διαβάζονται ακόμη από όλους, αλλά μόνο ένας διαχειριστής μπορεί να τα αλλάξει."

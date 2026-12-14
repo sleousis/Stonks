@@ -15360,6 +15360,14 @@
               }
             ]
           },
+          "other_follows": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OtherFollowsView"
+            },
+            "title": "Other Follows",
+            "type": "array"
+          },
           "passed": {
             "title": "Passed",
             "type": "boolean"
@@ -28931,6 +28939,35 @@
           "updated_at"
         ],
         "title": "OrphanedReviewView",
+        "type": "object"
+      },
+      "OtherFollowsView": {
+        "description": "Other people's portfolios that will trade the strategy, counted by\nfollow mode and stamp. Never whose they are.",
+        "properties": {
+          "live": {
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "portfolios": {
+            "title": "Portfolios",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "live",
+          "portfolios"
+        ],
+        "title": "OtherFollowsView",
         "type": "object"
       },
       "OutageView": {
@@ -54155,6 +54192,34 @@
       },
       "UniverseView": {
         "properties": {
+          "can_edit": {
+            "default": true,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -54234,6 +54299,17 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Name"
           },
           "refresh_error": {
             "anyOf": [
