@@ -108,6 +108,7 @@ CASES: dict[str, Case] = {
     "listScreenAlerts": _get("/api/screener/alerts", 200),
     "listScreenAlertEvents": _get("/api/screener/alerts/events", 200, screen_id="{screen}"),
     "evaluateScreenAlerts": Case("POST", "/api/screener/alerts/evaluate", status=403),
+    "getScreenAlertRunResult": _get("/api/screener/alerts/runs/{screen_job}/result", 403),
     "getScreenAlert": _get("/api/screener/screens/{screen}/alert", 404),
     "setScreenAlert": Case(
         "PUT", "/api/screener/screens/{screen}/alert", {"cadence": "daily"}, status=404
@@ -125,6 +126,13 @@ CASES: dict[str, Case] = {
         {"factor": "KMID", "universe_id": "{universe}", "as_of": "2026-03-31"},
         status=404,
     ),
+    "startFactorValues": Case(
+        "POST",
+        "/api/factors/values/jobs",
+        {"factor": "KMID", "universe_id": "{universe}", "as_of": "2026-03-31"},
+        status=404,
+    ),
+    "getFactorValuesResult": _get("/api/factors/values/jobs/{values_job}/result", 404),
     "startFactorTearsheet": Case(
         "POST",
         "/api/factors/tearsheets",
@@ -234,6 +242,9 @@ def alice_ids(client, people, settings) -> dict[str, str]:
     ids["tearsheet"] = done(
         "/api/factors/tearsheets", {"factor": "KMID", "universe_id": uid, **WINDOW}
     )
+    ids["values_job"] = done(
+        "/api/factors/values/jobs", {"factor": "KMID", "universe_id": uid, "as_of": "2026-03-31"}
+    )
     ids["screen"] = post(
         "/api/screener/screens", {"name": f"{SECRET} screen", "spec": {"universe_id": uid}}
     )["id"]
@@ -292,6 +303,7 @@ def test_she_still_sees_all_of_it(client, people, alice_ids):
         "getUniverseRefreshResult",
         "getUniverseEnsureResult",
         "getFactorTearsheetResult",
+        "getFactorValuesResult",
         "getScreen",
         "getScreenAlert",
         "getScreenJobResult",

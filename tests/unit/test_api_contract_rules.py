@@ -172,6 +172,7 @@ REVISABLE_READS: dict[tuple[str, str], str] = {
     ("get", "/api/insights/look-through"): "query",
     # factor values, screens over statements and factors
     ("post", "/api/factors/values"): "body",
+    ("post", "/api/factors/values/jobs"): "body",
     ("post", "/api/screener/run"): "body",
     ("post", "/api/screener/jobs"): "body",
     # option chains (quotes are kept by the day they were seen)
@@ -194,6 +195,8 @@ REVISABLE_WORDS = {
 #: Paths with such a word that are not reads of revisable data.
 NOT_REVISABLE = {
     ("get", "/api/statements/flags"),  # the audit's own flags, append only
+    # the answer of a job whose request named as_of
+    ("get", "/api/factors/values/jobs/{job_id}/result"),
 }
 
 
