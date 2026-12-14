@@ -90,6 +90,7 @@ describe('LedgerPage', () => {
     await settle();
     await labelsFrom(http, fixture);
     expect(el.textContent).toContain('60 runs');
+    expect(el.querySelector('app-research-only')!.textContent).toContain('Simulated research');
     expect(el.textContent).toContain('0.81');
     // The idea waits behind Details; the score names its objective.
     expect(el.querySelector('tbody')?.textContent).not.toContain('Trends persist for a few weeks.');

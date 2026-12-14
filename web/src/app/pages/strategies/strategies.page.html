@@ -27,6 +27,9 @@
   (selectedChange)="setView($event)"
 />
 
+<!-- Every view ranks or draws trial results (REQ-QUAL-COMP-2). -->
+<app-disclaimer class="trial-note" kind="paper" />
+
 @switch (shownView()) {
   @case ('ranked') {
     <div

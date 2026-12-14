@@ -19,6 +19,7 @@ from stonks.reporting.charts import line_chart
 from stonks.reporting.data import ReportData, StrategyPanel
 from stonks.reporting.html import CSS as _CSS
 from stonks.reporting.html import badge as _badge
+from stonks.reporting.html import disclaimer_footer
 from stonks.reporting.html import e as _e
 from stonks.reporting.html import money as _money
 from stonks.reporting.html import num as _num
@@ -231,6 +232,7 @@ $orders
 $strategies
 $tear_sheets
 </main>
+$disclaimer
 </body>
 </html>
 """
@@ -243,6 +245,7 @@ def render_html(data: ReportData) -> str:
         subtitle += f" · showing from {data.since.isoformat()} (returns from inception)"
     return _PAGE.substitute(
         css=_CSS,
+        disclaimer=disclaimer_footer(),
         subtitle=_e(subtitle),
         portfolio=_portfolio_section(data),
         positions=_positions_section(data),

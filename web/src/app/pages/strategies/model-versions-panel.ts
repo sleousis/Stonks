@@ -30,6 +30,7 @@ import {
   trainWindow,
   versionLook,
 } from '../../shared/model-versions';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { RetrainJob } from '../../shared/ui/retrain-job';
@@ -60,6 +61,7 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
     EmptyState,
     ErrorState,
     LoadingState,
+    Disclaimer,
   ],
   template: `
     <section class="panel" aria-labelledby="versions-title">
@@ -116,6 +118,7 @@ export const MANAGERS_ONLY = msg('Only the person who made this strategy or an a
               @let b = comparison()!;
               <div class="books" role="group" aria-labelledby="books-title">
                 <h4 id="books-title">{{ 'Test book against the model in use' | t }}</h4>
+                <app-disclaimer kind="paper" />
                 @if (b.days === 0) {
                   <p class="muted">
                     {{ 'No test book days yet. Both get a value after the next trading run.' | t }}

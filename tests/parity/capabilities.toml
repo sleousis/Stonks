@@ -1971,9 +1971,9 @@ mcp = { limited = "step-up: user admin is refused over MCP" }
 [[capability]]
 id = "signup.public"
 domain = "accounts"
-title = "Open sign-up: read the sign-up settings and notices, create an account, confirm the email, resend the link"
-routes = ["GET /api/auth/signup", "GET /api/auth/legal/{kind}", "POST /api/auth/signup", "POST /api/auth/signup/verify", "POST /api/auth/signup/resend"]
-console = ["getSignupConfig", "getLegalDocument", "signUp", "confirmEmail", "resendSignupLink"]
+title = "Open sign-up: read the sign-up settings, notices and contact address, create an account, confirm the email, resend the link"
+routes = ["GET /api/auth/signup", "GET /api/auth/legal/{kind}", "GET /api/auth/contact", "POST /api/auth/signup", "POST /api/auth/signup/verify", "POST /api/auth/signup/resend"]
+console = ["getSignupConfig", "getLegalDocument", "getContact", "signUp", "confirmEmail", "resendSignupLink"]
 cli = { limited = "a stranger signs up in the console; admins add people with stonks users create" }
 mcp = { limited = "public pages for people without an account; MCP always has one" }
 

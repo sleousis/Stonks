@@ -890,6 +890,15 @@ top of Settings, System. It reads `GET /api/settings/system` through
   rows and marks the rest Cancelled.
 - **Buttons a role cannot use.** In the lab, `<app-permission-note instead>`
   takes the button's place. It names the role and how to get it.
+- **Not advice, and simulated.** `<app-disclaimer>` reads one copy deck,
+  `shared/ui/disclaimer-copy.ts`. The shell shows its `advice` line under
+  every page (not advice, past results, you can lose money, backtest and
+  paper results are simulated). It is on by default: only a page that never
+  shows a strategy, signal, backtest or result says
+  `data: { disclaimer: false }` in `app.routes.ts`. A strategy's trial
+  results carry the `paper` line beside them, also under a LIVE stamp. The
+  downloadable reports end with the same `advice` line
+  (`src/stonks/reporting/html.py`), and a test holds the two together.
 - **Strategy status.** One vocabulary in `shared/governance-labels.ts`
   (`docs/design/vocabulary.md`): Put on trial, Approve, Back on trial,
   Retire, and the ladder Draft, On trial, Approved, Retired. A strategy is
@@ -1774,6 +1783,7 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 | Waiting for approval | `/signup/waiting` | Approval mode, after the email is confirmed. |
 | Forgot, reset password | `/password/forgot`, `/password/reset#t=...` | Reset by email link. No email on the server: ask an admin. |
 | Terms, Privacy, Risk | `/legal/:kind` | The notices, also opened in a sheet from the forms. |
+| Contact | `/legal/contact` | The contact address from System settings, or a line that says none is set. Linked from the landing page and every notice. |
 
 - All words come from one copy deck, `pages/signup/signup-copy.ts`.
 - Sign-in has a consent step (`/login?step=consent`): `consentGuard` sends a
