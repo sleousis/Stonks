@@ -2357,8 +2357,8 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `id` | string | yes | The value to send. |
 | `name` | [Text](#text) | yes |  |
-| `value` | string | yes |  |
 
 ### CatalogueInput
 

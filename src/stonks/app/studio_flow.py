@@ -110,7 +110,7 @@ class CatalogueInput(BaseModel):
 
 
 class CatalogueChoice(BaseModel):
-    value: str
+    id: str = Field(description="The value to send.")
     name: Text
 
 
@@ -590,7 +590,7 @@ def _block(block: Block) -> CatalogueBlock:
                 stamped=words.stamped,
                 choices=None
                 if choices is None
-                else [CatalogueChoice(value=c, name=Text.of(words.choices[c])) for c in choices],
+                else [CatalogueChoice(id=c, name=Text.of(words.choices[c])) for c in choices],
                 **fact,
             )
         )

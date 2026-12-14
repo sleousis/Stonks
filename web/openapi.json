@@ -5713,16 +5713,17 @@
       },
       "CatalogueChoice": {
         "properties": {
+          "id": {
+            "description": "The value to send.",
+            "title": "Id",
+            "type": "string"
+          },
           "name": {
             "$ref": "#/components/schemas/Text"
-          },
-          "value": {
-            "title": "Value",
-            "type": "string"
           }
         },
         "required": [
-          "value",
+          "id",
           "name"
         ],
         "title": "CatalogueChoice",

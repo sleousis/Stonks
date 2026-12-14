@@ -3174,11 +3174,13 @@ export type CatalogueBlock = {
  * CatalogueChoice
  */
 export type CatalogueChoice = {
-    name: Text;
     /**
-     * Value
+     * Id
+     *
+     * The value to send.
      */
-    value: string;
+    id: string;
+    name: Text;
 };
 
 /**
