@@ -20,7 +20,7 @@ This is not a quota: it never counts a day's use, only work at once.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from typing import Any, ClassVar
 
@@ -28,7 +28,7 @@ from stonks.app.errors import AppError
 from stonks.lab.governance import LAB_JOB_KINDS, LabFairnessSettings
 from stonks.store.state import SqliteState
 
-__all__ = ["LAB_JOB_KINDS", "LabFairness", "LabQueueFull"]
+__all__ = ["LAB_JOB_KINDS", "LabFairness", "LabQueueFull", "active_jobs", "is_exempt"]
 
 StateFactory = Callable[[], AbstractContextManager[SqliteState]]
 
@@ -50,7 +50,7 @@ class LabQueueFull(AppError):
         self.active = active
 
 
-def _exempt(state: SqliteState, owner_id: str | None) -> bool:
+def is_exempt(state: SqliteState, owner_id: str | None) -> bool:
     """Admins, service accounts and ownerless work are not capped."""
     if not owner_id:
         return True
@@ -60,13 +60,19 @@ def _exempt(state: SqliteState, owner_id: str | None) -> bool:
     return rows[0]["kind"] != "human" or rows[0]["role"] == "admin"
 
 
-def _count(state: SqliteState, owner_id: str, statuses: tuple[str, ...]) -> int:
-    kinds = ", ".join("?" for _ in LAB_JOB_KINDS)
+def active_jobs(
+    state: SqliteState,
+    owner_id: str,
+    statuses: tuple[str, ...],
+    job_kinds: Sequence[str] = LAB_JOB_KINDS,
+) -> int:
+    """How many jobs of ``job_kinds`` the person has in ``statuses``."""
+    kinds = ", ".join("?" for _ in job_kinds)
     wanted = ", ".join("?" for _ in statuses)
     rows = state.sql(
         f"SELECT COUNT(*) AS n FROM jobs WHERE owner_id = ? AND kind IN ({kinds})"
         f" AND status IN ({wanted})",
-        [owner_id, *LAB_JOB_KINDS, *statuses],
+        [owner_id, *job_kinds, *statuses],
     )
     return int(rows[0]["n"] or 0) if rows else 0
 
@@ -88,9 +94,9 @@ class LabFairness:
         person's cap of running plus queued jobs."""
         cfg = self._settings()
         with self._state() as state:
-            if _exempt(state, owner_id):
+            if is_exempt(state, owner_id):
                 return
-            active = _count(state, str(owner_id), ("queued", "running"))
+            active = active_jobs(state, str(owner_id), ("queued", "running"))
         if active >= cfg.max_running + cfg.max_queued:
             raise LabQueueFull(active, cfg.max_running, cfg.max_queued)
 
@@ -101,9 +107,9 @@ class LabFairness:
         if kind not in LAB_JOB_KINDS:
             return True
         with self._state() as state:
-            if _exempt(state, owner_id):
+            if is_exempt(state, owner_id):
                 return True
-            running = _count(state, str(owner_id), ("running",))
+            running = active_jobs(state, str(owner_id), ("running",))
         return running < self._settings().max_running
 
 

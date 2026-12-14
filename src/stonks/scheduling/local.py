@@ -82,6 +82,9 @@ register_action = LOCAL_ACTIONS.register
 
 class LocalExecutor(JobExecutor):
     backend = "local"
+    #: Its actions write the lake from this process with nothing else to
+    #: serialize them, so the lanes take turns on one thread.
+    concurrent_lanes = False
 
     def actions(self) -> set[str]:
         return set(LOCAL_ACTIONS.names())

@@ -8538,6 +8538,8 @@
   "Call expiry in days": "Λήξη δικαιώματος αγοράς σε ημέρες",
   "Covered call yields table": "Πίνακας αποδόσεων καλυμμένων δικαιωμάτων αγοράς",
   "Stored option chains table": "Πίνακας αποθηκευμένων αλυσίδων δικαιωμάτων",
+  "Waiting for a worker": "Αναμονή για διαθέσιμη διεργασία",
+  "{line}, number {position} in line": "{line}, θέση {position} στη σειρά",
   "None sent": "Δεν στάλθηκε κανένα",
   "{ratio}, limit {limit}": "{ratio}, όριο {limit}",
   "Order messages per filled order today": "Μηνύματα εντολών ανά εκτελεσμένη εντολή σήμερα",

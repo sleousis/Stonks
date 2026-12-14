@@ -101,9 +101,10 @@ const LANE_WAITS: Readonly<Record<string, string>> = {
   tick: msg('Waiting for the trading run lane'),
 };
 
-/** The line a queued job shows, with its lane when the server names one. */
-export function queuedText(lane: string | null | undefined): string {
-  return t((lane && LANE_WAITS[lane]) || 'Waiting for a worker');
+/** The line a queued job shows, with its lane and its place in line when the server gives them. */
+export function queuedText(lane: string | null | undefined, position?: number | null): string {
+  const line = t((lane && LANE_WAITS[lane]) || 'Waiting for a worker');
+  return position ? t('{line}, number {position} in line', { line, position }) : line;
 }
 
 /** "Stop this run" on lab runs, "Cancel job" on everything else. */

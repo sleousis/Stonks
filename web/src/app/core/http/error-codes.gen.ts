@@ -174,6 +174,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: true,
     generic: true,
   },
+  heavy_queue_full: {
+    status: 429,
+    meaning: 'You have too many data or export jobs waiting.',
+    action: 'Wait for one to finish, or cancel one.',
+    refusal: false,
+    generic: false,
+  },
   idempotency_key_in_flight: {
     status: 409,
     meaning: 'The first request with this key is still running.',

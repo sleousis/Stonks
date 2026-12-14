@@ -16292,6 +16292,17 @@
               }
             ]
           },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
           "result": {
             "title": "Result"
           },
@@ -16348,7 +16359,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -16526,7 +16538,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -18098,7 +18111,8 @@
               "running",
               "succeeded",
               "failed",
-              "cancelled"
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status",
             "type": "string"
@@ -75252,7 +75266,8 @@
                     "running",
                     "succeeded",
                     "failed",
-                    "cancelled"
+                    "cancelled",
+                    "interrupted"
                   ],
                   "type": "string"
                 },
@@ -105848,6 +105863,14 @@
       "meaning": "Your role cannot do this.",
       "refusal": true,
       "status": 403
+    },
+    {
+      "action": "Wait for one to finish, or cancel one.",
+      "code": "heavy_queue_full",
+      "generic": false,
+      "meaning": "You have too many data or export jobs waiting.",
+      "refusal": false,
+      "status": 429
     },
     {
       "action": "Wait a moment, then send it again with the same key.",

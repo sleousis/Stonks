@@ -20,6 +20,7 @@ import { RouterLink } from '@angular/router';
 
 import { JobsApiService } from '../../api/jobs-api.service';
 import { LabService, type LabRunTrialsView } from '../../api/lab.service';
+import { jobBroke } from '../../api/models';
 import type {
   BacktestRequest,
   BacktestResult,
@@ -735,7 +736,7 @@ export class LabPage {
     if (this.followed()?.jobId !== jobId) return;
     this.history.reload();
     if (last?.status === 'succeeded') await this.loadResult(jobId, kind);
-    else if (last?.status === 'failed') this.announcement.set(t(KIND_WORDS[kind].stopped));
+    else if (jobBroke(last?.status)) this.announcement.set(t(KIND_WORDS[kind].stopped));
     else if (last?.status === 'cancelled') this.announcement.set(t(KIND_WORDS[kind].cancelled));
   }
 

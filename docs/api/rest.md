@@ -927,6 +927,7 @@ it leaves a `request.refused` row in the audit log.
 | `error` | 400 | The request failed for a reason with no code of its own. | Read the detail, fix the request and try again. |
 | `eval_gate` | 409 | The model did not pass the assistant's evaluation. | Pick a model that passed, or run the evaluation again. |
 | `forbidden` | 403 | Your role cannot do this. | Ask an admin if you need it. Audited. |
+| `heavy_queue_full` | 429 | You have too many data or export jobs waiting. | Wait for one to finish, or cancel one. |
 | `idempotency_key_in_flight` | 409 | The first request with this key is still running. | Wait a moment, then send it again with the same key. |
 | `idempotency_key_required` | 400 | This write needs an Idempotency-Key header. | Send a fresh key with the request. |
 | `idempotency_key_reused` | 422 | The Idempotency-Key was used for a different request. | Send a fresh key. |
@@ -4191,12 +4192,13 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `parked` | boolean | no |  |
 | `progress` | number | yes |  |
 | `progress_tree` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
+| `queue_position` | integer \| null | no |  |
 | `result` | any | no |  |
 | `server_time` | date-time \| null | no |  |
 | `stalled_since` | date-time \| null | no |  |
 | `stalled_step` | string \| null | no |  |
 | `started_at` | date-time \| null | no |  |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |
 
@@ -4219,7 +4221,7 @@ One ``data:`` payload of the job event stream.
 | `server_time` | date-time \| null | no |  |
 | `stalled_since` | date-time \| null | no |  |
 | `stalled_step` | string \| null | no |  |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |
 
@@ -4435,7 +4437,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `run_id` | string \| null | no |  |
 | `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
-| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `total_planned` | integer \| null | no |  |
 | `trials` | list[[LabTrialView](#labtrialview)] | no |  |
 | `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |

@@ -103,9 +103,15 @@ class BackupService:
         self._ctx = context
         self._runner = runner
         runner.register(BACKUP_JOB, self._handle, lock="lake_write", restart="wait")
-        # A restore is never started again by itself after a restart.
+        # A restore is never started again by itself after a restart, and
+        # never stopped half way by the time limit.
         runner.register(
-            RESTORE_JOB, self._handle_restore, lock="lake_write", restart="wait", requeue=False
+            RESTORE_JOB,
+            self._handle_restore,
+            lock="lake_write",
+            restart="wait",
+            requeue=False,
+            time_limited=False,
         )
 
     def submit(

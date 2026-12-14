@@ -367,6 +367,25 @@ class Services:
                 open_lake=context.lake,
             ),
         )
+        # REQ-QUAL-RES-7: every background job has a time limit
+        runner.set_time_limit(lambda: 60.0 * context.settings.jobs.timeout_minutes)
+        # REQ-QUAL-RES-14: one person's fetches and exports never fill the
+        # shared queues
+        from stonks.app.job_fairness import HeavyJobCap
+
+        runner.set_submit_gate(
+            HeavyJobCap(
+                context.state,
+                lambda: runner.fair_share_kinds,
+                lambda: context.settings.jobs.max_heavy_per_person,
+            ).check
+        )
+        # REQ-LAB-PAR-6: every lab pool of this process shares the
+        # [lab.parallel] cap, so concurrent lab jobs never start more
+        # worker processes than it and the tick and the API stay responsive
+        from stonks.lab.parallel import PROCESS_BUDGET
+
+        PROCESS_BUDGET.configure(settings.lab.parallel)
         # P49: a lab job whose progress stops for the health check's limit
         # reads as stalled on every job read (REQ-LAB-RUN-13)
         runner.store.stall_after_seconds = lambda: (

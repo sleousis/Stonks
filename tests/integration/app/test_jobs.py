@@ -208,7 +208,7 @@ def test_a_second_cancel_is_a_no_op(store):
         runner.shutdown()
 
 
-def test_recover_interrupted_marks_unfinished_jobs_failed(store):
+def test_recover_interrupted_marks_unfinished_jobs_interrupted(store):
     queued = store.create("demo", {})
     running = store.create("demo", {})
     assert store.claim(running.id)
@@ -219,10 +219,17 @@ def test_recover_interrupted_marks_unfinished_jobs_failed(store):
     assert store.recover_interrupted() == 2
     for jid in (queued.id, running.id):
         job = store.get(jid)
-        assert job.status == "failed"
+        assert job.status == "interrupted" and job.is_terminal
         assert "interrupted" in (job.error or "")
         assert job.finished_at is not None
     assert store.get(finished.id).status == "succeeded"
+
+    # its own state in the list filter too, never counted as failed
+    broken = store.create("demo", {})
+    store.claim(broken.id)
+    store.finish(broken.id, "failed", error="broke")
+    assert {j.id for j in store.list(status="interrupted").items} == {queued.id, running.id}
+    assert [j.id for j in store.list(status="failed").items] == [broken.id]
 
 
 def test_bounded_concurrency(store):

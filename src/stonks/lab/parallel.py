@@ -67,6 +67,12 @@ in the machine's memory less ``memory_reserve_gb`` (each lab worker holds
 the run's bars and a strategy's caches, so a wide universe can run out of
 memory before it runs out of cores).
 
+Over every run in the process, :data:`PROCESS_BUDGET` holds the worker
+processes the pools use at once to the ``[lab.parallel]`` cap (the app
+sets it at start). A pool asks it for its workers; when the budget has
+fewer than two left the work runs in-process instead, so two lab jobs in
+the general job pool never start twice the cap (REQ-LAB-PAR-6).
+
 A lab run sets its ``[lab.parallel]`` worker count as the run's cap
 (``LabRunner`` does this): inside it no pool, in the tuner, the heatmap or
 any survival test, uses more workers than the cap, whatever the test's
@@ -103,6 +109,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.core.cancel import checkpoint as job_checkpoint
 from stonks.core.progress import WorkerMessage, WorkerReporter, current, step, tracking
 from stonks.core.protocols import Strategy
 from stonks.lab.lake_copy import copy_universe_lake
@@ -165,6 +172,56 @@ class ParallelSettings(BaseModel):
             return None
         free_gb = total / 1024**3 - self.memory_reserve_gb
         return max(1, int(free_gb // self.worker_memory_gb))
+
+
+class ProcessBudget:
+    """The worker processes every pool of this process may run at once.
+
+    ``cap=None`` grants whatever a pool asks. A reservation that would get
+    fewer than two processes gets none: its work then runs in-process, the
+    calling thread, which starts no extra process."""
+
+    def __init__(self, cap: int | None = None) -> None:
+        self._lock = threading.Lock()
+        self._in_use = 0
+        self._cap: int | None = None
+        self.set_cap(cap)
+
+    @property
+    def cap(self) -> int | None:
+        return self._cap
+
+    @property
+    def in_use(self) -> int:
+        return self._in_use
+
+    def set_cap(self, cap: int | None) -> None:
+        if cap is not None and cap < 1:
+            raise ValueError("cap must be >= 1")
+        self._cap = cap
+
+    def configure(self, settings: ParallelSettings) -> None:
+        """Cap at ``settings``' resolved worker count (``[lab.parallel]``)."""
+        self.set_cap(settings.resolved_workers())
+
+    @contextmanager
+    def reserve(self, wanted: int) -> Iterator[int]:
+        """Hold up to ``wanted`` processes; yields the pool size to use
+        (1 means run in-process)."""
+        with self._lock:
+            granted = wanted if self._cap is None else min(wanted, self._cap - self._in_use)
+            if granted < 2:
+                granted = 0
+            self._in_use += granted
+        try:
+            yield max(granted, 1)
+        finally:
+            with self._lock:
+                self._in_use -= granted
+
+
+#: The process-wide budget every :func:`run_tasks` pool reserves from.
+PROCESS_BUDGET = ProcessBudget()
 
 
 def physical_memory_bytes() -> int | None:
@@ -341,7 +398,32 @@ def _run[T, R](
     on_result: Callable[[int, R], None] | None,
     counter: _Counter | None,
 ) -> list[R]:
-    workers = planned_workers(len(tasks), max_workers=max_workers, settings=settings)
+    args = (task_fn, tasks, setup, payload, settings, root_seed, checkpoint, on_result, counter)
+    wanted = planned_workers(len(tasks), max_workers=max_workers, settings=settings)
+    if wanted <= 1:
+        return _run_planned(1, *args)
+    with PROCESS_BUDGET.reserve(wanted) as workers:
+        if workers < wanted:
+            _log.info("parallel.budget_limited", wanted=wanted, workers=workers)
+        return _run_planned(workers, *args)
+
+
+def _run_planned[T, R](
+    workers: int,
+    task_fn: Callable[[Any, T], R],
+    tasks: list[T],
+    setup: Callable[[Any], Any] | None,
+    payload: Any,
+    settings: ParallelSettings | None,
+    root_seed: int | None,
+    checkpoint: Callable[[], None] | None,
+    on_result: Callable[[int, R], None] | None,
+    counter: _Counter | None,
+) -> list[R]:
+    """:func:`_run` with its pool size settled (1 runs in-process). Without
+    a ``checkpoint`` of its own the running job's is used, so a cancel or the
+    time limit stops every pool."""
+    checkpoint = checkpoint or job_checkpoint
     seeds: list[int | None] = (
         list(task_seeds(root_seed, len(tasks))) if root_seed is not None else [None] * len(tasks)
     )

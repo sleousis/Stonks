@@ -197,11 +197,27 @@ class IngestService:
         items = [_run_view(_clean(r), admin=admin) for r in df.to_dict(orient="records")]
         return Page[IngestRunView](items=items, total=total, limit=limit, offset=offset)
 
-    def submit(self, request: IngestRequest, *, owner_id: str | None = None) -> Job:
+    def submit(
+        self, request: IngestRequest, *, owner_id: str | None = None, priority: bool = False
+    ) -> Job:
+        """Queue an ingest on the ``lake_write`` lane. ``priority`` (the
+        scheduled price ingest a tick depends on) starts before older
+        waiting lake writes (REQ-OPS-SCHED-20)."""
         self._validate(request)
         if request.kind != "borrow":
             self._ctx.build_source(request.source)  # fail fast when it isn't configured
-        return self._runner.submit(INGEST_JOB, request.model_dump(mode="json"), owner_id=owner_id)
+        return self._runner.submit(
+            INGEST_JOB, request.model_dump(mode="json"), owner_id=owner_id, priority=priority
+        )
+
+    def submit_as(self, request: IngestRequest, principal: Principal) -> Job:
+        """Queue an ingest for ``principal``. The scheduler's price ingest (a
+        service account's) is trading work and goes first in the lane."""
+        return self.submit(
+            request,
+            owner_id=principal.user_id,
+            priority=principal.kind == "service" and request.kind == "prices",
+        )
 
     def run(self, request: IngestRequest, progress: JobContext | None = None) -> IngestResultView:
         self._validate(request)

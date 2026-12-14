@@ -30,7 +30,7 @@ class AccountService:
         self._runner = runner
         self.quotas = quotas
         self.exports = DataExportService(context.state, data_dir=lambda: data_dir(context))
-        runner.register(EXPORT_JOB, self._handle_export, restart="rerun")
+        runner.register(EXPORT_JOB, self._handle_export, restart="rerun", fair_share=True)
 
     # ---- quotas ----------------------------------------------------------------
 
@@ -45,6 +45,7 @@ class AccountService:
         if principal.via != "session" or not principal.mfa_fresh:
             raise StepUpRequired("confirm your second factor in the web app first")
         self.quotas.check(principal.user_id, "data_exports_per_day")
+        self._runner.check_submit(EXPORT_JOB, principal.user_id)  # before the export row exists
         info = self.exports.create(principal.user_id, actor=principal.actor, ip=ip)
         job = self._runner.submit(EXPORT_JOB, {"export_id": info.id}, owner_id=principal.user_id)
         self.exports.attach_job(info.id, job.id)
