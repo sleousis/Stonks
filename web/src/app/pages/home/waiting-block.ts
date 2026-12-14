@@ -11,10 +11,12 @@ import { RouterLink } from '@angular/router';
 import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatQuantity } from '../../core/format/format';
+import { HaltStateService } from '../../core/halts/halt-state.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { HaltNote } from '../../shared/ui/halt-note';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
 import { RejectSheet } from '../tickets/reject-sheet';
@@ -77,7 +79,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
 @Component({
   selector: 'app-waiting-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, SideTag, ModeStamp, RejectSheet],
+  imports: [TranslatePipe, RouterLink, SideTag, ModeStamp, RejectSheet, HaltNote],
   template: `
     @if (count() > 0) {
       <section class="waiting band" aria-labelledby="home-waiting">
@@ -113,6 +115,9 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                 </button>
               }
             </div>
+            @if (r.run.portfolioId !== picked()) {
+              <app-halt-note [portfolioId]="r.run.portfolioId" approvals />
+            }
             @if (r.rows.length) {
               <ul class="tickets">
                 @for (t of r.rows; track t.id) {
@@ -154,6 +159,11 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                   </li>
                 }
               </ul>
+            }
+            @if (r.run.portfolioId === picked() && pickedHalted()) {
+              <p class="line held">
+                {{ 'You can still approve. The orders wait and go out once trading resumes.' | t }}
+              </p>
             }
           </div>
         }
@@ -286,6 +296,16 @@ export class WaitingBlock {
   private readonly session = inject(SessionService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly ticketCount = inject(TicketCountService);
+  private readonly halts = inject(HaltStateService);
+  /**
+   * The portfolio Today is about. Its halt is said once, at the top of the
+   * page, so its run only adds what that means for approving.
+   */
+  protected readonly picked = computed(() => this.portfolios.current()?.id ?? null);
+  protected readonly pickedHalted = computed(() => {
+    const id = this.picked();
+    return !!id && !!this.halts.onPortfolio()(id);
+  });
   private readonly rejectSheet = viewChild(RejectSheet);
   private readonly store = inject(HomeStore);
 
@@ -368,6 +388,8 @@ export class WaitingBlock {
   /** Take decided tickets off the block at once, before the next read. */
   private drop(ids: readonly string[]): void {
     const gone = new Set(ids);
+    // A read that failed meanwhile has no list to change.
+    if (!this.store.tickets.hasValue()) return;
     this.store.tickets.update((list) => (list ?? []).filter((t) => !gone.has(t.id)));
   }
 

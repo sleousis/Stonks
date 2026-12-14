@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  booleanAttribute,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 
 import { SessionService } from '../../core/auth/session.service';
 import type { Permission } from '../../core/auth/permissions';
@@ -11,6 +18,13 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
  *
  *   <button class="btn" [disabled]="!session.can('operations.run')">Run tick</button>
  *   <app-permission-note permission="operations.run" />
+ *
+ * `instead` is for a note that takes the button's place: it names the role
+ * the action needs and says how to ask for it.
+ *
+ *   @if (canRun()) { <button>Run</button> } @else {
+ *     <app-permission-note permission="lab.run" instead />
+ *   }
  */
 @Component({
   selector: 'app-permission-note',
@@ -46,6 +60,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 })
 export class PermissionNote {
   readonly permission = input.required<Permission>();
+  readonly instead = input(false, { transform: booleanAttribute });
   private readonly session = inject(SessionService);
-  protected readonly reason = computed(() => this.session.whyNot(this.permission()));
+  protected readonly reason = computed(() =>
+    this.instead()
+      ? this.session.howToGet(this.permission())
+      : this.session.whyNot(this.permission()),
+  );
 }

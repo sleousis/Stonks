@@ -100,7 +100,7 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
   consent_missing: {
     status: 422,
     meaning: 'A required agreement box is not ticked.',
-    action: 'Tick the box and send the form again.',
+    action: 'Check the box and send the form again.',
     refusal: false,
     generic: false,
   },
@@ -254,7 +254,7 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
   lab_register_failed: {
     status: 500,
     meaning: 'The lab run finished but its strategy could not be saved.',
-    action: 'Nothing was registered. Try the run again.',
+    action: 'Nothing was put on trial. Try the run again.',
     refusal: false,
     generic: false,
   },

@@ -250,8 +250,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `check_model_swap`
 
-The swap check of a candidate against the live version: model
-book days, drawdown and return against the live model over the same
+The swap check of a candidate against the version in use: test
+book days, drawdown and return against the model in use over the same
 days, each with value, limit and pass or fail. Read it before
 swap_model_version: an override skips exactly these checks.
 
@@ -317,7 +317,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_broker`
 
-The broker production ticks trade through: kind (simulated/alpaca), paper, allow_live and whether credentials are configured (keys are never shown). Read-only.
+The broker trading runs trade through: kind (simulated/alpaca), paper, allow_live and whether credentials are configured (keys are never shown). Read-only.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -494,7 +494,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_golive_report`
 
-The go-live gate for one strategy: every check of its paper period
+The approval check for one strategy: every check of its paper period
 (days, trades, drawdown, Sharpe against the backtest, MinTRL, ...)
 with its value, limit and pass or fail, and the verdict. Read it
 before promote_strategy: an override skips exactly these checks.
@@ -509,7 +509,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `get_health_report`
 
 Operational health (every `stonks health` check): bar freshness, stuck
-ticks and ingest runs, recent ingest failures; see `healthy`.
+trading runs and data updates, recent data update failures; see `healthy`.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -584,10 +584,11 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `get_leaderboard`
 
 Every strategy ranked by its verdict, with its paper result: total
-return, CAGR, Sharpe, Sortino, worst drawdown, trades in the model
-book and in real books, survival tests passed and the go-live
-verdict. ``figures`` gives the source, period and lab trials to quote
-with any return; when ``too_early`` is true quote only the days.
+return, CAGR, Sharpe, Sortino, worst drawdown, trades in the test
+book and in real books, survival tests passed and the approval
+check's verdict. ``figures`` gives the source, period and lab trials
+to quote with any return; when ``too_early`` is true quote only the
+days.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -635,8 +636,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_live_gate_report`
 
-What a promotion to the next stage needs, checked now. A check
-with passed = null has no data yet and does not block. Promoting is
+What the move to the next stage needs, checked now. A check
+with passed = null has no data yet and does not block. Moving up is
 done in the web app with a fresh second factor, never here.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
@@ -662,10 +663,10 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_live_path`
 
-Every gate left between paper and live for a portfolio, in order
-(paper days, a recent replay, the go-live check, the broker, the
+Every gate left between paper and real money for a portfolio, in order
+(paper days, a recent replay, the approval check, the broker, the
 owner's account checks, each stage gate, broker paper sessions, the
-kill switch drill, the allocation), each with its state and the one
+Stop trading drill, the allocation), each with its state and the one
 action that clears it. Checked now, read only.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
@@ -676,7 +677,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_live_risk`
 
-One of your portfolios on its latest tick day: one-day 95% and
+One of your portfolios on its latest trading day: one-day 95% and
 99% VaR and expected shortfall (fractions of value, loss positive),
 the rolling VaR violation ratio (1.0 is right, outside 0.5 to 1.5
 means the risk model is off) with its Kupiec p-value, and per
@@ -705,7 +706,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 A portfolio's live stage (sim_paper, gateway_readonly, broker_paper, live_small,
 live_scale), its stage changes, and the last sessions' gate metrics:
 orders sent, rejected and stuck, fills with no commission, the TCA
-gap, the book's and the model book's returns, and drift.
+gap, the book's and the test book's returns, and drift.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -744,7 +745,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_model_calibration`
 
-Live calibration of a classifier version's probability forecasts:
+Calibration since the swap of a classifier version's probability forecasts:
 Brier score against the base rate, skill, expected calibration error
 and the reliability table. Empty for a model with no forecasts.
 
@@ -951,7 +952,7 @@ No inputs.
 
 The newest second-source price check: each held and signalled
 ticker's vendor close and adjusted return against a second source,
-and the tickers whose opening orders the tick holds (`held`). Null
+and the tickers whose opening orders the trading run holds (`held`). Null
 before the first check.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
@@ -1032,7 +1033,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_shadow_pnl`
 
-Daily P&L of one shadow strategy's virtual portfolio.
+Daily P&L of the test book of one strategy on trial.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1064,8 +1065,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_strategy_history`
 
-A strategy's audited status changes (actor, reason, override, go-live
-result), oldest first.
+A strategy's audited status changes (actor, reason, override, approval
+check result), oldest first.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1075,9 +1076,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_stream_status`
 
-The live intraday engine: live or not, its market, the dead-man
+The intraday engine: running or not, its market, the dead-man
 (`silent` after no bar close for `deadman_minutes` in market hours), the
-stream (connected, last event age, bars built, late ticks), dispatch lag
+stream (connected, last event age, bars built, late prices), dispatch lag
 and event to order latency. `engine_state` is `off`, `not_started`,
 `starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`
 and `streaming_note` say in one sentence what that means. `engines` is
@@ -1141,8 +1142,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 One strategy on one page: paper figures (with ``figures``: their
 source, period and whether it is too early) and value curve, monthly
-returns, recent model-book trades, survival verdicts, the go-live
-report and the status history.
+returns, recent test book trades, survival verdicts, the approval
+check and the status history.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1152,7 +1153,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_tick`
 
-One production tick run with the orders it placed in your
+One trading run with the orders it placed in your
 portfolios (or in ``portfolio_id`` only).
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
@@ -1372,7 +1373,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_halts`
 
-Halts you can see, newest first: the kill switch, circuit-breaker
+Halts you can see, newest first: Stop trading, circuit-breaker
 trips (month loss, week loss, latched drawdown) and the operational
 halt. By default only those in force today.
 
@@ -1394,7 +1395,7 @@ No inputs.
 
 ### `list_ingest_runs`
 
-Market-data ingest runs (source, kind, tickers ok/failed, status).
+Market-data updates (source, kind, tickers ok/failed, status).
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1409,7 +1410,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 Intraday P&L and risk snapshots of one of your portfolios for one
 day, newest first, one every few minutes of the session: realised
-and unrealised P&L from live marks, fees, the day's return, the
+and unrealised P&L at the latest prices, fees, the day's return, the
 drawdown from the day's high, gross and net exposure, and how many
 held names had a stale or missing mark. `note` says so in one
 sentence while intraday P&L is turned off.
@@ -1427,14 +1428,14 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_jobs`
 
-Background jobs (backtests, lab runs, ingests, ticks), newest first.
+Background jobs (backtests, lab runs, data updates, trading runs), newest first.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" \| null | no | `null` |  |
-| `kind` | string \| null | no | `null` | backtest, lab_run, ingest, tick, studio_backtest, studio_lab_run |
+| `kind` | string \| null | no | `null` | `backtest`, `lab_run`, `ingest`, `tick`, `studio_backtest`, `studio_lab_run` |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 
@@ -1486,7 +1487,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_model_candidates`
 
-Every candidate model version running as a model book, across strategies.
+Every candidate model version running as a test book, across strategies.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1497,8 +1498,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_model_versions`
 
-A strategy's model versions, oldest first: the live one, candidates
-running as model books beside it, and archived, rejected or failed fits.
+A strategy's model versions, oldest first: the one in use, candidates
+running as test books beside it, and archived, rejected or failed fits.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1563,7 +1564,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_orders`
 
-Orders placed by production ticks, newest first, with optional filters.
+Orders placed by trading runs, newest first, with optional filters.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1589,7 +1590,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_portfolio_snapshots`
 
-Portfolio history: one snapshot per production tick, newest first.
+Portfolio history: one snapshot per trading run, newest first.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1755,7 +1756,7 @@ No inputs.
 
 ### `list_shadow_decisions`
 
-Virtual orders shadow strategies placed (never sent to a broker), newest first.
+Orders of the test books of strategies on trial (never sent to a broker), newest first.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1769,8 +1770,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_shadow_pnl`
 
-Latest value, return and worst drawdown of every shadow strategy's
-virtual portfolio: paper results. ``figures`` gives the period to
+Latest value, return and worst drawdown of the test book of every
+strategy on trial: paper results. ``figures`` gives the period to
 quote; when ``too_early`` is true quote only the days.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
@@ -1797,7 +1798,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_sources`
 
-Market-data sources an ingest can name, which is the default, and whether each is configured.
+Market-data sources a data update can name, which is the default, and whether each is configured.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1853,7 +1854,7 @@ No inputs.
 
 ### `list_survival_presets`
 
-The named survival suites (quick, standard, promotion) and the tests in each.
+The named survival suites (`quick`, `standard`, `promotion`) and the tests in each.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1894,7 +1895,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `list_ticks`
 
-Production tick runs, newest first. Summaries show the global
+Trading runs, newest first. Summaries show the global
 outcome and the parts about your own portfolios only.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
@@ -1922,7 +1923,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `ticker` | string \| null | no | `null` | one ticker, e.g. AAPL.US |
 | `portfolio_id` | string \| null | no | `null` |  |
 | `strategy_id` | string \| null | no | `null` | rows this strategy owned or scored |
-| `tick_id` | string \| null | no | `null` | one tick |
+| `tick_id` | string \| null | no | `null` | one trading run |
 | `since` | string \| null | no | `null` | YYYY-MM-DD |
 | `limit` | integer | no | `20` |  |
 | `offset` | integer | no | `0` |  |
@@ -1980,7 +1981,7 @@ No inputs.
 
 ### `live_risk`
 
-Deprecated alias of get_live_risk. One of your portfolios on its latest tick day: one-day 95% and
+Deprecated alias of get_live_risk. One of your portfolios on its latest trading day: one-day 95% and
 99% VaR and expected shortfall (fractions of value, loss positive),
 the rolling VaR violation ratio (1.0 is right, outside 0.5 to 1.5
 means the risk model is off) with its Kupiec p-value, and per
@@ -2136,7 +2137,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 Poll a job until it finishes or the timeout passes. Returns
 {"timed_out": bool, "job": {...}, "result": {...} | null}: once the job
 succeeded, "result" is its typed result (BacktestResult, LabRunView,
-SignalICView, ingest or tick result); otherwise null and the job carries its error.
+SignalICView, data update or trading run result); otherwise null and the
+job carries its error.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2196,10 +2198,10 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `cancel_job`
 
 Stop one of your background jobs: a queued job never starts, a
-running lab run stops at its next trial and a running ingest after
+running lab run stops at its next trial and a running data update after
 the ticker in flight (both end cancelled). Other running jobs cannot
-be interrupted (409). Ticks and ingests need an admin; for an
-ingest, cancel_ingest previews first.
+be interrupted (409). Trading runs and data updates need an admin; for a
+data update, cancel_ingest previews first.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2226,9 +2228,9 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `create_price_alert`
 
 Create a price alert on a ticker or one of your watchlists. It is
-checked on daily closes, not live prices, after the close is
-ingested (check_minutes_after_close in the answer), and sent through your notification
-channels (push, email, Telegram) with your quiet hours. It fires
+checked on daily closes, not real-time prices, once the close is
+stored (check_minutes_after_close in the answer), and sent through
+your notification channels (push, email, Telegram) with your quiet hours. It fires
 once and turns itself off unless trigger_mode is every.
 
 Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
@@ -2384,7 +2386,7 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 
 ### `run_ingest`
 
-Queue a market-data ingest into the lake from the configured vendor,
+Queue a market-data update into the lake from the configured vendor,
 or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
 the job; use wait_for_job for the outcome.
 
@@ -2395,7 +2397,7 @@ Safety: writes, non-destructive, not idempotent, open world. Needs confirm: no.
 | `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` | data source; the default one when left out (see list_sources) |
 | `tickers` | list[string] \| null | no | `null` | instrument ids; or use exchange |
-| `exchange` | string \| null | no | `null` | ingest a whole exchange |
+| `exchange` | string \| null | no | `null` | update a whole exchange |
 | `since` | date \| null | no | `null` | YYYY-MM-DD |
 | `until` | date \| null | no | `null` | YYYY-MM-DD |
 | `interval` | string \| null | no | `null` | for intraday, e.g. 5m; for aggregate the stored interval |
@@ -2469,7 +2471,7 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `universe_id` | string \| null | no | `null` | a stored universe (see list_universes): its point-in-time members, delisted names included, instead of typed tickers |
 | `strategies` | list[string] \| null | no | `null` | strategy ids (e.g. momentum), class names or module:Class. default every catalogued strategy |
 | `exclude` | list[string] \| null | no | `null` | strategies to leave out |
-| `preset` | "quick" \| "standard" \| "promotion" \| null | no | `null` | named survival suite when survival_tests is omitted (default: promotion when registering, else quick) |
+| `preset` | "quick" \| "standard" \| "promotion" \| null | no | `null` | named survival suite when survival_tests is omitted (default: `promotion` when registering, else `quick`) |
 | `survival_tests` | list[string] \| null | no | `null` | survival suite for every strategy, the server default when omitted |
 | `tuner` | string | no | `"random"` | a tuner: grid, random, optuna, prescreen or another from list_lab_tuners |
 | `objective` | string | no | `"sharpe"` | an objective: sharpe, cagr, final_return, sortino, calmar, sharpe_dd, multi, a cv_ variant or another from list_lab_objectives |
@@ -2508,7 +2510,7 @@ trials for the goal and runs them under the session's budgets. Every
 proposal is recorded with its hypothesis first, every trial is counted
 in the trial ledger, validation windows start after the model's
 training cutoff, and every window ends before the lab's lockbox,
-which a session never opens. It never registers or promotes a
+which a session never opens. It never registers or approves a
 strategy. Returns the job; use wait_for_job, then
 get_research_session.
 
@@ -2615,7 +2617,7 @@ Need `confirm=true` to act. Without it they return a preview and change nothing.
 
 ### `cancel_ingest`
 
-Cancel an ingest job: a queued one never runs, a running one stops
+Cancel a data update job: a queued one never runs, a running one stops
 once the ticker in flight is stored (the tickers before it stay).
 Needs an admin; the cancel is audited. Without confirm=true returns
 a preview (status, kind, ticker count) and changes nothing.
@@ -2760,7 +2762,7 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 
 ### `disable_draft`
 
-Move a registered draft's strategy back to shadow (stops trading it).
+Move a registered draft's strategy back on trial (stops trading it).
 Needs a reason. Without confirm=true returns a preview and changes nothing.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
@@ -2773,8 +2775,8 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 
 ### `enable_draft`
 
-Promote a registered draft's strategy to active so production ticks rank
-and trade it. Same go-live gate as promote_strategy (override=true needs a
+Approve a registered draft's strategy (`active`) so trading runs rank
+and trade it. Same approval check as promote_strategy (override=true needs a
 reason of at least 20 characters). Without confirm=true returns a preview
 (survival results, warnings) and changes nothing. Enabling needs a fresh
 second factor (STRAT3), which an MCP token never has: with confirm=true
@@ -2787,7 +2789,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 | `draft_id` | string | yes |  |  |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 | `reason` | string \| null | no | `null` | why (logged in the audit trail); required for demotions and overrides |
-| `override` | boolean | no | `false` | promote without a passing go-live check; needs a reason of at least 20 characters |
+| `override` | boolean | no | `false` | approve without a passing approval check; needs a reason of at least 20 characters |
 
 ### `engage_kill_switch`
 
@@ -2877,10 +2879,10 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **
 | `train_ratio` | number | no | `0.7` |  |
 | `interval` | string | no | `"1d"` |  |
 | `seed` | integer | no | `0` |  |
-| `register_strategy` | boolean | no | `false` | register the result in shadow status whatever the verdict (needs confirm=true) |
-| `register_if_passes` | boolean | no | `false` | register the result in shadow only if every survival test passes (needs confirm=true) |
+| `register_strategy` | boolean | no | `false` | put the result on trial whatever the verdict (needs confirm=true) |
+| `register_if_passes` | boolean | no | `false` | put the result on trial only if every survival test passes (needs confirm=true) |
 | `confirm` | boolean | no | `false` | must be true with register_strategy / register_if_passes; otherwise a preview |
-| `preset` | "quick" \| "standard" \| "promotion" \| null | no | `null` | named survival suite when survival_tests is omitted (default: promotion when registering, else quick) |
+| `preset` | "quick" \| "standard" \| "promotion" \| null | no | `null` | named survival suite when survival_tests is omitted (default: `promotion` when registering, else `quick`) |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| null | no | `null` | transaction-cost preset (see list_cost_models); default [backtest.costs] |
 | `hypothesis` | string \| null | no | `null` | the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep |
 | `premortem` | string \| null | no | `null` | how the strategy is expected to fail; recorded |
@@ -2890,8 +2892,8 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **
 
 ### `place_order`
 
-Place a manual order on one of your portfolios. It goes through the
-kill switch, every halt and every risk rule, like a strategy's order.
+Place a manual order on one of your portfolios. It goes through
+Stop trading, every halt and every risk rule, like a strategy's order.
 Without confirm=true returns the preview (what would be placed, the
 risk rules' adjustments) and places nothing. Real-money books are
 refused here: place those in the web app with a fresh second factor.
@@ -2913,11 +2915,11 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 
 ### `promote_strategy`
 
-Promote a strategy to active so production ticks rank and trade it.
-Needs a passing go-live check, or override=true with a reason of at
+Approve a strategy (status `active`) so trading runs rank and trade it.
+Needs a passing approval check, or override=true with a reason of at
 least 20 characters; the change is audited. Without confirm=true
 returns a preview (current status, survival results, warnings) and
-changes nothing. Promoting can start real money, so it needs a fresh
+changes nothing. Approving can start real money, so it needs a fresh
 second factor (STRAT3), which an MCP token never has: with
 confirm=true this tool refuses and points at the web app.
 
@@ -2928,7 +2930,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 | `strategy_id` | string | yes |  |  |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 | `reason` | string \| null | no | `null` | why (logged in the audit trail); required for demotions and overrides |
-| `override` | boolean | no | `false` | promote without a passing go-live check; needs a reason of at least 20 characters |
+| `override` | boolean | no | `false` | approve without a passing approval check; needs a reason of at least 20 characters |
 
 ### `refresh_universe`
 
@@ -2945,8 +2947,8 @@ Safety: writes, destructive, idempotent, open world. Needs confirm: **yes**.
 
 ### `register_draft`
 
-Register a draft's strategy in shadow (virtual portfolio, never traded
-until enabled). Without confirm=true returns a preview and changes nothing.
+Put a draft's strategy on trial (a test book, never traded until
+enabled). Without confirm=true returns a preview and changes nothing.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
 
@@ -2957,7 +2959,7 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 
 ### `reject_model_version`
 
-Drop a candidate version: its model book stops and it can never
+Drop a candidate version: its test book stops and it can never
 swap in. Needs a reason. Without confirm=true returns a preview and
 changes nothing.
 
@@ -2986,7 +2988,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 ### `retrain_models`
 
 Queue a retrain. Each fit becomes a candidate version that runs as
-a model book; nothing trades until a swap. When a pending
+a test book; nothing trades until a swap. When a pending
 job already covers the request, that job is returned. Without
 confirm=true returns a preview and queues nothing.
 
@@ -3025,10 +3027,10 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **
 | `train_ratio` | number | no | `0.7` |  |
 | `interval` | string | no | `"1d"` |  |
 | `seed` | integer | no | `0` |  |
-| `register_strategy` | boolean | no | `false` | register the result in shadow status whatever the verdict (needs confirm=true) |
-| `register_if_passes` | boolean | no | `false` | register the result in shadow only if every survival test passes (needs confirm=true) |
+| `register_strategy` | boolean | no | `false` | put the result on trial whatever the verdict (needs confirm=true) |
+| `register_if_passes` | boolean | no | `false` | put the result on trial only if every survival test passes (needs confirm=true) |
 | `confirm` | boolean | no | `false` | must be true with register_strategy / register_if_passes; otherwise a preview |
-| `preset` | "quick" \| "standard" \| "promotion" \| null | no | `null` | named survival suite when survival_tests is omitted (default: promotion when registering, else quick) |
+| `preset` | "quick" \| "standard" \| "promotion" \| null | no | `null` | named survival suite when survival_tests is omitted (default: `promotion` when registering, else `quick`) |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| null | no | `null` | transaction-cost preset (see list_cost_models); default [backtest.costs] |
 | `hypothesis` | string \| null | no | `null` | the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep |
 | `premortem` | string \| null | no | `null` | how the strategy is expected to fail; recorded |
@@ -3067,10 +3069,10 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **
 | `train_ratio` | number | no | `0.7` |  |
 | `interval` | string | no | `"1d"` |  |
 | `seed` | integer | no | `0` |  |
-| `register_strategy` | boolean | no | `false` | register the result in shadow status whatever the verdict (needs confirm=true) |
-| `register_if_passes` | boolean | no | `false` | register the result in shadow only if every survival test passes (needs confirm=true) |
+| `register_strategy` | boolean | no | `false` | put the result on trial whatever the verdict (needs confirm=true) |
+| `register_if_passes` | boolean | no | `false` | put the result on trial only if every survival test passes (needs confirm=true) |
 | `confirm` | boolean | no | `false` | must be true with register_strategy / register_if_passes; otherwise a preview |
-| `preset` | "quick" \| "standard" \| "promotion" \| null | no | `null` | named survival suite when survival_tests is omitted (default: promotion when registering, else quick) |
+| `preset` | "quick" \| "standard" \| "promotion" \| null | no | `null` | named survival suite when survival_tests is omitted (default: `promotion` when registering, else `quick`) |
 | `cost_model` | "zero" \| "realistic" \| "ibkr_tiered" \| "ibkr_fixed" \| null | no | `null` | transaction-cost preset (see list_cost_models); default [backtest.costs] |
 | `hypothesis` | string \| null | no | `null` | the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep |
 | `premortem` | string \| null | no | `null` | how the strategy is expected to fail; recorded |
@@ -3083,9 +3085,9 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: **
 
 ### `run_tick`
 
-Queue one production tick (rank active strategies, then trade the winner).
+Queue one trading run (rank active strategies, then trade the winner).
 Dry run by default. Without confirm=true returns a preview and queues
-nothing. A real tick (dry_run=false) needs a reason, and is refused unless
+nothing. A real trading run (dry_run=false) needs a reason, and is refused unless
 GET /api/brokers reports a simulated or paper broker.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
@@ -3157,7 +3159,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 
 ### `shadow_strategy`
 
-Move a strategy to shadow: evaluated on a virtual portfolio, never traded.
+Put a strategy on trial: it runs on a test book and is never traded.
 Needs a reason. Without confirm=true returns a preview and changes nothing.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
@@ -3184,8 +3186,8 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 
 ### `swap_model_version`
 
-Make a candidate version live, so the next tick trades it. Needs a
-passing swap check, or override=true with a reason of at least 20
+Put a candidate version in use, so the next trading run trades it.
+Needs a passing swap check, or override=true with a reason of at least 20
 characters, and the change is audited. Without confirm=true returns
 the swap check as a preview and changes nothing. The swap itself
 needs a fresh second factor (STRAT3), which an MCP token never has:

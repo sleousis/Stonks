@@ -348,6 +348,18 @@ def test_a_commission_in_another_currency_is_converted(client, people, book, set
     assert (row["currency"], row["cost_basis"]) == ("EUR", "1001.00")
 
 
+def test_the_year_estimate_says_when_a_rate_was_too_old(client, people, book, settings):
+    """REQ-BOOKS-ST-3: the year's euro sale is converted at a January rate."""
+    test_a_commission_in_another_currency_is_converted(client, people, book, settings)
+    q = {"portfolio_id": book["pid"], "year": 2025}
+    body = client.get("/api/tax/year", params=q, headers=people["alice"]["headers"]).json()
+    assert body["fx_stale_day"] == "2025-01-02"
+    dividends = client.get(
+        "/api/tax/dividends", params=q, headers=people["alice"]["headers"]
+    ).json()
+    assert dividends["fx_stale_day"] is None  # the dividend is in the base currency
+
+
 def test_trade_preview_and_year_estimate(client, people, book):
     alice = people["alice"]
     pid = book["pid"]

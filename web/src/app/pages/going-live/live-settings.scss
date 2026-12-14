@@ -16,7 +16,7 @@
 // The allocation is the page's headline figure. Brass only when it is
 // real money; paper stays in ink.
 .allocation-figure {
-  font-size: clamp(2rem, 6vw, var(--text-figure));
+  font-size: clamp(var(--text-title), 6vw, var(--text-figure));
   white-space: normal;
   overflow-wrap: anywhere;
 }

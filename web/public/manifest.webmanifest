@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Stonks trader console",
   "short_name": "Stonks",
-  "description": "Watch strategies, orders and the portfolio; run ticks and backtests.",
+  "description": "Watch your strategies, orders and portfolio. Start trading runs and tests.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

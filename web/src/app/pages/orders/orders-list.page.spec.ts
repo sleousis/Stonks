@@ -2,12 +2,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
-import type { OrderSyncView, OrderView } from '../../api/models';
+import type { OrderSyncView, OrderView, HaltView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers } from '../../../testing/ticker-field';
 import { TcaService } from '../../api/tca.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { book } from '../../../testing/portfolio-fixtures';
 import { SessionService } from '../../core/auth/session.service';
 import { OrdersListPage, oldestDay } from './orders-list.page';
 import { pageThrough } from './server-paging.testing';
@@ -177,7 +180,7 @@ describe('OrdersListPage', () => {
 
   it('shows the last broker sync only when it is stale (REQ-EXEC-ORD-13)', async () => {
     const el = await withSync({ stale: true, last_sync_at: '2026-09-25T20:45:00Z' });
-    expect(el.querySelector('app-order-sync .stale')?.textContent).toContain('Last broker sync:');
+    expect(el.querySelector('app-order-sync .stale')?.textContent).toContain('Last broker sync');
   });
 
   it('says nothing about the broker while the list is fresh', async () => {
@@ -319,6 +322,40 @@ describe('OrdersListPage', () => {
       b.textContent?.trim(),
     );
     expect(buttons).toEqual(['Change the order for T0.US', 'Cancel the order for T0.US']);
+  });
+
+  it('turns Change off while trading is stopped, and leaves Cancel (REQ-UX-STATE-4)', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
+    const ctx = TestBed.inject(PortfolioContextService);
+    const mine = book({ id: 'pf_1', name: 'Main book', is_default: true });
+    vi.spyOn(ctx, 'current').mockReturnValue(mine);
+    TestBed.inject(HaltStateService).add({
+      id: 1,
+      kind: 'kill',
+      scope: 'portfolio',
+      portfolio_id: 'pf_1',
+      halt: 'all',
+      active: true,
+      reason: 'Odd fills.',
+      tripped_by: 'system',
+      tripped_at: '2026-12-11T15:39:00Z',
+    } as HaltView);
+    const { el } = await render([
+      {
+        ...order(0),
+        portfolio_id: 'pf_1',
+        origin: 'manual',
+        status: 'pending',
+        strategy_id: null,
+        tick_id: null,
+      },
+    ]);
+    const [change, cancel] = [
+      ...el.querySelectorAll<HTMLButtonElement>('td[data-label="Actions"] button'),
+    ];
+    expect(change.disabled).toBe(true);
+    expect(change.textContent).toContain('Trading is stopped for Main book.');
+    expect(cancel.disabled).toBe(false);
   });
 
   it('writes a filter to the URL', async () => {

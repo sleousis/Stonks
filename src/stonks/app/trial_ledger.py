@@ -25,7 +25,7 @@ from stonks.app.trial_settings import TrialsSummary, trials_summary
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.lab.trials import TrialLedger
+from stonks.lab.trials import LAB_RUN_STOPPED_MESSAGE, TrialLedger
 
 #: The run's robustness outcome, apart from how its trials ran (visual audit
 #: M5): ``survived`` or ``did_not_survive`` the robustness tests, ``error``
@@ -44,8 +44,12 @@ _ROBUSTNESS: dict[str, Robustness] = {
 }
 
 
-def robustness_of(verdict: str | None, finished: bool) -> Robustness:
-    """The run's :data:`Robustness` from its stored verdict."""
+def robustness_of(verdict: str | None, finished: bool, error: str | None = None) -> Robustness:
+    """The run's :data:`Robustness` from its stored verdict. A run someone or
+    the app stopped has the verdict ``error`` with the ledger's own words for
+    it: nothing broke, so it reads ``stopped`` (REQ-LAB-STATE-2)."""
+    if verdict == "error" and error == LAB_RUN_STOPPED_MESSAGE:
+        return "stopped"
     if verdict in _ROBUSTNESS:
         return _ROBUSTNESS[verdict]
     return "stopped" if finished else "running"
@@ -67,6 +71,9 @@ class LedgerRunView(BaseModel):
     #: ``None`` while the run is going, or when it stopped without one.
     verdict: Literal["pass", "fail", "error"] | None
     n_trials: int = Field(description="Trials this run evaluated.")
+    n_trials_class: int = Field(
+        description="Trials of this strategy class across every recorded run (what P2 counts)."
+    )
     n_failed: int = Field(description="Trials that failed (no finite score).")
     robustness: Robustness = Field(
         description="The run's status: did the strategy survive the robustness tests. "
@@ -106,9 +113,6 @@ class LedgerTrialView(BaseModel):
 
 class LedgerRunDetail(LedgerRunView, TrialsSummary):
     trials: list[LedgerTrialView]
-    n_trials_class: int = Field(
-        description="Trials of this strategy class across every recorded run (what P2 counts)."
-    )
     best_params: dict[str, Any] | None = Field(
         default=None, description="The settings the search picked; null unless the run finished."
     )
@@ -178,9 +182,16 @@ class TrialLedgerService:
                 f" GROUP BY r.id ORDER BY {_RUN_KEYS.order_by} LIMIT ? OFFSET ?",
                 [*params, *after_params, limit + 1, offset],
             )
+            ledger = self._ledger(state)
+            shown = {str(r["strategy_class"]) for r in rows[:limit]}
+            counts = {name: ledger.n_trials(name) for name in shown}
         next_cursor = _RUN_KEYS.next_cursor(rows, ("started_at", "id"), limit)
         items = self._hide_private(
-            principal, [_run_view(dict(r), sees_all(principal)) for r in rows[:limit]]
+            principal,
+            [
+                _run_view(dict(r), sees_all(principal), counts[str(r["strategy_class"])])
+                for r in rows[:limit]
+            ],
         )
         return CursorPage[LedgerRunView](
             items=items, total=total, limit=limit, offset=offset, next_cursor=next_cursor
@@ -204,7 +215,7 @@ class TrialLedgerService:
             trials = ledger.trials(run_id)
             n_class = ledger.n_trials(rows[0]["strategy_class"])
             outcome = load_outcome(state, run_id)
-        full = _run_view(dict(rows[0]), sees_all(principal))
+        full = _run_view(dict(rows[0]), sees_all(principal), n_class)
         [view] = self._hide_private(principal, [full])
         if view.universe_id != full.universe_id and outcome is not None:
             outcome = outcome.without_names()  # they are the hidden universe's members
@@ -223,14 +234,14 @@ class TrialLedgerService:
                 )
                 for t in trials
             ],
-            n_trials_class=n_class,
             best_params=json.loads(rows[0]["best_params_json"] or "null"),
             outcome=outcome,
         )
 
 
-def _run_view(row: dict[str, Any], admin: bool) -> LedgerRunView:
-    """One run as the API shows it: the raw error only for an ``admin``."""
+def _run_view(row: dict[str, Any], admin: bool, n_class: int) -> LedgerRunView:
+    """One run as the API shows it, with its strategy's ``n_class`` trials
+    over every run: the raw error only for an ``admin``."""
     dataset = json.loads(row.get("dataset_json") or "{}")
     best = row.get("best_score")
     universe = dataset.get("universe") or []
@@ -250,7 +261,10 @@ def _run_view(row: dict[str, Any], admin: bool) -> LedgerRunView:
         verdict=row.get("verdict"),
         n_trials=n_trials,
         n_failed=n_failed,
-        robustness=robustness_of(row.get("verdict"), row.get("finished_at") is not None),
+        robustness=robustness_of(
+            row.get("verdict"), row.get("finished_at") is not None, row.get("error")
+        ),
+        n_trials_class=n_class,
         trials_ran=n_trials - n_failed,
         trials_errored=n_failed,
         best_score=float(best) if best is not None and math.isfinite(best) else None,

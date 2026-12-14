@@ -276,6 +276,13 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         "approval_only: accounts waiting for approval. every_account: every new one.",
     ),
     EditableSetting(
+        f"{_SIGNUP}.contact_email",
+        "accounts",
+        "Contact email",
+        "Shown to everyone on the public contact page, for questions about Stonks or "
+        "personal data. Empty: the page says none is set.",
+    ),
+    EditableSetting(
         f"{_SIGNUP}.terms_version",
         "accounts",
         "Terms version",

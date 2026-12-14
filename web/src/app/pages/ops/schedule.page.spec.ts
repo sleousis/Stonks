@@ -591,7 +591,7 @@ describe('SchedulePage', () => {
       expect(el.querySelector('.outcome')!.textContent).toContain('/data/restores/r1');
     });
 
-    it('restores only after the typed words and a step-up, and never touches live data', async () => {
+    it('restores only after the typed words and a step-up, and never touches the data in use', async () => {
       const success = vi.spyOn(TestBed.inject(ToastService), 'success');
       el.querySelector<HTMLButtonElement>('button[aria-label^="Restore the backup from"]')!.click();
       const post = await nextRequest(http, `/api/backups/${BACKUP.id}/restore`, 'POST');
@@ -599,7 +599,7 @@ describe('SchedulePage', () => {
         expect.objectContaining({
           tone: 'danger',
           typedConfirmation: `RESTORE ${BACKUP.id}`,
-          message: expect.stringContaining('The live data is never touched.'),
+          message: expect.stringContaining('The data in use is never touched.'),
         }),
       );
       expect(stepUp).toHaveBeenCalledWith('Restore a backup');
@@ -619,7 +619,7 @@ describe('SchedulePage', () => {
       expect(track).toHaveBeenCalledWith('job_r', expect.anything());
       const outcome = el.querySelector('.outcome')!;
       expect(outcome.textContent).toContain('/data/restores/r1');
-      expect(outcome.textContent).toContain('The live data was not touched.');
+      expect(outcome.textContent).toContain('The data in use was not touched.');
       expect(outcome.querySelectorAll('ol li').length).toBe(2);
       expect(success).toHaveBeenCalledWith('Restored the backup into a new folder.');
     });

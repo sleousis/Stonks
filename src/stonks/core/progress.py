@@ -91,6 +91,11 @@ def plural(unit: str, n: int = 2) -> str:
     return unit + "s"
 
 
+def counted(n: int, unit: str) -> str:
+    """The number with its unit, spelled for the number: "1 order", "3 orders"."""
+    return f"{n} {plural(unit, n)}"
+
+
 def _iso(when: datetime | None) -> str | None:
     return None if when is None else when.isoformat()
 

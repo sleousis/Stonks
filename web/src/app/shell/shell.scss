@@ -14,6 +14,9 @@
   z-index: var(--z-skip);
   top: var(--space-2);
   left: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--r-ctl);
   background: var(--accent);
@@ -70,7 +73,8 @@ main.bare {
   }
 }
 
-// The version under every page (REQ-OPS-CD-26): small, muted, out of the way.
+// Under every page: the not-advice line (REQ-QUAL-COMP-1) and the version
+// (REQ-OPS-CD-26), small, muted, out of the way.
 .app-footer {
   display: flex;
   flex-wrap: wrap;
@@ -85,7 +89,12 @@ main.bare {
   background: linear-gradient(var(--rule), var(--rule)) 0 var(--space-8) / 100% 1px no-repeat;
   animation: none;
 
-  > * {
+  > app-zone-note,
+  > app-version-stamp {
     pointer-events: auto;
+  }
+
+  > app-disclaimer {
+    flex: 1 1 24rem;
   }
 }

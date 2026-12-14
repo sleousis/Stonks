@@ -17,6 +17,7 @@ from rich.console import Console
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
 from stonks.cli_forward import through_app
+from stonks.core.progress import counted
 
 
 def _service() -> Any:
@@ -71,7 +72,9 @@ def register(app: typer.Typer) -> None:
                 )
                 if r.data_changed:
                     shown = ", ".join(r.changed_tickers[:10])
-                    console.print(f"  data changed for {len(r.changed_tickers)} ticker(s): {shown}")
+                    console.print(
+                        f"  data changed for {counted(len(r.changed_tickers), 'ticker')}: {shown}"
+                    )
                 if r.restated_tickers:
                     shown = ", ".join(r.restated_tickers[:10])
                     console.print(f"  statements restated for: {shown}")
