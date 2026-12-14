@@ -41,8 +41,9 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 189 | 15 | 35 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 115 | 30 | 11 | 0 |
+| [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 0 | 68 | 157 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **2079** | **253** | **321** | **483** |
+| **Total** | | **3361** | **2294** | **937** | **130** | **2079** | **321** | **478** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
@@ -57,6 +58,9 @@ The journeys below cross several files. Each step names the rows that carry it.
 6. **Ask the assistant.** Answers name their data source and as-of date and give no advice (REQ-UX-XAREA-6, [assistant-chat.md](assistant-chat.md) GRND and SAFE sections), with no per-person quota (decision S6, CHAT-SAFE-20).
 7. **Leave.** Download my data (REQ-ACCT-REG-10, REQ-ACCT-ID-11), delete the account with a grace period (REQ-ACCT-REG-9, REQ-ACCT-ID-12), and what each area removes or keeps (REQ-BOOKS-SEC-4, REQ-UNIV-OPEN-6).
 8. **Run the family install.** The home PC in Docker Compose in a WSL distro (REQ-OPS-DEP-27, REQ-OPS-DEP-28), reached over Tailscale (REQ-QUAL-PORT-7), off-machine backup (REQ-OPS-BAK-13), mail that arrives (REQ-OPS-DEP-24), privacy notice (REQ-OPS-DEP-25, REQ-QUAL-PRIV-1), the sign-up switch (REQ-ACCT-REG-13), and the recorded data licence decision (REQ-DATA-GOV-4).
+9. **From an idea to paper, by drawing.** Open a working example (REQ-FLOW-START-1), add blocks on the map or in the step list (REQ-FLOW-MAP-2, REQ-FLOW-STEP-1), drag a limit and watch every block show its values (REQ-FLOW-LIVE-1, REQ-FLOW-LIVE-12), tap See how it did for a counted quick test (REQ-FLOW-HONEST-1, REQ-FLOW-TEST-1), read one plain verdict and one next step (REQ-FLOW-TEST-8, REQ-FLOW-TEST-9), ask why it bought a name (REQ-FLOW-TRACE-2), write the hypothesis and run the lab (REQ-STRAT-STUDIO-23, REQ-STRAT-STUDIO-8), put it on trial (REQ-STRAT-STUDIO-11), follow it in paper (REQ-ACCT-SUB-1). Target: the first test within 10 minutes without help (REQ-FLOW-GOAL-1), and the whole path works on a phone (REQ-FLOW-PHONE-1).
+10. **200 euro every month.** Create a plan on paper or as reminders (REQ-LEAD-PLAN-1, REQ-LEAD-PLAN-2, REQ-LEAD-EASE-1), see its cost and test it on the past (REQ-LEAD-COST-1, REQ-LEAD-SIM-1), get the list on the day (REQ-LEAD-MSG-1), carry what is left (REQ-LEAD-BUY-4), and move to real money through the same stages as any portfolio (REQ-LEAD-PLAN-3). Planned, not built.
+11. **A record others can check.** Declare it before the first session (REQ-LEAD-SEAL-1), trade through the live stages (REQ-EXEC-STAGE-1), seal each day (REQ-LEAD-SEAL-2), see the real result next to the test (REQ-LEAD-GAP-2), match each month with the broker (REQ-LEAD-SEAL-7), and publish only by choice (REQ-LEAD-PUB-1). Planned, not built.
 
 ## Citing an ID
 
@@ -89,6 +93,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [ops.md](ops.md) | Deploy, scheduler, backups, health, CI, capacity |
 | [api.md](api.md) | REST API, MCP, CLI, OpenAPI client, docs |
 | [quality.md](quality.md) | Cross-cutting: resilience, performance, security, open sign-up, privacy, accessibility |
+| [lead.md](lead.md) | What makes Stonks better than its competitors: a real-money record, regular investing, a library, more routes, live prices, crypto, options, ranking ([plan](../design/beyond-competitors.md)) |
 | [assistant-chat.md](assistant-chat.md) | The assistant chat |
-| [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed |
+| [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed, and the choices Claude made for the Studio and for LEAD |
 | [open-questions.md](open-questions.md) | Questions still waiting for the owner |
