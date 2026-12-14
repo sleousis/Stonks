@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Request
 
-from stonks.api.deps import PrincipalDep, ServicesDep, needs
+from stonks.api.deps import PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.engine_books import (
@@ -16,6 +16,12 @@ from stonks.app.engine_books import (
     EngineBooksView,
     EngineBookView,
     StopEngineBookRequest,
+)
+from stonks.app.engine_control import (
+    EngineControlRequest,
+    EngineControlService,
+    EngineControlView,
+    EngineHistoryView,
 )
 from stonks.app.stream import StreamService, StreamStatusView
 from stonks.auth import Permission
@@ -75,3 +81,65 @@ def stop_engine_book(
     cancels its working orders and sends nothing new. Your own book, or any
     book for an admin. Resume it from Halts."""
     return EngineBooksService(services.context).stop(principal, book_id, body)
+
+
+@router.get(
+    "/engine",
+    response_model=EngineControlView,
+    operation_id="getEngineControl",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def get_engine_control(services: ServicesDep, principal: PrincipalDep) -> EngineControlView:
+    """The intraday engine for an admin: on or off, running or not, its
+    latest run and how close it is to the crash limit."""
+    return EngineControlService(services.context).status(principal)
+
+
+@router.post(
+    "/engine/start",
+    response_model=EngineControlView,
+    operation_id="startEngine",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def start_engine(
+    body: EngineControlRequest, request: Request, services: ServicesDep, principal: PrincipalDep
+) -> EngineControlView:
+    """Start the intraday engine for today's session, with a reason. The
+    reason and you are written to the engine history and the audit log.
+    409 while it is off, runs already, on a closed day or after the crash
+    limit."""
+    return EngineControlService(services.context).start(principal, body, ip=client_ip(request))
+
+
+@router.post(
+    "/engine/stop",
+    response_model=EngineControlView,
+    operation_id="stopEngine",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def stop_engine(
+    body: EngineControlRequest, request: Request, services: ServicesDep, principal: PrincipalDep
+) -> EngineControlView:
+    """Ask the running engine to stop, with a reason. As it ends, the
+    simulated books' working day orders expire and every book is
+    reconciled once more. 409 when it is not running."""
+    return EngineControlService(services.context).stop(principal, body, ip=client_ip(request))
+
+
+@router.get(
+    "/engine/history",
+    response_model=EngineHistoryView,
+    operation_id="listEngineHistory",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def list_engine_history(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    before_id: Annotated[int | None, Query(ge=1)] = None,
+) -> EngineHistoryView:
+    """Every engine start, stop, crash, flatten and halt, newest first,
+    with the time, who and why. ``before_id``: older rows."""
+    return EngineControlService(services.context).history(
+        principal, limit=limit, before_id=before_id
+    )

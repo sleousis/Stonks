@@ -3,9 +3,13 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
+  getEngineControl,
   getStreamStatus,
   listEngineBooks,
+  listEngineHistory,
   listIntradaySnapshots,
+  startEngine,
+  stopEngine,
   stopEngineBook,
 } from './generated/sdk.gen';
 
@@ -40,5 +44,30 @@ export class StreamService {
   /** Stop one engine book: Stop trading on its portfolio, with a reason. */
   stopEngineBook(bookId: string, reason: string) {
     return unwrap(stopEngineBook({ path: { book_id: bookId }, body: { reason } }));
+  }
+
+  /** The engine for an admin: on or off, running, its latest run, the crash limit. */
+  engineControl() {
+    return unwrap(getEngineControl({ headers: SILENT_HEADERS }));
+  }
+
+  /** Start the engine for today's session, with a reason (admins). */
+  startEngine(reason: string) {
+    return unwrap(startEngine({ body: { reason } }));
+  }
+
+  /** Ask the running engine to stop, with a reason (admins). */
+  stopEngine(reason: string) {
+    return unwrap(stopEngine({ body: { reason } }));
+  }
+
+  /** The engine history, newest first. `beforeId`: older rows. */
+  engineHistory(beforeId?: number) {
+    return unwrap(
+      listEngineHistory({
+        query: { limit: 50, ...(beforeId ? { before_id: beforeId } : {}) },
+        headers: SILENT_HEADERS,
+      }),
+    );
   }
 }
