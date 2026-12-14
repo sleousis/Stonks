@@ -1,4 +1,5 @@
 import { computed, signal } from '@angular/core';
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -145,6 +146,24 @@ describe('RebalancePage', () => {
     expect(items[0]).toContain('stopped by halt');
     expect(items[0]).toContain('7 not filled');
     expect(items[1]).not.toContain('stopped by halt');
+  });
+
+  it('goes to the row the plan stops at (REQ-UX-PAGE-11)', async () => {
+    const { page } = setup();
+    const fail = vi.spyOn(TestBed.inject(FormFocusService), 'fail').mockReturnValue();
+    const aapl = { id: 0, ticker: 'AAPL.US', weight: '50' };
+    const cases: [{ id: number; ticker: string; weight: string }[], string][] = [
+      [[aapl, { id: 1, ticker: 'MSFT.US', weight: '' }], 'rb-weight-1'],
+      [[aapl, { id: 1, ticker: '', weight: '10' }], 'rb-ticker-1-input'],
+      [[aapl, { ...aapl, id: 1 }], 'rb-ticker-1-input'],
+      [[aapl, { id: 1, ticker: 'MSFT.US', weight: '60' }], 'rb-weight-1'],
+      [[{ id: 0, ticker: '', weight: '' }], 'rb-ticker-0-input'],
+    ];
+    for (const [rows, id] of cases) {
+      page.rows.set(rows);
+      await page.preview();
+      expect(fail).toHaveBeenLastCalledWith(id);
+    }
   });
 
   it('never writes tickets for targets other than the previewed plan', async () => {
