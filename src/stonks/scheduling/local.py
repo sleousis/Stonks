@@ -441,9 +441,10 @@ def backup_action(ctx: RunContext) -> JobOutcome:
     """Opens the lake read-only for the copy: only while no other process
     holds it (with ``stonks serve`` running, the ``api`` and ``in_process``
     backends back up inside the server instead)."""
-    from stonks.ops.backup import run_configured_backup
+    from stonks.ops.backup import configured_target, run_configured_backup, sweep_deleted
 
     result = run_configured_backup(ctx.settings, now=ctx.now)
+    sweep_deleted(configured_target(ctx.settings).root)  # `run-now` ends after this
     return JobOutcome("succeeded", {"backup_id": result.ref.id, "pruned": result.pruned})
 
 

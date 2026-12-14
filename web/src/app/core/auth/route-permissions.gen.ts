@@ -275,6 +275,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/deploy/audit': 'deploy.agent',
   'POST /api/deploy/backup': 'app.restart',
   'POST /api/deploy/backup/{job_id}/verify': 'app.restart',
+  'POST /api/deploy/backup/prepare': 'app.restart',
   'POST /api/deploy/banner': 'app.restart',
   'POST /api/deploy/notice': 'deploy.agent',
   'POST /api/deploys/commands': 'deploy.manage',
