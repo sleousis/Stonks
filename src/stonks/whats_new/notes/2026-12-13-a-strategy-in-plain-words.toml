@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "Read how a strategy trades in plain words"
+el = "Διαβάστε με απλά λόγια πώς συναλλάσσεται μια στρατηγική"
+
+[body]
+en = "When a strategy trades only under some conditions, its page now says them in one sentence, for example that it buys only when the whole market is doing well. You also see if people follow it with real money, on paper or not at all."
+el = "Όταν μια στρατηγική κάνει συναλλαγές μόνο υπό κάποιες προϋποθέσεις, η σελίδα της τις λέει πλέον σε μία πρόταση, για παράδειγμα ότι αγοράζει μόνο όταν όλη η αγορά πάει καλά. Βλέπετε επίσης αν την ακολουθούν με πραγματικά χρήματα, με εικονικά ή καθόλου."
