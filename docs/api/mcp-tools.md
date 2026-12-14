@@ -2108,7 +2108,8 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `create_price_alert`
 
 Create a price alert on a ticker or one of your watchlists. It is
-checked after each data refresh and sent through your notification
+checked on daily closes, not live prices, after the close is
+ingested (check_minutes_after_close in the answer), and sent through your notification
 channels (push, email, Telegram) with your quiet hours. It fires
 once and turns itself off unless trigger_mode is every.
 

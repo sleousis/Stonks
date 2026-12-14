@@ -1,5 +1,5 @@
 import type { PriceAlertView } from '../../api/models';
-import { distanceToLevel, lastPrice, levelText } from './price-alert-text';
+import { checkTimeText, distanceToLevel, lastPrice, levelText } from './price-alert-text';
 
 function alert(over: Partial<PriceAlertView> = {}): PriceAlertView {
   return {
@@ -46,6 +46,15 @@ describe('price alert figures', () => {
         alert({ condition: 'moves_pct', level: null, pct: 8, window_days: 5, last_seen: SEEN }),
       ),
     ).toBeNull();
+  });
+
+  it('says it reads daily closes and when', () => {
+    expect(checkTimeText(alert({ check_minutes_after_close: 40 }))).toBe(
+      'On daily closes, 40 min after the session close',
+    );
+    expect(checkTimeText(alert({ check_minutes_after_close: null }))).toBe(
+      'On daily closes, but no check is scheduled',
+    );
   });
 
   it('writes the level as a price, or the move and its window', () => {

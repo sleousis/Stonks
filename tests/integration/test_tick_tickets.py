@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,11 +19,12 @@ import tests.integration.test_tick_modes as modes
 from stonks.config import RiskPolicy
 from stonks.connections.base import ProviderError
 from stonks.core.clock import FakeClock
+from stonks.logging import get_logger
 from stonks.production.halts import clear_halt, list_halts, trip_halt
 from stonks.production.live.settings import LiveSettings
 from stonks.production.portfolio_runs import list_runs
 from stonks.production.submit import submit_tickets
-from stonks.production.tick import TickSettings, load_tick_plan, run_tick
+from stonks.production.tick import TickSettings, _notify_awaiting, load_tick_plan, run_tick
 from stonks.production.tickets import decide_tickets, list_tickets, set_ticket_status
 
 DAY1, DAY2 = modes.DAY1, modes.DAY2
@@ -105,6 +107,19 @@ def test_an_approve_book_writes_tickets_and_sends_nothing(world):
 
     _tick(world, DAY1)  # a same-day re-run writes no second ticket
     assert len(list_tickets(world.state, portfolio_ids=[world.live])) == 1
+    assert len(world.state.sql("SELECT 1 FROM notification_outbox WHERE category = 'order'")) == 1
+
+
+def test_a_second_batch_of_tickets_on_the_same_day_notifies_again(world):
+    """REQ-NOTIF-ROUTE-15: the dedupe key names the tickets, so the same
+    batch notifies once and another one again."""
+    run = SimpleNamespace(state=world.state, as_of=DAY1, log=get_logger("test"))
+    for batch in (["t1", "t2"], ["t2", "t1"], ["t3"]):
+        _notify_awaiting(run, world.live, batch)  # type: ignore[arg-type]
+    pushes = world.state.sql(
+        "SELECT body FROM notification_outbox WHERE dedupe_key LIKE 'tickets:%' ORDER BY id"
+    )
+    assert [r["body"].split(" for ")[0] for r in pushes] == ["2 orders wait", "1 order waits"]
 
 
 def test_an_approved_ticket_is_sent_in_the_window(world):

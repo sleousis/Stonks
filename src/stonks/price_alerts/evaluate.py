@@ -27,7 +27,8 @@ A firing is recorded once per rule, ticker and observation
 (``price_alert_events``), then published to the owner through the
 notification router, which dedupes by key and applies quiet hours and
 channel preferences (push, email, Telegram, webhook). The payload names the
-ticker, the condition and the price, nothing about holdings.
+ticker, the condition, the price and the day of the close, nothing about
+holdings.
 """
 
 from __future__ import annotations
@@ -140,7 +141,7 @@ def check(
             what = f"crossed below {level:g}"
         if not fired:
             return None
-        return _firing(rule, observation, what, f"was {previous_price:g}, now {price:g}")
+        return _firing(rule, observation, what, f"was {previous_price:g}, then {price:g}")
     if rule.pct is None or rule.window_days is None:
         return None
     now = _move(history, len(history) - 1, rule.window_days)
@@ -154,7 +155,7 @@ def check(
         rule,
         observation,
         f"moved {direction} {abs(now) * 100.0:.1f}% in {rule.window_days} days",
-        f"now {price:g}, threshold {rule.pct:g}%",
+        f"price {price:g}, threshold {rule.pct:g}%",
     )
 
 
@@ -174,6 +175,13 @@ def _move(history: Sequence[tuple[date, float]], end: int, window_days: int) -> 
     return price / base - 1.0
 
 
+def _seen_at(observation: Observation) -> str:
+    """When the price was seen (REQ-NOTIF-PRICE-11): a date is a daily close."""
+    if "T" in observation.observed_at:  # a quote, once a live feed calls this
+        return f", at {observation.observed_at}"
+    return f", on the close of {observation.observed_at}"
+
+
 def _firing(rule: AlertRule, observation: Observation, what: str, detail: str) -> Firing:
     return Firing(
         rule_id=rule.id,
@@ -182,7 +190,7 @@ def _firing(rule: AlertRule, observation: Observation, what: str, detail: str) -
         observed_at=observation.observed_at,
         price=observation.price,
         title=f"{observation.ticker} {what}",
-        detail=(f"{rule.name}: " if rule.name else "") + detail,
+        detail=(f"{rule.name}: " if rule.name else "") + detail + _seen_at(observation),
     )
 
 

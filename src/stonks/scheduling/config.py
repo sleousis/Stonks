@@ -579,6 +579,21 @@ def resolve_backend(config: SchedulerConfig, env: Mapping[str, str]) -> Resolved
     return "api" if resolved_api_url(config, env) else "local"
 
 
+def minutes_after_close(config: SchedulerConfig, action: str) -> int | None:
+    """How long after the session close the first enabled ``action`` job
+    runs, or ``None`` when no such job follows the close."""
+    for job in config.jobs:
+        trigger = job.trigger
+        if (
+            job.enabled
+            and job.action == action
+            and isinstance(trigger, SessionTriggerConfig)
+            and trigger.anchor == "close"
+        ):
+            return trigger.offset_minutes
+    return None
+
+
 def scheduler_config_from(settings: object, config_path: Path | None = None) -> SchedulerConfig:
     """``settings.scheduler``; for a settings object without it, the
     ``[scheduler]`` table of the TOML config (default when absent)."""

@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
+from urllib.parse import quote
 
 from pydantic import BaseModel
 
@@ -110,9 +111,9 @@ class BriefingService:
         sent = failed = 0
         for uid, user in users.items():
             try:
-                text = await self._brief(app, user, kind, day)
-                if text:
-                    self._deliver(uid, kind, day, text)
+                conversation_id = await self._brief(app, user, kind, day)
+                if conversation_id:
+                    self._deliver(uid, kind, day, conversation_id)
                     sent += 1
                 else:
                     failed += 1
@@ -121,7 +122,9 @@ class BriefingService:
                 _log.warning("briefing.failed", user_id=uid, kind=kind, error=type(exc).__name__)
         return view.model_copy(update={"people": len(people), "sent": sent, "failed": failed})
 
-    async def _brief(self, app: Any, user: Any, kind: BriefingKind, day: date) -> str:
+    async def _brief(self, app: Any, user: Any, kind: BriefingKind, day: date) -> str | None:
+        """Write the briefing. The id of its conversation, or ``None`` when
+        the model gave no answer."""
         cfg = self._assistant.config
         # read scope only and a research-only gate: no write can happen
         principal = Principal.create(
@@ -150,16 +153,18 @@ class BriefingService:
         finally:
             await bridge.aclose()
         answers = [m for m in store.messages(conv.id) if m.role == "assistant" and m.content]
-        return answers[-1].content.strip() if answers else ""
+        return conv.id if answers and answers[-1].content.strip() else None
 
-    def _deliver(self, user_id: str, kind: BriefingKind, day: date, text: str) -> None:
+    def _deliver(self, user_id: str, kind: BriefingKind, day: date, conversation_id: str) -> None:
+        """A teaser only: the briefing names holdings and amounts, so its text
+        stays in the app, in its own conversation (REQ-NOTIF-BRIEF-5)."""
         event = Event(
             category="briefing",  # its own switches (REQ-NOTIF-ROUTE-14)
             title=f"{briefings.TITLES[kind]}: your briefing",
-            body=text,
+            body="Your briefing is ready. Open it to read it.",
             audience=Audience.users(user_id),
             dedupe_key=f"briefing:{kind}:{day.isoformat()}",
-            deep_link="/assistant",
+            deep_link=f"/assistant/{quote(conversation_id, safe='')}",
         )
         if self._publish is not None:
             self._publish(event)

@@ -612,7 +612,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Create a price alert on a ticker or one of your watchlists. It is\nchecked after each data refresh and sent through your notification\nchannels (push, email, Telegram) with your quiet hours. It fires\nonce and turns itself off unless trigger_mode is every.",
+      "description": "Create a price alert on a ticker or one of your watchlists. It is\nchecked on daily closes, not live prices, after the close is\ningested (check_minutes_after_close in the answer), and sent through your notification\nchannels (push, email, Telegram) with your quiet hours. It fires\nonce and turns itself off unless trigger_mode is every.",
       "input_schema": {
         "properties": {
           "condition": {

@@ -601,11 +601,15 @@ sequenceDiagram
 | Competing session | high | owner |
 | Drift found, `broker_drift` halt | high | owner |
 | `runaway` halt | high | owner, admins |
-| Tickets waiting for approval | high | owner |
+| Tickets waiting for approval | normal (owner decision NOTIF8) | owner |
 | Stuck order at EOD | high | owner |
-| Order rejected by IBKR | normal (high when 3 or more in a run) | owner |
+| Order rejected by IBKR | high (owner decision NOTIF8) | owner |
+| Orders not reconciled | high | owner |
 | TCA gap outside the band for 20 fills | normal | owner, admins |
-| Stage demoted | high | owner, admins |
+| Stage demoted from real money | high | owner, admins |
+| Any other stage change | normal | owner, and admins when it reaches real money |
+
+"TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The admins' copies name no portfolio.
 
 High urgency skips quiet hours, as the notification design says.
 

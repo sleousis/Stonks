@@ -442,6 +442,9 @@ class HealthConfig(BaseModel):
     late_fire_lookback_hours: int = Field(default=24, ge=1)
     # REQ-QUAL-OBS-6: this many failed sign-ins in 24 hours is a warning.
     failed_signin_warn_per_day: int = Field(default=50, ge=1)
+    # REQ-NOTIF-OPS-2: the report fails when a notification is due for longer
+    # than this, and tells when no delivery worker ran for as long.
+    delivery_waiting_minutes: int = Field(default=5, ge=1)
 
 
 class ProductionConfig(BaseModel):

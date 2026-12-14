@@ -175,6 +175,13 @@ describe('PriceAlertsPage', () => {
     expect(toggle.checked).toBe(false);
   });
 
+  it('states on each alert that it reads daily closes, and when', async () => {
+    const el = await render([alert({ check_minutes_after_close: 40 })]);
+    expect(details(el, rows(el)[0]).textContent).toContain(
+      'On daily closes, 40 min after the session close',
+    );
+  });
+
   it('keeps Change and Delete in the row detail, not in every row', async () => {
     const el = await render();
     expect(button(rows(el)[0], 'Delete')).toBeUndefined();

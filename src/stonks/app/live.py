@@ -52,6 +52,7 @@ from stonks.auth.principal import Principal
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.execution.brokers.base import AccountReader, LiveAccountState
 from stonks.logging import get_logger
+from stonks.production.live.alerts import notify_stage_change
 from stonks.production.live.allocation import AllocationError, get_allocation, set_allocation
 from stonks.production.live.gates import GateCheck, GateFacts, GateReport, gate_days, gate_report
 from stonks.production.live.paper_limits import paper_algo_warnings
@@ -875,7 +876,7 @@ class LiveService:
                 )
             kept = self._promotion_preview(principal, portfolio_id)
             try:
-                change_stage(
+                change = change_stage(
                     state,
                     portfolio_id,
                     body.to_stage,
@@ -885,6 +886,7 @@ class LiveService:
                 )
             except StageError as exc:
                 raise ConflictError(str(exc)) from exc
+            notify_stage_change(state, change)
             return _stage_view(state, portfolio_id, 30)
 
     def _promotion_preview(self, principal: Principal, portfolio_id: str) -> PromotionPreviewView:
@@ -925,7 +927,7 @@ class LiveService:
             if stage_index(body.to_stage) >= stage_index(current):
                 raise ConflictError(f"the portfolio is in {current}: demote to a lower stage")
             try:
-                change_stage(
+                change = change_stage(
                     state,
                     portfolio_id,
                     body.to_stage,
@@ -934,6 +936,7 @@ class LiveService:
                 )
             except StageError as exc:
                 raise ConflictError(str(exc)) from exc
+            notify_stage_change(state, change)
             return _stage_view(state, portfolio_id, 30)
 
     def preview(self, principal: Principal, portfolio_id: str) -> LivePreviewView:

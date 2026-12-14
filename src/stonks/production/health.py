@@ -24,6 +24,11 @@ Checks:
 - ``scheduler_heartbeat``, ``missed_fires``, ``access_rates`` and (with
   settings) ``vendor_budget``: how the install runs, see
   :mod:`stonks.production.ops_checks`. None opens the operational halt.
+- ``notification_backlog``, ``notification_worker`` and
+  ``notification_dead`` (REQ-NOTIF-OPS-2): deliveries waiting longer than
+  ``delivery_waiting_minutes``, whether a worker delivers, and what was
+  given up in the last 24 hours per channel. None opens the operational
+  halt.
 
 A check that itself crashes (missing table, locked file) is reported as
 failed rather than raised: a health command that dies is not a healthy one.
@@ -48,6 +53,7 @@ from typing import Any
 from stonks.config import HealthConfig
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
+from stonks.notify.events import MAX_NAMED, name_some
 from stonks.store.bars import prices_relation
 from stonks.store.ingest_runs import owner_gone
 from stonks.store.lake import DuckDBLake
@@ -106,6 +112,7 @@ def check_health(
     checks.extend(_guard("price_check", lambda: _price_check(state)))
     checks.extend(_guard("disk_space", lambda: _disk_space(lake, config)))
     checks.extend(_ops_checks(state, config, now, settings))
+    checks.extend(_guard("notification_delivery", lambda: _deliveries(state, config, now)))
     if settings is not None:
         checks.extend(_guard("local_backup", lambda: [local_backup_check(settings, now, state)]))
     if settings is not None and settings.backup.offsite.enabled:
@@ -143,6 +150,13 @@ def _ops_checks(
     return checks
 
 
+def _failures_text(failures: Sequence[HealthCheck]) -> str:
+    """The first failing checks with their detail, and a count of the rest."""
+    text = "; ".join(f"{c.name}: {c.detail}" for c in failures[:MAX_NAMED])
+    more = len(failures) - MAX_NAMED
+    return f"{text}; and {more} more" if more > 0 else text
+
+
 def notify_unhealthy(report: HealthReport, notifier: Notifier, *, reminder: bool = False) -> None:
     if report.healthy:
         return
@@ -157,7 +171,7 @@ def notify_unhealthy(report: HealthReport, notifier: Notifier, *, reminder: bool
         Notification(
             level="error",
             title="stonks health check failed",
-            message="; ".join(f"{c.name}: {c.detail}" for c in report.failures),
+            message=_failures_text(report.failures),
             fields=fields,
         )
     )
@@ -198,7 +212,7 @@ def notify_health_change(
                 level="info",
                 title="stonks health check recovered",
                 message="every health check passes again (was: "
-                + ", ".join(name for name, _ in last[0])
+                + name_some(name for name, _ in last[0])
                 + ")",
                 fields={"checked_at": now.isoformat()},
             )
@@ -313,6 +327,47 @@ def _disk_space(lake: DuckDBLake, config: HealthConfig) -> list[HealthCheck]:
             f"{disk.format_bytes(floor)} free. See docs/runbooks/disk-full.md"
         )
     return [HealthCheck(name="disk_space", ok=ok, detail=detail)]
+
+
+def _deliveries(state: SqliteState, config: HealthConfig, now: datetime) -> list[HealthCheck]:
+    """The notification outbox (REQ-NOTIF-OPS-2). Details name counts and
+    channels only, never a person or a message."""
+    from stonks.notify.heartbeat import read_delivery_status
+
+    limit = config.delivery_waiting_minutes
+    found = read_delivery_status(state, now=now, waiting_minutes=limit)
+    beat = found.last_pass_at
+    if beat is None:
+        ran = "no delivery worker has run here yet"
+    else:
+        ran = f"a delivery worker last ran at {beat:%Y-%m-%d %H:%M} UTC"
+    delivering = beat is not None and now - beat <= timedelta(minutes=limit)
+    if delivering:
+        ran = "a delivery worker is sending"
+    dead = ", ".join(f"{channel} {n}" for channel, n in found.dead.items())
+    return [
+        HealthCheck(
+            name="notification_backlog",
+            ok=not found.waiting,
+            detail=f"{found.waiting} notification(s) waiting over {limit} min",
+            alert_key="waiting",
+        ),
+        # With nothing to send, a machine that runs no worker (a development
+        # copy, the shell) is only a warning.
+        HealthCheck(
+            name="notification_worker",
+            ok=delivering or (beat is None and not found.waiting),
+            detail=ran,
+            warning=not found.waiting,
+            alert_key="stopped",
+        ),
+        HealthCheck(
+            name="notification_dead",
+            ok=not found.dead,
+            detail=f"given up in the last 24 h: {dead or 'none'}",
+            warning=True,
+        ),
+    ]
 
 
 def _guard(name: str, fn: Callable[[], list[HealthCheck]]) -> list[HealthCheck]:
