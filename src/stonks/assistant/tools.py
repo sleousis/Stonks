@@ -26,6 +26,7 @@ from typing import Any
 
 import httpx2
 
+from stonks.assistant import catalog
 from stonks.assistant.model import ToolSpec
 from stonks.auth.principal import Principal
 
@@ -40,6 +41,10 @@ STEP_UP_MESSAGE = (
 )
 FORBIDDEN_MESSAGE = "You are not allowed to do this: your role or access does not permit it."
 
+HELD_BACK_REASON = (
+    "registering a strategy and fetching market data are done by a person in the Stonks web app."
+)
+
 
 @dataclass(frozen=True)
 class ToolInfo:
@@ -53,16 +58,22 @@ class ToolInfo:
     takes_confirm: bool
 
     def spec(self) -> ToolSpec:
-        """What the model sees. ``confirm`` is hidden: only the person confirms."""
+        """What the model sees. ``confirm`` is hidden: only the person
+        confirms. So are the arguments that register a strategy or load data
+        (:data:`stonks.assistant.catalog.HELD_BACK_ARGUMENTS`)."""
         params = dict(self.parameters)
         props = dict(params.get("properties") or {})
-        if "confirm" in props:
-            props.pop("confirm")
-            params["properties"] = props
-            required = [r for r in params.get("required") or [] if r != "confirm"]
+        held_back = catalog.HELD_BACK_ARGUMENTS & set(props)
+        hidden = held_back | ({"confirm"} & set(props))
+        if hidden:
+            params["properties"] = {k: v for k, v in props.items() if k not in hidden}
             if "required" in params:
-                params["required"] = required
-        return ToolSpec(self.name, self.description, params)
+                params["required"] = [r for r in params["required"] or [] if r not in hidden]
+        description = self.description
+        if held_back:
+            names = ", ".join(sorted(held_back))
+            description += f"\n\nIn this chat {names} cannot be used: {HELD_BACK_REASON}"
+        return ToolSpec(self.name, description, params)
 
 
 #: A tool's progress for the chat: ``{"message"?, "pct"?, "jobId"?}``.
@@ -195,6 +206,9 @@ class McpToolBridge(ToolBridge):
     async def call(
         self, name: str, arguments: dict[str, Any], progress: Progress | None = None
     ) -> ToolOutcome:
+        refused = catalog.refused_argument(arguments)
+        if refused is not None:
+            return ToolOutcome(ok=False, error=f"{refused} is not for the chat: {HELD_BACK_REASON}")
         job_arg = JOB_WAITERS.get(name)
         job_id = arguments.get(job_arg) if job_arg else None
         if progress is None or not job_id:

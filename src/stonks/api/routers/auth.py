@@ -526,7 +526,9 @@ def _clear_cookies(response: Response, auth: AuthService) -> None:
 # ---- sign-in (no principal yet) ---------------------------------------------------
 
 
-@public_router.post("/login", response_model=LoginView, operation_id="login")
+@public_router.post(
+    "/login", response_model=LoginView, operation_id="login", dependencies=needs(Permission.SIGN_IN)
+)
 def login(body: LoginRequest, request: Request, response: Response, auth: AuthDep) -> LoginView:
     """Check email and password and open a pending session. The second
     factor is always required next (``next_step``). Five failures per 15
@@ -547,7 +549,12 @@ def login(body: LoginRequest, request: Request, response: Response, auth: AuthDe
     )
 
 
-@public_router.post("/mfa/enrol", response_model=EnrolStartView, operation_id="startMfaEnrolment")
+@public_router.post(
+    "/mfa/enrol",
+    response_model=EnrolStartView,
+    operation_id="startMfaEnrolment",
+    dependencies=needs(Permission.SIGN_IN),
+)
 def start_enrolment(session: SessionDep, auth: AuthDep) -> EnrolStartView:
     """A new authenticator secret (show it as a QR code of ``otpauth_uri``).
     Only while no second factor is set up."""
@@ -556,7 +563,10 @@ def start_enrolment(session: SessionDep, auth: AuthDep) -> EnrolStartView:
 
 
 @public_router.post(
-    "/mfa/enrol/confirm", response_model=MfaView, operation_id="confirmMfaEnrolment"
+    "/mfa/enrol/confirm",
+    response_model=MfaView,
+    operation_id="confirmMfaEnrolment",
+    dependencies=needs(Permission.SIGN_IN),
 )
 def confirm_enrolment(
     body: MfaCodeRequest, request: Request, response: Response, session: SessionDep, auth: AuthDep
@@ -579,7 +589,12 @@ def confirm_enrolment(
     )
 
 
-@public_router.post("/mfa/verify", response_model=MfaView, operation_id="verifyMfa")
+@public_router.post(
+    "/mfa/verify",
+    response_model=MfaView,
+    operation_id="verifyMfa",
+    dependencies=needs(Permission.SIGN_IN),
+)
 def verify_mfa(
     body: MfaCodeRequest, request: Request, response: Response, session: SessionDep, auth: AuthDep
 ) -> MfaView:
@@ -606,6 +621,7 @@ def verify_mfa(
     "/passkeys/verify/options",
     response_model=PasskeyOptionsView,
     operation_id="startPasskeyVerification",
+    dependencies=needs(Permission.SIGN_IN),
 )
 def start_passkey_verification(
     request: Request, session: SessionDep, auth: AuthDep
@@ -616,7 +632,12 @@ def start_passkey_verification(
     return PasskeyOptionsView(options=auth.passkey_options(session, _relying_party(request, auth)))
 
 
-@public_router.post("/passkeys/verify", response_model=MfaView, operation_id="verifyPasskey")
+@public_router.post(
+    "/passkeys/verify",
+    response_model=MfaView,
+    operation_id="verifyPasskey",
+    dependencies=needs(Permission.SIGN_IN),
+)
 def verify_passkey(
     body: PasskeyAnswerRequest,
     request: Request,
@@ -643,7 +664,9 @@ def verify_passkey(
     )
 
 
-@public_router.post("/logout", status_code=204, operation_id="logout")
+@public_router.post(
+    "/logout", status_code=204, operation_id="logout", dependencies=needs(Permission.SIGN_IN)
+)
 def logout(request: Request, response: Response, auth: AuthDep) -> Response:
     """End the browser session (safe to call when already signed out)."""
     try:
@@ -687,7 +710,11 @@ def _watch_peer(request: Request) -> None:
 
 
 @public_router.post(
-    "/signup", status_code=202, response_model=SignupAcceptedView, operation_id="signUp"
+    "/signup",
+    status_code=202,
+    response_model=SignupAcceptedView,
+    operation_id="signUp",
+    dependencies=needs(Permission.PUBLIC),
 )
 def sign_up(body: SignupRequest, request: Request, signup: SignupDep) -> SignupAcceptedView:
     """Create an account. The answer is the same whether or not the email
@@ -710,7 +737,12 @@ def sign_up(body: SignupRequest, request: Request, signup: SignupDep) -> SignupA
     return SignupAcceptedView(status=status)
 
 
-@public_router.post("/signup/verify", response_model=VerifyView, operation_id="confirmEmail")
+@public_router.post(
+    "/signup/verify",
+    response_model=VerifyView,
+    operation_id="confirmEmail",
+    dependencies=needs(Permission.PUBLIC),
+)
 def confirm_email(body: TokenRequest, request: Request, signup: SignupDep) -> VerifyView:
     """Spend the confirmation link's token (from the URL fragment). Never
     signs in. 400 ``link_used`` or ``link_invalid``."""
@@ -718,7 +750,11 @@ def confirm_email(body: TokenRequest, request: Request, signup: SignupDep) -> Ve
 
 
 @public_router.post(
-    "/signup/resend", status_code=202, response_model=AcceptedView, operation_id="resendSignupLink"
+    "/signup/resend",
+    status_code=202,
+    response_model=AcceptedView,
+    operation_id="resendSignupLink",
+    dependencies=needs(Permission.PUBLIC),
 )
 def resend_link(body: EmailRequest, request: Request, signup: SignupDep) -> AcceptedView:
     """Send a new confirmation link when that address has an unconfirmed
@@ -728,7 +764,11 @@ def resend_link(body: EmailRequest, request: Request, signup: SignupDep) -> Acce
 
 
 @public_router.post(
-    "/password/forgot", status_code=202, response_model=AcceptedView, operation_id="forgotPassword"
+    "/password/forgot",
+    status_code=202,
+    response_model=AcceptedView,
+    operation_id="forgotPassword",
+    dependencies=needs(Permission.PUBLIC),
 )
 def forgot_password(body: EmailRequest, request: Request, signup: SignupDep) -> AcceptedView:
     """Email a reset link when the address has an account. Always 202; 409
@@ -739,7 +779,12 @@ def forgot_password(body: EmailRequest, request: Request, signup: SignupDep) -> 
     return AcceptedView()
 
 
-@public_router.post("/password/reset", status_code=204, operation_id="resetPasswordByLink")
+@public_router.post(
+    "/password/reset",
+    status_code=204,
+    operation_id="resetPasswordByLink",
+    dependencies=needs(Permission.PUBLIC),
+)
 def reset_password_by_link(
     body: PasswordResetByLinkRequest, request: Request, signup: SignupDep
 ) -> Response:
@@ -760,7 +805,11 @@ def reset_password_by_link(
 
 
 @public_router.post(
-    "/mfa/recovery", status_code=202, response_model=AcceptedView, operation_id="requestMfaRecovery"
+    "/mfa/recovery",
+    status_code=202,
+    response_model=AcceptedView,
+    operation_id="requestMfaRecovery",
+    dependencies=needs(Permission.SIGN_IN),
 )
 def request_mfa_recovery(request: Request, session: SessionDep, signup: SignupDep) -> AcceptedView:
     """Lost the authenticator and the recovery codes: from the code screen
@@ -776,6 +825,7 @@ def request_mfa_recovery(request: Request, session: SessionDep, signup: SignupDe
     status_code=202,
     response_model=AcceptedView,
     operation_id="requestMfaRecoveryByResetLink",
+    dependencies=needs(Permission.PUBLIC),
 )
 def request_mfa_recovery_by_link(
     body: TokenRequest, request: Request, signup: SignupDep
@@ -790,7 +840,10 @@ def request_mfa_recovery_by_link(
 
 
 @public_router.post(
-    "/mfa/recovery/confirm", response_model=MfaRecoveryView, operation_id="confirmMfaRecovery"
+    "/mfa/recovery/confirm",
+    response_model=MfaRecoveryView,
+    operation_id="confirmMfaRecovery",
+    dependencies=needs(Permission.PUBLIC),
 )
 def confirm_mfa_recovery(
     body: TokenRequest, request: Request, signup: SignupDep
@@ -802,7 +855,12 @@ def confirm_mfa_recovery(
     return MfaRecoveryView(due_at=signup.confirm_mfa_recovery(body.token, ip=client_ip(request)))
 
 
-@public_router.post("/alert-email/confirm", status_code=204, operation_id="confirmAlertEmail")
+@public_router.post(
+    "/alert-email/confirm",
+    status_code=204,
+    operation_id="confirmAlertEmail",
+    dependencies=needs(Permission.PUBLIC),
+)
 def confirm_alert_email(body: TokenRequest, request: Request, services: ServicesDep) -> Response:
     """Spend the link mailed to a new alert address: alert emails go there
     from now on (REQ-NOTIF-MAIL-8). Never signs in. 400 ``link_used`` or

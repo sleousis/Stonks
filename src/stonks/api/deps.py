@@ -31,7 +31,7 @@ from stonks.auth import (
     require,
 )
 from stonks.auth.errors import AuthError, ReadsOpen
-from stonks.auth.policy import POLICY, require_consent
+from stonks.auth.policy import NO_PRINCIPAL, POLICY, require_consent
 from stonks.config import ApiConfig
 
 _bearer = HTTPBearer(
@@ -349,15 +349,20 @@ PortfolioIdDep = Annotated[str, Depends(owned_portfolio_id)]
 _PERMISSION_ATTR = "__stonks_permission__"
 
 
-def require_permission(permission: Permission) -> Callable[[Principal], None]:
+def require_permission(permission: Permission) -> Callable[..., None]:
     """Route dependency: ``Depends(require_permission(Permission.X))``.
 
     Every unsafe route declares one (a test walks the route table). The
-    OpenAPI spec lists it per operation as ``x-permission``."""
+    OpenAPI spec lists it per operation as ``x-permission``. ``public`` and
+    ``auth.sign_in`` only declare: nobody is signed in on those routes."""
 
-    def dependency(principal: PrincipalDep) -> None:
+    def check(principal: PrincipalDep) -> None:
         require(principal, permission)
 
+    def declare_only() -> None:
+        """Nobody is signed in yet, so there is nothing to check."""
+
+    dependency: Callable[..., None] = declare_only if permission in NO_PRINCIPAL else check
     dependency.__name__ = f"require_{permission.name.lower()}"
     setattr(dependency, _PERMISSION_ATTR, permission)
     return dependency

@@ -105,6 +105,9 @@ describe('AdminAuditPage', () => {
     ).toBe('portfolio');
     const row = { portfolio_id: 'pf_abcdef12', portfolio_name: 'Growth' };
     expect(detailsLabel({ ...row, details: '{}' })).toBe('');
+    expect(detailsLabel({ ...row, details: '{"hidden": "Only the owner reads this."}' })).toBe(
+      'Only the owner reads the details.',
+    );
     expect(detailsLabel({ ...row, details: '{"p": "pf_abcdef12", "s": "sub_123456aa"}' })).toBe(
       '{"p": "Growth", "s": "…"}',
     );

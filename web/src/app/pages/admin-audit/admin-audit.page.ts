@@ -63,14 +63,19 @@ export function objectLabel(
   return row.target_kind;
 }
 
+/** The server's note on another person's order, ticket or journal row. */
+const HIDDEN = /^\{"hidden": /;
+
 /**
  * The details JSON, without the braces of an empty object. A portfolio's id
- * reads as its name, any other internal id as "…".
+ * reads as its name, any other internal id as "…". What another person
+ * traded or wrote stays theirs, and the row says so.
  */
 export function detailsLabel(
   row: Pick<AuditEntryView, 'details' | 'portfolio_id' | 'portfolio_name'>,
 ): string {
   if (row.details === '{}') return '';
+  if (HIDDEN.test(row.details)) return t('Only the owner reads the details.');
   return row.details.replace(ID, (id) =>
     id === row.portfolio_id && row.portfolio_name ? row.portfolio_name : '…',
   );

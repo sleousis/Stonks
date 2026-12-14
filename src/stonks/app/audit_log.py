@@ -8,7 +8,9 @@ action (exact, or a prefix ending in ``.`` such as ``auth.``), the object
 dates, both ends included). Rows come newest first. The table is
 append-only. This service reads it, and writes one row of its own for
 every new admin search and export (REQ-ACCT-AUD-7): who looked, with what
-filters.
+filters. The details of another person's orders, tickets, journal, cash
+flows, tax records, imports and broker links are hidden
+(:mod:`stonks.app.audit_privacy`).
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from typing import Any
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.models import NotFound
 from stonks.accounts.scope import owned_portfolio
+from stonks.app.audit_privacy import HIDDEN_DETAILS, is_hidden, visible_target
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.exports import MAX_EXPORT_ROWS, to_csv
@@ -158,6 +161,7 @@ class AuditFacets:
 
 _SELECT = (
     "SELECT a.*, u.display_name AS actor_name, p.name AS portfolio_name,"
+    " p.owner_id AS portfolio_owner_id,"
     " CASE a.target_kind WHEN 'user' THEN tu.display_name"
     " WHEN 'portfolio' THEN tp.name END AS target_name FROM audit_log a"
     " LEFT JOIN users u ON a.actor = 'user:' || u.id"
@@ -193,7 +197,7 @@ class AuditLogService:
             )
             if offset == 0:
                 self._record(state, principal, "audit.search", query, ip)
-        return [_row(r) for r in rows], int(count["n"])
+        return [_row(r, principal.user_id) for r in rows], int(count["n"])
 
     @staticmethod
     def _record(
@@ -249,7 +253,7 @@ class AuditLogService:
                 f"{_SELECT}{where} ORDER BY a.id DESC LIMIT ? OFFSET ?",
                 [portfolio_id, limit, offset],
             )
-        return [_row(r) for r in rows], int(count["n"])
+        return [_row(r, principal.user_id) for r in rows], int(count["n"])
 
     def facets(self, principal: Principal) -> AuditFacets:
         require(principal, Permission.AUDIT_READ)
@@ -266,12 +270,12 @@ class AuditLogService:
         ``MAX_EXPORT_ROWS``). Cells that a spreadsheet would run as a
         formula are quoted."""
         require(principal, Permission.AUDIT_READ)
-        body = to_csv(CSV_HEADER, self._export_rows(query))
+        body = to_csv(CSV_HEADER, self._export_rows(query, principal.user_id))
         with self._ctx.state() as state:
             self._record(state, principal, "audit.export", query, ip)
         return body
 
-    def _export_rows(self, query: AuditQuery) -> Iterator[tuple[Any, ...]]:
+    def _export_rows(self, query: AuditQuery, reader_id: str) -> Iterator[tuple[Any, ...]]:
         where, params = query.where()
         offset = 0
         with self._ctx.state() as state:
@@ -283,7 +287,7 @@ class AuditLogService:
                 if not rows:
                     return
                 for r in rows:
-                    row = _row(r)
+                    row = _row(r, reader_id)
                     yield (
                         row.id,
                         row.created_at,
@@ -303,7 +307,10 @@ class AuditLogService:
                 offset += len(rows)
 
 
-def _row(r: Any) -> AuditRow:
+def _row(r: Any, reader_id: str) -> AuditRow:
+    hidden = is_hidden(
+        r["action"], actor=r["actor"], owner_id=r["portfolio_owner_id"], reader_id=reader_id
+    )
     return AuditRow(
         id=int(r["id"]),
         created_at=r["created_at"],
@@ -311,14 +318,14 @@ def _row(r: Any) -> AuditRow:
         actor_name=r["actor_name"],
         action=r["action"],
         target_kind=r["target_kind"],
-        target_id=r["target_id"],
+        target_id=visible_target(r["target_kind"], r["target_id"]) if hidden else r["target_id"],
         target_name=r["target_name"],
         portfolio_id=r["portfolio_id"],
         portfolio_name=r["portfolio_name"],
         ip=r["ip"],
         credential_kind=r["credential_kind"],
         credential_id=r["credential_id"],
-        details=r["details_json"] or "{}",
+        details=HIDDEN_DETAILS if hidden else r["details_json"] or "{}",
     )
 
 

@@ -47,6 +47,16 @@ flowchart LR
   open for editing waits until you save or cancel, or for 5 minutes at most.
 - One person runs one turn at a time across all chats.
 
+## What it never does
+
+- It never registers, approves, swaps or retires a strategy or a model. It can
+  draft a Studio rule, and you decide what happens to the draft.
+- It never loads market data. Ingests and backfills are started by a person.
+- It reads your books and never writes on them: no journal notes or reviews,
+  no deposits or withdrawals, no tax settings, no imports.
+- It reads option chains, payoffs and the engine's status. It cannot place an
+  option order, change an approval level, or start or stop the engine.
+
 ## Honest answers
 
 - An answer that says something was started, created or is running is

@@ -24,6 +24,15 @@ _ADMINS = frozenset({Role.ADMIN})
 
 
 class Permission(StrEnum):
+    #: A route anyone may call without signing in: sign-up and its email
+    #: steps, and the password reset by email (REQ-API-AUTH-21). Declaring it
+    #: is the only way a write stays open, so the choice shows in the code,
+    #: in ``x-permission`` and in the route-table test.
+    PUBLIC = "public"
+    #: A step of signing in: it proves its own credential (the password, or
+    #: the session cookie that waits for a second factor), so no permission
+    #: could be checked yet.
+    SIGN_IN = "auth.sign_in"
     READ = "data.read"
     PORTFOLIO_MANAGE = "portfolio.manage"
     PORTFOLIO_TRADE = "portfolio.trade"
@@ -131,7 +140,13 @@ class Rule:
     session_only: bool = False
 
 
+#: Permissions a route declares without needing a principal.
+NO_PRINCIPAL: frozenset[Permission] = frozenset({Permission.PUBLIC, Permission.SIGN_IN})
+
+
 POLICY: dict[Permission, Rule] = {
+    Permission.PUBLIC: Rule(_ALL, frozenset(ApiScope)),
+    Permission.SIGN_IN: Rule(_ALL, frozenset(ApiScope)),
     Permission.READ: Rule(_ALL, frozenset({ApiScope.READ})),
     Permission.PORTFOLIO_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
     Permission.PORTFOLIO_TRADE: Rule(_TRADERS, frozenset({ApiScope.TRADE})),

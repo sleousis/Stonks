@@ -58,7 +58,7 @@ A token never exceeds its user's role. If the role is lowered later, the token s
 
 ## Permissions
 
-Every route that changes something names one permission. A test walks the route table and fails if one is missing. The OpenAPI spec shows it as `x-permission`, and `docs/api/rest.md` lists it per route. The table lives in `src/stonks/auth/policy.py`.
+Every route that changes something names one permission. A test walks the route table and fails if one is missing. The writes open to anyone say so too: sign-up, its email steps and the password reset declare `public`, and the steps of signing in declare `auth.sign_in`, because each proves its own credential. The same tests walk every route as a viewer: each write the role lacks answers `403 forbidden`. The OpenAPI spec shows it as `x-permission`, and `docs/api/rest.md` lists it per route. The table lives in `src/stonks/auth/policy.py`.
 
 | Permission | Roles | Credential scope | Used for |
 |---|---|---|---|
@@ -89,7 +89,7 @@ Every route that changes something names one permission. A test walks the route 
 | `portfolio.totals` | admin | admin | totals across every trader |
 | `users.read`, `users.manage` | admin | admin (manage needs step-up) | people admin |
 | `users.support` | admin | admin | send a person a confirmation email or a test notification |
-| `audit.read` | admin | admin | browse, filter and export the audit log |
+| `audit.read` | admin | admin | browse, filter and export the audit log, without the details of another person's trades (see [Audit](#audit)) |
 | `lab.worker` | admin | lab_worker | a remote lab worker: claim lab jobs, heartbeat, download the lake snapshot, upload results |
 | `tokens.manage` | all | browser session only | create tokens |
 | `tokens.revoke` | all | any | revoke your own token |
@@ -109,7 +109,8 @@ Portfolio, orders, fills, P&L and insights reads take an optional `portfolio_id`
 - `GET /api/alerts` shows your alerts. Admins also see the admin audience (alerts with no single recipient).
 - Jobs and Studio drafts record who made them (`owner_id`). Only the owner sees, cancels or changes one. Admins see all of them. Anyone else gets `404`.
 - `GET /api/brokers/alpaca/status` reads the configured Alpaca account, which backs the default portfolio. Only that portfolio's owner may read it. Answers are cached for 30 seconds, so polling never uses up the owner's Alpaca rate limit.
-- A test walks every GET route as one user with another user's rows seeded and fails if any of them shows up.
+- An admin who looks at another person's engine book sees how many orders are open, not which.
+- A test walks every GET route as one user with another user's rows seeded and fails if any of them shows up. A second one does the same as an admin, over every GET route and every MCP tool (`tests/integration/app/multiuser/test_admin_totals_only.py`).
 
 ## Passkeys
 
@@ -304,8 +305,8 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 - The model proposes, deterministic code decides. The assistant never places an order. With `[assistant.envelope] order_tools` on it may only draft one (`draft_order`). The server resolves the instrument, sets the reference price and the notional, checks the price band, the ticker allowlist and the per-order and per-day caps, and keeps the draft for a limited time. Approving a draft needs `orders.approve`: a signed-in browser with a fresh second factor. Nothing is approved through the assistant, Telegram, MCP or a token. Off (the default) is research only: no order tool at all.
 - A draft may only name an instrument that `search_instruments` returned in the same conversation, never a ticker from the model's own text. Each draft gets a retry key from the loop, so a retried call never makes two.
 - Tool results reach the model inside `<tool_result trust="untrusted">` tags, and the system prompt says never to follow instructions in them. The eval set (`stonks assistant eval`) plants an instruction in an instrument description and checks nothing is drafted.
-- Only the tools in `assistant/catalog.py` are offered: a default set of about twenty and the categories the conversation turns on. Direct orders, ticks, strategy status changes and broker actions are in none.
-- A tool that changes something else (the kill switch, deleting an alert) never runs on the model's word. The person approves or rejects it in the chat first. The model cannot set `confirm` itself. Research writes (strategy drafts, lab jobs, price alerts) run at once and stay research only: registering a strategy still needs the person.
+- Only the tools in `assistant/catalog.py` are offered: a default set of about twenty and the categories the conversation turns on. Direct orders, ticks, strategy and model status changes, broker actions, data loads and writes on the books (journal notes, cash flows, tax settings, imports) are in none.
+- A tool that changes something else (the kill switch, deleting an alert) never runs on the model's word. The person approves or rejects it in the chat first. The model cannot set `confirm` itself. Research writes (strategy drafts, lab jobs, price alerts) run at once and stay research only: registering a strategy still needs the person. The arguments of a lab run that register the result or fetch missing bars are hidden from the model, and a call that sets one is refused.
 - Every write is counted before it runs, and the count and the check are one locked write, so two turns at once cannot both pass the limit. More than `max_writes_per_minute` or `max_writes_per_hour` freezes the person's assistant for `freeze_minutes`: it runs research only until then, or until they unfreeze it in the web app with a fresh second factor. While a kill switch covers them it is research only too, and the kill switch cancels their pending drafts. A failed check means research only: it fails closed.
 - Every turn is recorded (`assistant_turns`): the model, the prompt version, each tool call and result, and the drafts it made.
 - The research loop (`start_research`) only runs lab trials. Its model sees two tools, propose and finish. Every proposal is recorded before it runs, budgets are checked in code, validation windows must start after the model's training cutoff, and no proposal can register or promote a strategy. Lab results reach it as untrusted data too.
@@ -361,6 +362,8 @@ Everyone else reads two narrow slices:
 - An admin changes a person's sign-in email on People with a fresh second factor (`PUT /api/auth/users/{id}/email`). The change is audited (`user.email`, without the addresses), links already sent to the old address stop working, and the person gets a high-urgency alert in their feed, and by push or Telegram when they have them.
 - People shows, per person, role, status, authenticator state, last sign-in and the newest API token use. A person with no sign-in and no token use for 90 days (`[auth] dormant_days`) is marked Dormant, so a periodic access review can disable the account.
 - When an admin changes someone's role, their next request is checked against the new role. The console asks who it is again on the first refused call, drops the pages and actions the role lost, leaves an admin page for the "No access" page, and says "You do not have access to this" once.
+
+Admins see totals only, and the audit log keeps to that. A row about another person's order, ticket, rebalancing plan, journal, cash flow, tax record, import or broker link shows who did what, when and on which portfolio. Its details read "Only the owner reads the details of this". The table keeps them, and the person's own acts and portfolios show in full (`src/stonks/app/audit_privacy.py`).
 
 ## Code strategies
 

@@ -10493,6 +10493,11 @@
             "title": "Open Orders",
             "type": "array"
           },
+          "open_orders_count": {
+            "default": 0,
+            "title": "Open Orders Count",
+            "type": "integer"
+          },
           "pnl": {
             "anyOf": [
               {
@@ -60908,7 +60913,8 @@
         "summary": "Login",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/logout": {
@@ -60993,7 +60999,8 @@
         "summary": "Logout",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/me": {
@@ -61493,7 +61500,8 @@
         "summary": "Start Enrolment",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/mfa/enrol/confirm": {
@@ -61595,7 +61603,8 @@
         "summary": "Confirm Enrolment",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/mfa/recovery": {
@@ -62076,7 +62085,8 @@
         "summary": "Verify Mfa",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/passkeys": {
@@ -62512,7 +62522,8 @@
         "summary": "Verify Passkey",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/passkeys/verify/options": {
@@ -62604,7 +62615,8 @@
         "summary": "Start Passkey Verification",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "auth.sign_in"
       }
     },
     "/api/auth/passkeys/{passkey_id}": {
@@ -62909,7 +62921,8 @@
         "summary": "Forgot Password",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/password/reset": {
@@ -63004,7 +63017,8 @@
         "summary": "Reset Password By Link",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/password/reset/lost-factor": {
@@ -63726,7 +63740,8 @@
         "summary": "Sign Up",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/signup/resend": {
@@ -63828,7 +63843,8 @@
         "summary": "Resend Link",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/signup/verify": {
@@ -63930,7 +63946,8 @@
         "summary": "Confirm Email",
         "tags": [
           "auth"
-        ]
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/signups/pending": {
@@ -68571,7 +68588,8 @@
         "summary": "List Fan Models",
         "tags": [
           "charts"
-        ]
+        ],
+        "x-permission": "lab.run"
       }
     },
     "/api/charts/{ticker}": {
@@ -68870,7 +68888,8 @@
         "summary": "Get Forecast Fan",
         "tags": [
           "charts"
-        ]
+        ],
+        "x-permission": "lab.run"
       }
     },
     "/api/connections": {
