@@ -412,6 +412,96 @@
           </button>
         }
 
+        @case ('new-password') {
+          <p class="lead">
+            {{
+              'An admin set your first password. Choose one only you know. Nothing else opens before that.'
+                | t
+            }}
+          </p>
+          <form
+            class="form"
+            [formGroup]="newPasswordForm"
+            (ngSubmit)="changeFirstPassword()"
+            novalidate
+          >
+            <div class="field">
+              <label for="first-current">{{ 'The password you were given' | t }}</label>
+              <input
+                id="first-current"
+                class="input"
+                type="password"
+                formControlName="current"
+                autocomplete="current-password"
+                enterkeyhint="next"
+                [attr.aria-invalid]="
+                  newPasswordForm.controls.current.touched &&
+                  newPasswordForm.controls.current.invalid
+                "
+                [attr.aria-describedby]="
+                  newPasswordForm.controls.current.touched &&
+                  newPasswordForm.controls.current.invalid
+                    ? 'first-current-error'
+                    : null
+                "
+              />
+              @if (
+                newPasswordForm.controls.current.touched && newPasswordForm.controls.current.invalid
+              ) {
+                <span id="first-current-error" class="error">{{
+                  'Enter the password you were given.' | t
+                }}</span>
+              }
+            </div>
+            <div class="field">
+              <label for="first-new">{{ 'New password' | t }}</label>
+              <div class="with-toggle">
+                <input
+                  id="first-new"
+                  class="input"
+                  formControlName="next"
+                  autocomplete="new-password"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  enterkeyhint="go"
+                  [type]="showNew() ? 'text' : 'password'"
+                  [attr.aria-invalid]="!!newPasswordError()"
+                  [attr.aria-describedby]="
+                    newPasswordError() ? 'first-new-hint first-new-error' : 'first-new-hint'
+                  "
+                />
+                <button
+                  type="button"
+                  class="btn"
+                  [attr.aria-pressed]="showNew()"
+                  aria-controls="first-new"
+                  (click)="showNew.set(!showNew())"
+                >
+                  {{ showNew() ? ('Hide' | t) : ('Show' | t) }}
+                  <span class="visually-hidden">{{ 'password' | t }}</span>
+                </button>
+              </div>
+              <span id="first-new-hint" class="hint">{{ copy.F5.help | t }}</span>
+              @if (newPasswordError(); as e) {
+                <span id="first-new-error" class="error">{{ e }}</span>
+              }
+            </div>
+            <button
+              type="submit"
+              class="btn btn-primary wide"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+            >
+              {{ busy() ? ('Setting password' | t) : (copy.D18b.action | t) }}
+            </button>
+          </form>
+          <div class="links">
+            <button type="button" class="text-link quiet" (click)="signOut()">
+              {{ copy.C1.signOut | t }}
+            </button>
+          </div>
+        }
+
         @case ('consent') {
           <p class="lead">{{ consentLead() }}</p>
           <form class="form" (submit)="$event.preventDefault(); acceptConsents()" novalidate>

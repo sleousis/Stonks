@@ -6,8 +6,8 @@ Last review: after release 1.0.0 on 2026-12-13.
 
 | Status | Items | Meaning |
 | --- | --- | --- |
-| met | 151 | the code or test named proves it |
-| gap | 57 | not there yet, or only partly. The row says what is missing |
+| met | 154 | the code or test named proves it |
+| gap | 54 | not there yet, or only partly. The row says what is missing |
 | n/a | 45 | Stonks has no such part. The row says why |
 
 This is our own review, not an outside audit. A gap is a fact to plan from, not a promise of a date.
@@ -142,7 +142,7 @@ This is our own review, not an outside audit. A gap is a fact to plan from, not 
 | 6.3.2 | L1 | No default accounts | met | The first admin has no password until the operator sets one. `tests/integration/auth/test_auth_cli.py` |
 | 6.3.3 | L2 | A second factor is required | met | `tests/integration/auth/test_auth_service.py` |
 | 6.3.4 | L2 | All ways to sign in are equally strong | gap | The deprecated shared `STONKS_API_TOKEN` still acts as the first admin with no second factor and no expiry |
-| 6.4.1 | L1 | First passwords are random and short-lived | gap | An admin types a new person's first password, and nothing forces a change |
+| 6.4.1 | L1 | First passwords are random and short-lived | met | The person replaces it at the first sign-in before anything else opens. Invite links are random, work once and end after 72 hours. `tests/integration/app/test_api_first_sign_in.py`, `tests/integration/signup/test_invites.py` |
 | 6.4.2 | L1 | No secret questions | met | `src/stonks/auth/service.py` |
 | 6.4.3 | L2 | A reset does not skip the second factor | met | A reset only sets the password, sign-in still asks for the second factor. `src/stonks/signup/service.py`, `tests/integration/signup/test_signup_service.py` |
 | 6.4.4 | L2 | A lost factor needs proof of identity | gap | An admin resets it. No written rule says how the admin checks who asks |
@@ -174,11 +174,11 @@ This is our own review, not an outside audit. A gap is a fact to plan from, not 
 | 7.3.2 | L2 | Sessions have a hard limit | met | `tests/integration/auth/test_auth_service.py` |
 | 7.4.1 | L1 | A signed-out session is dead | met | `tests/integration/auth/test_auth_service.py` |
 | 7.4.2 | L1 | Disabling a person ends their sessions | met | `tests/integration/auth/test_auth_edges.py` |
-| 7.4.3 | L2 | A factor change can end other sessions | met | `tests/integration/app/test_api_account_security.py` |
+| 7.4.3 | L2 | A factor change can end other sessions | met | A password change ends the other sessions and offers to end API tokens and Telegram. `tests/integration/app/test_api_account_security.py`, `tests/integration/auth/test_first_password_and_access.py` |
 | 7.4.4 | L2 | Sign out is easy to find | met | `web/src/app/shell/shell.ts` |
-| 7.4.5 | L2 | Admins can end a person's sessions | gap | Only by disabling the person or resetting a password or second factor. No action ends sessions alone |
+| 7.4.5 | L2 | Admins can end a person's sessions | met | One person from People, one or everyone from the shell. `tests/integration/app/test_api_people.py`, `tests/integration/auth/test_users_cli.py` |
 | 7.5.1 | L2 | Sensitive changes need a fresh sign-in | met | A password change needs the current password and a fresh second factor, factor changes a fresh second factor. `tests/integration/auth/test_auth_service.py`, `tests/integration/auth/test_passkeys.py` |
-| 7.5.2 | L2 | People see and end their sessions | gap | They can (`tests/integration/app/test_api_account_security.py`), but ending one does not ask for a factor again |
+| 7.5.2 | L2 | People see and end their sessions | met | Ending one needs a fresh second factor. `tests/integration/app/test_api_account_security.py`, `tests/integration/auth/test_first_password_and_access.py` |
 | 7.6.1 | L2 | Provider and app sessions end together | n/a | No single sign-on |
 | 7.6.2 | L2 | A session needs a person's action | n/a | No single sign-on |
 

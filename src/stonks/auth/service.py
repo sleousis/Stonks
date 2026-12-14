@@ -31,7 +31,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -274,6 +274,14 @@ class SessionListing:
     current: bool
 
 
+@dataclass(frozen=True)
+class AccessEnded:
+    """What :meth:`AuthService.end_other_access` ended."""
+
+    api_tokens: int
+    telegram: bool
+
+
 def session_public_id(id_hash: str) -> str:
     return hash_secret(f"session:{id_hash}")[:24]
 
@@ -294,6 +302,8 @@ class UserAuthInfo:
     mfa_locked: bool = False
     #: Working API tokens nobody used for :data:`TOKEN_STALE_DAYS` days.
     stale_tokens: int = 0
+    #: Added by an admin and no password chosen yet: an invite waits.
+    invited: bool = False
     #: Where the sign-up came from in words (``Tailscale``, ``Internet``),
     #: from the IP on its ``signup.created`` audit row (sign-ups list only).
     signup_place: str | None = None
@@ -369,7 +379,7 @@ class AuthService:
     def _auth_row(state: SqliteState, user_id: str) -> Any:
         rows = state.sql(
             "SELECT password_hash, totp_secret_enc, mfa_enrolled_at, totp_last_step,"
-            " mfa_locked_at FROM users WHERE id = ?",
+            " mfa_locked_at, must_change_password FROM users WHERE id = ?",
             [user_id],
         )
         if not rows:
@@ -533,6 +543,8 @@ class AuthService:
             )
         window = timedelta(minutes=self.settings.step_up_minutes)
         fresh = info.mfa_verified_at is not None and self._now() - info.mfa_verified_at < window
+        with self._state() as state:
+            password_due = bool(self._auth_row(state, info.user.id)["must_change_password"])
         return Principal.create(
             user_id=info.user.id,
             kind=info.user.kind,
@@ -542,6 +554,7 @@ class AuthService:
             via="session",
             credential_id=info.id_hash,
             consent_due=self.consent_due(info.user.id),
+            password_due=password_due,
         )
 
     def consent_due(self, user_id: str) -> list[str]:
@@ -820,9 +833,9 @@ class AuthService:
     def revoke_session(
         self, principal: Principal, session_id: str, *, ip: str | None = None
     ) -> None:
-        """Sign out one of the caller's sessions. Another person's session
-        reads as not found."""
-        require(principal, Permission.ACCOUNT_SELF)
+        """Sign out one of the caller's sessions, with a fresh second factor
+        (REQ-ACCT-SESS-8). Another person's session reads as not found."""
+        require(principal, Permission.ACCESS_END)
         with self._state() as state, state.transaction():
             rows = state.sql(
                 "SELECT id_hash FROM sessions WHERE user_id = ? AND revoked_at IS NULL",
@@ -840,9 +853,9 @@ class AuthService:
             )
 
     def revoke_other_sessions(self, principal: Principal, *, ip: str | None = None) -> int:
-        """Sign out every session of the caller but this one. Returns how
-        many were signed out."""
-        require(principal, Permission.ACCOUNT_SELF)
+        """Sign out every session of the caller but this one, with a fresh
+        second factor. Returns how many were signed out."""
+        require(principal, Permission.ACCESS_END)
         with self._state() as state, state.transaction():
             [row] = state.sql(
                 "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND revoked_at IS NULL"
@@ -862,6 +875,39 @@ class AuthService:
             if count:
                 self._notify(state, SecurityNotice(principal.user_id, "sessions_revoked", ip=ip))
         return count
+
+    def end_other_access(
+        self,
+        principal: Principal,
+        *,
+        api_tokens: bool,
+        telegram: bool,
+        ip: str | None = None,
+    ) -> AccessEnded:
+        """Revoke every API token of the caller, unlink their Telegram chat,
+        or both: what a password change offers (REQ-ACCT-AUTH-11), because
+        neither stops with the old password."""
+        require(principal, Permission.ACCESS_END)
+        if not (api_tokens or telegram):
+            raise ValidationError("choose the API tokens, the Telegram link or both")
+        user_id = principal.user_id
+        with self._state() as state, state.transaction():
+            tokens = self._revoke_tokens(state, user_id) if api_tokens else 0
+            unlinked = telegram and self._drop_telegram(
+                state, user_id, actor=principal.actor, reason="password_change"
+            )
+            if tokens:
+                AuditLog(state).record(
+                    principal.actor,
+                    "auth.token.revoke_all",
+                    "user",
+                    user_id,
+                    details={"count": tokens},
+                    ip=ip,
+                )
+            if tokens or unlinked:
+                self._notify(state, SecurityNotice(user_id, "access_ended", ip=ip))
+        return AccessEnded(api_tokens=tokens, telegram=unlinked)
 
     # ---- second factor -------------------------------------------------------
 
@@ -1502,17 +1548,23 @@ class AuthService:
     def change_password(
         self, principal: Principal, current: str, new: str, *, ip: str | None = None
     ) -> None:
-        """Signs out every other session of the user."""
+        """Signs out every other session of the user. It also ends the hold
+        on an account whose first password an admin set (REQ-ACCT-AUTH-12),
+        and then the new password must be a different one."""
         require(principal, Permission.PASSWORD_CHANGE)
         with self._state() as state:
-            stored = self._auth_row(state, principal.user_id)["password_hash"]
+            row = self._auth_row(state, principal.user_id)
+            stored = row["password_hash"]
             if not self._hasher.verify(stored, current or ""):
                 raise InvalidCredentials("current password is wrong")
+            if row["must_change_password"] and self._hasher.verify(stored, new or ""):
+                raise FieldError("password", "password_unchanged", "choose a password of your own")
             user = UserRepository(state).get(principal.user_id)
             new_hash = self._hash(new, email=user.email, name=user.display_name)
             with state.transaction():
                 state.execute(
-                    "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                    "UPDATE users SET password_hash = ?, password_changed_at = ?,"
+                    " must_change_password = 0 WHERE id = ?",
                     [new_hash, _iso(self._now()), principal.user_id],
                 )
                 self._revoke_all(state, principal.user_id, keep=principal.credential_id)
@@ -1563,9 +1615,18 @@ class AuthService:
         hash, sign out every session, revoke every API token and drop the
         Telegram link (as an admin reset does)."""
         self._notify(state, SecurityNotice(user_id, "password_reset"))
-        self._set_password(state, user_id, password_hash)
+        self._set_password(state, user_id, password_hash, own=True)
         self._revoke_tokens(state, user_id)
         self._drop_telegram(state, user_id, actor=actor, reason="password_reset")
+
+    def set_first_password(
+        self, state: SqliteState, user_id: str, password_hash: str, *, ip: str | None = None
+    ) -> None:
+        """Someone with an invite link chose their password (REQ-UX-HELP-8), in
+        the caller's transaction. The second factor is set up at the
+        sign-in that follows."""
+        self._set_password(state, user_id, password_hash, own=True)
+        AuditLog(state).record(f"user:{user_id}", "auth.invite.accept", "user", user_id, ip=ip)
 
     def revoke_credentials(self, state: SqliteState, user_id: str) -> None:
         """Every session and API token of ``user_id``, in the caller's
@@ -1772,7 +1833,11 @@ class AuthService:
         """``users`` with what the People page shows about their sign-in."""
         now = self._now()
         factor = {
-            r["id"]: r for r in state.sql("SELECT id, mfa_enrolled_at, mfa_locked_at FROM users")
+            r["id"]: r
+            for r in state.sql(
+                "SELECT id, mfa_enrolled_at, mfa_locked_at, password_hash IS NULL AS no_password"
+                " FROM users"
+            )
         }
         stale = Counter(
             r["user_id"]
@@ -1795,6 +1860,9 @@ class AuthService:
                 stale_tokens=stale[u.id],
                 last_token_used_at=token_use.get(u.id),
                 dormant=_dormant(u, token_use.get(u.id), cutoff),
+                invited=bool(factor[u.id]["no_password"])
+                and u.status == "active"
+                and u.email is not None,
             )
             for u in users
         ]
@@ -1885,24 +1953,35 @@ class AuthService:
     def _create_user(
         self, actor: str, *, email: str, display_name: str, role: Role, password: str
     ) -> UserAuthInfo:
+        """The person changes ``password`` at their first sign-in, before
+        anything else opens (REQ-ACCT-AUTH-12)."""
+        password_hash = self._hash(password, email=normalize_email(email or ""), name=display_name)
+        with self._state() as state, state.transaction():
+            info = self.add_person(state, actor, email=email, display_name=display_name, role=role)
+            state.execute(
+                "UPDATE users SET password_hash = ?, password_changed_at = ?,"
+                " must_change_password = 1 WHERE id = ?",
+                [password_hash, _iso(self._now()), info.user.id],
+            )
+        return replace(info, invited=False)
+
+    def add_person(
+        self, state: SqliteState, actor: str, *, email: str, display_name: str, role: Role
+    ) -> UserAuthInfo:
+        """A new account with no password, in the caller's transaction.
+        Nobody can sign in to it until one is set."""
         email = normalize_email(email or "")
         if "@" not in email:
             raise ValidationError("a valid email is required")
-        password_hash = self._hash(password, email=email, name=display_name)
-        with self._state() as state, state.transaction():
-            repo = UserRepository(state)
-            try:
-                repo.get_by_email(email)
-            except NotFound:
-                pass
-            else:
-                raise ConflictError("a user with that email already exists")
-            user = repo.create(display_name=display_name, role=Role(role), actor=actor, email=email)
-            state.execute(
-                "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
-                [password_hash, _iso(self._now()), user.id],
-            )
-        return UserAuthInfo(user=user, mfa_enrolled=False)
+        repo = UserRepository(state)
+        try:
+            repo.get_by_email(email)
+        except NotFound:
+            pass
+        else:
+            raise ConflictError("a user with that email already exists")
+        user = repo.create(display_name=display_name, role=Role(role), actor=actor, email=email)
+        return UserAuthInfo(user=user, mfa_enrolled=False, invited=True)
 
     def update_user(
         self,
@@ -1993,27 +2072,49 @@ class AuthService:
             raise ConflictError("sign out your own devices from Profile")
         with self._state() as state, state.transaction():
             self._human(UserRepository(state), user_id)
-            [row] = state.sql(
-                "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND revoked_at IS NULL"
-                " AND mfa_verified_at IS NOT NULL AND expires_at > ? AND last_seen_at > ?",
-                [
-                    user_id,
-                    _iso(self._now()),
-                    _iso(self._now() - timedelta(hours=self.settings.session_idle_hours)),
-                ],
+            return self._sign_out_everywhere(state, user_id, actor=principal.actor, ip=ip)
+
+    def sign_out_from_shell(self, email: str, *, actor: str = "service:cli") -> int:
+        """End every session of one person (REQ-ACCT-SESS-9)."""
+        user_id = self._id_by_email(email)
+        with self._state() as state, state.transaction():
+            return self._sign_out_everywhere(state, user_id, actor=actor)
+
+    def sign_out_everyone_from_shell(self, *, actor: str = "service:cli") -> tuple[int, int]:
+        """End every session of everyone at once (REQ-ACCT-SESS-9): all or
+        none. API tokens go on. Returns ``(people, sessions)`` signed out."""
+        with self._state() as state, state.transaction():
+            rows = state.sql(
+                "SELECT DISTINCT user_id FROM sessions WHERE revoked_at IS NULL ORDER BY user_id"
             )
-            count = int(row["n"])
-            self._revoke_all(state, user_id)
-            AuditLog(state).record(
-                principal.actor,
-                "auth.session.revoke_all",
-                "user",
+            counts = [
+                self._sign_out_everywhere(state, str(r["user_id"]), actor=actor) for r in rows
+            ]
+        people = sum(1 for n in counts if n)
+        _log.warning("auth.session.revoke_everyone", people=people, sessions=sum(counts))
+        return people, sum(counts)
+
+    def _sign_out_everywhere(
+        self, state: SqliteState, user_id: str, *, actor: str, ip: str | None = None
+    ) -> int:
+        """End a person's sessions, half-finished sign-ins too, and tell
+        them. Returns how many were signed in."""
+        [row] = state.sql(
+            "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND revoked_at IS NULL"
+            " AND mfa_verified_at IS NOT NULL AND expires_at > ? AND last_seen_at > ?",
+            [
                 user_id,
-                details={"count": count},
-                ip=ip,
-            )
-            if count:
-                self._notify(state, SecurityNotice(user_id, "signed_out_by_admin"))
+                _iso(self._now()),
+                _iso(self._now() - timedelta(hours=self.settings.session_idle_hours)),
+            ],
+        )
+        count = int(row["n"])
+        self._revoke_all(state, user_id)
+        AuditLog(state).record(
+            actor, "auth.session.revoke_all", "user", user_id, details={"count": count}, ip=ip
+        )
+        if count:
+            self._notify(state, SecurityNotice(user_id, "signed_out_by_admin"))
         return count
 
     def unlock_sign_in(self, principal: Principal, user_id: str, *, ip: str | None = None) -> int:
@@ -2125,15 +2226,24 @@ class AuthService:
         self._drop_telegram(state, user_id, actor=actor, reason="user_disabled")
         revoke_user_devices(state, user_id, reason="user_disabled", actor=actor, now=self._now())
 
-    def _revoke_tokens(self, state: SqliteState, user_id: str) -> None:
+    def _revoke_tokens(self, state: SqliteState, user_id: str) -> int:
+        """Returns how many still worked."""
+        now = _iso(self._now())
+        [row] = state.sql(
+            "SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL"
+            " AND (expires_at IS NULL OR expires_at > ?)",
+            [user_id, now],
+        )
         state.execute(
             "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
-            [_iso(self._now()), user_id],
+            [now, user_id],
         )
+        return int(row["n"])
 
-    def _drop_telegram(self, state: SqliteState, user_id: str, *, actor: str, reason: str) -> None:
+    def _drop_telegram(self, state: SqliteState, user_id: str, *, actor: str, reason: str) -> bool:
         """A reset usually means a suspected leak, and a linked Telegram chat
-        acts as the person. Drop the link and any unused link code."""
+        acts as the person. Drop the link and any unused link code. True
+        when a chat was linked."""
         links = state.sql("SELECT chat_id FROM telegram_links WHERE user_id = ?", [user_id])
         state.execute("DELETE FROM telegram_links WHERE user_id = ?", [user_id])
         state.execute(
@@ -2147,11 +2257,20 @@ class AuthService:
                 row["chat_id"],
                 details={"reason": reason},
             )
+        return bool(links)
 
-    def _set_password(self, state: SqliteState, user_id: str, password_hash: str) -> None:
+    def _set_password(
+        self, state: SqliteState, user_id: str, password_hash: str, *, own: bool = False
+    ) -> None:
+        """``own``: the person chose it, so nothing asks them to change it.
+        Otherwise a first password waits to be changed, and a reset by an
+        admin before the person signed in does not end that wait."""
         state.execute(
-            "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
-            [password_hash, _iso(self._now()), user_id],
+            "UPDATE users SET password_hash = ?, password_changed_at = ?,"
+            " must_change_password = CASE WHEN ? THEN 0 WHEN password_hash IS NULL THEN 1"
+            " ELSE must_change_password END"
+            " WHERE id = ?",
+            [password_hash, _iso(self._now()), int(own), user_id],
         )
         self._revoke_all(state, user_id)
         _revoke_links(state, user_id)
@@ -2194,7 +2313,7 @@ class AuthService:
             if other is not None and other.id != owner.id:
                 raise ConflictError("another user already has that email")
             state.execute("UPDATE users SET email = ? WHERE id = ?", [email, owner.id])
-            self._set_password(state, owner.id, new_hash)
+            self._set_password(state, owner.id, new_hash, own=True)
             AuditLog(state).record(actor, "auth.bootstrap", "user", owner.id)
             return repo.get(owner.id)
 

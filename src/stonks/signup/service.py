@@ -51,7 +51,7 @@ from stonks.signup.errors import CaptchaFailed, EmailUnavailable, LinkRefused, S
 from stonks.signup.limits import SignupLimits
 from stonks.signup.mailer import TransactionalMailer, queue_security_email
 from stonks.signup.settings import SignupMode, SignupSettings, effective_mode
-from stonks.signup.tokens import AccountTokens, LinkError
+from stonks.signup.tokens import AccountTokens, LinkError, Purpose
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.signup")
@@ -72,6 +72,7 @@ RESET_PATH = "/password/reset#t="
 SIGN_IN_PATH = "/login"
 FORGOT_PATH = "/password/forgot"
 RECOVERY_PATH = "/recovery/confirm#t="
+INVITE_PATH = "/password/invite#t="
 PROFILE_SECURITY_PATH = "/profile#security"
 SIGNUPS_LINK = "/admin/users?view=signups"
 
@@ -95,6 +96,19 @@ class SignupConfig:
     versions: dict[str, int]
     password_min: int = MIN_LENGTH
     password_max: int = MAX_LENGTH
+
+
+@dataclass(frozen=True)
+class Invite:
+    """An invite that went out, or waits for the admin to hand it over."""
+
+    person: UserAuthInfo
+    #: The link was mailed to the person. The admin never sees it then.
+    emailed: bool
+    #: Only when this server can't send email: the one-time link to pass on
+    #: (a path when no public address is set). Never stored or logged.
+    link: str | None
+    expires_at: str
 
 
 class SignupService:
@@ -561,6 +575,104 @@ class SignupService:
                     principal.actor, "people.confirmation_email", "user", user.id, ip=ip
                 )
 
+    # ---- invites (REQ-UX-HELP-8) ---------------------------------------------------
+
+    def invite(
+        self,
+        principal: Principal,
+        *,
+        email: str,
+        display_name: str,
+        role: Role,
+        ip: str | None = None,
+    ) -> Invite:
+        """An admin adds a person with a one-time link instead of a
+        password, so nobody but the person ever knows one."""
+        require(principal, Permission.USERS_MANAGE)
+        with self._state() as state, state.transaction():
+            person = self._auth.add_person(
+                state, principal.actor, email=email, display_name=display_name, role=role
+            )
+            return self._send_invite(state, principal, person, ip=ip)
+
+    def invite_again(self, principal: Principal, user_id: str, *, ip: str | None = None) -> Invite:
+        """A new link for a person who has not used theirs. The older link
+        stops working."""
+        require(principal, Permission.USERS_MANAGE)
+        person = self._auth.sign_in_info_for(user_id)
+        if not person.invited:
+            raise ConflictError("this account has no invite waiting")
+        with self._state() as state, state.transaction():
+            address = person.user.email or ""
+            if self.mailer.available and not self._limits(state, self._settings()).address_allows(
+                address
+            ):
+                raise RateLimitedError(
+                    "this address got several emails already; try again later", retry_after=3600
+                )
+            return self._send_invite(state, principal, person, ip=ip)
+
+    def _send_invite(
+        self, state: SqliteState, principal: Principal, person: UserAuthInfo, *, ip: str | None
+    ) -> Invite:
+        s = self._settings()
+        user = person.user
+        token = self._tokens(state).issue(user.id, "invite", timedelta(hours=s.invite_link_hours))
+        link = self.mailer.link(INVITE_PATH + token)
+        emailed = self.mailer.available and user.email is not None
+        if emailed:
+            assert user.email is not None
+            self._queue(
+                state,
+                user.id,
+                user.email,
+                mails.invite_email(user.display_name, link, s.invite_link_hours),
+            )
+        AuditLog(state).record(
+            principal.actor,
+            "auth.invite.create",
+            "user",
+            user.id,
+            details={"emailed": emailed},
+            ip=ip,
+        )
+        return Invite(
+            person=person,
+            emailed=emailed,
+            link=None if emailed else link,
+            expires_at=_iso(self._now() + timedelta(hours=s.invite_link_hours)),
+        )
+
+    def accept_invite(self, token: str, password: str, *, ip: str | None = None) -> None:
+        """Spend an invite and set the person's first password. It opens no
+        session: the sign-in that follows sets up the second factor."""
+        with self._state() as state:
+            # The password is checked first, so a refused one keeps the link.
+            user_id = self._token_owner(state, token, "invite")
+            if user_id is None:
+                raise LinkRefused("link_invalid")
+            user = UserRepository(state).get(user_id)
+            new_hash = self._auth.hash_new_password(
+                password, email=user.email, name=user.display_name
+            )
+            with state.transaction():
+                try:
+                    self._tokens(state).spend(token, "invite")
+                except LinkError as exc:
+                    raise LinkRefused(exc.code) from None
+                # Read again under the write lock: a password set meanwhile
+                # must not be replaced by an old link.
+                [row] = state.sql(
+                    "SELECT password_hash, status, deleted_at FROM users WHERE id = ?", [user_id]
+                )
+                if (
+                    row["password_hash"] is not None
+                    or row["status"] != "active"
+                    or row["deleted_at"] is not None
+                ):
+                    raise LinkRefused("link_invalid")
+                self._auth.set_first_password(state, user_id, new_hash, ip=ip)
+
     # ---- password reset ----------------------------------------------------------
 
     def forgot_password(self, email: str, *, ip: str | None = None) -> None:
@@ -635,15 +747,17 @@ class SignupService:
                     # mode still applies (review H1).
                     self._mark_verified(state, self._settings(), user)
 
-    def _token_owner(self, state: SqliteState, token: str) -> str | None:
+    def _token_owner(
+        self, state: SqliteState, token: str, purpose: Purpose = "reset_password"
+    ) -> str | None:
         from stonks.signup.tokens import TOKEN_MAX, token_hash
 
         if not token or len(token) > TOKEN_MAX:
             return None
         rows = state.sql(
             "SELECT user_id, used_at, revoked_at, expires_at FROM account_tokens"
-            " WHERE token_hash = ? AND purpose = 'reset_password'",
-            [token_hash(token)],
+            " WHERE token_hash = ? AND purpose = ?",
+            [token_hash(token), purpose],
         )
         if not rows:
             return None

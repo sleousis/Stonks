@@ -299,6 +299,7 @@ VIEWER_WRITES = {
     Permission.RECOVERY_CODES,
     Permission.PASSWORD_CHANGE,
     Permission.ACCOUNT_SELF,
+    Permission.ACCESS_END,
     Permission.ACCOUNT_EXPORT,
     Permission.ACCOUNT_DELETE,
 }

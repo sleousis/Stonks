@@ -52,6 +52,40 @@
         "title": "AcceptedView",
         "type": "object"
       },
+      "AccessEndRequest": {
+        "properties": {
+          "api_tokens": {
+            "default": false,
+            "title": "Api Tokens",
+            "type": "boolean"
+          },
+          "telegram": {
+            "default": false,
+            "title": "Telegram",
+            "type": "boolean"
+          }
+        },
+        "title": "AccessEndRequest",
+        "type": "object"
+      },
+      "AccessEndedView": {
+        "properties": {
+          "api_tokens": {
+            "title": "Api Tokens",
+            "type": "integer"
+          },
+          "telegram": {
+            "title": "Telegram",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "api_tokens",
+          "telegram"
+        ],
+        "title": "AccessEndedView",
+        "type": "object"
+      },
       "AccountProfileBody": {
         "additionalProperties": false,
         "properties": {
@@ -18711,6 +18745,88 @@
         "title": "IntradayStaleDataSettings",
         "type": "object"
       },
+      "InviteAcceptRequest": {
+        "properties": {
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ],
+        "title": "InviteAcceptRequest",
+        "type": "object"
+      },
+      "InviteRequest": {
+        "properties": {
+          "display_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "role"
+        ],
+        "title": "InviteRequest",
+        "type": "object"
+      },
+      "InviteView": {
+        "properties": {
+          "emailed": {
+            "title": "Emailed",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserView"
+          }
+        },
+        "required": [
+          "user",
+          "emailed",
+          "link",
+          "expires_at"
+        ],
+        "title": "InviteView",
+        "type": "object"
+      },
       "Job": {
         "properties": {
           "alive_at": {
@@ -25150,6 +25266,11 @@
             "default": 0,
             "title": "Passkeys",
             "type": "integer"
+          },
+          "password_change_due": {
+            "default": false,
+            "title": "Password Change Due",
+            "type": "boolean"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -32845,6 +32966,7 @@
                   "enable",
                   "approve",
                   "resend_confirmation",
+                  "resend_invite",
                   "unlock",
                   "send_test"
                 ],
@@ -54941,6 +55063,11 @@
             "title": "Id",
             "type": "string"
           },
+          "invited": {
+            "default": false,
+            "title": "Invited",
+            "type": "boolean"
+          },
           "last_login_at": {
             "anyOf": [
               {
@@ -65789,6 +65916,114 @@
         "x-permission": "data.read"
       }
     },
+    "/api/auth/access/end": {
+      "post": {
+        "description": "Revoke all your API tokens, unlink your Telegram chat, or both\n(fresh second factor needed). Both keep working after a password\nchange, so the console offers this next. 422 when neither is chosen.",
+        "operationId": "endOtherAccess",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessEndRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessEndedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "End Other Access",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "access.end"
+      }
+    },
     "/api/auth/alert-email/confirm": {
       "post": {
         "description": "Spend the link mailed to a new alert address: alert emails go there\nfrom now on (REQ-NOTIF-MAIL-8). Never signs in. 400 ``link_used`` or\n``link_invalid``.",
@@ -66284,6 +66519,102 @@
         "tags": [
           "auth"
         ]
+      }
+    },
+    "/api/auth/invite/accept": {
+      "post": {
+        "description": "Choose a first password with an invite link's token. It works once\nand opens no session: sign in next and set up the second factor. 400\n``link_used`` or ``link_invalid``; 422 password errors, which keep the\nlink.",
+        "operationId": "acceptInvite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteAcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Accept Invite",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "public"
       }
     },
     "/api/auth/legal/{kind}": {
@@ -68413,7 +68744,7 @@
     },
     "/api/auth/password": {
       "post": {
-        "description": "Change your password (fresh second factor needed). Your other\nsessions are signed out.",
+        "description": "Change your password (fresh second factor needed). Your other\nsessions are signed out. API tokens and a linked Telegram chat go on:\nend them with ``POST /api/auth/access/end``. After a first password an\nadmin set, 422 ``password_unchanged`` for the same one again.",
         "operationId": "changePassword",
         "requestBody": {
           "content": {
@@ -69044,7 +69375,7 @@
     },
     "/api/auth/sessions/sign-out-others": {
       "post": {
-        "description": "Sign out every session but this one.",
+        "description": "Sign out every session but this one (fresh second factor needed).",
         "operationId": "signOutOtherSessions",
         "responses": {
           "200": {
@@ -69137,12 +69468,12 @@
         "tags": [
           "auth"
         ],
-        "x-permission": "account.self"
+        "x-permission": "access.end"
       }
     },
     "/api/auth/sessions/{session_id}": {
       "delete": {
-        "description": "Sign out one of your sessions (another person's is a 404).",
+        "description": "Sign out one of your sessions, with a fresh second factor (another\nperson's is a 404).",
         "operationId": "signOutSession",
         "parameters": [
           {
@@ -69239,7 +69570,7 @@
         "tags": [
           "auth"
         ],
-        "x-permission": "account.self"
+        "x-permission": "access.end"
       }
     },
     "/api/auth/signup": {
@@ -70518,7 +70849,7 @@
         "x-permission": "users.read"
       },
       "post": {
-        "description": "Add a person (fresh second factor needed). They set up their own\nsecond factor at first login.",
+        "description": "Add a person with a first password (fresh second factor needed). At\nthe first sign-in they set up their own second factor and replace the\npassword. ``POST /api/auth/users/invite`` needs no password.",
         "operationId": "createUser",
         "requestBody": {
           "content": {
@@ -70618,6 +70949,114 @@
           }
         ],
         "summary": "Create User",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/api/auth/users/invite": {
+      "post": {
+        "description": "Add a person with a one-time link (fresh second factor needed). They\nchoose their own password with it. The link is mailed when this server\ncan send email, and is in the answer, once, when it can't.",
+        "operationId": "inviteUser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Invite User",
         "tags": [
           "auth"
         ],
@@ -71085,6 +71524,115 @@
           }
         ],
         "summary": "Change User Email",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/api/auth/users/{user_id}/invite": {
+      "post": {
+        "description": "A new invite link for a person who has not used theirs (fresh second\nfactor needed). The older link stops working. 409 when no invite waits.",
+        "operationId": "reinviteUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reinvite User",
         "tags": [
           "auth"
         ],
@@ -117464,6 +118012,22 @@
       "meaning": "The order was refused by a halt, a risk rule or the live stage.",
       "refusal": true,
       "status": 409
+    },
+    {
+      "action": "Choose your own password, then try again.",
+      "code": "password_change_required",
+      "generic": false,
+      "meaning": "You still use the first password an admin set.",
+      "refusal": true,
+      "status": 403
+    },
+    {
+      "action": "Choose a different password.",
+      "code": "password_unchanged",
+      "generic": false,
+      "meaning": "The new password is the one you already have.",
+      "refusal": false,
+      "status": 422
     },
     {
       "action": "Attach a copy without a password.",

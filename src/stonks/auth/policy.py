@@ -111,6 +111,10 @@ class Permission(StrEnum):
     PAPER_MANAGE = "paper.manage"
     #: Your own account: read and accept the terms and notices.
     ACCOUNT_SELF = "account.self"
+    #: End what opens your own account: browser sessions, API tokens, the
+    #: Telegram link. A fresh second factor, so a stolen session cannot
+    #: lock the person out (REQ-ACCT-SESS-8).
+    ACCESS_END = "access.end"
     #: Export your own data (a fresh second factor to start one).
     ACCOUNT_EXPORT = "account.export"
     #: Delete your own account (typed phrase plus a fresh second factor).
@@ -210,6 +214,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.SETTINGS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.PAPER_MANAGE: Rule(_ALL, frozenset({ApiScope.PAPER, ApiScope.TRADE})),
     Permission.ACCOUNT_SELF: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
+    Permission.ACCESS_END: Rule(_ALL, frozenset({ApiScope.READ}), step_up=True, session_only=True),
     Permission.ACCOUNT_EXPORT: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
     Permission.ACCOUNT_DELETE: Rule(
         _ALL, frozenset({ApiScope.READ}), step_up=True, session_only=True

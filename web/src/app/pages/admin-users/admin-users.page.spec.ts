@@ -113,6 +113,52 @@ describe('AdminUsersPage', () => {
     expect(actionsOf(el, 'Ann').textContent).toContain('Tokens unused for 90 days');
   });
 
+  /** Add person starts on the invite link; this picks a first password instead. */
+  function pickPassword(el: HTMLElement) {
+    el.querySelector<HTMLInputElement>('#add-user input[value="password"]')!.click();
+    fixture.detectChanges();
+  }
+
+  it('invites a person by link, and shows it once without email (REQ-UX-HELP-8)', async () => {
+    const el = await render();
+    button(el, 'Add person').click();
+    fixture.detectChanges();
+    expect(el.querySelector('#user-password')).toBeNull();
+    type(el, '#user-name', 'Ida');
+    type(el, '#user-email', ' ida@example.com ');
+    el.querySelector<HTMLFormElement>('#add-user form')!.dispatchEvent(new Event('submit'));
+    const req = await nextRequest(controller, '/api/auth/users/invite', 'POST');
+    expect(req.request.body).toEqual({
+      display_name: 'Ida',
+      email: 'ida@example.com',
+      role: 'trader',
+    });
+    const ida = { ...ANN, id: 'usr_4', display_name: 'Ida', mfa_enrolled: false, invited: true };
+    req.flush({
+      user: ida,
+      emailed: false,
+      link: '/password/invite#t=tok',
+      expires_at: '2026-12-20T10:00:00Z',
+    });
+    await reload([ANN, ida, ME]);
+    const sheet = el.querySelector('app-invite-link-sheet')!;
+    expect(sheet.querySelector('code')?.textContent).toBe(
+      `${window.location.origin}/password/invite#t=tok`,
+    );
+    expect(rowOf(el, 'Ida').textContent).toContain('Invited');
+
+    const success = vi.spyOn(TestBed.inject(ToastService), 'success');
+    button(actionsOf(el, 'Ida'), 'Send a new invite').click();
+    (await nextRequest(controller, '/api/auth/users/usr_4/invite', 'POST')).flush({
+      user: ida,
+      emailed: true,
+      link: null,
+      expires_at: '2026-12-20T10:00:00Z',
+    });
+    await reload([ANN, ida, ME]);
+    expect(success.mock.calls[0][0]).toBe('An invite is on its way to Ida.');
+  });
+
   it('lists people by name and locks your own row', async () => {
     const el = await render();
     const names = [...el.querySelectorAll('.name')].map((n) => n.textContent?.trim());
@@ -218,6 +264,7 @@ describe('AdminUsersPage', () => {
     const el = await render();
     button(el, 'Add person').click();
     fixture.detectChanges();
+    pickPassword(el);
     // One line per role, each saying what it may do (AO-13, ux-ease flow 8); Trader first.
     const roles = [...el.querySelectorAll<HTMLInputElement>('#add-user input[type="radio"]')];
     expect(roles.map((r) => r.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
@@ -250,6 +297,7 @@ describe('AdminUsersPage', () => {
     const el = await render();
     button(el, 'Add person').click();
     fixture.detectChanges();
+    pickPassword(el);
     const first = el.querySelector<HTMLInputElement>('#user-password')!;
     expect(first.getAttribute('autocomplete')).toBe('off');
     expect(first.hasAttribute('data-1p-ignore')).toBe(true);
@@ -273,6 +321,7 @@ describe('AdminUsersPage', () => {
     const el = await render();
     button(el, 'Add person').click();
     fixture.detectChanges();
+    pickPassword(el);
     button(el, 'Generate').click();
     fixture.detectChanges();
     const input = el.querySelector<HTMLInputElement>('#user-password')!;
@@ -285,6 +334,7 @@ describe('AdminUsersPage', () => {
     const el = await render();
     button(el, 'Add person').click();
     fixture.detectChanges();
+    pickPassword(el);
     type(el, '#user-password', 'short');
     el.querySelector<HTMLFormElement>('#add-user form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();

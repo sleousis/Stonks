@@ -60,6 +60,14 @@ Links work once. A confirm link lasts `verify_link_hours` (24), a reset link `re
 
 A reset never skips the second factor. When the account has an authenticator, the reset page also asks for a code or a recovery code, and the link stays usable until both pass. Sign-in after a reset still asks for the code.
 
+### Invite a person
+
+An admin adds a person in People with a name, an email and a role. Stonks mails them a link that works once, for `invite_link_hours` (72). They choose their own password with it, then sign in and set up their authenticator app.
+
+Without email, the link shows once to the admin, who shares it privately. A person who lost it gets a new one from People, and the old one stops working. The invite ends when a password is set another way or the account is disabled.
+
+An admin can still set a first password instead. The person replaces it at their first sign-in, before anything else opens.
+
 ### Lost the authenticator and the recovery codes
 
 A person who signed up themselves and lost both can start a reset from the code screen of sign-in ("Lost the recovery codes too?"). It works like this:

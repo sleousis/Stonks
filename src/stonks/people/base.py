@@ -18,7 +18,7 @@ from stonks.store.state import SqliteState
 #: does not work. ``note``: worth knowing, nothing to fix.
 Level = Literal["blocked", "warning", "note"]
 #: The fix an admin can start from the page.
-Action = Literal["enable", "approve", "resend_confirmation", "unlock", "send_test"]
+Action = Literal["enable", "approve", "resend_confirmation", "resend_invite", "unlock", "send_test"]
 LEVELS: tuple[Level, ...] = ("blocked", "warning", "note")
 
 
@@ -50,6 +50,8 @@ class Person:
 
     user: User
     mfa_enrolled: bool
+    #: Added with an invite link and no password chosen yet.
+    invited: bool = False
 
     @property
     def id(self) -> str:

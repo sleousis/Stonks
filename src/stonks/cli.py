@@ -1629,7 +1629,8 @@ def users_create(
         "trader", "--role", callback=_choice("--role", _ROLES), help="viewer | trader | admin"
     ),
 ) -> None:
-    """Add a person. They set up their second factor at the first sign-in."""
+    """Add a person with a first password. At the first sign-in they set up
+    their second factor and choose their own password."""
     from stonks.accounts import Role
     from stonks.auth.prompt import read_new_password
 
@@ -1686,6 +1687,37 @@ def users_enable(
         lambda: svc.update_user_from_shell(email, status="active", actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is active")
+
+
+#: Typed before ``users sign-out --all`` ends every session.
+SIGN_OUT_ALL_PHRASE = "SIGN EVERYONE OUT"
+
+
+@users_app.command("sign-out")
+def users_sign_out(
+    email: str | None = typer.Option(None, "--email", help="the person's sign-in email"),
+    everyone: bool = typer.Option(False, "--all", help="everyone (asks for typed words)"),
+) -> None:
+    """End every browser session of a person, or of everyone with --all
+    (REQ-ACCT-SESS-9). They sign in again with the password and a code.
+    Their API tokens go on. Nobody is disabled."""
+    if (email is None) == (not everyone):
+        raise typer.BadParameter("give --email or --all, not both", param_hint="--email")
+    svc = _auth_service(_settings())
+    actor = cli_common.shell_actor()
+    if email is not None:
+        count = _users_call(lambda: svc.sign_out_from_shell(email, actor=actor))
+        console.print(f"signed out of {counted(count, 'session')}")
+        return
+    typed = typed_phrase(
+        f"This ends every browser session of everyone. Type {SIGN_OUT_ALL_PHRASE}",
+        unchanged="nobody was signed out",
+    )
+    if typed.strip() != SIGN_OUT_ALL_PHRASE:
+        console.print("[red]the words did not match[/red]: nobody was signed out")
+        raise typer.Exit(1)
+    people, sessions = _users_call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
+    console.print(f"ended {counted(sessions, 'session')}, people signed out: {people}")
 
 
 #: Typed before ``users reset-2fa --all`` clears every second factor.

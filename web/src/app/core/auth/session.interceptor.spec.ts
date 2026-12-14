@@ -222,6 +222,24 @@ describe('sessionInterceptor', () => {
       expect(toast).not.toHaveBeenCalled();
     });
 
+    it('sends a first password to the new password step, reads included', async () => {
+      await signIn();
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const done = firstValueFrom(http.get('/api/portfolios')).catch((e: unknown) => e);
+      (await nextRequest(controller, '/api/portfolios')).flush(
+        { ...problem(403, 'choose your own password'), code: 'password_change_required' },
+        FORBIDDEN,
+      );
+      await done;
+      expect(nav).toHaveBeenCalledWith(['/login'], {
+        queryParams: { step: 'new-password', next: router.url },
+      });
+      expect(session.passwordChangeDue()).toBe(true);
+      expect(session.canRead()).toBe(false);
+      expect(toast).not.toHaveBeenCalled();
+    });
+
     it('leaves the public sign-up routes to their pages', async () => {
       const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
       const done = firstValueFrom(http.post('/api/auth/signup', {})).catch((e: unknown) => e);

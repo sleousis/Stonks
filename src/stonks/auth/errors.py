@@ -158,3 +158,14 @@ class ConsentRequired(PermissionDenied):
     def __init__(self, kinds: list[str]) -> None:
         super().__init__("accept the updated " + ", ".join(kinds) + " to continue")
         self.kinds = list(kinds)
+
+
+class PasswordChangeRequired(PermissionDenied):
+    """The person signed in with the first password an admin set. Until they
+    choose their own, only that change, who they are and sign-out go through
+    (REQ-ACCT-AUTH-12)."""
+
+    code = "password_change_required"
+
+    def __init__(self) -> None:
+        super().__init__("choose your own password to continue")

@@ -89,12 +89,20 @@ export function leaveLostAdminPage(router: Router, session: SessionService): voi
   }
 }
 
-/** The sign-in page: someone already signed in goes where they were heading. */
+/** Steps of the sign-in page for someone who is signed in already. */
+const SIGNED_IN_STEPS: readonly string[] = ['consent', 'new-password'];
+
+/**
+ * The sign-in page: someone already signed in goes where they were heading,
+ * unless a step there still waits for them (a notice, their own password).
+ * The page itself carries on when nothing waits.
+ */
 export const guestGuard: CanActivateFn = async (route) => {
   const session = inject(SessionService);
   const router = inject(Router);
   const status = await session.load();
   if (status !== 'signed-in') return true;
+  if (SIGNED_IN_STEPS.includes(route.queryParamMap.get('step') ?? '')) return true;
   return router.parseUrl(safeNext(route.queryParamMap.get('next')));
 };
 

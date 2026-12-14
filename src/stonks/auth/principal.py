@@ -82,6 +82,9 @@ class Principal:
     #: version the person has not accepted. Unsafe requests are refused
     #: (403 ``consent_required``) until they do (open sign-up, 5.8).
     consent_due: tuple[str, ...] = ()
+    #: A browser sign-in with the first password someone else set: only the
+    #: change of it goes through (REQ-ACCT-AUTH-12).
+    password_due: bool = False
 
     @classmethod
     def create(
@@ -96,6 +99,7 @@ class Principal:
         credential_id: str | None = None,
         toolsets: Iterable[str] | None = None,
         consent_due: Iterable[str] = (),
+        password_due: bool = False,
     ) -> Principal:
         """Build a principal whose scopes are clamped to what ``role`` allows."""
         role = Role(role)
@@ -110,6 +114,7 @@ class Principal:
             credential_id,
             frozenset(toolsets) if toolsets is not None else None,
             tuple(consent_due),
+            password_due,
         )
 
     @classmethod

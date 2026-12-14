@@ -1821,8 +1821,17 @@ domain = "accounts"
 title = "Your signed-in sessions: list, sign out one, sign out every other"
 routes = ["GET /api/auth/sessions", "POST /api/auth/sessions/sign-out-others", "DELETE /api/auth/sessions/{session_id}"]
 console = ["listSessions", "signOutOtherSessions", "signOutSession"]
-cli = { limited = "browser sessions belong to the signed-in person" }
+cli = "stonks users sign-out"
 mcp = { limited = "a token must never end browser sessions" }
+
+[[capability]]
+id = "auth.access_end"
+domain = "accounts"
+title = "End your other access after a password change: every API token, the Telegram link or both"
+routes = ["POST /api/auth/access/end"]
+console = "endOtherAccess"
+cli = { limited = "a shell password reset already ends both" }
+mcp = { limited = "step-up: a token cannot pass a second factor" }
 
 [[capability]]
 id = "audit.log"
@@ -1930,6 +1939,15 @@ title = "Create a user, change role or status"
 routes = ["POST /api/auth/users", "PATCH /api/auth/users/{user_id}"]
 console = ["createUser", "updateUser"]
 cli = ["stonks users create", "stonks users set-role", "stonks users disable", "stonks users enable"]
+mcp = { limited = "step-up: user admin is refused over MCP" }
+
+[[capability]]
+id = "users.invite"
+domain = "accounts"
+title = "Invite a person with a one-time link, send a new link, and choose the first password with it"
+routes = ["POST /api/auth/users/invite", "POST /api/auth/users/{user_id}/invite", "POST /api/auth/invite/accept"]
+console = ["inviteUser", "reinviteUser", "acceptInvite"]
+cli = { limited = "the shell adds people with a first password they replace (stonks users create)" }
 mcp = { limited = "step-up: user admin is refused over MCP" }
 
 [[capability]]

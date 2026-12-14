@@ -337,8 +337,12 @@ def test_admin_user_management_over_http(app, settings, auth):
         )
         assert missing.status_code == 404
     with _client(app) as bob:
-        _sign_in(bob, "bob@example.com")
-        assert bob.get("/api/auth/users").status_code == 403
+        csrf = _sign_in(bob, "bob@example.com")["csrf"]
+        # First his own password (REQ-ACCT-AUTH-12), and a viewer manages nobody.
+        own = {"current_password": PASSWORD, "new_password": "a phrase only Bob knows"}
+        assert bob.post("/api/auth/password", json=own, headers=csrf).status_code == 204
+        refused = bob.get("/api/auth/users")
+        assert refused.status_code == 403 and refused.json()["code"] == "forbidden"
 
 
 # ---- tenant isolation ----------------------------------------------------------------

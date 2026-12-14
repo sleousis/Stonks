@@ -329,7 +329,60 @@ describe('ProfilePage', () => {
       new_password: 'a much longer phrase',
     });
     retry.flush(null, { status: 204, statusText: 'No Content' });
+    (await nextRequest(controller, '/api/auth/tokens')).flush(page([]));
+    (await nextRequest(controller, '/api/telegram/link')).flush({
+      configured: true,
+      linked: false,
+    });
     await tick();
+  });
+
+  describe('after a password change (REQ-ACCT-AUTH-11)', () => {
+    async function change(tokens: TokenView[], linked: boolean) {
+      const el = await render();
+      openForm(el, 'Change password…');
+      type(el, '#pw-current', 'old-password-123');
+      type(el, '#pw-next', 'a much longer phrase');
+      type(el, '#pw-repeat', 'a much longer phrase');
+      el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+      (await nextRequest(controller, '/api/auth/password', 'POST')).flush(null, {
+        status: 204,
+        statusText: 'No Content',
+      });
+      (await nextRequest(controller, '/api/auth/tokens')).flush(page(tokens));
+      (await nextRequest(controller, '/api/telegram/link')).flush({ configured: true, linked });
+      await tick();
+    }
+
+    it('offers to end API tokens and Telegram, and ends both', async () => {
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+      await change([TOKEN], true);
+      expect(ask.mock.calls[0][0].points).toHaveLength(2);
+      const end = await nextRequest(controller, '/api/auth/access/end', 'POST');
+      expect(end.request.body).toEqual({ api_tokens: true, telegram: true });
+      end.flush({ api_tokens: 1, telegram: true });
+      await tick();
+      (await nextRequest(controller, '/api/auth/tokens')).flush(page([]));
+    });
+
+    it('keeps them when the person says so', async () => {
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+      await change([TOKEN], false);
+      expect(ask.mock.calls[0][0].points).toHaveLength(1);
+      controller.expectNone('/api/auth/access/end');
+    });
+
+    it('asks nothing when there is nothing left to end', async () => {
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+      await change(
+        [
+          { ...TOKEN, revoked_at: '2026-09-02T10:00:00Z' },
+          { ...TOKEN, expires_at: '2020-01-01T00:00:00Z' },
+        ],
+        false,
+      );
+      expect(ask).not.toHaveBeenCalled();
+    });
   });
 
   it('makes new recovery codes and shows them once', async () => {

@@ -17,7 +17,7 @@ export const CSRF_HEADER = 'X-CSRF-Token';
 
 /** Sign-in routes explain their own failures; never redirect from them. */
 const SELF_HANDLED =
-  /^\/api\/auth\/(login|logout|me|check|mfa\/|signup|password\/|legal\/|contact|consents)/;
+  /^\/api\/auth\/(login|logout|me|check|mfa\/|signup|password\/|legal\/|contact|consents|invite\/)/;
 
 function pathOf(url: string): string {
   try {
@@ -40,6 +40,8 @@ function pathOf(url: string): string {
  *   cancelled prompt fails quietly, without an error toast);
  * - 403 `consent_required`: the Terms, Privacy or Risk notice changed;
  *   go to the consent step and come back to this page (open sign-up, 5.8).
+ * - 403 `password_change_required`: the person still has the first password
+ *   an admin set; go and choose their own (REQ-ACCT-AUTH-12).
  * - 403 `forbidden`: an admin may have changed the role. Ask who we are
  *   again, so the nav drops the lost pages and actions, leave an admin
  *   page for "No access", and say "You do not have access to this" once
@@ -102,6 +104,18 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
         session.markConsentDue();
         const router = injector.get(Router);
         void router.navigate(['/login'], { queryParams: { step: 'consent', next: router.url } });
+        return throwError(() => quietError(err));
+      }
+
+      if (err.status === 403 && code === 'password_change_required') {
+        session.markPasswordChangeDue();
+        const router = injector.get(Router);
+        const onIt = router.url.split('?')[0] === '/login';
+        if (!onIt) {
+          void router.navigate(['/login'], {
+            queryParams: { step: 'new-password', next: router.url },
+          });
+        }
         return throwError(() => quietError(err));
       }
 

@@ -147,11 +147,13 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| POST | `/api/auth/access/end` | End Other Access | `access.end` | [AccessEndRequest](#accessendrequest) | [AccessEndedView](#accessendedview) |
 | POST | `/api/auth/alert-email/confirm` | Confirm Alert Email | `public` | [TokenRequest](#tokenrequest) |  |
 | GET | `/api/auth/check` | Check Auth | sign-in |  | [AuthCheck](#authcheck) |
 | GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
 | POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
 | GET | `/api/auth/contact` | Contact | none |  | [ContactView](#contactview) |
+| POST | `/api/auth/invite/accept` | Accept Invite | `public` | [InviteAcceptRequest](#inviteacceptrequest) |  |
 | GET | `/api/auth/legal/{kind}` | Legal Document | none |  | [LegalDocumentView](#legaldocumentview) |
 | POST | `/api/auth/login` | Login | `auth.sign_in` | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
@@ -179,8 +181,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/password/reset/lost-factor` | Request Mfa Recovery By Link | `public` | [TokenRequest](#tokenrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/recovery-codes` | Regenerate Recovery Codes | `mfa.recovery_codes` |  | [RecoveryCodesView](#recoverycodesview) |
 | GET | `/api/auth/sessions` | List Sessions | `account.self` |  | [Page_SessionView_](#page_sessionview_) |
-| POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `account.self` |  | [SessionsRevokedView](#sessionsrevokedview) |
-| DELETE | `/api/auth/sessions/{session_id}` | Sign Out Session | `account.self` |  |  |
+| POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `access.end` |  | [SessionsRevokedView](#sessionsrevokedview) |
+| DELETE | `/api/auth/sessions/{session_id}` | Sign Out Session | `access.end` |  |  |
 | GET | `/api/auth/signup` | Signup Config | none |  | [SignupConfigView](#signupconfigview) |
 | POST | `/api/auth/signup` | Sign Up | `public` | [SignupRequest](#signuprequest) | [SignupAcceptedView](#signupacceptedview) |
 | POST | `/api/auth/signup/resend` | Resend Link | `public` | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
@@ -193,10 +195,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/toolsets` | List Toolsets | sign-in |  | [Page_ToolsetView_](#page_toolsetview_) |
 | GET | `/api/auth/users` | List Users | `users.read` |  | [Page_UserView_](#page_userview_) |
 | POST | `/api/auth/users` | Create User | `users.manage` | [UserCreateRequest](#usercreaterequest) | [UserView](#userview) |
+| POST | `/api/auth/users/invite` | Invite User | `users.manage` | [InviteRequest](#inviterequest) | [InviteView](#inviteview) |
 | PATCH | `/api/auth/users/{user_id}` | Update User | `users.manage` | [UserUpdateRequest](#userupdaterequest) | [UserView](#userview) |
 | DELETE | `/api/auth/users/{user_id}` | Delete User | `users.manage` |  | [UserDeletedView](#userdeletedview) |
 | POST | `/api/auth/users/{user_id}/approve` | Approve User | `users.manage` |  | [UserView](#userview) |
 | PUT | `/api/auth/users/{user_id}/email` | Change User Email | `users.manage` | [EmailChangeRequest](#emailchangerequest) | [UserView](#userview) |
+| POST | `/api/auth/users/{user_id}/invite` | Reinvite User | `users.manage` |  | [InviteView](#inviteview) |
 | DELETE | `/api/auth/users/{user_id}/mfa` | Reset User Mfa | `users.manage` |  |  |
 | POST | `/api/auth/users/{user_id}/password` | Reset User Password | `users.manage` | [PasswordResetRequest](#passwordresetrequest) |  |
 | GET | `/api/auth/users/{user_id}/quotas` | Get User Quotas | `users.read` |  | [QuotaOverridesView](#quotaoverridesview) |
@@ -1152,6 +1156,8 @@ it leaves a `request.refused` row in the audit log.
 | `ocr_failed` | 422 | Reading the text from a scanned page failed. | Try again, or attach a text copy. |
 | `order_held` | 409 | Stonks is updating, so the order was not sent. | Confirm it again in Approvals after the update. |
 | `order_refused` | 409 | The order was refused by a halt, a risk rule or the live stage. | Read the detail and the halt or risk_adjustments fields, then change the order. Audited. |
+| `password_change_required` | 403 | You still use the first password an admin set. | Choose your own password, then try again. Audited. |
+| `password_unchanged` | 422 | The new password is the one you already have. | Choose a different password. |
 | `pdf_locked` | 422 | The PDF is password protected. | Attach a copy without a password. |
 | `portfolio_name_mismatch` | 422 | The name you typed is not this portfolio's name. | Type the name exactly as shown. |
 | `portfolio_name_required` | 422 | Approve and auto need the portfolio's name typed. | Type the portfolio's name to confirm. |
@@ -1206,6 +1212,20 @@ it leaves a `request.refused` row in the audit log.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `accepted` | true | no |  |
+
+### AccessEndRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `api_tokens` | boolean | no |  |
+| `telegram` | boolean | no |  |
+
+### AccessEndedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `api_tokens` | integer | yes |  |
+| `telegram` | boolean | yes |  |
 
 ### AccountProfileBody
 
@@ -4893,6 +4913,30 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 |-------|------|----------|-------------|
 | `max_bar_age_seconds` | integer \| null | no |  |
 
+### InviteAcceptRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `password` | string | yes |  |
+| `token` | string | yes |  |
+
+### InviteRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `display_name` | string | yes |  |
+| `email` | string | yes |  |
+| `role` | [Role](#role) | yes |  |
+
+### InviteView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `emailed` | boolean | yes |  |
+| `expires_at` | string | yes |  |
+| `link` | string \| null | yes |  |
+| `user` | [UserView](#userview) | yes |  |
+
 ### Job
 
 | Field | Type | Required | Description |
@@ -5996,6 +6040,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
 | `passkeys` | integer | no |  |
+| `password_change_due` | boolean | no |  |
 | `role` | [Role](#role) | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |
 | `timezone` | string \| null | no |  |
@@ -7681,7 +7726,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `action` | "enable" \| "approve" \| "resend_confirmation" \| "unlock" \| "send_test" \| null | yes |  |
+| `action` | "enable" \| "approve" \| "resend_confirmation" \| "resend_invite" \| "unlock" \| "send_test" \| null | yes |  |
 | `code` | string | yes |  |
 | `fix` | string | yes |  |
 | `level` | "blocked" \| "warning" \| "note" | yes |  |
@@ -11935,6 +11980,7 @@ Identity and status only. Admins never see holdings here.
 | `email` | string \| null | yes |  |
 | `email_verified_at` | string \| null | no |  |
 | `id` | string | yes |  |
+| `invited` | boolean | no |  |
 | `last_login_at` | string \| null | yes |  |
 | `last_token_used_at` | string \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |

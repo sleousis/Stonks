@@ -2,6 +2,7 @@
 
 /** Every permission a route in the API contract asks for. */
 export type RoutePermission =
+  | 'access.end'
   | 'account.delete'
   | 'account.export'
   | 'account.self'
@@ -57,7 +58,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/assistant/skills/{skill_id}': 'data.read',
   'DELETE /api/auth/mfa/recovery': 'account.self',
   'DELETE /api/auth/passkeys/{passkey_id}': 'account.self',
-  'DELETE /api/auth/sessions/{session_id}': 'account.self',
+  'DELETE /api/auth/sessions/{session_id}': 'access.end',
   'DELETE /api/auth/tokens/{token_id}': 'tokens.revoke',
   'DELETE /api/auth/users/{user_id}': 'users.manage',
   'DELETE /api/auth/users/{user_id}/mfa': 'users.manage',
@@ -230,8 +231,10 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/assistant/turns/{turn_id}/retry': 'data.read',
   'POST /api/assistant/turns/{turn_id}/stop': 'data.read',
   'POST /api/assistant/warm': 'data.read',
+  'POST /api/auth/access/end': 'access.end',
   'POST /api/auth/alert-email/confirm': 'public',
   'POST /api/auth/consents': 'account.self',
+  'POST /api/auth/invite/accept': 'public',
   'POST /api/auth/login': 'auth.sign_in',
   'POST /api/auth/logout': 'auth.sign_in',
   'POST /api/auth/mfa/enrol': 'auth.sign_in',
@@ -248,14 +251,16 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/auth/password/reset': 'public',
   'POST /api/auth/password/reset/lost-factor': 'public',
   'POST /api/auth/recovery-codes': 'mfa.recovery_codes',
-  'POST /api/auth/sessions/sign-out-others': 'account.self',
+  'POST /api/auth/sessions/sign-out-others': 'access.end',
   'POST /api/auth/signup': 'public',
   'POST /api/auth/signup/resend': 'public',
   'POST /api/auth/signup/verify': 'public',
   'POST /api/auth/tokens': 'tokens.manage',
   'POST /api/auth/users': 'users.manage',
   'POST /api/auth/users/{user_id}/approve': 'users.manage',
+  'POST /api/auth/users/{user_id}/invite': 'users.manage',
   'POST /api/auth/users/{user_id}/password': 'users.manage',
+  'POST /api/auth/users/invite': 'users.manage',
   'POST /api/backups': 'operations.run',
   'POST /api/backups/{backup_id}/restore': 'backups.restore',
   'POST /api/backups/{backup_id}/verify': 'operations.run',

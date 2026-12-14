@@ -6,6 +6,7 @@ import type { MeView } from './api/models';
 import { routes } from './app.routes';
 import { adminGuard } from './core/auth/auth.guards';
 import { consentGuard } from './core/auth/consent.guard';
+import { passwordGuard } from './core/auth/password.guard';
 import { type Permission, allowed } from './core/auth/permissions';
 import { SessionService } from './core/auth/session.service';
 import opsRoutes from './pages/ops/ops.routes';
@@ -72,7 +73,10 @@ describe('app routes', () => {
       expect(route.canActivate ?? []).not.toContain(consentGuard);
     }
     // Sign-in first: the consent check runs before the page's own guard.
-    expect(routes.find((r) => r.path === 'admin/users')?.canActivate?.[0]).toBe(consentGuard);
+    expect(routes.find((r) => r.path === 'admin/users')?.canActivate?.slice(0, 2)).toEqual([
+      passwordGuard,
+      consentGuard,
+    ]);
   });
 
   it('drops the not-advice line only from pages with no strategy, signal or result (REQ-QUAL-COMP-1)', () => {

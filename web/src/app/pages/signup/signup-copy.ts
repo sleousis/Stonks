@@ -33,6 +33,7 @@ export const COPY = {
   D6: msg("We can't accept this email provider. Use another address."),
   D7: { short: msg('Use at least 12 characters.'), long: msg('Use at most 256 characters.') },
   D8: msg('This password is too common or has appeared in a data leak. Choose another one.'),
+  D8b: msg('Choose a different password, not the one you were given.'),
   D10: msg('Accept this to create an account.'),
   D11: msg("We couldn't check that you are a person. Try the check again."),
   D12: {
@@ -66,6 +67,16 @@ export const COPY = {
     title: msg('Choose a new password'),
     action: msg('Set password'),
     done: msg('Password changed. Sign in with your new password.'),
+  },
+  D18c: {
+    title: msg('Choose your password'),
+    lead: msg('An admin made an account for you. Choose a password only you know.'),
+    doneTitle: msg('Your account is ready'),
+    done: msg('Sign in with your email and this password. You set up your authenticator app next.'),
+    used: msg('This link was already used. If you chose a password, you can sign in.'),
+    invalid: msg(
+      'This link has expired or was replaced by a newer one. Ask the admin who invited you for a new one.',
+    ),
   },
   D19: msg('Live trading needs the Trader role. Ask an admin.'),
   D20: UNREACHABLE_MESSAGE,
@@ -190,6 +201,7 @@ const FIELD_OF: Readonly<Record<string, string>> = {
   password_too_short: 'password',
   password_too_long: 'password',
   password_common: 'password',
+  password_unchanged: 'password',
   consent_missing: 'accept_terms',
   captcha_failed: 'captcha_token',
 };
@@ -208,6 +220,8 @@ export function fieldMessage(code: string): string | null {
       return t(COPY.D7.long);
     case 'password_common':
       return t(COPY.D8);
+    case 'password_unchanged':
+      return t(COPY.D8b);
     case 'consent_missing':
       return t(COPY.D10);
     case 'captcha_failed':

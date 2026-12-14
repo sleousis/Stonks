@@ -133,6 +133,7 @@ uv run stonks starter install|list   # three simple strategies On trial and a sm
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
+uv run stonks users sign-out --email E | --all   # end browser sessions, --all asks for typed words
 uv run stonks users reset-2fa --all   # lost master key: everyone enrols again, asks for typed words
 uv run stonks --as ADMIN_EMAIL COMMAND ...   # act as a named admin, so audit rows name them
 uv run stonks security rewrap [--dry-run]   # rotate STONKS_SECRET_KEYS (docs/security.md)

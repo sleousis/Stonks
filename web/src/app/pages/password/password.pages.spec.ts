@@ -19,13 +19,13 @@ const CONFIG = {
 describe('password reset pages (5.9, REQ-ACCT-SIGNUP-23)', () => {
   let controller: HttpTestingController;
 
-  function setup(fragment: string | null = null) {
+  function setup(fragment: string | null = null, data: Record<string, unknown> = {}) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         ...provideApi(),
         provideHttpClientTesting(),
-        { provide: ActivatedRoute, useValue: { snapshot: { fragment } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { fragment, data } } },
       ],
     });
     controller = TestBed.inject(HttpTestingController);
@@ -189,5 +189,40 @@ describe('password reset pages (5.9, REQ-ACCT-SIGNUP-23)', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="recovery-sent"]')).not.toBeNull();
+  });
+
+  it('invite: chooses the first password, then offers sign-in (REQ-UX-HELP-8)', async () => {
+    setup('t=inv-1', { kind: 'invite' });
+    const fixture = TestBed.createComponent(ResetPasswordPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Choose your password');
+    expect(el.textContent).not.toContain('is signed out');
+    type(el, '#reset-new', 'a phrase only I know');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const req = await nextRequest(controller, '/api/auth/invite/accept', 'POST');
+    expect(req.request.body).toEqual({ token: 'inv-1', password: 'a phrase only I know' });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Your account is ready');
+    expect(el.querySelector('a[href="/login"]')).not.toBeNull();
+  });
+
+  it('invite: an old link says who to ask, with no reset link', async () => {
+    setup('t=inv-1', { kind: 'invite' });
+    const fixture = TestBed.createComponent(ResetPasswordPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    type(el, '#reset-new', 'a phrase only I know');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    (await nextRequest(controller, '/api/auth/invite/accept', 'POST')).flush(
+      { ...problem(400, 'link_invalid: old'), code: 'link_invalid' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Ask the admin who invited you');
+    expect(el.querySelector('a[href="/password/forgot"]')).toBeNull();
   });
 });

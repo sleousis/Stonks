@@ -28,13 +28,19 @@ Only health, the probes and the sign-in routes are open. Everything else needs a
 
 The second factor is required for every person. There is no way to skip it.
 
+**A first password an admin set** (`POST /api/auth/users`, `stonks users create`) is replaced by the person at their first sign-in. Until then every other route answers `403 password_change_required`, reads included, and the console shows only Choose your own password. The same password again is refused (`422 password_unchanged`). An invite link needs no first password at all, see [signup.md](signup.md#invite-a-person).
+
+**Few recovery codes.** With two or fewer left, the console says so after each sign-in and links to Profile, where you make new ones.
+
 Emails are stored and matched in lower case, so `Alice@Example.com` and `alice@example.com` are the same account.
 
 Cookies: `__Host-stonks_session` is `HttpOnly; Secure; SameSite=Lax`. `__Host-stonks_csrf` is readable by the app. Send its value as `X-CSRF-Token` on every POST, PUT, PATCH and DELETE made with the cookie. The `__Host-` prefix makes the browser keep them only when this exact host set them over a secure connection, so a page on a sibling subdomain cannot plant one. With `cookie_secure = false` (plain http in tests) the names are `stonks_session` and `stonks_csrf`, because a browser refuses the prefix without `Secure`. The server reads only the names of the current mode, so everyone signs in once more after the update that added the prefix.
 
 ## Signed-in devices and security alerts
 
-Profile, Signed-in devices lists your browser sessions: the browser, the network kind read from the address (This computer, Tailscale, Home network, Internet) and when each was last used. Sign out one, or Sign out everywhere else (`GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}`, `POST /api/auth/sessions/sign-out-others`). The id a session shows is a hash of its stored hash: it opens nothing.
+Profile, Signed-in devices lists your browser sessions: the browser, the network kind read from the address (This computer, Tailscale, Home network, Internet) and when each was last used. Sign out one, or Sign out everywhere else (`GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}`, `POST /api/auth/sessions/sign-out-others`). Ending a session needs a fresh second factor, looking does not. The id a session shows is a hash of its stored hash: it opens nothing.
+
+A password change signs out your other browsers. API tokens and a linked Telegram chat go on, so the console then offers to end them too (`POST /api/auth/access/end`).
 
 You get a security alert in the feed, by Web Push and on Telegram when:
 
@@ -96,6 +102,7 @@ Every route that changes something names one permission. A test walks the route 
 | `tokens.manage` | all | browser session only | create tokens |
 | `tokens.revoke` | all | any | revoke your own token |
 | `password.change`, `mfa.recovery_codes` | all | step-up | your password and recovery codes |
+| `access.end` | all | step-up, browser session only | end your own sessions, API tokens or Telegram link |
 | `live.manage` | trader, admin | trade, step-up | a live portfolio's allocation and account profile |
 
 The audit actor is always the caller (`user:<id>`). A request body cannot choose it. The old `actor` field on status changes is accepted and ignored.
@@ -276,7 +283,7 @@ Without the key no second factor opens, so nobody can finish signing in. Put a n
 
 ## Admins
 
-Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled.
+Admins manage people under `/api/auth/users`: add a person with an invite link or a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled.
 
 A disable also unlinks the person's Telegram chat and turns off their push devices, in the same step. Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens and turn push and Telegram on again. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings. Each read across people leaves an `admin.read.*` row in the audit log with who read it and from where: the people list, who needs attention, the sign-ups list, the totals, the Insights totals, and one person's real-money status or quotas. The count of waiting sign-ups in the menu names nobody and leaves none.
 
@@ -292,9 +299,10 @@ On the server:
 uv run stonks users bootstrap --email you@example.com
 uv run stonks users reset-password --email you@example.com
 uv run stonks users list
+uv run stonks users sign-out --email you@example.com   # or --all for everyone, which asks for typed words
 ```
 
-A shell reset, like an admin reset, signs the person out everywhere and revokes their API tokens.
+A shell reset, like an admin reset, signs the person out everywhere and revokes their API tokens. `sign-out` only ends browser sessions: nobody is disabled and API tokens go on.
 
 Shell commands act as the operator: audit rows say `service:cli` and the rights are the bootstrap admin's. Put `--as <email>` before the command to act as a named admin instead, so the audit rows name that person (`user:<id>`), for example `uv run stonks --as ann@example.com users set-role --email bob@example.com --role viewer`. The person must be an active admin. `--as` never gives a fresh second factor, so step-up actions stay in the web app.
 

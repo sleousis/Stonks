@@ -8,12 +8,14 @@ import {
   countPendingSignups,
   createUser,
   deleteUser,
+  inviteUser,
   listUsers,
+  reinviteUser,
   resetUserMfa,
   resetUserPassword,
   updateUser,
 } from './generated/sdk.gen';
-import type { UserCreateRequest, UserUpdateRequest, UserView } from './models';
+import type { InviteRequest, UserCreateRequest, UserUpdateRequest, UserView } from './models';
 
 /** A person as the New sign-ups view reads them (open sign-up, section 3). */
 export type SignupUserView = UserView;
@@ -31,6 +33,16 @@ export class UsersService {
 
   create(body: UserCreateRequest) {
     return unwrap(createUser({ body }));
+  }
+
+  /** Add a person with a one-time link: they choose their own password (REQ-UX-HELP-8). */
+  invite(body: InviteRequest) {
+    return unwrap(inviteUser({ body }));
+  }
+
+  /** A new link for someone who has not used theirs. The older one stops working. */
+  inviteAgain(userId: string) {
+    return unwrap(reinviteUser({ path: { user_id: userId } }));
   }
 
   update(userId: string, body: UserUpdateRequest) {

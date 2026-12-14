@@ -14,6 +14,7 @@ import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PASSKEYS, type Passkeys } from '../../core/auth/webauthn';
 import { KEPT_FORM_KEY } from '../../core/forms/kept-form';
+import { ToastService } from '../../core/notify/toast.service';
 import { DEVICE_INFO, NOTIFICATION_API } from '../../core/pwa/notification-permission.service';
 import { PUSH_SUBSCRIPTION_API } from '../../core/pwa/push-subscription-api';
 import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
@@ -683,5 +684,104 @@ describe('LoginPage', () => {
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Continue')!.click();
     await settle();
     expect(navigate).toHaveBeenCalledWith('/');
+  });
+
+  describe('a first password an admin set (REQ-ACCT-AUTH-12)', () => {
+    const DUE = { ...TRADER, password_change_due: true };
+
+    async function openStep() {
+      const el = render({ step: 'new-password', next: '/lab' });
+      (await nextRequest(controller, '/api/auth/me')).flush(DUE);
+      await settle();
+      return el;
+    }
+
+    it('asks for an own password before it goes anywhere', async () => {
+      const el = await openStep();
+      expect(heading(el)).toBe('Choose your own password');
+      expect(navigate).not.toHaveBeenCalled();
+      type(el, '#first-current', 'the first password');
+      type(el, '#first-new', 'short');
+      submit(el);
+      fixture.detectChanges();
+      expect(el.querySelector('#first-new-error')?.textContent).toContain('at least 12');
+      controller.expectNone('/api/auth/password');
+
+      type(el, '#first-new', 'the first password');
+      submit(el);
+      (await nextRequest(controller, '/api/auth/password', 'POST')).flush(
+        { ...problem(422, 'password_unchanged: choose another'), code: 'password_unchanged' },
+        { status: 422, statusText: 'Unprocessable' },
+      );
+      await settle();
+      expect(el.querySelector('#first-new-error')?.textContent).toContain('different password');
+
+      type(el, '#first-new', 'a phrase only I know');
+      submit(el);
+      const change = await nextRequest(controller, '/api/auth/password', 'POST');
+      expect(change.request.body).toEqual({
+        current_password: 'the first password',
+        new_password: 'a phrase only I know',
+      });
+      change.flush(null, { status: 204, statusText: 'No Content' });
+      (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+      await settle();
+      expect(navigate).toHaveBeenCalledWith('/lab');
+    });
+
+    it('says so when the password they were given is wrong', async () => {
+      const el = await openStep();
+      type(el, '#first-current', 'not the password');
+      type(el, '#first-new', 'a phrase only I know');
+      submit(el);
+      (await nextRequest(controller, '/api/auth/password', 'POST')).flush(
+        { ...problem(401, 'invalid_credentials: no'), code: 'invalid_credentials' },
+        UNAUTHORIZED,
+      );
+      await settle();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('did not match');
+      expect(heading(el)).toBe('Choose your own password');
+    });
+
+    it('carries on when nothing waits', async () => {
+      render({ step: 'new-password', next: '/lab' });
+      (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+      await settle();
+      expect(navigate).toHaveBeenCalledWith('/lab');
+    });
+  });
+
+  it.each([
+    [2, 'You have 2 recovery codes left'],
+    [0, 'You have no recovery codes left'],
+    [3, null],
+  ])('with %i recovery codes left it says %s (REQ-ACCT-MFA-6)', async (left, words) => {
+    const info = vi.spyOn(TestBed.inject(ToastService), 'info');
+    const el = render();
+    type(el, '#login-email', 'ann@example.com');
+    type(el, '#login-password', 'secret');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/login', 'POST')).flush({
+      user_id: 'usr_1',
+      display_name: 'Ann',
+      next_step: 'verify',
+      csrf_token: 'c',
+    });
+    await settle();
+    type(el, '#verify-code', '123456');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/mfa/verify', 'POST')).flush({
+      method: 'totp',
+      csrf_token: 'c2',
+      recovery_codes_left: left,
+    });
+    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    await settle();
+    if (words === null) expect(info).not.toHaveBeenCalled();
+    else
+      expect(info).toHaveBeenCalledWith(expect.stringContaining(words), undefined, {
+        label: 'Make new codes',
+        link: '/profile#security',
+      });
   });
 });

@@ -440,6 +440,20 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: true,
     generic: false,
   },
+  password_change_required: {
+    status: 403,
+    meaning: 'You still use the first password an admin set.',
+    action: 'Choose your own password, then try again.',
+    refusal: true,
+    generic: false,
+  },
+  password_unchanged: {
+    status: 422,
+    meaning: 'The new password is the one you already have.',
+    action: 'Choose a different password.',
+    refusal: false,
+    generic: false,
+  },
   pdf_locked: {
     status: 422,
     meaning: 'The PDF is password protected.',

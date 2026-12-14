@@ -19,7 +19,10 @@
     <div class="add-head">
       <h2 id="add-title">{{ 'Add a person' | t }}</h2>
       <p class="muted">
-        {{ 'They set up their authenticator app the first time they sign in.' | t }}
+        {{
+          'They choose their own password and set up their authenticator app the first time they sign in.'
+            | t
+        }}
       </p>
     </div>
     <form class="form-grid form-grid-2" [formGroup]="form" (ngSubmit)="create()" novalidate>
@@ -57,54 +60,73 @@
           </label>
         }
       </fieldset>
-      <div class="field">
-        <label for="user-password">{{ 'First password' | t }}</label>
-        <!-- Not the admin's own password: keep password managers from saving it (UX-40). -->
-        <div class="with-button">
-          <input
-            id="user-password"
-            class="input"
-            formControlName="password"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            data-1p-ignore
-            data-lpignore="true"
-            data-form-type="other"
-            [type]="showNewPassword() ? 'text' : 'password'"
-            [attr.aria-invalid]="newPasswordInvalid()"
-            [attr.aria-describedby]="
-              newPasswordInvalid() ? 'user-password-error' : 'user-password-hint'
-            "
-          />
-          <button
-            type="button"
-            class="btn"
-            [attr.aria-pressed]="showNewPassword()"
-            [attr.aria-label]="showNewPassword() ? ('Hide password' | t) : ('Show password' | t)"
-            (click)="showNewPassword.set(!showNewPassword())"
+      <fieldset class="field role-choice way-choice">
+        <legend>{{ 'How they get in' | t }}</legend>
+        <label class="check role-line">
+          <input type="radio" formControlName="way" value="invite" />
+          <span
+            ><strong>{{ 'Invite link' | t }}</strong
+            >: {{ 'a link that works once, where they choose their password.' | t }}</span
           >
-            {{ showNewPassword() ? ('Hide' | t) : ('Show' | t) }}
-          </button>
-        </div>
-        <div class="pw-tools">
-          <button type="button" class="btn btn-ghost" (click)="generateNewPassword()">
-            {{ 'Generate' | t }}
-          </button>
-          @if (form.controls.password.value) {
-            <app-copy-button [text]="form.controls.password.value" [label]="'password' | t" />
+        </label>
+        <label class="check role-line">
+          <input type="radio" formControlName="way" value="password" />
+          <span
+            ><strong>{{ 'First password' | t }}</strong
+            >: {{ 'you set one and share it. They replace it when they sign in.' | t }}</span
+          >
+        </label>
+      </fieldset>
+      @if (way() === 'password') {
+        <div class="field">
+          <label for="user-password">{{ 'First password' | t }}</label>
+          <!-- Not the admin's own password: keep password managers from saving it (UX-40). -->
+          <div class="with-button">
+            <input
+              id="user-password"
+              class="input"
+              formControlName="password"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              data-1p-ignore
+              data-lpignore="true"
+              data-form-type="other"
+              [type]="showNewPassword() ? 'text' : 'password'"
+              [attr.aria-invalid]="newPasswordInvalid()"
+              [attr.aria-describedby]="
+                newPasswordInvalid() ? 'user-password-error' : 'user-password-hint'
+              "
+            />
+            <button
+              type="button"
+              class="btn"
+              [attr.aria-pressed]="showNewPassword()"
+              [attr.aria-label]="showNewPassword() ? ('Hide password' | t) : ('Show password' | t)"
+              (click)="showNewPassword.set(!showNewPassword())"
+            >
+              {{ showNewPassword() ? ('Hide' | t) : ('Show' | t) }}
+            </button>
+          </div>
+          <div class="pw-tools">
+            <button type="button" class="btn btn-ghost" (click)="generateNewPassword()">
+              {{ 'Generate' | t }}
+            </button>
+            @if (form.controls.password.value) {
+              <app-copy-button [text]="form.controls.password.value" [label]="'password' | t" />
+            }
+          </div>
+          @if (newPasswordInvalid()) {
+            <span id="user-password-error" class="error">{{
+              'Use at least {n} characters.' | t: { n: passwordMin }
+            }}</span>
+          } @else {
+            <span id="user-password-hint" class="hint">{{
+              'Share it privately. It opens nothing until they replace it.' | t
+            }}</span>
           }
         </div>
-        @if (newPasswordInvalid()) {
-          <span id="user-password-error" class="error">{{
-            'Use at least {n} characters.' | t: { n: passwordMin }
-          }}</span>
-        } @else {
-          <span id="user-password-hint" class="hint">{{
-            'Share it privately. They set up their authenticator app at first sign-in.' | t
-          }}</span>
-        }
-      </div>
+      }
       <div class="actions">
         <button
           type="submit"
@@ -112,7 +134,13 @@
           [disabled]="creating()"
           [attr.aria-busy]="creating()"
         >
-          {{ creating() ? ('Adding…' | t) : ('Add person' | t) }}
+          {{
+            creating()
+              ? ('Adding…' | t)
+              : way() === 'invite'
+                ? ('Invite person' | t)
+                : ('Add person' | t)
+          }}
         </button>
       </div>
     </form>
@@ -199,6 +227,8 @@
         <ng-template appCell="status" [appCellOf]="sorted()" let-u>
           @if (u.status !== 'active') {
             <app-status-pill status="disabled" [label]="'Disabled' | t" />
+          } @else if (u.invited) {
+            <app-status-pill status="waiting" tone="neutral" [label]="'Invited' | t" />
           } @else if (u.mfa_locked) {
             <app-status-pill status="failed" tone="negative" [label]="'Codes off' | t" />
           } @else if (!u.mfa_enrolled) {
@@ -265,6 +295,16 @@
                 <a class="btn" [routerLink]="['/admin/users', u.id]">{{
                   'Open {name}' | t: { name: u.display_name }
                 }}</a>
+                @if (u.invited) {
+                  <button
+                    type="button"
+                    class="btn"
+                    [disabled]="busy() === u.id"
+                    (click)="reinvite(u)"
+                  >
+                    {{ 'Send a new invite' | t }}
+                  </button>
+                }
                 <button
                   type="button"
                   class="btn"
@@ -313,7 +353,7 @@
           <p class="callout-title">{{ 'Only you so far.' | t }}</p>
           <p>
             {{
-              'Anyone can create an account from the sign-in page. New accounts start as traders with paper money and show under New sign-ups. Real money is up to each person: they confirm their email, set up an authenticator app and accept the risk notice themselves. Use Add person to set up someone yourself: choose their role and a first password, then give them the password. Traders follow strategies and place orders, admins run the system.'
+              'Anyone can create an account from the sign-in page. New accounts start as traders with paper money and show under New sign-ups. Real money is up to each person: they confirm their email, set up an authenticator app and accept the risk notice themselves. Use Add person to set up someone yourself: choose their role and send them an invite link, or set a first password and share it. Traders follow strategies and place orders, admins run the system.'
                 | t
             }}
           </p>
@@ -325,3 +365,4 @@
 
 <app-reset-password-sheet [person]="resetting()" (closed)="resetting.set(null)" />
 <app-change-email-sheet [person]="emailing()" (closed)="emailing.set(null)" (changed)="reload()" />
+<app-invite-link-sheet [invite]="actions.toShare()" (closed)="actions.toShare.set(null)" />

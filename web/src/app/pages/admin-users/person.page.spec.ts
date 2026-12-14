@@ -230,4 +230,32 @@ describe('PersonPage', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('app-error-state')).not.toBeNull();
   });
+
+  it('sends a new invite from the problem (REQ-UX-HELP-8)', async () => {
+    const el = await render({
+      mfa_enrolled: false,
+      problems: [
+        {
+          code: 'invite_expired',
+          level: 'blocked',
+          text: 'Their invite link no longer works, so they cannot sign in.',
+          fix: 'Send a new invite.',
+          values: {},
+          action: 'resend_invite',
+        },
+      ],
+    });
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Send a new invite')!
+      .click();
+    (await nextRequest(controller, '/api/auth/users/usr_1/invite', 'POST')).flush({
+      user: { ...PAT, invited: true },
+      emailed: true,
+      link: null,
+      expires_at: '2026-12-20T10:00:00Z',
+    });
+    await tick();
+    await answer(PAT);
+    expect(success.mock.calls[0][0]).toBe('An invite is on its way to Pat.');
+  });
 });

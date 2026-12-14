@@ -3,6 +3,7 @@ import { type Params, type RedirectFunction, Router, type Routes } from '@angula
 
 import { adminGuard } from './core/auth/auth.guards';
 import { consentGuard } from './core/auth/consent.guard';
+import { passwordGuard } from './core/auth/password.guard';
 import { msg } from './core/i18n/translate';
 
 /**
@@ -25,15 +26,16 @@ export function movedTo(path: string, extra: Params = {}): RedirectFunction {
  * from a page that never shows a strategy, signal, backtest or result.
  */
 /**
- * Every app page asks for the current notices first (open sign-up, 5.8):
- * `protectRoutes()` puts `authGuard` in front, so the order is sign-in,
- * then consent, then the page's own guards.
+ * Every app page asks for an own password (REQ-ACCT-AUTH-12) and the
+ * current notices first (open sign-up, 5.8): `protectRoutes()` puts
+ * `authGuard` in front, so the order is sign-in, password, consent, then
+ * the page's own guards.
  */
 export function withConsent(list: Routes): Routes {
   return list.map((route) =>
     route.data?.['public'] || route.redirectTo !== undefined
       ? route
-      : { ...route, canActivate: [consentGuard, ...(route.canActivate ?? [])] },
+      : { ...route, canActivate: [passwordGuard, consentGuard, ...(route.canActivate ?? [])] },
   );
 }
 

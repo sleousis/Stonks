@@ -59,7 +59,7 @@ from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
 from stonks.signup.legal import legal_text
-from stonks.signup.service import SignupService
+from stonks.signup.service import Invite, SignupService
 from stonks.signup.tokens import TOKEN_MAX
 
 _RESPONSES = {
@@ -188,6 +188,9 @@ class MeView(BaseModel):
     idle_sign_out_seconds: int | None = None
     #: The console language kept on the account; null follows the browser.
     language: UiLanguage | None = None
+    #: Signed in with the first password an admin set: nothing else opens
+    #: until the person chooses their own (``POST /api/auth/password``).
+    password_change_due: bool = False
     #: The IANA time zone on the account; null until one is set (then times
     #: follow the browser, and messages use UTC).
     timezone: str | None = None
@@ -309,6 +312,8 @@ class UserView(BaseModel):
     #: Too many wrong codes in a row: no code works until an admin resets
     #: the second factor.
     mfa_locked: bool = False
+    #: Added with an invite link and not used it yet, so there is no password.
+    invited: bool = False
     #: Working API tokens the person has not used for 90 days.
     stale_tokens: int = 0
     created_at: UtcText
@@ -334,7 +339,29 @@ class UserCreateRequest(_Secret):
     email: str = Field(min_length=3, max_length=320)
     display_name: str = Field(min_length=1, max_length=100)
     role: Role
-    #: Initial password; the user sets up the second factor at first login.
+    #: First password. The person replaces it at their first sign-in, before
+    #: anything else opens. An invite link needs none (``POST /users/invite``).
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class InviteRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    display_name: str = Field(min_length=1, max_length=100)
+    role: Role
+
+
+class InviteView(BaseModel):
+    user: UserView
+    #: True: the link was mailed to the person, and ``link`` is null.
+    emailed: bool
+    #: This server can't send email: the one-time link to pass on, shown
+    #: once. A path (``/password/invite#t=...``) when no public address is set.
+    link: str | None
+    expires_at: UtcText
+
+
+class InviteAcceptRequest(_Secret):
+    token: str = Field(min_length=1, max_length=TOKEN_MAX)
     password: str = Field(min_length=1, max_length=1024)
 
 
@@ -371,6 +398,7 @@ def _user_view(info: UserAuthInfo) -> UserView:
         status=u.status,
         mfa_enrolled=info.mfa_enrolled,
         mfa_locked=info.mfa_locked,
+        invited=info.invited,
         stale_tokens=info.stale_tokens,
         created_at=u.created_at,
         last_login_at=u.last_login_at,
@@ -818,6 +846,21 @@ def reset_password_by_link(
 
 
 @public_router.post(
+    "/invite/accept",
+    status_code=204,
+    operation_id="acceptInvite",
+    dependencies=needs(Permission.PUBLIC),
+)
+def accept_invite(body: InviteAcceptRequest, request: Request, signup: SignupDep) -> Response:
+    """Choose a first password with an invite link's token. It works once
+    and opens no session: sign in next and set up the second factor. 400
+    ``link_used`` or ``link_invalid``; 422 password errors, which keep the
+    link."""
+    signup.accept_invite(body.token, body.password, ip=client_ip(request))
+    return Response(status_code=204)
+
+
+@public_router.post(
     "/mfa/recovery",
     status_code=202,
     response_model=AcceptedView,
@@ -947,6 +990,7 @@ def _me_view(principal: Principal, auth: AuthService) -> MeView:
         if principal.via == "session"
         else None,
         language=info.user.language,
+        password_change_due=principal.password_due,
         timezone=info.user.timezone if info.user.timezone_set_at else None,
     )
 
@@ -1027,7 +1071,9 @@ def change_password(
     body: PasswordChangeRequest, request: Request, principal: PrincipalDep, auth: AuthDep
 ) -> Response:
     """Change your password (fresh second factor needed). Your other
-    sessions are signed out."""
+    sessions are signed out. API tokens and a linked Telegram chat go on:
+    end them with ``POST /api/auth/access/end``. After a first password an
+    admin set, 422 ``password_unchanged`` for the same one again."""
     auth.change_password(principal, body.current_password, body.new_password, ip=client_ip(request))
     return Response(status_code=204)
 
@@ -1232,6 +1278,20 @@ class SessionsRevokedView(BaseModel):
     signed_out: int
 
 
+class AccessEndRequest(BaseModel):
+    #: Revoke every API token of yours.
+    api_tokens: bool = False
+    #: Unlink your Telegram chat.
+    telegram: bool = False
+
+
+class AccessEndedView(BaseModel):
+    #: Working tokens that were revoked.
+    api_tokens: int
+    #: A Telegram chat was linked and is not any more.
+    telegram: bool
+
+
 def _session_view(s: SessionListing) -> SessionView:
     return SessionView(**s.__dict__)
 
@@ -1251,12 +1311,12 @@ def list_sessions(principal: PrincipalDep, auth: AuthDep, page: PageDep) -> Page
     "/sessions/sign-out-others",
     response_model=SessionsRevokedView,
     operation_id="signOutOtherSessions",
-    dependencies=needs(Permission.ACCOUNT_SELF),
+    dependencies=needs(Permission.ACCESS_END),
 )
 def sign_out_other_sessions(
     request: Request, principal: PrincipalDep, auth: AuthDep
 ) -> SessionsRevokedView:
-    """Sign out every session but this one."""
+    """Sign out every session but this one (fresh second factor needed)."""
     return SessionsRevokedView(
         signed_out=auth.revoke_other_sessions(principal, ip=client_ip(request))
     )
@@ -1266,14 +1326,33 @@ def sign_out_other_sessions(
     "/sessions/{session_id}",
     status_code=204,
     operation_id="signOutSession",
-    dependencies=needs(Permission.ACCOUNT_SELF),
+    dependencies=needs(Permission.ACCESS_END),
 )
 def sign_out_session(
     session_id: str, request: Request, principal: PrincipalDep, auth: AuthDep
 ) -> Response:
-    """Sign out one of your sessions (another person's is a 404)."""
+    """Sign out one of your sessions, with a fresh second factor (another
+    person's is a 404)."""
     auth.revoke_session(principal, session_id, ip=client_ip(request))
     return Response(status_code=204)
+
+
+@router.post(
+    "/access/end",
+    response_model=AccessEndedView,
+    operation_id="endOtherAccess",
+    dependencies=needs(Permission.ACCESS_END),
+)
+def end_other_access(
+    body: AccessEndRequest, request: Request, principal: PrincipalDep, auth: AuthDep
+) -> AccessEndedView:
+    """Revoke all your API tokens, unlink your Telegram chat, or both
+    (fresh second factor needed). Both keep working after a password
+    change, so the console offers this next. 422 when neither is chosen."""
+    done = auth.end_other_access(
+        principal, api_tokens=body.api_tokens, telegram=body.telegram, ip=client_ip(request)
+    )
+    return AccessEndedView(api_tokens=done.api_tokens, telegram=done.telegram)
 
 
 # ---- user administration (admins) ---------------------------------------------------
@@ -1444,8 +1523,9 @@ def set_user_quotas(
 def create_user(
     body: UserCreateRequest, request: Request, principal: PrincipalDep, auth: AuthDep
 ) -> UserView:
-    """Add a person (fresh second factor needed). They set up their own
-    second factor at first login."""
+    """Add a person with a first password (fresh second factor needed). At
+    the first sign-in they set up their own second factor and replace the
+    password. ``POST /api/auth/users/invite`` needs no password."""
     info = auth.create_user(
         principal,
         email=body.email,
@@ -1455,6 +1535,53 @@ def create_user(
         ip=client_ip(request),
     )
     return _user_view(info)
+
+
+def _invite_view(invite: Invite) -> InviteView:
+    return InviteView(
+        user=_user_view(invite.person),
+        emailed=invite.emailed,
+        link=invite.link,
+        expires_at=invite.expires_at,
+    )
+
+
+@router.post(
+    "/users/invite",
+    status_code=201,
+    response_model=InviteView,
+    operation_id="inviteUser",
+    dependencies=needs(Permission.USERS_MANAGE),
+)
+def invite_user(
+    body: InviteRequest, request: Request, principal: PrincipalDep, signup: SignupDep
+) -> InviteView:
+    """Add a person with a one-time link (fresh second factor needed). They
+    choose their own password with it. The link is mailed when this server
+    can send email, and is in the answer, once, when it can't."""
+    return _invite_view(
+        signup.invite(
+            principal,
+            email=body.email,
+            display_name=body.display_name,
+            role=body.role,
+            ip=client_ip(request),
+        )
+    )
+
+
+@router.post(
+    "/users/{user_id}/invite",
+    response_model=InviteView,
+    operation_id="reinviteUser",
+    dependencies=needs(Permission.USERS_MANAGE),
+)
+def reinvite_user(
+    user_id: str, request: Request, principal: PrincipalDep, signup: SignupDep
+) -> InviteView:
+    """A new invite link for a person who has not used theirs (fresh second
+    factor needed). The older link stops working. 409 when no invite waits."""
+    return _invite_view(signup.invite_again(principal, user_id, ip=client_ip(request)))
 
 
 @router.patch(

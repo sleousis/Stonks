@@ -8,6 +8,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
@@ -30,6 +31,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { PendingSignups } from '../../shell/pending-signups';
 import { ChangeEmailSheet } from './change-email-sheet';
+import { InviteLinkSheet } from './invite-link-sheet';
 import { PersonActions } from './person-actions';
 import { ResetPasswordSheet } from './reset-password-sheet';
 import { ROLES, roleLabel } from './roles';
@@ -71,6 +73,7 @@ export function roleLine(help: string): string {
     SignupsView,
     ResetPasswordSheet,
     ChangeEmailSheet,
+    InviteLinkSheet,
     DataTable,
     TableCell,
     RowDetail,
@@ -84,7 +87,7 @@ export class AdminUsersPage {
   private readonly api = inject(UsersService);
   private readonly session = inject(SessionService);
   private readonly people = inject(PeopleService);
-  private readonly actions = inject(PersonActions);
+  protected readonly actions = inject(PersonActions);
   private readonly toasts = inject(ToastService);
   private readonly fb = inject(NonNullableFormBuilder);
 
@@ -287,11 +290,25 @@ export class AdminUsersPage {
     display_name: ['', [Validators.required, Validators.maxLength(100)]],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(320)]],
     role: ['trader' as Role, [Validators.required]],
+    /** How they get in: a one-time link, or a password the admin shares. */
+    way: ['invite' as 'invite' | 'password'],
     password: [
-      '',
+      { value: '', disabled: true },
       [Validators.required, Validators.minLength(PASSWORD_MIN), Validators.maxLength(PASSWORD_MAX)],
     ],
   });
+  protected readonly way = toSignal(this.form.controls.way.valueChanges, {
+    initialValue: this.form.controls.way.value,
+  });
+
+  constructor() {
+    // Only a password the admin sets is asked for and checked.
+    this.form.controls.way.valueChanges.pipe(takeUntilDestroyed()).subscribe((way) => {
+      const password = this.form.controls.password;
+      if (way === 'password') password.enable();
+      else password.disable();
+    });
+  }
   /** Each role's line in the role choice (AO-13): what it may do, in its own words. */
   protected readonly roleLine = roleLine;
 
@@ -317,16 +334,18 @@ export class AdminUsersPage {
     const v = this.form.getRawValue();
     this.creating.set(true);
     try {
-      const user = await this.api.create({ ...v, email: v.email.trim() });
+      const who = { display_name: v.display_name, email: v.email.trim(), role: v.role };
+      const done =
+        v.way === 'invite'
+          ? this.actions.invited(await this.api.invite(who))
+          : t('Added {name}. Share the password privately. They replace it at first sign-in.', {
+              name: (await this.api.create({ ...who, password: v.password })).display_name,
+            });
       this.form.reset();
       this.showNewPassword.set(false);
       this.showForm.set(false);
       this.reload();
-      this.toasts.success(
-        t('Added {name}. Share the password privately. They set up their app at first sign-in.', {
-          name: user.display_name,
-        }),
-      );
+      this.toasts.success(done);
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -344,6 +363,10 @@ export class AdminUsersPage {
     void this.actions.toggleStatus(user, this.reload);
   }
 
+  protected reinvite(user: UserView): void {
+    void this.actions.reinvite(user, this.reload);
+  }
+
   protected resetMfa(user: UserView): void {
     void this.actions.resetMfa(user, this.reload);
   }
@@ -359,9 +382,13 @@ export class AdminUsersPage {
 
 /** The Status column's word: what needs a look, else Active. */
 export function statusWord(
-  u: Pick<UserView, 'status' | 'mfa_enrolled' | 'mfa_locked' | 'dormant' | 'stale_tokens'>,
+  u: Pick<
+    UserView,
+    'status' | 'mfa_enrolled' | 'mfa_locked' | 'dormant' | 'stale_tokens' | 'invited'
+  >,
 ): string {
   if (u.status !== 'active') return t('Disabled');
+  if (u.invited) return t('Invited');
   if (u.mfa_locked) return t('Codes off');
   if (!u.mfa_enrolled) return t('No authenticator');
   // No sign-in and no token use for 90 days (REQ-ACCT-ID-13): worth a look.

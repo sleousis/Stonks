@@ -5,6 +5,8 @@ import { AuthService } from '../../api/auth.service';
 import type { MeView, MfaCodeRequest } from '../../api/models';
 import { forgetKeptForm } from '../forms/kept-form';
 import { ApiError } from '../http/api-error';
+import { t } from '../i18n/translate';
+import { ToastService } from '../notify/toast.service';
 import { AuthTokenService } from './auth-token.service';
 import { HARD_NAVIGATE, currentUrl } from './hard-navigate';
 import { type Permission, allowed, denial, roleRequest } from './permissions';
@@ -49,6 +51,7 @@ export class SessionService {
   private readonly tokens = inject(AuthTokenService);
   private readonly hardNavigate = inject(HARD_NAVIGATE);
   private readonly passkeys = inject(PASSKEYS);
+  private readonly toasts = inject(ToastService);
 
   private readonly meSignal = signal<MeView | null>(null);
   private readonly statusSignal = signal<SessionStatus>('unknown');
@@ -88,13 +91,18 @@ export class SessionService {
   readonly viaSession = computed(() => this.meSignal()?.via === 'session');
   readonly signedIn = computed(() => this.statusSignal() === 'signed-in');
   /**
+   * Signed in with the first password an admin set: the server opens
+   * nothing until the person chooses their own (REQ-ACCT-AUTH-12).
+   */
+  readonly passwordChangeDue = computed(() => this.meSignal()?.password_change_due === true);
+  /**
    * The API will answer reads: signed in, or open reads (dev profile).
    * App-wide pollers wait for this, so nothing asks a protected route
-   * before sign-in.
+   * before sign-in, or before a first password is changed.
    */
   readonly canRead = computed(() => {
     const status = this.statusSignal();
-    return status === 'signed-in' || status === 'open';
+    return (status === 'signed-in' && !this.passwordChangeDue()) || status === 'open';
   });
 
   /**
@@ -222,16 +230,42 @@ export class SessionService {
   /** Finish sign-in with a code, or refresh the step-up window when signed in. */
   async verify(body: MfaCodeRequest): Promise<void> {
     const res = await this.api.verify(body);
-    await this.afterVerify(res.csrf_token);
+    await this.afterVerify(res.csrf_token, res.recovery_codes_left);
   }
 
-  private async afterVerify(csrf: string | null | undefined): Promise<void> {
+  private async afterVerify(csrf: string | null | undefined, codesLeft: number): Promise<void> {
     if (csrf) this.csrf.set(csrf);
     if (this.statusSignal() === 'signed-in' && this.meSignal()) {
       this.meSignal.update((me) => (me ? { ...me, mfa_fresh: true } : me));
     } else {
       await this.load(true);
+      this.warnFewCodes(codesLeft);
     }
+  }
+
+  /** After a sign-in, not a step-up: few recovery codes are left (REQ-ACCT-MFA-6). */
+  private warnFewCodes(left: number): void {
+    if (this.statusSignal() !== 'signed-in' || !(left <= FEW_CODES)) return;
+    this.toasts.info(
+      left === 0
+        ? t('You have no recovery codes left. Without them, a lost phone locks you out.')
+        : left === 1
+          ? t('You have 1 recovery code left. Make new ones before you run out.')
+          : t('You have {n} recovery codes left. Make new ones before you run out.', { n: left }),
+      undefined,
+      { label: t('Make new codes'), link: '/profile#security' },
+    );
+  }
+
+  /** Replace the first password an admin set, then ask again who we are. */
+  async changeFirstPassword(current: string, next: string): Promise<void> {
+    await this.api.changeFirstPassword({ current_password: current, new_password: next });
+    await this.load(true);
+  }
+
+  /** The API refused a call with `password_change_required`. */
+  markPasswordChangeDue(): void {
+    this.meSignal.update((me) => (me ? { ...me, password_change_due: true } : me));
   }
 
   /**
@@ -243,7 +277,7 @@ export class SessionService {
     const { options } = await this.api.passkeyOptions();
     const credential = await this.passkeys.get(options);
     const res = await this.api.verifyPasskey(credential);
-    await this.afterVerify(res.csrf_token);
+    await this.afterVerify(res.csrf_token, res.recovery_codes_left);
   }
 
   /**
@@ -324,6 +358,9 @@ export class SessionService {
 
 /** Repeats of a 403 inside this window stay quiet (REQ-UX-ROLE-9). */
 const FORBIDDEN_QUIET_MS = 10_000;
+
+/** This many recovery codes or fewer: say so after each sign-in (REQ-ACCT-MFA-6). */
+const FEW_CODES = 2;
 
 function readCookie(name: string): string | null {
   try {

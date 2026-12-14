@@ -45,6 +45,34 @@ export type AcceptedView = {
 };
 
 /**
+ * AccessEndRequest
+ */
+export type AccessEndRequest = {
+    /**
+     * Api Tokens
+     */
+    api_tokens?: boolean;
+    /**
+     * Telegram
+     */
+    telegram?: boolean;
+};
+
+/**
+ * AccessEndedView
+ */
+export type AccessEndedView = {
+    /**
+     * Api Tokens
+     */
+    api_tokens: number;
+    /**
+     * Telegram
+     */
+    telegram: boolean;
+};
+
+/**
  * AccountProfileBody
  */
 export type AccountProfileBody = {
@@ -10194,6 +10222,54 @@ export type IntradayStaleDataSettings = {
 };
 
 /**
+ * InviteAcceptRequest
+ */
+export type InviteAcceptRequest = {
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * InviteRequest
+ */
+export type InviteRequest = {
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Email
+     */
+    email: string;
+    role: Role;
+};
+
+/**
+ * InviteView
+ */
+export type InviteView = {
+    /**
+     * Emailed
+     */
+    emailed: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Link
+     */
+    link: string | null;
+    user: UserView;
+};
+
+/**
  * Job
  */
 export type Job = {
@@ -13539,6 +13615,10 @@ export type MeView = {
      * Passkeys
      */
     passkeys?: number;
+    /**
+     * Password Change Due
+     */
+    password_change_due?: boolean;
     role: Role;
     /**
      * Scopes
@@ -18152,7 +18232,7 @@ export type PersonProblemView = {
     /**
      * Action
      */
-    action: 'enable' | 'approve' | 'resend_confirmation' | 'unlock' | 'send_test' | null;
+    action: 'enable' | 'approve' | 'resend_confirmation' | 'resend_invite' | 'unlock' | 'send_test' | null;
     /**
      * Code
      */
@@ -30092,6 +30172,10 @@ export type UserView = {
      */
     id: string;
     /**
+     * Invited
+     */
+    invited?: boolean;
+    /**
      * Last Login At
      */
     last_login_at: string | null;
@@ -35967,6 +36051,55 @@ export type ListPortfolioAuditResponses = {
 
 export type ListPortfolioAuditResponse = ListPortfolioAuditResponses[keyof ListPortfolioAuditResponses];
 
+export type EndOtherAccessData = {
+    body: AccessEndRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/access/end';
+};
+
+export type EndOtherAccessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type EndOtherAccessError = EndOtherAccessErrors[keyof EndOtherAccessErrors];
+
+export type EndOtherAccessResponses = {
+    /**
+     * Successful Response
+     */
+    200: AccessEndedView;
+};
+
+export type EndOtherAccessResponse = EndOtherAccessResponses[keyof EndOtherAccessResponses];
+
 export type ConfirmAlertEmailData = {
     body: TokenRequest;
     path?: never;
@@ -36215,6 +36348,55 @@ export type GetContactResponses = {
 };
 
 export type GetContactResponse = GetContactResponses[keyof GetContactResponses];
+
+export type AcceptInviteData = {
+    body: InviteAcceptRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/invite/accept';
+};
+
+export type AcceptInviteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AcceptInviteError = AcceptInviteErrors[keyof AcceptInviteErrors];
+
+export type AcceptInviteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type AcceptInviteResponse = AcceptInviteResponses[keyof AcceptInviteResponses];
 
 export type GetLegalDocumentData = {
     body?: never;
@@ -38328,6 +38510,55 @@ export type CreateUserResponses = {
 
 export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
 
+export type InviteUserData = {
+    body: InviteRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/users/invite';
+};
+
+export type InviteUserErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type InviteUserError = InviteUserErrors[keyof InviteUserErrors];
+
+export type InviteUserResponses = {
+    /**
+     * Successful Response
+     */
+    201: InviteView;
+};
+
+export type InviteUserResponse = InviteUserResponses[keyof InviteUserResponses];
+
 export type DeleteUserData = {
     body?: never;
     path: {
@@ -38550,6 +38781,60 @@ export type ChangeUserEmailResponses = {
 };
 
 export type ChangeUserEmailResponse = ChangeUserEmailResponses[keyof ChangeUserEmailResponses];
+
+export type ReinviteUserData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/invite';
+};
+
+export type ReinviteUserErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReinviteUserError = ReinviteUserErrors[keyof ReinviteUserErrors];
+
+export type ReinviteUserResponses = {
+    /**
+     * Successful Response
+     */
+    200: InviteView;
+};
+
+export type ReinviteUserResponse = ReinviteUserResponses[keyof ReinviteUserResponses];
 
 export type ResetUserMfaData = {
     body?: never;

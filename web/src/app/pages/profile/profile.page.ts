@@ -14,6 +14,7 @@ import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../api/auth.service';
 import type { ApiScope, Role, TokenView, ToolsetView } from '../../api/models';
+import { TelegramService } from '../../api/telegram.service';
 import { PASSWORD_MAX, PASSWORD_MIN, sameAs } from '../../core/auth/passwords';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
@@ -139,6 +140,7 @@ const ROLE_LABELS: Record<string, string> = {
 })
 export class ProfilePage {
   private readonly authApi = inject(AuthService);
+  private readonly telegram = inject(TelegramService);
   protected readonly session = inject(SessionService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
@@ -360,8 +362,58 @@ export class ProfilePage {
       this.toasts.success(t('Password changed. Your other devices are signed out.'));
     } catch {
       // The error interceptor already showed the API's message.
+      return;
     } finally {
       this.savingPassword.set(false);
+    }
+    await this.offerToEndAccess();
+  }
+
+  /**
+   * API tokens and a linked Telegram chat outlive a password change, so
+   * offer to end them too (REQ-ACCT-AUTH-11). Says nothing without any.
+   */
+  private async offerToEndAccess(): Promise<void> {
+    const [tokens, chat] = await Promise.all([
+      this.authApi.tokens().catch(() => null),
+      this.telegram.status().catch(() => null),
+    ]);
+    const now = Date.now();
+    // A list that could not be read does not hide the offer.
+    const working = tokens?.filter(
+      (token) => !token.revoked_at && !(token.expires_at && Date.parse(token.expires_at) <= now),
+    ).length;
+    const telegram = chat?.linked === true;
+    if (working === 0 && !telegram) return;
+    const hasTokens = working !== 0;
+    const ok = await this.confirm.confirm({
+      title: t('End your other access too?'),
+      message: t(
+        'Some of it keeps working after a password change. End it if someone else may have used your account.',
+      ),
+      points: [
+        ...(hasTokens
+          ? [t('Every API token stops working. Scripts and apps that use one need a new one.')]
+          : []),
+        ...(telegram ? [t('Your Telegram chat is unlinked. You can link it again.')] : []),
+      ],
+      confirmLabel: t('End it'),
+      cancelLabel: t('Keep it'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await this.authApi.endOtherAccess({ api_tokens: hasTokens, telegram });
+      this.tokens.reload();
+      this.toasts.success(
+        hasTokens && telegram
+          ? t('Your API tokens stopped working and Telegram is unlinked.')
+          : telegram
+            ? t('Telegram is unlinked.')
+            : t('Your API tokens stopped working.'),
+      );
+    } catch {
+      // The error interceptor already showed the API's message.
     }
   }
 
