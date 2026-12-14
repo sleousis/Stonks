@@ -5,6 +5,20 @@ import { t } from '../../core/i18n/translate';
 
 /** What a result says about its check: the cut window, changed data and the count. */
 export function checkSentences(c: TestCheck): string[] {
+  const n = c.n_checks ?? 1;
+  return [
+    ...windowSentences(c),
+    n === 1
+      ? t('This strategy was checked 1 time so far.')
+      : t(
+          'This strategy was checked {n} times so far. The more checks, the likelier one is luck.',
+          { n },
+        ),
+  ];
+}
+
+/** The cut window and changed data, without the count. */
+export function windowSentences(c: TestCheck): string[] {
   const out: string[] = [];
   if (c.asked_end && c.practice_end)
     out.push(
@@ -17,17 +31,6 @@ export function checkSentences(c: TestCheck): string[] {
     out.push(
       t('Data changed. You ran this same test before, so it does not count as another check.'),
     );
-  const n = c.n_checks ?? 1;
-  out.push(
-    n === 1
-      ? t('This strategy was checked 1 time so far.')
-      : t(
-          'This strategy was checked {n} times so far. The more checks, the likelier one is luck.',
-          {
-            n,
-          },
-        ),
-  );
   return out;
 }
 

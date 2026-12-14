@@ -19,10 +19,12 @@ import { ToastService } from '../../core/notify/toast.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { nextRequest, tick } from '../../../testing/http';
-import { makeDraft } from '../../../testing/studio-fixtures';
+import { flowSummary } from '../../../testing/flow-fixtures';
+import { RSI_TEMPLATE_SPEC, makeDraft } from '../../../testing/studio-fixtures';
 import { defaultLabWindow, defaultWindow } from '../lab/lab-requests';
 import { dayBefore, fallbackLockboxStart } from '../lab/lockbox';
 import { DraftTest } from './draft-test';
+import { toDoc } from './rule-spec';
 
 const PRESETS: CostModelPreset[] = [
   { name: 'zero', description: 'No costs.', settings: {} },
@@ -554,6 +556,80 @@ describe('DraftTest', () => {
       await settle();
       expect(el.querySelector('app-backtest-result')).not.toBeNull();
     });
+  });
+
+  describe('a result and the rules on the page (REQ-FLOW-HONEST-1)', () => {
+    const request = { universe: ['AAPL.US'], start: '2025-01-01', end: '2025-06-30' };
+    const old = () => !!el.querySelector('.old');
+    const spec = (period: number) => {
+      const raw = structuredClone(RSI_TEMPLATE_SPEC);
+      raw.indicators[0].period = period;
+      return toDoc(raw);
+    };
+
+    async function reopen(rules_changed: boolean): Promise<void> {
+      fixture.componentRef.setInput('spec', spec(14));
+      fixture.componentRef.setInput('draft', makeDraft({ id: 'draft_2' }));
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/studio/drafts/draft_2/jobs')).flush({
+        backtest: { job: job('job_old', null), request, rules_changed },
+        lab_run: null,
+      });
+      await settle();
+      (await nextRequest(controller, '/api/jobs/job_old')).flush(job('job_old', RESULT));
+      await settle();
+    }
+
+    it('an edit starts no test and marks the result as from older rules', async () => {
+      await reopen(false);
+      expect(old()).toBe(false);
+      fixture.componentRef.setInput('spec', { ...spec(14), hypothesis: 'Why it works' });
+      fixture.detectChanges();
+      expect(old()).toBe(false); // the reason decides no trade
+      fixture.componentRef.setInput('spec', spec(10));
+      await settle();
+      expect(old()).toBe(true);
+      controller.expectNone((r) => r.method === 'POST');
+      fixture.componentRef.setInput('spec', spec(14));
+      fixture.detectChanges();
+      expect(old()).toBe(false); // the edit was taken back
+    });
+
+    it('a result the server knows as older stays marked', async () => {
+      await reopen(true);
+      expect(old()).toBe(true);
+    });
+  });
+
+  it('brings the trader to the next step a result asks for (REQ-FLOW-TEST-9)', async () => {
+    const went: string[] = [];
+    fixture.componentInstance.goTo.subscribe((tab) => went.push(tab));
+    buttonNamed('Run backtest').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/backtests', 'POST');
+    req.flush({ ...job('job_bt', null), status: 'queued', progress: 0 });
+    (await nextRequest(controller, '/api/jobs/job_bt')).flush(
+      job('job_bt', { ...RESULT, trade_count: 0, summary: flowSummary() }),
+    );
+    await settle();
+    expect(el.querySelector('app-flow-result')).not.toBeNull();
+    buttonNamed('Change the rules').click();
+    expect(went).toEqual(['build']);
+
+    const act = (code: string) =>
+      (fixture.componentInstance as unknown as { act(c: string): void }).act(code);
+    document.body.append(el);
+    for (const [code, id] of [
+      ['longer', 't-start'],
+      ['prices', 't-tickers-input'],
+      ['costs_on', 't-run-backtest'],
+      ['write_why', 't-hypothesis'],
+      ['lab', 't-run-lab'],
+    ]) {
+      act(code);
+      expect(document.activeElement?.id, code).toBe(id);
+    }
+    act('trial');
+    expect(went).toEqual(['build', 'ship']);
   });
 
   describe('the practice end (REQ-FLOW-HONEST-7, -16)', () => {

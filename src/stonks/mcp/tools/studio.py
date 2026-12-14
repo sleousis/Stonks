@@ -333,6 +333,8 @@ def register(t: ToolContext) -> None:
             if action != "register" and sid:
                 strategy = await t.get(f"/api/strategies/{seg(sid)}")
             extra = {k: v for k, v in (body or {}).items() if k != "actor"}
+            if action == "register":  # names that test well and then never trade
+                extra["daily_run"] = await t.get(draft_path(draft_id, "trial-check"), hints=HINTS)
             return draft_preview(draft, action, strategy) | extra
         updated = await t.post(draft_path(draft_id, action), body, hints=HINTS | STATUS_HINTS)
         return applied(
@@ -344,7 +346,8 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=GUARDED_CREATE)
     async def register_draft(draft_id: str, confirm: Confirm = False) -> dict[str, Any]:
         """Put a draft's strategy on trial (a test book, never traded until
-        enabled). Without confirm=true returns a preview and changes nothing."""
+        enabled). Without confirm=true returns a preview and changes nothing:
+        its daily_run says which of its names the daily run does not trade."""
         return await guarded(draft_id, "register", confirm)
 
     @server.tool(annotations=STATUS_CHANGE)

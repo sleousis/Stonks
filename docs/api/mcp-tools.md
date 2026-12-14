@@ -2543,7 +2543,8 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 
 ### `update_draft`
 
-Overwrite fields of a draft (only the ones given). A registered
+Overwrite fields of a draft (only the ones given). Pass the revision
+you read, so a change made meanwhile is never lost. A registered
 strategy keeps the version it was registered with.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
@@ -2554,6 +2555,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 | `name` | string \| null | no | `null` |  |
 | `spec` | object \| null | no | `null` | replaces the spec |
 | `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
+| `base_revision` | integer \| null | no | `null` | revision of the draft you read; refused if it moved on |
 
 ### `update_price_alert`
 
@@ -2964,7 +2966,8 @@ Safety: writes, destructive, idempotent, open world. Needs confirm: **yes**.
 ### `register_draft`
 
 Put a draft's strategy on trial (a test book, never traded until
-enabled). Without confirm=true returns a preview and changes nothing.
+enabled). Without confirm=true returns a preview and changes nothing:
+its daily_run says which of its names the daily run does not trade.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
 

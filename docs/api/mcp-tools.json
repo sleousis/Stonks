@@ -7530,7 +7530,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Put a draft's strategy on trial (a test book, never traded until\nenabled). Without confirm=true returns a preview and changes nothing.",
+      "description": "Put a draft's strategy on trial (a test book, never traded until\nenabled). Without confirm=true returns a preview and changes nothing:\nits daily_run says which of its names the daily run does not trade.",
       "input_schema": {
         "properties": {
           "confirm": {
@@ -10794,9 +10794,23 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Overwrite fields of a draft (only the ones given). A registered\nstrategy keeps the version it was registered with.",
+      "description": "Overwrite fields of a draft (only the ones given). Pass the revision\nyou read, so a change made meanwhile is never lost. A registered\nstrategy keeps the version it was registered with.",
       "input_schema": {
         "properties": {
+          "base_revision": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "revision of the draft you read; refused if it moved on",
+            "title": "Base Revision"
+          },
           "draft_id": {
             "title": "Draft Id",
             "type": "string"

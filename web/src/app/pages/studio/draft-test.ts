@@ -14,6 +14,8 @@ import {
   untracked,
 } from '@angular/core';
 
+import { Router } from '@angular/router';
+
 import { JobsApiService } from '../../api/jobs-api.service';
 import { LabService } from '../../api/lab.service';
 import type {
@@ -22,6 +24,7 @@ import type {
   DraftBacktestRequest,
   DraftLabRunRequest,
   FlowChecksView,
+  FlowNext,
   Job,
   LabRunView,
 } from '../../api/models';
@@ -64,7 +67,7 @@ import {
 } from '../lab/lab-requests';
 import { DraftCompare } from './draft-compare';
 import { PracticeNote } from './practice-note';
-import { INTERVALS, intervalWord } from './rule-spec';
+import { INTERVALS, type RuleSpecDoc, intervalWord } from './rule-spec';
 
 /**
  * A small set of liquid funds to test on when the draft names no tickers
@@ -89,6 +92,25 @@ export function noTrades(r: BacktestResult): boolean {
   return r.trade_count === 0 || (r.trade_count == null && r.trades?.length === 0);
 }
 
+/** What decides how rules trade, to tell one version from the next. */
+export function rulesKey(spec: RuleSpecDoc | null): string | null {
+  return spec && JSON.stringify({ ...spec, name: '', hypothesis: '' });
+}
+
+/** The next steps of a result this page has a button for. */
+const ACTIONS: readonly FlowNext['code'][] = [
+  'loosen',
+  'longer',
+  'costs_on',
+  'prices',
+  'change_one',
+  'write_why',
+  'new_idea',
+  'lab',
+  'trial',
+  'follow',
+];
+
 /** One of the draft's runs: its job, its result and the request to send again. */
 class DraftRun<T, B> {
   readonly handle = signal<JobHandle | null>(null);
@@ -97,6 +119,8 @@ class DraftRun<T, B> {
   /** From the click until the job ended. */
   readonly busy = signal(false);
   request: B | null = null;
+  /** The rules it ran on (`rulesKey`). Null when not known. */
+  readonly rules = signal<string | null>(null);
   /** It ended without a result: failed, cancelled, or lost by the server. */
   readonly canRetry = computed(() => {
     const h = this.handle();
@@ -109,6 +133,7 @@ class DraftRun<T, B> {
     this.handle.set(null);
     this.result.reset();
     this.startedAt.set(null);
+    this.rules.set(null);
     this.request = null;
   }
 }
@@ -148,6 +173,7 @@ export class DraftTest {
   private readonly toasts = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(SessionService);
+  private readonly router = inject(Router);
   private readonly formFocus = inject(FormFocusService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly lockbox = inject(LabLockboxState);
@@ -157,16 +183,24 @@ export class DraftTest {
 
   readonly draft = input.required<Draft>();
   /** Interval and allow-list of the spec being edited (defaults for the form). */
+  readonly spec = input<RuleSpecDoc | null>(null);
   readonly specInterval = input('1d');
   readonly specTickers = input<readonly string[] | null>(null);
   readonly assetClass = input('equity');
   /** Why a rule draft should work: it belongs to the spec, so the page keeps it. */
   readonly hypothesis = input('');
   readonly hypothesisChange = output<string>();
+  /** A result's next step that lives on another tab. */
+  readonly goTo = output<'build' | 'ship'>();
   /** Saves pending edits; resolves false when the draft could not be saved. */
   readonly ensureSaved = input<() => Promise<boolean>>(() => Promise.resolve(true));
 
   private readonly draftId = computed(() => this.draft().id);
+  private readonly rulesNow = computed(() => rulesKey(this.spec()));
+  /** The shown result is about rules that trade differently now (REQ-FLOW-HONEST-1). */
+  protected readonly backtestOld = computed(() => this.isOld(this.backtest));
+  protected readonly labRunOld = computed(() => this.isOld(this.labRun));
+  protected readonly actions = ACTIONS;
 
   constructor() {
     effect(() => {
@@ -397,6 +431,7 @@ export class DraftTest {
     try {
       if (!(await this.ensureSaved()())) return;
       run.request = body;
+      run.rules.set(this.rulesNow());
       const job = await this.studio.startBacktest(this.draft().id, body);
       if (!(await this.follow(run, job))) return;
       this.btDone.update((n) => n + 1);
@@ -445,6 +480,7 @@ export class DraftTest {
     try {
       if (!(await this.ensureSaved()())) return;
       run.request = body;
+      run.rules.set(this.rulesNow());
       const id = this.draft().id;
       const job = await this.lockbox.send(body.end, () => this.studio.startLabRun(id, body, true));
       if (await this.follow(run, job)) this.toasts.success(t('Lab run finished.'));
@@ -496,16 +532,59 @@ export class DraftTest {
 
   private async resume<T, B>(
     run: DraftRun<T, B>,
-    found: { job: Job; request: Record<string, unknown> } | null | undefined,
+    found:
+      { job: Job; request: Record<string, unknown>; rules_changed?: boolean } | null | undefined,
   ): Promise<void> {
     if (!found || run.busy() || run.handle()) return;
     run.request = found.request as B;
+    // Never equal to the rules on the page: it ran on older ones.
+    run.rules.set(found.rules_changed ? '' : this.rulesNow());
     run.busy.set(!isTerminal(found.job.status));
     try {
       await this.follow(run, found.job);
     } finally {
       run.busy.set(false);
     }
+  }
+
+  private isOld(run: DraftRun<unknown, unknown>): boolean {
+    const ran = run.rules();
+    return ran !== null && ran !== this.rulesNow();
+  }
+
+  /** Do the next step a result asks for, or bring the trader to where it is done. */
+  protected act(code: FlowNext['code']): void {
+    switch (code) {
+      case 'loosen':
+      case 'change_one':
+        return this.goTo.emit('build');
+      case 'trial':
+        return this.goTo.emit('ship');
+      case 'longer':
+        return this.focus('t-start');
+      case 'prices':
+        return this.focus('t-tickers');
+      case 'costs_on':
+        this.patchCost({ cost: 'configured' });
+        return this.focus('t-run-backtest');
+      case 'write_why':
+        return this.focus('t-hypothesis');
+      case 'lab':
+        return this.focus('t-run-lab');
+      case 'new_idea':
+        void this.router.navigate(['/studio']);
+        return;
+      case 'follow': {
+        const id = this.draft().registered_strategy_id;
+        if (id) void this.router.navigate(['/strategies', id], { fragment: 'follow-title' });
+      }
+    }
+  }
+
+  private focus(id: string): void {
+    const el = this.host.nativeElement.querySelector<HTMLElement>(`#${id}, #${id}-input`);
+    el?.scrollIntoView?.({ block: 'center' });
+    el?.focus({ preventScroll: true });
   }
 
   async cancel(handle: JobHandle | null): Promise<void> {

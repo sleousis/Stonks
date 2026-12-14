@@ -440,7 +440,9 @@ class StudioService:
         with self._ctx.state() as state:
             if body.copy_of is not None:
                 source = self._row(state, body.copy_of)
-                if source["owner_id"] != LineageStore(state).owner(owner_id):  # like a draft that is not there
+                if source["owner_id"] != LineageStore(state).owner(
+                    owner_id
+                ):  # like a draft that is not there
                     raise NotFoundError(f"no draft with id {body.copy_of!r}")
                 if source["kind"] != "rule":
                     raise ValidationError("copy_of is only for rule drafts")

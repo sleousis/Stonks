@@ -10,6 +10,7 @@ import {
   getDraft,
   getDraftChecks,
   getDraftJobs,
+  getDraftTrialCheck,
   getStudioCapabilities,
   getRuleSpecSchema,
   listDraftBacktests,
@@ -64,6 +65,11 @@ export class StudioService {
         headers: silent ? SILENT_HEADERS : undefined,
       }),
     );
+  }
+
+  /** How many of its names the daily trading run does not trade. */
+  trialCheck(draftId: string) {
+    return unwrap(getDraftTrialCheck({ path: { draft_id: draftId }, headers: SILENT_HEADERS }));
   }
 
   delete(draftId: string) {

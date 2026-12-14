@@ -961,6 +961,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/practice-end` | Move Draft Practice End | `lab.run` | [PracticeEndUpdate](#practiceendupdate) | [FlowChecksView](#flowchecksview) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/trial-check` | Get Draft Trial Check | `lab.run` |  | [TrialCheckView](#trialcheckview) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
 | POST | `/api/studio/spec/validate` | Validate Spec | `lab.run` | [SpecValidateRequest](#specvalidaterequest) | [DraftValidation](#draftvalidation) |
@@ -974,6 +975,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/subscriptions` | List Subscriptions | `data.read` |  | [Page_SubscriptionView_](#page_subscriptionview_) |
 | POST | `/api/subscriptions` | Subscribe | `paper.manage` | [SubscribeRequest](#subscriberequest) | [SubscriptionView](#subscriptionview) |
+| GET | `/api/subscriptions/notes` | Get Follow Notes | `data.read` |  | [FollowNotes](#follownotes) |
 | PATCH | `/api/subscriptions/{subscription_id}` | Update Subscription | `paper.manage` | [SubscriptionUpdate](#subscriptionupdate) | [SubscriptionView](#subscriptionview) |
 
 ## system-settings endpoints
@@ -1109,6 +1111,7 @@ it leaves a `request.refused` row in the audit log.
 | `consent_required` | 403 | You have not accepted the current terms. | Read and accept the terms, then try again. Audited. |
 | `csrf_failed` | 403 | The session check failed. | Reload the page and try again. |
 | `disk_low` | 507 | The server is low on disk, so uploads are paused. | Ask your admin to free some space. |
+| `draft_moved` | 409 | The draft was changed somewhere else since you opened it. | Open the newer one, or keep yours as a copy. |
 | `draft_voided` | 409 | This order draft is no longer valid. | Make a new draft. |
 | `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
 | `email_unverified` | 403 | Your email address is not confirmed yet. | Use the link in the email we sent you. |
@@ -1767,6 +1770,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `sortino` | number \| null | no |  |
 | `start` | date | yes |  |
 | `strategy_id` | string | yes |  |
+| `summary` | [FlowResultView](#flowresultview) \| null | no |  |
 | `trade_count` | integer | no |  |
 | `trade_stats` | [TradeStatsView](#tradestatsview) \| null | no |  |
 | `trades` | list[[TradeView](#tradeview)] | no |  |
@@ -3259,6 +3263,7 @@ The four DORA figures over the last ``window_days`` (REQ-OPS-CD-38).
 | `name` | string | yes |  |
 | `owner_id` | string \| null | no |  |
 | `registered_strategy_id` | string \| null | yes |  |
+| `revision` | integer | no | Goes up by one with every saved change. Send it as base_revision. |
 | `source_code` | string \| null | yes |  |
 | `spec` | object | yes |  |
 | `status` | "draft" \| "registered" | yes |  |
@@ -3319,6 +3324,7 @@ A draft's finished backtests, newest first, and how often the draft was tried (P
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `copy_of` | string \| null | no | One of your rule drafts this one is a copy of. The copy counts as the same strategy: its checks and the months kept back stay together. |
 | `kind` | "rule" \| "code" | no |  |
 | `name` | string | yes |  |
 | `source_code` | string \| null | no |  |
@@ -3332,6 +3338,7 @@ A draft's background job and the request it ran, so a client can show the job ag
 |-------|------|----------|-------------|
 | `job` | [Job](#job) | yes |  |
 | `request` | object | yes |  |
+| `rules_changed` | boolean | no | The draft's rules trade differently now than when this ran, so its result is not about the rules as they are. |
 
 ### DraftJobs
 
@@ -3391,6 +3398,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `base_revision` | integer \| null | no | The revision of the draft this change started from. When the draft moved on since, nothing is saved and the answer is 409 draft_moved. Without it the change is saved over whatever is there. |
 | `name` | string \| null | no |  |
 | `source_code` | string \| null | no |  |
 | `spec` | object \| null | no |  |
@@ -4127,6 +4135,92 @@ How often a strategy was checked and which months are kept back.
 | `practice_end` | date \| null | yes | The last day its tests may read. Null when no months are kept back. |
 | `practice_end_latest` | date \| null | yes | The latest day the practice end can move to, null when it cannot move. |
 | `seen_until` | date \| null | yes | Set when an earlier test read past the practice end: the last day it saw. |
+
+### FlowComparison
+
+What holding made over the same days. Holding is shown without trading costs, which favours it a little.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calmar` | number \| null | yes | Null when the result has too few trades to judge. |
+| `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
+| `kind` | "names" \| "market" | yes | names: equal parts of the tested stocks, bought once. market: the benchmark. |
+| `made` | number \| null | yes |  |
+| `name` | string | yes | The benchmark's ticker, or EW for the tested stocks. |
+| `sharpe` | number \| null | yes | Null when the result has too few trades to judge. |
+| `sortino` | number \| null | yes | Null when the result has too few trades to judge. |
+| `worst_drop` | number \| null | yes |  |
+| `yearly` | number \| null | yes | Null when the result has too few trades to judge. |
+
+### FlowLuck
+
+The Sharpe of the strategy beside the best one that ``tries`` strategies with no skill would show on as many days. The tries are taken as unrelated.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `luck_sharpe` | number | yes |  |
+| `sharpe` | number | yes |  |
+| `tries` | integer | yes |  |
+
+### FlowNext
+
+The one next step, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | "loosen" \| "longer" \| "costs_on" \| "prices" \| "change_one" \| "write_why" \| "new_idea" \| "lab" \| "trial" \| "follow" | yes |  |
+| `message` | string | yes |  |
+| `reason` | string | yes |  |
+
+### FlowResultView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calmar` | number \| null | yes | Null when it has too few trades to judge. |
+| `comparisons` | list[[FlowComparison](#flowcomparison)] | yes |  |
+| `data_until` | date \| null | yes | The last day the result read. |
+| `equity` | list[[EquityPoint](#equitypoint)] | yes | The value over time, at most 250 points. |
+| `judged` | boolean | yes | False when it has under 30 finished trades or under a year. Yearly return, Sharpe and win rate are then null everywhere in the result. |
+| `luck` | [FlowLuck](#flowluck) \| null | yes | Null when there is nothing to judge. |
+| `made` | number \| null | yes |  |
+| `n_checks` | integer | yes | How often this strategy was checked, this time included. |
+| `n_open` | integer | yes | Trades still held on the last day. |
+| `n_trades` | integer | yes | Finished trades. |
+| `next` | [FlowNext](#flownext) | yes |  |
+| `sharpe` | number \| null | yes | Null when it has too few trades to judge. |
+| `sortino` | number \| null | yes | Null when it has too few trades to judge. |
+| `trades` | list[[FlowTrade](#flowtrade)] | yes | The newest 50 trades, newest first. |
+| `tunable_numbers` | integer | yes | How many numbers of the rules can be tuned. |
+| `verdict` | [FlowVerdict](#flowverdict) | yes |  |
+| `worst_drop` | number \| null | yes |  |
+| `yearly` | number \| null | yes | Null when it has too few trades to judge. |
+
+### FlowTrade
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bought` | date-time | yes |  |
+| `return_pct` | number \| null | yes |  |
+| `sold` | date-time \| null | yes | Null while it is still held. |
+| `ticker` | string | yes |  |
+
+### FlowVerdict
+
+One sentence, as a code with its values (to say it in another language) and in English.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | "no_trades" \| "too_few" \| "costs_off" \| "no_comparison" \| "worse_than_names" \| "worse_than_market" \| "within_luck" \| "beats_luck" | yes |  |
+| `message` | string | yes |  |
+| `params` | dict[str, string \| integer \| number] | no |  |
+
+### FollowNotes
+
+One entry per portfolio of yours where following the strategy needs a word. Empty when there is nothing to say.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `portfolios` | list[[PortfolioNotes](#portfolionotes)] | yes |  |
 
 ### ForecastFanView
 
@@ -5235,6 +5329,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `robustness` | "survived" \| "did_not_survive" | no |  |
 | `run_id` | string | no |  |
 | `start` | date \| null | no |  |
+| `summary` | [FlowResultView](#flowresultview) \| null | no |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `validation_end` | date \| null | no |  |
 | `validation_start` | date \| null | no |  |
@@ -8096,6 +8191,14 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `theta` | number | yes | Gain from one more calendar day (usually negative). |
 | `unknown` | list[string] | yes | Positions left out: no price, no quote, no usable vol or no FX rate. |
 | `vega` | number | yes | Gain when implied vol rises by one point. |
+
+### PortfolioNotes
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `own_exits_ignored` | boolean | yes | The portfolio picks the sizes and ignores the strategy's own stops and sizing. |
+| `portfolio_id` | string | yes |  |
+| `scores_differ` | boolean | yes | The portfolio gives the money to the best raw score, and the strategy's score is not on one scale with the other strategies there. |
 
 ### PortfolioRefView
 
@@ -11253,6 +11356,7 @@ What the count says of one result.
 | `asked_end` | date \| null | no |  |
 | `data_changed` | boolean | no |  |
 | `n_checks` | integer | no |  |
+| `n_tries` | integer | no |  |
 | `new_check` | boolean | no |  |
 | `practice_end` | date \| null | no |  |
 
@@ -11689,6 +11793,17 @@ Whether a portfolio trades paper or live money, and through what.
 | `name` | string | yes |  |
 | `portfolio_id` | string | yes |  |
 | `trading` | "paper" \| "live" | yes | paper: simulated fills or a paper broker account. live: real money. |
+
+### TrialCheckView
+
+Which of a draft's names the daily trading run trades (REQ-FLOW-TEST-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `n_names` | integer | yes | The names the rules list, else the ones its newest test used. 0 when it has neither: it then picks from the trading run's own list. |
+| `n_traded_daily` | integer | yes | How many names the daily trading run trades. |
+| `n_untraded` | integer | yes | How many of them the daily trading run does not trade. |
+| `untraded` | list[string] | yes | Up to 5 of those. |
 
 ### TripLineView
 

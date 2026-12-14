@@ -12,7 +12,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import type { Draft, DraftValidation } from '../../api/models';
 import { StudioService } from '../../api/studio.service';
@@ -49,6 +49,11 @@ export type DraftTab = 'build' | 'test' | 'ship';
 const VALIDATE_DEBOUNCE_MS = 400;
 /** Edits save on their own once typing pauses this long. */
 export const AUTOSAVE_MS = 1000;
+
+/** The API refused a save: the draft has a newer revision. */
+function isMoved(err: unknown): boolean {
+  return err instanceof ApiError && err.code === 'draft_moved';
+}
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -96,6 +101,7 @@ export class DraftPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly session = inject(SessionService);
+  private readonly router = inject(Router);
 
   /** Saving, renaming, checking and testing need `lab.run`. */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
@@ -179,6 +185,14 @@ export class DraftPage {
   protected readonly saveError = computed(() =>
     this.dirty() ? (this.failed()?.why ?? null) : null,
   );
+  /** The revision these edits started from: a save on top of a newer one is refused. */
+  private readonly revision = linkedSignal(() =>
+    this.draftRes.hasValue() ? (this.draftRes.value().revision ?? 1) : 1,
+  );
+  /** A save was refused: the draft was changed somewhere else (REQ-FLOW-VER-2). */
+  protected readonly moved = signal(false);
+  /** The copy or the newer draft is on its way. */
+  protected readonly choosing = signal(false);
   protected readonly activeTab = signal<DraftTab>('build');
   protected readonly renaming = signal(false);
   protected readonly nameDraft = signal('');
@@ -244,11 +258,12 @@ export class DraftPage {
       this.activeTab.set(start === 'test' || start === 'ship' ? start : 'build');
       this.smoke.set(null);
       this.failed.set(null);
+      this.moved.set(false);
     });
     // Edits save on their own (REQ-STRAT-STUDIO-14). A version that could not
     // be saved waits for Retry or the next edit instead of trying forever.
     effect((onCleanup) => {
-      if (!this.dirty() || this.saving() || !this.canLab()) return;
+      if (!this.dirty() || this.saving() || this.moved() || !this.canLab()) return;
       if (this.isCode() && this.paramsError()) return;
       if (this.edits() === this.failed()?.edits) return;
       const timer = setTimeout(() => void this.save(), AUTOSAVE_MS);
@@ -280,6 +295,12 @@ export class DraftPage {
     { id: 'test', label: msg('Test') },
     { id: 'ship', label: msg('Ship') },
   ];
+
+  /** A result's next step on another tab. */
+  protected goTo(tab: DraftTab): void {
+    this.activeTab.set(tab);
+    this.focusAfterRender(`#tab-${tab}`);
+  }
 
   protected onTabKey(event: KeyboardEvent): void {
     const order = this.tabs.map((t) => t.id);
@@ -319,6 +340,7 @@ export class DraftPage {
 
   /** Saves until nothing is pending: edits typed during a save go out too. */
   async saveAll(): Promise<boolean> {
+    if (this.moved()) return false;
     while (this.dirty()) {
       if (!(await this.save())) return false;
     }
@@ -329,7 +351,7 @@ export class DraftPage {
     const d = this.draft();
     if (!d) return false;
     if (!this.dirty()) return true;
-    if (!this.canLab()) return false;
+    if (!this.canLab() || this.moved()) return false;
     if (d.kind === 'code' && this.paramsError()) {
       this.toasts.error(this.paramsError() ?? '', t('Cannot save'));
       return false;
@@ -341,14 +363,12 @@ export class DraftPage {
     const editsSent = this.edits();
     this.saving.set(true);
     try {
-      const body =
-        d.kind === 'code'
-          ? { source_code: sourceSent, spec: JSON.parse(paramsSent) as Record<string, unknown> }
-          : { spec: JSON.parse(specSent) as Record<string, unknown> };
+      const body = { ...this.content(), base_revision: this.revision() };
       const next = await this.studio.update(d.id, body, true);
       // Another draft opened while this one saved: its page is not touched.
       if (this.draft()?.id !== d.id) return true;
       this.draft.set(next);
+      this.revision.set(next.revision ?? 1);
       this.failed.set(null);
       if (d.kind === 'code') {
         this.savedSource.set(sourceSent);
@@ -358,11 +378,75 @@ export class DraftPage {
       }
       return true;
     } catch (err) {
-      if (this.draft()?.id === d.id) this.failed.set({ edits: editsSent, why: errorMessage(err) });
+      if (this.draft()?.id !== d.id) return false;
+      if (isMoved(err)) this.moved.set(true);
+      else this.failed.set({ edits: editsSent, why: errorMessage(err) });
       return false;
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** What the page holds now: the rules, or the code with its settings. */
+  private content(): { spec: Record<string, unknown>; source_code?: string } {
+    return this.isCode()
+      ? {
+          source_code: this.source(),
+          spec: JSON.parse(this.paramsText()) as Record<string, unknown>,
+        }
+      : { spec: JSON.parse(JSON.stringify(this.spec())) as Record<string, unknown> };
+  }
+
+  /** Keep these edits as a new draft. It shares the count of checks with this one. */
+  protected async keepAsCopy(): Promise<void> {
+    const d = this.draft();
+    if (!d || this.choosing() || (this.isCode() && this.paramsError())) return;
+    this.choosing.set(true);
+    const edits = this.edits();
+    try {
+      const copy = await this.studio.create({
+        name: t('{name} (my copy)', { name: d.name }).slice(0, 100),
+        kind: d.kind,
+        copy_of: d.id,
+        ...this.content(),
+      });
+      // What was typed while the copy was made is in neither draft: stay.
+      if (this.edits() !== edits) {
+        this.toasts.info(t('Your copy was saved without your last edits. Save it once more.'));
+        return;
+      }
+      this.markSaved();
+      this.toasts.success(t('Saved as {name}.', { name: copy.name }));
+      await this.router.navigate(['/studio', copy.id]);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.choosing.set(false);
+    }
+  }
+
+  /** Drop these edits and read the draft as it is now. */
+  protected async openNewer(): Promise<void> {
+    if (this.choosing()) return;
+    this.choosing.set(true);
+    try {
+      const d = this.draft();
+      const next = d && (await this.studio.draft(d.id));
+      if (!next || this.draft()?.id !== next.id) return;
+      this.draftRes.set(next);
+      this.moved.set(false);
+      this.failed.set(null);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.choosing.set(false);
+    }
+  }
+
+  private markSaved(): void {
+    this.savedJson.set(JSON.stringify(this.spec()));
+    this.savedSource.set(this.source());
+    this.savedParams.set(this.paramsText());
   }
 
   async discard(): Promise<void> {
@@ -419,13 +503,36 @@ export class DraftPage {
       this.closeRename();
       return;
     }
+    // One save at a time: each one starts from the revision of the one before.
+    while (this.inflight) await this.inflight;
+    const run = this.renameOnce(d.id, name).finally(() => {
+      if (this.inflight === run) this.inflight = null;
+    });
+    this.inflight = run;
+    await run;
+  }
+
+  private async renameOnce(id: string, name: string): Promise<boolean> {
+    if (this.draft()?.id !== id) return false;
+    this.saving.set(true); // holds the save of edits back, and starts it after
     try {
-      const next = await this.studio.update(d.id, { name });
+      const next = await this.studio.update(id, { name, base_revision: this.revision() }, true);
+      if (this.draft()?.id !== id) return true;
       this.draft.set(next);
+      this.revision.set(next.revision ?? 1);
       this.closeRename();
       this.toasts.success(t('Renamed to {name}.', { name: next.name }));
-    } catch {
-      // The error interceptor already showed the API's message.
+      return true;
+    } catch (err) {
+      if (this.draft()?.id === id && isMoved(err)) {
+        this.moved.set(true);
+        this.closeRename();
+      } else {
+        this.toasts.error(errorMessage(err), err instanceof ApiError ? err.title : undefined);
+      }
+      return false;
+    } finally {
+      this.saving.set(false);
     }
   }
 

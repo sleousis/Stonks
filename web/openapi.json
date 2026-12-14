@@ -2730,6 +2730,16 @@
             "title": "Strategy Id",
             "type": "string"
           },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowResultView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "trade_count": {
             "default": 0,
             "title": "Trade Count",
@@ -10413,6 +10423,12 @@
             ],
             "title": "Registered Strategy Id"
           },
+          "revision": {
+            "default": 1,
+            "description": "Goes up by one with every saved change. Send it as base_revision.",
+            "title": "Revision",
+            "type": "integer"
+          },
           "source_code": {
             "anyOf": [
               {
@@ -10718,6 +10734,19 @@
       },
       "DraftCreate": {
         "properties": {
+          "copy_of": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of your rule drafts this one is a copy of. The copy counts as the same strategy: its checks and the months kept back stay together.",
+            "title": "Copy Of"
+          },
           "kind": {
             "default": "rule",
             "enum": [
@@ -10767,6 +10796,12 @@
             "additionalProperties": true,
             "title": "Request",
             "type": "object"
+          },
+          "rules_changed": {
+            "default": false,
+            "description": "The draft's rules trade differently now than when this ran, so its result is not about the rules as they are.",
+            "title": "Rules Changed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -11216,6 +11251,19 @@
       },
       "DraftUpdate": {
         "properties": {
+          "base_revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The revision of the draft this change started from. When the draft moved on since, nothing is saved and the answer is 409 draft_moved. Without it the change is saved over whatever is there.",
+            "title": "Base Revision"
+          },
           "name": {
             "anyOf": [
               {
@@ -14692,6 +14740,457 @@
           "clean_from"
         ],
         "title": "FlowChecksView",
+        "type": "object"
+      },
+      "FlowComparison": {
+        "description": "What holding made over the same days. Holding is shown without\ntrading costs, which favours it a little.",
+        "properties": {
+          "calmar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result has too few trades to judge.",
+            "title": "Calmar"
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPoint"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "kind": {
+            "description": "names: equal parts of the tested stocks, bought once. market: the benchmark.",
+            "enum": [
+              "names",
+              "market"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "made": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made"
+          },
+          "name": {
+            "description": "The benchmark's ticker, or EW for the tested stocks.",
+            "title": "Name",
+            "type": "string"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result has too few trades to judge.",
+            "title": "Sharpe"
+          },
+          "sortino": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result has too few trades to judge.",
+            "title": "Sortino"
+          },
+          "worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Drop"
+          },
+          "yearly": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result has too few trades to judge.",
+            "title": "Yearly"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "made",
+          "worst_drop",
+          "yearly",
+          "sharpe",
+          "sortino",
+          "calmar",
+          "equity"
+        ],
+        "title": "FlowComparison",
+        "type": "object"
+      },
+      "FlowLuck": {
+        "description": "The Sharpe of the strategy beside the best one that ``tries``\nstrategies with no skill would show on as many days. The tries are taken\nas unrelated.",
+        "properties": {
+          "luck_sharpe": {
+            "title": "Luck Sharpe",
+            "type": "number"
+          },
+          "sharpe": {
+            "title": "Sharpe",
+            "type": "number"
+          },
+          "tries": {
+            "title": "Tries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sharpe",
+          "luck_sharpe",
+          "tries"
+        ],
+        "title": "FlowLuck",
+        "type": "object"
+      },
+      "FlowNext": {
+        "description": "The one next step, and why.",
+        "properties": {
+          "code": {
+            "enum": [
+              "loosen",
+              "longer",
+              "costs_on",
+              "prices",
+              "change_one",
+              "write_why",
+              "new_idea",
+              "lab",
+              "trial",
+              "follow"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "reason"
+        ],
+        "title": "FlowNext",
+        "type": "object"
+      },
+      "FlowResultView": {
+        "properties": {
+          "calmar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Calmar"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/FlowComparison"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day the result read.",
+            "title": "Data Until"
+          },
+          "equity": {
+            "description": "The value over time, at most 250 points.",
+            "items": {
+              "$ref": "#/components/schemas/EquityPoint"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "judged": {
+            "description": "False when it has under 30 finished trades or under a year. Yearly return, Sharpe and win rate are then null everywhere in the result.",
+            "title": "Judged",
+            "type": "boolean"
+          },
+          "luck": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowLuck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there is nothing to judge."
+          },
+          "made": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made"
+          },
+          "n_checks": {
+            "description": "How often this strategy was checked, this time included.",
+            "title": "N Checks",
+            "type": "integer"
+          },
+          "n_open": {
+            "description": "Trades still held on the last day.",
+            "title": "N Open",
+            "type": "integer"
+          },
+          "n_trades": {
+            "description": "Finished trades.",
+            "title": "N Trades",
+            "type": "integer"
+          },
+          "next": {
+            "$ref": "#/components/schemas/FlowNext"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Sharpe"
+          },
+          "sortino": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Sortino"
+          },
+          "trades": {
+            "description": "The newest 50 trades, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/FlowTrade"
+            },
+            "title": "Trades",
+            "type": "array"
+          },
+          "tunable_numbers": {
+            "description": "How many numbers of the rules can be tuned.",
+            "title": "Tunable Numbers",
+            "type": "integer"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/FlowVerdict"
+          },
+          "worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Drop"
+          },
+          "yearly": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Yearly"
+          }
+        },
+        "required": [
+          "verdict",
+          "next",
+          "judged",
+          "made",
+          "worst_drop",
+          "yearly",
+          "sharpe",
+          "sortino",
+          "calmar",
+          "n_trades",
+          "n_open",
+          "equity",
+          "comparisons",
+          "trades",
+          "n_checks",
+          "tunable_numbers",
+          "data_until",
+          "luck"
+        ],
+        "title": "FlowResultView",
+        "type": "object"
+      },
+      "FlowTrade": {
+        "properties": {
+          "bought": {
+            "format": "date-time",
+            "title": "Bought",
+            "type": "string"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "sold": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while it is still held.",
+            "title": "Sold"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "bought",
+          "sold",
+          "return_pct"
+        ],
+        "title": "FlowTrade",
+        "type": "object"
+      },
+      "FlowVerdict": {
+        "description": "One sentence, as a code with its values (to say it in another\nlanguage) and in English.",
+        "properties": {
+          "code": {
+            "enum": [
+              "no_trades",
+              "too_few",
+              "costs_off",
+              "no_comparison",
+              "worse_than_names",
+              "worse_than_market",
+              "within_luck",
+              "beats_luck"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "FlowVerdict",
+        "type": "object"
+      },
+      "FollowNotes": {
+        "description": "One entry per portfolio of yours where following the strategy needs a\nword. Empty when there is nothing to say.",
+        "properties": {
+          "portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioNotes"
+            },
+            "title": "Portfolios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolios"
+        ],
+        "title": "FollowNotes",
         "type": "object"
       },
       "ForecastFanView": {
@@ -21161,6 +21660,16 @@
               }
             ],
             "title": "Start"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowResultView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "survival_reports": {
             "items": {
@@ -35182,6 +35691,31 @@
           "unknown"
         ],
         "title": "PortfolioGreeksView",
+        "type": "object"
+      },
+      "PortfolioNotes": {
+        "properties": {
+          "own_exits_ignored": {
+            "description": "The portfolio picks the sizes and ignores the strategy's own stops and sizing.",
+            "title": "Own Exits Ignored",
+            "type": "boolean"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "scores_differ": {
+            "description": "The portfolio gives the money to the best raw score, and the strategy's score is not on one scale with the other strategies there.",
+            "title": "Scores Differ",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "own_exits_ignored",
+          "scores_differ"
+        ],
+        "title": "PortfolioNotes",
         "type": "object"
       },
       "PortfolioRefView": {
@@ -51580,6 +52114,11 @@
             "title": "N Checks",
             "type": "integer"
           },
+          "n_tries": {
+            "default": 1,
+            "title": "N Tries",
+            "type": "integer"
+          },
           "new_check": {
             "default": true,
             "title": "New Check",
@@ -53845,6 +54384,42 @@
           "detail"
         ],
         "title": "TradingModeView",
+        "type": "object"
+      },
+      "TrialCheckView": {
+        "description": "Which of a draft's names the daily trading run trades\n(REQ-FLOW-TEST-10).",
+        "properties": {
+          "n_names": {
+            "description": "The names the rules list, else the ones its newest test used. 0 when it has neither: it then picks from the trading run's own list.",
+            "title": "N Names",
+            "type": "integer"
+          },
+          "n_traded_daily": {
+            "description": "How many names the daily trading run trades.",
+            "title": "N Traded Daily",
+            "type": "integer"
+          },
+          "n_untraded": {
+            "description": "How many of them the daily trading run does not trade.",
+            "title": "N Untraded",
+            "type": "integer"
+          },
+          "untraded": {
+            "description": "Up to 5 of those.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Untraded",
+            "type": "array"
+          }
+        },
+        "required": [
+          "n_names",
+          "n_untraded",
+          "untraded",
+          "n_traded_daily"
+        ],
+        "title": "TrialCheckView",
         "type": "object"
       },
       "TripLineView": {
@@ -110052,6 +110627,7 @@
         ]
       },
       "patch": {
+        "description": "Save a change. Send ``base_revision``, the ``revision`` of the draft you\nstarted from: when the draft moved on since, nothing is saved and the\nanswer is a 409 with the code ``draft_moved``.",
         "operationId": "updateDraft",
         "parameters": [
           {
@@ -111126,6 +111702,105 @@
         "x-permission": "strategy.trial"
       }
     },
+    "/api/studio/drafts/{draft_id}/trial-check": {
+      "get": {
+        "description": "How many of the draft's names the daily trading run does not trade, to\nread before it goes on trial: those test well and then never trade.",
+        "operationId": "getDraftTrialCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialCheckView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Draft Trial Check",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
     "/api/studio/drafts/{draft_id}/validate": {
       "post": {
         "description": "Validate the draft and smoke-run ``estimate_return`` (on the given\nlake tickers, or on synthetic sample data).",
@@ -111714,6 +112389,97 @@
           "subscriptions"
         ],
         "x-permission": "paper.manage"
+      }
+    },
+    "/api/subscriptions/notes": {
+      "get": {
+        "description": "What each of your portfolios does differently with a rule strategy,\nto read before you follow it. Empty when there is nothing to say.",
+        "operationId": "getFollowNotes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowNotes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Follow Notes",
+        "tags": [
+          "subscriptions"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/subscriptions/{subscription_id}": {
@@ -117526,6 +118292,14 @@
       "meaning": "The server is low on disk, so uploads are paused.",
       "refusal": false,
       "status": 507
+    },
+    {
+      "action": "Open the newer one, or keep yours as a copy.",
+      "code": "draft_moved",
+      "generic": false,
+      "meaning": "The draft was changed somewhere else since you opened it.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Make a new draft.",

@@ -804,6 +804,15 @@ cli = { limited = "stonks lab run prints both for the rules it ran" }
 mcp = "get_draft_checks"
 
 [[capability]]
+id = "studio.trial_check"
+domain = "studio"
+title = "Which of a draft's names the daily trading run trades"
+routes = ["GET /api/studio/drafts/{draft_id}/trial-check"]
+console = "getDraftTrialCheck"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "register_draft"
+
+[[capability]]
 id = "studio.practice_end"
 domain = "studio"
 title = "Move a strategy's practice end forward"
@@ -2102,6 +2111,15 @@ routes = ["GET /api/subscriptions"]
 console = "listSubscriptions"
 cli = { limited = "traders follow strategies in the console" }
 mcp = "list_subscriptions"
+
+[[capability]]
+id = "subscriptions.notes"
+domain = "accounts"
+title = "What a portfolio does differently with a rule strategy"
+routes = ["GET /api/subscriptions/notes"]
+console = "getFollowNotes"
+cli = { limited = "traders follow strategies in the console" }
+mcp = { limited = "the follow step in the console says it" }
 
 [[capability]]
 id = "subscriptions.create"

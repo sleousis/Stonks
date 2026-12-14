@@ -478,6 +478,16 @@ export class LabPage {
     const s = this.shown();
     return s?.kind === 'lab_run' ? nextStep(s.result) : null;
   });
+  /**
+   * A rule strategy's result names its one next step itself. The page's own
+   * stands in only where it has the button for that step (REQ-FLOW-TEST-9).
+   */
+  protected readonly ownNext = computed(() => {
+    const s = this.shown();
+    const step = s?.kind === 'lab_run' ? s.result.summary?.next.code : undefined;
+    const own = this.next()?.kind;
+    return step === 'follow' ? own === 'paper' : step === 'trial' && own !== 'paper';
+  });
   /** A re-run can be prefilled only when the job's request is known. */
   protected readonly canRerun = computed(() => !!this.followed()?.params);
 

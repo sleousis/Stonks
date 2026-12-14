@@ -95,8 +95,8 @@ NextCode = Literal[
 
 _VERDICTS: dict[str, str] = {
     "no_trades": "It never traded, so there is nothing to judge.",
-    "too_few": "Too few trades to judge. It finished {n} trades in {months} months, and a fair "
-    "answer needs at least {min_trades} over a year or more.",
+    "too_few": "Too few trades to judge. Finished: {n}. Months tested: {months}. A fair answer "
+    "needs at least {min_trades} trades over a year or more.",
     "costs_off": "This test ran without trading costs, so it looks better than it would be.",
     "no_comparison": "There were no prices to compare it with holding the same stocks.",
     "worse_than_names": "This made less than simply holding the same stocks. That is common for a "
@@ -169,6 +169,8 @@ class FlowComparison(BaseModel):
     worst_drop: FiniteFloat
     yearly: FiniteFloat = Field(description="Null when the result has too few trades to judge.")
     sharpe: FiniteFloat = Field(description="Null when the result has too few trades to judge.")
+    sortino: FiniteFloat = Field(description="Null when the result has too few trades to judge.")
+    calmar: FiniteFloat = Field(description="Null when the result has too few trades to judge.")
     equity: list[EquityPoint]
 
 
@@ -198,6 +200,10 @@ class FlowResultView(BaseModel):
     )
     made: FiniteFloat
     worst_drop: FiniteFloat
+    yearly: FiniteFloat = Field(description="Null when it has too few trades to judge.")
+    sharpe: FiniteFloat = Field(description="Null when it has too few trades to judge.")
+    sortino: FiniteFloat = Field(description="Null when it has too few trades to judge.")
+    calmar: FiniteFloat = Field(description="Null when it has too few trades to judge.")
     n_trades: int = Field(description="Finished trades.")
     n_open: int = Field(description="Trades still held on the last day.")
     equity: list[EquityPoint] = Field(description="The value over time, at most 250 points.")
@@ -294,6 +300,10 @@ def flow_result(
         judged=judged,
         made=finite(report.final_return),
         worst_drop=finite(report.max_drawdown),
+        yearly=finite(report.cagr) if judged else None,
+        sharpe=finite(report.sharpe) if judged else None,
+        sortino=finite(report.sortino) if judged else None,
+        calmar=finite(report.calmar) if judged else None,
         n_trades=stats.n_trades,
         n_open=stats.n_open,
         equity=curve_points(dates, report.equity_curve) if len(dates) > 1 else [],
@@ -349,6 +359,9 @@ def unjudged_benchmark(bench: BenchmarkStatsView | None) -> BenchmarkStatsView |
 
 
 def _comparisons(holding: Holding, judged: bool, per_year: float) -> list[FlowComparison]:
+    def ratio(value: float) -> float | None:
+        return finite(value) if judged else None
+
     out = []
     kinds: tuple[tuple[Literal["names", "market"], BenchmarkCurve | None], ...] = (
         ("names", holding.names),
@@ -358,19 +371,19 @@ def _comparisons(holding: Holding, judged: bool, per_year: float) -> list[FlowCo
         if curve is None or len(curve.values) < 2:
             continue
         values = list(curve.values)
-        years = metrics.years_spanned(curve.dates)
+        returns = metrics.bar_returns(values)
+        worst = metrics.max_drawdown(values)
+        yearly = metrics.cagr(values[0], values[-1], metrics.years_spanned(curve.dates))
         out.append(
             FlowComparison(
                 kind=kind,
                 name=curve.name,
                 made=finite(values[-1] / values[0] - 1.0) if values[0] else None,
-                worst_drop=finite(metrics.max_drawdown(values)),
-                yearly=finite(metrics.cagr(values[0], values[-1], years)) if judged else None,
-                sharpe=(
-                    finite(metrics.sharpe(metrics.bar_returns(values), per_year))
-                    if judged
-                    else None
-                ),
+                worst_drop=finite(worst),
+                yearly=ratio(yearly),
+                sharpe=ratio(metrics.sharpe(returns, per_year)),
+                sortino=ratio(metrics.sortino(returns, per_year)),
+                calmar=ratio(metrics.calmar(yearly, worst)),
                 equity=curve_points(curve.dates, values),
             )
         )
