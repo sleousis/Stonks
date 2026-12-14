@@ -201,6 +201,7 @@ interface Row {
     }
     .strategy {
       align-self: start;
+      min-height: 24px;
       color: var(--ink);
       font-size: var(--text-body);
       font-weight: var(--weight-semibold);

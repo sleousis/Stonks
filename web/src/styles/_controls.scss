@@ -296,6 +296,8 @@ select.input {
 // Forms: one column on phones, two from 1024px when marked .form-grid-2.
 .form-grid {
   display: grid;
+  // A long select or hint shrinks to the screen instead of widening the page.
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4) var(--space-6);
   max-width: 720px;
   // Each field keeps its own height: a select or a hint never stretches its neighbour (FR-11).
@@ -417,6 +419,14 @@ select.input {
   }
 
   @include bp.phone {
+    justify-content: center;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+  }
+
+  @include bp.coarse {
+    justify-content: center;
+    min-width: var(--touch-min);
     min-height: var(--touch-min);
   }
 }

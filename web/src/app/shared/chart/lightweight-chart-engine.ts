@@ -37,8 +37,55 @@ import type {
   PriceReadout,
 } from './chart-engine';
 import { newCandleWindow } from './chart-engine';
+import { type ChartMove, type ChartViewState, moveRange, viewState } from './chart-view';
 
 const LOWER_PANE_STRETCH = 0.35;
+
+/** The price axis fits itself. Only the time axis can be dragged, and the view
+ *  buttons do the same without a drag (WCAG 2.5.7). */
+const TIME_AXIS_ONLY = { time: true, price: false };
+
+/** The view of one chart: buttons move it, and every change is told once. */
+class ViewControl {
+  private bars = 0;
+  private listener: ((s: ChartViewState | null) => void) | null = null;
+  private last = '';
+
+  constructor(private readonly chart: IChartApi) {
+    chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.tell());
+  }
+
+  setBars(bars: number): void {
+    this.bars = bars;
+    this.tell();
+  }
+
+  onView(listener: (s: ChartViewState | null) => void): void {
+    this.listener = listener;
+    this.last = '';
+    this.tell();
+  }
+
+  move(move: ChartMove): void {
+    const scale = this.chart.timeScale();
+    if (move === 'all') return scale.fitContent();
+    const range = scale.getVisibleLogicalRange();
+    if (range) scale.setVisibleLogicalRange(moveRange(range, this.bars, move));
+  }
+
+  stop(): void {
+    this.listener = null;
+  }
+
+  private tell(): void {
+    if (!this.listener) return;
+    const state = viewState(this.chart.timeScale().getVisibleLogicalRange(), this.bars);
+    const key = JSON.stringify(state);
+    if (key === this.last) return;
+    this.last = key;
+    this.listener(state);
+  }
+}
 
 function toTime(time: string): Time {
   if (/^\d{4}-\d{2}-\d{2}$/.test(time)) return time;
@@ -73,6 +120,7 @@ class LightweightChart implements ChartHandle {
   private theme: ChartTheme;
   private listener: ((r: CrosshairReadout) => void) | null = null;
   private readonly resizeObserver: ResizeObserver | null = null;
+  private readonly view: ViewControl;
   private frame = 0;
 
   constructor(container: HTMLElement, theme: ChartTheme) {
@@ -86,7 +134,7 @@ class LightweightChart implements ChartHandle {
         mouseWheel: false,
         pressedMouseMove: true,
       },
-      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
+      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: TIME_AXIS_ONLY },
       rightPriceScale: { borderVisible: false },
       timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
       crosshair: { mode: 0 },
@@ -94,6 +142,7 @@ class LightweightChart implements ChartHandle {
     });
     this.applyTheme();
     this.chart.subscribeCrosshairMove((p) => this.emitCrosshair(p));
+    this.view = new ViewControl(this.chart);
     // Our own observer (instead of `autoSize`) resizes on the next frame, which
     // avoids "ResizeObserver loop" errors when the layout reflows.
     if (typeof ResizeObserver !== 'undefined') {
@@ -168,6 +217,7 @@ class LightweightChart implements ChartHandle {
       for (const pane of panes.slice(1)) pane.setStretchFactor(LOWER_PANE_STRETCH);
     }
     this.chart.timeScale().fitContent();
+    this.view.setBars(new Set(specs.flatMap((s) => toData(s.points).map((d) => d.time))).size);
   }
 
   setTheme(theme: ChartTheme): void {
@@ -182,8 +232,17 @@ class LightweightChart implements ChartHandle {
     this.listener = listener;
   }
 
+  move(move: ChartMove): void {
+    this.view.move(move);
+  }
+
+  onView(listener: (s: ChartViewState | null) => void): void {
+    this.view.onView(listener);
+  }
+
   destroy(): void {
     this.listener = null;
+    this.view.stop();
     this.resizeObserver?.disconnect();
     cancelAnimationFrame(this.frame);
     this.chart.remove();
@@ -291,6 +350,7 @@ class LightweightPriceChart implements PriceChartHandle {
   private theme: ChartTheme;
   private listener: ((r: PriceReadout) => void) | null = null;
   private readonly resizeObserver: ResizeObserver | null = null;
+  private readonly view: ViewControl;
   private frame = 0;
 
   constructor(container: HTMLElement, theme: ChartTheme) {
@@ -305,7 +365,7 @@ class LightweightPriceChart implements PriceChartHandle {
         pressedMouseMove: true,
       },
       // The wheel scrolls the page; zoom with the range buttons, a pinch or the axis.
-      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
+      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: TIME_AXIS_ONLY },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.06 } },
       timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
       crosshair: { mode: 0 },
@@ -315,6 +375,7 @@ class LightweightPriceChart implements PriceChartHandle {
     this.markers = createSeriesMarkers(this.candles, []);
     this.applyTheme();
     this.chart.subscribeCrosshairMove((p) => this.emitCrosshair(p));
+    this.view = new ViewControl(this.chart);
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
         cancelAnimationFrame(this.frame);
@@ -368,6 +429,7 @@ class LightweightPriceChart implements PriceChartHandle {
     }
     this.paintMarkers();
     if (firstLoad) this.chart.timeScale().fitContent();
+    this.view.setBars(this.byTime.size);
   }
 
   setTheme(theme: ChartTheme): void {
@@ -384,8 +446,17 @@ class LightweightPriceChart implements PriceChartHandle {
     this.listener = listener;
   }
 
+  move(move: ChartMove): void {
+    this.view.move(move);
+  }
+
+  onView(listener: (s: ChartViewState | null) => void): void {
+    this.view.onView(listener);
+  }
+
   destroy(): void {
     this.listener = null;
+    this.view.stop();
     this.resizeObserver?.disconnect();
     cancelAnimationFrame(this.frame);
     this.chart.remove();

@@ -41,6 +41,7 @@ from playwright.sync_api import (
     expect,
 )
 
+from tests.e2e.a11y import AXE_OPTIONS
 from tests.e2e.stack import DEFAULT_DIST, Person, Stack, build_stack, start_server, stop_server
 
 VIEWPORTS = {
@@ -347,7 +348,8 @@ _AXE = Axe()
 
 
 def run_axe(page: Page) -> list[dict[str, Any]]:
-    results = _AXE.run(page)
+    """The WCAG 2.2 AA rules, target size included, by name (REQ-UX-A11Y-2)."""
+    results = _AXE.run(page, options=AXE_OPTIONS)
     return [
         {
             "id": v["id"],

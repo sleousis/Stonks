@@ -1,5 +1,7 @@
 import { InjectionToken } from '@angular/core';
 
+import type { ChartMove, ChartViewState } from './chart-view';
+
 /**
  * The charting seam. Pages and components describe series with these types;
  * only `lightweight-chart-engine.ts` knows the charting library. To swap the
@@ -70,6 +72,10 @@ export interface ChartHandle {
   setSeries(series: readonly ChartSeries[]): void;
   setTheme(theme: ChartTheme): void;
   onCrosshair(listener: (readout: CrosshairReadout) => void): void;
+  /** Move the view as a drag or a pinch would (WCAG 2.5.7). */
+  move(move: ChartMove): void;
+  /** Called with what can still move, at once and after each change of view. */
+  onView(listener: (state: ChartViewState | null) => void): void;
   destroy(): void;
 }
 
@@ -130,6 +136,8 @@ export interface PriceChartHandle {
   setData(data: PriceChartData): void;
   setTheme(theme: ChartTheme): void;
   onCrosshair(listener: (readout: PriceReadout) => void): void;
+  move(move: ChartMove): void;
+  onView(listener: (state: ChartViewState | null) => void): void;
   destroy(): void;
 }
 

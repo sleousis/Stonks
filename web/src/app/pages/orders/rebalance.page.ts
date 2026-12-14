@@ -514,6 +514,15 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       align-items: end;
       gap: var(--space-3);
     }
+    /* At 320px (a zoomed page too) the ticker takes its own line. */
+    @media (max-width: 359.98px) {
+      .target-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .target-row > :first-child {
+        grid-column: 1 / -1;
+      }
+    }
     .with-unit {
       display: flex;
       align-items: center;

@@ -161,6 +161,7 @@ export function nextMode(now: ChatMode, locks: ModeLocks): ChatMode | null {
       color: var(--accent);
     }
     .hint {
+      min-height: 24px;
       padding: 0;
       border: 0;
       background: transparent;
