@@ -51,7 +51,7 @@ export function constantColumns<T>(
       return col.format === 'date' && !isMissing(v) ? formatDate(String(v)) : v;
     });
     if (values.every(isMissing)) {
-      dropped.push(col);
+      if (!col.keepEmpty || !rows.some(col.keepEmpty)) dropped.push(col);
       return;
     }
     const first = sameKey(values[0]);

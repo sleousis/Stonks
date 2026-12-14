@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { formatMoney, formatNumber, formatPercent, formatPoint } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -203,6 +203,8 @@ export class TimeSeriesChart {
   readonly summary = input<string | null>(null);
   /** Plot height in px on tablet/desktop; phones use 80%. */
   readonly height = input(280);
+  /** The exchange's zone, so an intraday point shows its local time too. */
+  readonly exchangeZone = input<string | null>(null);
 
   private readonly plot = viewChild.required<ElementRef<HTMLElement>>('plot');
   private readonly loadEngine = inject(CHART_ENGINE);
@@ -213,7 +215,10 @@ export class TimeSeriesChart {
   /** The engine chunk failed to load (often right after a deploy). */
   protected readonly failed = signal(false);
 
-  protected readonly readoutTime = computed(() => this.readout().time?.slice(0, 16) ?? null);
+  protected readonly readoutTime = computed(() => {
+    const time = this.readout().time;
+    return time ? formatPoint(time, this.exchangeZone()) : null;
+  });
   protected readonly legend = computed(() => {
     const values = this.readout().values;
     return this.series().map((s) => {

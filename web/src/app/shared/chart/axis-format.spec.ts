@@ -1,5 +1,5 @@
 import { activeFormat, browserFormat } from '../../core/format/format';
-import { axisFormatter, flatRange } from './axis-format';
+import { axisFormatter, axisTick, flatRange } from './axis-format';
 
 describe('axisFormatter', () => {
   beforeEach(() => activeFormat.set({ locale: 'en-US', timeZone: 'UTC', dateStyle: 'iso' }));
@@ -55,5 +55,23 @@ describe('flatRange', () => {
 
   it('leaves an empty series alone', () => {
     expect(flatRange([])).toBeNull();
+  });
+});
+
+describe('axisTick (REQ-ADV-XC-10)', () => {
+  beforeEach(() => activeFormat.set({ locale: 'en-GB', timeZone: 'Asia/Tokyo', dateStyle: 'iso' }));
+  afterEach(() => activeFormat.set(browserFormat()));
+  const at = '2026-12-31T20:30:00.000Z';
+
+  it('labels an intraday tick in the zone of the person', () => {
+    expect(axisTick(at, 3)).toBe('05:30');
+    expect(axisTick(at, 2)).toBe('1');
+    expect(axisTick(at, 1)).toBe('Jan');
+    expect(axisTick(at, 0)).toBe('2027');
+  });
+
+  it('leaves a daily point to the library, so a date never moves', () => {
+    expect(axisTick('2026-12-31', 2)).toBeNull();
+    expect(axisTick(null, 2)).toBeNull();
   });
 });

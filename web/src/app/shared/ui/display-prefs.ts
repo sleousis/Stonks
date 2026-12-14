@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 
 import { formatDateTime, formatMoney, formatPercent } from '../../core/format/format';
 import { type FormatPrefs, FormatService, LOCALE_OPTIONS } from '../../core/format/format.service';
+import { TimeZoneService } from '../../core/format/time-zone.service';
 import { PrivacyService } from '../../core/privacy/privacy.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -44,16 +45,19 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
           <select
             id="pref-zone"
             class="input"
-            aria-describedby="pref-sample"
-            (change)="set('timeZone', $any($event.target).value)"
+            aria-describedby="pref-zone-hint pref-sample"
+            (change)="setZone($any($event.target).value)"
           >
-            <option value="" [selected]="prefs().timeZone === null">
+            <option value="" [selected]="zone() === null">
               {{ 'Browser default ({value})' | t: { value: fmt.browser.timeZone } }}
             </option>
             @for (z of zones; track z) {
-              <option [value]="z" [selected]="prefs().timeZone === z">{{ z }}</option>
+              <option [value]="z" [selected]="zone() === z">{{ z }}</option>
             }
           </select>
+          <span id="pref-zone-hint" class="hint">{{
+            'Every time you see, your quiet hours and your daily summary use it.' | t
+          }}</span>
         </div>
         <fieldset class="styles">
           <legend>{{ 'Dates' | t }}</legend>
@@ -144,13 +148,22 @@ export class DisplayPrefs {
   protected readonly locales = LOCALE_OPTIONS;
   protected readonly zones = this.fmt.timeZones();
 
+  private readonly timeZone = inject(TimeZoneService);
+  /** The zone on the account, else this device's choice; null is the browser's. */
+  protected readonly zone = computed(() => this.fmt.accountZone() ?? this.prefs().timeZone);
+
   protected readonly sample = computed(() => {
     this.fmt.active();
     return `${formatMoney(12345.678, { currency: 'EUR' })} · ${formatPercent(0.0425, { signed: true })} · ${formatDateTime(SAMPLE_TIME)}`;
   });
 
-  protected set(key: 'locale' | 'timeZone', value: string): void {
+  protected set(key: 'locale', value: string): void {
     this.fmt.update({ [key]: value || null } as Partial<FormatPrefs>);
+  }
+
+  protected setZone(value: string): void {
+    // A refusal shows as a toast, and the select goes back to the old zone.
+    this.timeZone.choose(value || null).catch(() => undefined);
   }
 
   protected setDateStyle(style: FormatPrefs['dateStyle']): void {

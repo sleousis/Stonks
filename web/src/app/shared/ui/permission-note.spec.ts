@@ -16,8 +16,14 @@ import { PermissionNote } from './permission-note';
 })
 class Host {}
 
+@Component({
+  imports: [PermissionNote],
+  template: `<app-permission-note permission="lab.run" instead />`,
+})
+class InsteadHost {}
+
 describe('PermissionNote', () => {
-  async function render(me: MeView) {
+  async function render(me: MeView, host: typeof Host | typeof InsteadHost = Host) {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
@@ -25,7 +31,7 @@ describe('PermissionNote', () => {
     const loading = TestBed.inject(SessionService).load();
     (await nextRequest(controller, '/api/auth/me')).flush(me);
     await loading;
-    const fixture = TestBed.createComponent(Host);
+    const fixture = TestBed.createComponent<Host | InsteadHost>(host);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -33,6 +39,16 @@ describe('PermissionNote', () => {
   it('says why a trader cannot run operations', async () => {
     const el = await render(TRADER);
     expect(el.textContent).toContain('Admins only.');
+  });
+
+  it("names the role and how to ask for it in a button's place (REQ-LAB-ROLE-12)", async () => {
+    const el = await render({ ...TRADER, role: 'viewer', scopes: ['read'] }, InsteadHost);
+    expect(el.textContent).toContain('This needs the Trader role. Ask an admin to give it to you.');
+  });
+
+  it("renders nothing in a button's place for a trader", async () => {
+    const el = await render(TRADER, InsteadHost);
+    expect(el.querySelector('.permission-note')).toBeNull();
   });
 
   it('renders nothing for an admin', async () => {

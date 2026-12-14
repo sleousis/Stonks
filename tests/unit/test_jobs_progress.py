@@ -358,3 +358,77 @@ def test_jobs_cancelled_flag_needs_a_running_job(store):
 
 def test_job_cancelled_is_still_a_base_exception():
     assert not issubclass(JobCancelled, Exception)
+
+
+# ---- the progress thread ends with the runner -------------------------------
+
+
+def _progress_thread(runner: JobRunner) -> threading.Thread:
+    thread = runner._writer._thread
+    assert thread is not None
+    return thread
+
+
+@pytest.mark.parametrize("wait", [True, False])
+def test_a_stop_ends_the_progress_thread(store, wait):
+    """The API stops its runner with ``wait=False``. The thread used to go on
+    reading the settings of a closed app until the process ended."""
+    runner = JobRunner(store, max_workers=1, progress_interval=0.01)
+    runner.register("demo", lambda params, ctx: None)
+    job = runner.submit("demo", {})
+    assert runner.wait(job.id, timeout=5).status == "succeeded"
+    thread = _progress_thread(runner)
+    assert thread.is_alive()
+    runner.shutdown(wait=wait)
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+
+
+def test_a_job_that_outlives_the_stop_keeps_its_progress(store):
+    """``wait=False`` lets a running tick or ingest end by itself: its
+    progress is written until then, and the thread ends after it."""
+    runner = JobRunner(store, max_workers=1, progress_interval=0.01)
+    started, gate = threading.Event(), threading.Event()
+
+    def work(params: dict, ctx: JobContext) -> None:
+        started.set()
+        gate.wait(10)
+
+    runner.register("demo", work)
+    job = runner.submit("demo", {})
+    assert started.wait(5)
+    thread = _progress_thread(runner)
+    runner.shutdown(wait=False)
+    written = threading.Event()
+    real = store.write_progress
+    store.write_progress = lambda *a, **k: (real(*a, **k), written.set())[0]
+    try:
+        with runner._guard:
+            ctx = runner._contexts[job.id]
+        with step("late", "Late", tracker=ctx.tracker):
+            assert written.wait(5)
+        assert thread.is_alive()
+    finally:
+        gate.set()
+    assert runner.wait(job.id, timeout=5).status == "succeeded"
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+
+
+def test_a_job_added_while_the_writer_drains_still_gets_a_thread(store):
+    """A job that passed the stop check just before the stop."""
+    writer = ProgressWriter(store, interval=0.01)
+    writer.start()
+    first = writer._thread
+    assert first is not None
+    writer.drain()
+    first.join(timeout=5)
+    assert not first.is_alive()
+    ctx = _ctx(store, _running(store))
+    writer.add(ctx)
+    writer.start()
+    second = writer._thread
+    assert second is not None and second.is_alive()
+    writer.remove(ctx.job_id)
+    second.join(timeout=5)
+    assert not second.is_alive()

@@ -10,6 +10,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ExecutionService } from '../../api/execution.service';
@@ -649,6 +650,7 @@ export class RebalancePage {
   private readonly session = inject(SessionService);
   private readonly confirmer = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
+  private readonly formFocus = inject(FormFocusService);
 
   protected readonly sources = SOURCES;
   protected readonly source = signal<Source>('targets');
@@ -777,6 +779,17 @@ export class RebalancePage {
     return { ...base, source: 'targets', targets };
   }
 
+  /** The id of the first field the form's own check stops at. */
+  private failingField(): string {
+    if (this.source() === 'strategy') return 'rb-strategy';
+    const rows = this.rows();
+    // The first row that fails together with the rows above it.
+    const at = rows.findIndex((_, i) => typeof rowsToTargets(rows.slice(0, i + 1)) === 'string');
+    const row = rows[Math.max(at, 0)];
+    const twice = rows.slice(0, at).some((r) => r.ticker === row.ticker);
+    return !row.ticker.trim() || twice ? `rb-ticker-${row.id}-input` : `rb-weight-${row.id}`;
+  }
+
   protected setRow(id: number, change: Partial<Omit<TargetRow, 'id'>>): void {
     this.rows.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...change } : r)));
   }
@@ -821,6 +834,7 @@ export class RebalancePage {
     const body = this.request();
     if (typeof body === 'string') {
       this.problem.set(body);
+      this.formFocus.fail(this.failingField());
       return;
     }
     this.busy.set(true);
@@ -850,7 +864,10 @@ export class RebalancePage {
       return;
     }
     const ok = await this.confirmer.confirm({
-      title: t('Write {n} order ticket(s)?', { n: this.trades().length }),
+      title:
+        this.trades().length === 1
+          ? t('Write 1 order ticket?')
+          : t('Write {n} order tickets?', { n: this.trades().length }),
       message: t('Each ticket waits on Approvals for your code. Nothing is sent before that.'),
       confirmLabel: t('Write tickets'),
       ticket: {
@@ -867,7 +884,9 @@ export class RebalancePage {
       const done = await this.api.confirm({ ...body, reason: this.reason.trim() });
       this.toasts.success(
         done.written
-          ? t('Wrote {n} ticket(s). Approve them on Approvals.', { n: done.written })
+          ? done.written === 1
+            ? t('Wrote 1 ticket. Approve it on Approvals.')
+            : t('Wrote {n} tickets. Approve them on Approvals.', { n: done.written })
           : t('These tickets were written before.'),
       );
     } catch (err) {

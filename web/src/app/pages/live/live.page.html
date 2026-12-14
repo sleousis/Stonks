@@ -187,7 +187,7 @@
                       <p class="problem callout" data-tone="warn" role="note">
                         <strong>{{ 'Delayed prices only:' | t }}</strong>
                         {{
-                          'this account has no live market data. Delayed prices build no bars unless the server allows them, never reach the data lake and do not count as fresh prices for new trades.'
+                          'this account has no real-time market data. Delayed prices build no bars unless the server allows them, never reach the data lake and do not count as fresh prices for new trades.'
                             | t
                         }}
                       </p>
@@ -205,7 +205,7 @@
                     }
                   } @else {
                     <p class="muted">
-                      {{ 'This engine reads minute prices without a live stream.' | t }}
+                      {{ 'This engine reads minute prices without a price stream.' | t }}
                     </p>
                   }
                 </div>
@@ -287,7 +287,9 @@
                       <app-mode-stamp [live]="isLive(line.id)" [stage]="stageOf(line.id)" />
                     </h3>
                     @if (line.failed) {
-                      <p class="muted">{{ 'Could not read this portfolio.' | t }}</p>
+                      <p class="muted">
+                        {{ 'Could not read this portfolio. Reload the page to try again.' | t }}
+                      </p>
                     } @else if (line.row; as row) {
                       <dl class="pnl-facts">
                         <div>

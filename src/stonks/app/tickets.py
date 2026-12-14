@@ -52,6 +52,7 @@ from stonks.production.tickets import (
     get_ticket,
     list_tickets,
 )
+from stonks.scheduling.calendar import exchange_zone
 from stonks.store.state import SqliteState
 
 TicketStatusName = Literal[
@@ -234,19 +235,9 @@ def _view(
         )
         if costs is not None
         else None,
-        exchange_time_zone=_exchange_zone(t.ticker),
+        exchange_time_zone=exchange_zone(t.ticker),
         **stamps.get(t.portfolio_id, t.strategy_id).fields(),
     )
-
-
-def _exchange_zone(ticker: str) -> str | None:
-    """The ticker's exchange time zone, or None when no calendar knows it."""
-    from stonks.scheduling.calendar import UnknownCalendarError, calendar_for_ticker
-
-    try:
-        return calendar_for_ticker(ticker).time_zone
-    except (UnknownCalendarError, ValueError):
-        return None
 
 
 @contextmanager

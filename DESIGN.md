@@ -328,7 +328,7 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 
 **The Stamp Is The Only Capital Rule.** Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.
 
-**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it.
+**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it. A size in em from 0.85 up is fine, a smaller one is held with `max(var(--text-2xs), ...)`. `npm run lint` checks it (`web/scripts/check-tokens.mjs`).
 
 ## Layout
 
@@ -336,7 +336,7 @@ Mobile first, on breakpoints at 768 (tablet), 1100 (desktop), 1280 (wide) and 14
 
 The shell owns the frame: a sticky 56px ink chrome bar and a 48px session rail, then `main`, at most 1440px wide with a 32px gutter (24 on tablet, 16 on phones). On phones the bar is 52px, the rail scrolls away and a 64px bottom nav takes over; `main` clears it. Pages do not add their own horizontal padding or max width.
 
-Every page opens with one page header (H1, one standfirst, actions: one primary, then secondary, then ghost; on phones the actions become a two-column grid with the primary spanning). Below it the body is a stack of sections 40px apart (28 on phones). From 1100px bodies can split into a 12-column grid with 56px column gaps, a content column plus a 380px side column, or a content column plus a 320px facts column; below 1100 everything is one column. Summary strips are 3 to 4 figure cells under an ink rule with hairlines between them, 2 by 2 on phones.
+Every page opens with one page header (H1, one standfirst, actions: one primary, then secondary, then ghost; on phones the actions become a two-column grid with the primary spanning). `web/scripts/check-page-headers.mjs` checks it for every route in `npm run lint`; the exceptions are the landing page, the sign-in and sign-up cards and the chat. Below it the body is a stack of sections 40px apart (28 on phones). From 1100px bodies can split into a 12-column grid with 56px column gaps, a content column plus a 380px side column, or a content column plus a 320px facts column; below 1100 everything is one column. Summary strips are 3 to 4 figure cells under an ink rule with hairlines between them, 2 by 2 on phones.
 
 Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48, 64). Tables are 36px headers over 52px rows; on phones they become cards, or scroll inside a fading region, never the page.
 
@@ -433,7 +433,7 @@ Every list of checks uses `<app-check-list>` over `shared/check-status`: each ch
 ## Do's and Don'ts
 
 ### Do:
-- **Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page.
+- **Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page. `npm run lint` fails on one. A ring or a line drawn as a box-shadow with no blur, in a token colour, is a border and passes.
 - **Do** set every price, quantity, percent, time and countdown in Martian Mono with tabular digits.
 - **Do** set every ticker with the shared `.ticker` class, and keep words (headers, "1h ago", "2 of 3 done") in Archivo with tabular figures.
 - **Do** open every section with a title on a 2px ink rule and separate rows with 1px hairlines.

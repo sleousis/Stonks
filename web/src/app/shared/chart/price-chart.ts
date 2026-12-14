@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatPrice, formatNumber } from '../../core/format/format';
+import { formatNumber, formatPoint, formatPrice } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -46,7 +46,7 @@ import { readChartTheme } from './chart-theme';
            focus for keyboard scrolling (axe scrollable-region-focusable). -->
       <figcaption class="legend" tabindex="0">
         @if (bar(); as b) {
-          <span class="time num">{{ b.time.slice(0, 10) }}</span>
+          <span class="time num">{{ time(b.time) }}</span>
           <span class="ohlc num">
             <span>O {{ price(b.open) }}</span>
             <span>H {{ price(b.high) }}</span>
@@ -86,7 +86,7 @@ import { readChartTheme } from './chart-theme';
             [style.right.px]="p.right"
             [style.top.px]="p.top"
           >
-            <span class="time">{{ p.bar.time.slice(0, 10) }}</span>
+            <span class="time">{{ time(p.bar.time) }}</span>
             <span>O {{ price(p.bar.open) }}</span>
             <span>H {{ price(p.bar.high) }}</span>
             <span>L {{ price(p.bar.low) }}</span>
@@ -183,7 +183,7 @@ import { readChartTheme } from './chart-theme';
        surface with a soft shadow, never catching the pointer itself. */
     .pointer-readout {
       position: absolute;
-      z-index: 2;
+      z-index: var(--z-float);
       display: grid;
       gap: 2px;
       min-width: 8.5rem;
@@ -191,7 +191,7 @@ import { readChartTheme } from './chart-theme';
       border: 1px solid var(--rule);
       border-radius: var(--r-ctl);
       background: var(--raise);
-      box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+      box-shadow: var(--shadow-overlay);
       color: var(--ink);
       font-size: var(--text-xs);
       pointer-events: none;
@@ -310,6 +310,8 @@ export class PriceChart {
       this.handle()?.setTheme(readChartTheme(this.doc));
     });
   }
+
+  protected readonly time = (value: string) => formatPoint(value);
 
   protected price(v: number): string {
     return formatPrice(v, this.data().currency);

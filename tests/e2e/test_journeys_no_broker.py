@@ -28,6 +28,7 @@ from tests.e2e.conftest import RESULTS_DIR, WORKER_SUFFIX, Visit
 from tests.e2e.fake_telegram import LOG_ENV, read_sent
 from tests.e2e.stack import DEFAULT_DIST, Stack, build_stack, start_server, stop_server
 from tests.e2e.step_up import post_with_fresh_code
+from tests.e2e.test_accessibility import TRADER_PAGES
 from tests.e2e.test_journeys import fill_status_dialog
 from tests.e2e.ticker_field import add_tickers
 
@@ -92,6 +93,43 @@ def _telegram(stack: Stack, contains: str, timeout: float = 45.0) -> list[dict]:
             return sent
         time.sleep(0.25)
     raise AssertionError(f"no Telegram message with {contains!r}: {sent}")
+
+
+#: Every page a trader with no broker can open (REQ-UX-STATE-3).
+NO_BROKER_PAGES = (
+    *TRADER_PAGES,
+    "/connections",
+    "/data",
+    "/help",
+    "/insights/history",
+    "/insights/report",
+    "/notifications",
+    "/ops/halts",
+    "/options",
+    "/orders",
+    "/orders/fills",
+    "/orders/rebalance",
+    "/orders/ticks",
+    "/universes",
+)
+
+
+def test_every_page_works_with_no_broker(browse, stack, viewport):
+    """No page shows a broker error, or any error, to someone without one."""
+    v: Visit = browse(stack.trader)
+    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
+    trouble: dict[str, str] = {}
+    for path in NO_BROKER_PAGES:
+        page = v.go(path)
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        page.wait_for_load_state("load" if path.startswith("/assistant") else "networkidle")
+        failed = page.locator("main app-error-state, main app-partial-note [role=status]")
+        if failed.count():
+            trouble[path] = failed.first.inner_text()
+        elif "Could not load" in page.locator("main").inner_text():
+            trouble[path] = "says it could not load something"
+    assert not trouble, trouble
+    v.guard.assert_clean()
 
 
 def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, viewport):

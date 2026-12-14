@@ -43,6 +43,9 @@ export function browserFormat(): ActiveFormat {
 /** Written only by FormatService; read by every formatter below. */
 export const activeFormat = signal<ActiveFormat>(browserFormat());
 
+/** The zone times show in now, for a formatter that takes one. */
+export const personZone = (): string => activeFormat().timeZone;
+
 /** Languages the console's own text is written in. */
 export type UiLanguage = Language;
 
@@ -93,6 +96,9 @@ export function wordsLocale(): string {
 export const moneyHidden = signal(false);
 /** What a hidden money amount shows. Screen readers hear "hidden". */
 export const MONEY_MASK = '•••••';
+
+/** A calendar date with no time: it is never shifted by a zone. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 type Num = number | null | undefined;
 
@@ -295,7 +301,7 @@ function capitalSuffix(text: string, locale: string): string {
 export function formatDate(value: string | null | undefined): string {
   if (!value) return MISSING;
   const { timeZone, dateStyle } = activeFormat();
-  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const dateOnly = DATE_ONLY.test(value);
   if (dateOnly && dateStyle === 'iso') return value;
   const d = dateOnly ? new Date(`${value}T00:00:00Z`) : parseInstant(value);
   if (!d) return value;
@@ -322,6 +328,12 @@ export function formatDateTime(value: string | null | undefined): string {
     timeZone,
   }).format(d);
   return `${isoDate(d, timeZone)} ${time}`;
+}
+
+/** An instant in UTC, whatever the preferred zone: "2026-09-26 11:05". */
+export function formatInstantUtc(value: string | null | undefined): string {
+  const d = value ? parseInstant(value) : null;
+  return d ? d.toISOString().slice(0, 16).replace('T', ' ') : MISSING;
 }
 
 /** Clock time in the preferred zone, 24-hour: "14:05". For the tape and the session strip. */
@@ -362,8 +374,7 @@ export function exchangeTime(
     const day = otherDay
       ? `${dateFormat(locale, { weekday: 'short', timeZone: zone }).format(d)} `
       : '';
-    const city = (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
-    return t('Exchange time: {time}', { time: `${day}${time} ${city}` });
+    return t('Exchange time: {time}', { time: `${day}${time} ${zoneCity(zone)}` });
   } catch {
     return null; // a zone this browser does not know
   }
@@ -381,6 +392,39 @@ export function marketDateTime(
   const own = formatDateTime(value);
   const there = exchangeTime(value, zone);
   return there ? `${own} (${there})` : own;
+}
+
+/** {@link marketDateTime} with clock times alone: "15:30 (Exchange time: 09:30 New York)". */
+export function marketTime(
+  value: string | null | undefined,
+  zone: string | null | undefined,
+): string {
+  const own = formatTime(value);
+  const there = exchangeTime(value, zone);
+  return there ? `${own} (${there})` : own;
+}
+
+/**
+ * A chart point's time: a daily bar is a date and never shifts, an intraday
+ * bar is a moment in the person's zone, with the exchange's time when known.
+ */
+export function formatPoint(value: string | null | undefined, zone?: string | null): string {
+  return value && DATE_ONLY.test(value) ? formatDate(value) : marketDateTime(value, zone);
+}
+
+/** The zone times show in, named: "Berlin (GMT+1)", "UTC". */
+export function zoneName(now: Date = new Date()): string {
+  const { timeZone } = activeFormat();
+  const city = zoneCity(timeZone);
+  if (!timeZone.includes('/')) return city;
+  const offset = dateFormat('en-GB', { timeZone, timeZoneName: 'shortOffset' })
+    .formatToParts(now)
+    .find((p) => p.type === 'timeZoneName')?.value;
+  return offset ? `${city} (${offset})` : city;
+}
+
+function zoneCity(zone: string): string {
+  return (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
 }
 
 /** A day spelled out in the preferred zone, in the console's language: "Sunday, September 27". */

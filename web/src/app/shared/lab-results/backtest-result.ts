@@ -11,6 +11,8 @@ import {
   FigureGrid,
   benchmarkFigures,
   benchmarkName,
+  figureNote,
+  headlineFigures,
   numOrNa,
   pctOrNa,
   rebase,
@@ -19,6 +21,7 @@ import {
 } from './result-figures';
 import { noTradesText } from './no-trades';
 import { ResearchOnly } from '../ui/research-only';
+import { strategyDisplayName } from '../strategy-names';
 
 /** Drawdown from the running peak, as a fraction (0 at a new high, negative below). */
 export function drawdownSeries(values: readonly number[]): number[] {
@@ -47,10 +50,9 @@ export function chartTime(timestamp: string, interval: string): string {
   template: `
     @let r = result();
     <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
-    <app-research-only kind="simulated" />
+    <app-research-only kind="hypothetical" />
     <p class="meta muted">
-      <span class="num">{{ r.strategy_id }}</span> ·
-      {{ '{interval} bars' | t: { interval: r.interval } }} ·
+      {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
       <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
     </p>
     <div class="tiles" role="group" [attr.aria-label]="'Backtest metrics' | t">
@@ -62,10 +64,9 @@ export function chartTime(timestamp: string, interval: string): string {
         [detail]="endValue()"
         [detailTone]="tone(r.final_return)"
       />
-      <app-stat-tile label="CAGR" [value]="pct(r.cagr, true)" />
-      <app-stat-tile label="Sharpe" [value]="num(r.sharpe, 2)" />
-      <app-stat-tile [label]="'Max drawdown' | t" [value]="pct(r.max_drawdown)" />
-      <app-stat-tile [label]="'Profit factor' | t" [value]="num(r.profit_factor, 2)" />
+      @for (f of headline(); track f.label) {
+        <app-stat-tile [label]="f.label" [value]="f.value" [detail]="note(f)" />
+      }
       @if (trades() !== null) {
         <app-stat-tile [label]="'Trades' | t" [value]="num(trades(), 0)" />
       }
@@ -182,6 +183,7 @@ export function chartTime(timestamp: string, interval: string): string {
 })
 export class BacktestResultView {
   readonly result = input.required<BacktestResult>();
+  protected readonly strategyName = (id: string) => strategyDisplayName(id);
 
   /** The API's trade count (older results carry none). */
   protected readonly trades = computed(() => {
@@ -213,6 +215,8 @@ export class BacktestResultView {
     return b ? benchmarkName(b) : t('Benchmark');
   });
 
+  protected readonly headline = computed(() => headlineFigures(this.result()));
+  protected readonly note = figureNote;
   protected readonly risk = computed(() => riskFigures(this.result()));
   protected readonly tradeStats = computed(() => {
     const r = this.result();

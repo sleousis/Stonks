@@ -23,7 +23,9 @@ import {
   formatMoney,
   formatPrice,
   formatQuantity,
+  formatTime,
 } from '../../core/format/format';
+import { haltBlockedText } from '../../core/halts/halt-view';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -103,24 +105,14 @@ export function draftOrigin(d: OrderDraftView): DraftOrigin {
   };
 }
 
-/** "14:02" in the person's zone. */
-function hhmm(iso: string, timeZone = 'Europe/Berlin'): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone,
-  }).format(Date.parse(iso));
-}
-
 /** C-ORD-18 when the quote is known, else the plain source line. */
-export function assistantSourceLine(d: OrderDraftView, timeZone?: string): string {
+export function assistantSourceLine(d: OrderDraftView): string {
   const o = draftOrigin(d);
   if (d.source !== 'assistant' || !o.quote) return draftSourceLine(d.source);
   const quote = o.quote.length > 140 ? `${o.quote.slice(0, 139)}…` : o.quote;
   const at = o.at ?? d.created_at;
   return t('Suggested by the assistant from your message at {time}: "{quote}"', {
-    time: hhmm(at, timeZone),
+    time: formatTime(at),
     quote,
   });
 }
@@ -225,7 +217,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
               <span class="muted">
                 {{ ago(d.created_at) }}.
                 @if (d.status === 'pending' && d.held_by_halt) {
-                  {{ 'Held while trading is stopped. It comes back when you resume.' | t }}
+                  {{ heldText(d) }}
                 } @else if (d.status === 'pending') {
                   {{ 'Expires {when}.' | t: { when: when(d.expires_at) } }}
                 } @else if (d.decision_note) {
@@ -366,6 +358,13 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
 export class SuggestedOrders {
   private readonly api = inject(OrderDraftsService);
   private readonly ctx = inject(PortfolioContextService);
+
+  /** Why Approve is off, in the words every blocked action uses (REQ-UX-STATE-4). */
+  protected heldText(d: OrderDraftView): string {
+    const name = this.ctx.options().find((p) => p.id === d.portfolio_id)?.name;
+    const stopped = haltBlockedText({ halt: 'all' }, name ?? t('this portfolio'));
+    return `${stopped} ${t('It comes back when you resume.')}`;
+  }
   private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);
   private readonly confirm = inject(ConfirmService);

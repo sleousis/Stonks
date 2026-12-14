@@ -24,7 +24,9 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 /** What the dry run made of the book, in plain words. */
 export function previewOutcome(p: Pick<LivePreviewView, 'status' | 'orders' | 'reason'>): string {
   if (p.status === 'error') {
-    return t('The dry run failed: {why}.', { why: p.reason ?? t('no reason given') });
+    return t('The dry run failed: {why}. Fix that, then try again.', {
+      why: p.reason ?? t('no reason given'),
+    });
   }
   if (!p.orders.length) {
     return p.reason

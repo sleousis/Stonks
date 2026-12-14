@@ -112,6 +112,7 @@ describe('ResearchSessionPage', () => {
     expect(budgets).toContain('2 of 10');
     expect(budgets).toContain('2 min of 60 min');
     expect(el.querySelectorAll('meter')).toHaveLength(3);
+    expect(el.querySelector('app-research-only')!.textContent).toContain('Simulated research');
     expect(el.textContent).toContain('The sp500 universe');
     expect(el.textContent).toContain('The compute budget ran out.');
     expect(el.textContent).toContain('Momentum failed out of sample.');

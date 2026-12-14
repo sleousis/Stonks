@@ -31,14 +31,7 @@ import { SubscriptionsService } from '../../api/subscriptions.service';
 import { ModelVersionsService } from '../../api/model-versions.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
-import {
-  MISSING,
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  formatNumber,
-  formatPercent,
-} from '../../core/format/format';
+import { formatDate, formatDateTime, formatMoney, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
@@ -57,8 +50,19 @@ import {
 } from '../../shared/governance-labels';
 import { testLabel } from '../../shared/lab-results/survival-tests';
 import { formatMetric, metricLabel } from '../../shared/metrics';
+import {
+  type StrategyFigures,
+  earlyWords,
+  figuresLabel,
+  periodWords,
+  quotable,
+} from '../../shared/strategy-figures';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { keepLoaded } from '../../shared/ui/data-table/keep-latest';
+import { FiguresNote } from '../../shared/ui/figures-note';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -82,8 +86,15 @@ import { FollowPanel } from './follow-panel';
 import { GoliveCheckList } from './golive-check-list';
 import { MANAGERS_ONLY, ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
-import { formatParam, strategyDisplayName, strategyKindName } from './strategy-format';
-import { DAYS_FOR_RATIOS, TOO_EARLY, curveSeries, curveSummary } from './tearsheet-data';
+import {
+  changeActor,
+  formatParam,
+  strategyDisplayName,
+  strategyKindName,
+  testedOver,
+  utcTime,
+} from './strategy-format';
+import { curveSeries, curveSummary, resultTiles } from './tearsheet-data';
 
 /**
  * The strategy page's tabs (F27): one place to judge a strategy.
@@ -192,12 +203,6 @@ const PREMISE_LABELS: Record<StrategyMetadataView['premise'], string> = {
   none: msg('None stated'),
 };
 
-/** Who changed a status, as people read it: the system is "Stonks" (F31). */
-export function actorName(actor: string): string {
-  if (!actor || /^(service|system)(:|$)/i.test(actor)) return 'Stonks';
-  return actor.replace(/^user:/i, '');
-}
-
 export interface HistoryEntry {
   /** `move`: from one status to another, `added`: the first status, `note`: a reason only. */
   shape: 'move' | 'added' | 'note';
@@ -209,6 +214,8 @@ export interface HistoryEntry {
   actor: string;
   reason: string;
   override: boolean;
+  /** Stonks did it on its own, nobody asked for it. */
+  automatic: boolean;
   golive: boolean | null;
 }
 
@@ -223,9 +230,10 @@ export function historyEntries(items: readonly StatusChangeView[]): HistoryEntry
       from: h.from_status,
       to: h.to_status,
       kind: h.kind,
-      actor: actorName(h.actor),
+      actor: changeActor(h),
       reason: h.reason,
       override: h.override,
+      automatic: !!h.automatic,
       golive: h.golive_passed,
     }));
 }
@@ -238,8 +246,6 @@ function metricList(report: SurvivalReportView): { key: string; label: string; v
   }));
 }
 
-const NA = MISSING;
-
 /** Checks the trader does not need to read in the verdict (kept in the approval check). */
 const QUIET_CHECKS = new Set(['status', 'hypothesis_recorded']);
 
@@ -250,24 +256,26 @@ export function verdictCheckRows(report: GoLiveReport | null, strategyId: string
 }
 
 /**
- * The standfirst under the name, from its trial: "Momentum strategy. Up
- * 8.00% over 3 trial days, worst drop -5.00%." Without a trial record it
- * says what the status means.
+ * The standfirst under the name, from its trial: "Momentum strategy. Paper,
+ * Aug 1, 2026 to Sep 25, 2026: +8.00%, worst drop -5.00%." While it is too
+ * early it says "Day 12 of at least 63 on trial." instead, and without a
+ * trial record what the status means.
  */
 export function detailStandfirst(
   kind: string | null,
   status: StrategyDetail['status'],
   perf: PaperPerformance | null,
+  figures: StrategyFigures | null = null,
 ): string {
   const head = kind ? `${kind}.` : '';
-  if (!perf) return `${head} ${t(STATUS_MEANING[status])}`.trim();
-  const ret = perf.totalReturn ?? 0;
-  const pct = formatPercent(Math.abs(ret));
-  const move = ret === 0 ? t('Flat') : ret > 0 ? t('Up {pct}', { pct }) : t('Down {pct}', { pct });
-  const days = perf.days === 1 ? t('1 trial day') : t('{n} trial days', { n: perf.days });
-  return `${head} ${t('{move} over {days}, worst drop {dd}.', {
-    move,
-    days,
+  if (!perf || figures?.unavailable) return `${head} ${t(STATUS_MEANING[status])}`.trim();
+  const early = earlyWords(figures);
+  if (early) return `${head} ${t('{day} on trial.', { day: early })}`.trim();
+  const label =
+    figuresLabel(figures) ?? `${t('Paper')}, ${periodWords(perf.firstDay, perf.lastDay)}`;
+  return `${head} ${t('{label}: {pct}, worst drop {dd}.', {
+    label,
+    pct: formatPercent(perf.totalReturn, { signed: true }),
     dd: formatPercent(perf.maxDrawdown),
   })}`.trim();
 }
@@ -329,6 +337,8 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     PermissionNote,
     PageTabs,
     StatTile,
+    FiguresNote,
+    RefreshNote,
     TimeSeriesChart,
     DataTable,
     TableCell,
@@ -337,6 +347,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     LoadingState,
     EmptyState,
     ErrorState,
+    Disclaimer,
   ],
   templateUrl: './strategy-detail.page.html',
   styleUrl: './strategy-detail.page.scss',
@@ -411,9 +422,9 @@ export class StrategyDetailPage {
     params: () => ({ id: this.id() }),
     loader: ({ params }) => this.strategiesApi.history(params.id),
   });
-  protected readonly timeline = computed(() =>
-    this.history.hasValue() ? historyEntries(this.history.value()) : [],
-  );
+  /** The last answer stays when a refresh fails (REQ-STRAT-STATE-6). */
+  protected readonly historyShown = keepLoaded(this.history, this.id);
+  protected readonly timeline = computed(() => historyEntries(this.historyShown() ?? []));
 
   /**
    * Its trial record, whatever its status (F28): the test book's figures,
@@ -424,13 +435,18 @@ export class StrategyDetailPage {
     params: () => ({ id: this.id() }),
     loader: ({ params }) => this.strategiesApi.tearSheet(params.id),
   });
-  private readonly sheetValue = computed(() => (this.sheet.hasValue() ? this.sheet.value() : null));
+  /** The last answer stays when a refresh fails (REQ-STRAT-STATE-6). */
+  protected readonly sheetShown = keepLoaded(this.sheet, this.id);
+  private readonly sheetValue = computed(() => this.sheetShown() ?? null);
+  /** How to read its figures: source, period, too early, stale, unavailable. */
+  protected readonly figures = computed(() => this.sheetValue()?.figures ?? null);
+  protected readonly early = computed(() => earlyWords(this.figures()));
+  protected readonly unavailable = computed(() => !!this.figures()?.unavailable);
 
   protected readonly busy = signal<DetailAction | null>(null);
 
-  protected readonly detail = computed(() =>
-    this.strategy.hasValue() ? this.strategy.value() : null,
-  );
+  private readonly strategyShown = keepLoaded(this.strategy, this.id);
+  protected readonly detail = computed(() => this.strategyShown() ?? null);
   private readonly status = computed(() => this.detail()?.status ?? null);
   /** A name to read, not the registry id (UX-27). The id sits under Technical details. */
   protected readonly displayName = computed(() =>
@@ -507,6 +523,7 @@ export class StrategyDetailPage {
         total_return: sheet.paper.total_return ?? null,
         max_drawdown: sheet.paper.max_drawdown ?? null,
         days: sheet.paper.days,
+        too_early: sheet.figures.too_early,
       },
       tests: reports.length
         ? { passed: reports.filter((r) => r.passed).length, total: reports.length }
@@ -520,50 +537,41 @@ export class StrategyDetailPage {
   });
 
   protected readonly curve = computed(() => this.sheetValue()?.curve ?? []);
-  protected readonly performance = computed(() => paperPerformance(this.curve()));
+  protected readonly performance = computed(() =>
+    this.unavailable() ? null : paperPerformance(this.curve()),
+  );
   protected readonly chartSeries = computed(() =>
     curveSeries(this.curve(), this.sheetValue()?.currency),
   );
   protected readonly chartSummary = computed(() => {
     const p = this.performance();
     if (!p) return null;
+    const currency = this.sheetValue()?.currency;
+    const ends = {
+      from: formatMoney(p.firstValue, { currency }),
+      fromDay: formatDate(p.firstDay),
+      to: formatMoney(p.lastValue, { currency }),
+      toDay: formatDate(p.lastDay),
+    };
     return (
-      t('Its test book went from {from} on {fromDay} to {to} on {toDay}, a return of {ret}.', {
-        from: formatMoney(p.firstValue, { currency: this.sheetValue()?.currency }),
-        fromDay: formatDate(p.firstDay),
-        to: formatMoney(p.lastValue, { currency: this.sheetValue()?.currency }),
-        toDay: formatDate(p.lastDay),
-        ret: formatPercent(p.totalReturn, { signed: true }),
-      }) +
+      (quotable(this.figures())
+        ? t('Its test book went from {from} on {fromDay} to {to} on {toDay}, a return of {ret}.', {
+            ...ends,
+            ret: formatPercent(p.totalReturn, { signed: true }),
+          })
+        : t('Its test book went from {from} on {fromDay} to {to} on {toDay}.', ends)) +
       ' ' +
       t('The worst drop was {dd}.', { dd: formatPercent(p.maxDrawdown) })
     );
   });
-  protected readonly resultsSummary = computed(() => curveSummary(this.curve()));
+  protected readonly resultsSummary = computed(() =>
+    curveSummary(this.curve(), !quotable(this.figures())),
+  );
 
   /** The Results tab's figures (the tear sheet's tiles). */
   protected readonly tiles = computed(() => {
     const sheet = this.sheetValue();
-    if (!sheet) return [];
-    const p = sheet.paper;
-    const pct = (v: number | null | undefined, signed = false) =>
-      v === null || v === undefined ? NA : formatPercent(v, { signed });
-    const num = (v: number | null | undefined) =>
-      v === null || v === undefined ? NA : formatNumber(v, { digits: 2 });
-    const early = p.days < DAYS_FOR_RATIOS;
-    return [
-      { label: msg('Total return'), value: pct(p.total_return, true), help: 'total_return' },
-      { label: 'CAGR', value: early ? t(TOO_EARLY) : pct(p.cagr, true), help: 'cagr' },
-      { label: 'Sharpe', value: early ? t(TOO_EARLY) : num(p.sharpe), help: 'sharpe' },
-      { label: msg('Worst drop'), value: pct(p.max_drawdown), help: 'max_drawdown' },
-      { label: msg('Volatility'), value: pct(p.volatility), help: 'volatility' },
-      { label: msg('Days on trial'), value: formatNumber(p.days), help: false as const },
-      {
-        label: msg('Trades'),
-        value: formatNumber(p.trades + sheet.book_trades),
-        help: false as const,
-      },
-    ];
+    return sheet ? resultTiles(sheet) : [];
   });
   protected readonly tradeColumns: TableColumn<ShadowDecisionView>[] = [
     { key: 'as_of', label: msg('Date'), format: 'date', mobile: 'title' },
@@ -589,6 +597,11 @@ export class StrategyDetailPage {
         ? { items: [] }
         : this.ordersApi.list({ strategy_id: params.id, limit: RECENT_ORDERS }),
   });
+  /** Orders of this strategy in the picked portfolio only: never another one's. */
+  protected readonly ordersShown = keepLoaded(
+    this.orders,
+    () => `${this.id()} ${this.portfolioCtx.selectedId()}`,
+  );
   protected readonly orderColumns: TableColumn<OrderView>[] = [
     { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
     { key: 'side', label: msg('Side') },
@@ -610,8 +623,8 @@ export class StrategyDetailPage {
   protected readonly description = computed(() => {
     const s = this.detail();
     if (!s) return t('Verdict, trial results and how to follow it.');
-    if (!this.sheet.hasValue()) return `${this.kindName()}. ${t(STATUS_WORDS[s.status])}.`;
-    return detailStandfirst(this.kindName(), s.status, this.performance());
+    if (!this.sheetValue()) return `${this.kindName()}. ${t(STATUS_WORDS[s.status])}.`;
+    return detailStandfirst(this.kindName(), s.status, this.performance(), this.figures());
   });
   protected readonly quitWords = computed(() => quitLimitWords(this.detail()?.quit_rule));
   protected readonly demoteWords = computed(() => autoDemoteWords(this.detail()?.quit_rule));
@@ -686,7 +699,8 @@ export class StrategyDetailPage {
     const m = this.detail()?.metadata;
     if (!m) return null;
     return {
-      hypothesis: m.hypothesis.trim(),
+      // What was written before the lab run, else what the kind itself says.
+      hypothesis: (this.provenance()?.hypothesis ?? m.hypothesis).trim(),
       family: ALPHA_FAMILY_LABELS[m.alpha_family]
         ? t(ALPHA_FAMILY_LABELS[m.alpha_family])
         : m.alpha_family,
@@ -695,6 +709,13 @@ export class StrategyDetailPage {
       history: m.required_history_bars,
     };
   });
+
+  /** The lab run that put it here (REQ-STRAT-INV-4). */
+  protected readonly provenance = computed(() => this.detail()?.provenance ?? null);
+  protected readonly testedOver = computed(() => testedOver(this.provenance()));
+  protected readonly provenancePeriod = computed(() =>
+    periodWords(this.provenance()?.tested_from, this.provenance()?.tested_to),
+  );
 
   protected readonly params = computed(() => {
     const s = this.detail();
@@ -728,6 +749,7 @@ export class StrategyDetailPage {
 
   protected readonly date = formatDate;
   protected readonly dateTime = formatDateTime;
+  protected readonly utc = utcTime;
   protected pct(value: number | null, signed = false): string {
     return formatPercent(value, { signed });
   }

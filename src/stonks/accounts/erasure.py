@@ -214,6 +214,7 @@ class AccountErasure:
                 "UPDATE users SET email = NULL, display_name = ?, password_hash = NULL,"
                 " totp_secret_enc = NULL, mfa_enrolled_at = NULL, totp_last_step = NULL,"
                 " mfa_failures = 0, mfa_locked_at = NULL,"
+                " timezone = 'UTC', timezone_set_at = NULL,"
                 " status = 'disabled', deleted_at = ?, quota_overrides_json = '{}',"
                 " risk_policy_json = '{}', deletion_requested_at = NULL, deletion_due_at = NULL"
                 " WHERE id = ?",

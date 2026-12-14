@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
+import pyotp
 import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit, serve_stack
 from tests.e2e.stack import Stack
+from tests.e2e.test_journeys import enrol
 
 pytestmark = pytest.mark.e2e
 
@@ -60,3 +62,21 @@ def test_an_admin_is_told_to_add_a_key_and_load_prices(browse, stack: Stack, vie
     v = browse(stack.admin)
     _data_page(v, "Add a data key on the server, then load prices", "Ask an admin to load")
     _guide(v, "Add a data key on the server, then load prices")
+
+
+def test_today_gives_a_new_person_one_next_step(browse, stack: Stack, viewport):
+    """REQ-UX-TODAY-10: no portfolio, no follow and an empty lake."""
+    person = stack.add_person("trader", f"first-{viewport}@e2e.test", "First Day")
+    person.totp_secret = pyotp.random_base32()
+    enrol(stack, person)
+    v = browse(person)
+    page = v.go("/")
+    step = page.locator("app-first-use")
+    expect(step).to_contain_text("Follow a strategy and its signals show up here.")
+    expect(step.get_by_role("link")).to_have_count(1)
+    main = page.locator("main")
+    expect(main.locator("app-empty-state")).to_have_count(1)
+    expect(main.locator("app-error-state, app-partial-note [role=status]")).to_have_count(0)
+    expect(main).not_to_contain_text("0.00")
+    v.check_page("today-first-use")
+    v.guard.assert_clean()

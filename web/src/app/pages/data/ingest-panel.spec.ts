@@ -298,7 +298,7 @@ describe('IngestPanel', () => {
     (await nextRequest(http, '/api/jobs/job_1')).flush({ ...job('failed'), error: 'vendor down' });
     await tick();
     fixture.detectChanges();
-    expect(el.textContent!.match(/vendor down/g)?.length).toBe(1);
+    expect(el.textContent!.match(/Vendor down/g)?.length).toBe(1);
     // REQ-DATA-SURF-9: the form keeps its input, so Try again is one click
     expect(el.querySelector<HTMLSelectElement>('#ingest-kind')!.value).toBe('intraday');
     expect(el.querySelector<HTMLSelectElement>('#ingest-interval')!.value).toBe('5m');

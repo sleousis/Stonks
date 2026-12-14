@@ -38,6 +38,7 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { HomeStore } from './home-store';
+import { runProblem } from './run-problem';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -94,13 +95,12 @@ export function ownRunCounts(run: TickRun): { orders: number; fills: number } | 
 
 /**
  * One line under a trading run: "3 orders, 3 fills" in your portfolios, or
- * its error. Nothing when none of your portfolios traded: the title
+ * the plain reason it failed. Nothing when none of your portfolios traded: the title
  * ("Trading run finished") says it all.
  */
 export function runDetail(run: TickRun): string {
-  const s = run.summary;
   if (run.status === 'running') return t('Deciding and placing orders now.');
-  if (s?.error) return s.error;
+  if (run.status === 'error') return runProblem(run) ?? '';
   const own = ownRunCounts(run);
   if (!own) return '';
   const orders = own.orders === 1 ? t('1 order') : t('{n} orders', { n: own.orders });
@@ -168,7 +168,10 @@ export function priceCheckWords(check: { status: string; held: readonly string[]
     case 'systematic':
       return { text: t('Prices differ across the board. Trading is halted.'), tone: 'halt' };
     default:
-      return { text: t('The second source could not be read.'), tone: 'warn' };
+      return {
+        text: t('The second source could not be read. Check the prices yourself before you trade.'),
+        tone: 'warn',
+      };
   }
 }
 

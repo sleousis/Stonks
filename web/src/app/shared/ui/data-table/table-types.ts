@@ -100,6 +100,11 @@ interface ColumnBase<T> {
    * `never` for the title and any column whose sameness is news.
    */
   hoist?: 'auto' | 'never';
+  /**
+   * A column with no value in any row leaves the table. A row that says why
+   * it has none ("Day 12 of at least 63") keeps it: return true for it.
+   */
+  keepEmpty?: (row: T) => boolean;
   /** A count or measure that takes part in the all-zero check (`zeroNote`). */
   measure?: boolean;
   /** Offer the column's values as filter pills (a closed set: status, kind, side). */

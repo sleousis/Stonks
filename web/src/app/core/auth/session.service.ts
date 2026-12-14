@@ -7,7 +7,7 @@ import { forgetKeptForm } from '../forms/kept-form';
 import { ApiError } from '../http/api-error';
 import { AuthTokenService } from './auth-token.service';
 import { HARD_NAVIGATE, currentUrl } from './hard-navigate';
-import { type Permission, allowed, denial } from './permissions';
+import { type Permission, allowed, denial, roleRequest } from './permissions';
 import { PASSKEYS } from './webauthn';
 
 /**
@@ -109,6 +109,11 @@ export class SessionService {
   /** Why the current user may not do this (a short hint), or null. */
   whyNot(permission: Permission): string | null {
     return denial(this.meSignal(), permission);
+  }
+
+  /** The same, naming the role it needs and how to ask for it. */
+  howToGet(permission: Permission): string | null {
+    return roleRequest(this.meSignal(), permission);
   }
 
   /** The token for `X-CSRF-Token` on unsafe requests made with the session cookie. */

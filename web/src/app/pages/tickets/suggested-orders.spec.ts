@@ -7,6 +7,7 @@ import { provideRouter } from '@angular/router';
 import type { OrderDraftView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { activeFormat, browserFormat } from '../../core/format/format';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
@@ -266,9 +267,7 @@ describe('SuggestedOrders', () => {
   it('holds an order while trading is stopped: no approve, and it says it comes back (REQ-UX-SAFE-4)', async () => {
     setup();
     const el = await render([draft({ held_by_halt: 7 })]);
-    expect(el.textContent).toContain(
-      'Held while trading is stopped. It comes back when you resume.',
-    );
+    expect(el.textContent).toContain('It comes back when you resume.');
     expect(el.textContent).not.toContain('Expires');
     expect(button(el, 'Approve').disabled).toBe(true);
     expect(button(el, 'Reject').disabled).toBe(false);
@@ -283,6 +282,8 @@ describe('SuggestedOrders', () => {
 });
 
 describe('assistant suggestions in Approvals', () => {
+  afterEach(() => activeFormat.set(browserFormat()));
+
   it('CHAT-GENUI-11: quotes the message and its time (C-ORD-18)', () => {
     const d = draft({
       ...({
@@ -290,7 +291,8 @@ describe('assistant suggestions in Approvals', () => {
         user_message_at: '2026-09-27T09:58:00Z',
       } as object),
     });
-    expect(assistantSourceLine(d, 'Europe/Berlin')).toBe(
+    activeFormat.set({ locale: 'en-GB', timeZone: 'Europe/Berlin', dateStyle: 'iso' });
+    expect(assistantSourceLine(d)).toBe(
       'Suggested by the assistant from your message at 11:58: "Should I add to AAA?"',
     );
     expect(assistantSourceLine(draft())).toBe('Suggested by the assistant');

@@ -150,7 +150,8 @@ export function chartSummary(ticker: string, data: PriceChartData): string {
   const signals = data.markers.length - fills;
   const marks: string[] = [];
   if (fills) marks.push(t('{n} of your fills', { n: fills }));
-  if (signals) marks.push(t('{n} strategy signals', { n: signals }));
+  if (signals)
+    marks.push(signals === 1 ? t('1 strategy signal') : t('{n} strategy signals', { n: signals }));
   const tail = marks.length
     ? ` ${t('Marked: {marks}.', { marks: marks.join(` ${t('and')} `) })}`
     : '';

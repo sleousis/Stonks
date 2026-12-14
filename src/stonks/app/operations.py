@@ -19,9 +19,11 @@ from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
 from stonks.app.price_currency import Priced, model_book_currencies, price_views
 from stonks.app.serialize import UtcDatetime, finite
+from stonks.app.strategy_figures import FigureReader, StrategyFigures
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
+from stonks.core.progress import counted
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
 from stonks.insights.models import ReturnFigure
@@ -135,6 +137,9 @@ class ShadowPnlSummary(StrategyNamed):
     currency: str | None = None
     cumulative_return: float | None
     max_drawdown: float | None
+    #: How to read the return: paper, its period, too early, old, trials.
+    #: Null when the strategy left the registry.
+    figures: StrategyFigures | None = None
 
 
 class ShadowDecisionView(Priced, StrategyNamed):
@@ -344,7 +349,7 @@ class OperationsService:
                 [cutoff],
             )[0]["n"]
         if waiting:
-            problems.append(f"{waiting} account(s) waited more than 48 hours for approval")
+            problems.append(f"{counted(waiting, 'account')} waited more than 48 hours for approval")
         if mode != "closed":
             from stonks.signup.limits import PROXY_WATCH
 
@@ -494,23 +499,41 @@ class OperationsService:
         self, *, since: date | None = None, limit: int, offset: int
     ) -> Page[ShadowPnlSummary]:
         """Per strategy with a virtual portfolio: its latest value, return
-        since inception and worst drawdown (within ``since``)."""
+        since inception and worst drawdown (within ``since``). A book that
+        cannot be read keeps its row, marked unavailable (REQ-STRAT-STATE-7)."""
         with self._ctx.state() as state:
+            registry = self._ctx.registry_on(state)
+            handles = {h.id: h for h in registry.list_all()}
+            reader = FigureReader(state, self._ctx.settings)
             ids_rows = state.sql(
                 "SELECT DISTINCT strategy_id FROM shadow_portfolio_snapshots ORDER BY strategy_id"
             )
             ids = [r["strategy_id"] for r in ids_rows]
             page_ids = ids[offset : offset + limit]
-            statuses = _statuses(state, page_ids)
             currencies = model_book_currencies(self._ctx, state, page_ids)
             items = []
             for sid in page_ids:
-                rows = load_pnl(state, since=since, strategy_id=sid)
+                handle = handles.get(sid)
+                rows: list[PnlRow] = []
+                figures = None
+                try:
+                    whole = load_pnl(state, strategy_id=sid)
+                    if handle is not None:
+                        figures = reader.read(handle, registry.get_reports(sid), whole)
+                    if figures is None or not figures.unavailable:
+                        rows = [r for r in whole if since is None or r.day >= since]
+                except Exception as exc:
+                    if handle is None:
+                        continue
+                    figures = reader.failed(handle, exc)
+                if figures is not None:
+                    # the answer is shared by everyone who asks
+                    figures.unavailable_detail = None
                 last = rows[-1] if rows else None
                 items.append(
                     ShadowPnlSummary(
                         strategy_id=sid,
-                        status=statuses.get(sid),
+                        status=handle.status if handle else None,
                         days=len(rows),
                         first_day=rows[0].day if rows else None,
                         latest_day=last.day if last else None,
@@ -518,6 +541,7 @@ class OperationsService:
                         currency=currencies.get(sid),
                         cumulative_return=finite(last.cumulative_return) if last else None,
                         max_drawdown=finite(min(r.drawdown for r in rows)) if rows else None,
+                        figures=figures,
                     )
                 )
         return Page[ShadowPnlSummary](items=items, total=len(ids), limit=limit, offset=offset)
@@ -643,11 +667,3 @@ def _pnl_view(row: PnlRow) -> PnlRowView:
         cumulative_return=finite(row.cumulative_return),
         drawdown=finite(row.drawdown) or 0.0,
     )
-
-
-def _statuses(state: Any, ids: list[str]) -> dict[str, str]:
-    if not ids:
-        return {}
-    marks = ", ".join("?" for _ in ids)
-    rows = state.sql(f"SELECT id, status FROM strategies WHERE id IN ({marks})", ids)
-    return {r["id"]: r["status"] for r in rows}

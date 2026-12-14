@@ -115,7 +115,10 @@ export class TicketActions {
   async approveRun(run: TicketRun): Promise<TicketView[] | 'declined' | null> {
     const n = run.tickets.length;
     const ok = await this.confirm.confirm({
-      title: t('Approve {n} orders in {portfolio}?', { n, portfolio: run.portfolioName }),
+      title:
+        n === 1
+          ? t('Approve 1 order in {portfolio}?', { portfolio: run.portfolioName })
+          : t('Approve {n} orders in {portfolio}?', { n, portfolio: run.portfolioName }),
       message: t(
         'Each order goes to your broker in the window before the next open. You can still stop trading from any page until then.',
       ),

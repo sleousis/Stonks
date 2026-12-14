@@ -145,7 +145,7 @@ export type StatTone = 'gain' | 'loss' | '';
     }
     /* Cents are smaller in the same ink, so brass stays brass. */
     .minor {
-      font-size: 0.6em;
+      font-size: max(var(--text-2xs), 0.6em);
     }
     .minor:empty {
       display: none;

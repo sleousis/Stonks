@@ -5,6 +5,7 @@ import {
   inject,
   input,
   linkedSignal,
+  output,
   resource,
   signal,
 } from '@angular/core';
@@ -18,7 +19,9 @@ import {
   formatNumber,
   formatQuantity,
 } from '../../core/format/format';
+import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { t } from '../../core/i18n/translate';
@@ -73,7 +76,7 @@ export function picksError(
 @Component({
   selector: 'app-lot-picks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PermissionNote, LoadingState, EmptyState, ErrorState],
+  imports: [TranslatePipe, PermissionNote, LoadingState, EmptyState, ErrorState, WriteError],
   template: `
     @if (fills.error(); as err) {
       <app-error-state
@@ -142,13 +145,15 @@ export function picksError(
                       [id]="'lot-' + lot.id"
                       [disabled]="!canManage()"
                       [value]="picked()[lot.id] ?? ''"
+                      [attr.aria-invalid]="wrongPick(lot) ? true : null"
+                      aria-describedby="lot-picks-total"
                       (input)="setQty(lot.id, $any($event.target).value)"
                     />
                   </li>
                 }
               </ul>
             </fieldset>
-            <p class="total" [class.error]="!!error()" role="status">
+            <p id="lot-picks-total" class="total" [class.error]="!!error()" role="status">
               {{ error() ?? totalText() }}
             </p>
             <div class="actions">
@@ -170,6 +175,7 @@ export function picksError(
               </button>
               <app-permission-note permission="portfolio.manage" />
             </div>
+            <app-write-error [message]="failed()" />
           </form>
         }
       }
@@ -238,6 +244,8 @@ export class LotPicks {
   /** The portfolio shown (reloads the lists when it changes). */
   readonly portfolioId = input<string | null>(null);
   readonly canManage = input(false);
+  /** The picks changed: the tax figures above are read again (REQ-BOOKS-ST-4). */
+  readonly saved = output<void>();
 
   protected readonly fills = resource({
     params: () => ({ portfolio: this.portfolioId() }),
@@ -281,6 +289,11 @@ export class LotPicks {
     const s = this.sale();
     return s ? picksError(s, this.lots(), this.picked()) : null;
   });
+  /** This amount alone cannot be saved. */
+  protected wrongPick(lot: FillView): boolean {
+    const raw = (this.picked()[lot.id] ?? '').trim();
+    return raw !== '' && !(Number(raw) >= 0 && Number(raw) <= lot.quantity);
+  }
   protected readonly totalText = computed(() => {
     const s = this.sale();
     if (!s) return '';
@@ -296,6 +309,11 @@ export class LotPicks {
   });
 
   protected readonly busy = signal(false);
+  /** Why the last save failed; gone when another sale is picked. */
+  protected readonly failed = linkedSignal<number | null, string | null>({
+    source: () => this.saleId(),
+    computation: () => null,
+  });
 
   protected readonly when = (at: string) => formatDateTime(at);
   protected readonly num = formatQuantity;
@@ -339,13 +357,15 @@ export class LotPicks {
     picks: { buy_fill_id: number; quantity: number }[],
     done: string,
   ): Promise<void> {
+    this.failed.set(null);
     this.busy.set(true);
     try {
       await this.tax.setPicks({ sell_fill_id: s.id, picks });
       this.toasts.success(done);
       this.picks.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+      this.saved.emit();
+    } catch (err) {
+      this.failed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }
