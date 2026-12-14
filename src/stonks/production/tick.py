@@ -155,7 +155,7 @@ from stonks.production.financing import (
     record_accrual,
     short_account,
 )
-from stonks.production.halts import active_halts, halts_enabled
+from stonks.production.halts import active_halts, halted_by_data, halts_enabled
 from stonks.production.hooks import (
     GateContext,
     NotifySignal,
@@ -1738,6 +1738,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         log.warning("tick.explain_failed", error=repr(exc))
         decisions = None
     if pipeline.reason is not None and not exits:
+        _note_data_held(run, portfolio_id, pipeline.stale_buys)
         _record_decisions(run, portfolio_id, decisions)
         return noop(pipeline.reason)
     winner_id = pipeline.decided_by
@@ -1771,12 +1772,16 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         if external_skipped:
             log.warning("tick.external_holdings_skipped", tickers=external_skipped)
 
+    held_by_data = set(pipeline.stale_buys)
     halt = gate()
     if halt is not None:
         log.warning("tick.portfolio_halted", halt=halt.halt, gate=halt.gate, reason=halt.reason)
         # A halt keeps only position-reducing orders (sells of longs, covers).
         before_halt = {o.ticker for o in proposed}
+        openings = {o.ticker for o in proposed if not _reduces(o)}
         proposed = [] if halt.halt == "all" else [o for o in proposed if _reduces(o)]
+        if _data_halt(halt):
+            held_by_data |= openings
         if decisions is not None:
             decisions = mark_decisions(
                 decisions,
@@ -1789,6 +1794,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     proposed, decisions = _gate_strategy_stops(
         state, (portfolio_id, book.parent_id), proposed, decisions, log
     )
+    _note_data_held(run, portfolio_id, held_by_data)
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")
         decisions = mark_decisions(decisions, external_skipped, "external")
@@ -2439,6 +2445,37 @@ def _alert_owner(
         )
     except Exception as exc:
         run.log.error("tick.owner_alert_failed", portfolio_id=portfolio_id, error=str(exc))
+
+
+def _data_halt(verdict: Any) -> bool:
+    """Only missing or disputed prices hold the orders: no kill switch, no
+    breaker and no stuck run is behind the halt."""
+    return (
+        bool(verdict.halts)
+        and all(h["kind"] == "operational" for h in verdict.halts)
+        and halted_by_data(verdict.reason)
+    )
+
+
+def _note_data_held(run: _TickRun, portfolio_id: str, tickers: Collection[str]) -> None:
+    """Tell the portfolio's owner, and nobody else, that new orders of theirs
+    waited for a price (REQ-DATA-INT-3). The data alert itself goes to the
+    admins through the notifier. One note per run and set of tickers."""
+    if run.dry_run or not tickers:
+        return
+    names = sorted(set(tickers))
+    _alert_owner(
+        run,
+        portfolio_id,
+        category="order",
+        title="New buys are waiting for a good price",
+        body=(
+            f"Stonks has no price it trusts for {name_some(names)}, so nothing new was opened"
+            " there. Sells still go out."
+        ),
+        key=f"data_held:{portfolio_id}:{run.as_of.isoformat()}:{batch_key(names)}",
+        deep_link="/data",
+    )
 
 
 def _notify_awaiting(run: _TickRun, portfolio_id: str, ticket_ids: Sequence[str]) -> None:

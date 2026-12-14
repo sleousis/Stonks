@@ -18,6 +18,8 @@ import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-tab
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { loadedAt } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { BackfillFailed } from './backfill-failed';
@@ -70,6 +72,7 @@ const LIVE_MS = 3_000;
     StatusPill,
     PermissionNote,
     ErrorState,
+    RefreshNote,
     LoadingState,
     LiveProgress,
     BackfillFailed,
@@ -81,6 +84,9 @@ const LIVE_MS = 3_000;
     <app-data-tabs />
 
     @if (shown(); as v) {
+      @if (status.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="status.reload()" />
+      }
       <section *appSection class="state" aria-labelledby="state-title">
         <h2 id="state-title" class="visually-hidden">{{ 'State' | t }}</h2>
         <div class="state-line">
@@ -338,9 +344,15 @@ export class BackfillPage {
   protected readonly busy = signal(false);
 
   /** The newest view: the last read, or what Pause or Resume answered since. */
-  protected readonly shown = linkedSignal<BackfillStatusView | null>(() =>
-    this.status.hasValue() ? this.status.value() : null,
-  );
+  protected readonly shown = linkedSignal<
+    BackfillStatusView | undefined,
+    BackfillStatusView | null
+  >({
+    source: () => (this.status.hasValue() ? this.status.value() : undefined),
+    // a failed read keeps what is on screen (REQ-DATA-SURF-12)
+    computation: (now, prev) => now ?? prev?.value ?? null,
+  });
+  protected readonly readAt = loadedAt(this.status);
 
   /** The backfill's own progress tree (`BackfillStatusView.progress`), when the server sends it. */
   protected readonly liveProgress = computed(

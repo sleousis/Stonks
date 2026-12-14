@@ -26,7 +26,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 <!-- requirements-index:start -->
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 151 | 11 | 8 | 0 |
+| [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 157 | 7 | 6 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 105 | 18 | 25 | 0 |
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 138 | 9 | 23 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 154 | 20 | 18 | 0 |
@@ -42,7 +42,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 115 | 30 | 11 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **2061** | **253** | **339** | **483** |
+| **Total** | | **3136** | **2147** | **869** | **120** | **2067** | **249** | **337** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

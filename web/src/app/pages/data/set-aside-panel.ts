@@ -14,8 +14,9 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
-import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { barTime } from './coverage-panel';
@@ -47,7 +48,15 @@ export function reasonText(reasons: readonly string[]): string {
 @Component({
   selector: 'app-set-aside-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DataTable, EmptyState, ErrorState, LoadingState, TickerInput],
+  imports: [
+    TranslatePipe,
+    DataTable,
+    EmptyState,
+    ErrorState,
+    RefreshNote,
+    LoadingState,
+    TickerInput,
+  ],
   template: `
     <section class="page-section" aria-labelledby="set-aside-title">
       <div class="section-head">
@@ -116,7 +125,10 @@ export function reasonText(reasons: readonly string[]): string {
       }
 
       @let page = shown();
-      @if (bars.error(); as err) {
+      @if (page && bars.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="bars.reload()" />
+      }
+      @if (page ? null : bars.error(); as err) {
         <app-error-state
           [title]="'Could not load the prices set aside' | t"
           [error]="err"
@@ -209,7 +221,10 @@ export class SetAsidePanel {
     loader: ({ params }) => this.ops.setAsidePrices(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
-  protected readonly shown = keepLatest(this.bars);
+  protected readonly shown = keepRows(this.bars, () =>
+    [this.ticker(), this.reason(), this.start(), this.end()].join('|'),
+  );
+  protected readonly readAt = loadedAt(this.bars);
   protected readonly auto = autoRefresh(() => [this.bars]);
 
   protected readonly key = (b: QuarantinedBarView) => String(b.id);

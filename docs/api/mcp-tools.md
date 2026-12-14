@@ -1817,6 +1817,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `ticker` | string \| null | no | `null` | instrument id, e.g. AAPL.US or BTC-USD.CC |
 | `severity` | "error" \| "warning" \| null | no | `null` | only this severity |
+| `include_reviewed` | boolean | no | `false` | also the ones an admin marked as reviewed |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 

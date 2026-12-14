@@ -148,6 +148,11 @@ def test_the_pages_and_budgets_the_requirements_name():
         assert "Tailscale" in VITALS[name].link.name
     for name in ("Options", "Intraday engine"):
         assert VITALS[name].budgets == {"content": 2500.0}
+    # REQ-DATA-PERF-1: the Data page's first view with its data, on a phone on 4G
+    assert VITALS["Data"].budgets == {"filled": 2000.0}
+    assert VITALS["Data"].link.name == "Fast 4G"
+    for part in ("daily prices", "app-coverage-panel", "summary-strip"):
+        assert part in (VITALS["Data"].filled or "")
 
 
 def test_one_slow_load_in_five_passes_and_two_warn():
@@ -182,4 +187,4 @@ def test_the_vitals_tables_mark_what_is_over():
     health = next(line for line in text.splitlines() if line.startswith("| Health"))
     assert "2400 ms (over)" in health and "4G over Tailscale" in health
     assert "| Open a sheet | 300 ms (over) |" in text and "| X | not measured |" in text
-    assert "| Today | not measured | not measured | not measured | Fast 4G |" in text
+    assert "| Today | " + "not measured | " * 4 + "Fast 4G |" in text

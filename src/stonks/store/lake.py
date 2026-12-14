@@ -489,6 +489,13 @@ def is_lock_conflict(exc: BaseException) -> bool:
     return "lock" in text and ("conflicting" in text or "could not set" in text)
 
 
+#: A flag ``f`` and its review ``r``: the same finding with the same figures.
+_REVIEWED = (
+    "r.ticker = f.ticker AND r.period_end = f.period_end AND r.frequency = f.frequency"
+    " AND r.check_id = f.check_id AND r.detail = coalesce(f.detail, '')"
+)
+
+
 class DuckDBLake:
     def __init__(
         self,
@@ -2062,6 +2069,112 @@ class DuckDBLake:
             params,
         ).fetchdf()
         return _dates_to_python(df, ("period_end",))
+
+    def statement_flags_page(
+        self,
+        *,
+        ticker: str | None = None,
+        severity: str | None = None,
+        include_reviewed: bool = False,
+        limit: int,
+        offset: int = 0,
+    ) -> tuple[pd.DataFrame, int]:
+        """One page of audit flags with their review (``review_reason,
+        reviewed_by, reviewed_at``), ordered as :meth:`get_statement_flags`,
+        and how many there are. Reviewed ones only with
+        ``include_reviewed`` (REQ-DATA-QUAL-17)."""
+        where, params = ["TRUE"], []
+        if ticker is not None:
+            where.append("f.ticker = ?")
+            params.append(ticker)
+        if severity is not None:
+            where.append("f.severity = ?")
+            params.append(severity)
+        if not include_reviewed:
+            where.append("r.ticker IS NULL")
+        source = (
+            f"FROM statement_flags f LEFT JOIN statement_flag_reviews r ON {_REVIEWED}"
+            f" WHERE {' AND '.join(where)}"
+        )
+        row = self.con.execute(f"SELECT count(*) {source}", params).fetchone()
+        df = self.con.execute(
+            "SELECT f.*, r.reason AS review_reason, r.reviewed_by, r.reviewed_at"
+            f" {source} ORDER BY f.ticker, f.period_end, f.frequency, f.check_id LIMIT ? OFFSET ?",
+            [*params, int(limit), int(offset)],
+        ).fetchdf()
+        return _dates_to_python(df, ("period_end",)), int(row[0]) if row else 0
+
+    def review_statement_flag(
+        self,
+        ticker: str,
+        period_end: date,
+        frequency: str,
+        check_id: str,
+        *,
+        by: str,
+        reason: str,
+        at: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Mark one flag as reviewed, with who and why, and return it with
+        its review. Reviewing it again replaces the reason. The caller checks
+        the person is an admin and writes the audit row. Raises ``KeyError``
+        when the audit holds no such flag."""
+        key = [ticker, period_end, frequency, check_id]
+        stamp = at if at is not None else datetime.now(UTC).replace(tzinfo=None)
+        done = self.con.execute(
+            "INSERT OR REPLACE INTO statement_flag_reviews"
+            " SELECT ticker, period_end, frequency, check_id, coalesce(detail, ''), ?, ?, ?"
+            " FROM statement_flags"
+            " WHERE ticker = ? AND period_end = ? AND frequency = ? AND check_id = ?",
+            [reason, by, stamp, *key],
+        ).fetchone()
+        if not done or not done[0]:
+            raise KeyError(key)
+        df = self.con.execute(
+            "SELECT f.*, r.reason AS review_reason, r.reviewed_by, r.reviewed_at"
+            f" FROM statement_flags f JOIN statement_flag_reviews r ON {_REVIEWED}"
+            " WHERE f.ticker = ? AND f.period_end = ? AND f.frequency = ? AND f.check_id = ?",
+            key,
+        ).fetchdf()
+        return _dates_to_python(df, ("period_end",)).to_dict("records")[0]
+
+    def quality_days(self, since: date) -> pd.DataFrame:
+        """What the price checks found from ``since`` on (REQ-DATA-QUAL-15),
+        long form ``(day, kind, code, n)``. ``set_aside`` counts the bars a
+        check kept out by reason, plus one ``code = NULL`` row with the bars
+        themselves (a bar can have several reasons). ``warning`` counts the
+        series warnings of that day's ingest runs by code."""
+        start = datetime.combine(since, datetime.min.time())
+        return _dates_to_python(
+            self.con.execute(
+                """
+                WITH aside AS (
+                    SELECT CAST(quarantined_at AS DATE) AS day, reasons
+                      FROM quarantined_bars WHERE quarantined_at >= ?
+                ), runs AS (
+                    SELECT CAST(started_at AS DATE) AS day,
+                           json_extract(quality_json, '$.warnings') AS warnings
+                      FROM ingest_runs WHERE started_at >= ? AND quality_json IS NOT NULL
+                ), warned AS (
+                    SELECT day, warnings, unnest(json_keys(warnings)) AS code
+                      FROM runs WHERE json_type(warnings) = 'OBJECT'
+                )
+                SELECT day, 'set_aside' AS kind, NULL AS code, count(*) AS n
+                  FROM aside GROUP BY day
+                UNION ALL
+                SELECT day, 'set_aside', code, count(*)
+                  FROM (SELECT day, unnest(string_split(reasons, ',')) AS code FROM aside)
+                 WHERE code <> '' GROUP BY day, code
+                UNION ALL
+                SELECT day, 'warning', code,
+                       sum(CAST(json_extract(warnings, '$."' || code || '"') AS BIGINT))
+                  FROM warned GROUP BY day, code
+                ORDER BY day DESC, kind, code NULLS FIRST
+                """,
+                [start, start],
+            ).fetchdf(),
+            ("day",),
+        )
 
     def get_bond_yields(self, ticker: str, *, as_of: Any = None) -> pd.DataFrame:
         """Yield history (``date, yield_to_maturity, clean_price``) for a

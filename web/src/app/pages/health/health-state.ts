@@ -43,11 +43,19 @@ const DATA_JOB_PREFIX = 'data_job:';
 const BROKER_PREFIX = 'broker:';
 /** "latest bar 2026-09-19 (7d old, max 4d)" */
 const AGE_RE = /\((\d+)d old, max (\d+)d\)/;
+/** "latest bar 2026-09-21 (3 sessions missed, max 0)" */
+const MISSED_RE = /\((\d+) sessions? missed, max (\d+)\)/;
+/** This many sessions past the limit and nobody should wait for the next update. */
+const CRITICAL_MISSED = 5;
 
 export function checkLevel(check: HealthCheckView): HealthLevel {
   if (check.ok) return 'good';
   if (check.detail.startsWith('check error')) return 'critical';
   if (check.name.startsWith(FRESHNESS_PREFIX)) {
+    const missed = MISSED_RE.exec(check.detail);
+    if (missed) {
+      return Number(missed[1]) - Number(missed[2]) > CRITICAL_MISSED ? 'critical' : 'warning';
+    }
     const m = AGE_RE.exec(check.detail);
     if (!m) return 'critical';
     const [age, max] = [Number(m[1]), Number(m[2])];
@@ -199,11 +207,13 @@ export function checkThreshold(name: string, cfg: HealthConfig | null | undefine
       return v && t('Late after {limit}', { limit: v });
     }
     case 'freshness': {
-      const days = cfg.max_bar_age_days;
-      if (days == null) return null;
-      return days === 1
-        ? t('Latest price at most {n} day old', { n: days })
-        : t('Latest price at most {n} days old', { n: days });
+      // Sessions of each ticker's own exchange (REQ-DATA-FRESH-4).
+      const missed = cfg.max_missed_sessions;
+      if (missed == null) return null;
+      if (missed === 0) return t('No trading day missing');
+      return missed === 1
+        ? t('At most 1 trading day missing')
+        : t('At most {n} trading days missing', { n: missed });
     }
     default:
       return name.startsWith(FRESHNESS_PREFIX) ? checkThreshold('freshness', cfg) : null;
@@ -412,6 +422,16 @@ export function plainDetail(check: HealthCheckView): string {
   let m: RegExpExecArray | null;
   if (check.name.startsWith(FRESHNESS_PREFIX) || check.name === 'freshness') {
     if (d === 'no daily bars') return t('No daily prices stored yet.');
+    if ((m = /^latest bar (\S+) \((\d+) sessions? missed/.exec(d))) {
+      const n = Number(m[2]);
+      if (n === 0) return t('Latest price {date}, no trading day missing.', { date: m[1] });
+      return plural(
+        n,
+        'Latest price {date}, {n} trading day missing.',
+        'Latest price {date}, {n} trading days missing.',
+        { date: m[1] },
+      );
+    }
     if ((m = /^latest bar (\S+) \((\d+)d old/.exec(d))) {
       return plural(
         Number(m[2]),

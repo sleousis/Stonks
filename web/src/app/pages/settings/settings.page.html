@@ -154,6 +154,9 @@
                       @if (s.default) {
                         <span class="ticker-tag">{{ 'Default' | t }}</span>
                       }
+                      @if (s.licence) {
+                        <span class="row-meta">{{ licenceText[s.licence] | t }}</span>
+                      }
                       @if (s.detail) {
                         <span class="row-meta">{{ s.detail }}</span>
                       }
@@ -166,6 +169,14 @@
                   </li>
                 }
               </ul>
+              @if (personalSource()) {
+                <p class="muted presets-intro">
+                  {{
+                    'A personal plan serves only the family on this install. Other people need a commercial plan from the source.'
+                      | t
+                  }}
+                </p>
+              }
             }
           </section>
         </div>

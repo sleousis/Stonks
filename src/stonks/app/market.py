@@ -27,6 +27,7 @@ from stonks.core.timeutil import day_end, day_start
 from stonks.fx.units import quote_units
 from stonks.logging import get_logger
 from stonks.scheduling.calendar import exchange_zone
+from stonks.scheduling.freshness import Freshness, SessionFreshness
 from stonks.store.bars import bars_relation
 from stonks.store.listings import listed_on
 
@@ -122,14 +123,8 @@ class BarSeries(BaseModel):
         return self.bars[-1].timestamp.date() if self.bars else None
 
 
-#: How current a series is from the age of its last bar.
-Freshness = Literal["fresh", "stale", "old"]
 #: The coverage columns the list can be sorted on.
 CoverageSort = Literal["ticker", "interval", "first_bar", "last_bar", "rows"]
-#: Days a last bar may be old and still count as fresh, then as stale, per
-#: interval (``None``: every other interval). The console's Coverage list
-#: uses the same limits (``web/src/app/pages/data/freshness.ts``).
-FRESHNESS_DAYS: dict[str | None, tuple[int, int]] = {"1w": (10, 21), None: (4, 10)}
 
 
 class CoverageRow(BaseModel):
@@ -143,6 +138,30 @@ class CoverageRow(BaseModel):
     #: `aggregate:1h`, ...) and its ingest run. Null when nobody recorded it.
     source: str | None = None
     run_id: int | None = None
+    #: How current the series is, counted in the sessions of its own
+    #: exchange (``scheduling/freshness.py``, REQ-DATA-FRESH-4).
+    freshness: Freshness
+    #: Sessions that should be stored by now and are not. Null when no
+    #: calendar knows the exchange: calendar days decide there.
+    missed_sessions: int | None = None
+
+
+class PriceFreshness(BaseModel):
+    """How current the stored daily prices are, for the Data page's first
+    sentence. Names that left their exchange are not counted: they trade no
+    more, so nothing is late."""
+
+    #: Tickers with daily prices that still trade.
+    tickers: int
+    fresh: int
+    #: The rest: a session of their exchange is missing.
+    behind: int
+    #: The oldest last day among the fresh ones. Null with none.
+    fresh_to: date | None
+    #: The oldest last day among those behind. Null with none.
+    oldest: date | None
+    #: Every ticker with daily prices, the delisted ones too. 0: none stored.
+    stored: int
 
 
 class DataCoverage(BaseModel):
@@ -297,8 +316,8 @@ class MarketDataService:
         now: datetime | None = None,
     ) -> Page[CoverageRow]:
         """One row per stored (ticker, interval). ``q`` matches part of the
-        ticker in any case, ``freshness`` keeps series by the age of their
-        last bar (the console's limits, :data:`FRESHNESS_DAYS`), and ``sort``
+        ticker in any case, ``freshness`` keeps series by the sessions of
+        their exchange they miss (``scheduling/freshness.py``), and ``sort``
         orders the whole list before the page is cut."""
         if sort is not None and sort not in get_args(CoverageSort):
             raise ValidationError(f"cannot sort coverage by {sort!r}")
@@ -311,35 +330,70 @@ class MarketDataService:
             inner.append("interval = ?")
             params.append(_parse_interval(interval).code)
         clause = f" WHERE {' AND '.join(inner)}" if inner else ""
+        rule = SessionFreshness(_utc(now or datetime.now(UTC)))
         outer: list[str] = []
+        matched: list[Any] = []
         if q and q.strip():
             outer.append("contains(lower(ticker), ?)")
-            params.append(q.strip().lower())
+            matched.append(q.strip().lower())
         if freshness:
-            outer.append(_freshness_clause(freshness))
-            params.extend(_freshness_cutoffs(freshness, now or datetime.now(UTC)))
+            outer.append(f"{_LABEL_SQL} = ?")
+            matched.append(freshness)
         where = f" WHERE {' AND '.join(outer)}" if outer else ""
         order = "ticker, interval"
         if sort:
             order = f"{sort} {'DESC' if dir == 'desc' else 'ASC'}, ticker, interval"
         with self._ctx.lake() as lake:
-            if _bar_index_ready(lake):
-                # one row per series: never lists the Parquet bar files
-                base = f"SELECT ticker, interval, first_bar, last_bar, rows FROM bar_series{clause}"
-            else:
-                base = (
-                    "SELECT ticker, interval, MIN(timestamp) AS first_bar, "
-                    f"MAX(timestamp) AS last_bar, COUNT(*) AS rows FROM bars{clause} "
-                    "GROUP BY ticker, interval"
-                )
-            total = int(lake.sql(f"SELECT COUNT(*) AS n FROM ({base}) s{where}", params).n[0])
+            base = _series_sql(lake, clause)
+            source = f"({base}) s"
+            if freshness:
+                days, values = _freshness_days(lake, base, params, rule)
+                source += f" JOIN {days} ON d.code = {_CODE_SQL} AND d.weekly = (s.interval = '1w')"
+                params += values
+            params += matched
+            total = int(lake.sql(f"SELECT COUNT(*) AS n FROM {source}{where}", params).n[0])
             df = lake.sql(
-                f"SELECT * FROM ({base}) s{where} ORDER BY {order} LIMIT ? OFFSET ?",
+                f"SELECT s.* FROM {source}{where} ORDER BY {order} LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
             writers = lake.bar_last_writes([str(t) for t in df["ticker"].unique()])
-        items = _coverage_rows(df, writers)
+        items = _coverage_rows(df, writers, rule)
         return Page[CoverageRow](items=items, total=total, limit=limit, offset=offset)
+
+    def price_freshness(self, *, now: datetime | None = None) -> PriceFreshness:
+        """How many tickers have current daily prices, counted over the whole
+        store in one small answer (REQ-DATA-PERF-1)."""
+        rule = SessionFreshness(_utc(now or datetime.now(UTC)))
+        with self._ctx.lake() as lake:
+            base = _series_sql(lake, " WHERE interval = '1d'")
+            days, values = _freshness_days(lake, base, [], rule)
+            row = lake.sql(
+                f"""
+                WITH daily AS (
+                    SELECT CAST(s.last_bar AS DATE) AS last, {_LABEL_SQL} = 'fresh' AS fresh,
+                           coalesce(i.is_delisted, false) AS gone
+                      FROM ({base}) s
+                      JOIN {days} ON d.code = {_CODE_SQL} AND d.weekly = (s.interval = '1w')
+                      LEFT JOIN instruments i ON i.id = s.ticker
+                )
+                SELECT COUNT(*) AS stored,
+                       COUNT(*) FILTER (NOT gone) AS tickers,
+                       COUNT(*) FILTER (NOT gone AND fresh) AS fresh,
+                       MIN(last) FILTER (NOT gone AND fresh) AS fresh_to,
+                       MIN(last) FILTER (NOT gone AND NOT fresh) AS oldest
+                  FROM daily
+                """,
+                values,
+            ).to_dict(orient="records")[0]
+        tickers, fresh = int(row["tickers"]), int(row["fresh"])
+        return PriceFreshness(
+            tickers=tickers,
+            fresh=fresh,
+            behind=tickers - fresh,
+            fresh_to=_date_or_none(row["fresh_to"]),
+            oldest=_date_or_none(row["oldest"]),
+            stored=int(row["stored"]),
+        )
 
     # ---- breadth (roadmap 23.14) -----------------------------------------------
 
@@ -473,36 +527,42 @@ def _empty_label(settings: Any) -> str:
     return f"universe {settings.universe_id}" if settings.universe_id else STOCK_RULE_LABEL
 
 
-def _freshness_clause(freshness: Freshness) -> str:
-    """SQL over ``last_bar`` and ``interval``; parameters from
-    :func:`_freshness_cutoffs`."""
-    fresh = "last_bar >= CASE WHEN interval = '1w' THEN ? ELSE ? END"
-    stale = "last_bar >= CASE WHEN interval = '1w' THEN ? ELSE ? END"
-    if freshness == "fresh":
-        return fresh
-    if freshness == "stale":
-        return f"NOT ({fresh}) AND {stale}"
-    return f"NOT ({stale})"
+#: The exchange code of ``ticker`` in SQL, as ``freshness.exchange_code``.
+_CODE_SQL = r"upper(regexp_extract(s.ticker, '\.([^.]+)$', 1))"
 
 
-def _freshness_cutoffs(freshness: Freshness, now: datetime) -> list[datetime]:
-    """The naive UTC cut-off times for :func:`_freshness_clause`."""
-    utc = (now if now.tzinfo else now.replace(tzinfo=UTC)).astimezone(UTC).replace(tzinfo=None)
-    weekly, other = FRESHNESS_DAYS["1w"], FRESHNESS_DAYS[None]
-    fresh = [utc - timedelta(days=weekly[0]), utc - timedelta(days=other[0])]
-    stale = [utc - timedelta(days=weekly[1]), utc - timedelta(days=other[1])]
-    if freshness == "fresh":
-        return fresh
-    if freshness == "stale":
-        return [*fresh, *stale]
-    return stale
+def _freshness_days(
+    lake: Any, base: str, params: list[Any], rule: SessionFreshness
+) -> tuple[str, list[Any]]:
+    """A ``VALUES`` list ``(code, weekly, fresh_from, stale_from)`` with one
+    row per exchange and interval kind in ``base``, and its parameters. The
+    calendars decide the days, the database only compares."""
+    codes = lake.sql(
+        f"SELECT DISTINCT {_CODE_SQL} AS code, interval = '1w' AS weekly FROM ({base}) s", params
+    )
+    rows, values = [], []
+    for code, weekly in zip(codes["code"], codes["weekly"], strict=True):
+        fresh, stale = rule.cutoffs(str(code), "1w" if weekly else "1d")
+        rows.append("(?, ?, CAST(? AS DATE), CAST(? AS DATE))")
+        values += [str(code), bool(weekly), fresh, stale]
+    if not rows:
+        rows, values = ["(NULL, NULL, NULL, NULL)"], []
+    return f"(VALUES {', '.join(rows)}) d(code, weekly, fresh_from, stale_from)", values
+
+
+_LABEL_SQL = (
+    "CASE WHEN CAST(s.last_bar AS DATE) >= d.fresh_from THEN 'fresh'"
+    " WHEN CAST(s.last_bar AS DATE) >= d.stale_from THEN 'stale' ELSE 'old' END"
+)
 
 
 def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def _coverage_rows(df: pd.DataFrame, writers: pd.DataFrame) -> list[CoverageRow]:
+def _coverage_rows(
+    df: pd.DataFrame, writers: pd.DataFrame, rule: SessionFreshness
+) -> list[CoverageRow]:
     last = {
         (t, i): (s, None if pd.isna(run) else int(run))
         for t, i, s, run in zip(
@@ -522,9 +582,27 @@ def _coverage_rows(df: pd.DataFrame, writers: pd.DataFrame) -> list[CoverageRow]
             rows=int(r["rows"]),
             source=last.get((r["ticker"], r["interval"]), (None, None))[0],
             run_id=last.get((r["ticker"], r["interval"]), (None, None))[1],
+            freshness=rule.label(r["ticker"], r["interval"], _pydatetime(r["last_bar"]).date()),
+            missed_sessions=rule.missed(r["ticker"], _pydatetime(r["last_bar"]).date()),
         )
         for r in df.to_dict(orient="records")
     ]
+
+
+def _series_sql(lake: Any, clause: str) -> str:
+    """One row per stored series that meets ``clause``: from the index on a
+    Parquet lake, which never lists the bar files, else from the bars."""
+    if _bar_index_ready(lake):
+        return f"SELECT ticker, interval, first_bar, last_bar, rows FROM bar_series{clause}"
+    return (
+        "SELECT ticker, interval, MIN(timestamp) AS first_bar, "
+        f"MAX(timestamp) AS last_bar, COUNT(*) AS rows FROM bars{clause} "
+        "GROUP BY ticker, interval"
+    )
+
+
+def _date_or_none(value: Any) -> date | None:
+    return None if value is None or pd.isna(value) else pd.Timestamp(value).date()
 
 
 def _bar_index_ready(lake: Any) -> bool:

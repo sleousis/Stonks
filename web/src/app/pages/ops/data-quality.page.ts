@@ -10,17 +10,22 @@ import { RouterLink } from '@angular/router';
 
 import type { StatementFlagView } from '../../api/models';
 import { OperationsService } from '../../api/operations.service';
+import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
-import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { DataTabs } from '../data/data-tabs';
+import { QualityDaysPanel } from '../data/quality-days-panel';
 import { SetAsidePanel } from '../data/set-aside-panel';
 
 export const FLAGS_PAGE_SIZE = 50;
@@ -44,10 +49,12 @@ type SeverityFilter = '' | StatementFlagView['severity'];
     LoadingState,
     EmptyState,
     ErrorState,
+    RefreshNote,
     RouterLink,
     UpdatedAgo,
     TickerInput,
     DataTabs,
+    QualityDaysPanel,
     SetAsidePanel,
     TranslatePipe,
   ],
@@ -99,9 +106,23 @@ type SeverityFilter = '' | StatementFlagView['severity'];
           }
         </div>
       }
+      @if ((shown()?.total ?? 0) > 0 || reviewed()) {
+        <label class="check">
+          <input
+            type="checkbox"
+            id="flag-reviewed"
+            [checked]="reviewed()"
+            (change)="showReviewed($any($event.target).checked)"
+          />
+          <span>{{ 'Also show reviewed flags' | t }}</span>
+        </label>
+      }
 
       @let page = shown();
-      @if (flags.error(); as err) {
+      @if (page && flags.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="flags.reload()" />
+      }
+      @if (page ? null : flags.error(); as err) {
         <app-error-state
           [title]="'Could not load flags' | t"
           [error]="err"
@@ -125,13 +146,18 @@ type SeverityFilter = '' | StatementFlagView['severity'];
             "
           >
             <a class="btn" routerLink="/data">{{ 'Open data' | t }}</a>
+            @if (!reviewed()) {
+              <button type="button" class="btn btn-ghost" (click)="showReviewed(true)">
+                {{ 'Show reviewed flags' | t }}
+              </button>
+            }
           </app-empty-state>
         }
       } @else {
         <app-data-table
           [caption]="'Flagged statement periods' | t"
           [rows]="page.items"
-          [columns]="columns"
+          [columns]="columns()"
           [rowKey]="flagKey"
           [total]="page.total"
           [offset]="page.offset"
@@ -152,11 +178,33 @@ type SeverityFilter = '' | StatementFlagView['severity'];
               [status]="f.severity"
               [label]="f.severity === 'error' ? ('Error' | t) : ('Warning' | t)"
             />
+            @if (f.reviewed_at) {
+              <span class="seen">{{ 'Reviewed' | t }}</span>
+            }
           </ng-template>
+          @if (session.isAdmin()) {
+            <ng-template appCell="actions" [appCellOf]="page.items" let-f>
+              @if (!f.reviewed_at) {
+                <button
+                  type="button"
+                  class="btn btn-compact"
+                  [disabled]="busy()"
+                  [attr.aria-label]="
+                    'Mark {check} of {ticker} as reviewed'
+                      | t: { check: checkName(f), ticker: f.ticker }
+                  "
+                  (click)="review(f)"
+                >
+                  {{ 'Mark reviewed' | t }}
+                </button>
+              }
+            </ng-template>
+          }
         </app-data-table>
       }
     </section>
 
+    <app-quality-days-panel />
     <app-set-aside-panel />
   `,
   styles: `
@@ -181,6 +229,23 @@ type SeverityFilter = '' | StatementFlagView['severity'];
         min-height: var(--touch-min);
       }
     }
+    .check {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--touch-min);
+    }
+    .seen {
+      display: block;
+      margin-top: var(--space-1);
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    @include bp.phone {
+      .btn-compact {
+        min-height: var(--touch-min);
+      }
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -195,10 +260,16 @@ type SeverityFilter = '' | StatementFlagView['severity'];
 })
 export class DataQualityPage {
   private readonly ops = inject(OperationsService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toasts = inject(ToastService);
+  protected readonly session = inject(SessionService);
 
   protected readonly pageSize = FLAGS_PAGE_SIZE;
   protected readonly ticker = signal('');
   protected readonly severity = signal<SeverityFilter>('');
+  /** Also the flags an admin marked as reviewed (REQ-DATA-QUAL-17). */
+  protected readonly reviewed = signal(false);
+  protected readonly busy = signal(false);
   protected readonly offset = signal(0);
   protected readonly filtered = computed(() => !!this.ticker() || !!this.severity());
 
@@ -206,13 +277,17 @@ export class DataQualityPage {
     params: () => ({
       ticker: this.ticker() || null,
       severity: this.severity() || null,
+      include_reviewed: this.reviewed() || undefined,
       limit: FLAGS_PAGE_SIZE,
       offset: this.offset(),
     }),
     loader: ({ params }) => this.ops.statementFlags(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
-  protected readonly shown = keepLatest(this.flags);
+  protected readonly shown = keepRows(this.flags, () =>
+    [this.ticker(), this.severity(), this.reviewed()].join('|'),
+  );
+  protected readonly readAt = loadedAt(this.flags);
   protected readonly auto = autoRefresh(() => [this.flags]);
 
   /** One sentence from the list: how many periods failed a check. */
@@ -223,7 +298,7 @@ export class DataQualityPage {
     if (page.total === 0) {
       return this.filtered()
         ? t('No company report in this filter has figures that do not add up.')
-        : t('Every company report we hold adds up.');
+        : t('No company report we hold needs a look.');
     }
     const n = page.total;
     const one = n === 1;
@@ -240,9 +315,19 @@ export class DataQualityPage {
   protected readonly flagKey = (f: StatementFlagView) =>
     `${f.ticker}|${f.period_end}|${f.frequency}|${f.check_id}`;
 
-  protected readonly columns: TableColumn<StatementFlagView>[] = [
+  protected readonly checkName = (f: StatementFlagView) => t(humanize(f.check_id));
+
+  protected readonly columns = computed<TableColumn<StatementFlagView>[]>(() =>
+    this.session.isAdmin()
+      ? [
+          ...this.facts,
+          { key: 'actions', label: msg('Actions'), sortable: false, value: () => null },
+        ]
+      : this.facts,
+  );
+  private readonly facts: TableColumn<StatementFlagView>[] = [
     { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
-    { key: 'check_id', label: msg('Check'), value: (f) => t(humanize(f.check_id)), priority: 1 },
+    { key: 'check_id', label: msg('Check'), value: (f) => this.checkName(f), priority: 1 },
     {
       key: 'severity',
       label: msg('Severity'),
@@ -259,6 +344,21 @@ export class DataQualityPage {
       priority: 3,
       group: msg('When'),
     },
+    {
+      key: 'reviewed_at',
+      label: msg('Reviewed'),
+      format: 'datetime',
+      missing: msg('Not yet'),
+      priority: 3,
+      group: msg('Review'),
+    },
+    {
+      key: 'review_reason',
+      label: msg('Why it can stay'),
+      missing: msg('Not reviewed'),
+      priority: 3,
+      group: msg('Review'),
+    },
   ];
 
   protected apply(ticker: string): void {
@@ -269,6 +369,41 @@ export class DataQualityPage {
   protected setSeverity(value: SeverityFilter): void {
     this.severity.set(value);
     this.offset.set(0);
+  }
+
+  protected showReviewed(on: boolean): void {
+    this.reviewed.set(on);
+    this.offset.set(0);
+  }
+
+  /** Admins: the flag leaves the list until its figures change. */
+  protected async review(f: StatementFlagView): Promise<void> {
+    if (this.busy()) return;
+    const reason = await this.confirm.confirmWithReason({
+      title: t('Mark this flag as reviewed?'),
+      message: t(
+        '{check} of {ticker}, {period}. It leaves the list for everyone until its figures change. Lab runs still warn about errors.',
+        { check: this.checkName(f), ticker: f.ticker, period: f.period_end },
+      ),
+      confirmLabel: t('Mark reviewed'),
+    });
+    if (reason === null) return;
+    this.busy.set(true);
+    try {
+      await this.ops.reviewStatementFlag({
+        ticker: f.ticker,
+        period_end: f.period_end,
+        frequency: f.frequency,
+        check_id: f.check_id,
+        reason,
+      });
+      this.toasts.success(t('Marked as reviewed.'));
+      this.flags.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected reset(): void {

@@ -6496,6 +6496,12 @@
       "description": "Statement periods the accounting audit flagged (BL-36): balance\nidentity, net income and cash mismatches, quarters vs annual, filings\ndated before period end, negative shares. Error flags make lab\npreflight warn.",
       "input_schema": {
         "properties": {
+          "include_reviewed": {
+            "default": false,
+            "description": "also the ones an admin marked as reviewed",
+            "title": "Include Reviewed",
+            "type": "boolean"
+          },
           "limit": {
             "default": 50,
             "description": "page size",

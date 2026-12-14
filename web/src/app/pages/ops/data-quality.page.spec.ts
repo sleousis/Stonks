@@ -2,8 +2,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { Page, StatementFlagView } from '../../api/models';
+import type { MeView, Page, StatementFlagView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
+import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers } from '../../../testing/ticker-field';
 import { DataQualityPage } from './data-quality.page';
@@ -18,6 +21,8 @@ const FLAGS: Page<StatementFlagView> = {
       severity: 'error',
       detail: 'assets differ from liabilities plus equity by 12%',
       flagged_at: '2026-09-25T06:00:00Z',
+      reviewed_at: null,
+      review_reason: null,
     },
   ],
   total: 1,
@@ -52,7 +57,18 @@ describe('DataQualityPage', () => {
       limit: 50,
       offset: 0,
     });
+    // So do the checks by day (quality-days-panel.spec.ts).
+    const days = await nextRequest(http, '/api/data/quality/days');
+    expect(days.request.urlWithParams).toContain('days=30');
+    days.flush([]);
   });
+
+  async function signIn(me: MeView): Promise<void> {
+    const ready = TestBed.inject(SessionService).load();
+    (await nextRequest(http, '/api/auth/me')).flush(me);
+    await ready;
+    await settle();
+  }
 
   afterEach(() => http.verify());
 
@@ -69,8 +85,9 @@ describe('DataQualityPage', () => {
     expect(el.textContent).toContain('assets differ');
     const link = el.querySelector<HTMLAnchorElement>('app-data-table a')!;
     expect(link.getAttribute('href')).toBe('/data?instrument=AAPL.US');
-    // A view of System > Data, beside Prices and Backfill.
-    expect(el.querySelector('app-data-tabs a[href="/data/backfill"]')).not.toBeNull();
+    // A view of System > Data, beside Prices. Backfill is for admins.
+    expect(el.querySelector('app-data-tabs a[href="/data"]')).not.toBeNull();
+    expect(el.querySelector('app-data-tabs a[href="/data/backfill"]')).toBeNull();
   });
 
   it('lists the prices set aside under the statement flags (REQ-DATA-QUAL-11)', async () => {
@@ -133,6 +150,75 @@ describe('DataQualityPage', () => {
     expect(el.textContent).not.toContain('T0.US');
   });
 
+  it('lets an admin mark a flag as reviewed with a reason (REQ-DATA-QUAL-17)', async () => {
+    (await nextRequest(http, '/api/statements/flags')).flush(FLAGS);
+    await signIn(ADMIN);
+    const ask = vi
+      .spyOn(TestBed.inject(ConfirmService), 'confirmWithReason')
+      .mockResolvedValue('A bank, checked by hand');
+    const mark = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Mark reviewed',
+    )!;
+    expect(mark.getAttribute('aria-label')).toBe('Mark Balance identity of AAPL.US as reviewed');
+    mark.click();
+    const post = await nextRequest(http, '/api/statements/flags/review', 'POST');
+    expect(ask).toHaveBeenCalled();
+    expect(post.request.body).toEqual({
+      ticker: 'AAPL.US',
+      period_end: '2025-12-31',
+      frequency: 'quarterly',
+      check_id: 'balance_identity',
+      reason: 'A bank, checked by hand',
+    });
+    const seen = {
+      ...FLAGS.items[0],
+      reviewed_at: '2026-09-26T08:00:00Z',
+      review_reason: 'A bank, checked by hand',
+    };
+    post.flush(seen);
+    (await nextRequest(http, '/api/statements/flags')).flush({ ...FLAGS, items: [], total: 0 });
+    await settle();
+    expect(el.textContent).not.toContain('AAPL.US');
+
+    // The reviewed ones stay within reach.
+    [...el.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.trim() === 'Show reviewed flags')!
+      .click();
+    fixture.detectChanges();
+    const all = await nextRequest(http, '/api/statements/flags');
+    expect(all.request.urlWithParams).toContain('include_reviewed=true');
+    all.flush({ ...FLAGS, items: [seen] });
+    await settle();
+    expect(el.querySelector('.seen')?.textContent).toBe('Reviewed');
+    expect(
+      [...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Mark reviewed'),
+    ).toBe(false);
+    el.querySelector<HTMLButtonElement>('.row-toggle')!.click();
+    await settle();
+    expect(el.textContent).toContain('A bank, checked by hand');
+  });
+
+  it('shows the flags to a trader without the review button', async () => {
+    (await nextRequest(http, '/api/statements/flags')).flush(FLAGS);
+    await signIn(TRADER);
+    expect(el.textContent).toContain('AAPL.US');
+    expect(el.textContent).not.toContain('Mark reviewed');
+  });
+
+  it('never shows the rows of one filter under another when a read fails', async () => {
+    (await nextRequest(http, '/api/statements/flags')).flush(FLAGS);
+    await settle();
+    setTickers(fixture, 'flag-ticker', ['MSFT.US']);
+    (await nextRequest(http, '/api/statements/flags')).flush(
+      { title: 'x', status: 500, detail: 'boom' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    await settle();
+    expect(el.textContent).not.toContain('AAPL.US');
+    expect(el.querySelector('app-error-state')?.textContent).toContain('Could not load flags');
+    expect(el.querySelector('app-error-state button')).not.toBeNull();
+  });
+
   it('says when it last updated', async () => {
     (await nextRequest(http, '/api/statements/flags')).flush(FLAGS);
     await settle();
@@ -145,7 +231,7 @@ describe('DataQualityPage', () => {
     expect(el.textContent).toContain('No statement flags');
     // Nothing to filter yet: no filters (F89).
     expect(el.querySelector('#flag-severity')).toBeNull();
-    expect(el.textContent).toContain('Every company report we hold adds up.');
+    expect(el.textContent).toContain('No company report we hold needs a look.');
     expect(el.textContent).toContain('checked each time their figures are updated');
     expect(el.textContent).not.toContain('stonks');
     // The next step: update company reports on the Data page.

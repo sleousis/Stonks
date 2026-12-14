@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
+import { formatAgo } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
@@ -8,6 +9,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
  * `keepLoaded()`.
  *
  *   @if (board.error()) { <app-refresh-note (retry)="board.reload()" /> }
+ *
+ * With `[at]` (from `loadedAt()`) it also says how old that answer is
+ * (REQ-DATA-SURF-12).
  */
 @Component({
   selector: 'app-refresh-note',
@@ -15,7 +19,13 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
   imports: [TranslatePipe],
   template: `
     <div class="callout" data-tone="warn" role="status">
-      <span>{{ 'Could not refresh. This is what loaded last.' | t }}</span>
+      <span>
+        {{
+          ago()
+            ? ('Could not refresh. This is what loaded {ago}.' | t: { ago: ago() ?? '' })
+            : ('Could not refresh. This is what loaded last.' | t)
+        }}
+      </span>
       <button type="button" class="btn btn-compact" (click)="retry.emit()">
         {{ 'Try again' | t }}
       </button>
@@ -32,5 +42,13 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
   `,
 })
 export class RefreshNote {
+  /** When what is on screen was read (epoch ms), or null when not known. */
+  readonly at = input<number | null>(null);
   readonly retry = output<void>();
+
+  protected readonly ago = computed(() => {
+    const at = this.at();
+    return at === null ? null : formatAgo(new Date(at).toISOString());
+  });
+  });
 }
