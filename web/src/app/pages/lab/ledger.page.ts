@@ -21,6 +21,7 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PageHeader } from '../../shared/ui/page-header';
+import { ResearchOnly } from '../../shared/ui/research-only';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { robustnessWords } from '../../shared/lab-results/robustness';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -62,6 +63,7 @@ export function scoreText(score: number | null | undefined): string {
     EmptyState,
     ErrorState,
     LoadingState,
+    ResearchOnly,
   ],
   template: `
     <app-page-header [title]="'Lab' | t" [description]="standfirst()">
@@ -150,6 +152,7 @@ export function scoreText(score: number | null | undefined): string {
               <a class="btn" routerLink="/lab">{{ 'Test a strategy' | t }}</a>
             </app-empty-state>
           } @else {
+            <app-research-only kind="simulated" />
             @for (k of [strategy()]; track k) {
               <app-data-table
                 [caption]="'Recorded lab runs' | t"

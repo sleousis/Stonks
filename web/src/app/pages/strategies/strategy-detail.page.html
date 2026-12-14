@@ -60,6 +60,8 @@
     (retry)="strategy.reload()"
   />
 } @else if (detail(); as s) {
+  <!-- The trial figures are simulated, also under a LIVE stamp (REQ-QUAL-COMP-2). -->
+  <app-disclaimer class="trial-note" kind="paper" />
   <section *appSection class="summary-strip" [attr.aria-label]="'Trial result' | t">
     <app-stat-tile
       [label]="'Trial return' | t"

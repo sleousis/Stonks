@@ -17,7 +17,7 @@ export const CSRF_HEADER = 'X-CSRF-Token';
 
 /** Sign-in routes explain their own failures; never redirect from them. */
 const SELF_HANDLED =
-  /^\/api\/auth\/(login|logout|me|check|mfa\/|signup|password\/|legal\/|consents)/;
+  /^\/api\/auth\/(login|logout|me|check|mfa\/|signup|password\/|legal\/|contact|consents)/;
 
 function pathOf(url: string): string {
   try {

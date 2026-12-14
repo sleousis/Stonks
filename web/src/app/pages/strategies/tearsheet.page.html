@@ -42,6 +42,7 @@
     </section>
   }
 
+  <app-disclaimer class="trial-note" kind="paper" />
   <section *appSection class="tiles summary-strip strip-4" [attr.aria-label]="'Trial result' | t">
     @for (t of tiles(); track t.label) {
       <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />

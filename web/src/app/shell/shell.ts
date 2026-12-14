@@ -44,6 +44,7 @@ import { BrandLockup, BrandMark } from '../shared/ui/brand-mark';
 import { NotificationBell } from '../shared/ui/notification-bell';
 import { CommandPalette } from '../shared/ui/command-palette/command-palette';
 import { ConfirmDialog } from '../shared/ui/confirm-dialog';
+import { Disclaimer } from '../shared/ui/disclaimer';
 import { OfflinePage } from '../shared/ui/offline-page';
 import { SectionError } from '../shared/ui/section-error';
 import { SessionStrip } from '../shared/ui/session-strip';
@@ -101,6 +102,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     NotificationBell,
     RunningJobs,
     VersionStamp,
+    Disclaimer,
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
@@ -134,6 +136,11 @@ export class Shell {
    * offline notice, since its reads would only fail.
    */
   protected readonly worksOffline = signal(false);
+  /**
+   * The not-advice line under the page (REQ-QUAL-COMP-1). On unless the route
+   * says `data: { disclaimer: false }`, so a new page has it without asking.
+   */
+  protected readonly disclaimer = signal(true);
   /** The page is being built anew, so every figure on it is read again. */
   protected readonly remounting = signal(false);
   /** Stonks came back, but the page was left as it is: someone was typing. */
@@ -192,6 +199,7 @@ export class Shell {
         this.bare.set(isBare(snapshot));
         this.staleFigures.set(false);
         this.worksOffline.set(snapshot.pathFromRoot.some((r) => r.data['worksOffline'] === true));
+        this.disclaimer.set(!snapshot.pathFromRoot.some((r) => r.data['disclaimer'] === false));
       });
     this.router.events
       .pipe(

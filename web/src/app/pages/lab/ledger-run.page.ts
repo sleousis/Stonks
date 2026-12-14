@@ -20,6 +20,7 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PageHeader } from '../../shared/ui/page-header';
+import { ResearchOnly } from '../../shared/ui/research-only';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { robustnessWords } from '../../shared/lab-results/robustness';
@@ -65,6 +66,7 @@ export function searchName(tuner: string): string {
     EmptyState,
     ErrorState,
     LoadingState,
+    ResearchOnly,
   ],
   template: `
     <app-page-header
@@ -127,6 +129,7 @@ export function searchName(tuner: string): string {
               [detail]="r.error_detail"
             />
           }
+          <app-research-only kind="simulated" />
           <div class="tiles summary-strip">
             <app-stat-tile
               [label]="'Settings tried' | t"

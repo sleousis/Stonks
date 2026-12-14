@@ -151,6 +151,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/auth/check` | Check Auth | sign-in |  | [AuthCheck](#authcheck) |
 | GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
 | POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
+| GET | `/api/auth/contact` | Contact | none |  | [ContactView](#contactview) |
 | GET | `/api/auth/legal/{kind}` | Legal Document | none |  | [LegalDocumentView](#legaldocumentview) |
 | POST | `/api/auth/login` | Login | `auth.sign_in` | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
@@ -2556,6 +2557,14 @@ How the latest trading run built the portfolio: the constructor, every knob valu
 | `previous_tick_id` | string \| null | no |  |
 | `recorded` | boolean | yes |  |
 | `tick_id` | string \| null | no |  |
+
+### ContactView
+
+Who to write to about this Stonks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `email` | string \| null | yes |  |
 
 ### ContextRef
 

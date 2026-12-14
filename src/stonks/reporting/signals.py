@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from stonks.reporting.html import CSS, badge, e, table, tile
+from stonks.reporting.html import CSS, badge, disclaimer_footer, e, table, tile
 
 
 def _f(x: float | None, fmt: str = "{:+.4f}") -> str:
@@ -136,5 +136,6 @@ def render_signal_page(ic: Any, events: Any = None) -> str:
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>Signal research · {e(ic.strategy_id)}</title><style>{CSS}</style></head>"
-        f"<body><header><h1>Signal research</h1></header><main>{sections}</main></body></html>"
+        f"<body><header><h1>Signal research</h1></header><main>{sections}</main>"
+        f"{disclaimer_footer()}</body></html>"
     )

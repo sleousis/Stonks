@@ -57,6 +57,7 @@ import {
 } from '../../shared/governance-labels';
 import { testLabel } from '../../shared/lab-results/survival-tests';
 import { formatMetric, metricLabel } from '../../shared/metrics';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -337,6 +338,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     LoadingState,
     EmptyState,
     ErrorState,
+    Disclaimer,
   ],
   templateUrl: './strategy-detail.page.html',
   styleUrl: './strategy-detail.page.scss',
