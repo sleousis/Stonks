@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import { saysNextStep, withNextStep } from '../../core/http/next-step';
 import { msg, t } from '../../core/i18n/translate';
-import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AdminDetail } from './admin-detail';
 
 /**
@@ -15,7 +14,7 @@ import { AdminDetail } from './admin-detail';
  */
 @Component({
   selector: 'app-job-failure',
-  imports: [AdminDetail, TranslatePipe],
+  imports: [AdminDetail],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="job-error" [attr.role]="live() ? 'alert' : null">

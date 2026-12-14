@@ -2068,6 +2068,15 @@ cli = ["stonks users signups", "stonks users approve", "stonks users delete"]
 mcp = "list_signups"
 
 [[capability]]
+id = "users.access_requests"
+domain = "accounts"
+title = "Ask an admin for trader access, and the admin's list of who asked"
+routes = ["GET /api/access-requests", "POST /api/access-requests", "POST /api/access-requests/{request_id}/decline"]
+console = ["requestTraderAccess", "listAccessRequests", "declineAccessRequest"]
+cli = { limited = "a person asks from the console, and stonks users set-role grants it" }
+mcp = { limited = "who may trade is a person's decision, never an assistant's" }
+
+[[capability]]
 id = "users.export"
 domain = "accounts"
 title = "Export one person's data as an admin: the same zip the person gets from their profile"
