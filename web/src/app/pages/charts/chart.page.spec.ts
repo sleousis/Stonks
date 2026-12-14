@@ -281,6 +281,31 @@ describe('ChartPage', () => {
     await tick(5);
   });
 
+  it('compares at once and keeps the place on the page when a ticker is added', async () => {
+    // A phone: the compare panel starts below the screen, so it has not loaded.
+    class NeverNear {
+      observe = vi.fn();
+      disconnect = vi.fn();
+    }
+    vi.stubGlobal('IntersectionObserver', NeverNear);
+    try {
+      const fixture = await render('UP.US');
+      (await nextRequest(http, '/api/charts/UP.US')).flush(view(300));
+      await tick(5);
+      http.expectNone((r) => r.url.split('?')[0] === '/api/charts/compare');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      setTickers(fixture, 'compare-ticker', ['MSFT.US']);
+      const cmp = await nextRequest(http, '/api/charts/compare');
+      expect(param(cmp.request.urlWithParams, 'tickers')).toBe('UP.US,MSFT.US');
+      // Every navigation scrolls to the top unless it says not to.
+      expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ scroll: 'manual' }));
+      cmp.flush(comparison(['UP.US', 'MSFT.US']));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('opens the chart of the ticker picked in the finder', async () => {
     const fixture = await render();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
