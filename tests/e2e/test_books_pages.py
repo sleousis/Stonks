@@ -70,8 +70,8 @@ def _book(stack: Stack, person: Person, name: str, *, traded: bool = True) -> st
             cid = f"manual:{pid}:{n}"
             state.execute(
                 "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
-                " created_at, updated_at, portfolio_id) VALUES (?, ?, ?, ?, 'market',"
-                " 'filled', ?, ?, ?)",
+                " created_at, updated_at, portfolio_id, origin) VALUES (?, ?, ?, ?, 'market',"
+                " 'filled', ?, ?, ?, 'manual')",
                 [cid, ticker, side, qty, at, at, pid],
             )
             state.execute(
@@ -200,7 +200,7 @@ def test_hide_money_amounts_covers_every_books_page_and_a_reload(browse, stack, 
         page.locator("app-bottom-nav button[data-open-nav]").click()
     else:
         page.locator("app-account-menu button").first.click()
-    page.get_by_text("Hide money amounts").click()
+    page.get_by_role("button", name="Hide money amounts").click()
     page.keyboard.press("Escape")
     page.reload()
     leaks: list[str] = []

@@ -177,7 +177,8 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       [description]="'One month, quarter or year of this portfolio, to keep, print or send.' | t"
     >
       <app-book-stamp stamp />
-      @if (book() === 'ready') {
+      <!-- Also while the portfolio loads, so the header keeps its height. -->
+      @if (book() !== 'none') {
         <ng-container ngProjectAs="[actions]">
           <app-export-button
             kind="period-report"

@@ -130,10 +130,7 @@ export class TaxYearCard {
 
   protected readonly year = resource({
     // Nothing to ask until a portfolio is known: the server has no book to estimate.
-    params: () => {
-      const portfolio = this.portfolio();
-      return portfolio ? { portfolio } : undefined;
-    },
+    params: () => (this.portfolio() ? { portfolio: this.portfolio() } : undefined),
     loader: () => this.api.year(),
   });
 

@@ -1,7 +1,8 @@
 <app-page-header [title]="'Portfolio overview' | t" [description]="description()">
   <app-book-stamp stamp />
   <app-updated-ago [at]="auto.updatedAt()" />
-  @if (book() === 'ready') {
+  <!-- Also while the portfolio loads, so the header keeps its height. -->
+  @if (book() !== 'none') {
     <ng-container ngProjectAs="[actions]">
       <app-export-button kind="pnl" label="P&amp;L CSV" [ghost]="true" />
       <app-export-button kind="positions" [label]="'Positions CSV' | t" [ghost]="true" />
