@@ -345,7 +345,10 @@
               <legend>{{ 'Filters' | t }}</legend>
               @if (metrics.error()) {
                 <p class="error">
-                  {{ 'Could not load the metrics. Filters wait until they load.' | t }}
+                  {{
+                    'Could not load the metrics. Filters wait until they load. Reload the page to try again.'
+                      | t
+                  }}
                 </p>
               }
               <app-screen-filters

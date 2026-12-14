@@ -236,7 +236,7 @@ describe('JobsService', () => {
     }
     await handle.finished;
     expect(handle.done()).toBe(true);
-    expect(handle.error()).toBe('job not found');
+    expect(handle.error()).toBe('Job not found. Reload the page to see what is there now.');
   });
 
   it('polls with the credential (UI-02)', async () => {

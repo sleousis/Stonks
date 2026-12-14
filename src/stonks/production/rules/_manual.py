@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from stonks.core.zones import DEFAULT_ZONE
 from stonks.production.rules import RiskContext
 
 __all__ = ["ManualContext", "manual_of"]
@@ -32,6 +33,8 @@ class ManualContext:
     pnl_today: float = 0.0
     #: When the latest manual exit at a loss filled.
     last_losing_exit_at: datetime | None = None
+    #: The book owner's zone, for the times in a refusal.
+    time_zone: str = DEFAULT_ZONE
 
 
 def manual_of(ctx: RiskContext) -> ManualContext | None:

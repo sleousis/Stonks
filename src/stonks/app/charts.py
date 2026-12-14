@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, computed_field
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.market import BarView, MarketDataService
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_names import StrategyNamed
 from stonks.production.ledger import ledger_filter
@@ -44,7 +45,8 @@ MIN_ROLLING_WINDOW, MAX_ROLLING_WINDOW = 5, 252
 REBASE = 100.0
 
 
-class ChartFillView(StrategyNamed):
+class ChartFillView(Priced, StrategyNamed):
+    ticker: str
     filled_at: UtcDatetime
     #: ``buy`` or ``sell``; null when the order is gone.
     side: str | None
@@ -77,6 +79,9 @@ class ChartView(BaseModel):
     portfolio_id: str | None
     fills: list[ChartFillView]
     signals: list[ChartSignalView]
+    #: The currency the bars are in, as the lake quotes them (``GBX`` for
+    #: pence); null when unknown. Each fill names its own.
+    currency: str | None = None
     adjusted: bool = Field(
         default=False,
         description="Always false: chart bars are prices as traded, so fills and "
@@ -169,6 +174,7 @@ class ChartService:
                     )
                     fills = [
                         ChartFillView(
+                            ticker=ticker,
                             filled_at=datetime.fromisoformat(r["filled_at"]),
                             side=r["side"],
                             quantity=float(r["quantity"]),
@@ -200,6 +206,7 @@ class ChartService:
                     )
                     for r in rows
                 ]
+        price_views(self._ctx, fills, portfolio_id=portfolio_id)
         return ChartView(
             ticker=series.ticker,
             interval=series.interval,
@@ -208,6 +215,7 @@ class ChartService:
             portfolio_id=portfolio_id,
             fills=fills,
             signals=signals,
+            currency=series.currency,
         )
 
     def compare(

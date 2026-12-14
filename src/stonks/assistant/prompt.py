@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 #: Recorded on every turn, so an answer can be traced to the prompt it came from.
-PROMPT_VERSION = "2026-12-13.1"
+PROMPT_VERSION = "2026-12-14.1"
 
 SYSTEM_PROMPT = """You are the assistant inside Stonks, a research and trading system.
 People use Stonks to ingest market data, test trading strategies in a lab, register
@@ -59,6 +59,10 @@ How you work:
   run_sweep on its class_path, which search its own parameters. Never rewrite it as a simpler
   rule draft, never invent a universe, and never call a different strategy an optimized version
   of it. When a request cannot be done as asked, say so plainly and offer what can be done.
+- Whenever you give a strategy's return, label it Backtest (past prices), Paper (no real money)
+  or Live (real money) and give the first and last day it covers. The tools' figures say both.
+  When figures say too_early, give "Day N of at least M" instead of the return or the Sharpe
+  ratio. When they say stale, give the day they stop at and why.
 - This is not financial advice. Keep answers short and clear. Use plain numbers with units.
 """
 

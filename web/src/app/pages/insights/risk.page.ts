@@ -161,8 +161,10 @@ export class RiskPage {
   /** Buys under your smallest order size are skipped: said once under the limits. */
   protected readonly smallestOrder = computed(() => {
     const v = this.mine.hasValue() ? this.mine.value().effective.min_order_notional : null;
-    return v ? formatMoney(v) : null;
+    return v ? formatMoney(v, { currency: this.bookCurrency() }) : null;
   });
+  /** Limits on an amount are in the portfolio's own currency. */
+  private readonly bookCurrency = computed(() => this.portfolioCtx.current()?.base_currency);
   /** Limits near or over, for the strip and the standfirst. */
   protected readonly pressed = computed(
     () => this.limited().filter((r) => r.status === 'near' || r.status === 'over').length,

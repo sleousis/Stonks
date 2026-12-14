@@ -554,3 +554,25 @@ def test_the_sign_ups_list_says_where_each_came_from(svc, db):
     admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
     [row] = svc.list_signups(admin)
     assert row.signup_place == "Tailscale"
+
+
+# ---- time zone (REQ-ACCT-ID-9) ---------------------------------------------------
+
+
+def test_the_browsers_time_zone_is_kept_on_the_new_account(svc, db):
+    _sign_up(svc, timezone="Europe/Athens")
+    (user,) = _users(db)
+    assert user["timezone"] == "Europe/Athens" and user["timezone_set_at"]
+
+
+def test_an_unknown_time_zone_never_stops_a_sign_up(svc, db):
+    assert _sign_up(svc, timezone="Mars/Olympus") == "check_email"
+    (user,) = _users(db)
+    assert user["timezone"] == "UTC" and user["timezone_set_at"] is None
+
+
+def test_the_newest_sign_up_of_an_unconfirmed_address_sets_the_zone(svc, db):
+    _sign_up(svc, timezone="Europe/Athens")
+    _sign_up(svc, timezone="Asia/Tokyo", ip="10.0.0.2")
+    (user,) = _users(db)
+    assert user["timezone"] == "Asia/Tokyo"

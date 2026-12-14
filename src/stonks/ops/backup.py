@@ -22,8 +22,9 @@ A backup is one folder, ``stonks-<UTC timestamp>Z``::
 
 It is built as ``<id>.partial`` and renamed when complete, so a crash never
 leaves something that looks like a backup. A failed or cancelled backup and
-a pruned one are renamed ``<id>.deleting`` first and removed after; the next
-run sweeps any ``.deleting`` folder left behind.
+a pruned one are renamed ``<id>.deleting`` first and removed on a background
+thread, so nobody waits for it (REQ-OPS-CD-18); the next run goes on with
+any ``.deleting`` folder left behind.
 
 A big Parquet store holds millions of small files (4.3 million on
 2026-12-07, when hashing them and counting their rows kept a backup running
@@ -31,7 +32,17 @@ for over ten hours). Bar files are therefore never read: the index records
 each one's size, verify compares sizes in one directory walk, and the bar
 row count is left out of the manifest. Every loop calls ``cancel`` (a job's
 ``check_cancelled``) and reports progress through :mod:`stonks.core.progress`
-(P49). The three stores are
+(P49).
+
+Linking them took most of an hour too, so a backup reuses links that are
+still right. The bars of the last pruned backup stay as ``bars.spare``; the
+next backup takes that folder, compares it with the live store and links only
+the series written since (:mod:`stonks.store.bars_mirror`). The result is the
+same complete folder, and it stands alone: no backup needs another one.
+:func:`prepare_backup` brings the spare up to date, or makes it, beside the
+running app, so the backup a deploy takes while the app is drained is short.
+
+The three stores are
 snapshotted one after the other, not atomically together; they are not
 transactionally coupled in normal operation either.
 
@@ -62,7 +73,9 @@ import threading
 import time
 import uuid
 from abc import ABC, abstractmethod
+from collections import deque
 from collections.abc import Callable, Collection, Iterable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib import metadata
@@ -76,7 +89,9 @@ from stonks.logging import get_logger
 from stonks.ops import disk
 from stonks.ops.config import BackupRetention
 from stonks.store.bars import ParquetBarStore
+from stonks.store.bars_mirror import BarFile, MirrorResult, mirror_partitions
 from stonks.store.duck import connect_memory
+from stonks.store.filelock import FileLock
 from stonks.store.lake import DuckDBLake
 from stonks.store.queries import fetch_scalar
 
@@ -89,6 +104,10 @@ LAKE_FILE = "lake/lake.duckdb"
 LAKE_BARS = "lake/bars"
 BARS_INDEX = "lake/bars.index.tsv.gz"
 ARTIFACTS = "artifacts"
+#: The links of a pruned backup, kept for the next one to start from.
+SPARE_BARS = "bars.spare"
+#: Held by the one backup, or preparation, that works in the folder.
+WORK_LOCK = ".backup.lock"
 _ID_RE = re.compile(r"^stonks-\d{8}T\d{6}Z(-\d+)?$")
 
 
@@ -100,8 +119,10 @@ def backup_id_order(backup_id: str) -> tuple[str, int]:
 
 
 _CHUNK = 1 << 20
-#: Bar series hard-linked at once (file-system bound, so threads).
+#: Bar series linked or listed at once (file-system bound, so threads).
 _LINK_WORKERS = min(8, os.cpu_count() or 1)
+#: Series folders one thread lists per task while the bar files are checked.
+_WALK_CHUNK = 32
 #: Bar files between two progress updates of a walk.
 _PROGRESS_EVERY = 5000
 #: Bar problems verify lists before it only counts the rest.
@@ -181,6 +202,12 @@ class BackupTarget(ABC):
     @abstractmethod
     def delete(self, backup_id: str, *, cancel: Cancel | None = None) -> None: ...
 
+    def retire(self, backup_id: str, *, cancel: Cancel | None = None) -> bool:
+        """Take a pruned backup out of the listing; whether that worked. A
+        target may finish the removal later, so that nobody waits for it."""
+        self.delete(backup_id, cancel=cancel)
+        return True
+
     def staging_dir(self) -> Path | None:
         """Where :func:`run_backup` should build a backup before ``put``
         (the same file system makes ``put`` a rename and lets Parquet bars
@@ -237,6 +264,20 @@ class LocalFilesystemTarget(BackupTarget):
         path.rename(gone)
         _remove_tree(gone, cancel)
 
+    def retire(self, backup_id: str, *, cancel: Cancel | None = None) -> bool:
+        """Rename the backup out of the listing, keep its bar links as the
+        spare when there is none, and remove the rest in the background. One
+        that cannot be renamed now (a file in it is open) stays whole, and
+        the next run prunes it."""
+        try:
+            gone = _set_aside(self._path(backup_id))
+        except OSError as exc:
+            _log.warning("backup.prune_put_off", backup_id=backup_id, error=str(exc))
+            return False
+        _keep_spare(gone, self.root / SPARE_BARS)
+        _remove_later(gone)
+        return True
+
     def _path(self, backup_id: str) -> Path:
         if not _ID_RE.match(backup_id):
             raise BackupError(f"not a backup id: {backup_id!r}")
@@ -253,6 +294,7 @@ def create_backup(
     lake: DuckDBLake | None = None,
     now: datetime | None = None,
     cancel: Cancel | None = None,
+    spare: Path | None = None,
 ) -> Path:
     """Snapshot ``paths`` into a new folder under ``dest_root`` and return
     it. Pass the process's open ``lake`` when it holds the lake for
@@ -260,7 +302,9 @@ def create_backup(
     another process makes this raise :class:`BackupError`). Missing
     stores are skipped and recorded as ``null`` in the manifest.
     ``cancel`` is called between steps and inside every per-file loop; what
-    it raises stops the backup and discards the half-made folder."""
+    it raises stops the backup and discards the half-made folder. ``spare``
+    names a folder of bar links to start from, if it is there: it is moved
+    into the backup. A stopped backup leaves its links there for the next."""
     now = (now or datetime.now(UTC)).astimezone(UTC)
     dest_root = Path(dest_root)
     if not dest_root.exists():
@@ -281,7 +325,7 @@ def create_backup(
         lake_facts = None
         if lake is not None or paths.lake.exists():
             with progress_step("lake", "Copying the lake"):
-                lake_facts = _backup_lake(paths, staging / LAKE_FILE, lake, check)
+                lake_facts = _backup_lake(paths, staging, lake, check, spare)
         check()
         artifacts = None
         if paths.artifacts.is_dir():
@@ -297,8 +341,6 @@ def create_backup(
                 log.warning("backup.artifacts.unreadable_json", files=artifacts["unreadable_json"])
         check()
         with progress_step("manifest", "Writing the manifest"):
-            if lake_facts is not None and (staging / LAKE_BARS).is_dir():
-                lake_facts["bars"] = _write_bar_index(staging, check)
             files = _file_entries(staging, cancel=check)
             _restrict_tree(staging, check)
         manifest = {
@@ -323,7 +365,7 @@ def create_backup(
         final = dest_root / backup_id
         staging.rename(final)
     except BaseException:
-        discard(staging)
+        discard(staging, spare=spare)
         raise
     log.info(
         "backup.created",
@@ -351,8 +393,13 @@ def _backup_state(src: Path, dst: Path) -> dict[str, Any]:
 
 
 def _backup_lake(
-    paths: DataPaths, dst: Path, lake: DuckDBLake | None, cancel: Cancel
+    paths: DataPaths,
+    staging: Path,
+    lake: DuckDBLake | None,
+    cancel: Cancel,
+    spare: Path | None,
 ) -> dict[str, Any]:
+    dst = staging / LAKE_FILE
     dst.parent.mkdir(parents=True, exist_ok=True)
     alias = f"stonks_backup_{uuid.uuid4().hex[:12]}"
     if lake is not None:
@@ -382,25 +429,63 @@ def _backup_lake(
             con.execute(f"DETACH {alias}")
     finally:
         con.close()
+    bars = None
     if backend == "parquet":
         cancel()
-        reader = connect_memory()
-        try:
-            store = ParquetBarStore(paths.bars_root, reader, read_only=True)
-            with progress_step("bars", "Linking the bar files", unit="file") as linking:
-
-                def on_progress(done: int, total: int) -> None:
-                    linking.update(done=done, total=total)
-                    cancel()
-
-                store.export_partitions(
-                    dst.parent / "bars", on_progress=on_progress, workers=_LINK_WORKERS
-                )
-        finally:
-            reader.close()
+        bars = _backup_bars(paths, staging, cancel, spare)
     cancel()
     with progress_step("facts", "Counting the lake's rows"):
-        return _lake_facts(dst)
+        facts = _lake_facts(dst)
+    if bars is not None:
+        facts["bars"] = bars
+    return facts
+
+
+def _backup_bars(
+    paths: DataPaths, staging: Path, cancel: Cancel, spare: Path | None
+) -> dict[str, Any]:
+    """Link the bar files into the backup and write :data:`BARS_INDEX`
+    (``path<TAB>size`` per file, in path order); returns the manifest's
+    ``lake.bars`` entry. The sizes are those of the live files, so verify
+    compares the backup with its source. No bar file is opened."""
+    if spare is not None and spare.is_dir() and not spare.is_symlink():
+        try:
+            spare.rename(staging / LAKE_BARS)
+        except OSError as exc:  # a file in it is open: link everything instead
+            _log.warning("backup.spare_not_used", error=str(exc))
+    with gzip.open(staging / BARS_INDEX, "wt", encoding="utf-8", compresslevel=1) as index:
+
+        def write(files: list[BarFile]) -> None:
+            index.writelines(f"{rel}\t{size}\n" for rel, size in files)
+
+        result = _link_bars(paths.bars_root, staging / LAKE_BARS, cancel, write)
+    return {"index": BARS_INDEX, "files": result.files, "bytes": result.bytes}
+
+
+def _link_bars(
+    bars_root: Path,
+    target: Path,
+    cancel: Cancel,
+    on_files: Callable[[list[BarFile]], None] | None = None,
+) -> MirrorResult:
+    reader = connect_memory()
+    try:
+        store = ParquetBarStore(bars_root, reader, read_only=True)
+        with progress_step("bars", "Linking the bar files", unit="series") as linking:
+
+            def on_progress(done: int, total: int) -> None:
+                linking.update(done=done, total=total)
+                cancel()
+
+            result = mirror_partitions(
+                store, target, on_files=on_files, on_progress=on_progress, workers=_LINK_WORKERS
+            )
+    finally:
+        reader.close()
+    _log.info(
+        "backup.bars_linked", series=result.series, files=result.files, changed=result.changed
+    )
+    return result
 
 
 def _settle_json(
@@ -530,10 +615,8 @@ def _walk_files(
 
     def walk(folder: str) -> Iterator[tuple[str, int]]:
         cancel()
-        with os.scandir(folder) as listing:
-            entries = sorted(listing, key=lambda e: e.name)
-        for entry in entries:
-            if entry.is_dir(follow_symlinks=False) and not _is_junction(entry):
+        for entry in _sorted_entries(folder):
+            if _is_folder(entry):
                 if skipped is None or os.path.normcase(entry.path) != skipped:
                     yield from walk(entry.path)
             elif entry.is_file(follow_symlinks=False):
@@ -541,6 +624,16 @@ def _walk_files(
 
     if root.is_dir():
         yield from walk(str(root))
+
+
+def _sorted_entries(folder: str) -> list[os.DirEntry[str]]:
+    with os.scandir(folder) as listing:
+        return sorted(listing, key=lambda e: e.name)
+
+
+def _is_folder(entry: os.DirEntry[str]) -> bool:
+    """A real folder: a link to one (a junction too) is not followed."""
+    return entry.is_dir(follow_symlinks=False) and not _is_junction(entry)
 
 
 def _is_junction(entry: os.DirEntry[str]) -> bool:
@@ -556,24 +649,64 @@ def _parts(rel: str) -> list[str]:
     return rel.split("/")
 
 
-def _write_bar_index(backup: Path, cancel: Cancel) -> dict[str, Any]:
-    """Write :data:`BARS_INDEX` (``path<TAB>size`` per bar file, in walk
-    order) and return the manifest's ``lake.bars`` entry. Sizes come from
-    the directory listing: no bar file is opened."""
-    root = backup / LAKE_BARS
-    files = total = 0
-    with (
-        progress_step("bar-index", "Indexing the bar files", unit="file") as indexing,
-        gzip.open(backup / BARS_INDEX, "wt", encoding="utf-8", compresslevel=1) as out,
-    ):
-        for path, size in _walk_files(root, cancel=cancel):
-            out.write(f"{_rel(root, path)}\t{size}\n")
-            files += 1
-            total += size
-            if files % _PROGRESS_EVERY == 0:
-                indexing.update(done=files)
-        indexing.update(done=files, total=files)
-    return {"index": BARS_INDEX, "files": files, "bytes": total}
+def _walk_bar_files(root: Path, cancel: Cancel) -> Iterator[tuple[str, int]]:
+    """:func:`_walk_files` of a backup's bars in the same order, with the
+    series folders listed on several threads: there is one folder per year
+    of each series, and one thread took minutes over millions of them."""
+
+    def walk(folders: list[str]) -> list[list[tuple[str, int]]]:
+        return [list(_walk_files(Path(folder))) for folder in folders]
+
+    def parts() -> Iterator[tuple[str, int] | str]:
+        """Files at the top two levels, and the folders below them."""
+        for entry in _sorted_entries(str(root)):
+            if not _is_folder(entry):
+                yield entry.path, entry.stat(follow_symlinks=False).st_size
+                continue
+            for inner in _sorted_entries(entry.path):
+                if _is_folder(inner):
+                    yield inner.path
+                else:
+                    yield inner.path, inner.stat(follow_symlinks=False).st_size
+
+    if not root.is_dir():
+        return
+    pending: deque[Future[list[list[tuple[str, int]]]] | tuple[str, int]] = deque()
+    batch: list[str] = []
+    with ThreadPoolExecutor(_LINK_WORKERS, thread_name_prefix="bars-check") as pool:
+        try:
+            for part in parts():
+                if isinstance(part, str):
+                    batch.append(part)
+                    if len(batch) < _WALK_CHUNK:
+                        continue
+                if batch:
+                    pending.append(pool.submit(walk, batch))
+                    batch = []
+                if not isinstance(part, str):
+                    pending.append(part)
+                while len(pending) >= _LINK_WORKERS * 4:
+                    cancel()
+                    yield from _walked(pending.popleft())
+            if batch:
+                pending.append(pool.submit(walk, batch))
+            while pending:
+                cancel()
+                yield from _walked(pending.popleft())
+        finally:
+            for item in pending:
+                if isinstance(item, Future):
+                    item.cancel()
+
+
+def _walked(
+    item: Future[list[list[tuple[str, int]]]] | tuple[str, int],
+) -> Iterator[tuple[str, int]]:
+    if isinstance(item, Future):
+        for files in item.result():
+            yield from files
+    else:
+        yield item
 
 
 def _read_bar_index(path: Path) -> Iterator[tuple[str, int]]:
@@ -602,7 +735,7 @@ def _check_bars(backup: Path, facts: dict[str, Any], cancel: Cancel) -> list[str
             more += 1
 
     expected = _read_bar_index(index)
-    actual = ((_rel(root, p), n) for p, n in _walk_files(root, cancel=cancel))
+    actual = ((_rel(root, p), n) for p, n in _walk_bar_files(root, cancel))
     want, got = next(expected, None), next(actual, None)
     seen = 0
     with progress_step(
@@ -803,53 +936,140 @@ def run_backup(
     backup without the state DB or the lake is refused (and nothing is
     pruned): a restore needs both. So is one its disk cannot hold, before
     anything is written (REQ-OPS-BAK-21). ``cancel`` reaches every step; a
-    cancel before the backup is stored discards it."""
+    cancel before the backup is stored discards it.
+
+    The call ends when the backup is stored and the pruned ones are out of
+    the listing. Their files go on a background thread (REQ-OPS-CD-18): a
+    process that ends right after calls :func:`sweep_deleted` to wait."""
     check = cancel or _no_cancel
     staging = target.staging_dir()
-    _check_free_space(
-        paths, staging or Path(tempfile.gettempdir()), margin_pct=space_margin_pct, cancel=check
-    )
-    tmp = None
-    if staging is None:
-        tmp = Path(tempfile.mkdtemp(prefix="stonks-backup-"))
-        staging = tmp
+    if staging is not None:
+        with _working_in(staging, check):
+            spare = staging / SPARE_BARS if disk.same_disk(paths.bars_root, staging) else None
+            # Before the space check: what a dead run left behind may be what
+            # fills the disk, and a refused backup would never clear it.
+            _resume_removals(staging, spare)
+            _check_free_space(paths, staging, margin_pct=space_margin_pct, cancel=check)
+            return _run_backup(paths, target, retention, staging, lake, now, check, held, spare)
+    _check_free_space(paths, Path(tempfile.gettempdir()), margin_pct=space_margin_pct, cancel=check)
+    tmp = Path(tempfile.mkdtemp(prefix="stonks-backup-"))
     try:
-        local = create_backup(paths, staging, lake=lake, now=now, cancel=check)
-        try:
-            report = verify_backup(local, cancel=check)
-            if not report.ok:
-                raise BackupError(
-                    "new backup failed verification: " + "; ".join(report.problems[:20])
-                )
-            missing = _missing_stores(local, paths)
-            if missing:
-                # Stored, a backup of nothing would push the good backups out
-                # of the retention buckets, one day at a time.
-                raise BackupError(
-                    "nothing to back up: no " + " and no ".join(missing) + ". Check the data "
-                    "paths (STONKS_DATA_DIR); older backups were kept."
-                )
-            check()
-        except BaseException:
-            discard(local)
-            raise
-        ref = target.put(local)
+        return _run_backup(paths, target, retention, tmp, lake, now, check, held, None)
     finally:
-        if tmp is not None:
-            shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _run_backup(
+    paths: DataPaths,
+    target: BackupTarget,
+    retention: BackupRetention | None,
+    staging: Path,
+    lake: DuckDBLake | None,
+    now: datetime | None,
+    check: Cancel,
+    held: Collection[str],
+    spare: Path | None,
+) -> BackupRunResult:
+    local = create_backup(paths, staging, lake=lake, now=now, cancel=check, spare=spare)
+    report = None
+    try:
+        report = verify_backup(local, cancel=check)
+        if not report.ok:
+            raise BackupError("new backup failed verification: " + "; ".join(report.problems[:20]))
+        missing = _missing_stores(local, paths)
+        if missing:
+            # Stored, a backup of nothing would push the good backups out
+            # of the retention buckets, one day at a time.
+            raise BackupError(
+                "nothing to back up: no " + " and no ".join(missing) + ". Check the data "
+                "paths (STONKS_DATA_DIR); older backups were kept."
+            )
+        check()
+    except BaseException:
+        # The links of a backup that failed its check are not used again.
+        discard(local, spare=None if report is not None and not report.ok else spare)
+        raise
+    # On another disk the spare would be a whole copy of the bars, and without
+    # Parquet bars it would keep old files alive: nothing ever takes it.
+    reusable = spare is not None and bool((read_manifest(local)["lake"] or {}).get("bars"))
+    ref = target.put(local)
     pruned: list[str] = []
     with progress_step("prune", "Removing old backups"):
-        if tmp is None:
-            sweep_deleted(staging, check)
         if retention is not None:
             for old in expired_backups(target.list(), retention, held=held):
                 if old.id == ref.id:
                     continue
                 check()
-                target.delete(old.id, cancel=check)
-                pruned.append(old.id)
+                if target.retire(old.id, cancel=check):
+                    pruned.append(old.id)
+        if not reusable:
+            discard(staging / SPARE_BARS)
     _log.info("backup.stored", backup_id=ref.id, pruned=pruned)
     return BackupRunResult(ref=ref, pruned=pruned)
+
+
+def prepare_backup(
+    bars_root: Path, target: BackupTarget, *, cancel: Cancel | None = None
+) -> MirrorResult | None:
+    """Bring the spare bar links in line with the live store at ``bars_root``,
+    or make them, so that the next backup has little left to link. A deploy
+    runs it before it drains the app (REQ-OPS-CD-18). It only adds links
+    beside the backups: the live store is read, and writers go on. A stopped
+    run is continued by the next one. ``None`` when a backup of these bars
+    cannot reuse links (another disk, or a target that is not a folder)."""
+    check = cancel or _no_cancel
+    root = target.staging_dir()
+    if root is None or not bars_root.is_dir() or not disk.same_disk(bars_root, root):
+        return None
+    with _working_in(root, check):
+        spare = root / SPARE_BARS
+        _resume_removals(root, spare)
+        spare.mkdir(mode=0o700, exist_ok=True)
+        _owner_only(spare, 0o700)
+        return _link_bars(bars_root, spare, check)
+
+
+@contextlib.contextmanager
+def _working_in(root: Path, cancel: Cancel) -> Iterator[None]:
+    """One backup or preparation at a time in ``root``, over all processes:
+    they share the spare links. Waits for the other one, which is doing work
+    this one needs. The system drops the lock of a process that died."""
+    if not root.exists():
+        root.mkdir(parents=True)
+        _owner_only(root, 0o700)
+    lock = FileLock(root / WORK_LOCK, timeout=0.5)
+    waiting = False
+    while True:
+        cancel()
+        try:
+            lock.acquire()
+            break
+        except TimeoutError:
+            if not waiting:
+                waiting = True
+                _log.info("backup.waiting_for_another", root=str(root))
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def _resume_removals(root: Path, spare: Path | None) -> None:
+    """Go on removing, in the background, what an earlier run left behind:
+    ``.deleting`` folders, and the ``.partial`` folder of a process that died.
+    Called under the work lock, so no backup is being made there. Without a
+    ``spare`` (the bars are on another disk) no links are kept."""
+    if spare is None:
+        discard(root / SPARE_BARS)
+    for path in sorted(root.iterdir()):
+        if not path.is_dir() or path.is_symlink():
+            continue
+        if path.name.endswith(PARTIAL_SUFFIX) and _ID_RE.match(
+            path.name.removesuffix(PARTIAL_SUFFIX)
+        ):
+            discard(path, spare=spare)
+        elif path.name.endswith(DELETING_SUFFIX):
+            _remove_later(path)
 
 
 def backup_space_needed(
@@ -942,36 +1162,73 @@ def run_configured_backup(
 #: Background removals started by :func:`discard`, by folder.
 _discarding: dict[str, threading.Thread] = {}
 _discarding_guard = threading.Lock()
+#: One background removal at a time, so they do not crowd the disk.
+_removing_one = threading.Lock()
 
 
-def discard(path: Path) -> None:
-    """Take a half-made or failed backup out of the way at once: rename it
-    ``<id>.deleting`` and remove it on a background thread, so a cancel is
-    not held up by millions of links. What the thread does not finish (the
-    process ended) :func:`sweep_deleted` removes on the next run."""
+def discard(path: Path, *, spare: Path | None = None) -> None:
+    """Take a half-made, failed or pruned backup out of the way at once:
+    rename it ``<id>.deleting`` and remove it on a background thread, so
+    nobody is held up by millions of links. What the thread does not finish
+    (the process ended) the next run removes. Its bar links become ``spare``
+    when that folder is named and not there yet."""
     path = Path(path)
     if not path.exists():
         return
+    try:
+        gone = _set_aside(path)
+    except OSError as exc:
+        _log.warning("backup.discard_rename_failed", path=str(path), error=str(exc))
+        gone = path
+    if spare is not None:
+        _keep_spare(gone, spare)
+    _remove_later(gone)
+
+
+def _set_aside(path: Path) -> Path:
+    """Rename a backup folder to a free ``<id>.deleting`` name."""
     name = path.name.removesuffix(PARTIAL_SUFFIX)
     gone = path.with_name(f"{name}{DELETING_SUFFIX}")
     n = 0
     while gone.exists():
         n += 1
         gone = path.with_name(f"{name}-{n}{DELETING_SUFFIX}")
+    path.rename(gone)
+    return gone
+
+
+def _keep_spare(gone: Path, spare: Path) -> None:
+    """Keep the bar links of a backup on its way out, if none are kept yet."""
+    bars = gone / LAKE_BARS
+    if spare.exists() or not bars.is_dir():
+        return
     try:
-        path.rename(gone)
+        bars.rename(spare)
     except OSError as exc:
-        _log.warning("backup.discard_rename_failed", path=str(path), error=str(exc))
-        gone = path
-    thread = threading.Thread(target=_remove_tree, args=(gone,), name="backup-discard", daemon=True)
+        _log.warning("backup.spare_not_kept", path=str(bars), error=str(exc))
+
+
+def _remove_later(path: Path) -> None:
+    """Remove ``path`` on a background thread, one folder at a time."""
+    key = os.path.normcase(str(path))
+
+    def remove() -> None:
+        with _removing_one:
+            _remove_tree(path)
+
     with _discarding_guard:
-        _discarding[os.path.normcase(str(gone))] = thread
-    thread.start()
+        running = _discarding.get(key)
+        if running is not None and running.is_alive():
+            return
+        thread = threading.Thread(target=remove, name="backup-discard", daemon=True)
+        _discarding[key] = thread
+        thread.start()
 
 
 def sweep_deleted(root: Path, cancel: Cancel | None = None) -> list[str]:
     """Remove every ``*.deleting`` folder under ``root`` (discarded or
-    pruned backups whose removal was cut short); returns their names."""
+    pruned backups) and return their names when they are gone. For a command
+    that ends after a backup: a background thread would end with it."""
     root = Path(root)
     if not root.is_dir():
         return []

@@ -10,6 +10,7 @@ import { COPY } from '../copy';
 import { dayMonth } from '../message-time';
 import { widgetEntry } from './widget-registry';
 import { t } from '../../../../core/i18n/translate';
+import { personZone } from '../../../../core/format/format';
 
 /** Caption words: as-of, model forecast or backtest labels (CHAT-GENUI-2, CHAT-GRND labels). */
 export function widgetCaption(w: Widget, timeZone: string): string[] {
@@ -104,7 +105,7 @@ export function widgetCaption(w: Widget, timeZone: string): string[] {
 })
 export class WidgetHost {
   readonly widget = input.required<Widget>();
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   protected readonly openWord = COPY['C-TOOL-17'];
   protected readonly entry = computed(() => widgetEntry(this.widget()));
   protected readonly captions = computed(() => widgetCaption(this.widget(), this.timeZone()));

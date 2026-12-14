@@ -58,6 +58,7 @@ function report(passed: boolean, presetPassed = true): GoLiveReport {
       pbo: null,
       excess_cagr: 0.031,
       min_capital: 4200,
+      currency: 'USD',
       lot_skipped_share: null,
       hypothesis: 'Recent winners keep winning for a while.',
       premortem: null,

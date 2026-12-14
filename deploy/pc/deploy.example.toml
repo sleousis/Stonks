@@ -40,6 +40,12 @@ drain_expiry_seconds = 900
 # "wait": a deploy waits for lab runs; "checkpoint": they park after their
 # current trial and resume after the update.
 long_jobs = "wait"
+# The backup before a lake migration: it fails after this long without
+# progress, or after backup_timeout_seconds while the app is drained. Then no
+# update tries another one for backup_retry_minutes, doubling each time.
+backup_stall_seconds = 1200
+backup_timeout_seconds = 3600
+backup_retry_minutes = 60
 exit_wait_seconds = 60
 health_timeout_seconds = 60
 gate_stable_seconds = 120

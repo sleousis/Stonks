@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { formatNumber, formatPercent, formatPoint, formatPrice } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -47,7 +47,7 @@ import { ChartViewButtons, type ChartViewState } from './chart-view';
            focus for keyboard scrolling (axe scrollable-region-focusable). -->
       <figcaption class="legend" tabindex="0">
         @if (bar(); as b) {
-          <span class="time num">{{ b.time.slice(0, 10) }}</span>
+          <span class="time num">{{ time(b.time) }}</span>
           <span class="ohlc num">
             <span>O {{ price(b.open) }}</span>
             <span>H {{ price(b.high) }}</span>
@@ -87,7 +87,7 @@ import { ChartViewButtons, type ChartViewState } from './chart-view';
             [style.right.px]="p.right"
             [style.top.px]="p.top"
           >
-            <span class="time">{{ p.bar.time.slice(0, 10) }}</span>
+            <span class="time">{{ time(p.bar.time) }}</span>
             <span>O {{ price(p.bar.open) }}</span>
             <span>H {{ price(p.bar.high) }}</span>
             <span>L {{ price(p.bar.low) }}</span>
@@ -285,7 +285,7 @@ export class PriceChart {
         id: o.id,
         label: o.label,
         color: o.color,
-        value: value === undefined ? '–' : formatNumber(value, { digits: 2 }),
+        value: value === undefined ? '–' : this.price(value),
       };
     });
   });
@@ -323,8 +323,10 @@ export class PriceChart {
     return bar.open > 0 ? formatPercent(bar.close / bar.open - 1, { signed: true }) : '';
   }
 
+  protected readonly time = (value: string) => formatPoint(value);
+
   protected price(v: number): string {
-    return formatMoney(v);
+    return formatPrice(v, this.data().currency);
   }
 
   protected volume(v: number): string {

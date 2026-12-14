@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import type { SuggestedOrder } from '../../../../api/assistant-events';
+import { activeFormat, browserFormat } from '../../../../core/format/format';
 import { COPY } from '../copy';
 import { order } from '../testing';
 import { SuggestedOrderCard, approvalsLink, orderName } from './suggested-order-card';
@@ -16,6 +17,11 @@ function mount(o: SuggestedOrder, now = 0) {
 }
 
 describe('SuggestedOrderCard', () => {
+  beforeEach(() =>
+    activeFormat.set({ locale: 'en-GB', timeZone: 'Europe/Berlin', dateStyle: 'iso' }),
+  );
+  afterEach(() => activeFormat.set(browserFormat()));
+
   it('CHAT-GENUI-1: the only primary action is Review in Approvals, linked to the draft; there is no Approve', () => {
     const { el } = mount(order());
     const link = el.querySelector('a.btn') as HTMLAnchorElement;
