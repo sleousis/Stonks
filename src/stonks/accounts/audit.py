@@ -60,6 +60,23 @@ class AuditLog:
         note_audit_row()
         return int(cur.lastrowid or 0)
 
+    def record_admin_read(
+        self,
+        actor: str,
+        what: str,
+        *,
+        target_kind: str = "user",
+        target_id: str | None = None,
+        details: Mapping[str, Any] | None = None,
+        ip: str | None = None,
+    ) -> int:
+        """One ``admin.read.<what>`` row: an admin read identity data or
+        totals of other people (REQ-ACCT-TEN-7). ``target_id``: the one
+        person read, none for a list or a sum."""
+        return self.record(
+            actor, f"admin.read.{what}", target_kind, target_id, details=details, ip=ip
+        )
+
     def for_portfolio(self, scope: Scope, portfolio_id: str) -> list[AuditEntry]:
         owned_portfolio(self._state, scope, portfolio_id)
         rows = self._state.sql(

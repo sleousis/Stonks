@@ -77,10 +77,11 @@ class PeopleService:
             email_works=self._signup.mailer.available,
         )
 
-    def attention(self, principal: Principal) -> list[Attention]:
+    def attention(self, principal: Principal, *, ip: str | None = None) -> list[Attention]:
         """Everyone with a problem to fix, those who cannot sign in first.
-        Notes do not count."""
-        people = [Person(i.user, i.mfa_enrolled) for i in self._auth.list_users(principal)]
+        Notes do not count. Each read is audited (REQ-ACCT-TEN-7)."""
+        listed = self._auth.list_users(principal, ip=ip, what="attention")
+        people = [Person(i.user, i.mfa_enrolled) for i in listed]
         with self._ctx.state() as state:
             health = run_checks(self._checks(state), people)
         out = []
@@ -128,7 +129,9 @@ class PeopleService:
         return sent.deliveries
 
     def _person(self, principal: Principal, user_id: str) -> Person:
-        for info in self._auth.list_users(principal):
-            if info.user.id == user_id:
-                return Person(info.user, info.mfa_enrolled)
-        raise NotFoundError("this account no longer exists")
+        require(principal, Permission.USERS_READ)
+        try:
+            info = self._auth.sign_in_info_for(user_id)
+        except NotFoundError:
+            raise NotFoundError("this account no longer exists") from None
+        return Person(info.user, info.mfa_enrolled)

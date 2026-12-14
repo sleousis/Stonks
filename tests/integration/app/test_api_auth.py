@@ -117,10 +117,10 @@ def test_login_sets_secure_httponly_cookies_and_needs_second_factor(remote, sett
     resp = remote.post("/api/auth/login", json={"email": "alice@example.com", "password": PASSWORD})
     assert resp.status_code == 200
     cookies = resp.headers.get_list("set-cookie")
-    session_cookie = next(c for c in cookies if c.startswith("stonks_session="))
+    session_cookie = next(c for c in cookies if c.startswith("__Host-stonks_session="))
     assert "HttpOnly" in session_cookie and "Secure" in session_cookie
     assert "samesite=lax" in session_cookie.lower()
-    csrf_cookie = next(c for c in cookies if c.startswith("stonks_csrf="))
+    csrf_cookie = next(c for c in cookies if c.startswith("__Host-stonks_csrf="))
     assert "HttpOnly" not in csrf_cookie
     # Password alone opens nothing.
     me = remote.get("/api/auth/me")

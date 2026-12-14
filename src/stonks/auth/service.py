@@ -28,6 +28,7 @@ import hmac
 import json
 import re
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
@@ -63,6 +64,7 @@ from stonks.auth.errors import (
     AuthNotConfigured,
     CsrfFailed,
     InvalidCredentials,
+    MfaLocked,
     MfaRequired,
     NotAuthenticated,
     PermissionDenied,
@@ -92,6 +94,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import ROLE_SCOPES, ApiScope, Principal
 from stonks.auth.recovery import generate_codes, hash_code
 from stonks.auth.settings import AuthSettings
+from stonks.auth.token_uses import TokenUse, last_uses, record_use
 from stonks.auth.totp import Totp
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
@@ -111,6 +114,10 @@ _TOUCH_EVERY = timedelta(seconds=60)
 
 #: The longest a personal API token lasts, and its default (REQ-ACCT-TOK-8).
 TOKEN_MAX_DAYS = 365
+
+#: A working token unused this long is flagged to its owner and the admins
+#: (REQ-ACCT-TOK-9).
+TOKEN_STALE_DAYS = 90
 
 #: Days before expiry the owner is told (the ``api_housekeeping`` job).
 TOKEN_NOTICE_DAYS = 7
@@ -232,9 +239,11 @@ class ApiTokenInfo:
     revoked_at: str | None
     #: MCP tool groups the token may use (roadmap 23.8); None means every group.
     toolsets: tuple[str, ...] | None = None
+    #: Still works and was not used for :data:`TOKEN_STALE_DAYS` days.
+    stale: bool = False
 
     @classmethod
-    def from_row(cls, row: Any) -> ApiTokenInfo:
+    def from_row(cls, row: Any, *, now: datetime | None = None) -> ApiTokenInfo:
         return cls(
             id=row["id"],
             user_id=row["user_id"],
@@ -245,6 +254,7 @@ class ApiTokenInfo:
             expires_at=row["expires_at"],
             revoked_at=row["revoked_at"],
             toolsets=_toolsets(row["toolsets"]),
+            stale=now is not None and _stale_token(row, now),
         )
 
 
@@ -275,10 +285,17 @@ class UserAuthInfo:
     mfa_enrolled: bool
     #: Passkeys the person added (sign-in and step-up with them).
     passkeys: int = 0
-    #: The newest use of any of the person's API tokens (admin list only).
+    #: The newest use of any of the person's API tokens.
     last_token_used_at: str | None = None
-    #: No sign-in and no token use for ``dormant_days`` (admin list only).
+    #: No sign-in and no token use for ``dormant_days``.
     dormant: bool = False
+    #: Too many wrong codes in a row: no code works until an admin resets.
+    mfa_locked: bool = False
+    #: Working API tokens nobody used for :data:`TOKEN_STALE_DAYS` days.
+    stale_tokens: int = 0
+    #: Where the sign-up came from in words (``Tailscale``, ``Internet``),
+    #: from the IP on its ``signup.created`` audit row (sign-ups list only).
+    signup_place: str | None = None
 
 
 class AuthService:
@@ -350,8 +367,8 @@ class AuthService:
     @staticmethod
     def _auth_row(state: SqliteState, user_id: str) -> Any:
         rows = state.sql(
-            "SELECT password_hash, totp_secret_enc, mfa_enrolled_at, totp_last_step"
-            " FROM users WHERE id = ?",
+            "SELECT password_hash, totp_secret_enc, mfa_enrolled_at, totp_last_step,"
+            " mfa_locked_at FROM users WHERE id = ?",
             [user_id],
         )
         if not rows:
@@ -554,23 +571,28 @@ class AuthService:
 
     # ---- bearer tokens ---------------------------------------------------------
 
-    def principal_for_bearer(self, token: str, *, ip: str | None = None) -> Principal:
+    def principal_for_bearer(
+        self, token: str, *, ip: str | None = None, route_group: str | None = None
+    ) -> Principal:
         """The principal of a bearer token. Failed tokens are limited per
         client IP like failed sign-ins (REQ-API-AUTH-19): past the limit a
         wrong token is 429 until the window ends. The token is checked
         first, so a good one always works, also next to a broken client on
         the same address. Tokens are long random values, so that tells a
-        guesser nothing."""
+        guesser nothing. ``route_group`` (the part of the API a request is
+        for) adds the request to the token's use log."""
         try:
             if looks_like_api_token(token):
-                return self._principal_for_api_token(token)
+                return self._principal_for_api_token(token, ip=ip, route_group=route_group)
             return self._principal_for_legacy(token)
         except NotAuthenticated:
             if ip:
                 self._count_failed_token(ip)
             raise
 
-    def _principal_for_api_token(self, token: str) -> Principal:
+    def _principal_for_api_token(
+        self, token: str, *, ip: str | None, route_group: str | None
+    ) -> Principal:
         token_id = parse_api_token(token)
         if token_id is None:
             raise NotAuthenticated()
@@ -607,6 +629,10 @@ class AuthService:
                     "api_token",
                     token_id,
                     credential=Credential("token", token_id),
+                )
+            if route_group is not None:
+                record_use(
+                    state, token_id=token_id, user_id=user.id, now=now, ip=ip, group=route_group
                 )
         return Principal.create(
             user_id=user.id,
@@ -925,6 +951,11 @@ class AuthService:
             if row["mfa_enrolled_at"] is None:
                 self._release(state, attempt)
                 raise ConflictError("no second factor is set up yet; enrol first")
+            if row["mfa_locked_at"] is not None:
+                # Checked before the code, so a right one is refused too and
+                # a recovery code is not spent.
+                self._release(state, attempt)
+                raise MfaLocked()
             ok, method = self._spend_factor(
                 state, info.user.id, row, code=code, recovery_code=recovery_code
             )
@@ -937,9 +968,12 @@ class AuthService:
                     details={"method": method},
                     ip=ip,
                 )
+                if self._count_wrong_code(state, info.user.id, ip=ip, user_agent=user_agent):
+                    raise MfaLocked()
                 raise InvalidCredentials("wrong code")
             with state.transaction():
                 self._succeeded(state, attempt)
+                state.execute("UPDATE users SET mfa_failures = 0 WHERE id = ?", [info.user.id])
                 notice = (
                     self._sign_in_notice(state, info, key, attempt, ip=ip, user_agent=user_agent)
                     if info.pending
@@ -1005,7 +1039,8 @@ class AuthService:
         the account has none, else the method that passed. Counts toward
         the same second-factor limit as a sign-in. Raises
         :class:`SecondFactorNeeded` when neither code was sent and
-        :class:`InvalidCredentials` for a wrong one."""
+        :class:`InvalidCredentials` for a wrong one. Wrong codes count
+        toward the lifetime cap too (REQ-ACCT-MFA-10)."""
         with self._state() as state:
             # A lost second factor whose wait is over no longer stands in
             # the way of a person who lost the password too (REQ-ACCT-REG-15).
@@ -1020,12 +1055,18 @@ class AuthService:
             user = UserRepository(state).get(user_id)
             key = (user.email or user.id).lower()
             attempt = self._reserve(state, key, ip, "mfa")
+            if row["mfa_locked_at"] is not None:
+                # Checked before the code, so a right one is refused too and
+                # a recovery code is not spent.
+                self._release(state, attempt)
+                raise MfaLocked()
             ok, method = self._spend_factor(
                 state, user_id, row, code=code, recovery_code=recovery_code
             )
             with state.transaction():
                 if ok:
                     self._succeeded(state, attempt)
+                    state.execute("UPDATE users SET mfa_failures = 0 WHERE id = ?", [user_id])
                 AuditLog(state).record(
                     f"user:{user_id}",
                     "auth.mfa.reset_check" if ok else "auth.mfa.failed",
@@ -1035,8 +1076,42 @@ class AuthService:
                     ip=ip,
                 )
             if not ok:
+                if self._count_wrong_code(state, user_id, ip=ip, user_agent=None):
+                    raise MfaLocked()
                 raise InvalidCredentials("wrong code")
             return method
+
+    def _count_wrong_code(
+        self, state: SqliteState, user_id: str, *, ip: str | None, user_agent: str | None
+    ) -> bool:
+        """One more wrong code in a row. True when it reached the lifetime
+        cap: codes are then off until an admin resets the second factor."""
+        with state.transaction():
+            [row] = state.execute(
+                "UPDATE users SET mfa_failures = mfa_failures + 1 WHERE id = ?"
+                " RETURNING mfa_failures",
+                [user_id],
+            ).fetchall()
+            failures = int(row[0])
+            if failures < self.settings.max_consecutive_code_failures:
+                return False
+            locked = state.execute(
+                "UPDATE users SET mfa_locked_at = ? WHERE id = ? AND mfa_locked_at IS NULL",
+                [_iso(self._now()), user_id],
+            )
+            if locked.rowcount == 1:
+                AuditLog(state).record(
+                    f"user:{user_id}",
+                    "auth.mfa.locked",
+                    "user",
+                    user_id,
+                    details={"failures": failures},
+                    ip=ip,
+                )
+                self._notify(
+                    state, SecurityNotice(user_id, "mfa_locked", ip=ip, user_agent=user_agent)
+                )
+        return True
 
     def _sign_in_notice(
         self,
@@ -1625,7 +1700,22 @@ class AuthService:
                 "SELECT * FROM api_tokens WHERE user_id = ? ORDER BY created_at, id",
                 [principal.user_id],
             )
-        return [ApiTokenInfo.from_row(r) for r in rows]
+        now = self._now()
+        return [ApiTokenInfo.from_row(r, now=now) for r in rows]
+
+    def token_uses(self, principal: Principal, token_id: str) -> list[TokenUse]:
+        """The last uses of one of the caller's tokens, newest first
+        (revoked tokens too: that is when a person looks). Another person's
+        token reads as not found, for admins as well."""
+        require(principal, Permission.ACCOUNT_SELF)
+        with self._state() as state:
+            owned = state.sql(
+                "SELECT 1 FROM api_tokens WHERE id = ? AND user_id = ?",
+                [token_id, principal.user_id],
+            )
+            if not owned:
+                raise NotFoundError(f"token {token_id!r} not found")
+            return last_uses(state, token_id)
 
     def revoke_token(self, principal: Principal, token_id: str, *, ip: str | None = None) -> None:
         """Another user's token reads as not found. Any credential of the
@@ -1654,32 +1744,56 @@ class AuthService:
 
     # ---- user administration (admins, step-up) ---------------------------------
 
-    def list_users(self, principal: Principal) -> list[UserAuthInfo]:
-        """Identity and status only: admins never see holdings here."""
+    def list_users(
+        self, principal: Principal, *, ip: str | None = None, what: str = "users"
+    ) -> list[UserAuthInfo]:
+        """Identity and status only: admins never see holdings here. Every
+        read is audited as ``admin.read.<what>`` (REQ-ACCT-TEN-7)."""
         require(principal, Permission.USERS_READ)
         with self._state() as state:
-            users = UserRepository(state).list_all()
-            enrolled = {
-                r["id"] for r in state.sql("SELECT id FROM users WHERE mfa_enrolled_at IS NOT NULL")
-            }
-            token_use = {
-                r["user_id"]: r["used"]
-                for r in state.sql(
-                    "SELECT user_id, MAX(last_used_at) AS used FROM api_tokens"
-                    " WHERE last_used_at IS NOT NULL GROUP BY user_id"
-                )
-            }
-        cutoff = self._now() - timedelta(days=self.settings.dormant_days)
+            users = [u for u in UserRepository(state).list_all() if u.kind == "human"]
+            out = self.sign_in_info(state, users)
+            AuditLog(state).record_admin_read(
+                principal.actor, what, details={"count": len(out)}, ip=ip
+            )
+        return out
+
+    def sign_in_info(self, state: SqliteState, users: Iterable[User]) -> list[UserAuthInfo]:
+        """``users`` with what the People page shows about their sign-in."""
+        now = self._now()
+        factor = {
+            r["id"]: r for r in state.sql("SELECT id, mfa_enrolled_at, mfa_locked_at FROM users")
+        }
+        stale = Counter(
+            r["user_id"]
+            for r in state.sql("SELECT * FROM api_tokens WHERE revoked_at IS NULL")
+            if _stale_token(r, now)
+        )
+        token_use = {
+            r["user_id"]: r["used"]
+            for r in state.sql(
+                "SELECT user_id, MAX(last_used_at) AS used FROM api_tokens"
+                " WHERE last_used_at IS NOT NULL GROUP BY user_id"
+            )
+        }
+        cutoff = now - timedelta(days=self.settings.dormant_days)
         return [
             UserAuthInfo(
                 u,
-                u.id in enrolled,
+                mfa_enrolled=factor[u.id]["mfa_enrolled_at"] is not None,
+                mfa_locked=factor[u.id]["mfa_locked_at"] is not None,
+                stale_tokens=stale[u.id],
                 last_token_used_at=token_use.get(u.id),
                 dormant=_dormant(u, token_use.get(u.id), cutoff),
             )
             for u in users
-            if u.kind == "human"
         ]
+
+    def sign_in_info_for(self, user_id: str) -> UserAuthInfo:
+        """One person, for a caller that checks the permission and audits."""
+        with self._state() as state:
+            [info] = self.sign_in_info(state, [self._human(UserRepository(state), user_id)])
+        return info
 
     def set_display_name(
         self, principal: Principal, display_name: str, *, ip: str | None = None
@@ -1721,8 +1835,7 @@ class AuthService:
             if user.deleted:
                 raise ConflictError("this account was deleted")
             if user.email == address:
-                enrolled = self._auth_row(state, user_id)["mfa_enrolled_at"] is not None
-                return UserAuthInfo(user, enrolled)
+                return self.sign_in_info(state, [user])[0]
             taken = state.sql(
                 "SELECT id FROM users WHERE email = ? AND id <> ?", [address, user_id]
             )
@@ -1741,9 +1854,8 @@ class AuthService:
                 ip=ip,
             )
             self._notify(state, SecurityNotice(user_id, "email_changed"))
-            updated = repo.get(user_id)
-            enrolled = self._auth_row(state, user_id)["mfa_enrolled_at"] is not None
-        return UserAuthInfo(user=updated, mfa_enrolled=enrolled)
+            [info] = self.sign_in_info(state, [repo.get(user_id)])
+        return info
 
     def create_user(
         self,
@@ -1847,8 +1959,8 @@ class AuthService:
                 if status == "disabled":
                     self._end_everything(state, user_id, actor=actor)
             updated = repo.get(user_id)
-            enrolled = self._auth_row(state, user_id)["mfa_enrolled_at"] is not None
-        return UserAuthInfo(user=updated, mfa_enrolled=enrolled)
+            [info] = self.sign_in_info(state, [updated])
+        return info
 
     def locked_seconds(self, emails: Iterable[str]) -> dict[str, int]:
         """The people locked out after failed sign-ins, with the seconds
@@ -1956,7 +2068,7 @@ class AuthService:
         self._notify(state, SecurityNotice(user_id, "mfa_reset"))
         state.execute(
             "UPDATE users SET totp_secret_enc = NULL, mfa_enrolled_at = NULL,"
-            " totp_last_step = NULL WHERE id = ?",
+            " totp_last_step = NULL, mfa_failures = 0, mfa_locked_at = NULL WHERE id = ?",
             [user_id],
         )
         state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user_id])
@@ -2149,6 +2261,18 @@ class AuthService:
             self._drop_telegram(state, user.id, actor=actor, reason="password_reset")
             AuditLog(state).record(actor, "auth.password.reset", "user", user.id)
             return user
+
+
+def _stale_token(row: Any, now: datetime) -> bool:
+    """A token that still opens something and was not used (or, never used,
+    not made) in the last :data:`TOKEN_STALE_DAYS` days."""
+    if row["revoked_at"] is not None:
+        return False
+    expires = _parse(row["expires_at"])
+    if expires is not None and now >= expires:
+        return False
+    last = _parse(row["last_used_at"] or row["created_at"])
+    return last is not None and now - last >= timedelta(days=TOKEN_STALE_DAYS)
 
 
 _TOOLSET = re.compile(r"^[a-z][a-z0-9_]{0,63}$")

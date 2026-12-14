@@ -28,7 +28,7 @@ The second factor is required for every person. There is no way to skip it.
 
 Emails are stored and matched in lower case, so `Alice@Example.com` and `alice@example.com` are the same account.
 
-Cookies: `stonks_session` is `HttpOnly; Secure; SameSite=Lax`. `stonks_csrf` is readable by the app. Send its value as `X-CSRF-Token` on every POST, PUT, PATCH and DELETE made with the cookie.
+Cookies: `__Host-stonks_session` is `HttpOnly; Secure; SameSite=Lax`. `__Host-stonks_csrf` is readable by the app. Send its value as `X-CSRF-Token` on every POST, PUT, PATCH and DELETE made with the cookie. The `__Host-` prefix makes the browser keep them only when this exact host set them over a secure connection, so a page on a sibling subdomain cannot plant one. With `cookie_secure = false` (plain http in tests) the names are `stonks_session` and `stonks_csrf`, because a browser refuses the prefix without `Secure`. The server reads only the names of the current mode, so everyone signs in once more after the update that added the prefix.
 
 ## Signed-in devices and security alerts
 
@@ -145,6 +145,10 @@ Some actions need a second factor checked in the last 10 minutes: user admin, a 
 
 Create one in the browser with `POST /api/auth/tokens` (name, scopes, expiry in days). Every token expires: after 365 days by default, and never later. A token cannot be made without an end date. Seven days before a token expires, its owner gets a notification (the daily `api_housekeeping` job). The token looks like `stk_<id>_<secret>` and is shown once. Only its SHA-256 is stored. List with `GET /api/auth/tokens`, revoke with `DELETE /api/auth/tokens/{id}`. Use it as `Authorization: Bearer stk_...`, for example in the MCP server's `STONKS_MCP_TOKEN`.
 
+**Last uses.** Profile, API tokens, Last uses shows the last 20 uses of a token: the time, the address and the part of the API (`GET /api/auth/tokens/{id}/uses`, signed-in browser only). Calls from one address to one part of the API within a minute count as one use. An address you do not know means the token leaked: revoke it.
+
+**Unused tokens.** A working token nobody used for 90 days is flagged on its owner's Profile and, as a count, under People for admins. A token that was never used counts from the day it was made.
+
 A token's MCP tool groups (`toolsets`) are not a boundary. They only pick which tools `stonks mcp` offers, and the REST API does not check them. Scopes and the user's role are the boundary. See [docs/mcp.md](mcp.md).
 
 ## Job event streams
@@ -201,6 +205,10 @@ Failed bearer tokens (a wrong, revoked or expired `stk_...` token, or a wrong sh
 When one is full, tries get `429` with a `Retry-After` header. A right password resets the password counter only. The code counter resets only on a right code, so a stolen password does not buy more code guesses. A TOTP code is never accepted twice.
 
 If the account database is held by another writer for longer than its busy timeout (10 seconds), sign-in and token checks answer `503 busy` with `Retry-After` instead of waiting longer or failing with a database error.
+
+**Wrong codes in a row.** After 100 wrong codes in a row on one account, over any length of time, codes are off for it (`403 mfa_locked`, `[auth] max_consecutive_code_failures`). App codes and recovery codes count together, and a right one starts the count again. A right code no longer helps then: an admin resets the second factor under People, or a sole admin runs `stonks users reset-2fa` on the server. A passkey still signs in, because it cannot be guessed. The person gets a security alert, the audit log keeps `auth.mfa.locked`, and People shows **Codes off**.
+
+**The phone's clock.** An app code lasts 30 seconds. When the phone's clock is further off, every code fails. After three wrong codes in a row the code screen says so and how to fix it.
 
 Each try is counted before the slow check runs, in one locked write. So a burst of parallel tries gets no more guesses than the limit. The TOTP step is claimed with one conditional update, so of two parallel checks of the same code only one wins.
 
@@ -266,7 +274,7 @@ Without the key no second factor opens, so nobody can finish signing in. Put a n
 
 Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled.
 
-A disable also unlinks the person's Telegram chat and turns off their push devices, in the same step. Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens and turn push and Telegram on again. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings.
+A disable also unlinks the person's Telegram chat and turns off their push devices, in the same step. Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens and turn push and Telegram on again. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings. Each read across people leaves an `admin.read.*` row in the audit log with who read it and from where: the people list, who needs attention, the sign-ups list, the totals, the Insights totals, and one person's real-money status or quotas. The count of waiting sign-ups in the menu names nobody and leaves none.
 
 ## Sign-up
 
@@ -472,6 +480,7 @@ The `[auth]` section of `config/default.toml`. Each value can be overridden by `
 | `step_up_minutes` | 10 |
 | `max_failures` | 5 |
 | `failure_window_minutes` | 15 |
+| `max_consecutive_code_failures` | 100 (5 to 100) |
 | `totp_issuer` | Stonks |
 
 Secrets stay in the environment only: `STONKS_SECRET_KEYS`, `STONKS_API_TOKEN`, `STONKS_MCP_TOKEN`, `STONKS_CLI_TOKEN`, `STONKS_SCHEDULER_TOKEN`. See `.env.example`.

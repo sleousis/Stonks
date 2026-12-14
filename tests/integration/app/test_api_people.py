@@ -135,7 +135,7 @@ def test_only_admins_open_the_portal(client, settings, pat, admin):
     assert client.get("/api/people").status_code == 403
 
 
-def test_each_opening_is_audited_and_the_list_is_not(client, admin, pat, db):
+def test_each_opening_is_audited_and_so_is_the_list(client, admin, pat, db):
     client.get("/api/people")
     _person(client, pat)
     _person(client, pat)
@@ -144,6 +144,17 @@ def test_each_opening_is_audited_and_the_list_is_not(client, admin, pat, db):
         rows = state.sql("SELECT * FROM audit_log WHERE action = 'people.opened'")
     assert [(r["target_kind"], r["target_id"]) for r in rows] == [("user", pat)] * 2
     assert all(r["actor"].startswith("user:") and r["ip"] for r in rows)
+    # The list names people too (REQ-ACCT-TEN-7). A page leaves its own row only.
+    with db() as state:
+        reads = state.sql("SELECT * FROM audit_log WHERE action LIKE 'admin.read.%'")
+    assert [(r["action"], r["target_id"]) for r in reads] == [("admin.read.attention", None)]
+
+
+def test_codes_turned_off_are_a_problem_that_blocks_sign_in(client, admin, pat, db):
+    with db() as state:
+        state.execute("UPDATE users SET mfa_locked_at = ? WHERE id = ?", [_iso(days=1), pat])
+    [problem] = [p for p in _person(client, pat)["problems"] if p["level"] == "blocked"]
+    assert problem["code"] == "codes_off" and "reset their authenticator app" in problem["fix"]
 
 
 # ---- the health summary -----------------------------------------------------------

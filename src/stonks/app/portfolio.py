@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
 
-from stonks.accounts import AccountsError, NotFound, PortfolioRepository, owned_portfolio
+from stonks.accounts import AccountsError, AuditLog, NotFound, PortfolioRepository, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.book_stamp import BookStamped
@@ -616,9 +616,10 @@ class PortfolioService:
             for r in rows
         }
 
-    def totals(self, principal: Principal) -> PortfolioTotalsView:
+    def totals(self, principal: Principal, *, ip: str | None = None) -> PortfolioTotalsView:
         """Cash and value of every active portfolio, each converted to the
-        totals currency, with paper and real-money books apart (admins)."""
+        totals currency, with paper and real-money books apart (admins).
+        Every read is audited (REQ-ACCT-TEN-7)."""
         require(principal, Permission.PORTFOLIO_TOTALS)
         with self._ctx.state() as state:
             books = state.sql(TOTALS_PORTFOLIOS_SQL)
@@ -636,6 +637,9 @@ class PortfolioService:
             runs = state.sql(
                 "SELECT id, status, finished_at, summary_json FROM tick_runs"
                 " WHERE finished_at IS NOT NULL ORDER BY finished_at DESC, rowid DESC LIMIT 1"
+            )
+            AuditLog(state).record_admin_read(
+                principal.actor, "totals", target_kind="portfolio", ip=ip
             )
         owners = {str(r["owner_id"]) for r in books}
         hidden = totals_suppressed(owners, principal.user_id)

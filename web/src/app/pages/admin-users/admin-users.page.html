@@ -199,10 +199,14 @@
         <ng-template appCell="status" [appCellOf]="sorted()" let-u>
           @if (u.status !== 'active') {
             <app-status-pill status="disabled" [label]="'Disabled' | t" />
+          } @else if (u.mfa_locked) {
+            <app-status-pill status="failed" tone="negative" [label]="'Codes off' | t" />
           } @else if (!u.mfa_enrolled) {
             <app-status-pill status="warn" tone="warn" [label]="'No authenticator' | t" />
           } @else if (u.dormant) {
             <app-status-pill status="warn" tone="warn" [label]="'Dormant' | t" />
+          } @else if (u.stale_tokens) {
+            <app-status-pill status="warn" tone="warn" [label]="'Unused token' | t" />
           } @else {
             <span class="muted">{{ 'Active' | t }}</span>
           }

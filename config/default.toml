@@ -944,6 +944,7 @@ step_up_minutes = 10.0            # sensitive actions need a second factor this 
 dormant_days = 90                 # the users list marks a person dormant after this long unseen
 max_failures = 5                  # per account, per second factor and per IP
 failure_window_minutes = 15.0
+max_consecutive_code_failures = 100  # wrong codes in a row, ever, before an admin must reset the second factor
 totp_issuer = "Stonks"
 passkeys_enabled = true           # passkeys and phone biometrics as the second factor
 # passkey_rp_id = "stonks.example.ts.net"   # unset: the host name the browser used

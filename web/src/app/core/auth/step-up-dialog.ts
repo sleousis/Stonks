@@ -15,6 +15,7 @@ import {
 import { Sheet } from '../../shared/ui/sheet';
 import { errorMessage } from '../http/api-error';
 import { TranslatePipe } from '../i18n/translate.pipe';
+import { WrongCodes } from './clock-hint';
 import { SessionService } from './session.service';
 import { StepUpService } from './step-up.service';
 import { passkeyErrorText } from './webauthn';
@@ -143,6 +144,8 @@ export class StepUpDialog {
   });
   protected readonly busy = signal(false);
   protected readonly passkeyReady = this.session.passkeyReady;
+  /** App codes refused in a row, for the clock hint (REQ-ACCT-MFA-11). */
+  private readonly wrongCodes = new WrongCodes();
 
   constructor() {
     effect(() => {
@@ -173,8 +176,9 @@ export class StepUpDialog {
     this.error.set(null);
     try {
       await this.stepUp.submit(this.useRecovery() ? { recovery_code: value } : { code: value });
+      this.wrongCodes.reset();
     } catch (err) {
-      this.error.set(errorMessage(err));
+      this.error.set(this.useRecovery() ? errorMessage(err) : this.wrongCodes.message(err));
       // The alert says what went wrong; the cursor goes back to the code, ready to retype.
       this.focusCode(true);
     } finally {

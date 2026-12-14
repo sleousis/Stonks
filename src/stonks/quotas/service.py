@@ -249,6 +249,16 @@ class QuotaService:
                 )
         return out
 
+    def overrides_for_admin(
+        self, user_id: str, *, actor: str, ip: str | None = None
+    ) -> dict[str, int | None]:
+        """:meth:`overrides` for an admin reading about a person, audited
+        (REQ-ACCT-TEN-7)."""
+        out = self.overrides(user_id)
+        with self._state() as state:
+            AuditLog(state).record_admin_read(actor, "quotas", target_id=user_id, ip=ip)
+        return out
+
     def overrides(self, user_id: str) -> dict[str, int | None]:
         with self._state() as state:
             rows = state.sql("SELECT quota_overrides_json FROM users WHERE id = ?", [user_id])

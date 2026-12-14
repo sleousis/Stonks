@@ -523,6 +523,48 @@ describe('LoginPage', () => {
     );
   });
 
+  it('names the phone clock after three wrong codes in a row (REQ-ACCT-MFA-11)', async () => {
+    const el = render({ step: 'code' });
+    (await nextRequest(controller, '/api/auth/mfa/enrol', 'POST')).flush(problem(409, 'conflict'), {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await settle();
+    const alert = () => el.querySelector('[role="alert"]')?.textContent ?? '';
+    for (let i = 1; i <= 3; i++) {
+      type(el, '#verify-code', `00000${i}`);
+      submit(el);
+      (await nextRequest(controller, '/api/auth/mfa/verify', 'POST')).flush(
+        problem(401, 'invalid_credentials'),
+        UNAUTHORIZED,
+      );
+      await settle();
+      expect(alert()).toContain('did not match');
+      if (i < 3) expect(alert()).not.toContain('clock');
+    }
+    expect(alert()).toContain("Your phone's clock may be off");
+    expect(alert()).toContain('Turn on automatic date and time');
+  });
+
+  it('sends a locked account to an admin (REQ-ACCT-MFA-10)', async () => {
+    const el = render({ step: 'code' });
+    (await nextRequest(controller, '/api/auth/mfa/enrol', 'POST')).flush(problem(409, 'conflict'), {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await settle();
+    type(el, '#verify-code', '000000');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/mfa/verify', 'POST')).flush(
+      problem(403, 'mfa_locked'),
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await settle();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'Ask an admin to reset your authenticator app.',
+    );
+  });
+
   /** The server answers that reads need no credential: local work and scripts. */
   function openMode() {
     TestBed.inject(SessionService)['statusSignal'].set('open');

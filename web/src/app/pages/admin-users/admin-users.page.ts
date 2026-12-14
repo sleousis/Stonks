@@ -246,10 +246,23 @@ export class AdminUsersPage {
           },
           {
             label: msg('Authenticator app'),
-            text: u.mfa_enrolled ? t('Set up') : t('Not set up'),
+            text: u.mfa_locked
+              ? t('Off after too many wrong codes. Reset it to let them sign in.')
+              : u.mfa_enrolled
+                ? t('Set up')
+                : t('Not set up'),
           },
           ...(u.dormant
             ? [{ label: msg('Dormant'), text: t('No sign-in and no token use for 90 days') }]
+            : []),
+          ...(u.stale_tokens
+            ? [
+                {
+                  label: msg('Tokens unused for 90 days'),
+                  text: String(u.stale_tokens),
+                  figure: true,
+                },
+              ]
             : []),
         ],
       },
@@ -345,11 +358,15 @@ export class AdminUsersPage {
 }
 
 /** The Status column's word: what needs a look, else Active. */
-export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled' | 'dormant'>): string {
+export function statusWord(
+  u: Pick<UserView, 'status' | 'mfa_enrolled' | 'mfa_locked' | 'dormant' | 'stale_tokens'>,
+): string {
   if (u.status !== 'active') return t('Disabled');
+  if (u.mfa_locked) return t('Codes off');
   if (!u.mfa_enrolled) return t('No authenticator');
   // No sign-in and no token use for 90 days (REQ-ACCT-ID-13): worth a look.
-  return u.dormant ? t('Dormant') : t('Active');
+  if (u.dormant) return t('Dormant');
+  return u.stale_tokens ? t('Unused token') : t('Active');
 }
 
 /** "Cannot sign in", "1 thing to fix", "3 things to fix". */

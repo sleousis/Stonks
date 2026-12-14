@@ -9171,5 +9171,22 @@
   "Could not load the service levels": "Δεν φορτώθηκαν τα επίπεδα υπηρεσίας",
   "Reading the service levels": "Διαβάζονται τα επίπεδα υπηρεσίας",
   "Error budget, {quarter}": "Περιθώριο σφαλμάτων, {quarter}",
-  "The error budget is how many misses the target leaves room for in a quarter. Time the server was off counts as a miss.": "Το περιθώριο σφαλμάτων είναι πόσες αστοχίες αφήνει ο στόχος σε ένα τρίμηνο. Ο χρόνος που ο διακομιστής ήταν κλειστός μετράει ως αστοχία."
+  "The error budget is how many misses the target leaves room for in a quarter. Time the server was off counts as a miss.": "Το περιθώριο σφαλμάτων είναι πόσες αστοχίες αφήνει ο στόχος σε ένα τρίμηνο. Ο χρόνος που ο διακομιστής ήταν κλειστός μετράει ως αστοχία.",
+  "Your phone's clock may be off, and then every code fails. Turn on automatic date and time in the phone's settings, then enter the next code.": "Το ρολόι του τηλεφώνου σας μπορεί να μην είναι σωστό, και τότε κάθε κωδικός αποτυγχάνει. Ενεργοποιήστε την αυτόματη ημερομηνία και ώρα στις ρυθμίσεις του τηλεφώνου και μετά βάλτε τον επόμενο κωδικό.",
+  "Too many wrong codes, so codes are off for this account. Ask an admin to reset your authenticator app.": "Πάρα πολλοί λάθος κωδικοί, οπότε οι κωδικοί είναι απενεργοποιημένοι για αυτόν τον λογαριασμό. Ζητήστε από έναν διαχειριστή να επαναφέρει την εφαρμογή ταυτοποίησης.",
+  "Could not load the uses": "Δεν φορτώθηκαν οι χρήσεις",
+  "Loading the uses": "Φόρτωση χρήσεων",
+  "No uses noted yet.": "Δεν έχει καταγραφεί καμία χρήση ακόμη.",
+  "The last 20 uses. Revoke the token if you do not know an address.": "Οι τελευταίες 20 χρήσεις. Ανακαλέστε το token αν δεν αναγνωρίζετε κάποια διεύθυνση.",
+  "Last uses of {name}": "Τελευταίες χρήσεις του {name}",
+  "Last uses": "Τελευταίες χρήσεις",
+  "Hide uses": "Απόκρυψη χρήσεων",
+  "Not used for 90 days": "Δεν χρησιμοποιήθηκε για 90 ημέρες",
+  "Revoke it if nothing needs it.": "Ανακαλέστε το αν δεν το χρειάζεται τίποτα.",
+  "Codes off": "Κωδικοί ανενεργοί",
+  "Unused token": "Αχρησιμοποίητο token",
+  "Off after too many wrong codes. Reset it to let them sign in.": "Ανενεργή μετά από πάρα πολλούς λάθος κωδικούς. Κάντε επαναφορά για να μπορέσει να συνδεθεί.",
+  "Tokens unused for 90 days": "Token αχρησιμοποίητα για 90 ημέρες",
+  "Their sign-in codes are off after too many wrong codes in a row.": "Οι κωδικοί σύνδεσής τους είναι ανενεργοί μετά από πάρα πολλούς λάθος κωδικούς στη σειρά.",
+  "Ask if it was them. Then reset their authenticator app, and their password if it was not them.": "Ρωτήστε αν ήταν οι ίδιοι. Μετά κάντε επαναφορά της εφαρμογής ταυτοποίησης, και του κωδικού πρόσβασης αν δεν ήταν οι ίδιοι."
 }

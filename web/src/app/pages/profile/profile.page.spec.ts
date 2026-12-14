@@ -132,6 +132,35 @@ describe('ProfilePage', () => {
     await tick();
   });
 
+  it('flags a token unused for 90 days and shows its last uses (TOK-9, AUTH-20)', async () => {
+    const el = await render(TRADER, [{ ...TOKEN, stale: true }]);
+    const tokens = el.querySelector('#tokens')!;
+    expect(tokens.textContent).toContain('Not used for 90 days');
+    const toggle = tokens.querySelector<HTMLButtonElement>('.uses-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/auth/tokens/tok_1/uses')).flush(
+      page([
+        {
+          used_at: '2026-12-01T10:00:00Z',
+          ip: '203.0.113.9',
+          place: 'Internet',
+          route_group: 'portfolio',
+        },
+      ]),
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const uses = tokens.querySelector('app-token-uses')!.textContent;
+    expect(uses).toContain('203.0.113.9');
+    expect(uses).toContain('portfolio');
+    toggle.click();
+    fixture.detectChanges();
+    expect(tokens.querySelector('app-token-uses')).toBeNull();
+  });
+
   it('shows the account and the tokens', async () => {
     const el = await render();
     expect(el.textContent).toContain('ann@example.com');

@@ -333,6 +333,28 @@
                   }}</span>
                 }
                 <span class="row-meta dates">{{ tokenDates(t) }}</span>
+                @if (t.stale) {
+                  <app-status-pill
+                    status="warn"
+                    tone="warn"
+                    [label]="'Not used for 90 days' | t"
+                    [title]="'Revoke it if nothing needs it.' | t"
+                  />
+                }
+                @if (viaSession()) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-compact uses-toggle"
+                    [attr.aria-expanded]="usesOf() === t.id"
+                    [attr.aria-label]="'Last uses of {name}' | t: { name: t.name }"
+                    (click)="usesOf.set(usesOf() === t.id ? null : t.id)"
+                  >
+                    {{ usesOf() === t.id ? ('Hide uses' | t) : ('Last uses' | t) }}
+                  </button>
+                }
+                @if (usesOf() === t.id) {
+                  <app-token-uses [tokenId]="t.id" [name]="t.name" />
+                }
               </div>
               <button
                 type="button"

@@ -2371,7 +2371,8 @@ flowchart LR
   profile, pages behave as before), `signed-out`, `unreachable`.
 - **Session interceptor** (`core/auth/session.interceptor.ts`, after the
   error interceptor): adds `X-CSRF-Token` (from the sign-in response, else the
-  `stonks_csrf` cookie) to unsafe same-origin calls that ride on the cookie;
+  `__Host-stonks_csrf` cookie, or `stonks_csrf` without secure cookies) to
+  unsafe same-origin calls that ride on the cookie;
   401 `mfa_required` goes to the code screen; a 401 after being signed in
   goes to sign-in with `?next=`; 403 `step_up_required` opens the step-up
   prompt and retries once. `ApiError.code` holds the auth code. Every
@@ -2469,7 +2470,8 @@ flowchart LR
   orders really go to a live account (`broker` is `alpaca` or `ibkr`), the
   same answer the order paths use.
 - **Profile** (`pages/profile/`): account, password, new recovery codes and
-  API tokens (a new token is shown once). Sign-in and
+  API tokens (a new token is shown once). A token unused for 90 days carries a
+  pill, and Last uses opens its last 20 uses (`token-uses.ts`). Sign-in and
   security live here, not in Settings.
 - **Portfolios** (`pages/portfolios/`, a tab under Portfolio): "Your portfolios"
   lists each with its PAPER or LIVE stamp, renames one
@@ -2492,7 +2494,8 @@ flowchart LR
   enable, reset their authenticator, and reset their password (a sheet
   with the new password and their email typed to confirm). A password reset
   signs them out and stops their API tokens. Every change asks for a fresh
-  code.
+  code. The Status column flags what needs a look, the worst first: Disabled,
+  Codes off (100 wrong codes in a row), No authenticator, Unused token.
 
 Checked at 375px in Chromium: no sideways scroll and 44px targets on sign-in,
 set-up, home (trader and admin), profile, settings and users.
