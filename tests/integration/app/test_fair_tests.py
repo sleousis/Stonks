@@ -32,6 +32,7 @@ from stonks.app.tearsheets import (
     tear_sheet_sender,
 )
 from stonks.core.types import Portfolio
+from stonks.lab.backtesting import LAB_INITIAL_CASH
 from stonks.lab.lineage import LineageStore
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES
@@ -260,6 +261,16 @@ def test_the_same_result_again_adds_nothing_and_changed_data_is_said(services, s
         (1, False, False),
         (1, False, True),
     ]
+
+
+def test_a_lab_run_and_a_backtest_of_one_set_are_one_look(services, studio):
+    """The second one is the same result again, on the same data."""
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    lab = studio.submit_lab_run(draft.id, DraftLabRunRequest(**WINDOW, **LAB))
+    cash = _done(services, lab) and LAB_INITIAL_CASH
+    request = DraftBacktestRequest(**WINDOW, initial_cash=cash)
+    check = _done(services, studio.submit_backtest(draft.id, request)).result["checks"]
+    assert (check["n_checks"], check["new_check"], check["data_changed"]) == (1, False, False)
 
 
 @pytest.mark.parametrize(
