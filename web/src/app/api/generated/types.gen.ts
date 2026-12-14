@@ -11179,7 +11179,7 @@ export type ManualOrderRequest = {
     /**
      * Override Id
      *
-     * A one-time admin override that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed.
+     * A one-time override (yours) that leaves one blocked rule out for this order (REQ-PORT-PRE-11). Used once, when the order is placed.
      */
     override_id?: string | null;
     /**
@@ -18967,20 +18967,6 @@ export type Readiness = {
 };
 
 /**
- * RealMoneyGrantRequest
- */
-export type RealMoneyGrantRequest = {
-    /**
-     * Granted
-     */
-    granted: boolean;
-    /**
-     * Reason
-     */
-    reason: string;
-};
-
-/**
  * RealMoneyPathView
  *
  * Every gate left between paper and live for one portfolio, in order.
@@ -19018,18 +19004,6 @@ export type RealMoneyView = {
      * Blockers
      */
     blockers?: Array<string>;
-    /**
-     * Granted
-     */
-    granted: boolean;
-    /**
-     * Granted At
-     */
-    granted_at?: string | null;
-    /**
-     * Granted By
-     */
-    granted_by?: string | null;
     /**
      * Unlocked
      */
@@ -22438,7 +22412,7 @@ export type StarterInstallView = {
     /**
      * Universe
      *
-     * The trading universe this call set, or null when one was configured.
+     * The trading universe this call set, or null when it set none.
      */
     universe: Array<string> | null;
 };
@@ -23057,6 +23031,10 @@ export type StrategyDetail = {
      * Author
      */
     author?: string | null;
+    /**
+     * Can Manage
+     */
+    can_manage?: boolean;
     /**
      * Class Path
      */
@@ -26799,10 +26777,6 @@ export type UserView = {
      * Origin
      */
     origin?: 'admin' | 'self';
-    /**
-     * Real Money Granted
-     */
-    real_money_granted?: boolean;
     role: Role;
     /**
      * Signup Place
@@ -27902,6 +27876,12 @@ export type InsightsViewWritable = {
      * The headline value and day change, the same one /api/pnl carries.
      */
     day_change?: DayChangeView | null;
+    /**
+     * Enough History
+     *
+     * False with fewer than two snapshots: every return and drawdown is then empty, never 0 (REQ-BOOKS-PNL-14).
+     */
+    enough_history?: boolean;
     exposure: Exposure;
     /**
      * Fx Missing
@@ -27918,9 +27898,15 @@ export type InsightsViewWritable = {
     /**
      * Mwr
      *
-     * Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value).
+     * Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8).
      */
     mwr?: number | null;
+    /**
+     * Mwr Annualized
+     *
+     * True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return.
+     */
+    mwr_annualized?: boolean | null;
     /**
      * Net Flows
      *
@@ -34961,60 +34947,6 @@ export type GetUserRealMoneyResponses = {
 };
 
 export type GetUserRealMoneyResponse = GetUserRealMoneyResponses[keyof GetUserRealMoneyResponses];
-
-export type SetUserRealMoneyData = {
-    body: RealMoneyGrantRequest;
-    path: {
-        /**
-         * User Id
-         */
-        user_id: string;
-    };
-    query?: never;
-    url: '/api/auth/users/{user_id}/real-money';
-};
-
-export type SetUserRealMoneyErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Forbidden
-     */
-    403: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unprocessable Content
-     */
-    422: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
-     * Service Unavailable
-     */
-    503: ProblemDetails;
-};
-
-export type SetUserRealMoneyError = SetUserRealMoneyErrors[keyof SetUserRealMoneyErrors];
-
-export type SetUserRealMoneyResponses = {
-    /**
-     * Successful Response
-     */
-    200: RealMoneyView;
-};
-
-export type SetUserRealMoneyResponse = SetUserRealMoneyResponses[keyof SetUserRealMoneyResponses];
 
 export type ListBackupsData = {
     body?: never;

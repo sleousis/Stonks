@@ -319,8 +319,4 @@
 }
 
 <app-reset-password-sheet [person]="resetting()" (closed)="resetting.set(null)" />
-<app-change-email-sheet
-  [person]="emailing()"
-  (closed)="emailing.set(null)"
-  (changed)="reload()"
-/>
+<app-change-email-sheet [person]="emailing()" (closed)="emailing.set(null)" (changed)="reload()" />

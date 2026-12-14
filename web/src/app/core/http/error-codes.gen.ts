@@ -538,6 +538,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  state_busy: {
+    status: 503,
+    meaning: 'The database is busy with another write.',
+    action: 'Wait for the time in Retry-After and try again.',
+    refusal: false,
+    generic: false,
+  },
   step_up_required: {
     status: 403,
     meaning: 'This needs a fresh code from your authenticator app.',
