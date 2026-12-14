@@ -428,7 +428,8 @@ def register(t: ToolContext) -> None:
         since: Since = None, limit: Limit = 50, offset: Offset = 0
     ) -> dict[str, Any]:
         """Latest value, return and worst drawdown of every shadow strategy's
-        virtual portfolio."""
+        virtual portfolio: paper results. ``figures`` gives the period to
+        quote; when ``too_early`` is true quote only the days."""
         return await t.get(
             "/api/shadow/pnl", {"since": iso(since), "limit": limit, "offset": offset}
         )

@@ -1,9 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 
-import { wordsLocale } from '../../../core/format/format';
+import { personZone, wordsLocale } from '../../../core/format/format';
 import { activeLanguage } from '../../../core/i18n/language';
-
-export const DEFAULT_ZONE = 'Europe/Berlin';
 
 /**
  * Weekday and month words follow the console language (vocabulary.md):
@@ -22,17 +20,17 @@ function fmt(
   try {
     return new Intl.DateTimeFormat(locale, { ...opts, timeZone }).format(ms);
   } catch {
-    return new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: DEFAULT_ZONE }).format(ms);
+    return new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' }).format(ms);
   }
 }
 
 /** "14:02" in the person's zone (CHAT-MSG-7, CHAT-A11Y-12). */
-export function shortTime(ms: number, timeZone = DEFAULT_ZONE, locale = 'en-GB'): string {
+export function shortTime(ms: number, timeZone = personZone(), locale = 'en-GB'): string {
   return fmt(ms, { hour: '2-digit', minute: '2-digit', hour12: false }, timeZone, locale);
 }
 
 /** "Fri 5 Dec 2026, 14:02" for hover, focus and tap. */
-export function fullDate(ms: number, timeZone = DEFAULT_ZONE, locale = 'en-GB'): string {
+export function fullDate(ms: number, timeZone = personZone(), locale = 'en-GB'): string {
   return fmt(
     ms,
     {
@@ -52,7 +50,7 @@ export function fullDate(ms: number, timeZone = DEFAULT_ZONE, locale = 'en-GB'):
 /** "5 Dec" or "5 Dec 22:00" for as-of marks and stale lines. */
 export function dayMonth(
   ms: number,
-  timeZone = DEFAULT_ZONE,
+  timeZone = personZone(),
   locale = 'en-GB',
   withTime = false,
 ): string {
@@ -67,7 +65,7 @@ export function dayMonth(
 }
 
 /** The calendar day of an instant in a zone, "2026-12-05". */
-export function dayKey(ms: number, timeZone = DEFAULT_ZONE): string {
+export function dayKey(ms: number, timeZone = personZone()): string {
   return fmt(ms, { year: 'numeric', month: '2-digit', day: '2-digit' }, timeZone, 'en-CA');
 }
 
@@ -128,7 +126,7 @@ export function dayKey(ms: number, timeZone = DEFAULT_ZONE): string {
 })
 export class MessageTime {
   readonly at = input.required<number>();
-  readonly timeZone = input(DEFAULT_ZONE);
+  readonly timeZone = input(personZone());
   readonly locale = input('en-GB');
   protected readonly open = signal(false);
   protected readonly short = computed(() => shortTime(this.at(), this.timeZone(), this.locale()));

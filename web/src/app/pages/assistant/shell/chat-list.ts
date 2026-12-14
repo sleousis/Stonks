@@ -22,6 +22,7 @@ import { filterByTitle, groupChats } from './list-groups';
 import type { ChatSummary, SearchHit } from './models';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { personZone } from '../../../core/format/format';
 
 /** One search hit's snippet in three parts, so the match is a <mark> made by code. */
 export function splitHit(hit: SearchHit): [string, string, string] {
@@ -392,7 +393,7 @@ export class ChatList {
   private readonly doc = inject(DOCUMENT);
 
   readonly currentId = input<string | null>(null);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   readonly newChat = output<void>();
   readonly openChat = output<string>();
   readonly openHit = output<SearchHit>();

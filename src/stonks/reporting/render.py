@@ -167,6 +167,13 @@ def _strategy_section(panel: StrategyPanel) -> str:
             _tile("Trades", str(paper.trades)),
         ]
     )
+    # Every return says where it comes from and for which days (REQ-UX-DATA-5).
+    origin = "Paper" if paper.source == "shadow" else "Combined portfolio"
+    period = (
+        f'<p class="muted">{origin}, {paper.rows[0].day} to {paper.rows[-1].day}</p>'
+        if paper.rows
+        else ""
+    )
     gate_ok = bool(panel.gate) and all(c.passed for c in panel.gate)
     return (
         f'<section class="strategy" id="strategy-{_e(h.id)}">'
@@ -177,7 +184,7 @@ def _strategy_section(panel: StrategyPanel) -> str:
         f"<h3>Params</h3>{params}"
         f"<h3>Survival verdicts</h3>{reports}"
         f"<h3>{_e(paper_title)}</h3>"
-        f'<div class="tiles">{tiles}</div>{chart}'
+        f'{period}<div class="tiles">{tiles}</div>{chart}'
         f"<h3>Go-live gate {_badge(gate_ok)}</h3>{_gate_table(panel.gate)}"
         "</section>"
     )

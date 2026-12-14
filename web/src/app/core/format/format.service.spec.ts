@@ -37,12 +37,12 @@ describe('FormatService', () => {
     const svc = create();
     svc.update({ locale: 'de-DE' });
     expect(formatNumber(1234.5)).toBe('1.234,5');
-    expect(formatMoney(1234.5)).toMatch(/^1\.234,50\s\$$/);
+    expect(formatMoney(1234.5, { currency: 'USD' })).toMatch(/^1\.234,50\s\$$/);
     expect(formatPercent(0.0123)).toMatch(/^1,23\s%$/);
     expect(formatPercent(0.0123, { signed: true })).toMatch(/^\+1,23\s%$/);
 
     svc.update({ locale: 'en-US' });
-    expect(formatMoney(-1234.5)).toBe('-$1,234.50');
+    expect(formatMoney(-1234.5, { currency: 'USD' })).toBe('-$1,234.50');
     expect(formatPercent(0.0123)).toBe('1.23%');
   });
 
@@ -51,7 +51,8 @@ describe('FormatService', () => {
     svc.update({ locale: 'en-US' });
     expect(formatMoney(12.5, { currency: 'EUR' })).toBe('€12.50');
     expect(formatMoney(12.5, { currency: 'GBP', signed: true })).toBe('+£12.50');
-    expect(formatMoney(12.5, { currency: null })).toBe('$12.50');
+    // an unknown currency is never shown as dollars
+    expect(formatMoney(12.5, { currency: null })).toBe('12.50');
   });
 
   it('shows date-times in the chosen time zone', () => {

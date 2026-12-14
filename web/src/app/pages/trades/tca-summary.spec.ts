@@ -72,7 +72,8 @@ describe('TcaSummary', () => {
     expect(text).toContain('+12.3 bps');
     expect(text).toContain('3 of 4');
     expect(text).toContain('75% filled');
-    expect(text).toContain('$14.84'); // 12.34 shortfall + 2.50 missed fills
+    expect(text).toContain('14.84'); // 12.34 shortfall + 2.50 missed fills
+    expect(text).not.toContain('$14.84'); // not converted: no currency is claimed
     expect(el.querySelector('table')?.textContent).toContain('momentum-v3');
   });
 

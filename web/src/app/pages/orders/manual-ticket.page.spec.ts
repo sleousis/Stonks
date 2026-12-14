@@ -31,6 +31,7 @@ function result(over: Partial<ManualOrderResult> = {}): ManualOrderResult {
     order_type: 'market',
     limit_price: null,
     reference_price: 25,
+    currency: 'USD',
     status: 'preview',
     live: false,
     adjustments: [],
@@ -630,7 +631,9 @@ describe('ManualTicketPage', () => {
       { status: 404, statusText: 'Not Found' },
     );
     await settle();
-    expect(el.querySelector('.failure')?.textContent).toContain('no price for AAA.US');
+    expect(el.querySelector('.failure')?.textContent).toContain(
+      'No price for AAA.US. Reload the page to see what is there now.',
+    );
   });
 
   it('says a slow check is still running and that nothing was placed (REQ-EXEC-MAN-19)', async () => {
@@ -933,7 +936,7 @@ describe('ManualTicketPage', () => {
 
 describe('orderLines', () => {
   it('shows the smaller quantity next to the ask', () => {
-    const lines = orderLines(result({ quantity: 4, requested_quantity: 10 }), 'Book', 'USD');
+    const lines = orderLines(result({ quantity: 4, requested_quantity: 10 }), 'Book');
     expect(lines.map((l) => l.label)).toEqual([
       'Portfolio',
       'Ticker',
@@ -949,14 +952,26 @@ describe('orderLines', () => {
 
   it("shows the cost model's estimate on a paper ticket too (REQ-UX-MONEY-8)", () => {
     const costs = { spread_and_impact: 0.2, fees: 1, total: 1.2, model: 'cost_model' as const };
-    const lines = orderLines(result({ estimated_costs: costs }), 'Book', 'USD');
+    const lines = orderLines(result({ estimated_costs: costs }), 'Book');
     expect(lines.find((l) => l.label === 'Costs and fees')?.value).toBe('about $1.20');
   });
 
   it('says a paper market order fills at the last close (PO-16)', () => {
-    const paper = orderLines(result(), 'Book', 'USD');
+    const paper = orderLines(result(), 'Book');
     expect(paper.find((l) => l.label === 'Type')?.value).toBe('Market, fills at the last close');
-    const live = orderLines(result({ live: true }), 'Book', 'USD');
+    const live = orderLines(result({ live: true }), 'Book');
     expect(live.find((l) => l.label === 'Type')?.value).toBe('Market, at the next price');
+  });
+
+  it("names the instrument's currency on every price, not the portfolio's (REQ-UX-MONEY-10)", () => {
+    const lines = orderLines(
+      result({ currency: 'EUR', order_type: 'limit', limit_price: 9 }),
+      'Book',
+    );
+    const value = (label: string) => lines.find((l) => l.label === label)?.value;
+    expect(value('Type')).toBe('Limit at €9.00');
+    expect(value('Last close')).toContain('€');
+    expect(value('About')).toContain('€');
+    expect(lines.map((l) => l.value).join(' ')).not.toContain('$');
   });
 });

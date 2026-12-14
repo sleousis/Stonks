@@ -3,13 +3,16 @@
   <app-updated-ago [at]="auto.updatedAt()" />
 </div>
 
-@if (summaries.error(); as err) {
+@if (shown() && summaries.error()) {
+  <app-refresh-note (retry)="summaries.reload()" />
+}
+@if (!shown() && summaries.error()) {
   <app-error-state
     [title]="'Could not load the test books' | t"
-    [error]="err"
+    [error]="summaries.error()"
     (retry)="summaries.reload()"
   />
-} @else if (!summaries.hasValue()) {
+} @else if (!shown()) {
   <app-loading-state [label]="'Loading the test books' | t" [rows]="6" />
 } @else if (empty()) {
   <!-- One empty state for the whole view, no empty scaffolding (F56). -->
@@ -48,15 +51,19 @@
         }
       </header>
       <div class="section-body">
-        @if (real.error(); as err) {
-          <app-error-state [title]="realErrorTitle | t" [error]="err" (retry)="real.reload()" />
-        } @else if (series.error(); as err) {
+        @if (!realShown() && real.error()) {
+          <app-error-state
+            [title]="realErrorTitle | t"
+            [error]="real.error()"
+            (retry)="real.reload()"
+          />
+        } @else if (!seriesShown() && series.error()) {
           <app-error-state
             [title]="'Could not load the test books' | t"
-            [error]="err"
+            [error]="series.error()"
             (retry)="series.reload()"
           />
-        } @else if (!real.hasValue() || !seriesReady()) {
+        } @else if (!realShown() || !seriesReady()) {
           <app-loading-state [label]="'Loading the test books' | t" [rows]="6" />
         } @else if (chartSeries().length === 0) {
           <p class="muted">
@@ -66,6 +73,9 @@
             }}
           </p>
         } @else {
+          @if (real.error()) {
+            <app-refresh-note (retry)="real.reload()" />
+          }
           <app-time-series-chart
             [ariaLabel]="
               focus()
@@ -84,7 +94,7 @@
             }}
             @if (hiddenCount()) {
               {{
-                'The chart shows the {n} with the best return. The table below lists all of them.'
+                'The chart shows the {n} longest on trial. The table below lists all of them.'
                   | t: { n: strategyIds()?.length }
               }}
             }
@@ -111,7 +121,7 @@
         [rows]="rows()"
         [columns]="summaryColumns"
         [rowKey]="summaryKey"
-        [initialSort]="{ key: 'excess', dir: 'desc' }"
+        [initialSort]="{ key: 'days', dir: 'desc' }"
         [pageSize]="0"
       >
         <ng-template appCell="strategy_id" [appCellOf]="rows()" let-r>
@@ -121,7 +131,10 @@
           <app-status-pill [status]="r.status ?? 'shadow'" />
         </ng-template>
         <ng-template appCell="days" [appCellOf]="rows()" let-r>
-          <app-trial-meter [days]="r.days" />
+          <app-trial-meter [days]="r.days" [target]="r.figures?.min_days || 63" />
+        </ng-template>
+        <ng-template appCell="return" [appCellOf]="rows()" let-r>
+          <app-strategy-return [value]="trialReturn(r)" [figures]="r.figures" />
         </ng-template>
         <ng-template appCell="go_live" [appCellOf]="rows()" let-r>
           <a
@@ -168,7 +181,7 @@
             (change)="decisionStrategy.set($any($event.target).value)"
           >
             <option value="">{{ 'All strategies' | t }}</option>
-            @for (s of summaries.value().items; track s.strategy_id) {
+            @for (s of shown()?.items ?? []; track s.strategy_id) {
               <option [value]="s.strategy_id" [selected]="s.strategy_id === decisionStrategy()">
                 {{ name(s.strategy_id) }}
               </option>
@@ -185,10 +198,13 @@
         />
       </form>
       @let dp = decisionsPageShown();
-      @if (decisions.error(); as err) {
+      @if (dp && decisions.error()) {
+        <app-refresh-note (retry)="decisions.reload()" />
+      }
+      @if (!dp && decisions.error()) {
         <app-error-state
           [title]="'Could not load test book decisions' | t"
-          [error]="err"
+          [error]="decisions.error()"
           (retry)="decisions.reload()"
         />
       } @else if (!dp) {

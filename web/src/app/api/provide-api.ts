@@ -2,6 +2,7 @@ import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/
 import type { EnvironmentProviders, Provider } from '@angular/core';
 
 import { sessionInterceptor } from '../core/auth/session.interceptor';
+import { formErrorsInterceptor } from '../core/forms/form-focus.service';
 import { firstScreenInterceptor } from '../core/http/first-screen';
 import {
   authInterceptor,
@@ -25,7 +26,8 @@ import { client } from './generated/client.gen';
  * that succeeds is retried, never toasted), but for the contact interceptor,
  * which tells the connection watch whether Stonks answered, and the first
  * screen interceptor, innermost, which answers Today's first reads from their
- * one stream. The action feedback interceptor comes first: it marks the tapped button. Tests use it too, followed by
+ * one stream. The action feedback interceptor comes first: it marks the tapped button.
+ * The form errors interceptor marks the fields a refused write names. Tests use it too, followed by
  * provideHttpClientTesting().
  */
 export function provideApi(): (Provider | EnvironmentProviders)[] {
@@ -36,6 +38,7 @@ export function provideApi(): (Provider | EnvironmentProviders)[] {
         actionFeedbackInterceptor,
         authInterceptor,
         idempotencyInterceptor,
+        formErrorsInterceptor,
         errorInterceptor,
         loadWatchInterceptor,
         slowReadInterceptor,

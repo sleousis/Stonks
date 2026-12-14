@@ -200,7 +200,11 @@ export function registerShellCommands(): void {
           msg('Dry run finished'),
         );
       else if (jobBroke(last?.status))
-        toasts.error(last?.error ?? msg('The dry run failed.'), msg('Dry run failed'));
+        toasts.error(
+          last?.error ??
+            msg('The dry run failed. Try again. If it keeps happening, tell your admin.'),
+          msg('Dry run failed'),
+        );
     } catch {
       // The error interceptor already showed the API's message.
     }
@@ -222,7 +226,11 @@ export function registerShellCommands(): void {
       if (last?.status === 'succeeded')
         toasts.success(msg('The backup is checked and on disk.'), msg('Backup done'));
       else if (jobBroke(last?.status))
-        toasts.error(last?.error ?? msg('The backup failed.'), msg('Backup failed'));
+        toasts.error(
+          last?.error ??
+            msg('The backup failed. Try again. If it keeps happening, tell your admin.'),
+          msg('Backup failed'),
+        );
     } catch {
       // The error interceptor already showed the API's message.
     }

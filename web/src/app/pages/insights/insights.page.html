@@ -384,7 +384,8 @@
             @if (agreement.value().skipped.length) {
               <p class="hint">
                 {{
-                  'Could not load: {names}.' | t: { names: agreement.value().skipped.join(', ') }
+                  'Could not load: {names}. Reload the page to try again.'
+                    | t: { names: agreement.value().skipped.join(', ') }
                 }}
               </p>
             }
@@ -573,6 +574,9 @@
             "Sums only, each book converted to {currency}. Paper and real money are never added together. Admins never see anyone's holdings."
               | t: { currency: t.currency ?? 'EUR' }
           }}
+          @if (rates(t.fx_date); as line) {
+            <span data-testid="totals-rates">{{ line }}</span>
+          }
         </p>
       </div>
     </section>

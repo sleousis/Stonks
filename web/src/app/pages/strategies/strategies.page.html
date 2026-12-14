@@ -131,20 +131,24 @@
           <span class="num" aria-live="polite">{{ count }}</span>
         }
         <app-updated-ago [at]="auto.updatedAt()" />
-        @if (paper.error()) {
+        @if (noResults()) {
           <span class="paper-note">{{
             'Trial results could not be loaded, so those columns are empty.' | t
           }}</span>
         }
       </p>
 
-      @if (strategies.error(); as err) {
+      @if (refreshFailed()) {
+        <app-refresh-note (retry)="retryAll()" />
+      }
+
+      @if (!listShown() && strategies.error()) {
         <app-error-state
           [title]="'Could not load strategies' | t"
-          [error]="err"
+          [error]="strategies.error()"
           (retry)="strategies.reload()"
         />
-      } @else if (!strategies.hasValue()) {
+      } @else if (!listShown()) {
         <app-loading-state [label]="'Loading strategies' | t" [rows]="6" />
       } @else if (visible().length === 0 && !search().trim()) {
         <app-empty-state
@@ -200,6 +204,9 @@
               <app-status-pill status="warn" [label]="'Review due' | t" />
             }
           </ng-template>
+          <ng-template appCell="paper_return" [appCellOf]="visible()" let-s>
+            <app-strategy-return [value]="s.paper_return" [figures]="s.figures" />
+          </ng-template>
           <ng-template appCell="curve" [appCellOf]="visible()" let-s>
             @if (s.curve && s.curve.length > 1) {
               <app-sparkline class="spark" [values]="s.curve" />
@@ -208,7 +215,7 @@
             }
           </ng-template>
           <ng-template appCell="paper_days" [appCellOf]="visible()" let-s>
-            <app-days-ring [days]="s.paper_days" />
+            <app-days-ring [days]="s.paper_days" [target]="s.figures?.min_days || 63" />
           </ng-template>
           <ng-template appCell="following" [appCellOf]="visible()" let-s>
             @if (s.following; as f) {

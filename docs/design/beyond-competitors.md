@@ -1,6 +1,6 @@
 # Better than the competitors
 
-Status: plan, not built. Written 2026-12-14. The requirements are [LEAD](../requirements/lead.md), 217 rows in ten stages. The choices are LEAD9 to LEAD22 in [decisions.md](../requirements/decisions.md), made by Claude and open to the owner's change. Eight questions wait for the owner in [open-questions.md](../requirements/open-questions.md) (LEAD1 to LEAD8).
+Status: plan, not built. Written 2026-12-14. The requirements are [LEAD](../requirements/lead.md), 225 rows in ten stages, one of them in two parts. The choices are LEAD9 to LEAD22 in [decisions.md](../requirements/decisions.md), made by Claude and open to the owner's change. Ten questions wait for the owner in [open-questions.md](../requirements/open-questions.md) (LEAD1 to LEAD8, LEAD23 and LEAD24).
 
 Competitor facts were read on their official pages on 2026-12-14. "Excerpt" means only a search excerpt was seen. The links are in the [source list](../requirements/lead.md#sources). Nothing here is legal, tax or investment advice.
 
@@ -10,15 +10,15 @@ Stonks cannot beat these products on size. It can beat each of them on something
 
 | Competitor | It leads on | Stonks aims to be better at | The proof |
 |---|---|---|---|
-| QuantConnect | Brokers, second and tick data, futures, cloud | Saying why the real result differs from the test, in parts that add up | The parts sum to the gap within 1 basis point |
+| QuantConnect | Brokers, second and tick data, futures, cloud | Saying why the real result differs from the test | At most 10 basis points a month, or 20% of the gap, stay unexplained. A planted fee, missed fill and late price are each found |
 | Composer | 175,000 investors, 2,000+ shared strategies, a finished editor with AI | A library ordered by evidence, usable in the EU and with no broker | A test fails when a high return with weak evidence is listed first |
-| NautilusTrader | Engine speed, order books, venues | One decision path from test to real money, checked every day | A daily replay gives the same orders. A public benchmark shows our losses too |
-| Freqtrade | Live crypto on about a dozen exchanges | Few exchanges, each proven, with keys that cannot withdraw | No order sent twice in 1,000 fault runs per route |
-| Portfolio123 | 20 years of stock data, ranking tools | Saying per value how well the past is known | 99% match with the figures companies filed with the SEC |
+| NautilusTrader | Engine speed, order books, venues | Checking every day that the test still decides what the engine decided. It shares our aim of one strategy code for test and live, so that is no lead | A daily replay of each paper and real-money day, with an alert on any difference. A public benchmark shows our losses too |
+| Freqtrade | Live crypto on about a dozen exchanges | Few exchanges, each proven, with keys that cannot withdraw | A report each quarter counts real orders sent twice, target 0. Kraken keys that can withdraw are always refused |
+| Portfolio123 | 20 years of stock data, ranking tools | Saying per value how well the past is known | A grade on each value, 30 filings checked by hand, and the share of values the data vendor has changed since |
 
 The owner's six gaps come first, in the owner's order: a real-money record, regular investing, easy building, more brokers, live prices and intraday, live crypto and options.
 
-**The honest limit.** Code can close gaps 2 to 6. It cannot close gap 1. That needs the owner's account, the owner's money and about a year of trading days. Nothing in this plan makes a strategy profitable.
+**The honest limit.** Code can close gaps 2 to 6. It cannot close gap 1. That needs the owner's account, the owner's money, up to a year on paper first and then about a year of real trading days. Nothing in this plan makes a strategy profitable.
 
 ## 2. Where Stonks stands today
 
@@ -44,7 +44,7 @@ Beyond the gaps: statements loaded from the vendor are treated as first filed al
 
 **What we will do**
 
-- Run the same comparison for every real-money portfolio, add the model book, and split the gap by cause (REQ-LEAD-GAP-1, -2 and -10).
+- Run the same comparison for every real-money portfolio, add the model book, and split the gap by cause (REQ-LEAD-GAP-1, -2 and -10). One part is always what is left over, so the parts adding up proves nothing. The size of that part is the measure.
 - Prove each route with one shared suite before it may take live orders (REQ-LEAD-BRK-1 to -5).
 - Add futures for research and paper, sized by full contract value (REQ-LEAD-FUT-1 to -4).
 - Use ticks where they improve fills and cost estimates, for a few chosen tickers (REQ-LEAD-TICK-1 to -5).
@@ -54,9 +54,23 @@ Beyond the gaps: statements loaded from the vendor are treated as first filed al
 
 | Measure | QuantConnect | Stonks target |
 |---|---|---|
-| Live against test | Two curves and a list of causes | Parts that add up within 1 basis point |
-| Orders sent twice | We saw no figure | 0 in 1,000 fault runs per adapter, in public code |
-| Price to trade live | From USD 84 a month | No platform fee |
+| Live against test | Two curves and a list of causes | Unexplained part at most 10 basis points a month or 20% of the gap, and three planted causes each found |
+| Orders sent twice | We saw no figure, which is not a win for us | 0 among real orders, counted each quarter (REQ-LEAD-BRK-13) |
+| Monthly cost to trade live | From USD 84 in its cloud, with minute data for US stocks in every plan | About 100 for the data plan. Not cheaper |
+
+Before any real order exists, each adapter also runs 1,000 generated fault runs. They use fake brokers, and 0 in 1,000 only shows a rate below about 0.3%.
+
+**On price we do not win.** The full comparison:
+
+| Product | The software | Data | Together per month |
+|---|---|---|---|
+| QuantConnect cloud | USD 84 | Minute data for US stocks included | From USD 84 |
+| LEAN on your own PC | Free, Apache 2.0. Its README documents live trading on your own PC through its command line tool, which needs a paid plan. Without that tool you set it up yourself | Bring your own | Your data cost |
+| NautilusTrader, Freqtrade | Free | Bring your own. Exchange data is mostly free | Near zero for crypto |
+| Portfolio123 | USD 300 to 2,400 a year | Included, one region | USD 25 to 200 |
+| Stonks | No fee | EODHD All-in-one at 99.99, about 1,200 a year. Daily prices from a free source also work, with less data | About 100, or near zero with daily prices only |
+
+Broker fees come on top everywhere. One Stonks data plan serves one install, not one person, if the vendor agrees (LEAD7).
 
 **Where we will not compete:** the number of routes, years of futures and tick data, cloud size, always-on hosting. Several of its routes are for US clients or institutions.
 
@@ -89,7 +103,20 @@ Beyond the gaps: statements loaded from the vendor are treated as first filed al
 | What its list puts first | Looks like the highest return | Evidence, guarded by a test |
 | Times an idea was tried | Not shown, as far as we saw | Beside every result |
 | AI accuracy | No figure found | At least 18 of 20 in English and in Greek |
-| Monthly investing | A deposit and a separate buy. We found no page saying a deposit is invested by itself | One plan. 12 taps on a phone, 99% of dates explained, every cent accounted for |
+| Monthly investing | A deposit that repeats, and a queued buy that runs by itself once the cash arrives and expires after 30 days. We found no page saying the buy repeats | One plan that repeats. 12 taps on a phone, 99% of dates explained, every cent accounted for |
+
+**For monthly investing the real rivals are the brokers.**
+
+| | Interactive Brokers | eToro | Stonks plan |
+|---|---|---|---|
+| Who can use it | Clients of its Irish company too | Its own clients | Anyone, with no broker as reminders |
+| Smallest amount | 10 euro | USD 25 | None on paper. At a broker, one whole share or its smallest order |
+| Schedule | Weekly, monthly, quarterly and more | Monthly | Weekly, monthly, quarterly |
+| Fractions | Yes, European funds included | Yes | eToro where allowed. Not by API at Interactive Brokers |
+| Several funds to a target mix | One plan per fund | One plan per fund | Buys what is furthest below target, carries the rest |
+| Test on past years, cost limit per date | Not seen | Not seen | Yes |
+
+**Use the broker's own plan** for one or two funds and a small amount. It is simpler, buys fractions and runs while the home PC is off. Stonks writes the steps for it and follows the fills (REQ-LEAD-BUY-9). The Stonks plan is worth it for a mix, for a person with no broker, or to see cost and history first.
 
 **Where we will not compete:** the number of people and strategies, being its own broker, a native phone app, and a large cloud model behind its AI.
 
@@ -101,17 +128,17 @@ Beyond the gaps: statements loaded from the vendor are treated as first filed al
 - About 22 integrations, Interactive Brokers and large crypto venues among them.
 - The same strategy code in test and live.
 
-We found no official figure for events per second. "Nanosecond" on its site is the precision of its timestamps. It calls itself beta and warns of breaking changes.
+Its own benchmark file (baseline of 2026-08-10, on a 64-core Threadripper 9980X) runs 20,000 events in 23.3 ms for a plain replay and 37.3 ms for a moving average cross on bars. By our arithmetic that is about 860,000 and 540,000 events a second. Later entries in the same file report a faster replay. "Nanosecond" on its site is the precision of its timestamps. It calls itself beta and warns of breaking changes.
 
 **What we will do**
 
 - Publish one benchmark that runs the same cases in Stonks, NautilusTrader and LEAN, counts only cases with equal trades, and shows where we lose (REQ-LEAD-SPEED-1 to -3).
 - Score whole blocks of tickers and days in one call, which the code suggests is the slow part today. The time split proves that first (REQ-LEAD-SPEED-5 and -6).
-- Replay each intraday paper day through the backtest and alert on any difference (REQ-LEAD-INTRA-5).
+- Replay each intraday day, on paper or with real money, through the backtest and alert on any different decision (REQ-LEAD-INTRA-5).
 
-**How we prove it:** a normal daily test of 500 stocks over 20 years in under 10 seconds on one core. That number is a proposal with no baseline, and it is set again after the first measurement.
+**How we prove it:** a normal daily test of 500 stocks over 20 years in under 10 seconds on one core, and in at most twice NautilusTrader's time on the same PC (REQ-LEAD-SPEED-4). 10 seconds is about 250,000 bars a second, under half its published event rate, so we would still lose. The target is to be fast enough that nobody waits. It has no baseline, and it is set again after the first measurement.
 
-**Where we will not compete:** raw event speed, order book replay, queue position and reaction time. Expect to lose the minute-bar case and publish the loss. We will not claim to be faster overall.
+**Where we will not compete:** raw event speed, order book replay, queue position and reaction time. Expect to lose both the daily and the minute-bar case and publish the loss. We will not claim to be faster overall.
 
 **Why not use its engine.** One order pipeline serves the trading run, the backtest and the intraday engine. Halts, reconcile and go-live evidence rest on that. A second engine would decide and fill in its own way. It would cost 2 to 4 months and steady upkeep, by our estimate. As a yardstick it costs days.
 
@@ -127,17 +154,17 @@ We found no official figure for events per second. "Nanosecond" on its site is t
 
 - One adapter family on the free CCXT library, the same library Freqtrade uses, with each exchange as one small profile (REQ-LEAD-COIN-5 and -6).
 - Only exchanges in the EU register of authorised crypto firms. Kraken first, then Bitvavo if it agrees in writing (REQ-LEAD-COIN-7, -19 and -20). It waits for LEAD6.
-- Refuse a key that can withdraw money (REQ-LEAD-COIN-8 and -9).
+- Refuse a key that can withdraw money. Kraken's API reports what a key may do, so there it is automatic and has no way round it (REQ-LEAD-COIN-8 and -9).
 - A stop at the exchange within 60 seconds, or a written acceptance (REQ-LEAD-COIN-14 and -16).
-- Honest costs. Our crypto tests charge a 0.10% fee today, while the first taker tier is 0.25% at Bitvavo and 0.80% at Kraken (REQ-LEAD-COIN-1).
+- Honest costs. Our crypto tests charge a 0.10% fee today, while the first taker tier is 0.80% at Kraken, 0.25% on Bitvavo's euro markets and 0.18% at Interactive Brokers with a minimum of USD 1.75, capped at 1% of the trade. With no exchange chosen we use the highest, 0.80% (REQ-LEAD-COIN-1).
 
 **How we prove it**
 
 | Measure | Freqtrade | Stonks target |
 |---|---|---|
-| Keys that can withdraw | Its configuration page names no check. That is not proof that none exists | Refused, with a daily recheck |
+| Keys that can withdraw | Its configuration page names no check. That is not proof that none exists | Refused by asking the exchange, with a daily recheck. Kraken first |
 | What one view holds | Crypto only | Stocks, coins and options, one kill switch, one set of tax files |
-| Orders sent twice | We saw no figure | 0 in 1,000 fault runs |
+| Orders sent twice | We saw no figure, which is not a win for us | 0 among real orders, counted each quarter |
 
 **Where we will not compete:** the number of exchanges, and crypto futures. The EU regulator said in February 2026 that perpetual futures are likely to fall under its retail limits for contracts for difference. Stonks will not offer them.
 
@@ -149,7 +176,9 @@ We found no official figure for events per second. "Nanosecond" on its site is t
 - Up to 20 years of statements from FactSet with delisted names, in its USD 2,400 a year plan. A second region adds 40%.
 - Ranking trees, rank tests with up to 20 buckets, estimates from about 2002, and machine learning billed by the hour.
 
-**What its own help page says:** its statement feed does not strictly follow a point-in-time approach, later figures are filled back, and the same system can give different results on different days.
+**What its own help page says:** its statement feed does not strictly follow a point-in-time approach, later figures are filled back, and the same system can give different results on different days. The same page also says that its own testing found this "did not significantly impact the accuracy" of its data, that it tracks the changes its supplier makes, and that a setting named "PIT Method - Prelims" leaves out preliminary figures. The page was last updated about 3 years ago, so this may have improved.
+
+So the fair edge is small and clear: Stonks shows a grade on each value. How much that matters is measured, not assumed (REQ-LEAD-HIST-16).
 
 **What we will do**
 
@@ -161,46 +190,54 @@ We found no official figure for events per second. "Nanosecond" on its site is t
 
 | Measure | Portfolio123 | Stonks target |
 |---|---|---|
-| Old statement values | Filled back, said on a help page | A grade on each value, beside the result |
+| Old statement values | Filled back and tracked, said on a help page about 3 years old | A grade on each value, beside the result |
 | Same test, later date | Can differ | The same numbers, or the changed tickers named |
 | Times a system was tried | No count found on its pages | Counted and shown |
-| US as-filed values | Not stated | 99% match on 200 companies, 50 of them delisted |
-| Price | USD 300 to 2,400 a year, one region | No extra fee on the data plan already paid |
+| US as-filed values | Not stated | 148 of 150 figures match when a person reads 30 filings, and the share the data vendor has changed is published. A 99% match with the SEC's data sets on 200 companies only proves the loading |
+| Price | USD 300 to 2,400 a year, one region, data included | About 1,200 a year for the data plan, which also serves everything else. Not cheaper than its small plans |
 
 **Where we will not compete:** statement history before about 2009, estimates from before we start storing them, deep European and Canadian statements, and 4,300 ready factors. A paid source could fill part of the first. Sharadar lists USD 399 a year, and its personal licence is for one person. Do not buy it before the free data is measured (REQ-LEAD-HIST-15).
 
 ## 8. The delivery plan
 
-Effort is a rough guess for one lane of work with tests and docs. Nothing was measured. All stages together are about 52 to 74 weeks for one lane. Stages whose files do not overlap can run side by side.
+Effort uses one rate for every stage: one lane finishes 3 to 4 rows a week, with tests, docs, both languages and the phone. The rate is a guess, nothing was measured, and weeks are rounded up. All 225 rows together are about 56 to 75 weeks for one lane. Waiting for trading days comes on top where the table says so. Stages whose files do not overlap can run side by side.
 
 | Stage | What a person gets | Effort | Needs first | New running cost | Waits for the owner |
 |---|---|---|---|---|---|
-| 0 Right numbers, clocks started | Dates on the path to real money, European starters, true crypto costs, fractions at eToro, graded history, estimates stored from now on | 2 to 3 weeks | Nothing | None. Up to 30,000 of the vendor's calls a week, spread out | Nothing |
-| 1 Ready for the first real order | A declared record with daily seals, a frozen expectation, real result, model and test on one chart | 3 to 4 weeks | Stage 0 for the gate | None | LEAD1, LEAD3, the broker account |
-| 2 A monthly plan | 200 euro a month on paper or as reminders, with a replay over past years | 3 to 4 weeks | Nothing | None | LEAD4 before real money |
-| 3 Easy building and a library | Switch and Fixed mix, ideas with their results, the library, AI with a pass mark | 8 to 11 weeks | FLOW stages 0 to 4, part by part | None. One night of computing for the first results | LEAD5 |
-| 4 More brokers | Every route through one suite, plans on real accounts, maybe Saxo | 3 to 4 weeks, Saxo 2 more | Stages 1 and 2 for real plans | None known. Saxo's fees are not confirmed | LEAD6 for Saxo |
-| 5 Live prices and intraday | Prices with age and source, European feeds, an intraday paper portfolio from the phone | 4 to 6 weeks, then 20 trading days | Stage 0 stream fixes | None on the current data plan | LEAD7 and the vendor's written answer |
-| 6 Live crypto and options | Kraken, then Bitvavo if allowed, coins at Interactive Brokers, options strategies with a known worst loss | 7 to 10 weeks, then 30 days on one exchange and one options expiry | Stage 4 suite | Trading fees. Options quotes USD 1.50 a month, waived at USD 20 of commissions | LEAD6, an exchange account |
-| 7 Deep stock data and ranking | As-filed US figures, ranking trees, rank tests, a trained model as one factor | 9 to 13 weeks | Stage 0 grades | None | LEAD8 |
-| 8 Speed, fine data and futures | The public benchmark, faster tests, ticks for fills, futures on paper | 10 to 15 weeks | Stage 5 for ticks | Optional, see below | LEAD6 for live futures |
-| 9 The proof, in public | The gap by cause, months checked against the broker, a public page, outside testers | 3 to 4 weeks of work and 252 sessions of waiting | The first real order | None on a free static host. A legal opinion, price not known | LEAD2 and a legal check |
+| 0 Right numbers, clocks started | Dates on the path to real money, European starters, true crypto costs, fractions at eToro, graded history, estimates stored from now on | 16 rows, 4 to 6 weeks | Nothing | None. Up to 30,000 of the vendor's calls a week, spread out | Nothing |
+| 1 Ready for the first real order | A declared record with daily seals, a frozen expectation, real result, model and test on one chart | 16 rows, 4 to 6 weeks | Stage 0 for the gate | None | LEAD1, LEAD3, the broker account |
+| 2a A monthly plan, first slice | 200 euro a month on paper or as reminders, with its cost shown, set up on a phone | 19 rows, 5 to 7 weeks | Nothing | None | Nothing |
+| 2b A monthly plan, the rest | A replay over past years, drift and delisting handled, tax lots proved, the API, the CLI and MCP | 14 rows, 4 to 5 weeks | Stage 2a | None | LEAD4 before real money |
+| 3 Easy building and a library | Switch and Fixed mix, ideas with their results, the library, AI with a pass mark | 24 rows, 6 to 8 weeks | FLOW stages 0 to 4, part by part | None. One night of computing for the first results | LEAD5 |
+| 4 More brokers | Every route through one suite, plans on real accounts, maybe Saxo | 22 rows, 6 to 8 weeks, Saxo may need more | Stages 1 and 2b for real plans | None known. Saxo's fees are not confirmed | LEAD6 for Saxo |
+| 5 Live prices and intraday | Prices with age and source, European feeds, an intraday paper portfolio from the phone | 14 rows, 4 to 5 weeks, then 20 trading days | Stage 0 stream fixes | None on the current data plan | LEAD7 and the vendor's written answer |
+| 6 Live crypto and options | Kraken, then Bitvavo if allowed, coins at Interactive Brokers, options strategies with a known worst loss | 31 rows, 8 to 11 weeks, then 30 days on one exchange and one options expiry | Stage 4 suite | Trading fees. Options quotes USD 1.50 a month, waived at USD 20 of commissions | LEAD6, LEAD23, LEAD24, an exchange account |
+| 7 Deep stock data and ranking | As-filed US figures, ranking trees, rank tests, a trained model as one factor | 29 rows, 8 to 10 weeks | Stage 0 grades | None | LEAD8 |
+| 8 Speed, fine data and futures | The public benchmark, faster tests, ticks for fills, futures on paper | 21 rows, 6 to 7 weeks | Stage 5 for ticks | Optional, see below | LEAD6 for live futures |
+| 9 The proof, in public | The gap by cause, months checked against the broker, a public page, outside testers | 19 rows, 5 to 7 weeks of work and 252 sessions of waiting | The first real order | None on a free static host. A legal opinion, price not known | LEAD2 and a legal check |
 
 **What can run at once**
 
-- Stages 0, 1 and 2 can start together. Each owns its own files.
+- Stages 0, 1 and 2a can start together. Each owns its own files.
 - Stage 3 follows the Studio's own stages.
 - Stage 7 needs nobody and no broker, so it can fill any waiting time.
 - Stage 9 begins by itself with the first real order.
 
 **Earliest dates for gap 1**
 
-| Starting point | First real order | A year of proof |
-|---|---|---|
-| Everything from zero on 2026-12-15 (63 paper days, 5 read-only days, 20 clean broker-paper days) | Around 22 April 2027 | Around late April 2028 |
-| A strategy has already finished its paper period and the gateway starts on 2026-12-21 | Around 27 January 2027 | Around late January 2028 |
+How long the paper period lasts depends on how good the strategy looks in its test. The go-live check asks for the longer of 63 days and the minimum track record at the strategy's own yearly Sharpe ratio, and stops at 252 days (`[golive]` in `config/default.toml`, `_min_days_check` in `src/stonks/production/golive.py`). After that come 5 read-only days and 20 clean broker-paper days.
 
-Both are best cases from the New York calendar. They assume an approved and funded account, and one bad session restarts the clean count. We did not look at how many paper days the installed app already has.
+| Yearly Sharpe ratio in the test | Paper days needed | First real order, paper starts 2026-12-15 | A year of record | First real order, paper starts after the build (2027-04-06) | A year of record |
+|---|---:|---|---|---|---|
+| 1 (and 1.5) | 252 | 24 January 2028 | 23 January 2029 | 10 May 2028 | 10 May 2029 |
+| 2 | 173 | 30 September 2027 | 28 September 2028 | 18 January 2028 | 17 January 2029 |
+| 3.3 | 65 | 27 April 2027 | 25 April 2028 | 13 August 2027 | 11 August 2028 |
+
+- **Plan with the first line.** A tested Sharpe ratio above 2 is rare and often a sign of luck, so about January 2028 is the honest date.
+- **Build time.** Stages 0 and 1 are 32 rows, and 14 existing rows below must be done too. At 3 to 4 rows a week that is 12 to 16 weeks for one lane, so from early March to early April 2027. The paper days can run while this is built, which is the left pair of dates. The right pair waits for the slow end of the build.
+- **A strategy that is already promoted** skips the paper wait, but not the build. Its first real order is then about March or April 2027 at the earliest. We did not look at how many paper days the installed app has.
+- **All dates are best cases** from the New York calendar, with normal returns, an approved and funded account and no bad session. One bad session restarts the clean count.
+- **The shortcut.** A trader can promote a strategy before its check passes, with a written reason of at least 20 characters. That would save most of the paper wait. It is the owner's choice (LEAD1), and we do not recommend it: the record would start with a strategy that has not shown it works on paper.
 
 **Existing rows that must also be done before the first real order.** They are not repeated in LEAD: REQ-EXEC-STAGE-7 (rehearsals), REQ-EXEC-DOWN-2, -3, -4, -5 and -8 (stops and the PC-off drill), REQ-EXEC-SAFE-14 and -15, REQ-OPS-ABS-1 to -4, REQ-ACCT-REG-7 and REQ-QUAL-THR-5.
 
@@ -231,7 +268,7 @@ What 200 euro a month costs at the broker: one tiered order in the euro area is 
 
 | Question | Chosen | Not chosen, and why |
 |---|---|---|
-| Proof that a record was not edited | A hash chain and an outside timestamp | Database triggers alone, which the PC's owner can drop. A paid notary, which adds cost and little more |
+| Proof that a record was not edited | A public hash chain that anyone can check, a private layer behind it, and an outside timestamp | Database triggers alone, which the PC's owner can drop. A paid notary, which adds cost and little more |
 | Public page | Static files on another host | Opening the app to the internet, which the deploy guide forbids |
 | Monthly investing | A plan that buys only what is furthest below target | Using the planner as it is. It sells to exact weights and creates tax for 200 euro |
 | Fractions | eToro where the instrument allows it. Whole shares with carry-over at Interactive Brokers, or its own plan set up by hand | Sending fractions to Interactive Brokers. Its retail API refuses them. Trading 212, whose terms forbid algorithmic trading |
@@ -246,20 +283,23 @@ What 200 euro a month costs at the broker: one tiered order in the euro area is 
 These limits are real for a retail user, and the rows follow them. This is a layman's reading.
 
 - **US funds.** A retail client in the EU generally cannot buy a US fund that has no key information document. That is why the starter set and the first live strategy matter.
-- **Public results.** The EU regulator's leaflet of January 2026 says that promoting a strategy in public can count as an investment recommendation, and that a line saying "not advice" does not protect you.
+- **Public results.** A leaflet of the EU regulator (published in a January 2026 folder, the file itself is marked 2025) says that promoting a strategy in public can count as an investment recommendation, and that a line saying "not advice" does not protect you.
 - **Crypto.** The change-over period for crypto firms ended on 2026-07-01. Only firms in the EU register are on our list.
 - **Fractions.** A derivative on part of a share is not a fractional share and must not be called one.
 - **Data.** The vendor's terms for a personal plan bar sharing access and showing the data to others. They do not mention family.
 
 ## 11. What was checked and what was not
 
-**Checked:** code on main at c602c881b, by reading. Competitor prices, features and terms on their own pages, with a few re-read while this document was written.
+**Checked:** code on main at c602c881b, by reading. The parts a later change touched were read again at 40c02eaa7. Competitor prices, features and terms on their own pages, with a few re-read while this document was written.
 
 **Not confirmed**
 
 - Whether the same-day gap filling fails in a real session. It follows from the vendor's page and needs a live check.
 - Which European funds eToro offers in fractions as the real fund, and whether Interactive Brokers converts currency by itself for an API order.
-- Which exchanges report a key's permissions by API.
+- Whether Bitvavo or any exchange other than Kraken reports a key's permissions by API.
+- Whether a day trading count applies to an account at Interactive Brokers Ireland. Its help page says no, read as an excerpt only.
+- Whether the vendor's address for closed minute bars costs calls and how far back it goes.
+- Bitvavo's fees and developer agreement refused a second read on the same day.
 - Saxo's fees, custody cost and fractions.
 - Whether the data plan includes US ticks or futures.
 - What share of delisted US companies can be matched to the SEC's numbers.
@@ -268,9 +308,9 @@ These limits are real for a retail user, and the rows follow them. This is a lay
 
 ## 12. Main risks
 
-1. **Too much at once.** 217 rows are more than a year of work. Stages 0 to 2 bring the most for the least, so the rest can wait without harm.
+1. **Too much at once.** 225 rows are more than a year of work. Stages 0, 1 and 2a bring the most for the least, so the rest can wait without harm.
 2. **A first year that loses money.** It may happen. The record must show it, or the whole idea of an honest record is worth nothing.
-3. **One year proves little.** At a yearly Sharpe ratio of 1 it takes about 2.7 years to be 95% sure that a result is above zero. The page says so.
+3. **One year proves little.** At a yearly Sharpe ratio of 1 it takes about 2.7 years to be 95% sure that a result is above zero. So 252 sessions are a year of record, not a year of proof, and the page says Not proof yet (REQ-LEAD-GAP-4).
 4. **Upkeep per route.** Each exchange changes its API. Add one only when the last one has run clean.
 5. **The vendor's answer.** If live prices may not be shown to the family, each person needs their own broker's prices.
 6. **Memory.** The PC has 31 GB. Ranking runs and data loads wait in the queue and never push out a trading run.

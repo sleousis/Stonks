@@ -25,17 +25,6 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 
-const COLUMNS: TableColumn<DemoPositionView>[] = [
-  { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
-  { key: 'name', label: msg('Name'), mobile: 'inline' },
-  { key: 'quantity', label: msg('Shares'), format: 'number' },
-  { key: 'price', label: msg('Price'), format: 'money' },
-  { key: 'value', label: msg('Value'), format: 'money', mobile: 'figure' },
-  { key: 'weight', label: msg('Weight'), format: 'percent' },
-  { key: 'pnl', label: msg('P&L'), format: 'signedMoney', tone: true },
-  { key: 'pnl_pct', label: msg('Return'), format: 'signedPercent', tone: true, mobile: 'figure' },
-];
-
 /**
  * The demo portfolio (roadmap 23.17): a sample book with made-up
  * instruments and prices, so a new person can see what Stonks shows before
@@ -285,7 +274,24 @@ export class DemoPage {
   private readonly api = inject(DemoService);
   private readonly confirm = inject(ConfirmService);
 
-  protected readonly columns = COLUMNS;
+  /** The sample book's own currency. */
+  private readonly currency = () => this.view()?.currency;
+  protected readonly columns: TableColumn<DemoPositionView>[] = [
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
+    { key: 'name', label: msg('Name'), mobile: 'inline' },
+    { key: 'quantity', label: msg('Shares'), format: 'quantity' },
+    { key: 'price', label: msg('Price'), format: 'price', currency: this.currency },
+    {
+      key: 'value',
+      label: msg('Value'),
+      format: 'money',
+      currency: this.currency,
+      mobile: 'figure',
+    },
+    { key: 'weight', label: msg('Weight'), format: 'percent' },
+    { key: 'pnl', label: msg('P&L'), format: 'signedMoney', currency: this.currency, tone: true },
+    { key: 'pnl_pct', label: msg('Return'), format: 'signedPercent', tone: true, mobile: 'figure' },
+  ];
   protected readonly rowKey = (p: DemoPositionView) => p.ticker;
   protected readonly busy = signal(false);
   protected readonly demo = resource({ loader: () => this.api.get() });
@@ -302,6 +308,7 @@ export class DemoPage {
       kind: 'line',
       color: 'primary',
       format: 'money',
+      currency: this.currency(),
       points: (this.view()?.curve ?? []).map((p) => ({ time: p.day, value: p.value })),
     },
   ]);
@@ -310,8 +317,8 @@ export class DemoPage {
     const d = this.view();
     if (!d?.exists) return null;
     return t('Sample data: from {start} to {end}, {change}.', {
-      start: formatMoney(d.start_value),
-      end: formatMoney(d.total_value),
+      start: formatMoney(d.start_value, { currency: d.currency }),
+      end: formatMoney(d.total_value, { currency: d.currency }),
       change: formatPercent(d.total_return, { signed: true }),
     });
   });
@@ -323,7 +330,7 @@ export class DemoPage {
   });
 
   protected money(value: number | null | undefined, signed = false): string {
-    return formatMoney(value, { signed });
+    return formatMoney(value, { currency: this.currency(), signed });
   }
 
   protected pct(value: number | null | undefined): string {

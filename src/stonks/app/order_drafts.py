@@ -39,6 +39,7 @@ from stonks.app.manual_orders import (
     ManualOrdersService,
     OrderRefusedError,
 )
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.assistant.guard import gate_for
 from stonks.assistant.suggested import stamp
@@ -105,7 +106,7 @@ class OrderDraftDecision(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
-class OrderDraftView(BookStamped):
+class OrderDraftView(BookStamped, Priced):
     id: str
     portfolio_id: str
     source: Literal["assistant", "console", "mcp"]
@@ -407,6 +408,7 @@ class OrderDraftService:
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
             views = [draft_view(d, costs, held.get(d.portfolio_id), stamps=stamps) for d in drafts]
+            price_views(self._ctx, views)
             return _with_chat(state, views)
 
     def approve(self, principal: Principal, draft_id: str) -> OrderDraftApproval:
@@ -503,7 +505,9 @@ class OrderDraftService:
 
     def _view(self, draft: Draft) -> OrderDraftView:
         with self._ctx.state() as state:
-            return draft_view(draft, self._costs(), stamps=BookStamps(state, self._ctx.settings))
+            view = draft_view(draft, self._costs(), stamps=BookStamps(state, self._ctx.settings))
+        price_views(self._ctx, [view])
+        return view
 
     def _costs(self) -> OrderCostEstimator:
         """The cost model the drafts' estimates come from."""

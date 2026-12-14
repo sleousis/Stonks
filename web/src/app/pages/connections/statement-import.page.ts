@@ -123,7 +123,7 @@ const ROW_COLUMNS: TableColumn<StatementRowView>[] = [
     value: (r) => r.ticker ?? r.symbol ?? null,
     help: false,
   },
-  { key: 'quantity', label: msg('Quantity'), format: 'number', help: false },
+  { key: 'quantity', label: msg('Quantity'), format: 'quantity', help: false },
   {
     key: 'amount',
     label: msg('Amount'),
@@ -1102,7 +1102,11 @@ export class StatementImportPage {
       this.result.set(out);
       this.previewed = JSON.stringify(this.body());
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : t('Could not read the statement.'));
+      this.error.set(
+        e instanceof Error
+          ? e.message
+          : t('Could not read the statement. Check the file and try again.'),
+      );
     } finally {
       this.busy.set(null);
     }
@@ -1133,7 +1137,7 @@ export class StatementImportPage {
       this.result.set(null);
       this.imports.reload();
     } catch (e) {
-      const why = e instanceof Error ? e.message : t('Could not import the statement.');
+      const why = e instanceof Error ? e.message : t('Could not import the statement. Try again.');
       // An import is all or nothing (REQ-BOOKS-FAIL-5): when Stonks answered,
       // nothing was written, so Import again is safe. When the answer was
       // lost, the write-outcome interceptor already said what is known.
@@ -1165,7 +1169,7 @@ export class StatementImportPage {
         t('Mapping saved'),
       );
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : t('Could not save the mapping.'));
+      this.error.set(e instanceof Error ? e.message : t('Could not save the mapping. Try again.'));
     } finally {
       this.busy.set(null);
     }
