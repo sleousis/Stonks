@@ -5252,6 +5252,7 @@ Counts of one trading run over every book, for admins only.
 |-------|------|----------|-------------|
 | `book_trades` | integer | yes |  |
 | `class_path` | string | yes |  |
+| `figures` | [StrategyFigures](#strategyfigures) | yes |  |
 | `golive_passed` | boolean \| null | yes |  |
 | `live_since` | date-time \| null | yes |  |
 | `paper` | [PaperFigures](#paperfigures) | yes |  |
@@ -5269,7 +5270,7 @@ Counts of one trading run over every book, for admins only.
 |-------|------|----------|-------------|
 | `as_of` | date \| null | yes |  |
 | `rows` | list[[LeaderboardRow](#leaderboardrow)] | yes |  |
-| `sort` | "sharpe" \| "return" \| "drawdown" \| "trades" | yes |  |
+| `sort` | "verdict" \| "sharpe" \| "return" \| "drawdown" \| "trades" | yes |  |
 
 ### LedgerRunDetail
 
@@ -9867,6 +9868,7 @@ How one shadow strategy was evaluated during the tick.
 | `cumulative_return` | number \| null | yes |  |
 | `currency` | string \| null | no |  |
 | `days` | integer | yes |  |
+| `figures` | [StrategyFigures](#strategyfigures) \| null | no |  |
 | `first_day` | date \| null | yes |  |
 | `latest_day` | date \| null | yes |  |
 | `max_drawdown` | number \| null | yes |  |
@@ -10313,6 +10315,8 @@ One audited status change or intervention (BL-24).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `actor` | string | yes |  |
+| `actor_name` | string \| null | no |  |
+| `automatic` | boolean | no |  |
 | `created_at` | string | yes |  |
 | `from_status` | string \| null | yes |  |
 | `golive_passed` | boolean \| null | yes |  |
@@ -10425,6 +10429,7 @@ A position at a broker, as of the last sync.
 | `metadata` | [StrategyMetadataView](#strategymetadataview) | yes |  |
 | `name` | string | no |  |
 | `params` | object | yes |  |
+| `provenance` | [StrategyProvenance](#strategyprovenance) | no |  |
 | `quit_rule` | [QuitRuleView](#quitruleview) | yes |  |
 | `retrainable` | boolean | no |  |
 | `review` | [StrategyReviewView](#strategyreviewview) | no | The periodic review: next date and whether it is due (approved only). |
@@ -10433,6 +10438,24 @@ A position at a broker, as of the last sync.
 | `status_history` | list[[StatusChangeView](#statuschangeview)] | yes |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `updated_at` | string | yes |  |
+
+### StrategyFigures
+
+How to read the result figures of one strategy.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no | Newest day the figures cover. |
+| `days` | integer | no | Days with a value. |
+| `first_day` | date \| null | no | First day the figures cover. |
+| `min_days` | integer | no | Days the go-live check needs before the figures mean anything. |
+| `source` | "backtest" \| "paper" \| "live" | no | Where the return was earned: backtest, paper (no real money) or live. |
+| `stale` | boolean | no | Older than one trading day. |
+| `stale_reason` | "run_failed" \| "book_failed" \| "halted" \| "data_missing" \| "no_run" \| null | no | Why they are old, when known. |
+| `too_early` | boolean | no | On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio. |
+| `trials` | integer \| null | no | Lab trials run on its class before it was registered. |
+| `unavailable` | boolean | no | The figures could not be worked out for this strategy. |
+| `unavailable_detail` | string \| null | no | Why they are unavailable (admins only). |
 
 ### StrategyMetadataView
 
@@ -10445,6 +10468,19 @@ The strategy's hypothesis card and capability hooks (BL-26).
 | `label_horizon_bars` | integer | yes |  |
 | `premise` | "trend" \| "mean_reversion" \| "none" | yes |  |
 | `required_history_bars` | integer | yes |  |
+
+### StrategyProvenance
+
+Where a strategy came from: the lab run that registered it. Every field is null when nothing is on record.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `hypothesis` | string \| null | no |  |
+| `lab_run_id` | string \| null | no |  |
+| `premortem` | string \| null | no |  |
+| `tested_from` | date \| null | no |  |
+| `tested_to` | date \| null | no |  |
+| `trials` | integer \| null | no |  |
 
 ### StrategyRef
 
@@ -11083,6 +11119,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `book_trades` | integer | yes |  |
 | `currency` | string \| null | no |  |
 | `curve` | list[[PnlRowView](#pnlrowview)] | yes |  |
+| `figures` | [StrategyFigures](#strategyfigures) | yes |  |
 | `golive` | [GoLiveReport](#golivereport) \| null | yes |  |
 | `live_since` | date-time \| null | yes |  |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | yes |  |
