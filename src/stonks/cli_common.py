@@ -13,6 +13,8 @@ logic lives here, and heavy imports stay inside the functions so
   error (exit code 2, no traceback).
 - :func:`parse_day`, :func:`require_day` and :func:`split_csv` parse
   option values.
+- :func:`app_client` and :func:`ask_app` talk to the running app, for the
+  commands only the app itself can do.
 - :class:`ExitCode` is the one table of exit codes (REQ-API-CLI-18). The
   same table is in docs/operations.md "Exit codes".
 """
@@ -124,6 +126,43 @@ def call[T](fn: Callable[[], T]) -> T:
         raise typer.BadParameter(exc.errors()[0]["msg"]) from None
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
+
+
+def app_client(server: str | None, connect: Callable[[str, str], Any] | None = None) -> Any:
+    """A client of the running app at ``server``, else the URL the
+    environment or the settings name. It carries ``STONKS_CLI_TOKEN`` and
+    exits with 2 when there is none. ``connect`` replaces the client (tests)."""
+    import os
+
+    from stonks.auth.client_token import client_token
+    from stonks.cli import _settings
+    from stonks.scheduling.api_client import SchedulerApiClient
+    from stonks.scheduling.config import resolved_api_url
+
+    settings = _settings()
+    url = server or resolved_api_url(settings.scheduler, os.environ) or settings.mcp.api_url
+    token = client_token()
+    if token is None:
+        typer.echo(
+            "STONKS_CLI_TOKEN is not set: the app needs an admin's personal API token", err=True
+        )
+        raise typer.Exit(code=ExitCode.USAGE)
+    try:
+        return connect(url, token) if connect else SchedulerApiClient(url, token=token)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=ExitCode.USAGE) from exc
+
+
+def ask_app(client: Any, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+    """Call the running app; a refusal or an unreachable app exits with 2."""
+    from stonks.scheduling.api_client import SchedulerApiError
+
+    try:
+        return client.get(path) if method == "GET" else client.post(path, body or {})
+    except SchedulerApiError as exc:
+        typer.echo(f"the app refused: {exc}", err=True)
+        raise typer.Exit(code=ExitCode.USAGE) from exc
 
 
 def require_day(value: str, flag: str) -> date:

@@ -104,6 +104,8 @@ class IngestRunResult:
     unexpected: tuple[str, ...] = ()
     #: The error text of each unexpected failure, by unit.
     unexpected_errors: Mapping[str, str] = field(default_factory=dict)
+    #: The units not run because ``stop`` asked to (a restart), in run order.
+    left: tuple[str, ...] = ()
 
 
 class IngestPipeline:
@@ -149,13 +151,19 @@ class IngestPipeline:
         clock: Callable[[], datetime] | None = None,
         sessions: SessionCloses | None = None,
         adjustment_tolerance: float | None = 5e-4,
+        stop: Callable[[], bool] | None = None,
     ):
+        """``stop`` is asked between units. Once true the run ends after the
+        unit in hand (at least one always runs), closes its ``ingest_runs``
+        row normally and names the rest in ``IngestRunResult.left``. Only a
+        caller that runs the rest later passes it (REQ-OPS-CD-48)."""
         self._source = source
         self._adjustment_tolerance = adjustment_tolerance
         self._lake = lake
         self._quality = quality if quality is not None else BarQualityChecker()
         self._fallback = fallback
         self._notifier = notifier
+        self._stop = stop or (lambda: False)
         self._clock = clock or (lambda: datetime.now(UTC))
         self._sessions = sessions if sessions is not None else default_sessions()
         self._log = get_logger("stonks.ingest.pipeline").bind(source=source.source_id)
@@ -961,13 +969,18 @@ class IngestPipeline:
         last_exc: BaseException | None = None
         refused = False
         beat = time.monotonic()
+        left: list[str] = []
         try:
             unit = _UNIT_WORDS.get(event, event)
             with (
                 self._tag(run_id, self._source.source_id),
                 step("fetch", "Fetching", total=len(units), unit=unit) as fetching,
             ):
-                for context, work in units:
+                for i, (context, work) in enumerate(units):
+                    if i and self._stop():
+                        left = [str(c.get("ticker", c)) for c, _ in units[i:]]
+                        log.info("run.stopped_early", left=len(left))
+                        break
                     checkpoint()  # a job past its time limit stops between two units
                     if time.monotonic() - beat >= HEARTBEAT_SECONDS:
                         self._lake.touch_ingest_run(run_id)
@@ -980,15 +993,14 @@ class IngestPipeline:
                         # way, so the run stops here and ends ``error``.
                         # this unit and every one not tried yet failed
                         rest = units[ok + failed :]
-                        left = len(rest)
-                        failed += left
+                        failed += len(rest)
                         failed_units.extend(str(c.get("ticker", c)) for c, _ in rest)
                         last_error = format_exception(exc)
                         last_exc = exc
                         refused = True
                         record_refusal(exc.source_id, exc.key_fingerprint)
                         log.error(f"{event}.key_refused", **context, error=last_error)
-                        fetching.advance(left)
+                        fetching.advance(len(rest))
                         break
                     except _SOFT_FAIL_EXCEPTIONS as exc:
                         failed += 1
@@ -1065,6 +1077,7 @@ class IngestPipeline:
             failed=tuple(failed_units),
             unexpected=tuple(name for name, _ in unexpected),
             unexpected_errors=dict(unexpected),
+            left=tuple(left),
         )
 
     def _alert_unexpected(self, run_id: int, kind: str, errors: list[tuple[str, str]]) -> None:

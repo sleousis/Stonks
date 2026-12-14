@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, model_validator
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.part_cursor import PartCursor, park_asked
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -165,7 +166,10 @@ class CalendarService:
         self._after_refresh = after_refresh
         if runner is not None:
             runner.register(
-                CALENDAR_REFRESH_JOB, self._handle_refresh, lock=LAKE_WRITE_LANE, restart="wait"
+                CALENDAR_REFRESH_JOB,
+                self._handle_refresh,
+                lock=LAKE_WRITE_LANE,
+                restart="checkpoint",
             )
         self._runner = runner
 
@@ -288,12 +292,25 @@ class CalendarService:
     def refresh(
         self, request: CalendarRefreshRequest, progress: JobContext | None = None
     ) -> CalendarRefreshView:
+        """Fetch the calendars, then check the alerts. As a job it parks
+        between two calendars when the app restarts, and goes on with the
+        calendars left over the same window (REQ-OPS-CD-48)."""
         today = self._clock().date()
         start = request.start or today - timedelta(days=7)
         end = request.end or today + timedelta(days=35)
+        kinds: list[CalendarKind] = list(request.kinds)
+        cursor = PartCursor.of(progress)
+        if cursor is not None and cursor.tickers_left:
+            kinds = [k for k in kinds if k in cursor.tickers_left]
+            start = date.fromisoformat(cursor.state.get("start", start.isoformat()))
+            end = date.fromisoformat(cursor.state.get("end", end.isoformat()))
+        else:
+            cursor = PartCursor()
         source = self._ctx.build_source(request.source)
         with self._ctx.lake() as lake:
-            pipeline = build_ingest_pipeline(self._ctx.settings, source, lake)
+            pipeline = build_ingest_pipeline(
+                self._ctx.settings, source, lake, stop=park_asked(progress)
+            )
             plan([("fetch", "Fetching", 8), ("alerts", "Checking alerts", 1)])
             # the pipeline reports "Fetching", one calendar at a time
             result = pipeline.run_calendars(
@@ -301,8 +318,19 @@ class CalendarService:
                 end,
                 tickers=request.tickers,
                 countries=request.countries,
-                kinds=request.kinds,
+                kinds=kinds,
             )
+            failed = [*cursor.state.get("failed", []), *result.failed]
+            total = cursor.add(kinds, result).model_copy(
+                update={
+                    "state": {
+                        "start": start.isoformat(),
+                        "end": end.isoformat(),
+                        "failed": failed,
+                    }
+                }
+            )
+            total.park_if_left()
             summary = None
             if not request.alerts:
                 current().child_status("alerts", "skipped")
@@ -317,12 +345,12 @@ class CalendarService:
                 self._push_after_refresh()
         return CalendarRefreshView(
             run_id=result.run_id,
-            status=result.status,
+            status=total.status,
             start=start,
             end=end,
-            calendars_ok=result.tickers_ok,
-            calendars_failed=result.tickers_failed,
-            failed=list(result.failed),
+            calendars_ok=total.tickers_ok,
+            calendars_failed=total.tickers_failed,
+            failed=failed,
             alerts=summary,
         )
 

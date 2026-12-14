@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ValidationError
-from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.config import Settings
 from stonks.core.progress import step
@@ -105,11 +105,12 @@ def run_topup(
     source: DataSource,
     clock: Callable[[], datetime] | None = None,
     sleep: Callable[[float], None] | None = None,
-    should_stop: Callable[[], bool] | None = None,
+    stop: Callable[[], bool] | None = None,
 ) -> BackfillTopupView:
     """Run the top-up phases over an open ``lake`` and state DB. The
     caller owns both (the server's connection, or the local backend's).
-    ``should_stop`` ends it between two batches."""
+    ``stop`` is asked between batches: once true the run ends after the
+    batch in hand with ``stopped="stopped"`` and no unit left in flight."""
     from stonks.ingest.backfill.service import (
         build_runner,
         free_source_factory,
@@ -145,7 +146,7 @@ def run_topup(
         clock=clock,
         sleep=sleep,
         sources=free_source_factory(settings.sources),
-        should_stop=should_stop,
+        should_stop=stop,
     )
     report = runner.run()
     return BackfillTopupView(
@@ -157,6 +158,45 @@ def run_topup(
         units_retry=report.units_retry,
         calls=report.calls,
     )
+
+
+class _TopupCursor(BaseModel):
+    """The counts of the parts of a top-up before a restart."""
+
+    units_done: int = 0
+    units_failed: int = 0
+    units_retry: int = 0
+    calls: int = 0
+    #: Units still to do when it parked (for the job's row).
+    units_left: int = 0
+
+    @classmethod
+    def of(cls, job: JobContext | None) -> _TopupCursor:
+        data = job.resume if job is not None else None
+        try:
+            return cls.model_validate(data) if isinstance(data, dict) else cls()
+        except ValueError:
+            return cls()
+
+    def add(self, view: BackfillTopupView) -> _TopupCursor:
+        return _TopupCursor(
+            units_done=self.units_done + view.units_done,
+            units_failed=self.units_failed + view.units_failed,
+            units_retry=view.units_retry,
+            calls=self.calls + view.calls,
+        )
+
+
+def _units_left(state: Any, phases: list[str]) -> int:
+    from stonks.ingest.backfill.state import BackfillState
+
+    summary = BackfillState(state).summary()
+    return sum(summary[p].remaining for p in phases if p in summary)
+
+
+def _stop_asked(job: JobContext) -> bool:
+    """A restart asked the job to park, or a cancel or the time limit ends it."""
+    return job.park_requested or job.cancel_requested
 
 
 def _close(source: Any) -> None:
@@ -174,7 +214,9 @@ class BackfillTopupService:
         self._source_factory: Callable[[], DataSource] | None = None
         self._clock: Any = None
         if runner is not None:
-            runner.register(BACKFILL_TOPUP_JOB, self._handle, lock=LAKE_WRITE_LANE, restart="wait")
+            runner.register(
+                BACKFILL_TOPUP_JOB, self._handle, lock=LAKE_WRITE_LANE, restart="checkpoint"
+            )
 
     def use_source(self, factory: Callable[[], DataSource], *, clock: Any = None) -> None:
         """Tests: a fake vendor (and a fake clock with a ``sleep``)."""
@@ -192,6 +234,23 @@ class BackfillTopupService:
     def run(
         self, request: BackfillTopupRequest, progress: JobContext | None = None
     ) -> BackfillTopupView:
+        """Run the top-up. As a job it parks after the batch in hand when the
+        app restarts. The backfill's own tables already say which units are
+        done and which are left, so the cursor keeps the counts only and the
+        next start goes on with the units left (REQ-OPS-CD-48)."""
+        before = _TopupCursor.of(progress)
+        left_calls = request.max_calls
+        if left_calls is not None:
+            left_calls = max(1, left_calls - before.calls)
+        view = self._run(request.model_copy(update={"max_calls": left_calls}), progress)
+        total = before.add(view)
+        if view.stopped == "stopped":  # only a park stops it early
+            with self._ctx.state() as state:
+                total.units_left = _units_left(state, view.phases)
+            raise JobParked(total.model_dump(mode="json"))
+        return view.model_copy(update=total.model_dump(exclude={"units_left"}))
+
+    def _run(self, request: BackfillTopupRequest, progress: JobContext | None) -> BackfillTopupView:
         settings = self._ctx.settings
         source = (
             self._source_factory() if self._source_factory is not None else default_source(settings)
@@ -211,10 +270,10 @@ class BackfillTopupService:
                     source=source,
                     clock=clock,
                     sleep=clock.sleep if clock is not None else None,
-                    should_stop=None if progress is None else lambda: progress.cancel_requested,
+                    stop=None if progress is None else lambda: _stop_asked(progress),
                 )
             if progress is not None:
-                progress.check_cancelled()  # stopped by the time limit, not finished
+                progress.check_cancelled()  # a cancel or the time limit, not a park
             return view
         finally:
             _close(source)

@@ -97,7 +97,7 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -328,6 +328,7 @@ def run_tasks[T, R](
     task_label: Callable[[int], str] | None = None,
     count_into: Any = None,
     task_offset: int = 0,
+    done: Mapping[int, R] | None = None,
 ) -> list[R]:
     """``[task_fn(state, t) for t in tasks]`` with ``state = setup(payload)``
     built once per worker (``payload`` itself when ``setup`` is None).
@@ -337,7 +338,13 @@ def run_tasks[T, R](
     :func:`task_seeds`. ``checkpoint`` is the cancellation hook (see the
     module doc). ``on_result(i, result)`` runs in this process as each
     result arrives, in task order, so a caller can keep finished work even
-    when a later task, or a cancel, stops the run.
+    when a later task, or a cancel, stops the run. A pool that stops early
+    waits for the tasks its workers already hold, and those results reach
+    ``on_result`` too.
+
+    ``done`` holds results known before the call (a run a restart parked),
+    by task index: those tasks count as finished and do not run, every other
+    task keeps its own seed, and the returned list has all of them.
 
     Progress (``stonks.core.progress``, only when a tracker is bound): the
     tasks are one step labelled ``label`` and counted in ``unit``s
@@ -354,7 +361,19 @@ def run_tasks[T, R](
     parallel case, ``payload``, the tasks and the results picklable.
     Exceptions raised by a task propagate."""
     tasks = list(tasks)
-    args = (task_fn, tasks, setup, payload, max_workers, settings, root_seed, checkpoint, on_result)
+    known = dict(done or {})
+    args = (
+        task_fn,
+        tasks,
+        setup,
+        payload,
+        max_workers,
+        settings,
+        root_seed,
+        checkpoint,
+        on_result,
+        known,
+    )
     if not current().active:
         return _run(*args, None)
     unit = unit or "task"
@@ -396,10 +415,26 @@ def _run[T, R](
     root_seed: int | None,
     checkpoint: Callable[[], None] | None,
     on_result: Callable[[int, R], None] | None,
+    known: dict[int, R],
     counter: _Counter | None,
 ) -> list[R]:
-    args = (task_fn, tasks, setup, payload, settings, root_seed, checkpoint, on_result, counter)
-    wanted = planned_workers(len(tasks), max_workers=max_workers, settings=settings)
+    if known and counter is not None:
+        counter.handle.advance(len(known))
+    if len(known) >= len(tasks):
+        return [known[i] for i in range(len(tasks))]
+    args = (
+        task_fn,
+        tasks,
+        setup,
+        payload,
+        settings,
+        root_seed,
+        checkpoint,
+        on_result,
+        known,
+        counter,
+    )
+    wanted = planned_workers(len(tasks) - len(known), max_workers=max_workers, settings=settings)
     if wanted <= 1:
         return _run_planned(1, *args)
     with PROCESS_BUDGET.reserve(wanted) as workers:
@@ -418,6 +453,7 @@ def _run_planned[T, R](
     root_seed: int | None,
     checkpoint: Callable[[], None] | None,
     on_result: Callable[[int, R], None] | None,
+    known: dict[int, R],
     counter: _Counter | None,
 ) -> list[R]:
     """:func:`_run` with its pool size settled (1 runs in-process). Without
@@ -433,6 +469,9 @@ def _run_planned[T, R](
             state = setup(payload) if setup is not None else payload
             results: list[R] = []
             for i, (task, seed) in enumerate(zip(tasks, seeds, strict=True)):
+                if i in known:
+                    results.append(known[i])
+                    continue
                 if checkpoint is not None:
                     checkpoint()
                 if counter is None:
@@ -455,30 +494,51 @@ def _run_planned[T, R](
                 initargs=(setup, payload, bridge.queue if bridge is not None else None),
             ) as pool,
         ):
-            futures: list[Future[R]] = []
+            futures: dict[int, Future[R]] = {}
             for i, (task, seed) in enumerate(zip(tasks, seeds, strict=True)):
+                if i in known:
+                    continue
                 name = counter.names[i] if counter is not None else None
                 offset = counter.offset if counter is not None else 0
                 future = pool.submit(_call, task_fn, task, seed, offset + i, name)
                 if bridge is not None:
                     future.add_done_callback(bridge.on_done(i))
-                futures.append(future)
+                futures[i] = future
+            reported = -1
             try:
-                out: list[R] = []
-                for i, future in enumerate(futures):
-                    out.append(future.result())
+                out = dict(known)
+                for i, future in futures.items():
+                    out[i] = future.result()
+                    reported = i
                     if on_result is not None:
-                        on_result(i, out[-1])
+                        on_result(i, out[i])
                     if checkpoint is not None:
                         checkpoint()
-                return out
+                return [out[i] for i in range(len(tasks))]
             except BaseException:
-                for future in futures:
+                for future in futures.values():
                     future.cancel()
+                if on_result is not None:
+                    _report_finished(futures, reported, on_result)
                 raise
     finally:
         if bridge is not None:
             bridge.close()
+
+
+def _report_finished[R](
+    futures: Mapping[int, Future[R]], reported: int, on_result: Callable[[int, R], None]
+) -> None:
+    """Hand ``on_result`` the tasks after ``reported`` that still finished:
+    the workers complete what they hold before the pool closes, so that work
+    is done and only its report is missing."""
+    for i, future in futures.items():
+        if i <= reported or future.cancelled():
+            continue
+        try:
+            on_result(i, future.result())
+        except BaseException as exc:  # the first error is the one to raise
+            _log.debug("parallel.late_result_lost", task=i, error=str(exc))
 
 
 @contextmanager

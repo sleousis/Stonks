@@ -20,7 +20,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from stonks.cli_common import split_csv
+from stonks.cli_common import app_client, ask_app, split_csv
 
 app = typer.Typer(help="Resumable full backfill from EODHD", no_args_is_help=True)
 console = Console()
@@ -61,29 +61,9 @@ def _configured_server(settings: Any) -> str | None:
 
 def _ask_app(server: str | None, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
     """Call the running app; a refusal or an unreachable app exits with 2."""
-    from stonks.auth.client_token import client_token
-    from stonks.scheduling.api_client import SchedulerApiError
-
-    settings = _settings()
-    url = server or _configured_server(settings) or settings.mcp.api_url
-    token = client_token()
-    if token is None:
-        console.print(
-            "[red]STONKS_CLI_TOKEN is not set:[/red] the app needs an admin's personal API token"
-        )
-        raise typer.Exit(code=2)
+    client = app_client(server, _client)
     try:
-        client = _client(url, token)
-    except ValueError as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=2) from exc
-    try:
-        if method == "GET":
-            return client.get(path)
-        return client.post(path, body or {})
-    except SchedulerApiError as exc:
-        console.print(f"[red]the app refused:[/red] {exc}")
-        raise typer.Exit(code=2) from exc
+        return ask_app(client, method, path, body)
     finally:
         client.close()
 

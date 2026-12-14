@@ -32,10 +32,12 @@ def build_ingest_pipeline(
     *,
     notifier: Notifier | None = None,
     source_factory: SourceFactory = build_source,
+    stop: Callable[[], bool] | None = None,
 ) -> IngestPipeline:
     """``notifier`` defaults to ``notifier_from_settings(settings)``. A
     fallback source that can't be built (e.g. no key) is logged and left
-    out: the primary still runs."""
+    out: the primary still runs. ``stop`` ends a run early between units
+    (see :class:`IngestPipeline`)."""
     from stonks.notify import notifier_from_settings
     from stonks.scheduling.calendar import TickerSessionCalendar
 
@@ -46,6 +48,7 @@ def build_ingest_pipeline(
         fallback=_fallback(settings, source, source_factory),
         notifier=notifier if notifier is not None else notifier_from_settings(settings),
         adjustment_tolerance=settings.ensure.adjustment_tolerance,
+        stop=stop,
     )
 
 

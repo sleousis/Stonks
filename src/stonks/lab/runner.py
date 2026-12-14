@@ -41,7 +41,7 @@ import dataclasses
 import math
 import threading
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -69,7 +69,9 @@ from stonks.lab.preflight import (
 from stonks.lab.survival.base import SurvivalSuite, TuningSetup
 from stonks.lab.survival.forecast_skill import ForecastSkillTest
 from stonks.lab.survival.plateau import PlateauOptions
+from stonks.lab.trial_memory import RunParking, TrialMemory, same_search
 from stonks.lab.trials import (
+    LAB_RUN_PARKED_MESSAGE,
     LAB_RUN_STOPPED_MESSAGE,
     LabRunContext,
     LabRunSpec,
@@ -79,7 +81,13 @@ from stonks.lab.trials import (
     new_run_id,
     trials_from_tuning,
 )
-from stonks.lab.tuning.base import TuningFailed, fix_params, trial_sink, tune_and_fit
+from stonks.lab.tuning.base import (
+    TuningFailed,
+    fix_params,
+    trial_memory,
+    trial_sink,
+    tune_and_fit,
+)
 from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
@@ -258,6 +266,7 @@ class LabRunner:
         heatmap: HeatmapOptions | None = None,
         parallel: ParallelSettings | None = None,
         job_id: str | None = None,
+        parking: RunParking | None = None,
     ) -> None:
         """``ledger`` persists runs and trials (``None``: in-memory only);
         ``settings`` feeds the manifest's config hash and default costs.
@@ -267,7 +276,10 @@ class LabRunner:
         :class:`~stonks.ingest.ensure.DataEnsurer`, opt in) fetches the
         universe's missing bars before the preflight. ``heatmap`` sweeps two
         parameters after tuning on ``parallel`` workers (module doc).
-        ``job_id`` is the job running the run, stored on its ledger row."""
+        ``job_id`` is the job running the run, stored on its ledger row.
+        ``parking`` (needs a ``ledger``) keeps the finished trials when a
+        restart parks the run and goes on from them after the start
+        (:mod:`stonks.lab.trial_memory`)."""
         self._tuner = tuner
         self._objective = objective
         self._suite = suite
@@ -280,6 +292,7 @@ class LabRunner:
         self._heatmap = heatmap
         self._parallel = parallel
         self._job_id = job_id
+        self._parking = parking if ledger is not None else None
 
     def run(
         self,
@@ -322,9 +335,15 @@ class LabRunner:
             manifest["ensure"] = ensured.model_dump(mode="json")
         if preflight_record is not None:
             manifest["preflight"] = preflight_record
-        run_id = new_run_id()
+        memory = TrialMemory(self._parking.asked) if self._parking is not None else None
+        resumed = self._resumable(manifest, memory)
+        run_id = resumed or new_run_id()
         if self._ledger is not None:
             self._reap_stale_runs()
+        recorded = 0
+        if self._ledger is not None and resumed is not None:
+            recorded = self._ledger.reopen_run(run_id, manifest)
+        elif self._ledger is not None:
             tuner_seed = seeds.get("tuner")
             self._ledger.start_run(
                 LabRunSpec(
@@ -356,12 +375,24 @@ class LabRunner:
         try:
             with run_max_workers(cap), self._alive(run_id):
                 result = self._run(
-                    strategy_cls, dataset, fixed_params, run_id, class_path, manifest, family
+                    strategy_cls,
+                    dataset,
+                    fixed_params,
+                    run_id,
+                    class_path,
+                    manifest,
+                    family,
+                    memory=memory,
+                    recorded=recorded,
                 )
         except BaseException as exc:
             if self._ledger is not None:
                 try:
-                    error, detail = self._failure(exc)
+                    error, detail = (
+                        (LAB_RUN_PARKED_MESSAGE, None)
+                        if self._park(run_id, memory)
+                        else self._failure(exc)
+                    )
                     self._ledger.finish_run(run_id, "error", error=error, error_detail=detail)
                 except Exception as exc:  # keep the run's own exception
                     _log.warning("lab.ledger.finish_failed", run_id=run_id, error=str(exc))
@@ -375,7 +406,46 @@ class LabRunner:
                 best_trial_index=result.best_trial_index,
                 best_params=result.best_params,
             )
+            if resumed is not None:
+                TrialMemory.forget(self._ledger.trials_dir, run_id)
         return result
+
+    def _resumable(self, manifest: dict[str, Any], memory: TrialMemory | None) -> str | None:
+        """The parked ledger run this one goes on with, its trials loaded
+        into ``memory``; ``None`` for a new run. When the data or the search
+        changed meanwhile its scores no longer hold, so a new run starts
+        (the old trials still count, P2)."""
+        old = self._parking.resume_run_id if self._parking is not None else None
+        if old is None or memory is None or self._ledger is None:
+            return None
+        run = self._ledger.run(old)
+        if run is None or run.get("verdict") in ("pass", "fail"):
+            return None
+        if not same_search(run["manifest"], manifest):
+            _log.warning("lab.resume.changed", run_id=old)
+            self._ledger.finish_run(old, "error", error=LAB_RUN_STOPPED_MESSAGE)
+            TrialMemory.forget(self._ledger.trials_dir, old)
+            return None
+        n = memory.load(self._ledger.trials_dir, old)
+        manifest["resumed"] = {
+            "trials": n,
+            # the code that scored those trials, when a restart changed it
+            "git_sha": run["manifest"].get("git_sha"),
+            "source_hash": run["manifest"].get("source_hash"),
+        }
+        _log.info("lab.resume", run_id=old, trials=n)
+        return old
+
+    def _park(self, run_id: str, memory: TrialMemory | None) -> bool:
+        """Save the finished trials when the run ends for a restart."""
+        if self._parking is None or memory is None or self._ledger is None:
+            return False
+        if not self._parking.asked():
+            return False
+        memory.save(self._ledger.trials_dir, run_id)
+        self._parking.parked(run_id)
+        _log.info("lab.parked", run_id=run_id, trials=len(memory))
+        return True
 
     def _failure(self, exc: BaseException) -> tuple[str, str | None]:
         """The plain message and the raw error the ledger keeps for a failed
@@ -435,6 +505,9 @@ class LabRunner:
         class_path: str,
         manifest: dict[str, Any],
         family: str | None = None,
+        *,
+        memory: TrialMemory | None = None,
+        recorded: int = 0,
     ) -> LabRunResult:
         setup = TuningSetup(
             tuner=self._tuner,
@@ -442,9 +515,12 @@ class LabRunner:
             budget=self._budget,
             fixed_params=dict(fixed_params or {}),
         )
-        sink = _TrialCollector(self._ledger, run_id)
+        sink = _TrialCollector(self._ledger, run_id, recorded=recorded)
+        if memory is not None:
+            memory.on_reuse = sink.remember
+        whole_trials = self._parking.whole_trials if self._parking is not None else nullcontext
         try:
-            with trial_sink(sink):
+            with whole_trials(), trial_sink(sink), trial_memory(memory):
                 strategy, tuned = tune_and_fit(
                     strategy_cls, dataset, setup, setup.fixed_params, require_score=True
                 )
@@ -457,7 +533,10 @@ class LabRunner:
         heatmap: ParameterHeatmap | None = None
         stages = current()
         if self._heatmap is not None:
-            tuned, heatmap = self._sweep(strategy_cls, dataset, setup, tuned, run_id)
+            if memory is not None:
+                memory.on_reuse = None  # a heatmap cell has no seed in the ledger
+            with whole_trials(), trial_memory(memory):
+                tuned, heatmap = self._sweep(strategy_cls, dataset, setup, tuned, run_id)
             if heatmap is None:
                 stages.child_status("heatmap", "skipped")
             if heatmap is not None:  # the cells join the trials after the sweep
@@ -671,16 +750,23 @@ class _TrialCollector:
     """The run's trial sink: writes each finished trial to the ledger at
     once (P2) and keeps its seed, so the final trial list carries seeds."""
 
-    def __init__(self, ledger: TrialLedger | None, run_id: str) -> None:
+    def __init__(self, ledger: TrialLedger | None, run_id: str, *, recorded: int = 0) -> None:
+        """``recorded``: trials the ledger already holds for the run (it goes
+        on after a restart), so new rows come after them."""
         self._ledger = ledger
         self._run_id = run_id
         self._seeds: dict[int, int | None] = {}
-        self._written = 0
+        self._written = recorded
+
+    def remember(self, outcomes: Sequence[Any], seeds: Sequence[int | None]) -> None:
+        """Note the seeds of trials the ledger already has."""
+        for outcome, seed in zip(outcomes, seeds, strict=True):
+            self._seeds[id(outcome)] = seed
 
     def __call__(self, outcomes: Sequence[Any], seeds: Sequence[int | None]) -> None:
         records = []
+        self.remember(outcomes, seeds)
         for outcome, seed in zip(outcomes, seeds, strict=True):
-            self._seeds[id(outcome)] = seed
             n_bars = getattr(outcome, "n_bars", None)
             n_trades = getattr(outcome, "n_trades", None)
             records.append(
