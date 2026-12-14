@@ -44,7 +44,9 @@ def test_no_link_without_https_or_a_key():
 def test_a_forged_or_changed_token_reads_as_nothing():
     links = _links()
     token = _token(links.url("usr_a", ["signal"]) or "")
-    flipped = token[:-2] + ("A" if token[-2] != "A" else "B") + token[-1]
+    # Not the last character: some of its bits are padding, so a change there
+    # can leave the very same token.
+    flipped = token[:-9] + ("A" if token[-9] != "A" else "B") + token[-8:]
     assert links.read(flipped) is None
     assert links.read("nope") is None
     assert _links(byte=b"x").read(token) is None
