@@ -31,6 +31,11 @@
           <span class="muted">{{ 'No option order opens here. Closes still go out.' | t }}</span>
         }
       </p>
+      @if (v.region_note) {
+        <p class="callout" data-tone="neutral" role="note" data-testid="options-region-note">
+          {{ v.region_note | t }}
+        </p>
+      }
       @if (!v.enabled) {
         <p class="off-line" data-testid="options-off-line">
           {{ 'Not available on this server yet. Your admin turns it on.' | t }}
@@ -49,6 +54,10 @@
           </ul>
         }
         <dl class="facts">
+          <div>
+            <dt>{{ 'Markets' | t }}</dt>
+            <dd data-testid="options-markets">{{ v.markets ?? '' | t }}</dd>
+          </div>
           <div>
             <dt>{{ 'Approval level' | t }}</dt>
             <dd data-testid="options-level">{{ label(v.level) }}</dd>

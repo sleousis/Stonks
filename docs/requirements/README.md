@@ -26,22 +26,22 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 <!-- requirements-index:start -->
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 109 | 43 | 18 | 0 |
+| [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 116 | 36 | 18 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 89 | 32 | 27 | 0 |
-| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 120 | 23 | 27 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 123 | 43 | 26 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 127 | 21 | 9 | 0 |
-| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 137 | 31 | 12 | 0 |
+| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 126 | 18 | 26 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 124 | 42 | 26 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 132 | 17 | 8 | 0 |
+| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 142 | 28 | 10 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 134 | 42 | 15 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 98 | 25 | 40 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 133 | 40 | 18 | 0 |
-| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 125 | 39 | 28 | 0 |
-| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 118 | 53 | 17 | 0 |
-| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 153 | 43 | 43 | 0 |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 126 | 38 | 28 | 0 |
+| [UX](ux.md) | Console experience | 188 | 138 | 47 | 3 | 119 | 53 | 16 | 0 |
+| [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 157 | 39 | 43 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 97 | 53 | 15 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 65 | 70 | 21 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **2985** | **2029** | **837** | **119** | **1628** | **558** | **316** | **483** |
+| **Total** | | **2985** | **2029** | **837** | **119** | **1658** | **533** | **311** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

@@ -493,6 +493,7 @@ class Services:
         # The console's Platform tab reads the native monitor (platform.read).
         services.platform = build_platform_service(lambda: context.base_settings.platform)
         services.manual_orders.order_gate = services.order_gate
+        services.tickets.order_gate = services.order_gate
         return services
 
     def start(self) -> None:

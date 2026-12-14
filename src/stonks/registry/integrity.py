@@ -6,8 +6,8 @@ the model version, so a change on disk alone never matches.
 
 Two things at the top of the folder are left out:
 
-- ``meta.json`` describes the bundle and no load reads it. The lab adds its
-  provenance to it after the registration.
+- ``meta.json`` describes the bundle and no load reads it. It holds the
+  lab provenance too.
 - ``versions/`` holds the later model versions, and each has its own hash.
 """
 

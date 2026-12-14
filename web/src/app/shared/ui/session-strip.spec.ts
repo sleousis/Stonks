@@ -1,6 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { computed, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import type { HaltView, MeView, ScheduleView, ScheduledJobView } from '../../api/models';
@@ -202,8 +202,9 @@ describe('SessionStrip', () => {
     csrfToken: () => null,
   };
 
-  async function render() {
+  async function render(deferBlockBehavior = DeferBlockBehavior.Playthrough) {
     TestBed.configureTestingModule({
+      deferBlockBehavior,
       providers: [
         provideRouter([]),
         ...provideApi(),
@@ -647,6 +648,16 @@ describe('SessionStrip', () => {
       const el = await renderEl();
       expect(el.querySelector('.stop')).toBeNull();
       expect(el.querySelector('app-kill-sheet')).toBeNull();
+    });
+
+    it('opens the Stop sheet with no code left to fetch, so it works after the connection drops', async () => {
+      // Manual defer blocks never load: like a lazy chunk the browser can no
+      // longer fetch because it went offline before the page was idle.
+      const fixture = await render(DeferBlockBehavior.Manual);
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLButtonElement>('.strip button.stop')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('#kill-sheet-title')?.textContent).toBe('Stop trading');
     });
 
     it('Stop trading opens the kill sheet in one tap at 375px, and the POST carries the picked portfolio', async () => {

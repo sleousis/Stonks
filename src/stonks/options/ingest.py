@@ -23,6 +23,7 @@ import requests
 from pydantic import ValidationError
 
 from stonks.ingest.option_schemas import OptionQuoteRow
+from stonks.ingest.run_errors import plain_run_error
 from stonks.ingest.sources.base import DataSource, DataSourceError
 from stonks.logging import get_logger
 from stonks.options.store import OptionStore
@@ -87,6 +88,7 @@ def ingest_option_quotes(
     run_id = lake.open_ingest_run(source.source_id, "options")
     ok: list[str] = []
     failed: dict[str, str] = {}
+    last_exc: BaseException | None = None
     total = 0
     for underlying in underlyings:
         try:
@@ -100,6 +102,7 @@ def ingest_option_quotes(
             _log.info("options.ingest.ok", underlying=underlying, rows=len(rows), run_id=run_id)
         except _SOFT_ERRORS as exc:
             failed[underlying] = f"{type(exc).__name__}: {exc}"
+            last_exc = exc
             _log.warning(
                 "options.ingest.failed", underlying=underlying, error=str(exc), run_id=run_id
             )
@@ -109,6 +112,12 @@ def ingest_option_quotes(
         len(ok),
         len(failed),
         status,
-        error=next(iter(failed.values())) if failed else None,
+        # a plain sentence for everyone, the raw error for admins (REQ-DATA-ING-10)
+        error=(
+            plain_run_error(last_exc, failed=len(failed), total=len(ok) + len(failed))
+            if last_exc is not None
+            else None
+        ),
+        error_detail=next(iter(failed.values())) if failed else None,
     )
     return OptionIngestResult(run_id, status, total, tuple(ok), failed)

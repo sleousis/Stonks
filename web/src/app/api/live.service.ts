@@ -9,6 +9,7 @@ import {
   getLiveCapabilities,
   getLiveGateReport,
   getLiveMargin,
+  getLivePath,
   getLiveRules,
   listReconcileReports,
   getLiveStage,
@@ -90,6 +91,14 @@ export class LiveService {
 
   gateReport(portfolioId: string) {
     return unwrap(getLiveGateReport({ path: { portfolio_id: portfolioId } }));
+  }
+
+  /**
+   * Every gate left between paper and live, in order, each with its state
+   * and the one action that clears it (REQ-UX-MONEY-13). Checked now.
+   */
+  path(portfolioId: string) {
+    return unwrap(getLivePath({ path: { portfolio_id: portfolioId } }));
   }
 
   promote(portfolioId: string, body: StagePromoteBody) {

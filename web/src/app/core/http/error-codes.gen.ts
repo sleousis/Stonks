@@ -244,6 +244,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  lab_register_failed: {
+    status: 500,
+    meaning: 'The lab run finished but its strategy could not be saved.',
+    action: 'Nothing was registered. Try the run again.',
+    refusal: false,
+    generic: false,
+  },
   lake_busy: {
     status: 503,
     meaning: 'The market data store is busy with another write.',
@@ -388,6 +395,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 422,
     meaning: 'Reading the text from a scanned page failed.',
     action: 'Try again, or attach a text copy.',
+    refusal: false,
+    generic: false,
+  },
+  order_held: {
+    status: 409,
+    meaning: 'Stonks is updating, so the order was not sent.',
+    action: 'Confirm it again in Approvals after the update.',
     refusal: false,
     generic: false,
   },

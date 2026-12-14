@@ -376,8 +376,8 @@ def test_run_metadata_reports_programmer_bugs_instead_of_soft_failing(lake):
     pipe = IngestPipeline(source=src, lake=lake)
     result = pipe.run_metadata(["AAPL.US"])
     assert result.unexpected == ("AAPL.US",)
-    runs = lake.sql("SELECT error FROM ingest_runs ORDER BY id DESC LIMIT 1")
-    assert "parser crashed" in runs.iloc[0]["error"]
+    runs = lake.sql("SELECT error_detail FROM ingest_runs ORDER BY id DESC LIMIT 1")
+    assert "parser crashed" in runs.iloc[0]["error_detail"]
 
 
 # ---- multi-asset bundles ---------------------------------------------------

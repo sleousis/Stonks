@@ -44,6 +44,7 @@ from alpaca.trading.enums import QueryOrderStatus, TimeInForce
 from alpaca.trading.requests import GetOrdersRequest, LimitOrderRequest, MarketOrderRequest
 
 from stonks.core.types import Fill, Order, OrderStatus, Portfolio
+from stonks.execution.brokers.alpaca_http import DEFAULT_TIMEOUT_SECONDS, bound_requests
 from stonks.execution.brokers.base import (
     QTY_EPSILON,
     BrokerAccount,
@@ -142,6 +143,7 @@ class AlpacaBroker:
         max_retries: int = 3,
         retry_backoff_seconds: float = 1.0,
         allow_short: bool = False,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     ) -> AlpacaBroker:
         if not paper and not allow_live:
             raise LiveTradingRefusedError(
@@ -152,7 +154,9 @@ class AlpacaBroker:
             raise BrokerError(
                 "Alpaca credentials missing: set ALPACA_API_KEY and ALPACA_SECRET_KEY"
             )
-        client = TradingClient(api_key, secret_key, paper=paper, raw_data=True)
+        client = bound_requests(
+            TradingClient(api_key, secret_key, paper=paper, raw_data=True), timeout_seconds
+        )
         _log.info("alpaca.connected", paper=paper)
         return cls(
             client,

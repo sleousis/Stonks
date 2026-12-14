@@ -611,6 +611,83 @@ def test_run_in_lane_raises_the_functions_error(store):
         runner.shutdown()
 
 
+def test_hold_lane_keeps_lane_jobs_out_until_the_block_ends(store):
+    """REQ-PORT-TICK-22: a tick holds ``lake_write`` so no ingest commits
+    while it reads; the queued writer runs right after the block."""
+    runner = JobRunner(store, max_workers=2)
+    order: list[str] = []
+    runner.register("writer", lambda p, c: order.append("write"), lock="lake_write")
+    try:
+        with runner.hold_lane("lake_write", timeout=5):
+            job = runner.submit("writer", {})
+            time.sleep(0.3)
+            assert order == []  # the writer waits behind the hold
+            order.append("read")
+        assert runner.wait(job.id, timeout=10).status == "succeeded"
+        assert order == ["read", "write"]
+    finally:
+        runner.shutdown()
+
+
+def test_hold_lane_gives_up_with_a_conflict_while_a_writer_runs(store):
+    runner = JobRunner(store, max_workers=2)
+    gate = threading.Event()
+    started = threading.Event()
+
+    def writer(params: dict, ctx: JobContext) -> None:
+        started.set()
+        gate.wait(10)
+
+    runner.register("writer", writer, lock="lake_write")
+    try:
+        runner.submit("writer", {})
+        assert started.wait(5)
+        with (
+            pytest.raises(ConflictError, match="stayed busy"),
+            runner.hold_lane("lake_write", timeout=0.2),
+        ):
+            pytest.fail("the hold must not be taken")
+        gate.set()
+        assert runner.run_in_lane("lake_write", lambda: 7) == 7  # the lane is free again
+    finally:
+        gate.set()
+        runner.shutdown()
+
+
+def test_hold_lane_stops_waiting_when_the_app_shuts_down(store):
+    """A tick queued behind a writer must not hold a restart for minutes."""
+    runner = JobRunner(store, max_workers=2)
+    gate = threading.Event()
+    started = threading.Event()
+
+    def writer(params: dict, ctx: JobContext) -> None:
+        started.set()
+        gate.wait(20)
+
+    runner.register("writer", writer, lock="lake_write")
+    caught: list[BaseException] = []
+
+    def wait_for_lane() -> None:
+        try:
+            with runner.hold_lane("lake_write", timeout=600):
+                pass
+        except BaseException as exc:
+            caught.append(exc)
+
+    waiter = threading.Thread(target=wait_for_lane, daemon=True)
+    try:
+        runner.submit("writer", {})
+        assert started.wait(5)
+        waiter.start()
+        runner._stopping.set()  # pyright: ignore[reportPrivateUsage]
+        waiter.join(5)
+        assert not waiter.is_alive()
+        assert isinstance(caught[0], ConflictError)
+    finally:
+        gate.set()
+        runner.shutdown()
+
+
 # ---- stalled jobs: running with no progress for a while (P49) -----------------
 
 

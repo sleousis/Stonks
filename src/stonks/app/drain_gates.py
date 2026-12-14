@@ -3,9 +3,11 @@
 - :class:`RequestTracker`: HTTP requests in progress (the ``http``
   participant waits for them, CD-45).
 - :class:`OrderGate`: while the app prepares to restart, a new order is not
-  sent (the owner confirms it again after the restart: a late order is worse
-  than none, P49), and an order already being sent keeps the drain busy
-  until the broker's answer is stored (CD-51).
+  sent (a late order is worse than none, P49). A new manual order is kept
+  as a held draft its owner confirms again after the restart, with the
+  price checked fresh then (:class:`OrderHeld`). Approving a draft or an
+  order ticket is refused and it keeps waiting. An order already being
+  sent keeps the drain busy until the broker's answer is stored (CD-51).
 - :class:`ChatStreams`: assistant answers streaming now; after the grace
   period they stop at the next event boundary with a ``paused`` marker
   (CD-53).
@@ -22,12 +24,42 @@ from dataclasses import dataclass, field
 
 from stonks.app.errors import ConflictError
 
-__all__ = ["ORDER_HELD_MESSAGE", "ChatStreams", "OrderGate", "RequestTracker"]
+__all__ = [
+    "APPROVAL_HELD_MESSAGE",
+    "ORDER_HELD_MESSAGE",
+    "ChatStreams",
+    "OrderGate",
+    "OrderHeld",
+    "RequestTracker",
+]
 
 #: What an owner reads when an order arrives while the app drains.
 ORDER_HELD_MESSAGE = (
     "Stonks is updating. Your order was not sent. Confirm it again after the update."
 )
+#: What an owner reads when an approval arrives while the app drains.
+APPROVAL_HELD_MESSAGE = (
+    "Stonks is updating. Nothing was approved or sent, and it still waits for you. "
+    "Approve it again after the update."
+)
+
+
+class OrderHeld(ConflictError):
+    """409 ``order_held``: the order was not sent. It waits as the draft
+    ``held_draft_id`` (when one could be made) for its owner to confirm
+    again after the update."""
+
+    code = "order_held"
+
+    def __init__(self, held_draft_id: str | None) -> None:
+        message = ORDER_HELD_MESSAGE
+        if held_draft_id is not None:
+            message += " It waits for you in Approvals."
+        super().__init__(message)
+        self.held_draft_id = held_draft_id
+
+    def problem_extensions(self) -> dict[str, object]:
+        return {"held_draft_id": self.held_draft_id}
 
 
 @dataclass
@@ -100,9 +132,9 @@ class OrderGate:
     def sending(self) -> int:
         return self._sending
 
-    def check_open(self) -> None:
+    def check_open(self, message: str = ORDER_HELD_MESSAGE) -> None:
         if self._closed:
-            raise ConflictError(ORDER_HELD_MESSAGE)
+            raise ConflictError(message)
 
     @contextmanager
     def send(self) -> Iterator[None]:

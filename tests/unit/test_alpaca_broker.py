@@ -204,6 +204,7 @@ def test_connect_defaults_to_paper(monkeypatch):
     class Spy:
         def __init__(self, *args, **kwargs):
             captured.update(kwargs)
+            self._session = requests.Session()
 
     monkeypatch.setattr("stonks.execution.brokers.alpaca.TradingClient", Spy)
     b = AlpacaBroker.connect("key", "secret")
@@ -218,11 +219,31 @@ def test_connect_live_allowed_with_explicit_flag(monkeypatch):
     class Spy:
         def __init__(self, *args, **kwargs):
             captured.update(kwargs)
+            self._session = requests.Session()
 
     monkeypatch.setattr("stonks.execution.brokers.alpaca.TradingClient", Spy)
     b = AlpacaBroker.connect("key", "secret", paper=False, allow_live=True)
     assert captured["paper"] is False
     assert b.paper is False
+
+
+def test_every_request_has_a_timeout():
+    """REQ-PORT-TICK-10: a server that never answers fails the request."""
+    import socket
+
+    from stonks.execution.brokers.alpaca_http import bound_requests
+
+    silent = socket.create_server(("127.0.0.1", 0))  # accepts, never answers
+    try:
+        b = AlpacaBroker.connect("key", "secret", timeout_seconds=0.2, max_retries=0)
+        b._client._base_url = f"http://127.0.0.1:{silent.getsockname()[1]}"
+        with pytest.raises(BrokerError, match="ReadTimeout"):
+            b.fetch_portfolio()
+        own = bound_requests(type("C", (), {"_session": requests.Session()})(), 0.2)
+        with pytest.raises(requests.Timeout):
+            own._session.get(f"http://127.0.0.1:{silent.getsockname()[1]}")
+    finally:
+        silent.close()
 
 
 def test_connect_requires_credentials():

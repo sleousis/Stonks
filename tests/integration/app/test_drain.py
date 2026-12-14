@@ -53,12 +53,16 @@ def _exit_and_restart(svc: Services, settings, source) -> Services:
 
 
 def _crash_records(settings) -> int:
+    """What a crash leaves (REQ-OPS-CD-60): an interrupted or not-run job,
+    a scheduled run still ``running``, a backfill unit's crash count."""
     with SqliteState(settings.state.path) as state:
-        rows = state.sql(
+        jobs = state.sql(
             "SELECT COUNT(*) AS n FROM jobs WHERE error LIKE 'interrupted%'"
             " OR error LIKE 'not run%'"
         )
-    return int(rows[0]["n"])
+        runs = state.sql("SELECT COUNT(*) AS n FROM scheduled_runs WHERE status = 'running'")
+        units = state.sql("SELECT COUNT(*) AS n FROM backfill_units WHERE crashes > 0")
+    return int(jobs[0]["n"]) + int(runs[0]["n"]) + int(units[0]["n"])
 
 
 class BlockingSource(FakeDataSource):
@@ -278,6 +282,133 @@ def test_a_running_tick_refuses_the_drain(settings, seeded):
         assert svc.drain.start(_request(), actor="test").state in ("draining", "drained")
     finally:
         svc.shutdown()
+    assert _crash_records(settings) == 0
+
+
+# ---- the other hard blockers (REQ-OPS-CD-8, REQ-OPS-DEP-17) ------------------------------
+
+
+def _approved_ticket(settings, *, minutes_to_window: int = 0) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    opens = now + timedelta(minutes=minutes_to_window)
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO order_tickets (id, portfolio_id, as_of, client_id, ticker, side,"
+            " quantity, order_json, status, submit_after, expires_at, created_at, updated_at)"
+            " VALUES ('tkt_0000aaaa', 'pf_default', ?, 'tkt-c1', 'AAA.US', 'buy', 1, '{}',"
+            " 'approved', ?, ?, ?, ?)",
+            [
+                now.date().isoformat(),
+                opens.isoformat(),
+                (opens + timedelta(hours=1)).isoformat(),
+                now.isoformat(),
+                now.isoformat(),
+            ],
+        )
+
+
+def test_approved_tickets_in_their_submit_window_refuse_the_drain(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        _approved_ticket(settings, minutes_to_window=5)
+        with pytest.raises(DrainRefused, match="submit window"):
+            svc.drain.start(_request(), actor="test")
+        [blocker] = [b for b in svc.drain.blockers() if b.kind == "submit_window"]
+        assert blocker.hard
+    finally:
+        svc.shutdown()
+
+
+def test_tickets_whose_window_opens_later_do_not_block(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        _approved_ticket(settings, minutes_to_window=120)
+        assert not [b for b in svc.drain.blockers() if b.kind == "submit_window"]
+    finally:
+        svc.shutdown()
+
+
+def test_a_running_intraday_engine_refuses_the_drain(settings, seeded):
+    from filelock import FileLock
+
+    from stonks.engine.control import EngineControl
+    from stonks.engine.settings import control_dir_for
+
+    settings.engine.enabled = True
+    svc = _fresh(settings, FakeDataSource())
+    control = EngineControl(control_dir_for(settings.engine, settings.state.path))
+    control.lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(control.lock_path, timeout=0.0)
+    lock.acquire()
+    try:
+        with pytest.raises(DrainRefused, match="intraday engine"):
+            svc.drain.start(_request(), actor="test")
+        lock.release()
+        assert svc.drain.start(_request(), actor="test").state in ("draining", "drained")
+    finally:
+        if lock.is_locked:
+            lock.release()
+        svc.shutdown()
+
+
+def test_a_restore_refuses_the_drain(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        with SqliteState(settings.state.path) as state:
+            state.execute(
+                "INSERT INTO jobs (id, kind, params_json, status, created_at,"
+                " started_at, executor) VALUES ('job_rst1', 'backup_restore', '{}', 'running',"
+                " '2026-12-06T10:00:00+00:00', '2026-12-06T10:00:00+00:00', 'worker')"
+            )
+        with pytest.raises(DrainRefused, match="restore"):
+            svc.drain.start(_request(), actor="test")
+    finally:
+        svc.shutdown()
+
+
+def test_a_running_backup_is_a_soft_blocker_named_in_readiness(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    release = threading.Event()
+    started = threading.Event()
+
+    def slow_backup(params, ctx):
+        started.set()
+        assert release.wait(WAIT)
+        return {}
+
+    svc.runner.register("backup", slow_backup, restart="wait")
+    try:
+        svc.runner.submit("backup", {})
+        assert started.wait(WAIT)
+        kinds = [(b.kind, b.hard) for b in svc.drain.readiness().blockers]
+        assert ("backup", False) in kinds
+        assert not svc.drain.blockers()  # soft: a drain still starts
+    finally:
+        release.set()
+        svc.shutdown()
+
+
+def test_an_admin_override_with_a_reason_drains_past_hard_blockers_and_is_audited(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        _approved_ticket(settings)
+        with pytest.raises(DrainRefused):
+            svc.drain.start(_request(override_reason="   "), actor="user:ada")
+        status = svc.drain.start(
+            _request(override_reason="security fix, tickets checked by hand"), actor="user:ada"
+        )
+        assert status.state in ("draining", "drained")
+        assert wait_until(lambda: _drained(svc), WAIT)  # the overridden blocker never cancels
+        with SqliteState(settings.state.path) as state:
+            [row] = state.sql(
+                "SELECT actor, details_json FROM audit_log WHERE action = 'app.drain_override'"
+            )
+        assert row["actor"] == "user:ada"
+        assert "security fix" in row["details_json"] and "submit_window" in row["details_json"]
+    finally:
+        svc.shutdown()
 
 
 def test_a_trading_run_coming_due_cancels_the_drain(settings, seeded):
@@ -317,6 +448,20 @@ def test_orders_are_refused_while_draining_and_open_after(settings, seeded):
         svc.drain.cancel("changed my mind")
         with svc.order_gate.send():
             pass
+    finally:
+        svc.shutdown()
+
+
+def test_an_order_being_sent_holds_the_drain_until_its_answer_is_stored(settings, seeded):
+    """REQ-OPS-CD-51: the send in progress finishes before ``drained``."""
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        with svc.order_gate.send():
+            svc.drain.start(_request(), actor="test")
+            status = svc.drain.status()
+            assert status is not None and status.state == "draining"
+            assert any(i.participant == "orders" and i.state == "busy" for i in status.items)
+        assert wait_until(lambda: _drained(svc), WAIT)
     finally:
         svc.shutdown()
 
@@ -458,6 +603,7 @@ def test_a_backfill_finishes_its_unit_parks_and_resumes_after_the_restart(paid, 
         rows = sqlite.sql("SELECT COUNT(*) AS n FROM backfill_units WHERE crashes > 0")
         assert int(rows[0]["n"]) == 0  # no crash record
         assert BackfillState(sqlite).summary()["daily"].remaining == 0
+    assert _crash_records(paid) == 0
 
 
 # ---- every job kind says what a restart does to it -----------------------------------------

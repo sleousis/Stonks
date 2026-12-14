@@ -135,6 +135,9 @@ class ExecutionAlgo(ABC):
     params_model: ClassVar[type[BaseModel]]
     #: Stonks can send it as child slices at a broker without it.
     sliceable: ClassVar[bool] = False
+    #: IBKR's paper simulator runs it. ``False`` (VWAP): an order with it is
+    #: not exercised in ``broker_paper`` (REQ-EXEC-ALGO-9).
+    paper_simulated: ClassVar[bool] = True
 
     def validate(self, params: Mapping[str, Any] | None) -> dict[str, Any]:
         """``params`` checked and filled with defaults. Raises
@@ -177,6 +180,7 @@ class ExecutionAlgo(ABC):
             "title": self.title,
             "description": self.description,
             "sliceable": self.sliceable,
+            "paper_simulated": self.paper_simulated,
             "params_schema": self.params_model.model_json_schema(),
             "defaults": defaults,
             "cost_assumption": {

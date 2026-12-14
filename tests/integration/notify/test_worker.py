@@ -315,3 +315,60 @@ def test_a_row_whose_lease_ran_out_mid_batch_is_never_sent_twice(state, clock, u
     targets = [t for _, t in push.sent]
     assert sorted(targets) == ["psh_a_slow", "psh_b_slow", "psh_c_fast"]
     assert {r["status"] for r in _rows(state)} == {"sent"}
+
+
+# ---- a stop mid-pass (REQ-OPS-CD-52) --------------------------------------------------
+
+
+class _StoppingPush(FakePush):
+    """Sets ``stop`` during the first send, as a restart would."""
+
+    def __init__(self, stop: threading.Event) -> None:
+        super().__init__()
+        self.stop = stop
+
+    def send(self, message, target):
+        self.stop.set()
+        return super().send(message, target)
+
+
+def test_a_stop_mid_pass_releases_the_unsent_claims_and_claims_no_more(state, clock, users):
+    """The worker stops between sends: the delivery it sent is sent, the
+    ones it claimed but did not send go back to the outbox at once (no lease
+    to wait out), and the next worker sends each of them exactly once."""
+    uid = users["alice"].id
+    for device in ("psh_1", "psh_2", "psh_3"):
+        add_device(state, uid, device)
+    stop = threading.Event()
+    push = _StoppingPush(stop)
+    NotificationRouter(state, {"webpush": push}, SETTINGS, clock=clock).publish(
+        Event(audience=Audience.users(uid), category="order", title="Filled", body="x")
+    )
+    worker = DeliveryWorker(state, {"webpush": push}, SETTINGS, clock=clock)
+    worker.run_forever(stop, interval_seconds=0.01)
+    assert len(push.sent) == 1
+    rows = _rows(state)
+    assert sorted(r["status"] for r in rows) == ["pending", "pending", "sent"]
+    assert all(r["claimed_by"] is None for r in rows)
+    assert all(r["next_attempt_at"] <= iso(clock()) for r in rows if r["status"] == "pending")
+    after = FakePush()
+    DeliveryWorker(state, {"webpush": after}, SETTINGS, clock=clock).run_once()
+    first = push.sent[0][1]
+    assert sorted(t for _, t in after.sent) == sorted({"psh_1", "psh_2", "psh_3"} - {first})
+    assert {r["status"] for r in _rows(state)} == {"sent"}
+
+
+def test_release_keeps_a_quiet_hours_row_deferred(state, clock, users):
+    uid = users["alice"].id
+    add_device(state, uid, "psh_1")
+    push = FakePush()
+    NotificationRouter(state, {"webpush": push}, SETTINGS, clock=clock).publish(
+        Event(audience=Audience.users(uid), category="order", title="Filled", body="x")
+    )
+    worker = DeliveryWorker(state, {"webpush": push}, SETTINGS, clock=clock)
+    state.execute("UPDATE notification_deliveries SET deferred = 1")
+    claimed = worker._claim(clock())
+    assert len(claimed) == 1
+    assert worker.release() == 1
+    [row] = _rows(state)
+    assert row["status"] == "deferred" and row["claimed_by"] is None

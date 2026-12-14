@@ -53,6 +53,15 @@ slippage_bps = 0.0
 fee_per_trade = 0.0
 # Ignore closes older than this many calendar days before the tick's as_of.
 max_price_staleness_days = 7
+# A real tick inside the app holds the lake_write lane so no ingest commits
+# while it reads (one consistent lake view). It waits this many seconds for
+# the lane, then ends with a plain refusal.
+lake_wait_seconds = 600.0
+# Time limits inside a tick. Scoring the strategies past the first one ends
+# the tick with an error before anything trades. A portfolio past the second
+# one ends as "error", sends no further order, and the next portfolio runs.
+signal_timeout_seconds = 3600.0
+book_timeout_seconds = 900.0
 # Evaluate shadow strategies each tick against their own virtual portfolios
 # (written to shadow_decisions / shadow_portfolio_snapshots; never traded).
 shadow_enabled = true
@@ -297,6 +306,7 @@ min_live_fills = 30                # gate 3: filled live orders
 max_reject_rate = 0.02             # a clean session rejects under 2%
 week_sessions = 5
 drill_max_age_days = 30            # gates 2 and 3: a passing kill switch drill this recent
+min_window_uptime = 0.95           # gates past the read-only stage: share of submit windows with the gateway up
 
 [production.live.reconcile]
 # The end-of-day check's cash and statement comparisons (roadmap 19.15).
@@ -659,6 +669,11 @@ reserve_fraction = 0.1             # part of the daily limit kept back
 # All-in-one set "all_in_one" in your own config or STONKS_EODHD_PLAN.
 eodhd = "free"
 
+[ensure.history_days.eodhd]
+# Days of daily history each EODHD plan serves (0: no limit).
+free = 365
+all_in_one = 0
+
 [notify]
 # Backends: "log" (structlog), "webhook" (JSON POST), "store" (the state DB's
 # alerts table, read by GET /api/alerts) and/or "outbox" (every active admin's
@@ -705,6 +720,20 @@ base_url = "https://eodhd.com/api"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 1.0
+
+[sources.eodhd.call_costs]
+# API calls one request costs, as EODHD counts them against the daily
+# allowance (measured on All-in-one). Any other request costs `other`.
+other = 1          # end-of-day prices, splits, dividends, symbol lists, calendars
+intraday = 5
+news = 5
+sentiment = 5
+fundamentals = 10
+market_cap = 10
+insiders = 10
+macro = 10
+bulk_day = 100     # one exchange's bars for one day
+user = 0           # the account's own usage
 
 [sources.yahoo]
 timeout_seconds = 30
@@ -772,6 +801,8 @@ paper = true
 allow_live = false
 max_retries = 3
 retry_backoff_seconds = 1.0
+# No answer for this many seconds fails the request.
+timeout_seconds = 20.0
 
 [api]
 # REST API for `stonks serve`. Every call needs a credential: a browser

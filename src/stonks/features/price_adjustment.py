@@ -46,6 +46,19 @@ import pandas as pd
 
 from stonks.core.corporate_actions import CorporateAction, Split
 
+#: How prices are adjusted wherever a strategy reads bars: the lab's
+#: backtests and the production tick share the same readers
+#: (``stonks.strategies._common``), so both use this policy. Every lab
+#: manifest records it (REQ-LAB-DATA-14). Bump ``version`` when the method
+#: changes, so ``stonks lab verify`` can tell runs apart.
+ADJUSTMENT_POLICY: dict[str, str | int] = {
+    "signals": "adjusted",
+    "fills": "raw",
+    "method": "as_of_back_adjustment",
+    "factors": "corporate_actions_else_vendor_adj_close",
+    "version": 1,
+}
+
 #: The columns a price factor scales (volume has its own factor).
 PRICE_COLUMNS = ("open", "high", "low", "close")
 _PRICE_COLS = PRICE_COLUMNS

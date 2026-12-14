@@ -101,6 +101,7 @@ def test_an_old_run_without_a_stored_winner_falls_back_to_the_best_trial(ledger,
         settings=Settings(),
     )
     result = runner.run(Momentum, _ds(lake_trending))
+    _thaw_ledger(state)  # stand in for a run stored before the column existed
     state.execute(
         "UPDATE lab_runs SET best_trial_index = NULL, best_params_json = NULL WHERE id = ?",
         [result.run_id],
@@ -122,6 +123,7 @@ def test_rescore_uses_the_stored_trial_seed(ledger, lake_trending, monkeypatch):
         settings=Settings(),
     )
     result = runner.run(Momentum, _ds(lake_trending))
+    _thaw_ledger(state)  # a seed differing from the run's, as stored by hand
     state.execute(
         "UPDATE lab_trials SET seed = 987654 WHERE run_id = ? AND trial_index = ?",
         [result.run_id, result.best_trial_index],
@@ -228,3 +230,10 @@ def test_verify_knows_every_registered_objective(ledger, lake_trending):
     )
     assert isinstance(score, float)
     assert verify_mod._direction("cv_sharpe") == "maximize"
+
+
+def _thaw_ledger(state) -> None:
+    """Drop the REQ-LAB-LEDG-9 triggers so a test can shape a finished run
+    like an older or hand-made one. The app never does this."""
+    for name in ("lab_runs_frozen_update", "lab_trials_frozen_update"):
+        state.execute(f"DROP TRIGGER IF EXISTS {name}")

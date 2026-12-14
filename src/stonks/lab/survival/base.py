@@ -3,6 +3,7 @@ structural Protocol; this module just holds the composition helper."""
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -110,12 +111,22 @@ class SurvivalSuite:
             for i in order:
                 test = self._tests[i]
                 with step(keys[i], progress_label(test), weight=progress_weight(test)):
-                    reports[i] = test.run(strategy, context)
+                    reports[i] = with_used_options(test.run(strategy, context), test)
         return [reports[i] for i in range(len(self._tests))]
 
     @property
     def tests(self) -> list[SurvivalTest]:
         return list(self._tests)
+
+
+def with_used_options(report: SurvivalReport, test: Any) -> SurvivalReport:
+    """``report`` with the options ``test`` was built with
+    (``used_options``, set by ``build_survival_test``) when the test did
+    not report its own (REQ-LAB-SURV-16)."""
+    used = getattr(test, "used_options", None)
+    if report.options or not used:
+        return report
+    return dataclasses.replace(report, options=dict(used))
 
 
 def _step_keys(tests: Sequence[Any]) -> list[str]:

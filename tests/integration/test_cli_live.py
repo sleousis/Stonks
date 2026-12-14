@@ -50,6 +50,14 @@ def test_stage_show_and_report(runner, home):
     assert "does not pass" in report.output and "paper_days" in report.output
 
 
+def test_stage_path_lists_every_gate_left(runner, home):
+    """REQ-UX-MONEY-13: the operator's shell reads the same path."""
+    got = runner.invoke(app, ["live", "stage", "path", "pf_default"])
+    assert got.exit_code == 0, got.output
+    assert "Paper days" in got.output and "Kill switch drill" in got.output
+    assert "next:" in got.output
+
+
 def test_promote_refuses_a_failing_gate(runner, home):
     got = runner.invoke(
         app, ["live", "stage", "promote", "pf_default", "--to", "gateway_readonly", "--reason", "x"]

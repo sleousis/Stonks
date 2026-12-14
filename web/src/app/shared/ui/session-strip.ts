@@ -331,10 +331,10 @@ function runTime(iso: string, now: number): string {
       }
     </div>
     @if (canKill()) {
-      <!-- Loaded once the page is idle (or at the first tap), so it is ready before it is needed. -->
-      @defer (on idle; when sheetOpen()) {
-        <app-kill-sheet [(open)]="sheetOpen" />
-      }
+      <!-- Part of the first download, never a lazy chunk: a person who goes
+           offline before the page is idle still gets the sheet, with its
+           Telegram /kill fallback (REQ-UX-RESIL-2). -->
+      <app-kill-sheet [(open)]="sheetOpen" />
     }
   `,
   styles: `

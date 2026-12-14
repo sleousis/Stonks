@@ -24,7 +24,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 const PAGE_SIZE = 15;
 const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
 
-/** Data update history: what ran, how it ended, counts and the provider's error text. */
+/**
+ * Data update history: what ran, how it ended, counts, the quality summary,
+ * a plain error and, for admins, the provider's own error text.
+ */
 @Component({
   selector: 'app-ingest-runs-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -197,6 +200,45 @@ export class IngestRunsPanel {
       value: (r) => r.error ?? '',
     },
     {
+      // The raw provider error: the API sends it to admins only.
+      key: 'error_detail',
+      label: msg('Details for admins'),
+      priority: 3,
+      group: msg('What went wrong'),
+      value: (r) => r.error_detail ?? '',
+    },
+    {
+      key: 'bars_checked',
+      label: msg('Bars checked'),
+      format: 'integer',
+      priority: 3,
+      group: msg('Quality'),
+      value: (r) => r.quality?.bars_checked ?? null,
+    },
+    {
+      key: 'bars_quarantined',
+      label: msg('Bars set aside'),
+      format: 'integer',
+      priority: 3,
+      group: msg('Quality'),
+      value: (r) => r.quality?.bars_quarantined ?? null,
+    },
+    {
+      key: 'quality_warnings',
+      label: msg('Quality warnings'),
+      format: 'integer',
+      priority: 3,
+      group: msg('Quality'),
+      value: (r) => warningCount(r),
+    },
+    {
+      key: 'fallback',
+      label: msg('Fallback source'),
+      priority: 3,
+      group: msg('Quality'),
+      value: (r) => fallbackSources(r),
+    },
+    {
       key: 'finished_at',
       label: msg('Finished'),
       format: 'datetime',
@@ -210,6 +252,21 @@ export class IngestRunsPanel {
   reload(): void {
     this.list.reload();
   }
+}
+
+/** Quality warnings of a bar update; null when it has no quality summary. */
+export function warningCount(r: IngestRunView): number | null {
+  if (!r.quality) return null;
+  return Object.values(r.quality.warnings ?? {}).reduce((sum, n) => sum + n, 0);
+}
+
+/** The fallback sources that served some tickers, e.g. "yahoo (2)". */
+export function fallbackSources(r: IngestRunView): string {
+  const counts = new Map<string, number>();
+  for (const source of Object.values(r.quality?.supplied_by ?? {})) {
+    counts.set(source, (counts.get(source) ?? 0) + 1);
+  }
+  return [...counts].map(([source, n]) => `${sourceLabel(source)} (${n})`).join(', ');
 }
 
 /** How long a finished update took, in milliseconds; null while it runs. */
