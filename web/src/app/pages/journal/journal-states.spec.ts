@@ -118,7 +118,7 @@ describe('journal states', () => {
   });
 
   for (const [name, component, url, body] of [
-    ['mistakes', JournalMistakes, '/api/journal/mistakes', []],
+    ['mistakes', JournalMistakes, '/api/journal/mistakes', { flags: [], base_currency: 'USD' }],
     ['gone trades', JournalOrphans, '/api/journal/orphaned-reviews', page([])],
   ] as [string, Type<unknown>, string, object][]) {
     it(`says when the ${name} could not load, with a Retry of their own`, async () => {
@@ -153,14 +153,14 @@ describe('journal states', () => {
 
   it('never saves over a day note that did not load', async () => {
     const fixture = setup(JournalDayNote);
-    (await nextRequest(http, '/api/journal/notes')).flush(BUSY, UNAVAILABLE);
+    (await nextRequest(http, '/api/journal/days')).flush(BUSY, UNAVAILABLE);
     await settle(fixture);
     expect(el.querySelector('#note-plan')).toBeNull();
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     await tick(5);
     http.expectNone({ method: 'PUT' });
     retry();
-    (await nextRequest(http, '/api/journal/notes')).flush([
+    (await nextRequest(http, '/api/journal/days')).flush([
       { day: isoDay(new Date()), plan: 'Buy the dip.', review: null, updated_at: null },
     ]);
     await settle(fixture);
@@ -169,13 +169,13 @@ describe('journal states', () => {
 
   it('keeps the typed day note when a save fails', async () => {
     const fixture = setup(JournalDayNote);
-    (await nextRequest(http, '/api/journal/notes')).flush([]);
+    (await nextRequest(http, '/api/journal/days')).flush([]);
     await settle(fixture);
     type('#note-plan', 'Trade less.');
     fixture.detectChanges();
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     const day = isoDay(new Date());
-    (await nextRequest(http, `/api/journal/notes/${day}`, 'PUT')).flush(
+    (await nextRequest(http, `/api/journal/days/${day}`, 'PUT')).flush(
       { title: 'x', status: 422, detail: 'A note is at most 4000 letters.' },
       { status: 422, statusText: 'Unprocessable' },
     );
