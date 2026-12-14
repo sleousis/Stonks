@@ -1,0 +1,11 @@
+kind = "new"
+audience = "admins"
+link = "/admin/users"
+
+[title]
+en = "Change the email someone signs in with"
+el = "Αλλάξτε το email σύνδεσης κάποιου"
+
+[body]
+en = "You can now change a person's sign-in email on the People page, and Stonks tells them. The page also marks people who have been away for 90 days. If many people sign up in one day, you get one alert."
+el = "Μπορείτε πλέον να αλλάξετε το email σύνδεσης ενός ατόμου στη σελίδα Άτομα και το Stonks το ενημερώνει. Η σελίδα σημειώνει επίσης όσους λείπουν 90 ημέρες. Αν εγγραφούν πολλοί σε μία ημέρα, λαμβάνετε μία ειδοποίηση."

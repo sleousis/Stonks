@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Finished tests never change"
+el = "Οι ολοκληρωμένες δοκιμές δεν αλλάζουν"
+
+[body]
+en = "Once a test in the Lab has its result, nobody can change it. Each check also shows the limit it had to pass."
+el = "Όταν μια δοκιμή στο Εργαστήριο βγάλει αποτέλεσμα, κανείς δεν μπορεί να το αλλάξει. Κάθε έλεγχος δείχνει επίσης το όριο που έπρεπε να περάσει."

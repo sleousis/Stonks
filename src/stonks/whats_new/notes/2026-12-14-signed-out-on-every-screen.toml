@@ -1,0 +1,10 @@
+kind = "better"
+link = "/profile"
+
+[title]
+en = "Signed out means signed out"
+el = "Η αποσύνδεση ισχύει αμέσως παντού"
+
+[body]
+en = "When you sign out another device from your profile, a Stonks page left open there goes back to the sign-in page within about a minute."
+el = "Όταν αποσυνδέετε μια άλλη συσκευή από το προφίλ σας, μια σελίδα του Stonks που έμεινε ανοιχτή εκεί επιστρέφει στη σελίδα σύνδεσης μέσα σε περίπου ένα λεπτό."

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "Orders are kept during an update"
+el = "Οι εντολές κρατιούνται κατά την ενημέρωση"
+
+[body]
+en = "If you place an order while Stonks is updating, it is not sent and not lost. It waits on the Orders page for you to check and confirm later."
+el = "Αν δώσετε μια εντολή ενώ το Stonks ενημερώνεται, δεν στέλνεται αλλά ούτε χάνεται. Περιμένει στη σελίδα Εντολές για να την ελέγξετε και να την επιβεβαιώσετε αργότερα."
