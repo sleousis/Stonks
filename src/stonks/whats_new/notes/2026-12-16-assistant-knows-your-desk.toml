@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant starts from your own desk"
+el = "Ο βοηθός ξεκινά από τα δικά σας δεδομένα"
+
+[body]
+en = "A new chat suggests questions about your own portfolios and alerts, and asks what caused a loss. Pin a chat to a portfolio and the assistant looks at that one, with its PAPER or LIVE mark at the top. Each model now shows what it can do."
+el = "Μια νέα συνομιλία προτείνει ερωτήσεις για τα δικά σας χαρτοφυλάκια και ειδοποιήσεις, και ρωτά τι προκάλεσε μια απώλεια. Συνδέστε μια συνομιλία με ένα χαρτοφυλάκιο και ο βοηθός κοιτάζει αυτό, με τη σήμανση PAPER ή LIVE στην κορυφή. Κάθε μοντέλο δείχνει πλέον τι μπορεί να κάνει."

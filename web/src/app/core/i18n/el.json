@@ -9568,5 +9568,15 @@
   "1 portfolio": "1 χαρτοφυλάκιο",
   "{n} portfolios": "{n} χαρτοφυλάκια",
   "Open the lab run": "Άνοιγμα της εκτέλεσης στο εργαστήριο",
-  "Recorded": "Καταγεγραμμένη"
+  "Recorded": "Καταγεγραμμένη",
+  "What drove the drawdown in {portfolio}?": "Τι προκάλεσε την πτώση από την κορυφή στο {portfolio};",
+  "What drove today's loss in {portfolio}?": "Τι προκάλεσε τη σημερινή απώλεια στο {portfolio};",
+  "What drove this week's loss in {portfolio}?": "Τι προκάλεσε την απώλεια αυτής της εβδομάδας στο {portfolio};",
+  "What drove this month's loss in {portfolio}?": "Τι προκάλεσε την απώλεια αυτού του μήνα στο {portfolio};",
+  "Why is trading stopped in {portfolio}?": "Γιατί έχουν σταματήσει οι συναλλαγές στο {portfolio};",
+  "What moved {ticker} past my alert level?": "Τι έφερε το {ticker} πέρα από το όριο της ειδοποίησής μου;",
+  "How is {portfolio} doing this month?": "Πώς πάει το {portfolio} αυτόν τον μήνα;",
+  "Which tickers in {watchlist} have stale prices?": "Ποια σύμβολα στη λίστα {watchlist} έχουν παλιές τιμές;",
+  "Explain how a strategy is tested before it trades.": "Εξήγησε πώς δοκιμάζεται μια στρατηγική πριν κάνει συναλλαγές.",
+  "Which markets does Stonks have prices for?": "Για ποιες αγορές έχει τιμές το Stonks;"
 }

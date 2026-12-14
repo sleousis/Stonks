@@ -56315,7 +56315,22 @@
             "title": "Kind",
             "type": "string"
           },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The values the template takes.",
+            "title": "Params",
+            "type": "object"
+          },
+          "template": {
+            "default": "",
+            "description": "The English catalogue text with {named} values, for translation.",
+            "title": "Template",
+            "type": "string"
+          },
           "text": {
+            "description": "The starter in English, values filled in.",
             "title": "Text",
             "type": "string"
           }

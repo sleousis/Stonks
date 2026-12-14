@@ -33,6 +33,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_starters import build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
     AssistantStatusView,
@@ -50,6 +51,7 @@ from stonks.app.assistant_views import (
     LimitsView,
     MessageSend,
     MessageView,
+    PortfolioRefView,
     PromptHistoryItem,
     QueueItemUpdate,
     QueueItemView,
@@ -117,12 +119,12 @@ CATALOG_VERSION = "2026-12-06.1"
 BTW_SECONDS = 60.0
 #: The newest sent prompts the history endpoint pages through.
 PROMPT_HISTORY_CAP = 1000
+#: The plain starters when the person's state cannot be read (CHAT-CONV-9):
+#: reads only, nothing about approvals, none proposes a trade.
 STARTERS: tuple[tuple[str, str, str], ...] = (
     ("portfolio", "How is my portfolio doing this month?", "portfolio"),
     ("halts", "Is trading stopped anywhere right now?", "portfolio"),
-    ("strategies", "Which of my strategies are on trial, and how are they doing?", "research"),
     ("coverage", "Which tickers in my watchlists have stale prices?", "data"),
-    ("learn", "Explain the approval checks in plain words.", "learn"),
 )
 
 
@@ -486,8 +488,21 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
+        """Three or four starters from the person's own state (CHAT-CONV-9)."""
         require(principal, Permission.READ)
-        return [StarterView(id=i, text=t, kind=k) for i, t, k in STARTERS]
+        # a viewer approves nothing, so no starter explains approvals; every
+        # starter is a read, so research-only chats get the same list
+        can_approve = principal.role.value != "viewer"
+        try:
+            with self._ctx.state() as state:
+                found = build_starters(state, principal.user_id, can_approve=can_approve)
+        except Exception as exc:  # the state is busy: the plain catalogue still answers
+            _log.warning("assistant_chat.starters_failed", error=str(exc))
+            return [StarterView(id=i, text=t, kind=k, template=t) for i, t, k in STARTERS]
+        return [
+            StarterView(id=s.id, text=s.text, kind=s.kind, template=s.template, params=s.params)
+            for s in found
+        ]
 
     async def tools(self, principal: Principal, conversation_id: str | None) -> ToolCatalogView:
         require(principal, Permission.READ)
@@ -541,7 +556,46 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     def _view(self, conv: ConversationRow) -> ConversationView:
         running = self.store.running_in(conv.id) is not None
         waiting = bool(self.store.open_interrupts(conv.id))
-        return conversation_view(conv, running=running, waiting_card=waiting)
+        view = conversation_view(conv, running=running, waiting_card=waiting)
+        if conv.portfolio_id:
+            view = view.model_copy(
+                update={"portfolio": self._portfolio_ref(conv.owner_id, conv.portfolio_id)}
+            )
+        return view
+
+    def _portfolio_ref(self, owner_id: str, portfolio_id: str) -> PortfolioRefView:
+        """The pinned portfolio with its PAPER or LIVE stamp (CHAT-CONV-16).
+        One that is gone or no longer the owner's shows as gone; a stamp that
+        cannot be read shows LIVE, so it never hides real money."""
+        from stonks.production.live.stamp import BookStamps
+
+        try:
+            with self._ctx.state() as state:
+                rows = state.sql(
+                    "SELECT name FROM portfolios WHERE id = ? AND owner_id = ?"
+                    " AND status != 'archived'",
+                    [portfolio_id, owner_id],
+                )
+                if not rows:
+                    return PortfolioRefView(
+                        id=portfolio_id, name=portfolio_id, stamp="PAPER", gone=True
+                    )
+                stamp = BookStamps(state, self._ctx.settings).get(portfolio_id).label
+                return PortfolioRefView(id=portfolio_id, name=str(rows[0]["name"]), stamp=stamp)
+        except Exception as exc:
+            _log.warning("assistant_chat.portfolio_ref_failed", error=str(exc))
+            return PortfolioRefView(id=portfolio_id, name=portfolio_id, stamp="LIVE")
+
+    def _check_portfolio(self, principal: Principal, portfolio_id: str) -> None:
+        """A chat pins only the person's own portfolio: anything else reads
+        as not found, so another person's book is never confirmed."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT 1 FROM portfolios WHERE id = ? AND owner_id = ? AND status != 'archived'",
+                [portfolio_id, principal.user_id],
+            )
+        if not rows:
+            raise ChatError("No such portfolio.", code="not_found", status=404)
 
     def list(
         self,
@@ -561,6 +615,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
     def create(self, principal: Principal, body: ConversationCreate) -> ConversationView:
         require(principal, Permission.READ)
+        if body.portfolio_id is not None:
+            self._check_portfolio(principal, body.portfolio_id)
         conv = self.store.create(
             principal.user_id,
             body.title,
@@ -702,11 +758,15 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             if self.skill_store.get(principal.user_id, body.skill_id) is None:
                 raise ChatError("No such skill.", code="not_found", status=404)
             cols["skill_id"] = body.skill_id
+        switched_to: str | None = None
         if body.clear_portfolio:
             cols["portfolio_id"] = None
             change["portfolio"] = None
         elif body.portfolio_id is not None:
+            self._check_portfolio(principal, body.portfolio_id)
             cols["portfolio_id"] = body.portfolio_id
+            if body.portfolio_id != conv.portfolio_id:
+                switched_to = body.portfolio_id
         if body.thinking is not None:
             cols["thinking"] = int(body.thinking)
             change["thinking"] = body.thinking
@@ -740,7 +800,24 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             self.store.update(conv.id, **cols)
         if change:
             self.events.append(conv.id, ChatEvent("conversation", change))
+        if switched_to is not None:
+            self._portfolio_switched(conv, switched_to)
         return self._view(self.store.get(principal.user_id, conv.id))
+
+    def _portfolio_switched(self, conv: ConversationRow, portfolio_id: str) -> None:
+        """A switch mid-chat is written into the transcript (CHAT-CONV-16):
+        the notice is kept on the last answer, so it is there after a reload,
+        and sent live. A chat with no answer yet has nothing to note."""
+        leaf = self.store.message(conv.active_leaf_id) if conv.active_leaf_id else None
+        if leaf is None or leaf.role != "assistant":
+            return
+        ref = self._portfolio_ref(conv.owner_id, portfolio_id)
+        notice = {
+            "kind": "portfolio_changed",
+            "data": {"portfolio": ref.name, "stamp": ref.stamp},
+        }
+        self.store.update_message(leaf.id, meta={"notices": [notice]})
+        self.events.append(conv.id, ChatEvent("notice", {**notice, "messageId": leaf.id}))
 
     def modes_allowed(self, principal: Principal) -> tuple[str, ...]:
         """The chat modes this person may pick now (role, freeze, halt)."""
@@ -985,7 +1062,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             parent_id = body.parent_id if body.parent_id is not None else conv.active_leaf_id
         #: a queued message chains on the leaf when it starts, unless it edits
         explicit_parent = body.edit_of is not None or body.parent_id is not None
-        refs = [r.model_dump() for r in body.context_refs]
+        refs = self.resolve_refs(principal, [r.model_dump() for r in body.context_refs])
         if not self.runtime.draining and self.store.paused_for_update(owner):
             self._dispatch(owner)  # the paused turn goes first, this one waits for it
         busy = (
@@ -1254,6 +1331,15 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 raise SessionRevoked()
 
         system_extra, skill = self.turn_context(principal.user_id, conv.skill_id)
+        pinned: str | None = None
+        if conv.portfolio_id:
+            pin = self._portfolio_ref(conv.owner_id, conv.portfolio_id)
+            if not pin.gone:  # CHAT-CONV-16: tools default to the pinned book
+                pinned = pin.id
+                system_extra += (
+                    f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
+                    " Tools that take a portfolio id use it unless the person names another."
+                )
         allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
         vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
         attachments = self.attachments
@@ -1319,6 +1405,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 ask_before_change=conv.mode == "ask",
                 research_only=conv.research_only or conv.mode == "research",
                 allowed_tools=self.store.allowed_tools(conv.id),
+                portfolio_id=pinned,
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=tuple(plan.extra.get("notes", ())),
