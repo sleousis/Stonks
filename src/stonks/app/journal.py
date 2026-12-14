@@ -34,7 +34,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.options import is_option_id, parse_contract_id
-from stonks.fx import day_range
+from stonks.fx import day_range, stale_rate_day
 from stonks.journal.analytics import (
     MISTAKE_DAYS,
     CalendarBucket,
@@ -454,6 +454,11 @@ class BreakdownView(BaseModel):
         "null when no rate was needed (REQ-BOOKS-X-12).",
     )
     fx_last_day: date | None = Field(default=None, description="The newest one.")
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts that is more than 7 days "
+        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+    )
 
 
 class CalendarBucketView(BaseModel):
@@ -494,6 +499,11 @@ class PnlCalendarView(BaseModel):
         "null when no rate was needed (REQ-BOOKS-X-12).",
     )
     fx_last_day: date | None = Field(default=None, description="The newest one.")
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts that is more than 7 days "
+        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+    )
 
 
 class MistakeFlagView(BaseModel):
@@ -559,6 +569,11 @@ class _Book:
     fx_days: dict[str, date | None] = field(default_factory=dict)
     #: Trade id -> paper or live, by the entry day.
     series: dict[int, Literal["paper", "live"]] = field(default_factory=dict)
+
+
+def _stale_rate_day(book: _Book, trades: Iterable[JournalTrade]) -> date | None:
+    """The oldest rate behind ``trades`` that is past its limit."""
+    return stale_rate_day((book.fx_days.get(t.leg_id), _day_of(t)) for t in trades)
 
 
 def _plan_key(annotation: Annotation | None) -> str:
@@ -726,6 +741,7 @@ class JournalService:
             day_notes=notes,
             fx_first_day=first_rate,
             fx_last_day=last_rate,
+            fx_stale_day=_stale_rate_day(book, chosen),
         )
 
     def day_notes(
@@ -884,6 +900,7 @@ class JournalService:
             fx_missing=book.fx_missing,
             fx_first_day=first_rate,
             fx_last_day=last_rate,
+            fx_stale_day=_stale_rate_day(book, chosen),
         )
 
     def mistake_flags(self, portfolio_id: str) -> MistakeFlagsView:

@@ -43,6 +43,21 @@ def price_scales(lake: Any, tickers: Iterable[str]) -> dict[str, float]:
     return out
 
 
+def quote_units(lake: Any, tickers: Iterable[str]) -> dict[str, str]:
+    """``{ticker: currency}`` as the lake quotes the prices: a minor unit
+    keeps its own code (``GBX`` for pence, also when a vendor writes
+    ``GBp``). Tickers with no stored currency are left out."""
+    wanted = sorted(set(tickers))
+    if not wanted or lake is None:
+        return {}
+    df = lake.sql(
+        "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
+        [wanted],
+    )
+    codes = {str(r["id"]): str(r["currency"]).strip() for r in df.to_dict("records")}
+    return {t: "GBX" if c == "GBp" else c.upper() for t, c in codes.items() if c}
+
+
 def instrument_currencies(lake: Any, tickers: Iterable[str]) -> dict[str, str]:
     """``{ticker: currency}`` in the major unit (``GBP`` for a London stock
     the lake quotes in pence), the unit production prices are read in

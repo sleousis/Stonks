@@ -320,13 +320,15 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 - **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 11px and only tightens its box.
 
 ### Named Rules
+**The Figure Rules.** Currency, rounding and signs follow `docs/design/figures.md`: every amount names its currency, rounding is for display only, and a gain has a plus.
+
 **The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Martian Mono with tabular digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.
 
 **The One Condensed Face Rule.** Archivo Condensed appears only on the headline figure. Never on headings, labels, buttons or table figures.
 
 **The Stamp Is The Only Capital Rule.** Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.
 
-**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it.
+**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it. A size in em from 0.85 up is fine, a smaller one is held with `max(var(--text-2xs), ...)`. `npm run lint` checks it (`web/scripts/check-tokens.mjs`).
 
 ## Layout
 
@@ -431,7 +433,7 @@ Every list of checks uses `<app-check-list>` over `shared/check-status`: each ch
 ## Do's and Don'ts
 
 ### Do:
-- **Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page.
+- **Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page. `npm run lint` fails on one. A ring or a line drawn as a box-shadow with no blur, in a token colour, is a border and passes.
 - **Do** set every price, quantity, percent, time and countdown in Martian Mono with tabular digits.
 - **Do** set every ticker with the shared `.ticker` class, and keep words (headers, "1h ago", "2 of 3 done") in Archivo with tabular figures.
 - **Do** open every section with a title on a 2px ink rule and separate rows with 1px hairlines.

@@ -38,7 +38,7 @@ export interface TickerQuote {
   last: number | null;
   change: number | null;
   closes: number[];
-  /** The prices' currency; null when the lake does not say (shown as US dollars). */
+  /** The prices' currency; null when the lake does not say (then no symbol shows). */
   currency: string | null;
 }
 

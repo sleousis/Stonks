@@ -1,0 +1,10 @@
+kind = "better"
+link = "/insights"
+
+[title]
+en = "Tax files that say what is missing"
+el = "Φορολογικά αρχεία που λένε τι λείπει"
+
+[body]
+en = "Each tax file now starts with the rules it used and how many rows have a missing price or exchange rate. Those amounts stay empty, with the reason next to them, and are never guessed."
+el = "Κάθε φορολογικό αρχείο ξεκινά πλέον με τους κανόνες που ακολούθησε και με το πόσες γραμμές δεν έχουν τιμή ή ισοτιμία. Αυτά τα ποσά μένουν κενά, με τον λόγο δίπλα τους, και δεν τα μαντεύουμε ποτέ."

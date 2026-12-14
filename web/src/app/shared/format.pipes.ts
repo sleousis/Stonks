@@ -5,6 +5,7 @@ import { Pipe, type PipeTransform } from '@angular/core';
 // re-run costs a map lookup.
 
 import {
+  type MoneyOptions,
   type NumberOptions,
   formatAgo,
   formatDate,
@@ -12,12 +13,13 @@ import {
   formatMoney,
   formatNumber,
   formatPercent,
+  formatQuantity,
 } from '../core/format/format';
 
-/** {{ value | money }} · {{ change | money: { signed: true } }} */
+/** {{ value | money: { currency } }} · {{ change | money: { currency, signed: true } }} */
 @Pipe({ name: 'money', pure: false })
 export class MoneyPipe implements PipeTransform {
-  transform(value: number | null | undefined, opts?: NumberOptions): string {
+  transform(value: number | null | undefined, opts: MoneyOptions): string {
     return formatMoney(value, opts);
   }
 }
@@ -34,6 +36,14 @@ export class PctPipe implements PipeTransform {
 export class NumPipe implements PipeTransform {
   transform(value: number | null | undefined, opts?: NumberOptions): string {
     return formatNumber(value, opts);
+  }
+}
+
+/** Shares, coins or contracts as they were sized: `formatQuantity`. */
+@Pipe({ name: 'qty' })
+export class QtyPipe implements PipeTransform {
+  transform(value: number | null | undefined): string {
+    return formatQuantity(value);
   }
 }
 
@@ -59,4 +69,12 @@ export class AgoPipe implements PipeTransform {
   }
 }
 
-export const FORMAT_PIPES = [MoneyPipe, PctPipe, NumPipe, DayPipe, DateTimePipe, AgoPipe] as const;
+export const FORMAT_PIPES = [
+  MoneyPipe,
+  PctPipe,
+  NumPipe,
+  QtyPipe,
+  DayPipe,
+  DateTimePipe,
+  AgoPipe,
+] as const;

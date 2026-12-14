@@ -18,6 +18,7 @@ from rich.table import Table
 
 from stonks import cli_common
 from stonks.cli_common import call, typed_phrase
+from stonks.core.progress import counted
 
 app = typer.Typer(
     help="Order tickets: what live books decided, approve or reject", no_args_is_help=True
@@ -142,7 +143,7 @@ def approve(
     who = _who(context, user)
     body = call(lambda: TicketApproval(ticket_ids=ticket_ids, reason=reason))
     typed = typed_phrase(
-        f"Type {APPROVE_PHRASE} to approve {len(ticket_ids)} ticket(s)",
+        f"Type {APPROVE_PHRASE} to approve {counted(len(ticket_ids), 'ticket')}",
         unchanged="nothing was approved",
     )
     done = call(lambda: service.approve(who, body, confirmation=typed))

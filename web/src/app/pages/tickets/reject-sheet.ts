@@ -17,7 +17,7 @@ export const MIN_REASON = 3;
 /**
  * Rejecting a ticket asks for a reason, kept in the audit log. The page
  * hosts one and calls `open()`, which resolves to the reason, or null when
- * cancelled. A full-screen sheet on phones.
+ * cancelled. A bottom sheet on phones, under the ticket it is about.
  */
 @Component({
   selector: 'app-reject-sheet',
@@ -26,6 +26,7 @@ export const MIN_REASON = 3;
   template: `
     <app-sheet
       [open]="!!current()"
+      [docked]="true"
       labelledBy="reject-title"
       describedBy="reject-message"
       (dismiss)="answer(false)"

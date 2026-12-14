@@ -210,6 +210,7 @@
                 @if (t.trials.length === 0) {
                   <p class="muted trials-empty">{{ words.trialsEmpty }}</p>
                 } @else {
+                  <app-research-only kind="simulated" />
                   <app-trials-table
                     [caption]="'Trials finished so far, best first' | t"
                     [data]="t"
@@ -230,6 +231,8 @@
             />
           } @else if (resultLoading()) {
             <app-loading-state [label]="'Loading the result' | t" [rows]="6" />
+          } @else if (partial(); as p) {
+            <app-lab-partial-result [partial]="p" />
           } @else if (shown(); as s) {
             @switch (s.kind) {
               @case ('backtest') {
@@ -268,23 +271,50 @@
                             >
                           </div>
                         }
-                        @case ('passed') {
+                        @case ('register') {
                           <p class="next-text">
                             {{
-                              'To put it on trial, run it again with "Put it on trial if it passes" ticked. The form is filled in for you.'
+                              'Put it on trial as it is, with no new run. Stonks tests it on paper at every trading run and places no real orders.'
                                 | t
                             }}
                           </p>
-                          <div class="next-actions">
-                            <button
-                              type="button"
-                              class="btn btn-primary"
-                              [disabled]="!canRerun() || !canRun()"
-                              (click)="rerun(true)"
-                            >
-                              {{ 'Put it on trial' | t }}
-                            </button>
-                          </div>
+                          @if (canRun()) {
+                            <div class="next-actions">
+                              <button
+                                type="button"
+                                class="btn btn-primary"
+                                [disabled]="registering()"
+                                [attr.aria-busy]="registering()"
+                                (click)="register()"
+                              >
+                                {{ 'Put it on trial' | t }}
+                              </button>
+                            </div>
+                          } @else {
+                            <app-permission-note permission="lab.run" instead />
+                          }
+                        }
+                        @case ('passed') {
+                          <p class="next-text">
+                            {{
+                              'A strategy goes on trial only when its idea and its risks were written before the run. Run it again with both filled in and "Put it on trial if it passes" ticked.'
+                                | t
+                            }}
+                          </p>
+                          @if (canRun()) {
+                            <div class="next-actions">
+                              <button
+                                type="button"
+                                class="btn btn-primary"
+                                [disabled]="!canRerun()"
+                                (click)="rerun(true)"
+                              >
+                                {{ 'Fill in the form' | t }}
+                              </button>
+                            </div>
+                          } @else {
+                            <app-permission-note permission="lab.run" instead />
+                          }
                         }
                         @case ('failed') {
                           <p class="next-text">
@@ -293,16 +323,20 @@
                                 | t
                             }}
                           </p>
-                          <div class="next-actions">
-                            <button
-                              type="button"
-                              class="btn"
-                              [disabled]="!canRerun() || !canRun()"
-                              (click)="rerun(false)"
-                            >
-                              {{ 'Change and run again' | t }}
-                            </button>
-                          </div>
+                          @if (canRun()) {
+                            <div class="next-actions">
+                              <button
+                                type="button"
+                                class="btn"
+                                [disabled]="!canRerun()"
+                                (click)="rerun(false)"
+                              >
+                                {{ 'Change and run again' | t }}
+                              </button>
+                            </div>
+                          } @else {
+                            <app-permission-note permission="lab.run" instead />
+                          }
                         }
                       }
                     </div>

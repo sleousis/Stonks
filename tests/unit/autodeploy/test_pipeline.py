@@ -109,6 +109,68 @@ def test_backup_failure_undrains_and_aborts(tmp_path: Path) -> None:
     assert h.current().sha == OLD and h.app.up
 
 
+def test_the_slow_part_of_the_backup_is_made_before_the_drain(tmp_path: Path) -> None:
+    """REQ-OPS-CD-18: the app works on while the bar files are linked."""
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
+    _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    events = h.app.events
+    assert events.index("prepare backup") < events.index("banner 60")
+    assert events.index("prepare backup") < events.index("drain deploy long_jobs=wait")
+
+
+def test_an_update_without_a_lake_migration_prepares_nothing(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert "prepare backup" not in h.app.events
+
+
+def test_a_failed_preparation_never_drains_the_app(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
+    h.app.prepare_fails = True
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "aborted" and "disk is full" in (done.record.reason or "")
+    assert not any(e.startswith(("drain", "banner", "backup")) for e in h.app.events)
+    assert h.current().sha == OLD and h.app.up
+
+
+def test_trading_that_came_due_while_preparing_puts_the_drain_off(tmp_path: Path) -> None:
+    """The preparation can take a while, so the app is asked again after it.
+    The next try soon after does not prepare a second time."""
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
+    due = Blocker(kind="trading_due", label="tick 'Main' due at 15:30", hard=True)
+    h.app.while_preparing = lambda: h.app.blockers.append(due)
+    outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(outcome, Deferred) and "tick 'Main'" in outcome.reason
+    assert h.app.events == ["prepare backup"]
+    h.app.blockers = []
+    h.clock.advance(600)
+    _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert h.app.events.count("prepare backup") == 1
+    assert h.current().sha == NEW
+
+
+def test_failed_backups_wait_longer_each_time_and_a_good_one_ends_it(tmp_path: Path) -> None:
+    from datetime import timedelta
+
+    h = make_harness(tmp_path, backup_retry_minutes=60, backup_retry_max_minutes=180)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
+    h.app.backup_fails = True
+    waits = []
+    for _ in range(4):
+        _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+        retry = h.pipeline.backup_retries.get()
+        assert retry is not None
+        waits.append(retry.next_at - h.clock.now())
+        h.clock.advance(60)
+    assert waits == [timedelta(minutes=m) for m in (60, 120, 180, 180)]
+    h.app.backup_fails = False
+    assert _done(h.pipeline.deploy(DeployRequest(sha=NEW))).record.result == "deployed"
+    assert h.pipeline.backup_retries.get() is None
+
+
 def test_app_that_does_not_exit_is_left_to_exit_not_undrained_or_killed(tmp_path: Path) -> None:
     """REQ-OPS-CD-19, review finding 7: once the exit was asked for, the app
     is never undrained; it finishes its own shutdown on the old release."""

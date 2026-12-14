@@ -15,6 +15,7 @@ import { formatMoney, formatNumber, formatPercent } from '../../core/format/form
 import { FormFocusService } from '../../core/forms/form-focus.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
@@ -52,7 +53,7 @@ export const LIMIT_FIELDS: readonly LimitField[] = [
   {
     key: 'min_order_notional',
     label: msg('Smallest order'),
-    hint: msg('Buys worth less than this are skipped.'),
+    hint: msg("Buys worth less than this, in each portfolio's own currency, are skipped."),
     unit: 'money',
   },
 ];
@@ -109,12 +110,15 @@ export function limitsOf(
   return { limits, error: null };
 }
 
-/** A policy value for display ("No limit" for none). */
-export function shown(policy: RiskPolicy, f: LimitField): string {
+/**
+ * A policy value for display ("No limit" for none). An amount holds in each
+ * portfolio's own currency, so it names one only when all share it.
+ */
+export function shown(policy: RiskPolicy, f: LimitField, currency: string | null): string {
   const v = policy[f.key];
   if (v === null || v === undefined) return t('No limit');
   if (f.unit === 'percent') return formatPercent(v as number, { digits: 1 });
-  if (f.unit === 'money') return formatMoney(v as number);
+  if (f.unit === 'money') return formatMoney(v as number, { currency });
   return formatNumber(v as number);
 }
 
@@ -247,6 +251,13 @@ export class RiskLimitsPanel {
   private readonly formFocus = inject(FormFocusService);
   private readonly session = inject(SessionService);
 
+  private readonly books = inject(PortfolioContextService);
+  /** The currency all your portfolios share, or null when they differ. */
+  private readonly currency = computed(() => {
+    const found = new Set(this.books.options().map((p) => p.base_currency));
+    return found.size === 1 ? [...found][0] : null;
+  });
+
   protected readonly fields = LIMIT_FIELDS;
   protected readonly canEdit = computed(() => this.session.can('portfolio.manage'));
   protected readonly limits = resource({ loader: () => this.api.myLimits() });
@@ -268,11 +279,11 @@ export class RiskLimitsPanel {
   }
 
   protected systemText(v: RiskLimitsView, f: LimitField): string {
-    return shown(v.system, f);
+    return shown(v.system, f, this.currency());
   }
 
   protected effectiveText(v: RiskLimitsView, f: LimitField): string {
-    return shown(v.effective, f);
+    return shown(v.effective, f, this.currency());
   }
 
   protected ignoredText(v: RiskLimitsView): string | null {

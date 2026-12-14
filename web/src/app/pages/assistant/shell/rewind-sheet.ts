@@ -13,6 +13,7 @@ import {
 
 import { COPY, copy } from './copy';
 import { PanelSheet } from './panel-sheet';
+import { personZone } from '../../../core/format/format';
 
 /** One of your sent messages, as Rewind lists it. */
 export interface RewindRow {
@@ -184,7 +185,7 @@ export class RewindSheet {
   readonly open = input(false);
   /** Your sent messages, any order; the sheet lists them newest first. */
   readonly messages = input<readonly RewindRow[]>([]);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   /** What was changed after a message (research writes), for the note under it. */
   readonly impact = input<(messageId: number) => Promise<readonly { summary: string }[]>>(
     async () => [],

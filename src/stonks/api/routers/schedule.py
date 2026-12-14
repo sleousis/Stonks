@@ -112,7 +112,7 @@ def live(request: Request, services: ServicesDep) -> ProbeView | JSONResponse:
     # it, so a supervisor restarts the process.
     gate = getattr(request.app.state, "startup", None)
     if gate is not None and gate.failed:
-        return problem(request, 503, detail="not live: startup failed", code="start_failed")
+        return problem(request, 503, detail="startup failed", code="start_failed")
     return _probe_response(request, services.schedule.liveness(), "not live")
 
 

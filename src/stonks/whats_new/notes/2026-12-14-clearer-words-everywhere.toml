@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Clearer words everywhere"
+el = "Πιο ξεκάθαρα λόγια παντού"
+
+[body]
+en = "Pages, alerts and Telegram messages now use the same plain words. \"Live\" always means real money, and messages count properly: \"1 order\", \"3 orders\". The smallest labels on charts are also easier to read."
+el = "Οι σελίδες, οι ειδοποιήσεις και τα μηνύματα στο Telegram χρησιμοποιούν πλέον τις ίδιες απλές λέξεις. Η λέξη «live» σημαίνει πάντα πραγματικά χρήματα και τα μηνύματα μετρούν σωστά: «1 εντολή», «3 εντολές». Οι πιο μικρές ετικέτες στα γραφήματα διαβάζονται επίσης πιο εύκολα."

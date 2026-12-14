@@ -134,7 +134,7 @@ describe('OptionsPage', () => {
     await open();
     // The standfirst is built from the chain it opened.
     expect(el.querySelector('app-page-header .standfirst')!.textContent).toMatch(
-      /^AAPL\.US at [\d.]+\. \d+ strikes, expiry in \d+ days\. Nothing here trades\.$/,
+      /^AAPL\.US at (?:US)?\$[\d.]+\. \d+ strikes, expiry in \d+ days\. Nothing here trades\.$/,
     );
     expect(el.querySelector('app-page-header')!.textContent).not.toContain('Greeks');
     expect(el.querySelector('[role="note"]')!.textContent).toContain(
@@ -248,7 +248,7 @@ describe('OptionsPage', () => {
       short_delta: 0.25,
     });
     expect(payoff.querySelector('app-payoff-diagram')).not.toBeNull();
-    expect(payoff.textContent).toContain('Sell 1 call 110');
+    expect(payoff.textContent).toMatch(/Sell 1 call (US)?\$110\.00/);
   });
 
   it('shows a payoff that cannot be built inline, and notes shares held', async () => {

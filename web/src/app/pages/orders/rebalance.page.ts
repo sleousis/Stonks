@@ -24,7 +24,7 @@ import type {
 } from '../../api/generated/types.gen';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { formatMoney, formatQuantity, formatPercent } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -97,7 +97,7 @@ export function totalLine(rows: readonly Pick<TargetRow, 'weight'>[]): string {
 export function tradeText(l: Pick<PlanLineView, 'side' | 'quantity' | 'skipped'>): string {
   if (!l.side) return skipText(l.skipped);
   const side = l.side.toLowerCase();
-  const quantity = formatNumber(l.quantity);
+  const quantity = formatQuantity(l.quantity);
   if (side === 'buy') return t('Buy {quantity}', { quantity });
   if (side === 'sell') return t('Sell {quantity}', { quantity });
   return `${side.charAt(0).toUpperCase() + side.slice(1)} ${quantity}`;
@@ -701,11 +701,11 @@ export class RebalancePage {
     return typeof end === 'number' ? end : null;
   });
 
-  private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
+  private readonly currency = computed(() => this.ctx.current()?.base_currency ?? null);
   protected readonly money = (v: number | null | undefined) =>
     formatMoney(v, { currency: this.currency() });
   protected readonly pct = (v: number | null | undefined) => formatPercent(v);
-  protected readonly num = (v: number) => formatNumber(v);
+  protected readonly num = formatQuantity;
   /** A halt stopped the parent: what it filled stays, the rest is not sent (REQ-EXEC-ALGO-10). */
   protected readonly stoppedByHalt = (p: ParentOrderView) =>
     (p.state_reason ?? '').startsWith('stopped by halt');
@@ -739,14 +739,14 @@ export class RebalancePage {
       key: 'value',
       label: msg('Value'),
       format: 'money',
-      currency: () => this.currency(),
+      currency: (l) => l.currency,
       help: false,
     },
     {
       key: 'cost',
       label: msg('Cost'),
       format: 'money',
-      currency: () => this.currency(),
+      currency: (l) => l.currency,
       help: false,
     },
     { key: 'weight_after', label: msg('After'), format: 'percent', help: false },
@@ -864,7 +864,10 @@ export class RebalancePage {
       return;
     }
     const ok = await this.confirmer.confirm({
-      title: t('Write {n} order ticket(s)?', { n: this.trades().length }),
+      title:
+        this.trades().length === 1
+          ? t('Write 1 order ticket?')
+          : t('Write {n} order tickets?', { n: this.trades().length }),
       message: t('Each ticket waits on Approvals for your code. Nothing is sent before that.'),
       confirmLabel: t('Write tickets'),
       ticket: {
@@ -881,7 +884,9 @@ export class RebalancePage {
       const done = await this.api.confirm({ ...body, reason: this.reason.trim() });
       this.toasts.success(
         done.written
-          ? t('Wrote {n} ticket(s). Approve them on Approvals.', { n: done.written })
+          ? done.written === 1
+            ? t('Wrote 1 ticket. Approve it on Approvals.')
+            : t('Wrote {n} tickets. Approve them on Approvals.', { n: done.written })
           : t('These tickets were written before.'),
       );
     } catch (err) {

@@ -17,8 +17,8 @@ import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
 import {
   formatDate,
-  formatMoney,
-  formatNumber,
+  formatPrice,
+  formatQuantity,
   formatTime,
   formatWeekday,
   isoDay,
@@ -38,6 +38,7 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { HomeStore } from './home-store';
+import { runProblem } from './run-problem';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -94,13 +95,12 @@ export function ownRunCounts(run: TickRun): { orders: number; fills: number } | 
 
 /**
  * One line under a trading run: "3 orders, 3 fills" in your portfolios, or
- * its error. Nothing when none of your portfolios traded: the title
+ * the plain reason it failed. Nothing when none of your portfolios traded: the title
  * ("Trading run finished") says it all.
  */
 export function runDetail(run: TickRun): string {
-  const s = run.summary;
   if (run.status === 'running') return t('Deciding and placing orders now.');
-  if (s?.error) return s.error;
+  if (run.status === 'error') return runProblem(run) ?? '';
   const own = ownRunCounts(run);
   if (!own) return '';
   const orders = own.orders === 1 ? t('1 order') : t('{n} orders', { n: own.orders });
@@ -671,8 +671,8 @@ export class SignalsCard {
           link: `/orders/${f.order_client_id}`,
           side: f.side ?? null,
           ticker: f.ticker,
-          qty: formatNumber(Math.abs(f.quantity)),
-          price: formatMoney(f.price),
+          qty: formatQuantity(Math.abs(f.quantity)),
+          price: formatPrice(f.price, f.currency),
         }),
       );
     }

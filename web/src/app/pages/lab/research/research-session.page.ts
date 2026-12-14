@@ -20,6 +20,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { testLabel } from '../../../shared/lab-results/survival-tests';
 import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { PageHeader } from '../../../shared/ui/page-header';
+import { ResearchOnly } from '../../../shared/ui/research-only';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
 import { LabNav } from '../lab-nav';
@@ -64,6 +65,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
     EmptyState,
     ErrorState,
     LoadingState,
+    ResearchOnly,
   ],
   template: `
     <app-page-header
@@ -158,6 +160,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
           @if (proposals().length === 0) {
             <app-empty-state [title]="'No proposals yet' | t" [message]="noProposalsText | t" />
           } @else {
+            <app-research-only kind="simulated" />
             <ol class="proposals">
               @for (p of proposals(); track p.id) {
                 <li class="proposal" [attr.data-status]="p.status">
@@ -219,7 +222,11 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
                     <details>
                       <summary>
                         <span class="disclosure-chev" aria-hidden="true"></span
-                        >{{ 'What the assistant proposed ({n} fields)' | t: { n: p.args.length } }}
+                        >{{
+                          p.args.length === 1
+                            ? ('What the assistant proposed (1 field)' | t)
+                            : ('What the assistant proposed ({n} fields)' | t: { n: p.args.length })
+                        }}
                       </summary>
                       <dl class="args">
                         @for (a of p.args; track a.key) {
@@ -247,6 +254,9 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
     }
     .panel-head h2 {
       overflow-wrap: anywhere;
+    }
+    app-research-only {
+      margin-bottom: var(--space-3);
     }
     .budgets {
       list-style: none;

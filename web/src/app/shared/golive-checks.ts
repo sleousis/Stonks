@@ -265,7 +265,7 @@ export function checklistItems(c: PromotionChecklistView | undefined): Checklist
       formatPercent(v, { signed: true }),
     ),
     item('min_capital', msg('Minimum capital'), 'min_capital', (v) =>
-      formatMoney(v, { compact: true }),
+      formatMoney(v, { currency: list.currency, compact: true }),
     ),
     item('lot_skipped_share', msg('Skipped by whole shares'), 'min_capital', (v) =>
       formatPercent(v),

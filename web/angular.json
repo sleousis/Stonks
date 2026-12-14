@@ -98,7 +98,7 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "setupFiles": ["src/testing/load-greek.ts"]
+            "setupFiles": ["src/testing/browser-env.ts", "src/testing/load-greek.ts"]
           }
         },
         "lint": {

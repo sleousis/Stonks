@@ -80,6 +80,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from stonks.backtest.benchmark import AUTO_BENCHMARK_TICKER, normalize_spec
 from stonks.backtest.calendar import EXCHANGE_SESSIONS
 from stonks.core.interval import Interval
+from stonks.core.progress import counted
 from stonks.store.bars import prices_relation
 from stonks.strategies.base import strategy_data_tickers
 
@@ -226,7 +227,7 @@ class LabDataset:
         if self.sessions and len(self.window_sessions) < 2:
             raise ValueError(
                 f"the window {self.start}..{self.end} holds "
-                f"{len(self.window_sessions)} trading session(s); a split by session needs 2"
+                f"{counted(len(self.window_sessions), 'trading session')}; a split by session needs 2"
             )
         if self.embargo_bars > 0 and self.val_window[0] > self.end:
             raise ValueError(

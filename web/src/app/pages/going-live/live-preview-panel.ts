@@ -42,7 +42,7 @@ export function commissionText(o: PreviewOrderView): string {
   if (o.what_if_error) return t('Check failed: {why}', { why: o.what_if_error });
   const w = o.what_if;
   if (!w || w.commission == null) return t('Not given');
-  return formatMoney(w.commission, { currency: w.commission_currency ?? 'USD' });
+  return formatMoney(w.commission, { currency: w.commission_currency ?? null });
 }
 
 /**
@@ -91,15 +91,15 @@ export class LivePreviewPanel {
       help: false,
       mobile: 'figure',
       priority: 1,
-      currency: () => this.result()?.account?.currency ?? 'USD',
+      currency: () => this.result()?.account?.currency ?? null,
     },
-    { key: 'quantity', label: msg('Quantity'), format: 'number' },
+    { key: 'quantity', label: msg('Quantity'), format: 'quantity' },
     {
       key: 'limit_price',
       label: msg('Limit'),
       format: 'money',
       help: false,
-      currency: () => this.result()?.account?.currency ?? 'USD',
+      currency: () => this.result()?.account?.currency ?? null,
     },
     { key: 'commission', label: msg('Broker fee'), value: commissionText, help: false },
     {
@@ -107,7 +107,7 @@ export class LivePreviewPanel {
       label: msg('Margin change'),
       value: (o) => o.what_if?.initial_margin_change ?? null,
       format: 'signedMoney',
-      currency: () => this.result()?.account?.currency ?? 'USD',
+      currency: () => this.result()?.account?.currency ?? null,
       help: false,
     },
     {

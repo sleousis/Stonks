@@ -1,11 +1,17 @@
 """LeaderboardService: strategies side by side, and one tear sheet each
 (roadmap 13.6).
 
-The leaderboard ranks every registered strategy by its risk-adjusted paper
-result: the model book the tick keeps for it (``shadow_portfolio_snapshots``)
-gives the value curve, and from it the return, Sharpe, Sortino and worst
-drawdown. Next to it: the model book's trades, the orders it placed in real
-books, how many survival tests passed, and the go-live gate's verdict.
+The leaderboard ranks every registered strategy by its verdict: approved and
+still passing the go-live check first, then ready to approve, then the ones
+still on trial, then the ones that failed a test (REQ-STRAT-INV-8). It can
+also rank by Sharpe, worst drawdown or trades, never by return alone. The
+model book the tick keeps for each (``shadow_portfolio_snapshots``) gives the
+value curve, and from it the return, Sharpe, Sortino and worst drawdown.
+Next to it: how to read those figures (``figures``: paper or live, the period,
+too early, old, the trials behind it), the model book's trades, the orders it
+placed in real books and how many survival tests passed. A strategy whose
+figures cannot be worked out is marked and never blanks the others
+(REQ-STRAT-STATE-7).
 
 A tear sheet is one strategy on one page: the same figures, the value curve,
 monthly returns, recent model-book trades, the survival verdicts from its
@@ -26,21 +32,27 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.golive import GoLiveReport, GoLiveService
 from stonks.app.operations import PnlRowView, ShadowDecisionView
+from stonks.app.price_currency import model_book_currencies, price_views
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategies import StatusChangeView, StrategyDetail, StrategyService
+from stonks.app.strategy_figures import FigureReader, StrategyFigures, may_read_details
 from stonks.app.strategy_names import StrategyNamed
+from stonks.app.strategy_trials import strategy_trials
+from stonks.auth.principal import Principal
 from stonks.backtest import metrics
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
 from stonks.production.pnl import PnlRow, load_pnl
 from stonks.registry.reviews import review_states
-from stonks.registry.store import StatusChange
+from stonks.registry.store import StatusChange, StrategyHandle, StrategyRegistry
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.app.leaderboard")
 
 PERIODS_PER_YEAR = 252
-SortKey = Literal["sharpe", "return", "drawdown", "trades"]
+#: ``return`` is accepted from older clients and answered by verdict: a return
+#: alone never ranks strategies (REQ-STRAT-INV-8).
+SortKey = Literal["verdict", "sharpe", "return", "drawdown", "trades"]
 
 
 class PaperFigures(BaseModel):
@@ -66,6 +78,10 @@ class LeaderboardRow(StrategyNamed):
     class_path: str
     status: str
     paper: PaperFigures
+    #: How to read ``paper``: source, period, too early, old, trials.
+    figures: StrategyFigures
+    #: Settings the lab ever tried for it (P2), 0 when the lab never ran it.
+    n_trials: int = 0
     #: Filled orders this strategy placed in real (paper or live) books.
     book_trades: int
     #: When it last went live; null unless it is live now.
@@ -89,7 +105,12 @@ class LeaderboardView(BaseModel):
 class TearSheetView(BaseModel):
     strategy: StrategyDetail
     paper: PaperFigures
+    #: How to read ``paper``: source, period, too early, old, trials.
+    figures: StrategyFigures
     curve: list[PnlRowView]
+    #: The currency ``curve`` is in: the one the model book's instruments
+    #: share, null when they differ or it is unknown.
+    currency: str | None = None
     monthly_returns: list[MonthlyReturn]
     recent_trades: list[ShadowDecisionView]
     book_trades: int
@@ -161,15 +182,37 @@ def _std(values: Sequence[float]) -> float:
     return math.sqrt(sum((v - mean) ** 2 for v in values) / (n - 1))
 
 
-def _sort_value(row: LeaderboardRow, key: SortKey) -> float:
+def _judged(row: LeaderboardRow) -> bool:
+    """Enough days for its ratios to mean something (REQ-STRAT-STATE-4)."""
+    return not row.figures.unavailable and row.figures.days >= max(row.figures.min_days, 2)
+
+
+def _verdict_order(row: LeaderboardRow) -> int:
+    """Best verdict first: see the module doc."""
+    if row.status == "retired":
+        return 6
+    if row.figures.unavailable:
+        return 5
+    if row.status == "active":
+        return 0 if row.golive_passed else 2
+    if row.golive_passed:
+        return 1
+    return 4 if row.survival_passed < row.survival_total else 3
+
+
+def _sort_key(row: LeaderboardRow, key: SortKey) -> tuple[float, float, str]:
+    """Ascending: the lowest key is rank 1. A strategy with too few days
+    ranks after every judged one, whatever its few days say."""
     p = row.paper
-    value = {
-        "sharpe": p.sharpe,
-        "return": p.total_return,
-        "drawdown": p.max_drawdown,  # closer to 0 is better
-        "trades": float(p.trades + row.book_trades),
-    }[key]
-    return -math.inf if value is None else value
+    sharpe = -p.sharpe if _judged(row) and p.sharpe is not None else math.inf
+    if key == "trades":
+        return (-float(p.trades + row.book_trades), sharpe, row.strategy_id)
+    if key == "drawdown":  # closer to 0 is better
+        drop = -p.max_drawdown if _judged(row) and p.max_drawdown is not None else math.inf
+        return (drop, sharpe, row.strategy_id)
+    if key == "sharpe":
+        return (sharpe, _verdict_order(row), row.strategy_id)
+    return (_verdict_order(row), sharpe, row.strategy_id)
 
 
 class LeaderboardService:
@@ -179,15 +222,22 @@ class LeaderboardService:
         self._golive = GoLiveService(context)
 
     def leaderboard(
-        self, *, sort: SortKey = "sharpe", include_retired: bool = False
+        self,
+        *,
+        sort: SortKey = "verdict",
+        include_retired: bool = False,
+        principal: Principal | None = None,
     ) -> LeaderboardView:
-        with self._ctx.registry() as registry:
-            handles = [h for h in registry.list_all() if include_retired or h.status != "retired"]
-            reports = {h.id: registry.get_reports(h.id) for h in handles}
-            histories = {h.id: registry.status_history(h.id) for h in handles}
+        """``principal`` is the signed-in caller: only an admin reads why a
+        strategy's figures are unavailable."""
+        if sort == "return":
+            sort = "verdict"
         rows: list[LeaderboardRow] = []
         latest: date | None = None
         with self._ctx.state() as state:
+            registry = self._ctx.registry_on(state)
+            handles = [h for h in registry.list_all() if include_retired or h.status != "retired"]
+            reader = FigureReader(state, self._ctx.settings)
             model_trades = _counts(
                 state,
                 "SELECT strategy_id, COUNT(*) AS n FROM shadow_decisions"
@@ -209,41 +259,35 @@ class LeaderboardService:
                 if r.due
             }
             for h in handles:
-                figures = paper_figures(
-                    load_pnl(state, strategy_id=h.id), model_trades.get(h.id, 0)
-                )
-                if figures.latest_day and (latest is None or figures.latest_day > latest):
-                    latest = figures.latest_day
-                reps = reports[h.id]
-                rows.append(
-                    LeaderboardRow(
-                        rank=0,
-                        strategy_id=h.id,
-                        class_path=h.class_path,
-                        status=h.status,
-                        paper=figures,
-                        book_trades=book_trades.get(h.id, 0),
-                        live_since=_live_since(h.status, histories[h.id]),
-                        survival_passed=sum(1 for r in reps if r.passed),
-                        survival_total=len(reps),
-                        golive_passed=None,
-                        review_due=h.id in due,
-                    )
-                )
+                trades = (model_trades.get(h.id, 0), book_trades.get(h.id, 0))
+                row = _row(state, registry, reader, h, trades, due=h.id in due)
+                day = row.paper.latest_day
+                if day and (latest is None or day > latest):
+                    latest = day
+                rows.append(row)
         for row in rows:
             if row.status != "retired":
                 row.golive_passed = self._golive_passed(row.strategy_id)
-        rows.sort(key=lambda r: (-_sort_value(r, sort), r.strategy_id))
+            if not may_read_details(principal):
+                row.figures.unavailable_detail = None
+        rows.sort(key=lambda r: _sort_key(r, sort))
         for i, row in enumerate(rows, start=1):
             row.rank = i
         return LeaderboardView(rows=rows, sort=sort, as_of=latest)
 
-    def tear_sheet(self, strategy_id: str) -> TearSheetView:
+    def tear_sheet(self, strategy_id: str, principal: Principal | None = None) -> TearSheetView:
         detail = self._strategies.get(strategy_id)  # NotFoundError for an unknown id
-        with self._ctx.registry() as registry:
-            history = registry.status_history(strategy_id)
         with self._ctx.state() as state:
+            registry = self._ctx.registry_on(state)
+            history = registry.status_history(strategy_id)
+            handle = next(h for h in registry.list_all() if h.id == strategy_id)
+            reports = registry.get_reports(strategy_id)
             pnl = load_pnl(state, strategy_id=strategy_id)
+            figures = FigureReader(state, self._ctx.settings).read(handle, reports, pnl)
+            if figures.unavailable:
+                pnl = []
+            if not may_read_details(principal):
+                figures.unavailable_detail = None
             trades = int(
                 state.sql(
                     "SELECT COUNT(*) FROM shadow_decisions WHERE strategy_id = ?"
@@ -262,6 +306,7 @@ class LeaderboardService:
                 " ORDER BY as_of DESC, id DESC LIMIT 25",
                 [strategy_id],
             )
+            currency = model_book_currencies(self._ctx, state, [strategy_id]).get(strategy_id)
         golive = None
         if detail.status != "retired":
             try:
@@ -272,12 +317,16 @@ class LeaderboardService:
                 _log.warning(
                     "tearsheet.golive_failed", strategy_id=strategy_id, error=type(exc).__name__
                 )
+        trades_shown = [_decision_view(dict(r)) for r in recent]
+        price_views(self._ctx, trades_shown)
         return TearSheetView(
             strategy=detail,
             paper=paper_figures(pnl, trades),
+            figures=figures,
             curve=[_row_view(r) for r in pnl],
             monthly_returns=monthly_returns(pnl),
-            recent_trades=[_decision_view(dict(r)) for r in recent],
+            currency=currency,
+            recent_trades=trades_shown,
             book_trades=book,
             live_since=_live_since(detail.status, history),
             golive=golive,
@@ -292,6 +341,48 @@ class LeaderboardService:
                 "leaderboard.golive_failed", strategy_id=strategy_id, error=type(exc).__name__
             )
             return None
+
+
+def _row(
+    state: SqliteState,
+    registry: StrategyRegistry,
+    reader: FigureReader,
+    handle: StrategyHandle,
+    trades: tuple[int, int],
+    *,
+    due: bool,
+) -> LeaderboardRow:
+    """One strategy's row. Nothing about it can fail the board: what cannot
+    be read leaves the row with no figures and the reason for admins."""
+    paper = paper_figures([], 0)
+    passed = total = tried = 0
+    live_since = None
+    try:
+        tried = strategy_trials(state, handle.id, handle.class_path)
+        reports = registry.get_reports(handle.id)
+        passed, total = sum(1 for r in reports if r.passed), len(reports)
+        live_since = _live_since(handle.status, registry.status_history(handle.id))
+        pnl = load_pnl(state, strategy_id=handle.id)
+        figures = reader.read(handle, reports, pnl)
+        if not figures.unavailable:
+            paper = paper_figures(pnl, trades[0])
+    except Exception as exc:
+        figures = reader.failed(handle, exc)
+    return LeaderboardRow(
+        rank=0,
+        strategy_id=handle.id,
+        class_path=handle.class_path,
+        status=handle.status,
+        paper=paper,
+        figures=figures,
+        n_trials=tried,
+        book_trades=trades[1],
+        live_since=live_since,
+        survival_passed=passed,
+        survival_total=total,
+        golive_passed=None,
+        review_due=due,
+    )
 
 
 def _counts(state: SqliteState, query: str) -> dict[str, int]:
