@@ -101,7 +101,8 @@ class IngestRequest(BaseModel):
     indicators: list[str] = []
     #: Chain names (``tvl`` only), e.g. ``ethereum``.
     chains: list[str] = []
-    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``.
+    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``. Empty:
+    #: every pair the portfolios need (the ``ingest_fx`` job).
     pairs: list[str] = []
     #: Managers' numeric CIKs (``holdings`` only).
     filers: list[str] = []

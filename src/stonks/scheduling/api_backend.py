@@ -43,6 +43,7 @@ from stonks.scheduling.jobs import (
     closed_day_outcome,
     ensure_window,
     fund_lists_body,
+    fx_body,
     job_is_scoped,
     job_universe,
     no_fund_lists,
@@ -312,6 +313,20 @@ def api_ingest_funds(ctx: RunContext) -> JobOutcome:
         _executor(ctx),
         "/api/ingest/runs",
         body,
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("ingest_fx")
+def api_ingest_fx(ctx: RunContext) -> JobOutcome:
+    """The exchange rates the portfolios need through the API (a lake
+    writer, REQ-BOOKS-FX-6). The API finds the pairs, this process never
+    asks."""
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        fx_body(ctx),
         "/api/ingest/jobs/{job_id}/result",
     )
     return ingest_job_outcome(status, error, result, job_id)

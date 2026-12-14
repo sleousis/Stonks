@@ -996,12 +996,17 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/tax/exports/gains` | Realized gains per lot as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/exports/lots` | Open tax lots as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/exports/pack` | The year's tax pack as a ZIP | sign-in |  | `application/zip` |
+| GET | `/api/tax/files` | List Tax Files | sign-in |  | [Page_TaxFileView_](#page_taxfileview_) |
+| GET | `/api/tax/files/{file_id}` | An earlier tax file as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/lots/picks` | List Tax Lot Picks | sign-in |  | [Page_LotPickView_](#page_lotpickview_) |
 | PUT | `/api/tax/lots/picks` | Set Tax Lot Picks | `portfolio.manage` | [LotPicksUpdate](#lotpicksupdate) | list[[LotPickView](#lotpickview)] |
 | GET | `/api/tax/preview` | Preview Trade Tax | sign-in |  | [TaxPreviewView](#taxpreviewview) |
 | GET | `/api/tax/settings` | Get Tax Settings | sign-in |  | [TaxSettingsView](#taxsettingsview) |
 | PUT | `/api/tax/settings` | Update Tax Settings | `portfolio.manage` | [TaxSettingsUpdate](#taxsettingsupdate) | [TaxSettingsView](#taxsettingsview) |
+| GET | `/api/tax/settings/preview` | Preview Tax Settings | `portfolio.manage` |  | [TaxSettingsChangeView](#taxsettingschangeview) |
 | GET | `/api/tax/year` | Get Tax Year | sign-in |  | [TaxYearView](#taxyearview) |
+| GET | `/api/tax/year/data` | Get Tax Year Data | sign-in |  | [TaxYearDataView](#taxyeardataview) |
+| POST | `/api/tax/year/rebuild` | Rebuild Tax Year | `portfolio.manage` |  | [TaxYearDataView](#taxyeardataview) |
 
 ## tca endpoints
 
@@ -2013,7 +2018,7 @@ One value of an entry.
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `groups` | list[[GroupStatsView](#groupstatsview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `since` | date \| null | yes |  |
@@ -2765,6 +2770,18 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | `spread_window` | integer | no |  |
 | `vol_window` | integer | no |  |
 
+### CountryWithholdingView
+
+The year's dividends from one source country, in the base currency.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `country` | string \| null | yes | ISO code; null when the country is not known. |
+| `dividends` | integer | yes |  |
+| `gross` | number | yes |  |
+| `unconverted` | integer | yes | Dividends left out for want of an FX rate. |
+| `withholding` | number | yes | Tax withheld there. A treaty may give a credit. |
+
 ### CoverageRow
 
 | Field | Type | Required | Description |
@@ -3206,6 +3223,7 @@ How many alerts each category sent you, and which come once a day.
 | `gross` | number | yes |  |
 | `gross_base` | number \| null | yes | Null when no FX rate converts it. |
 | `net` | number | yes |  |
+| `source_country` | string \| null | no | ISO code of the country that withheld the tax; null when it is not known. |
 | `ticker` | string | yes |  |
 | `withholding` | number | yes |  |
 
@@ -3218,11 +3236,13 @@ Dividends with an ex-date in ``year`` and what they owe beyond the withholding, 
 | `base_currency` | string | yes |  |
 | `contribution` | number | yes |  |
 | `contribution_rate` | number | yes | The SDC rate of this year (0 when none). |
+| `countries` | list[[CountryWithholdingView](#countrywithholdingview)] | no | The tax withheld per source country, the unknown country last. |
+| `data_known_at` | date-time \| null | no | A closed year uses the exchange rates and corporate actions known then, like its files. Null: the newest. |
 | `dividends` | list[[DividendLineView](#dividendlineview)] | yes |  |
 | `domicile` | "domiciled" \| "non_domiciled" | yes |  |
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `gross` | number | yes |  |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `net` | number | yes |  |
@@ -4168,6 +4188,8 @@ How a conversion before a buy is sized and costed.
 | `day` | date | yes |  |
 | `quote_currency` | string | yes |  |
 | `rate` | number \| null | yes |  |
+| `rate_day` | date \| null | no |  |
+| `stale` | boolean | no |  |
 
 ### GateCheckView
 
@@ -4711,6 +4733,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `exposure` | [Exposure](#exposure) | yes |  |
 | `fx_date` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
+| `fx_stale_day` | date \| null | no |  |
 | `live` | [TotalsSplitView](#totalssplitview) | no |  |
 | `owners` | integer | yes |  |
 | `paper` | [TotalsSplitView](#totalssplitview) | no |  |
@@ -4732,7 +4755,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `exposure` | [Exposure](#exposure) | yes |  |
 | `fx_as_of` | date \| null | no | The oldest exchange rate day behind total_value_base; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_missing` | list[string] | no | Held currencies with no FX rate to the base currency. |
-| `fx_stale_day` | date \| null | no | fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3). |
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no | Time-weighted return of each month from the daily values, oldest first: deposits and withdrawals are left out. Empty when a flow has no FX rate. |
 | `mwr` | number \| null | no | Money-weighted return since inception (XIRR of the start value, deposits, withdrawals and the latest value). Per year over a year or more, else the plain rate over the range (REQ-BOOKS-PNL-8). |
 | `mwr_annualized` | boolean \| null | no | True when mwr is a rate per year (a range of 365 days or more), false when it is the plain rate over a shorter range, null without a return. |
@@ -7303,6 +7326,15 @@ What is down now that a signed-in person should know about.
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_TaxFileView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[TaxFileView](#taxfileview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_TickRun_
 
 | Field | Type | Required | Description |
@@ -7659,7 +7691,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `fx_first_day` | date \| null | yes | The oldest exchange rate day used, null when none was needed. |
 | `fx_last_day` | date \| null | yes | The newest one. |
 | `fx_missing` | list[string] | no |  |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `kind` | "month" \| "quarter" \| "year" | yes |  |
 | `largest_drawdown` | number \| null | yes | The worst fall from a peak inside the period, <= 0, deposits and withdrawals taken out. |
 | `last_day` | date \| null | yes | The day of the closing value. |
@@ -7963,7 +7995,7 @@ Realised P&L of closed legs by exit day, ISO week and month.
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
 | `fx_missing` | list[string] | yes |  |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `months` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `since` | date \| null | yes |  |
@@ -8026,6 +8058,7 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
 | `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
+| `fx_stale_day` | date \| null | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |
@@ -8152,6 +8185,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `currency` | string | no | The currency of every sum. |
 | `fx_date` | date \| null | no | The day the FX rates were read for: each book is converted at the latest rate on or before it (REQ-PORT-PNL-18). |
 | `fx_missing` | list[string] | no | Book currencies with no FX rate to the totals currency: left out. |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the sums that is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-FX-9). |
 | `last_run` | [LastRunTotalsView](#lastruntotalsview) \| null | no | The latest finished trading run's order and fill counts across every book (null before the first run). Traders see only their own books' counts on the runs list; this is the one place with the whole run. |
 | `live` | [TotalsSplitView](#totalssplitview) | no | Real-money books only. |
 | `owners` | integer | yes | People who own those portfolios. |
@@ -8169,6 +8203,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `currency` | string | no | Reporting currency: the currency every held instrument shares, else the portfolio's base currency (also for an empty book; an instrument with an unknown currency counts as the base currency). Amounts are not FX-converted. |
 | `data_as_of` | date \| null | yes | The latest price day behind the positions; null when none is priced (REQ-API-CORE-18). |
 | `fx_missing` | list[string] | no | Held currencies with no stored FX rate to the base currency. |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the base amounts that is more than 5 business days older than the price it converts; null when every rate is fresh (REQ-BOOKS-FX-9). |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `positions` | list[[PositionView](#positionview)] | yes |  |
@@ -11038,6 +11073,37 @@ Map an instrument no ticker was found for to a ticker, by hand.
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
 
+### TaxActionView
+
+A corporate action a year's files leave out, or took in on a rebuild.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `applied_at` | date-time | yes | When it reached the portfolio. |
+| `ex_date` | date | yes |  |
+| `kind` | "split" \| "dividend" | yes |  |
+| `ticker` | string | yes |  |
+| `value` | number | yes | New shares per old share, or cash per share. |
+
+### TaxFileView
+
+A tax file as it was made.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `base_currency` | string | yes |  |
+| `data_known_at` | date-time | yes |  |
+| `domicile` | string | yes |  |
+| `id` | integer | yes |  |
+| `jurisdiction` | string | yes |  |
+| `kind` | "gains" \| "dividends" \| "open_lots" \| "fees" \| "interest" | yes |  |
+| `lot_method` | string | yes |  |
+| `made_at` | date-time | yes |  |
+| `name` | string | yes | For example gains-2025.csv. |
+| `sha256` | string | yes | SHA-256 of the file. |
+| `wash_sales` | boolean | yes |  |
+| `year` | integer | yes |  |
+
 ### TaxPreviewView
 
 What a trade would realise now, before it is placed. An estimate at your configured rates, not tax advice.
@@ -11074,6 +11140,39 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `long_term` | number | yes | Rate on gains held more than one year. |
 | `short_term` | number | yes | Rate on gains held one year or less. |
 
+### TaxSaleChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after` | [TaxSaleFigures](#taxsalefigures) | yes |  |
+| `before` | [TaxSaleFigures](#taxsalefigures) | yes |  |
+| `day` | date | yes |  |
+| `quantity` | number | yes |  |
+| `ticker` | string | yes |  |
+
+### TaxSaleFigures
+
+One ticker's sales of a day under one set of settings.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `gain` | number \| null | yes | In the base currency; null when no FX rate is stored. |
+| `long_term_gain` | number \| null | yes |  |
+| `wash_sale_disallowed` | number \| null | yes |  |
+
+### TaxSettingsChangeView
+
+What a change of the tax settings does to past sales, before it is saved. Nothing is written.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after_currency` | string | yes |  |
+| `before_currency` | string | yes | The base currency of every before figure. |
+| `changed` | integer | yes | Past sales computed anew, one per ticker and day. |
+| `portfolio_id` | string | yes |  |
+| `sales` | list[[TaxSaleChangeView](#taxsalechangeview)] | yes | The newest 100 of them, newest first. |
+| `years` | list[[TaxYearChangeView](#taxyearchangeview)] | yes | Each year with sales whose sales or estimated tax change, newest first. |
+
 ### TaxSettingsUpdate
 
 | Field | Type | Required | Description |
@@ -11103,6 +11202,27 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `updated_at` | date-time \| null | no |  |
 | `wash_sales` | boolean | yes | US wash sale adjustment (us jurisdiction only). |
 
+### TaxYearChangeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after_tax` | number | yes |  |
+| `before_tax` | number | yes | The year's estimated tax as set now, crypto included. |
+| `sales` | integer | yes | How many of the year's sales the change computes anew. |
+| `year` | integer | yes |  |
+
+### TaxYearDataView
+
+Which market data a year's tax files use.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `closed` | boolean | yes | The year is over, so its files stay as they were made. |
+| `data_known_at` | date-time \| null | no | The exchange rates and corporate actions used are those known then. Null until the first file of a closed year, and while the year runs: then the newest. |
+| `new_actions` | list[[TaxActionView](#taxactionview)] | no | Corporate actions that came later and are left out until you rebuild: the year's dividends, and splits up to its end. |
+| `portfolio_id` | string | yes |  |
+| `year` | integer | yes |  |
+
 ### TaxYearView
 
 Gains realised this year and the estimated tax on them, in the base currency. Short and long term losses offset gains first.
@@ -11111,13 +11231,19 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 |-------|------|----------|-------------|
 | `adviser_note` | string \| null | no |  |
 | `base_currency` | string | yes |  |
+| `crypto_disposals` | integer | no |  |
+| `crypto_gain` | number | no | Gains less losses on crypto sold this year. In none of the figures above, 0 while crypto_rate is null. |
+| `crypto_rate` | number \| null | no | The flat rate on gains from crypto sold this year, where the jurisdiction taxes crypto apart (cy from 2026). Null where it does not. |
+| `crypto_rule` | string \| null | no | The rule behind crypto_rate. |
+| `crypto_tax` | number | no | The estimated tax on crypto_gain, apart from estimated_tax. |
+| `data_known_at` | date-time \| null | no | A closed year uses the exchange rates and corporate actions known then, like its files. Null: the newest. |
 | `disposals` | integer | yes |  |
 | `estimated_tax` | number | yes |  |
 | `exempt` | boolean | no | The jurisdiction exempts these gains: the estimate is 0. |
 | `exemption` | string \| null | no | The rule behind the exemption. |
 | `fx_first_day` | date \| null | no | The oldest exchange rate day behind the amounts in the base currency; null when no rate was needed (REQ-BOOKS-X-12). |
 | `fx_last_day` | date \| null | no | The newest one. |
-| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
+| `fx_stale_day` | date \| null | no | The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3). |
 | `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
 | `notice` | string | no | Says this is an estimate, not a tax filing and not tax advice. |

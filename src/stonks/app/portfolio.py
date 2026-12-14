@@ -128,6 +128,12 @@ class PortfolioView(BookStamped):
         default_factory=list,
         description="Held currencies with no stored FX rate to the base currency.",
     )
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the base amounts that is more than 5 "
+        "business days older than the price it converts; null when every rate is fresh "
+        "(REQ-BOOKS-FX-9).",
+    )
 
     @computed_field(
         description="The latest price day behind the positions; null when none is priced "
@@ -232,6 +238,11 @@ class PortfolioTotalsView(BaseModel):
         default=None,
         description="The day the FX rates were read for: each book is converted at the"
         " latest rate on or before it (REQ-PORT-PNL-18).",
+    )
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the sums that is more than 5 business "
+        "days old; null when every rate is fresh (REQ-BOOKS-FX-9).",
     )
     suppressed: bool = Field(
         default=False,
@@ -662,6 +673,7 @@ class PortfolioService:
             live=split.live,
             fx_missing=split.fx_missing,
             fx_date=split.fx_date,
+            fx_stale_day=split.fx_stale_day,
             suppressed=hidden,
             last_run=_last_run(runs[0], hidden) if runs else None,
         )
@@ -674,10 +686,10 @@ class PortfolioService:
         currencies = {b.currency for b in books} - {target}
         fx = None
         if currencies:
-            from stonks.fx import load_fx_rates
+            from stonks.fx import RatesUsed, load_fx_rates
 
             with self._ctx.lake() as lake:
-                fx = load_fx_rates(lake, {*currencies, target})
+                fx = RatesUsed(load_fx_rates(lake, {*currencies, target}))
         today = datetime.now(UTC).date()
         sums: dict[str, list[float]] = {"paper": [0, 0.0, 0.0], "live": [0, 0.0, 0.0]}
         missing: set[str] = set()
@@ -704,6 +716,7 @@ class PortfolioService:
             live=view(sums["live"]),
             fx_missing=sorted(missing),
             fx_date=today,
+            fx_stale_day=fx.stale if fx else None,
         )
 
     def current(self, portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> PortfolioView:
@@ -799,7 +812,7 @@ class PortfolioService:
         lake is taken to trade in the base currency. Each position converts
         at the FX rate of its price date; a currency with no rate is listed
         in ``fx_missing`` and leaves the base totals null (never guessed)."""
-        from stonks.fx import load_fx_rates
+        from stonks.fx import RatesUsed, load_fx_rates
 
         base = self.base_currency(portfolio_id)
         view.base_currency = base
@@ -810,7 +823,7 @@ class PortfolioService:
         fx = None
         if needed:
             with self._ctx.lake() as lake:
-                fx = load_fx_rates(lake, {*needed, base})
+                fx = RatesUsed(load_fx_rates(lake, {*needed, base}))
         missing: set[str] = set()
         total = 0.0
         for p in view.positions:
@@ -829,6 +842,7 @@ class PortfolioService:
             p.market_value_base = value
             total += value
         view.fx_missing = sorted(missing)
+        view.fx_stale_day = fx.stale if fx else None
         if not missing:
             view.positions_value_base = total
             view.total_value_base = view.cash + total
@@ -1043,6 +1057,8 @@ class SplitTotals:
     fx_missing: list[str]
     #: The day the rates were read for (REQ-PORT-PNL-18).
     fx_date: date | None = None
+    #: The oldest rate day past its limit (REQ-BOOKS-FX-9).
+    fx_stale_day: date | None = None
 
 
 def _trading(

@@ -593,6 +593,9 @@
         @if (t.fx_missing?.length) {
           <app-left-out-note [text]="totalsPartial(t.fx_missing ?? [])" />
         }
+        @if (t.fx_stale_day; as old) {
+          <app-stale-note [day]="old" [text]="staleRate | t" />
+        }
         <p class="hint">
           {{
             "Sums only, each book converted to {currency}. Paper and real money are never added together. Admins never see anyone's holdings."

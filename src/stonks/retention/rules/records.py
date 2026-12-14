@@ -73,6 +73,8 @@ class TradeRecordsRule(_KeptRecords):
         "portfolio_cash_flows",
         "tax_lot_picks",
         "corporate_action_ledger",
+        "tax_year_data",
+        "tax_files",
     )
     order = 11
     columns = (
@@ -81,4 +83,6 @@ class TradeRecordsRule(_KeptRecords):
         ("portfolio_cash_flows", "created_at"),
         ("tax_lot_picks", "created_at"),
         ("corporate_action_ledger", "applied_at"),
+        ("tax_year_data", "known_at"),
+        ("tax_files", "made_at"),
     )

@@ -148,7 +148,7 @@ class InsightsView(BaseModel):
     )
     fx_stale_day: date | None = Field(
         default=None,
-        description="fx_as_of when that rate is more than 7 days old; null when it is fresh "
+        description="fx_as_of when that rate is more than 5 business days old; null when it is fresh "
         "(REQ-BOOKS-ST-3).",
     )
     stale_day: date | None = Field(
@@ -272,6 +272,9 @@ class InsightsTotalsView(BaseModel):
     fx_missing: list[str] = Field(default_factory=list)
     #: The day the FX rates were read for (REQ-PORT-PNL-18).
     fx_date: date | None = None
+    #: The oldest rate day behind the sums when it is more than 5 business
+    #: days old; ``None`` when every rate is fresh (REQ-BOOKS-FX-9).
+    fx_stale_day: date | None = None
     asset_class: list[AllocationSlice]
     exposure: Exposure
     #: True when too few other people own books for the sums to hide
@@ -811,6 +814,7 @@ class InsightsService:
             live=split.live,
             fx_missing=split.fx_missing,
             fx_date=split.fx_date,
+            fx_stale_day=split.fx_stale_day,
             asset_class=[] if hidden else allocation(combined, "asset_class"),
             exposure=exposure(combined, betas={}, benchmark=None),
             suppressed=hidden,

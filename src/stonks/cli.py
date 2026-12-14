@@ -712,8 +712,11 @@ def ingest_tvl(
 @ingest_app.command("fx")
 @through_app(app_writes.ingest_fx)
 def ingest_fx(
-    pairs: str = typer.Option(
-        ..., "--pairs", help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote)"
+    pairs: str | None = typer.Option(
+        None,
+        "--pairs",
+        help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote); "
+        "default: every pair the portfolios need",
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest day (YYYY-MM-DD)", callback=_validate_iso_date
@@ -725,15 +728,16 @@ def ingest_fx(
         callback=_validate_source,
     ),
 ) -> None:
-    """Pull daily FX rates into ``fx_rates``. Each pair is
-    one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
+    """Pull daily FX rates into ``fx_rates``: the pairs you name, or with
+    none the ones the portfolios need (what the daily ``ingest_fx`` job does).
+    Each pair is one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
     from stonks.ingest.fx import parse_pairs
 
     try:
-        pair_list = parse_pairs(pairs)
+        pair_list = parse_pairs(pairs) if pairs is not None else []
     except ValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="--pairs") from None
-    if not pair_list:
+    if pairs is not None and not pair_list:
         raise typer.BadParameter("--pairs requires at least one pair", param_hint="--pairs")
     settings = _settings()
     source = _build_source(settings, source_id)
@@ -741,7 +745,19 @@ def ingest_fx(
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
         pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_fx_rates(pair_list, since=since_d)
+        starts = None
+        if pairs is None:
+            from stonks.fx.needs import needed_conversions, pairs_to_load
+
+            with SqliteState(settings.state.path) as state:
+                today = datetime.now(UTC).date()
+                starts = pairs_to_load(lake, needed_conversions(state, lake, today=today))
+            pair_list = list(starts)
+            if not pair_list:
+                typer.echo("no exchange rate needed: every holding is in its base currency")
+                return
+        # a first day you give wins over each pair's own
+        result = pipeline.run_fx_rates(pair_list, since=since_d, starts=None if since_d else starts)
     _print_result(result)
 
 

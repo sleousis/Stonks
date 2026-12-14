@@ -10,11 +10,22 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { TaxSettingsView } from '../../api/models';
+import type {
+  TaxActionView,
+  TaxSettingsChangeView,
+  TaxSettingsUpdate,
+  TaxSettingsView,
+} from '../../api/models';
 import { TaxService } from '../../api/tax.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDateTime, formatMoney, isoDay } from '../../core/format/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  isoDay,
+} from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -39,7 +50,9 @@ import { BookStamp } from '../../shared/ui/book-stamp';
 type Jurisdiction = TaxSettingsView['jurisdiction'];
 type LotMethod = TaxSettingsView['lot_method'];
 type Domicile = NonNullable<TaxSettingsView['domicile']>;
-type TaxFile = 'gains' | 'dividends' | 'lots' | 'pack';
+type TaxFile = 'gains' | 'dividends' | 'lots' | 'pack' | number;
+/** Changed sales a confirm names before it only counts the rest. */
+const SALES_NAMED = 8;
 
 export const JURISDICTIONS: readonly SegmentOption<Jurisdiction>[] = [
   { value: 'us', label: msg('United States') },
@@ -70,6 +83,31 @@ export function taxYears(now = new Date(), count = 6): number[] {
 }
 
 const CURRENCY = /^[A-Z]{3}$/;
+
+/** What a settings change does, a line each: the newest sales, then each year's estimate. */
+export function changePoints(change: TaxSettingsChangeView): string[] {
+  const gain = (n: number | null, currency: string) =>
+    n === null ? t('no exchange rate') : formatMoney(n, { currency, signed: true });
+  const sales = change.sales.slice(0, SALES_NAMED).map((s) =>
+    t('{ticker} sold {day}: gain {before}, then {after}', {
+      ticker: s.ticker,
+      day: formatDate(s.day),
+      before: gain(s.before.gain, change.before_currency),
+      after: gain(s.after.gain, change.after_currency),
+    }),
+  );
+  const more = change.changed - sales.length;
+  if (more > 0)
+    sales.push(more === 1 ? t('1 more sale') : t('{n} more sales', { n: formatNumber(more) }));
+  const years = change.years.map((y) =>
+    t('Estimated tax of {year}: {before}, then {after}', {
+      year: y.year,
+      before: formatMoney(y.before_tax, { currency: change.before_currency }),
+      after: formatMoney(y.after_tax, { currency: change.after_currency }),
+    }),
+  );
+  return [...sales, ...years];
+}
 
 /**
  * Tax settings of the picked portfolio: base currency, where you file, how
@@ -399,6 +437,97 @@ const CURRENCY = /^[A-Z]{3}$/;
                 <app-stale-note [day]="old" [text]="staleRate | t" />
               }
             }
+            @if (dividends.hasValue() && withheld().length) {
+              <!-- Per source country, for a treaty credit (REQ-BOOKS-TAX-20). -->
+              <div class="countries">
+                <h3 id="tax-countries">
+                  {{ 'Tax withheld on dividends by country' | t }}
+                </h3>
+                <ul aria-labelledby="tax-countries">
+                  @for (c of withheld(); track c.country) {
+                    <li>
+                      <span>{{ c.country ?? ('Country not known' | t) }}</span>
+                      <span class="num">{{
+                        money(c.withholding, dividends.value().base_currency)
+                      }}</span>
+                    </li>
+                  }
+                </ul>
+                <p class="hint">
+                  {{ 'A tax treaty may let you claim some of it back.' | t }}
+                </p>
+              </div>
+            }
+            @if (data.error(); as err) {
+              <app-error-state
+                [title]="'Could not load the earlier tax files' | t"
+                [error]="err"
+                (retry)="data.reload()"
+              />
+            } @else if (data.hasValue() && data.value().year.data_known_at) {
+              @let d = data.value().year;
+              <div class="fixed-year">
+                <p class="hint">
+                  {{
+                    '{year} is over. Its files keep the exchange rates and corporate actions known on {when}, so they stay the same each time you download them.'
+                      | t: { year: d.year, when: when(d.data_known_at!) }
+                  }}
+                </p>
+                @if (d.new_actions?.length) {
+                  <div class="callout" data-tone="warn" role="note">
+                    <p class="callout-title">
+                      {{ 'These came later and are not in the files:' | t }}
+                    </p>
+                    <ul>
+                      @for (a of d.new_actions; track $index) {
+                        <li>{{ action(a) }}</li>
+                      }
+                    </ul>
+                  </div>
+                }
+                <div class="downloads">
+                  <button
+                    type="button"
+                    class="btn"
+                    [disabled]="!canManage() || rebuilding()"
+                    [attr.aria-busy]="rebuilding()"
+                    (click)="rebuild()"
+                  >
+                    {{ 'Rebuild {year} with the newest data' | t: { year: d.year } }}
+                  </button>
+                </div>
+                <app-write-error [message]="rebuildFailed()" />
+              </div>
+            }
+            @if (data.hasValue() && data.value().files.length) {
+              <details class="earlier">
+                <summary>
+                  {{ 'Files made before ({n})' | t: { n: data.value().files.length } }}
+                </summary>
+                <ul>
+                  @for (f of data.value().files; track f.id) {
+                    <li>
+                      <span
+                        >{{ f.name }}
+                        <span class="muted">{{ when(f.made_at) }}</span>
+                      </span>
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="downloading() !== null"
+                        [attr.aria-busy]="downloading() === f.id"
+                        [attr.aria-label]="
+                          'Download {name} made {when}' | t: { name: f.name, when: when(f.made_at) }
+                        "
+                        (click)="downloadFile(f.id, f.name)"
+                      >
+                        {{ 'Download' | t }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              </details>
+            }
             <p class="hint">
               {{
                 'The tax pack holds the gains, dividends, fees and interest of the year and the lots still open at its end.'
@@ -524,6 +653,36 @@ const CURRENCY = /^[A-Z]{3}$/;
     .dividends dd {
       margin: 0;
     }
+    .countries h3 {
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+    }
+    .countries ul,
+    .earlier ul {
+      margin: var(--space-2) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .countries li,
+    .earlier li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      padding: var(--space-2) 0;
+      border-top: 1px solid var(--rule);
+      overflow-wrap: anywhere;
+    }
+    .fixed-year {
+      display: grid;
+      gap: var(--space-3);
+    }
+    .earlier summary {
+      min-height: var(--touch-min);
+      align-content: center;
+      cursor: pointer;
+    }
   `,
 })
 export class TaxPage {
@@ -604,6 +763,31 @@ export class TaxPage {
         : undefined,
     loader: ({ params }) => this.tax.dividendYear(params.year),
   });
+  /** Source countries that withheld something. */
+  protected readonly withheld = computed(() =>
+    this.dividends.hasValue()
+      ? (this.dividends.value().countries ?? []).filter((c) => c.withholding > 0)
+      : [],
+  );
+  /** What the picked year's files use, and the files made so far (REQ-BOOKS-AUD-3). */
+  protected readonly data = resource({
+    params: () =>
+      this.book() === 'ready' && this.loaded()
+        ? { portfolio: this.portfolioId(), year: this.year() }
+        : undefined,
+    loader: async ({ params }) => {
+      const [year, files] = await Promise.all([
+        this.tax.yearData(params.year),
+        this.tax.files(params.year),
+      ]);
+      return { year, files: files.items };
+    },
+  });
+  protected readonly rebuilding = signal(false);
+  protected readonly rebuildFailed = linkedSignal<unknown, string | null>({
+    source: () => [this.portfolioId(), this.year()],
+    computation: () => null,
+  });
   protected readonly staleRate = STALE_RATE;
   protected readonly leftOut = (n: number) =>
     n === 1
@@ -625,34 +809,20 @@ export class TaxPage {
     }
     this.baseError.set(null);
     const before = this.loaded()?.base_currency;
-    if (before && base !== before) {
-      // Every value and tax file turns to the new currency: ask first (F80).
-      const ok = await this.confirm.confirm({
-        title: t('Show {portfolio} in {currency}?', {
-          portfolio: this.ctx.current()?.name ?? t('this portfolio'),
-          currency: base,
-        }),
-        message: t(
-          'Values, profit and loss and the tax files show in {currency} instead of {before}.',
-          {
-            currency: base,
-            before,
-          },
-        ),
-        confirmLabel: t('Change to {currency}', { currency: base }),
-      });
-      if (!ok) return;
-    }
+    const body: TaxSettingsUpdate = {
+      base_currency: base,
+      jurisdiction: this.where(),
+      lot_method: this.method(),
+      wash_sales: this.washSales(),
+      domicile: this.domicile(),
+    };
     this.failed.set(null);
     this.busy.set(true);
     try {
-      await this.tax.updateSettings({
-        base_currency: base,
-        jurisdiction: this.where(),
-        lot_method: this.method(),
-        wash_sales: this.washSales(),
-        domicile: this.domicile(),
-      });
+      // What it does to past sales shows before it is saved (REQ-BOOKS-TAX-24).
+      const change = await this.tax.previewSettings(body);
+      if (!(await this.agreed(base, before, change))) return;
+      await this.tax.updateSettings(body);
       this.toasts.success(t('Saved the tax settings.'));
       this.settings.reload();
       this.refresh();
@@ -663,6 +833,82 @@ export class TaxPage {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Ask first when the currency changes (F80) or past sales are computed anew. */
+  private agreed(
+    base: string,
+    before: string | undefined,
+    change: TaxSettingsChangeView,
+  ): Promise<boolean> {
+    const points = changePoints(change);
+    if (before && base !== before) {
+      return this.confirm.confirm({
+        title: t('Show {portfolio} in {currency}?', {
+          portfolio: this.ctx.current()?.name ?? t('this portfolio'),
+          currency: base,
+        }),
+        message: t(
+          'Values, profit and loss and the tax files show in {currency} instead of {before}.',
+          { currency: base, before },
+        ),
+        points,
+        confirmLabel: t('Change to {currency}', { currency: base }),
+      });
+    }
+    if (!points.length) return Promise.resolve(true);
+    return this.confirm.confirm({
+      title: t('Compute past sales again?'),
+      message:
+        change.changed === 0
+          ? t('This change moves the estimated tax of past years.')
+          : change.changed === 1
+            ? t('This change computes 1 past sale again.')
+            : t('This change computes {n} past sales again.', { n: formatNumber(change.changed) }),
+      points,
+      confirmLabel: t('Save settings'),
+    });
+  }
+
+  /** "AAPL.US split 4 for 1 on 4 Jun 2025". */
+  protected action(a: TaxActionView): string {
+    const values = { ticker: a.ticker, value: formatNumber(a.value), day: formatDate(a.ex_date) };
+    return a.kind === 'split'
+      ? t('{ticker}: split, {value} new for each old share, on {day}', values)
+      : t('{ticker}: dividend of {value} a share on {day}', values);
+  }
+
+  /** Make a closed year's files use today's rates and corporate actions (REQ-BOOKS-INT-4). */
+  protected async rebuild(): Promise<void> {
+    const year = this.year();
+    const ok = await this.confirm.confirm({
+      title: t('Rebuild the tax files of {year}?', { year }),
+      message: t(
+        'From now on they use the exchange rates and corporate actions Stonks knows today, so their figures can change. The files you made before stay in the list.',
+      ),
+      points: (this.data.hasValue() ? (this.data.value().year.new_actions ?? []) : []).map((a) =>
+        this.action(a),
+      ),
+      confirmLabel: t('Rebuild {year}', { year }),
+    });
+    if (!ok) return;
+    this.rebuildFailed.set(null);
+    this.rebuilding.set(true);
+    try {
+      await this.tax.rebuildYear(year);
+      this.toasts.success(t('The next files of {year} use the newest data.', { year }));
+      this.data.reload();
+      this.refresh();
+    } catch (err) {
+      this.rebuildFailed.set(errorMessage(err));
+    } finally {
+      this.rebuilding.set(false);
+    }
+  }
+
+  /** An earlier file, exactly as it was made. */
+  protected downloadFile(id: number, name: string): Promise<void> {
+    return this.save_(id, name, () => this.tax.file(id));
   }
 
   /** Read every figure the settings or the picks feed again (REQ-BOOKS-ST-4). */
@@ -689,6 +935,7 @@ export class TaxPage {
     this.downloading.set(kind);
     try {
       saveFile(this.doc, { blob: await fetch(), filename });
+      if (typeof kind === 'string') this.data.reload();
     } catch (err) {
       const message =
         err instanceof ApiError ? err.message : t('The file could not be made. Try again.');

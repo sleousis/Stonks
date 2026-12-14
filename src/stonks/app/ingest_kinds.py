@@ -7,6 +7,7 @@ runs them as the same job as the rest (``POST /api/ingest/runs``), so
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from stonks.app.errors import ValidationError
@@ -80,9 +81,19 @@ def _tvl(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRun
 def _fx(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
     from stonks.ingest.fx import parse_pairs
 
-    return _source_pipeline(ctx, request, lake).run_fx_rates(
-        parse_pairs(",".join(request.pairs)), since=request.since, until=request.until
-    )
+    pipeline = _source_pipeline(ctx, request, lake)
+    if request.pairs:
+        pairs = parse_pairs(",".join(request.pairs))
+        return pipeline.run_fx_rates(pairs, since=request.since, until=request.until)
+    # Found here, inside the job, so its parameters never name what people
+    # hold (REQ-BOOKS-FX-6).
+    from stonks.fx.needs import needed_conversions, pairs_to_load
+
+    with ctx.state() as state:
+        starts = pairs_to_load(
+            lake, needed_conversions(state, lake, today=datetime.now(UTC).date())
+        )
+    return pipeline.run_fx_rates(list(starts), until=request.until, starts=starts)
 
 
 def _filings(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
@@ -152,7 +163,6 @@ RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResul
 NEEDS: dict[str, str] = {
     "macro": "countries",
     "tvl": "chains",
-    "fx": "pairs",
     "filings": "tickers",
     "insiders": "tickers",
     "holdings": "filers",

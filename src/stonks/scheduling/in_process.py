@@ -44,6 +44,7 @@ from stonks.scheduling.jobs import (
     build_job_specs,
     closed_day_outcome,
     fund_lists_body,
+    fx_body,
     job_is_scoped,
     job_universe,
     no_fund_lists,
@@ -185,6 +186,16 @@ def in_process_ingest_funds(ctx: RunContext) -> JobOutcome:
         return no_fund_lists()
     ex = _executor(ctx)
     job = ex.services.ingest.submit(IngestRequest.model_validate(body))
+    return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
+
+
+@IN_PROCESS_ACTIONS.register("ingest_fx")
+def in_process_ingest_fx(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
+
+    ex = _executor(ctx)
+    job = ex.services.ingest.submit(IngestRequest.model_validate(fx_body(ctx)))
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 
 

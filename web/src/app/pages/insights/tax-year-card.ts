@@ -63,6 +63,22 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
               </dd>
             </div>
           </dl>
+          @if (y.crypto_rate !== null && y.crypto_rate !== undefined && y.crypto_disposals) {
+            <!-- Taxed apart at a flat rate, so never in the figures above (REQ-BOOKS-TAX-18). -->
+            <dl class="sums crypto" [attr.aria-label]="'Crypto, taxed apart' | t">
+              <div>
+                <dt>{{ 'Crypto gain' | t }}</dt>
+                <dd class="num" [class]="tone(y.crypto_gain)">
+                  {{ money(y.crypto_gain ?? 0, y.base_currency, true) }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'Tax on crypto at {rate}' | t: { rate: pct(y.crypto_rate) } }}</dt>
+                <dd class="num">{{ money(y.crypto_tax ?? 0, y.base_currency) }}</dd>
+              </div>
+            </dl>
+            <p class="muted">{{ 'Crypto is not part of the figures above.' | t }}</p>
+          }
           @if (y.unconverted > 0) {
             <app-left-out-note [text]="leftOut(y.unconverted)" />
           }

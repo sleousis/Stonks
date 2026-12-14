@@ -2,6 +2,9 @@
 picks, yearly CSV exports of realized gains and dividends, and the open
 lots on a day (roadmap 13.12).
 
+A closed year's files keep the exchange rates and corporate actions they
+were first made with until the year is rebuilt (:mod:`stonks.app.tax_files`).
+
 Callers resolve ``portfolio_id`` to one the caller owns first
 (``PortfolioService.resolve`` in the API, ``owned_portfolio`` in the CLI).
 Writes take the caller (a :class:`Principal` from the API, or a bare
@@ -9,7 +12,8 @@ Writes take the caller (a :class:`Principal` from the API, or a bare
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
@@ -19,13 +23,28 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from stonks.accounts import Role, Scope
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
+from stonks.app.tax_files import (
+    TaxFileView,
+    TaxYearDataView,
+    actions_of_year,
+    data_notes,
+    fix_year,
+    keep_file,
+    kept_file,
+    kept_files,
+    known_times,
+    utc_stamp,
+    year_closed,
+)
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.activity_match import matched_import_ids
 from stonks.connections.outside_trades import ACTIVITY_ID_BASE
+from stonks.core.countries import isin_country, payer_country
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
@@ -33,9 +52,6 @@ from stonks.options.live.events import settled_fills
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 from stonks.tax import (
-    DIVIDEND_COLUMNS,
-    GAINS_COLUMNS,
-    OPEN_LOT_COLUMNS,
     DividendEvent,
     Matching,
     OpenLot,
@@ -43,16 +59,32 @@ from stonks.tax import (
     TaxSettings,
     TaxSplit,
     dividend_rows,
-    file_notes,
     gains_rows,
     open_lot_rows,
     open_lots,
     realized_disposals,
-    to_csv,
 )
-from stonks.tax.export import ESTIMATE_NOTICE, supported_notice
-from stonks.tax.pack import Charge, build_pack, fee_rows, interest_rows, pack_files
-from stonks.tax.preview import preview_trade, year_tax
+from stonks.tax.changes import SaleResult, changed_sales, sale_results
+from stonks.tax.export import (
+    ESTIMATE_NOTICE,
+    supported_notice,
+    withholding_by_country,
+    withholding_note,
+)
+from stonks.tax.lots import Convert
+from stonks.tax.pack import (
+    Charge,
+    PackFile,
+    build_pack,
+    dividends_file,
+    fee_rows,
+    fees_file,
+    gains_file,
+    interest_file,
+    interest_rows,
+    open_lots_file,
+)
+from stonks.tax.preview import YearTax, preview_trade, year_tax
 from stonks.tax.regimes import Domicile, dividend_contribution, regime
 
 LotMethod = Literal["fifo", "specific"]
@@ -60,6 +92,13 @@ Currency = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
 Who = Principal | Scope
 
 _EPS = 1e-9
+#: EODHD-style suffix of a crypto pair, for one the lake has no row of.
+_CRYPTO_SUFFIX = ".CC"
+#: Sales a settings change lists; the rest are only counted.
+CHANGED_SALES_SHOWN = 100
+#: The files of a year, in the order of the pack.
+YearFile = Literal["gains", "dividends", "open_lots", "fees", "interest"]
+YEAR_FILES: tuple[YearFile, ...] = ("gains", "dividends", "open_lots", "fees", "interest")
 
 
 class TaxSettingsView(BaseModel):
@@ -222,6 +261,26 @@ class TaxYearView(BaseModel):
     )
     exemption: str | None = Field(default=None, description="The rule behind the exemption.")
     adviser_note: str | None = None
+    crypto_rate: float | None = Field(
+        default=None,
+        description="The flat rate on gains from crypto sold this year, where the jurisdiction "
+        "taxes crypto apart (cy from 2026). Null where it does not.",
+    )
+    crypto_gain: float = Field(
+        default=0.0,
+        description="Gains less losses on crypto sold this year. In none of the figures above, "
+        "0 while crypto_rate is null.",
+    )
+    crypto_tax: float = Field(
+        default=0.0, description="The estimated tax on crypto_gain, apart from estimated_tax."
+    )
+    crypto_disposals: int = 0
+    crypto_rule: str | None = Field(default=None, description="The rule behind crypto_rate.")
+    data_known_at: UtcDatetime | None = Field(
+        default=None,
+        description="A closed year uses the exchange rates and corporate actions known then, "
+        "like its files. Null: the newest.",
+    )
     fx_first_day: date | None = Field(
         default=None,
         description="The oldest exchange rate day behind the amounts in the base currency; "
@@ -230,8 +289,8 @@ class TaxYearView(BaseModel):
     fx_last_day: date | None = Field(default=None, description="The newest one.")
     fx_stale_day: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind the amounts that is more than 7 days "
-        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+        description="The oldest exchange rate day behind the amounts that is more than 5 business "
+        "days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
     notice: str = Field(
         default=ESTIMATE_NOTICE,
@@ -250,6 +309,20 @@ class DividendLineView(BaseModel):
     contribution: float | None = Field(
         description="Special Defence Contribution in the base currency (cy, domiciled)."
     )
+    source_country: str | None = Field(
+        default=None,
+        description="ISO code of the country that withheld the tax; null when it is not known.",
+    )
+
+
+class CountryWithholdingView(BaseModel):
+    """The year's dividends from one source country, in the base currency."""
+
+    country: str | None = Field(description="ISO code; null when the country is not known.")
+    gross: float
+    withholding: float = Field(description="Tax withheld there. A treaty may give a credit.")
+    dividends: int
+    unconverted: int = Field(description="Dividends left out for want of an FX rate.")
 
 
 class DividendYearView(BaseModel):
@@ -269,7 +342,16 @@ class DividendYearView(BaseModel):
     net: float
     contribution: float
     dividends: list[DividendLineView]
+    countries: list[CountryWithholdingView] = Field(
+        default_factory=list[CountryWithholdingView],
+        description="The tax withheld per source country, the unknown country last.",
+    )
     unconverted: int = Field(description="Dividends left out for want of an FX rate.")
+    data_known_at: UtcDatetime | None = Field(
+        default=None,
+        description="A closed year uses the exchange rates and corporate actions known then, "
+        "like its files. Null: the newest.",
+    )
     note: str | None = Field(default=None, description="The contribution rule, when one applies.")
     fx_first_day: date | None = Field(
         default=None,
@@ -279,12 +361,51 @@ class DividendYearView(BaseModel):
     fx_last_day: date | None = Field(default=None, description="The newest one.")
     fx_stale_day: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind the amounts that is more than 7 days "
-        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+        description="The oldest exchange rate day behind the amounts that is more than 5 business "
+        "days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
     notice: str = Field(
         default=ESTIMATE_NOTICE,
         description="Says this is an estimate, not a tax filing and not tax advice.",
+    )
+
+
+class TaxSaleFigures(BaseModel):
+    """One ticker's sales of a day under one set of settings."""
+
+    gain: float | None = Field(description="In the base currency; null when no FX rate is stored.")
+    long_term_gain: float | None
+    wash_sale_disallowed: float | None
+
+
+class TaxSaleChangeView(BaseModel):
+    ticker: str
+    day: date
+    quantity: float
+    before: TaxSaleFigures
+    after: TaxSaleFigures
+
+
+class TaxYearChangeView(BaseModel):
+    year: int
+    before_tax: float = Field(description="The year's estimated tax as set now, crypto included.")
+    after_tax: float
+    sales: int = Field(description="How many of the year's sales the change computes anew.")
+
+
+class TaxSettingsChangeView(BaseModel):
+    """What a change of the tax settings does to past sales, before it is
+    saved. Nothing is written."""
+
+    portfolio_id: str
+    before_currency: str = Field(description="The base currency of every before figure.")
+    after_currency: str
+    changed: int = Field(description="Past sales computed anew, one per ticker and day.")
+    sales: list[TaxSaleChangeView] = Field(
+        description=f"The newest {CHANGED_SALES_SHOWN} of them, newest first."
+    )
+    years: list[TaxYearChangeView] = Field(
+        description="Each year with sales whose sales or estimated tax change, newest first."
     )
 
 
@@ -321,9 +442,7 @@ class TaxService:
         with self._ctx.state() as state, state.transaction():
             asked = body.model_dump(exclude_none=True)
             current = _settings_view(state, portfolio_id)
-            merged = current.model_copy(
-                update={k: v for k, v in body.model_dump().items() if v is not None}
-            )
+            merged = current.model_copy(update=asked)
             _refuse_locked_change(state, portfolio_id, current, merged)
             now = _now()
             state.execute(
@@ -362,6 +481,92 @@ class TaxService:
                 ip=ip,
             )
             return _settings_view(state, portfolio_id)
+
+    def preview_settings(
+        self, who: Who, portfolio_id: str, body: TaxSettingsUpdate
+    ) -> TaxSettingsChangeView:
+        """The past sales and yearly estimates ``body`` would compute anew
+        (REQ-BOOKS-TAX-24). Refused like the change itself, writes nothing."""
+        _check_write(who)
+        now = datetime.now(UTC)
+        with self._ctx.state() as state:
+            current = _settings_view(state, portfolio_id)
+            merged = current.model_copy(update=body.model_dump(exclude_none=True))
+            _refuse_locked_change(state, portfolio_id, current, merged)
+        sides = (current, merged)
+        newest = [self._lot_inputs(portfolio_id, now, view=v) for v in sides]
+        years = {
+            d.disposed.year
+            for inputs in newest
+            for d in realized_disposals(inputs.fills, inputs.settings, inputs.picks, inputs.splits)
+        }
+        sales: list[TaxSaleChangeView] = []
+        totals: list[TaxYearChangeView] = []
+        for year in sorted(years, reverse=True):
+            known_at, _ = self._data_time(portfolio_id, year, now)
+            inputs = (
+                newest
+                if known_at == now
+                else [self._lot_inputs(portfolio_id, known_at, view=v) for v in sides]
+            )
+            (old, old_tax), (new, new_tax) = (self._year_sales(i, year, known_at) for i in inputs)
+            changes = changed_sales(
+                old, new, same_currency=current.base_currency == merged.base_currency
+            )
+            sales.extend(
+                TaxSaleChangeView(
+                    ticker=c.ticker,
+                    day=c.day,
+                    quantity=c.quantity,
+                    before=_sale_figures(c.before),
+                    after=_sale_figures(c.after),
+                )
+                for c in changes
+            )
+            if changes or abs(old_tax - new_tax) >= 0.005:
+                totals.append(
+                    TaxYearChangeView(
+                        year=year, before_tax=old_tax, after_tax=new_tax, sales=len(changes)
+                    )
+                )
+        return TaxSettingsChangeView(
+            portfolio_id=portfolio_id,
+            before_currency=current.base_currency,
+            after_currency=merged.base_currency,
+            changed=len(sales),
+            sales=sales[:CHANGED_SALES_SHOWN],
+            years=totals,
+        )
+
+    def _year_sales(
+        self, inputs: _LotInputs, year: int, known_at: datetime
+    ) -> tuple[dict[tuple[str, date], SaleResult], float]:
+        """The year's sales and its estimated tax, crypto included."""
+        fx = self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base, known_at)
+
+        def to_base(amount: float, currency: str | None, day: date) -> float | None:
+            return fx.convert(amount, currency or inputs.base, inputs.base, day)
+
+        disposals = [
+            d
+            for d in realized_disposals(inputs.fills, inputs.settings, inputs.picks, inputs.splits)
+            if d.disposed.year == year
+        ]
+        got = self._year_tax(inputs, year, to_base)
+        return sale_results(disposals, to_base), got.estimated_tax + got.crypto_tax
+
+    def _year_tax(self, inputs: _LotInputs, year: int, to_base: Convert) -> YearTax:
+        return year_tax(
+            inputs.fills,
+            inputs.settings,
+            self._ctx.settings.tax.rates,
+            year=year,
+            picks=inputs.picks,
+            splits=inputs.splits,
+            to_base=to_base,
+            crypto=inputs.crypto,
+            crypto_rates=self._ctx.settings.tax.crypto_rates,
+        )
 
     # ---- specific lots ---------------------------------------------------------------
 
@@ -474,7 +679,7 @@ class TaxService:
             if mark is None:
                 raise ValidationError(f"no close for {ticker} in the lake; give the price")
             price_day, price = mark
-        inputs = self._lot_inputs(portfolio_id)
+        inputs = self._lot_inputs(portfolio_id, datetime.now(UTC))
         currency = self._currencies([ticker]).get(ticker) or inputs.base
         got = preview_trade(
             inputs.fills,
@@ -488,6 +693,8 @@ class TaxService:
             currency=currency,
             past_picks=inputs.picks,
             splits=inputs.splits,
+            crypto=inputs.crypto | _crypto(self._asset_classes([ticker])),
+            crypto_rates=self._ctx.settings.tax.crypto_rates,
         )
         return TaxPreviewView(
             portfolio_id=portfolio_id,
@@ -530,24 +737,19 @@ class TaxService:
     def year(self, portfolio_id: str, year: int | None = None) -> TaxYearView:
         """The gains realised in ``year`` (default this year, up to today)
         and the estimated tax on them, in the base currency."""
-        today = datetime.now(UTC).date()
-        year = year or today.year
+        now = datetime.now(UTC)
+        year = year or now.year
         _check_year(year)
-        inputs = self._lot_inputs(portfolio_id)
-        fx = RatesUsed(self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base))
+        known_at, fixed = self._data_time(portfolio_id, year, now)
+        inputs = self._lot_inputs(portfolio_id, known_at)
+        fx = RatesUsed(
+            self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base, known_at)
+        )
 
         def to_base(amount: float, currency: str | None, day: date) -> float | None:
             return fx.convert(amount, currency or inputs.base, inputs.base, day)
 
-        got = year_tax(
-            inputs.fills,
-            inputs.settings,
-            self._ctx.settings.tax.rates,
-            year=year,
-            picks=inputs.picks,
-            splits=inputs.splits,
-            to_base=to_base,
-        )
+        got = self._year_tax(inputs, year, to_base)
         rules = regime(inputs.settings.jurisdiction)
         return TaxYearView(
             portfolio_id=portfolio_id,
@@ -564,6 +766,12 @@ class TaxService:
             exempt=got.exempt,
             exemption=rules.exemption if got.exempt else None,
             adviser_note=rules.adviser_note,
+            crypto_rate=got.crypto_rate,
+            crypto_gain=got.crypto_gain,
+            crypto_tax=got.crypto_tax,
+            crypto_disposals=got.crypto_disposals,
+            crypto_rule=rules.crypto_rule if got.crypto_rate is not None else None,
+            data_known_at=fixed,
             fx_first_day=fx.first,
             fx_last_day=fx.last,
             fx_stale_day=fx.stale,
@@ -571,41 +779,49 @@ class TaxService:
 
     # ---- exports ----------------------------------------------------------------------
 
-    def gains_csv(self, portfolio_id: str, year: int) -> str:
+    def gains_csv(self, portfolio_id: str, year: int, *, who: Who | None = None) -> str:
         """Realized gains per lot disposed in ``year`` (see ``stonks.tax.lots``)."""
-        _check_year(year)
-        inputs = self._lot_inputs(portfolio_id)
-        rows = self._gains_rows(inputs, year)
-        notes = file_notes("gains", inputs.settings, inputs.base, rows, period=f"tax year {year}")
-        return to_csv(GAINS_COLUMNS, rows, notes)
+        return self._make_year(portfolio_id, year, ("gains",), who).texts[0]
 
-    def _gains_rows(self, inputs: _LotInputs, year: int) -> list[dict[str, Any]]:
-        disposals = realized_disposals(inputs.fills, inputs.settings, inputs.picks, inputs.splits)
-        fx = self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base)
-        return gains_rows(disposals, year, inputs.base, fx)
+    def dividends_csv(self, portfolio_id: str, year: int, *, who: Who | None = None) -> str:
+        """Dividends with an ex-date in ``year``, from the corporate action
+        ledger: gross = per share x shares held, net = the cash credited,
+        withholding = gross - net, with the country that withheld it."""
+        return self._make_year(portfolio_id, year, ("dividends",), who).texts[0]
 
-    def open_lots_csv(self, portfolio_id: str, as_of: date | None = None) -> str:
+    def open_lots_csv(
+        self, portfolio_id: str, as_of: date | None = None, *, who: Who | None = None
+    ) -> str:
         """The lots still open at the end of ``as_of`` (default today, UTC):
         cost basis, days held, holding period, and the value and unrealized
-        gain at the latest close on or before that day (roadmap 13.12)."""
-        day = as_of or datetime.now(UTC).date()
+        gain at the latest close on or before that day (roadmap 13.12). A day
+        of a closed year uses the data that year's files use, once fixed."""
+        now = datetime.now(UTC)
+        day = as_of or now.date()
         if not date(1900, 1, 1) <= day <= date(2200, 12, 31):
             raise ValidationError("as_of must be between 1900 and 2200")
-        inputs = self._lot_inputs(portfolio_id)
-        rows = self._open_lot_rows(inputs, day)
-        notes = file_notes(
-            "open_lots", inputs.settings, inputs.base, rows, period=f"lots open on {day}"
-        )
-        return to_csv(OPEN_LOT_COLUMNS, rows, notes)
+        known_at, fixed = self._data_time(portfolio_id, day.year, now)
+        with self._ctx.state() as state:
+            view = _settings_view(state, portfolio_id)
+            notes = _data_notes(state, portfolio_id, day.year, fixed)
+        inputs = self._lot_inputs(portfolio_id, known_at, view=view)
+        file = open_lots_file(day, self._open_lot_rows(inputs, day, known_at), notes)
+        text = file.text(inputs.settings, inputs.base)
+        with self._ctx.state() as state, state.transaction():
+            keep_file(
+                state,
+                portfolio_id,
+                day.year,
+                file,
+                text,
+                settings=_kept_settings(view),
+                made_at=now,
+                data_known_at=known_at,
+                actor=_maker(who),
+            )
+        return text
 
-    def _open_lot_rows(self, inputs: _LotInputs, day: date) -> list[dict[str, Any]]:
-        lots = open_lots(inputs.fills, day, inputs.settings, inputs.picks, inputs.splits)
-        prices = self._marks(sorted({lot.ticker for lot in lots}), day)
-        currencies = {lot.currency for lot in lots if lot.currency}
-        currencies |= {p.currency for lot in lots for p in lot.cost_parts if p.currency}
-        return open_lot_rows(lots, day, inputs.base, self._fx(currencies, inputs.base), prices)
-
-    def pack(self, portfolio_id: str, year: int) -> bytes:
+    def pack(self, portfolio_id: str, year: int, *, who: Who | None = None) -> bytes:
         """The year's tax pack as a ZIP: gains, dividends, open lots at the
         end of the year, fees and interest, with a README
         (REQ-BOOKS-TAX-22). For the year that still runs the open lots are
@@ -614,48 +830,224 @@ class TaxService:
         today = datetime.now(UTC).date()
         if year > today.year:
             raise ValidationError(f"{year} has not started")
-        lots_day = min(date(year, 12, 31), today)
-        inputs = self._lot_inputs(portfolio_id)
-        view, events = self._dividend_events(portfolio_id, year)
-        base = inputs.base
-        with self._ctx.state() as state:
-            fees, interest = _charges(state, portfolio_id, base)
-        fees = [
-            *(
-                Charge(f.day, "trade", f.fee, f.currency, f.ticker, "commission")
-                for f in inputs.fills
-                if f.fee > _EPS
-            ),
-            *fees,
-        ]
-        fx = self._fx(
-            {c.currency for c in (*events, *fees, *interest) if c.currency},
-            base,
-        )
+        made = self._make_year(portfolio_id, year, YEAR_FILES, who)
+        view = made.view
         notes = [view.matching_rule] if view.matching_rule else []
-        if lots_day.month != 12 or lots_day.day != 31:
-            notes.append(f"The year still runs: these files go up to {lots_day.isoformat()}.")
+        if year == today.year and (today.month, today.day) != (12, 31):
+            notes.append(f"The year still runs: these files go up to {today.isoformat()}.")
+        notes.extend(n.removeprefix("# ") for n in made.notes)
         return build_pack(
-            pack_files(
-                year=year,
-                lots_day=lots_day,
-                gains=self._gains_rows(inputs, year),
-                dividends=dividend_rows(events, year, base, fx),
-                lots=self._open_lot_rows(inputs, lots_day),
-                fees=fee_rows(fees, year, base, fx),
-                interest=interest_rows(interest, year, base, fx),
-            ),
+            made.files,
             portfolio=portfolio_id,
             year=year,
-            base=base,
-            settings=inputs.settings,
+            base=view.base_currency,
+            settings=_tax_settings(view),
             notes=notes,
         )
+
+    def _make_year(
+        self, portfolio_id: str, year: int, kinds: Sequence[YearFile], who: Who | None
+    ) -> _Made:
+        """The year's files, kept as made. The first of a closed year fixes
+        the rates and corporate actions all of them use."""
+        _check_year(year)
+        now = datetime.now(UTC)
+        closed = year_closed(year, now.date())
+        known_at, fixed = self._data_time(portfolio_id, year, now)
+        while True:
+            used = (fixed or now) if closed else None
+            with self._ctx.state() as state:
+                view = _settings_view(state, portfolio_id)
+                notes = _data_notes(state, portfolio_id, year, used)
+            files = self._files(portfolio_id, year, kinds, view, known_at, notes)
+            texts = [f.text(_tax_settings(view), view.base_currency) for f in files]
+            with self._ctx.state() as state, state.transaction():
+                times = known_times(state, portfolio_id, year) if closed else []
+                if not times or times[-1] == known_at:
+                    if closed and not times:
+                        fix_year(state, portfolio_id, year, known_at, _maker(who))
+                    for file, text in zip(files, texts, strict=True):
+                        keep_file(
+                            state,
+                            portfolio_id,
+                            year,
+                            file,
+                            text,
+                            settings=_kept_settings(view),
+                            made_at=now,
+                            data_known_at=known_at,
+                            actor=_maker(who),
+                        )
+                    return _Made(view=view, files=files, texts=texts, notes=notes)
+                # another file fixed or rebuilt the year meanwhile: use its data
+                known_at = fixed = times[-1]
+
+    def _files(
+        self,
+        portfolio_id: str,
+        year: int,
+        kinds: Sequence[YearFile],
+        view: TaxSettingsView,
+        known_at: datetime,
+        notes: Sequence[str],
+    ) -> list[PackFile]:
+        base = view.base_currency
+        out: list[PackFile] = []
+        inputs = (
+            self._lot_inputs(portfolio_id, known_at, view=view)
+            if {"gains", "open_lots", "fees"} & set(kinds)
+            else None
+        )
+        if inputs is not None and "gains" in kinds:
+            out.append(gains_file(year, *self._gains(inputs, year, known_at, notes)))
+        if "dividends" in kinds:
+            events = self._dividend_events(portfolio_id, year, known_at)
+            fx = self._fx({e.currency for e in events if e.currency}, base, known_at)
+
+            def to_base(amount: float, currency: str | None, day: date) -> float | None:
+                return fx.convert(amount, currency or base, base, day)
+
+            held = withholding_note(withholding_by_country(events, year, base, to_base), base)
+            rows = dividend_rows(events, year, base, fx)
+            out.append(dividends_file(year, rows, [*([held] if held else []), *notes]))
+        if inputs is not None and "open_lots" in kinds:
+            day = min(date(year, 12, 31), datetime.now(UTC).date())
+            out.append(open_lots_file(day, self._open_lot_rows(inputs, day, known_at), notes))
+        if inputs is not None and {"fees", "interest"} & set(kinds):
+            with self._ctx.state() as state:
+                fees, interest = _charges(state, portfolio_id, base)
+            fees = [
+                *(
+                    Charge(f.day, "trade", f.fee, f.currency, f.ticker, "commission")
+                    for f in inputs.fills
+                    if f.fee > _EPS
+                ),
+                *fees,
+            ]
+            charged = {c.currency for c in (*fees, *interest) if c.currency}
+            rates = self._fx(charged, base, known_at)
+            if "fees" in kinds:
+                out.append(fees_file(year, fee_rows(fees, year, base, rates), notes))
+            if "interest" in kinds:
+                out.append(interest_file(year, interest_rows(interest, year, base, rates), notes))
+        return out
+
+    def _gains(
+        self, inputs: _LotInputs, year: int, known_at: datetime, notes: Sequence[str]
+    ) -> tuple[list[dict[str, Any]], list[str]]:
+        """The gains file's rows and note rows."""
+        disposals = realized_disposals(inputs.fills, inputs.settings, inputs.picks, inputs.splits)
+        fx = self._fx({f.currency for f in inputs.fills if f.currency}, inputs.base, known_at)
+        rows = gains_rows(disposals, year, inputs.base, fx, inputs.asset_classes)
+        got = self._year_tax(
+            inputs, year, lambda a, c, d: fx.convert(a, c or inputs.base, inputs.base, d)
+        )
+        extra = list(notes)
+        if got.crypto_rate is not None and got.crypto_disposals:
+            extra.insert(
+                0,
+                f"# Crypto sold in {year}, taxed apart at {got.crypto_rate:.1%}: gain "
+                f"{got.crypto_gain:.2f} {inputs.base}, estimated tax {got.crypto_tax:.2f} "
+                f"{inputs.base}. These rows have asset_class crypto.",
+            )
+        return rows, extra
+
+    def _open_lot_rows(
+        self, inputs: _LotInputs, day: date, known_at: datetime
+    ) -> list[dict[str, Any]]:
+        lots = open_lots(inputs.fills, day, inputs.settings, inputs.picks, inputs.splits)
+        prices = self._marks(sorted({lot.ticker for lot in lots}), day)
+        currencies = {lot.currency for lot in lots if lot.currency}
+        currencies |= {p.currency for lot in lots for p in lot.cost_parts if p.currency}
+        fx = self._fx(currencies, inputs.base, known_at)
+        return open_lot_rows(lots, day, inputs.base, fx, prices)
+
+    # ---- what a closed year's files use (REQ-BOOKS-INT-4, REQ-BOOKS-AUD-3) -----------
+
+    def _data_time(
+        self, portfolio_id: str, year: int, now: datetime
+    ) -> tuple[datetime, datetime | None]:
+        """``(known_at, fixed)``: the exchange rates and corporate actions
+        ``year`` reads are those known at ``known_at``. ``fixed`` is when its
+        files fixed them, ``None`` while they use the newest."""
+        if not year_closed(year, now.date()):
+            return now, None
+        with self._ctx.state() as state:
+            times = known_times(state, portfolio_id, year)
+        return (times[-1], times[-1]) if times else (now, None)
+
+    def year_data(self, portfolio_id: str, year: int) -> TaxYearDataView:
+        """Which data the year's files use, and the corporate actions that
+        came later."""
+        _check_year(year)
+        _, fixed = self._data_time(portfolio_id, year, datetime.now(UTC))
+        with self._ctx.state() as state:
+            later = actions_of_year(state, portfolio_id, year, after=fixed) if fixed else []
+        return TaxYearDataView(
+            portfolio_id=portfolio_id,
+            year=year,
+            closed=year_closed(year),
+            data_known_at=fixed,
+            new_actions=later,
+        )
+
+    def rebuild_year(
+        self, who: Who, portfolio_id: str, year: int, *, ip: str | None = None
+    ) -> TaxYearDataView:
+        """From now on the closed year's files use the exchange rates and
+        corporate actions known now, and name the actions that are new. The
+        earlier files stay in :meth:`files`. Audited."""
+        _check_write(who)
+        _check_year(year)
+        now = datetime.now(UTC)
+        if not year_closed(year, now.date()):
+            raise ConflictError(f"{year} is not over: its files always use the newest data")
+        with self._ctx.state() as state, state.transaction():
+            times = known_times(state, portfolio_id, year)
+            if not times:
+                raise ConflictError(
+                    f"no tax file of {year} was made yet: the first one uses the newest data"
+                )
+            added = actions_of_year(state, portfolio_id, year, after=times[-1], until=now)
+            fix_year(state, portfolio_id, year, now, _actor(who))
+            AuditLog(state).record(
+                _actor(who),
+                "tax_year.rebuild",
+                "portfolio",
+                portfolio_id,
+                portfolio_id=portfolio_id,
+                details={
+                    "old": {"year": year, "data_known_at": _minute(times[-1])},
+                    "new": {
+                        "year": year,
+                        "data_known_at": _minute(now),
+                        "corporate_actions": [a.words() for a in added],
+                    },
+                },
+                ip=ip,
+            )
+        return self.year_data(portfolio_id, year)
+
+    def files(
+        self, portfolio_id: str, year: int | None = None, *, limit: int = 50, offset: int = 0
+    ) -> Page[TaxFileView]:
+        """The tax files made so far, newest first."""
+        with self._ctx.state() as state:
+            items, total = kept_files(state, portfolio_id, year, limit=limit, offset=offset)
+        return Page[TaxFileView](items=items, total=total, limit=limit, offset=offset)
+
+    def file(self, portfolio_id: str, file_id: int) -> tuple[str, str]:
+        """``(name, content)`` of an earlier file, byte for byte as made."""
+        with self._ctx.state() as state:
+            found = kept_file(state, portfolio_id, file_id)
+        if found is None:
+            raise NotFoundError(f"no tax file {file_id} in this portfolio")
+        return found
 
     def open_lots(self, portfolio_id: str, as_of: date) -> list[OpenLot]:
         """The lots still open at the end of ``as_of`` (the planner's tax
         preview, roadmap 23.16). The caller has resolved the portfolio."""
-        inputs = self._lot_inputs(portfolio_id)
+        inputs = self._lot_inputs(portfolio_id, datetime.now(UTC))
         return open_lots(inputs.fills, as_of, inputs.settings, inputs.picks, inputs.splits)
 
     def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> dict[str, float]:
@@ -664,11 +1056,9 @@ class TaxService:
         journal (REQ-BOOKS-PNL-16). Only Stonks' own fills count, options
         included: the check leaves imported and synced trades out of the
         journal too."""
-        from dataclasses import replace
-
         from stonks.insights.realised import tax_realised
 
-        inputs = self._lot_inputs(portfolio_id)
+        inputs = self._lot_inputs(portfolio_id, datetime.now(UTC))
         fills = [f for f in inputs.fills if f.id < _IMPORTED_ID_BASE]
         settings = replace(inputs.settings, wash_sales=False)
         disposals = realized_disposals(fills, settings, inputs.picks, inputs.splits)
@@ -685,11 +1075,15 @@ class TaxService:
         """Each ticker's trade currency from the lake (unknown ones left out)."""
         return self._currencies(tickers)
 
-    def _lot_inputs(self, portfolio_id: str) -> _LotInputs:
+    def _lot_inputs(
+        self, portfolio_id: str, known_at: datetime, *, view: TaxSettingsView | None = None
+    ) -> _LotInputs:
         """The portfolio's fills (fees in the trade currency), lot picks,
-        splits and tax settings: what the lot replay reads."""
+        splits and tax settings: what the lot replay reads. The splits and
+        exchange rates are those known at ``known_at``. ``view`` stands in
+        for the stored settings."""
         with self._ctx.state() as state:
-            view = _settings_view(state, portfolio_id)
+            view = view or _settings_view(state, portfolio_id)
             raw = state.sql(
                 "SELECT f.id, f.ticker, f.quantity, f.price, f.fee, f.fee_currency, f.filled_at,"
                 " o.side"
@@ -703,7 +1097,7 @@ class TaxService:
                 [portfolio_id],
             )
             split_rows = state.sql(
-                "SELECT ticker, ex_date, value FROM corporate_action_ledger"
+                "SELECT ticker, ex_date, value, applied_at FROM corporate_action_ledger"
                 " WHERE portfolio_id = ? AND kind = 'split' ORDER BY ex_date, ticker",
                 [portfolio_id],
             )
@@ -716,11 +1110,13 @@ class TaxService:
                 ratio=float(r["value"]),
             )
             for r in split_rows
+            if _known(r["applied_at"], known_at)
         ]
         currencies = self._currencies(sorted({r["ticker"] for r in raw}))
         fee_fx = self._fx(
             {*currencies.values(), *(r["fee_currency"] for r in raw if r["fee_currency"])},
             view.base_currency,
+            known_at,
         )
 
         def fee_of(r: Any) -> float:
@@ -766,45 +1162,25 @@ class TaxService:
             )
         return _LotInputs(
             base=view.base_currency,
-            settings=TaxSettings(
-                jurisdiction=view.jurisdiction,
-                lot_method=view.lot_method,
-                wash_sales=view.wash_sales,
-                domicile=view.domicile,
-            ),
+            settings=_tax_settings(view),
             fills=fills,
             picks=picks,
             splits=splits,
+            asset_classes=self._asset_classes(sorted({f.ticker for f in fills})),
         )
-
-    def dividends_csv(self, portfolio_id: str, year: int) -> str:
-        """Dividends with an ex-date in ``year``, from the corporate action
-        ledger: gross = per share x shares held, net = the cash credited,
-        withholding = gross - net."""
-        _check_year(year)
-        view, events = self._dividend_events(portfolio_id, year)
-        fx = self._fx({e.currency for e in events if e.currency}, view.base_currency)
-        rows = dividend_rows(events, year, view.base_currency, fx)
-        settings = TaxSettings(
-            jurisdiction=view.jurisdiction,
-            lot_method=view.lot_method,
-            wash_sales=view.wash_sales,
-            domicile=view.domicile,
-        )
-        notes = file_notes(
-            "dividends", settings, view.base_currency, rows, period=f"tax year {year}"
-        )
-        return to_csv(DIVIDEND_COLUMNS, rows, notes)
 
     def dividend_year(self, portfolio_id: str, year: int | None = None) -> DividendYearView:
         """The year's dividends in the base currency with the contribution
         they owe (REQ-BOOKS-TAX-17): read on every call, so a domicile
         change shows at once."""
-        year = year or datetime.now(UTC).year
+        now = datetime.now(UTC)
+        year = year or now.year
         _check_year(year)
-        view, events = self._dividend_events(portfolio_id, year)
+        known_at, fixed = self._data_time(portfolio_id, year, now)
+        view = self.settings(portfolio_id)
+        events = self._dividend_events(portfolio_id, year, known_at)
         base = view.base_currency
-        fx = RatesUsed(self._fx({e.currency for e in events if e.currency}, base))
+        fx = RatesUsed(self._fx({e.currency for e in events if e.currency}, base, known_at))
         rate = dividend_contribution(
             view.jurisdiction, view.domicile, year, self._ctx.settings.tax.sdc_rates
         )
@@ -829,6 +1205,7 @@ class TaxService:
                     net=e.net,
                     gross_base=g,
                     contribution=c,
+                    source_country=e.country,
                 )
             )
             if g is None or w is None or n is None or c is None:
@@ -853,7 +1230,20 @@ class TaxService:
             net=net,
             contribution=contribution,
             dividends=lines,
+            countries=[
+                CountryWithholdingView(
+                    country=c.country,
+                    gross=c.gross,
+                    withholding=c.withholding,
+                    dividends=c.dividends,
+                    unconverted=c.unconverted,
+                )
+                for c in withholding_by_country(
+                    events, year, base, lambda a, c, d: fx.convert(a, c or base, base, d)
+                )
+            ],
             unconverted=missing,
+            data_known_at=fixed,
             note=rules.dividend_contribution,
             fx_first_day=fx.first,
             fx_last_day=fx.last,
@@ -861,12 +1251,13 @@ class TaxService:
         )
 
     def _dividend_events(
-        self, portfolio_id: str, year: int
-    ) -> tuple[TaxSettingsView, list[DividendEvent]]:
+        self, portfolio_id: str, year: int, known_at: datetime
+    ) -> list[DividendEvent]:
+        """The year's dividends that had reached the portfolio by ``known_at``,
+        and those of its imports, each with its source country."""
         with self._ctx.state() as state:
-            view = _settings_view(state, portfolio_id)
             rows = state.sql(
-                "SELECT ticker, ex_date, value, quantity_before, cash_delta"
+                "SELECT ticker, ex_date, value, quantity_before, cash_delta, applied_at"
                 " FROM corporate_action_ledger WHERE portfolio_id = ? AND kind = 'dividend'"
                 " AND ex_date >= ? AND ex_date <= ? ORDER BY ex_date, ticker",
                 [portfolio_id, f"{year}-01-01", f"{year}-12-31"],
@@ -883,10 +1274,11 @@ class TaxService:
                 currency=currencies.get(r["ticker"]),
             )
             for r in rows
-            if abs(float(r["quantity_before"])) > _EPS
+            if abs(float(r["quantity_before"])) > _EPS and _known(r["applied_at"], known_at)
         ]
         events.extend(imported)
-        return view, events
+        countries = self._payer_countries(sorted({e.ticker for e in events}))
+        return [replace(e, country=countries.get(e.ticker)) for e in events]
 
     # ---- lake reads -----------------------------------------------------------------
 
@@ -907,6 +1299,41 @@ class TaxService:
             known[cid] = known.get(contract.underlying, contract.currency)
         return known
 
+    def _asset_classes(self, tickers: list[str]) -> dict[str, str]:
+        """Each known ticker's asset class. A crypto pair is known by its
+        suffix too, so an imported one counts."""
+        if not tickers:
+            return {}
+        with self._ctx.lake() as lake:
+            df = lake.sql(
+                "SELECT id, asset_class FROM instruments"
+                " WHERE id = ANY(?) AND asset_class IS NOT NULL",
+                [tickers],
+            )
+        known = {t: "crypto" for t in tickers if t.upper().endswith(_CRYPTO_SUFFIX)}
+        return known | {str(i): str(c) for i, c in zip(df["id"], df["asset_class"], strict=True)}
+
+    def _payer_countries(self, tickers: list[str]) -> dict[str, str | None]:
+        """The country each ticker's dividends are paid from. An imported
+        instrument with no ticker goes by its ISIN."""
+        if not tickers:
+            return {}
+        with self._ctx.lake() as lake:
+            df = lake.sql(
+                "SELECT id, isin, country_iso, security_type, address_country FROM instruments"
+                " WHERE id = ANY(?)",
+                [tickers],
+            )
+        found: dict[str, str | None] = {t: isin_country(t) for t in tickers}
+        for r in df.to_dict("records"):
+            found[str(r["id"])] = payer_country(
+                isin=r["isin"],
+                country_iso=r["country_iso"],
+                security_type=r["security_type"],
+                address_country=r["address_country"],
+            )
+        return found
+
     def _marks(self, tickers: list[str], day: date) -> dict[str, tuple[date, float]]:
         """The latest daily close on or before ``day`` per ticker, with its day."""
         if not tickers:
@@ -923,11 +1350,11 @@ class TaxService:
             for r in df.to_dict("records")
         }
 
-    def _fx(self, currencies: set[str], base: str) -> FxRates:
+    def _fx(self, currencies: set[str], base: str, known_at: datetime) -> FxRates:
         if not currencies - {base}:
             return FxRates([])
         with self._ctx.lake() as lake:
-            return load_fx_rates(lake, {*currencies, base})
+            return load_fx_rates(lake, {*currencies, base}, known_at=known_at)
 
 
 @dataclass(frozen=True)
@@ -937,6 +1364,79 @@ class _LotInputs:
     fills: list[TaxFill]
     picks: dict[int, list[tuple[int, float]]]
     splits: list[TaxSplit]
+    asset_classes: dict[str, str]
+
+    @property
+    def crypto(self) -> frozenset[str]:
+        return _crypto(self.asset_classes)
+
+
+@dataclass(frozen=True)
+class _Made:
+    """Files just made and kept, with the settings and data notes in them."""
+
+    view: TaxSettingsView
+    files: list[PackFile]
+    texts: list[str]
+    notes: list[str]
+
+
+def _crypto(asset_classes: dict[str, str]) -> frozenset[str]:
+    return frozenset(t for t, c in asset_classes.items() if c == "crypto")
+
+
+def _known(applied_at: object, known_at: datetime) -> bool:
+    """Whether a corporate action had reached the portfolio by ``known_at``.
+    One with no readable time always counts."""
+    applied = utc_stamp(applied_at)
+    return applied is None or applied <= known_at
+
+
+def _data_notes(
+    state: SqliteState, portfolio_id: str, year: int, known_at: datetime | None
+) -> list[str]:
+    """The note rows on the data a year's file uses (``known_at``: when it
+    was fixed, ``None`` while it is the newest)."""
+    times = known_times(state, portfolio_id, year) if known_at else []
+    rebuilt = len(times) > 1
+    added = (
+        actions_of_year(state, portfolio_id, year, after=times[0], until=known_at)
+        if rebuilt
+        else []
+    )
+    return data_notes(known_at, rebuilt=rebuilt, added=added)
+
+
+def _tax_settings(view: TaxSettingsView) -> TaxSettings:
+    return TaxSettings(
+        jurisdiction=view.jurisdiction,
+        lot_method=view.lot_method,
+        wash_sales=view.wash_sales,
+        domicile=view.domicile,
+    )
+
+
+def _kept_settings(view: TaxSettingsView) -> dict[str, Any]:
+    """The settings a kept file records."""
+    return view.model_dump(
+        include={"base_currency", "jurisdiction", "lot_method", "wash_sales", "domicile"}
+    )
+
+
+def _sale_figures(r: SaleResult) -> TaxSaleFigures:
+    return TaxSaleFigures(
+        gain=r.gain,
+        long_term_gain=r.long_term_gain,
+        wash_sale_disallowed=r.wash_sale_disallowed,
+    )
+
+
+def _maker(who: Who | None) -> str:
+    return _actor(who) if who is not None else "service:system"
+
+
+def _minute(t: datetime) -> str:
+    return f"{t.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
 
 
 #: Imported trades count as fills with ids above any ledger fill id, in

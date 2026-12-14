@@ -242,6 +242,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Recent data update failures'),
     meaning: msg('Data updates that ended in an error lately.'),
   },
+  fx_rates: {
+    title: msg('Exchange rates'),
+    meaning: msg(
+      'Every portfolio has a fresh exchange rate for each currency it holds. Without one, values in its base currency are old or left out.',
+    ),
+  },
   var_violations: {
     title: msg('Risk estimate accuracy'),
     meaning: msg(
@@ -345,6 +351,7 @@ export const CHECK_ACTIONS: Readonly<Record<string, { label: string; link: strin
   stuck_ticks: { label: msg('Open trading runs'), link: '/orders/ticks' },
   stuck_ingest_runs: { label: msg('Open data updates'), link: '/data' },
   ingest_failures: { label: msg('Open data updates'), link: '/data' },
+  fx_rates: { label: msg('Open data updates'), link: '/data' },
   backfill_stalled: { label: msg('Open the backfill'), link: '/data/backfill' },
   var_violations: { label: msg('Open risk'), link: '/insights/risk' },
   lab_queue: { label: msg('Open the lab'), link: '/lab' },
@@ -480,6 +487,12 @@ export function plainDetail(check: HealthCheckView): string {
           { h: m[1] },
         );
       }
+      break;
+    case 'fx_rates':
+      if (d === 'no exchange rate needed') return t('No portfolio needs an exchange rate.');
+      if (/^\d+ pairs? up to date$/.test(d)) return t('Every exchange rate needed is fresh.');
+      if ((m = /^no fresh exchange rate for (.*)$/.exec(d)))
+        return t('No fresh exchange rate for: {list}.', { list: m[1] });
       break;
     case 'var_violations':
       if (d === 'not enough days yet') return t('Too few trading days scored to judge yet.');

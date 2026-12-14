@@ -6,6 +6,7 @@ import { toApiError } from '../core/http/api-error';
 
 import { unwrap } from './api-call';
 import {
+  downloadTaxFile,
   exportTaxDividends,
   exportTaxGains,
   exportTaxLots,
@@ -14,8 +15,12 @@ import {
   getTaxDividendYear,
   getTaxSettings,
   getTaxYear,
+  getTaxYearData,
+  listTaxFiles,
   listTaxLotPicks,
+  previewTaxSettings,
   previewTradeTax,
+  rebuildTaxYear,
   setTaxLotPicks,
   updateTaxSettings,
 } from './generated/sdk.gen';
@@ -40,6 +45,13 @@ export class TaxService {
   // The writes are silent: the form shows the message itself (REQ-BOOKS-ST-5).
   updateSettings(body: TaxSettingsUpdate) {
     return unwrap(updateTaxSettings({ query: this.ctx.query(), body, headers: SILENT_HEADERS }));
+  }
+
+  /** The past sales and yearly estimates a change computes anew. Saves nothing. */
+  previewSettings(change: TaxSettingsUpdate) {
+    return unwrap(
+      previewTaxSettings({ query: { ...this.ctx.query(), ...change }, headers: SILENT_HEADERS }),
+    );
   }
 
   picks(sellFillId?: number) {
@@ -77,6 +89,28 @@ export class TaxService {
   /** The year's dividends and, under cy, the Special Defence Contribution. */
   dividendYear(year?: number) {
     return unwrap(getTaxDividendYear({ query: { ...this.ctx.query(), year: year ?? null } }));
+  }
+
+  /** Which exchange rates and corporate actions the year's files use. */
+  yearData(year: number) {
+    return unwrap(getTaxYearData({ query: { ...this.ctx.query(), year } }));
+  }
+
+  /** Make a closed year's files use today's data. The earlier files stay. */
+  rebuildYear(year: number) {
+    return unwrap(
+      rebuildTaxYear({ query: { ...this.ctx.query(), year }, headers: SILENT_HEADERS }),
+    );
+  }
+
+  /** The tax files of `year` made so far, newest first. */
+  files(year: number) {
+    return unwrap(listTaxFiles({ query: { ...this.ctx.query(), year, limit: 100 } }));
+  }
+
+  /** An earlier file exactly as it was made. */
+  file(id: number): Promise<Blob> {
+    return csvBlob(downloadTaxFile({ path: { file_id: id }, query: this.ctx.query(), ...AS_BLOB }));
   }
 
   fxRate(base: string, quote: string, day?: string) {

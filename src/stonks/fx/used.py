@@ -10,19 +10,34 @@ past its limit, so the figure can say "as of" that day (REQ-BOOKS-ST-3).
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
+
+import numpy as np
 
 from stonks.fx.rates import FxRates
 
-#: A stored rate more than this many days older than the day it converts is
-#: stale. Rates are daily, so a week covers any weekend and holiday break.
-MAX_RATE_AGE_DAYS = 7
+_DAY = timedelta(days=1)
+
+#: A stored rate more than this many business days older than the day it
+#: converts is stale (REQ-BOOKS-FX-9).
+MAX_RATE_AGE_DAYS = 5
+
+
+def rate_age(rate_day: date, day: date) -> int:
+    """How many business days (Monday to Friday) ``rate_day`` is before
+    ``day``. A Friday rate is one day old on Monday and on the weekend
+    still none."""
+    return max(int(np.busday_count(rate_day + _DAY, day + _DAY)), 0)
+
+
+def is_stale(rate_day: date | None, day: date) -> bool:
+    return rate_day is not None and rate_age(rate_day, day) > MAX_RATE_AGE_DAYS
 
 
 def stale_rate_day(used: Iterable[tuple[date | None, date]]) -> date | None:
     """The oldest rate day over the limit among ``(rate day, day converted)``
     pairs, or ``None`` when every rate was fresh (or none was needed)."""
-    old = [r for r, day in used if r is not None and (day - r).days > MAX_RATE_AGE_DAYS]
+    old = [r for r, day in used if r is not None and is_stale(r, day)]
     return min(old, default=None)
 
 

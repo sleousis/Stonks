@@ -84,7 +84,7 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
+    #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``slo_report``,
     #: ``notification_digest``).
     action: str
     trigger: TriggerConfig
@@ -166,6 +166,9 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
+    ``ingest_fx`` (02:30 UTC) loads the exchange rates every portfolio's
+    base currency and holdings need. It does nothing while no holding is in
+    another currency.
     ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
     sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
@@ -514,6 +517,15 @@ def default_jobs() -> list[JobConfig]:
             name="ingest_funds",
             action="ingest_funds",
             trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
+            params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-BOOKS-FX-6: the exchange rates the portfolios need, after the
+        # currency day closed (22:00 UTC) and before the pnl_agreement job.
+        JobConfig(
+            name="ingest_fx",
+            action="ingest_fx",
+            trigger=DailyTriggerConfig(at=time(2, 30)),
             params={"source": "eodhd"},
             retries=3,
         ),

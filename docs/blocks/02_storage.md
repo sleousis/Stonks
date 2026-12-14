@@ -95,6 +95,7 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 030 | `instruments.delisting_reason`, `delisting_price`; `bar_revisions`; release columns on `quarantined_bars` |
 | 031 | `bar_series_writes`, `lake_restores`, `instrument_ids`, `instrument_id_changes` |
 | 032 | `universe_refresh_failures` |
+| 033 | `fx_rates_versions` (P12) |
 
 ### Statement versions
 
@@ -127,6 +128,14 @@ Vendors revise macro prints and fund lists in place too. Migration `025` gives `
 - `fund_holdings(funds, as_of=...)` reads, per holding, the latest version stored by the end of that day and skips removed ones.
 - Migration `025` copied the existing rows in as first versions: macro rows stamped with their observation date, holdings with their own `known_at`.
 - Each macro series has a default publication lag (`store/macro_lags.py`): monthly 15 days, quarterly 30, annual 90, a daily close such as the VIX none. A read with no lag uses it. A longer lag is fine; a shorter one raises unless the caller passes `allow_shorter_lag=True` (REQ-DATA-PIT-6).
+
+### FX rate versions
+
+Migration `033` gives `fx_rates` a `fx_rates_versions` twin with `known_at`. `upsert_fx_rates(df, known_at=...)` adds a version when a rate changes.
+
+- `get_fx_rates(...)` reads the settled rate of each day: the last version seen within 7 days of the day, or else the first one seen. A later revision never moves a past figure.
+- `get_fx_rates(..., known_at=...)` reads the rates exactly as stored then. Tax files use it.
+- The existing rows became first versions, stamped with their own day.
 
 ### Bar revisions
 

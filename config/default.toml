@@ -1214,6 +1214,9 @@ first_run_seconds = 20            # what the card says a first run takes before 
 # Cyprus Special Defence Contribution on dividends of a Cyprus-domiciled
 # person, by the year each rate starts (none for a non-domiciled person).
 sdc_rates = { "2014" = 0.17, "2026" = 0.05 }
+# Cyprus tax on crypto gains, by the year each rate starts. Crypto sold in
+# earlier years is not taxed apart.
+crypto_rates = { "2026" = 0.08 }
 
 [tax.rates.us]
 short_term = 0.32

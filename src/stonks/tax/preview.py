@@ -10,11 +10,15 @@ warning, and the estimated tax at ``[tax.rates]``.
 
 The yearly figure nets gains and losses within each term, then a net loss
 in one term against a gain in the other, before applying each term's rate.
+
+Where the jurisdiction taxes crypto apart at a flat rate (Cyprus from 2026,
+REQ-BOOKS-TAX-18), crypto sales are left out of those two sums and have
+their own total and tax. A crypto loss only lowers crypto gains.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 
@@ -29,7 +33,7 @@ from stonks.tax.lots import (
     TaxSplit,
     realized_disposals,
 )
-from stonks.tax.regimes import regime
+from stonks.tax.regimes import crypto_rate, regime
 from stonks.tax.settings import TaxRates, TaxRatesConfig
 
 __all__ = ["PreviewLot", "TaxPreview", "YearTax", "preview_trade", "year_tax"]
@@ -92,6 +96,12 @@ class YearTax:
     unconverted: int = 0
     #: The jurisdiction exempts these gains: the estimate is 0.
     exempt: bool = False
+    #: The flat rate on crypto, ``None`` where crypto is not taxed apart. The
+    #: crypto figures are in none of the figures above.
+    crypto_rate: float | None = None
+    crypto_gain: float = 0.0
+    crypto_tax: float = 0.0
+    crypto_disposals: int = 0
 
 
 def _tax(short: float, long: float, rates: TaxRates, *, exempt: bool = False) -> float:
@@ -140,13 +150,23 @@ def year_tax(
     splits: Iterable[TaxSplit] = (),
     as_of: date | None = None,
     to_base: Convert | None = None,
+    crypto: Collection[str] = (),
+    crypto_rates: Mapping[int, float] | None = None,
 ) -> YearTax:
     """The gains realised in ``year`` (up to ``as_of``) and their estimated
-    tax, in the base currency when ``to_base`` converts them."""
+    tax, in the base currency when ``to_base`` converts them. ``crypto``
+    names the crypto tickers and ``crypto_rates`` their flat rate per start
+    year, used where the jurisdiction taxes crypto apart."""
     upto = [f for f in fills if as_of is None or f.day <= as_of]
     disposals = [
         d for d in realized_disposals(upto, settings, picks, splits) if d.disposed.year == year
     ]
+    flat = crypto_rate(settings.jurisdiction, year, crypto_rates or {})
+    coins = [d for d in disposals if flat is not None and d.ticker in crypto]
+    coin_short, coin_long, _, coin_n, coin_missing = _split(coins, to_base)
+    coin_gain = coin_short + coin_long
+    if coins:
+        disposals = [d for d in disposals if d.ticker not in crypto]
     short, long, wash, n, missing = _split(disposals, to_base)
     chosen = rates.for_jurisdiction(settings.jurisdiction, year)
     exempt = regime(settings.jurisdiction).gains_exempt
@@ -158,8 +178,12 @@ def year_tax(
         estimated_tax=_tax(short, long, chosen, exempt=exempt),
         disposals=n,
         rates=chosen,
-        unconverted=missing,
+        unconverted=missing + coin_missing,
         exempt=exempt,
+        crypto_rate=flat,
+        crypto_gain=coin_gain,
+        crypto_tax=max(coin_gain, 0.0) * (flat or 0.0),
+        crypto_disposals=coin_n,
     )
 
 
@@ -178,10 +202,13 @@ def preview_trade(
     picks: Sequence[tuple[int, float]] = (),
     past_picks: Picks | None = None,
     splits: Iterable[TaxSplit] = (),
+    crypto: Collection[str] = (),
+    crypto_rates: Mapping[int, float] | None = None,
 ) -> TaxPreview:
     """What a ``side`` of ``quantity`` ``ticker`` at ``price`` would realise
     now. ``picks`` are the lots this sell closes first (specific lots);
-    ``past_picks`` are the stored picks of earlier sells."""
+    ``past_picks`` are the stored picks of earlier sells. ``crypto`` and
+    ``crypto_rates`` are :func:`year_tax`'s."""
     split_list = list(splits)
     trade_id = max((f.id for f in fills), default=0) + 1
     trade = TaxFill(
@@ -206,10 +233,28 @@ def preview_trade(
     short, long, wash, _, _ = _split(mine)
     chosen = rates.for_jurisdiction(settings.jurisdiction, when.year)
     exempt = regime(settings.jurisdiction).gains_exempt
-    own_tax = _tax(max(short, 0.0), max(long, 0.0), chosen, exempt=exempt)
-    year = when.year
-    with_trade = year_tax(after, settings, rates, year=year, picks=all_picks, splits=split_list)
-    without = year_tax(before, settings, rates, year=year, picks=all_picks, splits=split_list)
+    flat = crypto_rate(settings.jurisdiction, when.year, crypto_rates or {})
+    if flat is not None and ticker in crypto:
+        # taxed apart at the flat rate, whatever the holding period
+        exempt = False
+        chosen = TaxRates(short_term=flat, long_term=flat)
+        own_tax = max(short + long, 0.0) * flat
+    else:
+        own_tax = _tax(max(short, 0.0), max(long, 0.0), chosen, exempt=exempt)
+
+    def year_total(fills: Sequence[TaxFill]) -> float:
+        got = year_tax(
+            fills,
+            settings,
+            rates,
+            year=when.year,
+            picks=all_picks,
+            splits=split_list,
+            crypto=crypto,
+            crypto_rates=crypto_rates,
+        )
+        return got.estimated_tax + got.crypto_tax
+
     proceeds = quantity * price - fee if side == "sell" else 0.0
     lots = tuple(
         PreviewLot(
@@ -240,7 +285,7 @@ def preview_trade(
         wash_sale_disallowed=wash,
         estimated_tax=own_tax,
         after_tax_proceeds=proceeds - own_tax if side == "sell" else 0.0,
-        year_tax_change=with_trade.estimated_tax - without.estimated_tax,
+        year_tax_change=year_total(after) - year_total(before),
         wash_sale_warning=_wash_warning(settings, mine, disposals, trade, wash),
         rates=chosen,
         exempt=exempt,
