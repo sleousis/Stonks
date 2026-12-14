@@ -48,7 +48,7 @@ def test_list_approve_and_delete(state_path):
     assert again.exit_code == 1 and "not waiting" in again.output
 
     reason = ("--reason", "asked by email")
-    assert _run("delete", "--email", "new@example.com", *reason).exit_code == 1  # needs --yes
+    assert _run("delete", "--email", "new@example.com", *reason).exit_code == 2  # needs --yes
     assert _run("delete", "--email", "new@example.com", "--yes").exit_code != 0  # needs a reason
     deleted = _run("delete", "--email", "new@example.com", *reason, "--yes")
     assert deleted.exit_code == 0 and "purged" in deleted.output

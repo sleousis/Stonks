@@ -8054,9 +8054,41 @@
         "open_world": true,
         "read_only": false
       },
-      "description": "Queue a market-data ingest into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. Returns\nthe job; use wait_for_job for the outcome.",
+      "description": "Queue a market-data ingest into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` fund holdings, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns\nthe job; use wait_for_job for the outcome.",
       "input_schema": {
         "properties": {
+          "chains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for tvl: chain names, e.g. ethereum",
+            "title": "Chains"
+          },
+          "countries": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for macro: ISO alpha-3 codes, e.g. USA",
+            "title": "Countries"
+          },
           "exchange": {
             "anyOf": [
               {
@@ -8070,6 +8102,38 @@
             "description": "ingest a whole exchange",
             "title": "Exchange"
           },
+          "filers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for holdings: managers' numeric CIKs",
+            "title": "Filers"
+          },
+          "indicators": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for macro: series keys; default GDP, or ['all']",
+            "title": "Indicators"
+          },
           "interval": {
             "anyOf": [
               {
@@ -8080,8 +8144,23 @@
               }
             ],
             "default": null,
-            "description": "for intraday, e.g. 5m",
+            "description": "for intraday, e.g. 5m; for aggregate the stored interval",
             "title": "Interval"
+          },
+          "intraday_since": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for all_intervals: first day of intraday bars",
+            "title": "Intraday Since"
           },
           "kind": {
             "enum": [
@@ -8090,7 +8169,17 @@
               "fundamentals",
               "metadata",
               "borrow",
-              "options"
+              "options",
+              "funds",
+              "macro",
+              "tvl",
+              "fx",
+              "filings",
+              "insiders",
+              "holdings",
+              "aggregate",
+              "all_intervals",
+              "statement_audit"
             ],
             "title": "Kind",
             "type": "string"
@@ -8110,6 +8199,22 @@
             "default": null,
             "description": "for borrow: IBKR short stock markets, e.g. usa",
             "title": "Markets"
+          },
+          "pairs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for fx: currency pairs, e.g. EURUSD",
+            "title": "Pairs"
           },
           "since": {
             "anyOf": [
@@ -8142,6 +8247,19 @@
             "default": null,
             "description": "data source; the default one when left out (see list_sources)",
             "title": "Source"
+          },
+          "target_interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "for aggregate: the coarser interval, e.g. 4h",
+            "title": "Target Interval"
           },
           "tickers": {
             "anyOf": [

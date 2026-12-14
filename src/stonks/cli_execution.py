@@ -16,8 +16,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call
+from stonks.cli_common import call, confirm
+from stonks.cli_forward import through_app
 
 algos_app = typer.Typer(
     help="Execution algos: how a portfolio's orders are worked", no_args_is_help=True
@@ -242,6 +244,7 @@ def plan_preview(
 
 
 @plan_app.command("confirm")
+@through_app(app_writes.plan_confirm)
 def plan_confirm(
     portfolio: str = _PORTFOLIO,
     reason: str = typer.Option(..., "--reason", help="why you rebalance (kept and audited)"),
@@ -266,8 +269,7 @@ def plan_confirm(
     if not trades:
         console.print("nothing to trade")
         return
-    if not yes and not typer.confirm(f"Write {len(trades)} ticket(s) for approval?"):
-        raise typer.Abort()
+    confirm(f"Write {len(trades)} ticket(s) for approval?", yes=yes)
     body = call(lambda: PlanConfirm(**fields, reason=reason))
     done = call(lambda: service.confirm(who, body))
     console.print(

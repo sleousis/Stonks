@@ -1,0 +1,193 @@
+"""The ingest kinds that are not "one source, a list of tickers".
+
+Each is one function here, named in :data:`RUNS`. :class:`IngestService`
+runs them as the same job as the rest (``POST /api/ingest/runs``), so
+``stonks serve`` stays the lake's one writer (REQ-API-CLI-10)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from stonks.app.errors import ValidationError
+from stonks.core.interval import Interval
+from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
+from stonks.ingest.wiring import build_ingest_pipeline
+
+if TYPE_CHECKING:
+    from stonks.app.context import AppContext
+    from stonks.app.ingest import IngestRequest
+    from stonks.store.lake import DuckDBLake
+
+#: ``ingest_runs.source`` of work that reads the lake itself.
+LAKE_SOURCE = "lake"
+
+
+def audit_statements_of(
+    ctx: AppContext, lake: DuckDBLake, tickers: list[str] | None
+) -> dict[str, int]:
+    """Check the statements of ``tickers`` (``None``: all of them) at the
+    ``[audit]`` tolerances and store the flags. The flags per check."""
+    from stonks.store.audit import audit_statements, build_checks
+
+    checks = build_checks(ctx.settings.audit.tolerances())
+    return dict(audit_statements(lake, tickers, checks=checks).counts)
+
+
+def _source_pipeline(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestPipeline:
+    return build_ingest_pipeline(ctx.settings, ctx.build_source(request.source), lake)
+
+
+def _edgar_pipeline(ctx: AppContext, lake: DuckDBLake) -> IngestPipeline:
+    from stonks.ingest.sources.base import DataSourceError
+    from stonks.ingest.sources.edgar import EdgarDataSource
+
+    try:
+        source = EdgarDataSource.from_config(ctx.settings.sources.edgar)
+    except DataSourceError as exc:
+        raise ValidationError(str(exc)) from None
+    return build_ingest_pipeline(ctx.settings, source, lake)
+
+
+def _lake_run(lake: DuckDBLake, kind: str, ok: int, failed: int) -> IngestRunResult:
+    """One closed ``ingest_runs`` row for work inside the lake."""
+    status = "ok" if not failed else "partial" if ok else "error"
+    run_id = lake.open_ingest_run(LAKE_SOURCE, kind)
+    lake.close_ingest_run(run_id, ok, failed, status)
+    return IngestRunResult(
+        run_id=run_id, kind=kind, status=status, tickers_ok=ok, tickers_failed=failed
+    )
+
+
+def _macro(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    from stonks.ingest.sources.eodhd import EODHD_DEFAULT_MACRO_INDICATOR, EODHD_MACRO_INDICATORS
+
+    wanted = request.indicators or [EODHD_DEFAULT_MACRO_INDICATOR]
+    if wanted == ["all"]:
+        wanted = list(EODHD_MACRO_INDICATORS)
+    return _source_pipeline(ctx, request, lake).run_macro_indicators(
+        countries=request.countries, indicators=wanted
+    )
+
+
+def _tvl(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    from stonks.ingest.sources.defillama import normalize_chain
+
+    chains = [normalize_chain(c) for c in request.chains]
+    return _source_pipeline(ctx, request, lake).run_defi_tvl(chains, since=request.since)
+
+
+def _fx(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    from stonks.ingest.fx import parse_pairs
+
+    return _source_pipeline(ctx, request, lake).run_fx_rates(
+        parse_pairs(",".join(request.pairs)), since=request.since, until=request.until
+    )
+
+
+def _filings(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    return _edgar_pipeline(ctx, lake).run_filings(
+        request.tickers,
+        since=request.since,
+        until=request.until,
+        forms=list(ctx.settings.sources.edgar.forms) or None,
+    )
+
+
+def _insiders(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    return _edgar_pipeline(ctx, lake).run_insider_filings(
+        request.tickers, since=request.since, until=request.until
+    )
+
+
+def _holdings(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    return _edgar_pipeline(ctx, lake).run_institutional_holdings(
+        request.filers, since=request.since, until=request.until
+    )
+
+
+def _aggregate(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    source = Interval.parse(request.interval or "")
+    target = Interval.parse(request.target_interval or "")
+    for ticker in request.tickers:
+        lake.aggregate_bars(ticker, source, target)
+    return _lake_run(lake, "aggregate", len(request.tickers), 0)
+
+
+def _all_intervals(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    from stonks.ingest.derive import ingest_all_intervals
+
+    failures: list[str] = []
+    results = ingest_all_intervals(
+        _source_pipeline(ctx, request, lake),
+        lake,
+        request.tickers,
+        since=request.since,
+        until=request.until,
+        intraday_since=request.intraday_since,
+        on_failure=failures.append,
+    )
+    failed = sum(r.tickers_failed for r in results) + len(failures)
+    return _lake_run(lake, "all_intervals", sum(r.tickers_ok for r in results), failed)
+
+
+def _statement_audit(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    audit_statements_of(ctx, lake, request.tickers or None)
+    return _lake_run(lake, "statement_audit", len(request.tickers), 0)
+
+
+RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResult]] = {
+    "macro": _macro,
+    "tvl": _tvl,
+    "fx": _fx,
+    "filings": _filings,
+    "insiders": _insiders,
+    "holdings": _holdings,
+    "aggregate": _aggregate,
+    "all_intervals": _all_intervals,
+    "statement_audit": _statement_audit,
+}
+
+#: The list each kind cannot do without.
+NEEDS: dict[str, str] = {
+    "macro": "countries",
+    "tvl": "chains",
+    "fx": "pairs",
+    "filings": "tickers",
+    "insiders": "tickers",
+    "holdings": "filers",
+    "aggregate": "tickers",
+    "all_intervals": "tickers",
+}
+
+#: Kinds that fetch from ``request.source``. The rest read EDGAR or the lake.
+USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals"})
+
+
+def check(request: IngestRequest) -> None:
+    """Raise ``ValueError`` when a request of one of these kinds lacks what
+    it needs, so a wrong request fails before it is queued."""
+    needed = NEEDS.get(request.kind)
+    if needed is not None and not getattr(request, needed):
+        raise ValueError(f"kind={request.kind!r} requires {needed}")
+    if request.kind == "tvl" and "source" not in request.model_fields_set:
+        request.source = "defillama"
+    if request.kind == "macro":
+        bad = [c for c in request.countries if len(c) != 3 or not (c.isascii() and c.isalpha())]
+        if bad:
+            raise ValueError(f"countries are ISO 3166-1 alpha-3 codes (e.g. USA), got {bad}")
+        request.countries = [c.upper() for c in request.countries]
+    if request.kind == "fx":
+        from stonks.ingest.fx import parse_pairs
+
+        parse_pairs(",".join(request.pairs))
+    if request.kind == "holdings" and not all(f.isdigit() for f in request.filers):
+        raise ValueError("a filer is a numeric CIK")
+    if request.kind == "aggregate":
+        if not request.interval or not request.target_interval:
+            raise ValueError("kind='aggregate' requires interval and target_interval")
+        source, target = Interval.parse(request.interval), Interval.parse(request.target_interval)
+        if target.seconds <= source.seconds:
+            raise ValueError(
+                f"target interval {target.code} must be coarser than source {source.code}"
+            )

@@ -8457,21 +8457,45 @@ export type IngestQualityView = {
  */
 export type IngestRequest = {
     /**
+     * Chains
+     */
+    chains?: Array<string>;
+    /**
+     * Countries
+     */
+    countries?: Array<string>;
+    /**
      * Exchange
      */
     exchange?: string | null;
+    /**
+     * Filers
+     */
+    filers?: Array<string>;
+    /**
+     * Indicators
+     */
+    indicators?: Array<string>;
     /**
      * Interval
      */
     interval?: string | null;
     /**
+     * Intraday Since
+     */
+    intraday_since?: string | null;
+    /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'aggregate' | 'all_intervals' | 'statement_audit';
     /**
      * Markets
      */
     markets?: Array<string>;
+    /**
+     * Pairs
+     */
+    pairs?: Array<string>;
     /**
      * Since
      */
@@ -8480,6 +8504,10 @@ export type IngestRequest = {
      * Source
      */
     source?: 'eodhd' | 'yahoo' | 'defillama';
+    /**
+     * Target Interval
+     */
+    target_interval?: string | null;
     /**
      * Tickers
      */

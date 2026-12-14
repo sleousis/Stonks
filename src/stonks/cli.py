@@ -6,20 +6,25 @@ To browse the lake interactively, run ``uv run duckdb -ui data/lake.duckdb``
 
 from __future__ import annotations
 
+import errno
 import importlib
+import os
+import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, cast, get_args
+from typing import Any, NamedTuple, cast, get_args
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import ExitCode
+from stonks.cli_common import ExitCode, bar_interval, check_tickers, json_object, typed_phrase
+from stonks.cli_forward import RunningApp, through_app
 from stonks.config import Settings, configured_secrets, load_settings
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
@@ -230,6 +235,60 @@ def _validate_tickers_match_asset_class(tickers: list[str], asset_class: AssetCl
     )
 
 
+class PriceTickers(NamedTuple):
+    """What a price ingest covers: named tickers, or a whole exchange."""
+
+    tickers: list[str]
+    exchange: str | None
+
+
+def price_tickers(
+    tickers: str | None, exchange: str | None, asset_class: str | None
+) -> PriceTickers:
+    """The tickers or the exchange the options name. With ``--asset-class``
+    the named tickers must match the class, and a class other than equity
+    names its own exchange."""
+    named = _parse_tickers(tickers)
+    if asset_class is not None:
+        ac = cast(AssetClass, asset_class)
+        if named:
+            _validate_tickers_match_asset_class(named, ac)
+        elif exchange is None:
+            exchange = eodhd_exchange_for_asset_class(ac)
+            if exchange is None:
+                raise typer.BadParameter(
+                    f"--asset-class={ac} doesn't map to a single exchange — equities "
+                    "live on dozens of real exchanges (US/LSE/XETRA/…). "
+                    "Pass --exchange or --tickers explicitly."
+                )
+    if not named and not exchange:
+        raise typer.BadParameter("provide --tickers or --exchange (or --asset-class)")
+    return PriceTickers(named, None if named else exchange)
+
+
+def metadata_tickers(
+    tickers: str | None, asset_class: str | None, source: Callable[[], DataSource]
+) -> list[str]:
+    """The named tickers, checked against ``--asset-class``, or every ticker
+    the source lists for that class."""
+    named = _parse_tickers(tickers)
+    if asset_class is not None:
+        ac = cast(AssetClass, asset_class)
+        if named:
+            _validate_tickers_match_asset_class(named, ac)
+        else:
+            exchange = eodhd_exchange_for_asset_class(ac)
+            if exchange is None:
+                raise typer.BadParameter(
+                    f"--asset-class={ac} doesn't map to a single exchange — pass "
+                    "--tickers explicitly for equity."
+                )
+            named = _list_tickers_or_usage_error(source(), exchange)
+    if not named:
+        raise typer.BadParameter("provide --tickers or --asset-class")
+    return named
+
+
 # ---- db ---------------------------------------------------------------------
 
 
@@ -332,9 +391,13 @@ def ingest_exchanges(source_id: str = _source_option()) -> None:
 
 
 @ingest_app.command("prices")
+@through_app(app_writes.ingest_prices)
 def ingest_prices(
     tickers: str | None = typer.Option(
-        None, "--tickers", help="comma-separated tickers, e.g. AAPL.US,MSFT.US"
+        None,
+        "--tickers",
+        callback=check_tickers,
+        help="comma-separated tickers, e.g. AAPL.US,MSFT.US",
     ),
     exchange: str | None = typer.Option(
         None, "--exchange", help="fetch all tickers on this exchange (e.g. US)"
@@ -364,48 +427,12 @@ def ingest_prices(
     settings = _settings()
     source = _build_source(settings, source_id)
 
-    try:
-        lake_cm = _open_lake(settings.lake.path)
-    except LakeLocked:
-        # The app holds the lake: it runs the ingest as its own job (REQ-API-CLI-10).
-        if not _parse_tickers(tickers) and not exchange:
-            raise
-        from stonks.cli_forward import forward
-
-        body = {
-            "kind": "prices",
-            "source": source_id,
-            "tickers": _parse_tickers(tickers),
-            "exchange": None if _parse_tickers(tickers) else exchange,
-            "since": since,
-            "until": until,
-        }
-        clean = {k: v for k, v in body.items() if v is not None}
-        forward(settings, "/api/ingest/runs", clean, what="price ingest")
-        return
-    with lake_cm as lake:
+    names = price_tickers(tickers, exchange, asset_class)
+    with _open_lake(settings.lake.path) as lake:
         lake.migrate()
-        ticker_list = _parse_tickers(tickers)
-
-        # Asset-class ergonomics: when --asset-class is set, either (a)
-        # validate the explicit tickers match the class, or (b) auto-
-        # resolve to the virtual exchange for non-equity classes.
-        if asset_class is not None:
-            ac = cast(AssetClass, asset_class)
-            if ticker_list:
-                _validate_tickers_match_asset_class(ticker_list, ac)
-            elif exchange is None:
-                resolved = eodhd_exchange_for_asset_class(ac)
-                if resolved is None:
-                    raise typer.BadParameter(
-                        f"--asset-class={ac} doesn't map to a single exchange — equities "
-                        "live on dozens of real exchanges (US/LSE/XETRA/…). "
-                        "Pass --exchange or --tickers explicitly."
-                    )
-                exchange = resolved
-
-        if not ticker_list and exchange:
-            ticker_list = _list_tickers_or_usage_error(source, exchange)
+        ticker_list = names.tickers
+        if not ticker_list and names.exchange:
+            ticker_list = _list_tickers_or_usage_error(source, names.exchange)
         if not ticker_list:
             raise typer.BadParameter("provide --tickers or --exchange (or --asset-class)")
 
@@ -419,8 +446,11 @@ def ingest_prices(
 
 
 @ingest_app.command("fundamentals")
+@through_app(app_writes.ingest_fundamentals)
 def ingest_fundamentals(
-    tickers: str = typer.Option(..., "--tickers", help="comma-separated tickers"),
+    tickers: str = typer.Option(
+        ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
+    ),
     asset_class: str | None = typer.Option(
         None,
         "--asset-class",
@@ -493,8 +523,11 @@ def _print_audit(report: Any) -> None:
 
 
 @ingest_app.command("metadata")
+@through_app(app_writes.ingest_metadata)
 def ingest_metadata(
-    tickers: str | None = typer.Option(None, "--tickers", help="comma-separated tickers"),
+    tickers: str | None = typer.Option(
+        None, "--tickers", callback=check_tickers, help="comma-separated tickers"
+    ),
     asset_class: str | None = typer.Option(
         None,
         "--asset-class",
@@ -521,24 +554,7 @@ def ingest_metadata(
 
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
-        ticker_list = _parse_tickers(tickers)
-
-        if asset_class is not None:
-            ac = cast(AssetClass, asset_class)
-            if ticker_list:
-                _validate_tickers_match_asset_class(ticker_list, ac)
-            else:
-                resolved = eodhd_exchange_for_asset_class(ac)
-                if resolved is None:
-                    raise typer.BadParameter(
-                        f"--asset-class={ac} doesn't map to a single exchange — pass "
-                        "--tickers explicitly for equity."
-                    )
-                ticker_list = _list_tickers_or_usage_error(source, resolved)
-
-        if not ticker_list:
-            raise typer.BadParameter("provide --tickers or --asset-class")
-
+        ticker_list = metadata_tickers(tickers, asset_class, lambda: source)
         pipeline = build_ingest_pipeline(settings, source, lake)
         result = pipeline.run_metadata(ticker_list)
 
@@ -546,10 +562,16 @@ def ingest_metadata(
 
 
 @ingest_app.command("intraday")
+@through_app(app_writes.ingest_intraday)
 def ingest_intraday(
-    tickers: str = typer.Option(..., "--tickers", help="comma-separated tickers"),
+    tickers: str = typer.Option(
+        ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
+    ),
     interval: str = typer.Option(
-        "5m", "--interval", help="native intraday: eodhd 1m|5m|1h, yahoo 1m|5m|15m|30m|1h"
+        "5m",
+        "--interval",
+        help="native intraday: eodhd 1m|5m|1h, yahoo 1m|5m|15m|30m|1h",
+        callback=bar_interval,
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest date (YYYY-MM-DD)", callback=_validate_iso_date
@@ -581,6 +603,7 @@ def ingest_intraday(
 
 
 @ingest_app.command("macro")
+@through_app(app_writes.ingest_macro)
 def ingest_macro(
     countries: str = typer.Option(
         ...,
@@ -643,6 +666,7 @@ def ingest_macro(
 
 
 @ingest_app.command("tvl")
+@through_app(app_writes.ingest_tvl)
 def ingest_tvl(
     chains: str = typer.Option(
         ...,
@@ -685,6 +709,7 @@ def ingest_tvl(
 
 
 @ingest_app.command("fx")
+@through_app(app_writes.ingest_fx)
 def ingest_fx(
     pairs: str = typer.Option(
         ..., "--pairs", help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote)"
@@ -720,6 +745,7 @@ def ingest_fx(
 
 
 @ingest_app.command("borrow")
+@through_app(app_writes.ingest_borrow)
 def ingest_borrow(
     markets: str | None = typer.Option(
         None,
@@ -750,8 +776,11 @@ def ingest_borrow(
 
 
 @ingest_app.command("funds")
+@through_app(app_writes.ingest_funds)
 def ingest_funds(
-    tickers: str = typer.Option(..., "--tickers", help="comma-separated funds, e.g. SPY.US,QQQ.US"),
+    tickers: str = typer.Option(
+        ..., "--tickers", callback=check_tickers, help="comma-separated funds, e.g. SPY.US,QQQ.US"
+    ),
     source_id: str = typer.Option(
         DEFAULT_SOURCE_ID,
         "--source",
@@ -773,9 +802,13 @@ def ingest_funds(
 
 
 @ingest_app.command("edgar")
+@through_app(app_writes.ingest_edgar)
 def ingest_edgar(
     tickers: str | None = typer.Option(
-        None, "--tickers", help="US tickers for filings and insider trades, e.g. AAPL.US"
+        None,
+        "--tickers",
+        callback=check_tickers,
+        help="US tickers for filings and insider trades, e.g. AAPL.US",
     ),
     filers: str | None = typer.Option(
         None, "--filers", help="manager CIKs for 13F holdings, e.g. 1067983"
@@ -830,11 +863,19 @@ def ingest_edgar(
 
 
 @ingest_app.command("aggregate")
+@through_app(app_writes.ingest_aggregate)
 def ingest_aggregate(
-    tickers: str = typer.Option(..., "--tickers", help="comma-separated tickers"),
-    source_interval: str = typer.Option(..., "--from", help="source interval (e.g. 1h, 1d, 1mo)"),
+    tickers: str = typer.Option(
+        ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
+    ),
+    source_interval: str = typer.Option(
+        ..., "--from", help="source interval (e.g. 1h, 1d, 1mo)", callback=bar_interval
+    ),
     target_interval: str = typer.Option(
-        ..., "--to", help="target interval (must be coarser, e.g. 4h, 3d, 6mo)"
+        ...,
+        "--to",
+        help="target interval (must be coarser, e.g. 4h, 3d, 6mo)",
+        callback=bar_interval,
     ),
 ) -> None:
     """Derive coarser-interval bars by time-bucketing stored source bars.
@@ -845,6 +886,10 @@ def ingest_aggregate(
     settings = _settings()
     src_iv = Interval.parse(source_interval)
     tgt_iv = Interval.parse(target_interval)
+    if tgt_iv.seconds <= src_iv.seconds:
+        raise typer.BadParameter(
+            f"{tgt_iv.code} must be coarser than {src_iv.code}", param_hint="--to"
+        )
 
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
@@ -855,8 +900,11 @@ def ingest_aggregate(
 
 
 @ingest_app.command("all-intervals")
+@through_app(app_writes.ingest_all_intervals)
 def ingest_all_intervals(
-    tickers: str = typer.Option(..., "--tickers", help="comma-separated tickers"),
+    tickers: str = typer.Option(
+        ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
+    ),
     since: str | None = typer.Option(
         None,
         "--since",
@@ -878,7 +926,7 @@ def ingest_all_intervals(
     """Populate every canonical interval for each ticker: native 1m / 5m /
     1h / 1d from the source, plus derived 4h / 6h / 12h / 3d / 5d / 1w /
     1mo / 6mo / 1y / 5y via aggregation."""
-    from stonks.core.interval import Interval
+    from stonks.ingest.derive import ingest_all_intervals as ingest_every_interval
 
     settings = _settings()
     source = _build_source(settings, source_id)
@@ -892,40 +940,17 @@ def ingest_all_intervals(
         ticker_list = _parse_tickers(tickers)
         pipeline = build_ingest_pipeline(settings, source, lake)
 
-        # 1. daily — uses the existing EOD endpoint; full history by default.
-        console.print("[bold]→ fetching 1d[/bold]")
-        _print_result(pipeline.run_prices(ticker_list, since=since_d, until=until_d))
-
-        # 2. native intraday
-        for iv in (Interval.HOUR_1, Interval.MIN_5, Interval.MIN_1):
-            console.print(f"[bold]→ fetching {iv.code}[/bold]")
-            _print_result(
-                pipeline.run_intraday_bars(ticker_list, iv, since=intraday_since_d, until=until_d)
-            )
-
-        # 3. derived — aggregate from the finest source that's both stored
-        #    and strictly finer than the target.
-        derivations: list[tuple[Interval, Interval]] = [
-            (Interval.HOUR_1, Interval.HOUR_4),
-            (Interval.HOUR_1, Interval.HOUR_6),
-            (Interval.HOUR_1, Interval.HOUR_12),
-            (Interval.DAY_1, Interval.DAY_3),
-            (Interval.DAY_1, Interval.DAY_5),
-            (Interval.DAY_1, Interval.WEEK_1),
-            (Interval.DAY_1, Interval.MONTH_1),
-            (Interval.DAY_1, Interval.MONTH_6),
-            (Interval.DAY_1, Interval.YEAR_1),
-            (Interval.DAY_1, Interval.YEAR_5),
-        ]
-        for src_iv, tgt_iv in derivations:
-            console.print(f"[dim]aggregating {src_iv.code} → {tgt_iv.code}[/dim]")
-            for ticker in ticker_list:
-                try:
-                    lake.aggregate_bars(ticker, src_iv, tgt_iv)
-                except Exception as exc:
-                    console.print(
-                        f"[red]aggregate {src_iv.code}→{tgt_iv.code} for {ticker} failed:[/red] {exc}"
-                    )
+        ingest_every_interval(
+            pipeline,
+            lake,
+            ticker_list,
+            since=since_d,
+            until=until_d,
+            intraday_since=intraday_since_d,
+            on_step=lambda line: console.print(f"[bold]→ {line}[/bold]"),
+            on_result=_print_result,
+            on_failure=lambda line: console.print(line, style="red", markup=False),
+        )
 
 
 def _print_result(result: IngestRunResult) -> None:
@@ -944,7 +969,10 @@ def _open_registry(settings: Settings) -> tuple[SqliteState, StrategyRegistry]:
 @registry_app.command("list")
 def registry_list(
     status: str | None = typer.Option(
-        None, "--status", help="filter by status (active|shadow|retired)"
+        None,
+        "--status",
+        help="filter by status (active|shadow|retired)",
+        callback=lambda value: _choice("--status", ("active", "shadow", "retired"))(value),
     ),
     asset_class: str | None = typer.Option(
         None,
@@ -1167,6 +1195,7 @@ def tick(
     tickers: str | None = typer.Option(
         None,
         "--tickers",
+        callback=check_tickers,
         help="comma-separated universe; overrides config.production.universe",
     ),
     asset_class: str | None = typer.Option(
@@ -1214,11 +1243,10 @@ def tick(
         lake_cm = _open_lake(settings.lake.path)
     except LakeLocked:
         # The app holds the lake: it runs the tick as its own job (REQ-API-CLI-10).
-        from stonks.cli_forward import forward
-
         body = request.model_dump(mode="json", exclude_none=True)
         body.setdefault("reason", "started from the shell")
-        forward(settings, "/api/ticks", body, what="trading run")
+        with RunningApp(settings) as running:
+            running.job("/api/ticks", body, what="trading run")
         return
     state, registry = _open_registry(settings)
     try:
@@ -1249,10 +1277,12 @@ def tick(
 
 
 @app.command("health")
+@through_app(app_writes.health)
 def health(
     tickers: str | None = typer.Option(
         None,
         "--tickers",
+        callback=check_tickers,
         help="comma-separated tickers to check for fresh bars; overrides config.production.universe",
     ),
     notify: bool = typer.Option(
@@ -1520,11 +1550,15 @@ def _auth_service(settings: Settings) -> Any:
 
 
 def _users_call(fn: Any) -> Any:
-    """Run ``fn`` and turn an app error into a red line and exit code 1."""
+    """Run ``fn`` and turn an app error into a red line and exit code 1. A
+    password prompt with nobody at a terminal is a usage error (exit 2)."""
     from stonks.app.errors import AppError
+    from stonks.auth.prompt import NoTerminalError
 
     try:
         return fn()
+    except NoTerminalError as exc:
+        raise typer.BadParameter(str(exc)) from None
     except AppError as exc:
         console.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(1) from None
@@ -1659,8 +1693,9 @@ def users_reset_2fa(
         user_id = _users_call(lambda: svc.reset_mfa_from_shell(email, actor=actor))
         console.print(f"second factor cleared for {user_id}, they enrol again at the next sign-in")
         return
-    typed = typer.prompt(
-        f"This signs everyone out and clears every second factor. Type {RESET_ALL_PHRASE}"
+    typed = typed_phrase(
+        f"This signs everyone out and clears every second factor. Type {RESET_ALL_PHRASE}",
+        unchanged="nothing was reset",
     )
     if typed.strip() != RESET_ALL_PHRASE:
         console.print("[red]the words did not match[/red]: nothing was reset")
@@ -1792,8 +1827,7 @@ def users_delete(
     the feed and the audit log stay without a name). Refused for the last
     admin and for live portfolios."""
     if not yes:
-        console.print("[red]error:[/red] deleting an account can't be undone; add --yes")
-        raise typer.Exit(1)
+        raise typer.BadParameter("deleting an account can't be undone; add --yes")
     svc = _signup_service(_settings())
     result = _users_call(
         lambda: svc.delete_from_shell(email, reason=reason, actor=cli_common.shell_actor())
@@ -1859,9 +1893,13 @@ app.add_typer(audit_app, name="audit")
 
 
 @audit_app.command("statements")
+@through_app(app_writes.audit_statements)
 def audit_statements_cmd(
     tickers: str | None = typer.Option(
-        None, "--tickers", help="comma-separated tickers; default every ticker with statements"
+        None,
+        "--tickers",
+        callback=check_tickers,
+        help="comma-separated tickers; default every ticker with statements",
     ),
 ) -> None:
     """Check the three statements against each other (BL-36) and replace
@@ -2149,7 +2187,10 @@ def lab_run(
         help="JSON object of params to pin; tunable params left out are tuned",
     ),
     tickers: str | None = typer.Option(
-        None, "--tickers", help="comma-separated universe; default \\[production].universe"
+        None,
+        "--tickers",
+        callback=check_tickers,
+        help="comma-separated universe; default \\[production].universe",
     ),
     universe_id: str | None = typer.Option(
         None,
@@ -2410,19 +2451,27 @@ def lab_run(
         raise typer.BadParameter(str(exc)) from None
 
     opening = _cli_lockbox(settings, end_d, open_lockbox)
-    _record_cli_lockbox(
-        settings,
-        opening,
-        [f"{strategy_cls.__module__}:{strategy_cls.__name__}"],
-        start_d,
-        end_d,
-    )
     ensure_source = None
     if ensure_data:
         from stonks.universes import commands as universe_commands
 
         ensure_source = universe_commands.ensure_source(settings, source_id)
-    lake = _open_lake(settings.lake.path)
+    try:
+        lake = _open_lake(settings.lake.path)
+    except LakeLocked:
+        # The app holds the lake: it runs the lab as its own job (REQ-API-CLI-10).
+        with RunningApp(settings) as running:
+            if workers is not None or json_out is not None:
+                running.refuse("its lab jobs take no --workers or --json-out: leave them out")
+            if ensure_data and source_id != DEFAULT_SOURCE_ID:
+                running.refuse(f"it fetches missing bars from {DEFAULT_SOURCE_ID}: omit --source")
+            body = request.model_dump(mode="json", exclude_none=True)
+            body["strategy"]["params"] = pinned
+            if open_lockbox is not None:
+                body["open_lockbox_reason"] = open_lockbox
+            running.job("/api/lab/runs", body, what="lab run")
+        return
+    _record_cli_lockbox(settings, opening, [class_path], start_d, end_d)
     state = SqliteState(settings.state.path)
     try:
         state.migrate()
@@ -2522,7 +2571,10 @@ def lab_run(
 @lab_app.command("sweep")
 def lab_sweep(
     tickers: str | None = typer.Option(
-        None, "--tickers", help="comma-separated basket; default \\[production].universe"
+        None,
+        "--tickers",
+        callback=check_tickers,
+        help="comma-separated basket; default \\[production].universe",
     ),
     start: str = typer.Option(..., "--start", callback=_validate_iso_date, help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", callback=_validate_iso_date, help="YYYY-MM-DD"),
@@ -2660,13 +2712,27 @@ def lab_sweep(
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
-    _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     parallel = _parallel_settings(settings, workers)
+    try:
+        lake = _open_lake(settings.lake.path)
+    except LakeLocked:
+        # The app holds the lake: it runs the sweep as its own job (REQ-API-CLI-10).
+        with RunningApp(settings) as running:
+            if workers is not None or csv_out is not None or json_out is not None:
+                running.refuse(
+                    "its sweep jobs take no --workers, --csv-out or --json-out: leave them out"
+                )
+            body = request.model_dump(mode="json", exclude_none=True, exclude={"strategy"})
+            body["strategies"] = sorted({t.strategy_id for t in tasks})
+            if open_lockbox is not None:
+                body["open_lockbox_reason"] = open_lockbox
+            running.job("/api/lab/sweeps", body, what="lab sweep")
+        return
     console.print(
         f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
         f"{len(basket)} tickers) on {parallel.resolved_workers()} worker(s)"
     )
-    lake = _open_lake(settings.lake.path)
+    _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     try:
         rows = run_sweep(settings, tasks, request, lake=lake, parallel=parallel)
     finally:
@@ -2862,7 +2928,9 @@ def halts_resume(
     # words; a paper-only resume needs the reason alone.
     typed = ""
     if _halt_call(lambda: service.get(who, halt_id)).real_money:
-        typed = typer.prompt(f"Type {RESUME_PHRASE} to resume real-money trading")
+        typed = typed_phrase(
+            f"Type {RESUME_PHRASE} to resume real-money trading", unchanged="trading stays stopped"
+        )
     body = ResumeRequest(confirmation=typed, reason=reason, override_checks=override_checks)
     view = _halt_call(lambda: service.resume_kill(who, halt_id, body))
     console.print(f"[green]trading resumed[/green]: halt #{view.id} cleared")
@@ -3067,10 +3135,16 @@ def report(
         None, "--end", callback=_validate_iso_date, help="tear sheet end (YYYY-MM-DD)"
     ),
     tickers: str | None = typer.Option(
-        None, "--tickers", help="tear sheet universe; default \\[production].universe"
+        None,
+        "--tickers",
+        callback=check_tickers,
+        help="tear sheet universe; default \\[production].universe",
     ),
     params: str = typer.Option(
-        "{}", "--params", help="JSON params for a catalog strategy's tear sheet"
+        "{}",
+        "--params",
+        help="JSON params for a catalog strategy's tear sheet",
+        callback=json_object,
     ),
     benchmark: str | None = _BENCHMARK,
 ) -> None:
@@ -3234,6 +3308,27 @@ from stonks.cli_security import app as security_app  # noqa: E402
 app.add_typer(security_app, name="security")
 
 
+def _named_on_the_command_line(filename: Any) -> bool:
+    """True when ``filename`` is a path the person typed as an argument or
+    an option value (``--out F`` or ``--out=F``)."""
+    if not isinstance(filename, str | Path) or not str(filename):
+        return False
+    typed = [part for arg in sys.argv[1:] for part in (arg, arg.partition("=")[2]) if part]
+    return any(Path(part) == Path(filename) for part in typed)
+
+
+def _reader_gone(exc: OSError) -> bool:
+    """True when stdout is a pipe whose reader left. Windows reports it as
+    an invalid argument."""
+    if exc.filename is not None or exc.errno not in (errno.EPIPE, errno.EINVAL):
+        return False
+    try:
+        sys.stdout.flush()
+    except (OSError, ValueError):
+        return True
+    return isinstance(exc, BrokenPipeError)
+
+
 def main() -> None:
     """The ``stonks`` entry point. Exit codes follow :class:`ExitCode`
     (REQ-API-CLI-18). A lake held by the running app is one plain sentence
@@ -3258,6 +3353,17 @@ def main() -> None:
             markup=False,
         )
         raise SystemExit(ExitCode.BUSY) from None
+    except OSError as exc:
+        if _reader_gone(exc):  # `stonks ... | head`: no one reads the rest
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            raise SystemExit(ExitCode.FAILED) from None
+        # A file the command line names that cannot be read or written is a
+        # bad option value. Any other file error is a bug and keeps its
+        # traceback.
+        if not _named_on_the_command_line(exc.filename):
+            raise
+        console.print(f"{exc.filename}: {exc.strerror}", style="red", markup=False)
+        raise SystemExit(ExitCode.USAGE) from None
     except KeyboardInterrupt:
         raise SystemExit(ExitCode.INTERRUPTED) from None
     except SystemExit as exc:

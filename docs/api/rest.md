@@ -4111,12 +4111,19 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `chains` | list[string] | no |  |
+| `countries` | list[string] | no |  |
 | `exchange` | string \| null | no |  |
+| `filers` | list[string] | no |  |
+| `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" | yes |  |
+| `intraday_since` | date \| null | no |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
 | `markets` | list[string] | no |  |
+| `pairs` | list[string] | no |  |
 | `since` | date \| null | no |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" | no |  |
+| `target_interval` | string \| null | no |  |
 | `tickers` | list[string] | no |  |
 | `until` | date \| null | no |  |
 

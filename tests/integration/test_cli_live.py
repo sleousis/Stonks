@@ -86,9 +86,12 @@ def _broker_portfolio_ready(home) -> str:
     return pid
 
 
-def test_promote_asks_for_the_stage_name(runner, home):
+def test_promote_asks_for_the_stage_name(runner, home, monkeypatch):
     pid = _broker_portfolio_ready(home)
     args = ["live", "stage", "promote", pid, "--to", "gateway_readonly", "--reason", "soak"]
+    nobody = runner.invoke(app, args, input="gateway_readonly\n")
+    assert nobody.exit_code == 2  # a pipe is not a person (REQ-API-CLI-17)
+    monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     typo = runner.invoke(app, args, input="live_small\n")
     assert typo.exit_code == 1 and "type gateway_readonly" in typo.output
     got = runner.invoke(app, args, input="gateway_readonly\n")

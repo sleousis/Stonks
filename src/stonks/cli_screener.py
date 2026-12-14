@@ -15,9 +15,11 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
 from stonks.cli_calendars import call, cli_principal
 from stonks.cli_common import parse_day
+from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Stock screener and saved screens", no_args_is_help=True)
 
@@ -119,6 +121,7 @@ def list_screens(user: str | None = _USER) -> None:
 
 
 @app.command("save")
+@through_app(app_writes.screener_save)
 def save(
     name: str = typer.Argument(..., help="a name, unique among your screens"),
     spec: str = typer.Option(..., "--spec", help="screen as JSON"),
@@ -134,6 +137,7 @@ def save(
 
 
 @app.command("delete")
+@through_app(app_writes.screener_delete)
 def delete(screen_id: str = typer.Argument(...), user: str | None = _USER) -> None:
     """Delete one of your saved screens."""
     with _service() as (context, service, _):
@@ -142,6 +146,7 @@ def delete(screen_id: str = typer.Argument(...), user: str | None = _USER) -> No
 
 
 @app.command("universe")
+@through_app(app_writes.screener_universe)
 def universe(
     universe_id: str = typer.Argument(..., help="new universe id (lowercase, digits, _ . -)"),
     spec: str | None = _SPEC,
@@ -282,6 +287,7 @@ def alert_events(
 
 
 @app.command("alerts-run")
+@through_app(app_writes.screener_alerts_run)
 def alerts_run(
     as_of: str | None = typer.Option(None, "--as-of", help="run on this day (default today)"),
 ) -> None:

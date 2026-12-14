@@ -130,7 +130,7 @@ uv run stonks calendars earnings-check AAPL.US,MSFT.US
 uv run stonks calendars refresh [--source eodhd] [--start ... --end ...] [--no-alerts]
 ```
 
-`--user EMAIL` reads as that person. `refresh` writes the lake, so while `stonks serve` runs, use `POST /api/calendars/refresh`.
+`--user EMAIL` reads as that person. `refresh` writes the lake, so while `stonks serve` runs, the app does it as a job.
 
 ## API and MCP
 

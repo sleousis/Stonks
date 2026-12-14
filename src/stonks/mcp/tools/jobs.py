@@ -461,7 +461,24 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=JOB_OPEN_WORLD)
     async def run_ingest(
-        kind: Literal["prices", "intraday", "fundamentals", "metadata", "borrow", "options"],
+        kind: Literal[
+            "prices",
+            "intraday",
+            "fundamentals",
+            "metadata",
+            "borrow",
+            "options",
+            "funds",
+            "macro",
+            "tvl",
+            "fx",
+            "filings",
+            "insiders",
+            "holdings",
+            "aggregate",
+            "all_intervals",
+            "statement_audit",
+        ],
         source: Annotated[
             Literal["eodhd", "yahoo", "defillama"] | None,
             Field(description="data source; the default one when left out (see list_sources)"),
@@ -472,14 +489,39 @@ def register(t: ToolContext) -> None:
         exchange: Annotated[str | None, Field(description="ingest a whole exchange")] = None,
         since: IsoDate | None = None,
         until: IsoDate | None = None,
-        interval: Annotated[str | None, Field(description="for intraday, e.g. 5m")] = None,
+        interval: Annotated[
+            str | None,
+            Field(description="for intraday, e.g. 5m; for aggregate the stored interval"),
+        ] = None,
         markets: Annotated[
             list[str] | None,
             Field(description="for borrow: IBKR short stock markets, e.g. usa"),
         ] = None,
+        countries: Annotated[
+            list[str] | None, Field(description="for macro: ISO alpha-3 codes, e.g. USA")
+        ] = None,
+        indicators: Annotated[
+            list[str] | None,
+            Field(description="for macro: series keys; default GDP, or ['all']"),
+        ] = None,
+        chains: Annotated[
+            list[str] | None, Field(description="for tvl: chain names, e.g. ethereum")
+        ] = None,
+        pairs: Annotated[
+            list[str] | None, Field(description="for fx: currency pairs, e.g. EURUSD")
+        ] = None,
+        filers: Annotated[
+            list[str] | None, Field(description="for holdings: managers' numeric CIKs")
+        ] = None,
+        target_interval: Annotated[
+            str | None, Field(description="for aggregate: the coarser interval, e.g. 4h")
+        ] = None,
+        intraday_since: Annotated[
+            IsoDate | None, Field(description="for all_intervals: first day of intraday bars")
+        ] = None,
     ) -> dict[str, Any]:
         """Queue a market-data ingest into the lake from the configured vendor,
-        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. Returns
+        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` fund holdings, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
         the job; use wait_for_job for the outcome."""
         body = drop_none(
             {
@@ -491,6 +533,13 @@ def register(t: ToolContext) -> None:
                 "until": iso(until),
                 "interval": interval,
                 "markets": markets,
+                "countries": countries,
+                "indicators": indicators,
+                "chains": chains,
+                "pairs": pairs,
+                "filers": filers,
+                "target_interval": target_interval,
+                "intraday_since": iso(intraday_since),
             }
         )
         return await t.post("/api/ingest/runs", body)

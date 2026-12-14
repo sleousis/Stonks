@@ -13,8 +13,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
 from stonks.cli_common import call
+from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Deposits and withdrawals of a portfolio", no_args_is_help=True)
 
@@ -41,6 +43,7 @@ def _target(context: Any, user: str | None, portfolio: str | None) -> tuple[Any,
 
 
 @app.command("record")
+@through_app(app_writes.cash_flows_record)
 def record(
     kind: str = typer.Option(..., "--kind", help="deposit | withdrawal"),
     amount: float = typer.Option(..., "--amount", help="a positive amount"),

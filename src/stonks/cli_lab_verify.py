@@ -14,7 +14,9 @@ from typing import Any
 import typer
 from rich.console import Console
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
+from stonks.cli_forward import through_app
 
 
 def _service() -> Any:
@@ -34,6 +36,7 @@ def register(app: typer.Typer) -> None:
     """Add ``verify`` to the ``lab`` group."""
 
     @app.command("verify")
+    @through_app(app_writes.lab_verify)
     def verify(
         targets: list[str] = typer.Argument(  # noqa: B008
             None, help="lab run ids or strategy ids (default: every strategy of \\[lab.verify])"

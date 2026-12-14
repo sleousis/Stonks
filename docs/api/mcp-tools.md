@@ -2269,21 +2269,28 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `run_ingest`
 
 Queue a market-data ingest into the lake from the configured vendor,
-or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. Returns
+or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` fund holdings, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
 the job; use wait_for_job for the outcome.
 
 Safety: writes, non-destructive, not idempotent, open world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" | yes |  |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` | data source; the default one when left out (see list_sources) |
 | `tickers` | list[string] \| null | no | `null` | instrument ids; or use exchange |
 | `exchange` | string \| null | no | `null` | ingest a whole exchange |
 | `since` | date \| null | no | `null` | YYYY-MM-DD |
 | `until` | date \| null | no | `null` | YYYY-MM-DD |
-| `interval` | string \| null | no | `null` | for intraday, e.g. 5m |
+| `interval` | string \| null | no | `null` | for intraday, e.g. 5m; for aggregate the stored interval |
 | `markets` | list[string] \| null | no | `null` | for borrow: IBKR short stock markets, e.g. usa |
+| `countries` | list[string] \| null | no | `null` | for macro: ISO alpha-3 codes, e.g. USA |
+| `indicators` | list[string] \| null | no | `null` | for macro: series keys; default GDP, or ['all'] |
+| `chains` | list[string] \| null | no | `null` | for tvl: chain names, e.g. ethereum |
+| `pairs` | list[string] \| null | no | `null` | for fx: currency pairs, e.g. EURUSD |
+| `filers` | list[string] \| null | no | `null` | for holdings: managers' numeric CIKs |
+| `target_interval` | string \| null | no | `null` | for aggregate: the coarser interval, e.g. 4h |
+| `intraday_since` | date \| null | no | `null` | for all_intervals: first day of intraday bars |
 
 ### `run_options_backtest`
 

@@ -11,7 +11,9 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
+from stonks.cli_forward import through_app
 
 retention_app = typer.Typer(
     help="How long records are kept (docs/retention.md)", no_args_is_help=True
@@ -38,6 +40,7 @@ def show() -> None:
 
 
 @retention_app.command("run")
+@through_app(app_writes.retention_run)
 def run(dry_run: bool = typer.Option(False, "--dry-run", help="count, change nothing")) -> None:
     """Apply the retention table now, in this process."""
     from stonks.retention.job import run_retention_job
@@ -80,6 +83,7 @@ def quarantine_list(
 
 
 @quarantine_app.command("release")
+@through_app(app_writes.quarantine_release)
 def quarantine_release(
     bar_id: int = typer.Argument(..., help="the quarantined bar's id"),
     reason: str = typer.Option(..., "--reason", help="why, kept in the audit log"),

@@ -9,7 +9,6 @@ Store paths come from the usual settings (``config/default.toml``,
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -99,9 +98,12 @@ def _restore_reason(reason: str | None) -> str:
     (the deployer's rollback runs an older or newer release's command) the
     restore still goes on, and the row says nobody gave a reason: the way
     back to a working app must not stop on a missing option."""
+    from stonks.cli_common import interactive, typed_phrase
+
     given = (reason or "").strip()
-    if not given and sys.stdin.isatty():
-        given = typer.prompt("Why do you restore this backup?").strip()
+    if not given and interactive():
+        question = "Why do you restore this backup?"
+        given = typed_phrase(question, unchanged="nothing was restored").strip()
     return given or "none given (restore from a script)"
 
 
