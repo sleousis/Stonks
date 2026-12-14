@@ -188,9 +188,9 @@ class SavedMappingView(BaseModel):
     name: str
     headers: list[str]
     mapping: ColumnMapping
-    created_at: datetime
-    updated_at: datetime
-    last_used_at: datetime | None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+    last_used_at: UtcDatetime | None
 
 
 class UndoEffect(BaseModel):

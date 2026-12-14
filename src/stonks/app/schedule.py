@@ -260,7 +260,7 @@ class MissedRunView(BaseModel):
     :data:`MISSED_RUN_GRACE` of its due time (REQ-PORT-TICK-19)."""
 
     job: str
-    due_at: datetime
+    due_at: UtcDatetime
     as_of: date
     #: ``did not run``, ``still running``, ``failed`` or another run status.
     reason: str

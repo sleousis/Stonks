@@ -26,6 +26,7 @@ from stonks.accounts import Scope
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError
+from stonks.app.serialize import UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.engine.history import EngineHistory
@@ -40,8 +41,8 @@ class EngineRunView(BaseModel):
     mode: str
     #: ``running``, ``stopped``, ``failed`` or ``crashed``.
     status: str
-    started_at: str
-    finished_at: str | None = None
+    started_at: UtcText
+    finished_at: UtcText | None = None
     error: str | None = None
 
 
