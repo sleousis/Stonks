@@ -13270,6 +13270,92 @@
         "title": "ExecAlgoAssumption",
         "type": "object"
       },
+      "ExecutionQualityView": {
+        "description": "One month of a portfolio's orders by order type (REQ-EXEC-TCA-3).",
+        "properties": {
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "complete": {
+            "description": "False while the month is still running.",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "fx_missing": {
+            "description": "Currencies with no exchange rate. Their orders are left out.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fx Missing",
+            "type": "array"
+          },
+          "fx_missing_orders": {
+            "default": 0,
+            "title": "Fx Missing Orders",
+            "type": "integer"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/QualityGroupView"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "month": {
+            "description": "2026-03.",
+            "title": "Month",
+            "type": "string"
+          },
+          "orders_without_decision": {
+            "description": "Orders with no decision price, so nothing to measure against, left out.",
+            "title": "Orders Without Decision",
+            "type": "integer"
+          },
+          "other_series_orders": {
+            "description": "Orders of the month on the other side of the move to real money, left out.",
+            "title": "Other Series Orders",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "series": {
+            "description": "live (real money) when the month has a real-money order, else paper. The two are never mixed.",
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Series",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "month",
+          "start",
+          "end",
+          "complete",
+          "series",
+          "other_series_orders",
+          "orders_without_decision",
+          "base_currency",
+          "groups"
+        ],
+        "title": "ExecutionQualityView",
+        "type": "object"
+      },
       "ExportView": {
         "properties": {
           "created_at": {
@@ -19417,6 +19503,37 @@
         "title": "JournalLabelsView",
         "type": "object"
       },
+      "JournalNoteVersionView": {
+        "description": "One saved text of an order note (REQ-BOOKS-TCA-12).",
+        "properties": {
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "saved_at": {
+            "title": "Saved At",
+            "type": "string"
+          },
+          "saved_by": {
+            "description": "Who saved it: \"user:<id>\" or \"service:<name>\".",
+            "title": "Saved By",
+            "type": "string"
+          },
+          "version": {
+            "description": "1 for the first text, then one more per edit.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "note",
+          "saved_by",
+          "saved_at"
+        ],
+        "title": "JournalNoteVersionView",
+        "type": "object"
+      },
       "JournalNoteView": {
         "properties": {
           "author": {
@@ -19442,6 +19559,12 @@
           "updated_at": {
             "title": "Updated At",
             "type": "string"
+          },
+          "versions": {
+            "default": 1,
+            "description": "How many versions are kept, the current text included.",
+            "title": "Versions",
+            "type": "integer"
           }
         },
         "required": [
@@ -29625,6 +29748,37 @@
         "title": "Page[JournalEntryView]",
         "type": "object"
       },
+      "Page_JournalNoteVersionView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JournalNoteVersionView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[JournalNoteVersionView]",
+        "type": "object"
+      },
       "Page_JournalTradeView_": {
         "properties": {
           "items": {
@@ -38169,6 +38323,165 @@
           "endpoint"
         ],
         "title": "PushUnsubscribeRequest",
+        "type": "object"
+      },
+      "QualityGroupView": {
+        "description": "How one kind of order was filled, weighted by value in the base\ncurrency.",
+        "properties": {
+          "against_quote": {
+            "description": "Those measured against a live quote.",
+            "title": "Against Quote",
+            "type": "integer"
+          },
+          "algo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Algo"
+          },
+          "expected_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cost model's estimate for them.",
+            "title": "Expected Bps"
+          },
+          "fill_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The filled share of what was ordered, by value, of the orders that are done.",
+            "title": "Fill Rate"
+          },
+          "filled": {
+            "description": "Filled in full.",
+            "title": "Filled",
+            "type": "integer"
+          },
+          "improved": {
+            "title": "Improved",
+            "type": "integer"
+          },
+          "improvement_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Price improvement in bps, positive when fills beat the market they met: the far side of the live quote held at the send, else the arrival price.",
+            "title": "Improvement Bps"
+          },
+          "is_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shortfall of the orders with a cost estimate, in bps, costs positive.",
+            "title": "Is Bps"
+          },
+          "key": {
+            "description": "The order type, or \"algo:<name>\" for an algo.",
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "limit_on_open",
+              "collared_limit",
+              "limit",
+              "stop",
+              "algo",
+              "market"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "measured": {
+            "description": "Orders with a price improvement figure.",
+            "title": "Measured",
+            "type": "integer"
+          },
+          "model_gap_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shortfall minus the estimate.",
+            "title": "Model Gap Bps"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "part_filled": {
+            "title": "Part Filled",
+            "type": "integer"
+          },
+          "rejected": {
+            "description": "Refused by the broker, not in the fill rate.",
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "unfilled": {
+            "title": "Unfilled",
+            "type": "integer"
+          },
+          "working": {
+            "description": "Still at the broker, not in the fill rate.",
+            "title": "Working",
+            "type": "integer"
+          },
+          "worse": {
+            "title": "Worse",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "orders",
+          "filled",
+          "part_filled",
+          "unfilled",
+          "working",
+          "rejected",
+          "fill_rate",
+          "improvement_bps",
+          "improved",
+          "worse",
+          "measured",
+          "against_quote",
+          "is_bps",
+          "expected_bps",
+          "model_gap_bps"
+        ],
+        "title": "QualityGroupView",
         "type": "object"
       },
       "QuantileCurvesView": {
@@ -50723,6 +51036,7 @@
               "ticker",
               "portfolio",
               "algo",
+              "order_type",
               "day",
               "week",
               "month"
@@ -112578,6 +112892,124 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/tca/notes/{note_id}/history": {
+      "get": {
+        "description": "Every saved text of a note on one of your orders, newest first, with\nwho saved it and when. An edit never overwrites an earlier version.",
+        "operationId": "listJournalNoteHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_JournalNoteVersionView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Journal Note History",
+        "tags": [
+          "tca"
+        ]
+      }
+    },
     "/api/tca/orders/{client_id}": {
       "get": {
         "description": "One of your orders in full: decision, context, shortfall and notes.",
@@ -112771,25 +113203,136 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/tca/quality": {
+      "get": {
+        "description": "How one month's orders were filled, by order type (limit on open,\ncollared limit, limit, stop, algo, market): fill rate, price improvement\nand cost against the cost model. Real money and paper are never mixed.",
+        "operationId": "getExecutionQuality",
+        "parameters": [
+          {
+            "description": "A month (2026-03).",
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "description": "A month (2026-03).",
+              "pattern": "^(19|20|21)\\d{2}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionQualityView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Execution Quality",
+        "tags": [
+          "tca"
+        ]
+      }
+    },
     "/api/tca/summary": {
       "get": {
         "description": "Implementation shortfall (delay, impact, fees, opportunity) against\nthe cost model's estimate, weighted by notional, in bps.",
         "operationId": "getTcaSummary",
         "parameters": [
           {
-            "description": "group by strategy, ticker, portfolio, algo, day, week or month",
+            "description": "group by strategy, ticker, portfolio, algo, order_type, day, week or month",
             "in": "query",
             "name": "by",
             "required": false,
             "schema": {
               "default": "all",
-              "description": "group by strategy, ticker, portfolio, algo, day, week or month",
+              "description": "group by strategy, ticker, portfolio, algo, order_type, day, week or month",
               "enum": [
                 "all",
                 "strategy",
                 "ticker",
                 "portfolio",
                 "algo",
+                "order_type",
                 "day",
                 "week",
                 "month"

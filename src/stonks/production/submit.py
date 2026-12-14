@@ -79,6 +79,7 @@ from stonks.production.submit_combos import (
     send_combo,
     split_combos,
 )
+from stonks.production.tca import record_arrival_quote
 from stonks.production.tickets import (
     Ticket,
     due_tickets,
@@ -279,9 +280,8 @@ def _submit_portfolio(
     held += combo_held
     stock_like = [t for t in sendable if not is_option_id(t.ticker)]
     limit = gap_limit(_price_band(run.risk, owner))
-    reasons = preopen_holds(
-        [t.order for t in stock_like], _preopen_quotes(broker, stock_like, limit, log), limit
-    )
+    quotes = _preopen_quotes(broker, stock_like, limit, log)
+    reasons = preopen_holds([t.order for t in stock_like], quotes, limit)
     gapped = [t for t in sendable if t.client_id in reasons]
     if gapped:
         log.warning("submit.held_by_gap", tickets=[t.id for t in gapped])
@@ -303,7 +303,9 @@ def _submit_portfolio(
     for ticket in sendable:
         if ticket.client_id in reasons or _waits([ticket]):
             continue
-        outcome = _send(state, broker, ticket, clock, calendar=calendar)
+        outcome = _send(
+            state, broker, ticket, clock, calendar=calendar, quote=quotes.get(ticket.ticker)
+        )
         sent += outcome == "sent"
         failed += outcome == "failed"
     for legs in combos:
@@ -488,10 +490,17 @@ def _route_algo(
 
 
 def _send(
-    state: SqliteState, broker: Broker, ticket: Ticket, clock: Clock, *, calendar: str = "XNYS"
+    state: SqliteState,
+    broker: Broker,
+    ticket: Ticket,
+    clock: Clock,
+    *,
+    calendar: str = "XNYS",
+    quote: Quote | None = None,
 ) -> SendOutcome:
     """Send one ticket's order. ``known``: the order was sent before (a
-    crash after the send): the ticket just follows it."""
+    crash after the send): the ticket just follows it. ``quote``: the
+    ticker's quote read for this submit, kept with the order."""
     from stonks.execution.algos import algo_name_of
     from stonks.production.tick import _record_order
 
@@ -520,6 +529,7 @@ def _send(
         return "known"
     with state.transaction():
         _record_order(state, order, status="pending", portfolio_id=ticket.portfolio_id)
+        record_arrival_quote(state, cid, quote)
     try:
         broker.place_order(order)
     except OrderRejectedError as exc:

@@ -321,7 +321,8 @@ min_window_uptime = 0.95           # gates past the read-only stage: share of su
 [production.live.tca_alert]
 # Tell the owner and the admins when live orders cost more than the cost
 # model expects: the whole 95% interval of the mean gap of the newest
-# fills lies above the band (REQ-EXEC-OPS-5).
+# fills lies above the band (REQ-EXEC-OPS-5). The whole portfolio, each
+# strategy and each order type is measured on its own newest fills.
 enabled = true
 fills = 20                         # newest filled real-money orders measured
 band_bps = 5.0                     # bps of traded value that are still fine

@@ -26,7 +26,9 @@ week raises an alert and never changes the stage.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal, cast, get_args
 
 from stonks.accounts.audit import AuditLog
@@ -130,6 +132,31 @@ def stage_history(state: SqliteState, portfolio_id: str, limit: int = 100) -> li
         [portfolio_id, limit],
     )
     return [_change(r) for r in rows]
+
+
+def stage_timeline(state: SqliteState, portfolio_id: str) -> Callable[[datetime], LiveStage]:
+    """The stage the portfolio stood on at a moment, from its logged
+    changes. A change counts from its own second on."""
+    changes = [
+        (_moment(c.created_at), c) for c in reversed(stage_history(state, portfolio_id, 10_000))
+    ]
+    current = get_stage(state, portfolio_id)
+
+    def at(when: datetime) -> LiveStage:
+        stage = changes[0][1].from_stage if changes else current
+        for moment, change in changes:
+            if moment > when:
+                break
+            stage = change.to_stage
+        return stage
+
+    return at
+
+
+def _moment(text: str) -> datetime:
+    at = datetime.fromisoformat(text)
+    at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
+    return at.replace(microsecond=0)
 
 
 def change_stage(

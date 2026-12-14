@@ -1008,8 +1008,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/tca/journal` | List Journal | sign-in |  | [Page_JournalEntryView_](#page_journalentryview_) |
 | PUT | `/api/tca/notes/{note_id}` | Update Journal Note | `portfolio.manage` | [NoteRequest](#noterequest) | [JournalNoteView](#journalnoteview) |
+| GET | `/api/tca/notes/{note_id}/history` | List Journal Note History | sign-in |  | [Page_JournalNoteVersionView_](#page_journalnoteversionview_) |
 | GET | `/api/tca/orders/{client_id}` | Get Order Tca | sign-in |  | [JournalEntryView](#journalentryview) |
 | POST | `/api/tca/orders/{client_id}/notes` | Add Journal Note | `portfolio.manage` | [NoteRequest](#noterequest) | [JournalNoteView](#journalnoteview) |
+| GET | `/api/tca/quality` | Execution Quality | sign-in |  | [ExecutionQualityView](#executionqualityview) |
 | GET | `/api/tca/summary` | Tca Summary | sign-in |  | [TcaSummaryView](#tcasummaryview) |
 
 ## telegram endpoints
@@ -3833,6 +3835,25 @@ An exchange our instruments name, for the exchange picker.
 | `name` | string | yes |  |
 | `params` | object | no |  |
 
+### ExecutionQualityView
+
+One month of a portfolio's orders by order type (REQ-EXEC-TCA-3).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `base_currency` | string | yes |  |
+| `complete` | boolean | yes | False while the month is still running. |
+| `end` | date | yes |  |
+| `fx_missing` | list[string] | no | Currencies with no exchange rate. Their orders are left out. |
+| `fx_missing_orders` | integer | no |  |
+| `groups` | list[[QualityGroupView](#qualitygroupview)] | yes |  |
+| `month` | string | yes | 2026-03. |
+| `orders_without_decision` | integer | yes | Orders with no decision price, so nothing to measure against, left out. |
+| `other_series_orders` | integer | yes | Orders of the month on the other side of the move to real money, left out. |
+| `portfolio_id` | string | yes |  |
+| `series` | "paper" \| "live" | yes | live (real money) when the month has a real-money order, else paper. The two are never mixed. |
+| `start` | date | yes |  |
+
 ### ExportView
 
 | Field | Type | Required | Description |
@@ -4995,6 +5016,17 @@ Tags and mistakes already used in the portfolio, for suggestions.
 | `mistakes` | list[string] | yes |  |
 | `tags` | list[string] | yes |  |
 
+### JournalNoteVersionView
+
+One saved text of an order note (REQ-BOOKS-TCA-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `note` | string | yes |  |
+| `saved_at` | string | yes |  |
+| `saved_by` | string | yes | Who saved it: "user:<id>" or "service:<name>". |
+| `version` | integer | yes | 1 for the first text, then one more per edit. |
+
 ### JournalNoteView
 
 | Field | Type | Required | Description |
@@ -5005,6 +5037,7 @@ Tags and mistakes already used in the portfolio, for suggestions.
 | `note` | string | yes |  |
 | `order_client_id` | string | yes |  |
 | `updated_at` | string | yes |  |
+| `versions` | integer | no | How many versions are kept, the current text included. |
 
 ### JournalTradeDetailView
 
@@ -6927,6 +6960,15 @@ What is down now that a signed-in person should know about.
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_JournalNoteVersionView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[JournalNoteVersionView](#journalnoteversionview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_JournalTradeView_
 
 | Field | Type | Required | Description |
@@ -8657,6 +8699,31 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `endpoint` | string | yes |  |
+
+### QualityGroupView
+
+How one kind of order was filled, weighted by value in the base currency.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `against_quote` | integer | yes | Those measured against a live quote. |
+| `algo` | string \| null | no |  |
+| `expected_bps` | number \| null | yes | The cost model's estimate for them. |
+| `fill_rate` | number \| null | yes | The filled share of what was ordered, by value, of the orders that are done. |
+| `filled` | integer | yes | Filled in full. |
+| `improved` | integer | yes |  |
+| `improvement_bps` | number \| null | yes | Price improvement in bps, positive when fills beat the market they met: the far side of the live quote held at the send, else the arrival price. |
+| `is_bps` | number \| null | yes | Shortfall of the orders with a cost estimate, in bps, costs positive. |
+| `key` | string | yes | The order type, or "algo:<name>" for an algo. |
+| `kind` | "limit_on_open" \| "collared_limit" \| "limit" \| "stop" \| "algo" \| "market" | yes |  |
+| `measured` | integer | yes | Orders with a price improvement figure. |
+| `model_gap_bps` | number \| null | yes | Shortfall minus the estimate. |
+| `orders` | integer | yes |  |
+| `part_filled` | integer | yes |  |
+| `rejected` | integer | yes | Refused by the broker, not in the fill rate. |
+| `unfilled` | integer | yes |  |
+| `working` | integer | yes | Still at the broker, not in the fill rate. |
+| `worse` | integer | yes |  |
 
 ### QuantileCurvesView
 
@@ -11103,7 +11170,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `base_currency` | string \| null | no |  |
-| `by` | "all" \| "strategy" \| "ticker" \| "portfolio" \| "algo" \| "day" \| "week" \| "month" | yes |  |
+| `by` | "all" \| "strategy" \| "ticker" \| "portfolio" \| "algo" \| "order_type" \| "day" \| "week" \| "month" | yes |  |
 | `fx_missing` | list[string] | no |  |
 | `groups` | list[[TcaGroupView](#tcagroupview)] | yes |  |
 | `groups_base` | list[[TcaMoneyView](#tcamoneyview)] | no |  |

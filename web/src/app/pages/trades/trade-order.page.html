@@ -199,7 +199,7 @@
                 <p class="note-meta">
                   <span>{{ authorLabel(n) }}</span>
                   <span class="num">{{ n.updated_at | dateTime }}</span>
-                  @if (n.updated_at !== n.created_at) {
+                  @if (n.updated_at !== n.created_at || (n.versions ?? 1) > 1) {
                     <span>{{ '(edited)' | t }}</span>
                   }
                 </p>
@@ -230,6 +230,9 @@
                   </div>
                 } @else {
                   <p class="note-text">{{ n.note }}</p>
+                  @if ((n.versions ?? 1) > 1) {
+                    <app-note-history [noteId]="n.id" [versions]="n.versions ?? 1" />
+                  }
                   @if (canWrite() && isMine(n)) {
                     <button type="button" class="btn btn-ghost" (click)="startEdit(n)">
                       {{ 'Edit note' | t }}

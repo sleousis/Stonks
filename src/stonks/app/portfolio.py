@@ -586,7 +586,7 @@ class PortfolioService:
         default_id = _default_book(books)
         for p in books:
             stage = stages.get(p.id, DEFAULT_STAGE)
-            trading, broker, detail = _trading(self._ctx.settings, p.id, p.kind, stage)
+            trading, broker, detail = trading_of(self._ctx.settings, p.id, p.kind, stage)
             out.append(
                 TradingModeView(
                     portfolio_id=p.id,
@@ -612,7 +612,7 @@ class PortfolioService:
         )
         stages = _stage_rows(state, list(portfolio_ids))
         return {
-            r["id"]: _trading(self._ctx.settings, r["id"], r["kind"], stages.get(r["id"]))[0]
+            r["id"]: trading_of(self._ctx.settings, r["id"], r["kind"], stages.get(r["id"]))[0]
             for r in rows
         }
 
@@ -1037,7 +1037,7 @@ class SplitTotals:
     fx_date: date | None = None
 
 
-def _trading(
+def trading_of(
     settings: Any, portfolio_id: str, kind: str, stage: LiveStage | None
 ) -> tuple[Trading, BrokerKind, str]:
     """Paper or live, the broker and a sentence, for one book."""

@@ -2107,6 +2107,44 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "How one month's orders were filled, by order type (limit on\nopen, collared limit, limit, stop, algo, market): fill rate, price\nimprovement in bps (positive: better than the market it met) and\ncost against the cost model. ``series`` says paper or live.",
+      "input_schema": {
+        "properties": {
+          "month": {
+            "description": "like 2026-03",
+            "pattern": "^(19|20|21)\\d{2}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Portfolio Id"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "get_execution_qualityArguments",
+        "type": "object"
+      },
+      "name": "get_execution_quality",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "One library factor: formula, family, direction, hypothesis and\nwarm-up in bars.",
       "input_schema": {
         "properties": {
@@ -3960,6 +3998,8 @@
               "strategy",
               "ticker",
               "portfolio",
+              "algo",
+              "order_type",
               "day",
               "week",
               "month"
@@ -10608,6 +10648,8 @@
               "strategy",
               "ticker",
               "portfolio",
+              "algo",
+              "order_type",
               "day",
               "week",
               "month"

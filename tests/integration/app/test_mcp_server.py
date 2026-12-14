@@ -158,6 +158,7 @@ READ_TOOLS = {
     "risk_snapshots",
     "list_intraday_snapshots",
     "get_tca_summary",
+    "get_execution_quality",
     "list_trade_journal",
     "get_order_tca",
     "list_round_trips",

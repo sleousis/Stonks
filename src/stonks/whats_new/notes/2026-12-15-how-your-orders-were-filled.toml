@@ -1,0 +1,10 @@
+kind = "new"
+link = "/journal"
+
+[title]
+en = "See how well your orders were filled"
+el = "Δείτε πόσο καλά εκτελέστηκαν οι εντολές σας"
+
+[body]
+en = "Under Costs in your journal, pick a month to see how much of each type of order went through and whether you beat the market price. If a strategy or a type of order keeps costing more real money than expected, your alert now names it. Edit a note on an order and the earlier text stays there to read."
+el = "Στο Κόστος του ημερολογίου σας, διαλέξτε έναν μήνα και δείτε πόσες εντολές κάθε τύπου εκτελέστηκαν και αν πήρατε καλύτερη τιμή από την αγορά. Αν μια στρατηγική ή ένας τύπος εντολής κοστίζει συνεχώς περισσότερα πραγματικά χρήματα από το αναμενόμενο, η ειδοποίησή σας τώρα λέει ποια είναι. Όταν αλλάζετε μια σημείωση σε εντολή, το προηγούμενο κείμενο μένει για να το διαβάζετε."

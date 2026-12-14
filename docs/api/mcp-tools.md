@@ -49,6 +49,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_draft`](#get_draft) | read | no |
 | [`get_earnings_warnings`](#get_earnings_warnings) | read | no |
 | [`get_execution_algo_settings`](#get_execution_algo_settings) | read | no |
+| [`get_execution_quality`](#get_execution_quality) | read | no |
 | [`get_factor`](#get_factor) | read | no |
 | [`get_factor_values`](#get_factor_values) | read | no |
 | [`get_fx_rate`](#get_fx_rate) | read | no |
@@ -450,6 +451,20 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `portfolio_id` | string | yes |  |  |
+
+### `get_execution_quality`
+
+How one month's orders were filled, by order type (limit on
+open, collared limit, limit, stop, algo, market): fill rate, price
+improvement in bps (positive: better than the market it met) and
+cost against the cost model. ``series`` says paper or live.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `month` | string | yes |  | like 2026-03 |
+| `portfolio_id` | string \| null | no | `null` |  |
 
 ### `get_factor`
 
@@ -1130,7 +1145,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `by` | "all" \| "strategy" \| "ticker" \| "portfolio" \| "day" \| "week" \| "month" | no | `"all"` | how to group the orders |
+| `by` | "all" \| "strategy" \| "ticker" \| "portfolio" \| "algo" \| "order_type" \| "day" \| "week" \| "month" | no | `"all"` | how to group the orders |
 | `since` | string \| null | no | `null` | YYYY-MM-DD |
 | `until` | string \| null | no | `null` | YYYY-MM-DD |
 | `strategy_id` | string \| null | no | `null` |  |
@@ -2098,7 +2113,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `by` | "all" \| "strategy" \| "ticker" \| "portfolio" \| "day" \| "week" \| "month" | no | `"all"` | how to group the orders |
+| `by` | "all" \| "strategy" \| "ticker" \| "portfolio" \| "algo" \| "order_type" \| "day" \| "week" \| "month" | no | `"all"` | how to group the orders |
 | `since` | string \| null | no | `null` | YYYY-MM-DD |
 | `until` | string \| null | no | `null` | YYYY-MM-DD |
 | `strategy_id` | string \| null | no | `null` |  |

@@ -9399,5 +9399,22 @@
   "Wait for the approval email.": "Περιμένετε το email έγκρισης.",
   "The risk limits refuse this order. Each limit is listed below. Change the order to fit them.": "Τα όρια κινδύνου απορρίπτουν αυτή την εντολή. Κάθε όριο αναφέρεται παρακάτω. Αλλάξτε την εντολή ώστε να είναι μέσα στα όρια.",
   "The risk limits allow {allowed} of the {asked} you asked for. Accept the smaller order, or change yours.": "Τα όρια κινδύνου επιτρέπουν {allowed} από τα {asked} που ζητήσατε. Δεχτείτε τη μικρότερη εντολή ή αλλάξτε τη δική σας.",
-  "Time zone changed": "Η ζώνη ώρας άλλαξε"
+  "Time zone changed": "Η ζώνη ώρας άλλαξε",
+  "Limit on open": "Οριακή στο άνοιγμα",
+  "Limit with a price collar": "Οριακή με όριο ασφαλείας τιμής",
+  "Limit you set": "Οριακή που ορίσατε εσείς",
+  "Algo: {name}": "Αλγόριθμος: {name}",
+  "Better price": "Καλύτερη τιμή",
+  "This month is still running.": "Ο μήνας δεν έχει τελειώσει ακόμη.",
+  "Paper orders of this month, left out: {n}.": "Εικονικές εντολές του μήνα που δεν μετρήθηκαν: {n}.",
+  "Real-money orders of this month, left out: {n}.": "Εντολές με πραγματικά χρήματα του μήνα που δεν μετρήθηκαν: {n}.",
+  "Orders with no decision price, left out: {n}.": "Εντολές χωρίς τιμή απόφασης που δεν μετρήθηκαν: {n}.",
+  "Orders left out until an exchange rate for {currencies} is loaded: {n}.": "Εντολές που δεν μετρούν μέχρι να φορτωθεί ισοτιμία για {currencies}: {n}.",
+  "How your orders were filled": "Πώς εκτελέστηκαν οι εντολές σας",
+  "Could not load this month": "Δεν φορτώθηκε αυτός ο μήνας",
+  "Loading this month": "Φόρτωση του μήνα",
+  "No orders to measure this month": "Δεν υπάρχουν εντολές για μέτρηση αυτόν τον μήνα",
+  "Pick another month to see how its orders were filled.": "Διαλέξτε άλλον μήνα για να δείτε πώς εκτελέστηκαν οι εντολές του.",
+  "A better price means you bought lower or sold higher than the market offered when the order arrived.": "Καλύτερη τιμή σημαίνει ότι αγοράσατε φθηνότερα ή πουλήσατε ακριβότερα από ό,τι έδινε η αγορά όταν έφτασε η εντολή.",
+  "Orders by type, {month}": "Εντολές ανά τύπο, {month}"
 }

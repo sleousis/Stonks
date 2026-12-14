@@ -113,6 +113,43 @@ def test_tca_summary_money_in_base(settings, foreign, services):
     assert money.filled_notional == pytest.approx(group.filled_notional * 2.0)
 
 
+def test_a_pence_quoted_order_costs_pounds(settings, seeded, services):
+    """The ledger holds pounds, so a rate for pence would be 100 times off."""
+    from stonks.app.tca import TcaService
+
+    _set_currency(settings, "UP.US", "GBX")
+    _add_rate(settings, "GBP", "USD", date(2026, 1, 1), 1.25)
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET base_currency = 'USD' WHERE id = 'pf_default'")
+    view = TcaService(services.context).summary("pf_default")
+    assert view.groups_base[0].filled_notional == pytest.approx(
+        view.groups[0].filled_notional * 1.25
+    )
+
+
+def test_the_journal_export_has_base_money_and_the_stage(settings, foreign, services):
+    """REQ-BOOKS-TCA-13: without a rate the base cells stay empty."""
+    import csv
+    import io
+
+    from stonks.app.exports import ExportService
+
+    def rows():
+        body = ExportService(services.context, services.portfolio).journal("pf_default").body
+        return list(csv.DictReader(io.StringIO(body)))
+
+    before = rows()[0]
+    assert (before["currency"], before["base_currency"]) == ("EUR", "USD")
+    assert before["fx_rate"] == before["shortfall_base"] == before["filled_value_base"] == ""
+    assert (before["stage"], before["paper_or_live"]) == ("sim_paper", "paper")
+    _add_rate(settings, "EUR", "USD", date(2026, 1, 1), 2.0)
+    row = next(r for r in rows() if r["shortfall_base"])
+    assert (float(row["fx_rate"]), row["fx_date"]) == (2.0, "2026-01-01")
+    assert float(row["filled_value_base"]) == pytest.approx(
+        float(row["quantity"]) * float(row["decision_price"]) * 2.0
+    )
+
+
 def test_book_with_unknown_or_no_currency_reports_in_its_base(settings, seeded, services):
     """A EUR book (a DEGIRO import) never falls back to US dollars."""
     lake = DuckDBLake(settings.lake.path)

@@ -98,7 +98,7 @@ uv run stonks live soak-report --portfolio ID [--days 20 --strict]   # paper soa
 uv run stonks live reconcile --portfolio ID    # sync open orders with the broker now (read only)
 uv run stonks pnl [--since YYYY-MM-DD] [--strategy <shadow-id>] [--portfolio ID]
 uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]
-uv run stonks tca summary|journal|order|note|edit-note|refresh   # transaction costs and the trade journal
+uv run stonks tca summary|quality|journal|order|note|edit-note|note-history|refresh   # transaction costs and the trade journal
 uv run stonks journal trades|show|review|calendar|breakdown|mistakes|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
 uv run stonks tca intraday [--by order|sleeve|...] | calibrate --interval 1m --end YYYY-MM-DD [--out F]   # intraday TCA, proposed cost block (never applied)
 uv run stonks options ingest|chain|strategies|backtest [--validate]   # options research (Phase 17), nothing trades

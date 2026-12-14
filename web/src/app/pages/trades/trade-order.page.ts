@@ -28,6 +28,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { humanize } from '../../shared/ui/param-form/param-spec';
 import { orderStatusView } from '../orders/order-status';
+import { NoteHistory } from './note-history';
 import { formatBps, portfolioLive, portfolioName, triggerLabel } from './trades-format';
 import { ValueText } from '../../shared/ui/value-text';
 import { msg, t } from '../../core/i18n/translate';
@@ -68,6 +69,7 @@ interface CostLine {
     QtyPipe,
     DateTimePipe,
     WhyNotPanel,
+    NoteHistory,
   ],
   templateUrl: './trade-order.page.html',
   styleUrl: './trade-order.page.scss',

@@ -5,9 +5,11 @@ import { PortfolioContextService } from '../core/portfolio/portfolio-context.ser
 import { unwrap } from './api-call';
 import {
   addJournalNote,
+  getExecutionQuality,
   getOrderTca,
   getTcaSummary,
   listJournal,
+  listJournalNoteHistory,
   updateJournalNote,
 } from './generated/sdk.gen';
 import type { GetTcaSummaryData, ListJournalData } from './models';
@@ -19,6 +21,11 @@ export class TcaService {
 
   summary(query?: GetTcaSummaryData['query']) {
     return unwrap(getTcaSummary({ query: { ...this.ctx.query(), ...query } }));
+  }
+
+  /** One month ("2026-03") of the picked portfolio's orders by order type. */
+  quality(month: string) {
+    return unwrap(getExecutionQuality({ query: { ...this.ctx.query(), month } }));
   }
 
   journal(query?: ListJournalData['query']) {
@@ -35,5 +42,12 @@ export class TcaService {
 
   editNote(noteId: number, note: string) {
     return unwrap(updateJournalNote({ path: { note_id: noteId }, body: { note } }));
+  }
+
+  /** Every saved text of a note, newest first. */
+  noteHistory(noteId: number) {
+    return unwrap(
+      listJournalNoteHistory({ path: { note_id: noteId }, query: { limit: 500 } }),
+    ).then((page) => page.items);
   }
 }

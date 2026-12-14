@@ -11,8 +11,10 @@ edits it.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -27,12 +29,17 @@ from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.insights.period_report import parse_period
+from stonks.production.execution_quality import QualityGroup, quality_groups
+from stonks.production.live.stages import LiveStage, stage_timeline
+from stonks.production.order_kinds import OrderKind
 from stonks.production.tca import (
     GROUP_BYS,
     GroupBy,
     JournalEntry,
     JournalError,
     JournalNote,
+    JournalNoteVersion,
     Shortfall,
     ShortfallMissing,
     TcaGroup,
@@ -40,6 +47,7 @@ from stonks.production.tca import (
     count_without_decision,
     journal,
     load_order_tca,
+    note_history,
     summarize,
     update_note,
 )
@@ -107,10 +115,26 @@ class JournalNoteView(BaseModel):
     note: str
     created_at: UtcText
     updated_at: UtcText
+    versions: int = Field(
+        default=1, description="How many versions are kept, the current text included."
+    )
 
     @classmethod
     def of(cls, n: JournalNote) -> JournalNoteView:
         return cls(**n.__dict__)
+
+
+class JournalNoteVersionView(BaseModel):
+    """One saved text of an order note (REQ-BOOKS-TCA-12)."""
+
+    version: int = Field(description="1 for the first text, then one more per edit.")
+    note: str
+    saved_by: str = Field(description='Who saved it: "user:<id>" or "service:<name>".')
+    saved_at: UtcText
+
+    @classmethod
+    def of(cls, v: JournalNoteVersion) -> JournalNoteVersionView:
+        return cls(**v.__dict__)
 
 
 class JournalEntryView(Priced, StrategyNamed):
@@ -215,6 +239,128 @@ class TcaSummaryView(BaseModel):
     fx_missing: list[str] = []
 
 
+#: Whose money an order traded.
+Series = Literal["paper", "live"]
+
+
+class QualityGroupView(BaseModel):
+    """How one kind of order was filled, weighted by value in the base
+    currency."""
+
+    key: str = Field(description='The order type, or "algo:<name>" for an algo.')
+    kind: OrderKind
+    algo: str | None = None
+    orders: int
+    filled: int = Field(description="Filled in full.")
+    part_filled: int
+    unfilled: int
+    working: int = Field(description="Still at the broker, not in the fill rate.")
+    rejected: int = Field(description="Refused by the broker, not in the fill rate.")
+    fill_rate: float | None = Field(
+        description="The filled share of what was ordered, by value, of the orders that are done."
+    )
+    improvement_bps: float | None = Field(
+        description="Price improvement in bps, positive when fills beat the market they met: the "
+        "far side of the live quote held at the send, else the arrival price."
+    )
+    improved: int
+    worse: int
+    measured: int = Field(description="Orders with a price improvement figure.")
+    against_quote: int = Field(description="Those measured against a live quote.")
+    is_bps: float | None = Field(
+        description="Shortfall of the orders with a cost estimate, in bps, costs positive."
+    )
+    expected_bps: float | None = Field(description="The cost model's estimate for them.")
+    model_gap_bps: float | None = Field(description="Shortfall minus the estimate.")
+
+    @classmethod
+    def of(cls, g: QualityGroup) -> QualityGroupView:
+        return cls(**g.__dict__)
+
+
+class ExecutionQualityView(BaseModel):
+    """One month of a portfolio's orders by order type (REQ-EXEC-TCA-3)."""
+
+    portfolio_id: str
+    month: str = Field(description="2026-03.")
+    start: date
+    end: date
+    complete: bool = Field(description="False while the month is still running.")
+    series: Series = Field(
+        description="live (real money) when the month has a real-money order, else paper. The "
+        "two are never mixed."
+    )
+    other_series_orders: int = Field(
+        description="Orders of the month on the other side of the move to real money, left out."
+    )
+    orders_without_decision: int = Field(
+        description="Orders with no decision price, so nothing to measure against, left out."
+    )
+    base_currency: str
+    fx_missing: list[str] = Field(
+        default_factory=list,
+        description="Currencies with no exchange rate. Their orders are left out.",
+    )
+    fx_missing_orders: int = 0
+    groups: list[QualityGroupView]
+
+
+@dataclass(frozen=True)
+class OrderMoney:
+    """What the journal export adds to an order (REQ-BOOKS-TCA-13): its
+    stage when it was placed, and its money in the base currency. ``None``
+    amounts have no exchange rate or no decision price."""
+
+    stage: LiveStage
+    series: Series
+    base_currency: str
+    fx_rate: float | None
+    fx_date: date | None
+    filled_notional: float | None
+    shortfall: float | None
+    opportunity_cost: float | None
+
+
+class _BaseRates:
+    """The rate from each instrument's currency into the base one, per day,
+    remembering the currencies that had none. Amounts in the ledger are in
+    the major unit, and so is the currency here (pounds, not pence). An
+    instrument with no currency is taken as the base one."""
+
+    def __init__(self, context: AppContext, tickers: Iterable[str], base: str) -> None:
+        from stonks.fx import FxRates, load_fx_rates
+        from stonks.fx.units import instrument_currencies
+
+        self.base = base
+        self.missing: set[str] = set()
+        self._currencies: dict[str, str] = {}
+        self._fx = FxRates([])
+        wanted = sorted(set(tickers))
+        if not wanted:
+            return
+        with context.lake() as lake:
+            self._currencies = instrument_currencies(lake, wanted)
+            if any(c != base for c in self._currencies.values()):
+                self._fx = load_fx_rates(lake, {*self._currencies.values(), base})
+
+    def rate(self, ticker: str, day: date) -> float | None:
+        ccy = self._currencies.get(ticker, self.base)
+        if ccy == self.base:
+            return 1.0
+        rate = self._fx.rate(ccy, self.base, day)
+        if rate is None:
+            self.missing.add(ccy)
+        return rate
+
+    def rate_day(self, ticker: str, day: date) -> date | None:
+        return self._fx.rate_day(self._currencies.get(ticker, self.base), self.base, day)
+
+
+def _base_currency(state: SqliteState, portfolio_id: str) -> str:
+    found = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
+    return str(found[0]["base_currency"] or "USD").upper() if found else "USD"
+
+
 # ---- the service -----------------------------------------------------------------
 
 
@@ -253,6 +399,7 @@ class TcaService:
                 until=until,
                 strategy_id=strategy_id,
                 ticker=ticker,
+                default_broker=self._context.settings.brokers.kind,
             )
             left_out = count_without_decision(
                 state,
@@ -262,8 +409,7 @@ class TcaService:
                 strategy_id=strategy_id,
                 ticker=ticker,
             )
-            found = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
-        base = str(found[0]["base_currency"]).upper() if found else "USD"
+            base = _base_currency(state, portfolio_id)
         money, missing = self._in_base(rows, by, base)
         return TcaSummaryView(
             portfolio_id=portfolio_id,
@@ -282,24 +428,10 @@ class TcaService:
     ) -> tuple[list[TcaMoneyView], list[str]]:
         """Filled notional, shortfall and opportunity cost per group in
         ``base``. An instrument with no currency is taken as ``base``."""
-        from stonks.fx import FxRates, load_fx_rates
         from stonks.production.tca import group_key
 
-        tickers = sorted({r.ticker for r in rows})
-        currencies: dict[str, str] = {}
-        fx = FxRates([])
-        if tickers:
-            with self._context.lake() as lake:
-                df = lake.sql(
-                    "SELECT id, currency FROM instruments WHERE id = ANY(?)"
-                    " AND currency IS NOT NULL",
-                    [tickers],
-                )
-                currencies = {str(i): str(c) for i, c in zip(df["id"], df["currency"], strict=True)}
-                if any(c != base for c in currencies.values()):
-                    fx = load_fx_rates(lake, {*currencies.values(), base})
+        rates = _BaseRates(self._context, (r.ticker for r in rows), base)
         sums: dict[str, list[float | None]] = {}
-        missing: set[str] = set()
 
         def add(slot: list[float | None], i: int, amount: float | None, rate: float | None) -> None:
             if amount is None or slot[i] is None:
@@ -311,11 +443,8 @@ class TcaService:
 
         for row in rows:
             slot = sums.setdefault(group_key(row, by), [0.0, 0.0, 0.0])
-            ccy = currencies.get(row.ticker, base)
             day = row.decided_at.date() if row.decided_at is not None else datetime.now(UTC).date()
-            rate = 1.0 if ccy == base else fx.rate(ccy, base, day)
-            if rate is None:
-                missing.add(ccy)
+            rate = rates.rate(row.ticker, day)
             s = row.shortfall
             add(slot, 0, s.filled_notional, rate)
             add(slot, 1, s.is_cost, rate)
@@ -329,7 +458,112 @@ class TcaService:
             )
             for k, v in sorted(sums.items())
         ]
-        return views, sorted(missing)
+        return views, sorted(rates.missing)
+
+    def quality(
+        self, portfolio_id: str, month: str, *, today: date | None = None
+    ) -> ExecutionQualityView:
+        """One month of the portfolio's orders by order type: fill rate,
+        price improvement and cost against the model (REQ-EXEC-TCA-3). Real
+        money and paper are never in one report."""
+        try:
+            wanted = parse_period(month)
+        except ValueError:
+            wanted = None
+        if wanted is None or wanted.kind != "month":
+            raise ValidationError(f"{month!r} is not a month: use 2026-03")
+        today = today or datetime.now(UTC).date()
+        if wanted.start > today:
+            raise ValidationError(f"{wanted.key} has not started yet")
+        with self._context.state() as state:
+            rows = load_order_tca(
+                state,
+                portfolio_id,
+                since=wanted.start,
+                until=wanted.end,
+                default_broker=self._context.settings.brokers.kind,
+            )
+            left_out = count_without_decision(
+                state, portfolio_id, since=wanted.start, until=wanted.end
+            )
+            base = _base_currency(state, portfolio_id)
+            placed = self._placed_on(state, portfolio_id)
+        split: dict[Series, list[Any]] = {"live": [], "paper": []}
+        for row in rows:
+            split[placed(row.created_at or row.decided_at)[1]].append(row)
+        series: Series = "live" if split["live"] else "paper"
+        if not rows:
+            end = datetime.combine(min(wanted.end, today), datetime.max.time(), UTC)
+            series = placed(end)[1]
+        mine = split[series]
+        rates = _BaseRates(self._context, (r.ticker for r in mine), base)
+        weights = {
+            r.client_id: rate
+            for r in mine
+            if (rate := rates.rate(r.ticker, (r.decided_at or r.created_at).date())) is not None
+        }
+        return ExecutionQualityView(
+            portfolio_id=portfolio_id,
+            month=wanted.key,
+            start=wanted.start,
+            end=wanted.end,
+            complete=wanted.end < today,
+            series=series,
+            other_series_orders=len(rows) - len(mine),
+            orders_without_decision=left_out,
+            base_currency=base,
+            fx_missing=sorted(rates.missing),
+            fx_missing_orders=len(mine) - len(weights),
+            groups=[QualityGroupView.of(g) for g in quality_groups(mine, weights)],
+        )
+
+    def _placed_on(
+        self, state: SqliteState, portfolio_id: str
+    ) -> Callable[[datetime | None], tuple[LiveStage, Series]]:
+        """The stage a moment fell in, and whether it was real money: the
+        same answer the portfolio's own paper or live stamp gives."""
+        from stonks.app.portfolio import trading_of
+
+        found = state.sql("SELECT kind FROM portfolios WHERE id = ?", [portfolio_id])
+        kind = str(found[0]["kind"]) if found else "paper"
+        stage_at = stage_timeline(state, portfolio_id)
+        settings = self._context.settings
+
+        def at(when: datetime | None) -> tuple[LiveStage, Series]:
+            stage = stage_at(when or datetime.now(UTC))
+            return stage, trading_of(settings, portfolio_id, kind, stage)[0]
+
+        return at
+
+    def money(
+        self, portfolio_id: str, entries: Sequence[JournalEntryView]
+    ) -> dict[str, OrderMoney]:
+        """What the journal export adds per order, by client id."""
+        with self._context.state() as state:
+            base = _base_currency(state, portfolio_id)
+            placed = self._placed_on(state, portfolio_id)
+        rates = _BaseRates(self._context, (e.ticker for e in entries), base)
+        out: dict[str, OrderMoney] = {}
+        for e in entries:
+            day = _moment(e.decided_at or e.created_at).date()
+            stage, series = placed(_moment(e.created_at))
+            rate = rates.rate(e.ticker, day)
+            s = e.shortfall
+
+            def in_base(amount: float | None, rate: float | None = rate) -> float | None:
+                return None if amount is None or rate is None else amount * rate
+
+            out[e.client_id] = OrderMoney(
+                stage=stage,
+                series=series,
+                base_currency=base,
+                fx_rate=rate,
+                fx_date=rates.rate_day(e.ticker, day) if rate is not None else None,
+                filled_notional=in_base(s.filled_quantity * s.decision_price if s else None),
+                shortfall=in_base(s.is_cost if s else None),
+                opportunity_cost=in_base(s.opportunity_cost if s else None),
+            )
+        return out
 
     def journal(
         self,
@@ -436,6 +670,21 @@ class TcaService:
                 raise ValidationError(str(exc)) from None
         return JournalNoteView.of(note)
 
+    def note_history(self, who: Who, note_id: int) -> list[JournalNoteVersionView]:
+        """Every saved text of a note on one of the caller's orders, newest
+        first (REQ-BOOKS-TCA-12)."""
+        scope = _scope(who)
+        if isinstance(who, Principal):
+            require(who, Permission.READ)
+        with self._context.state() as state:
+            rows = state.sql("SELECT portfolio_id FROM journal_notes WHERE id = ?", [note_id])
+            if not rows:
+                raise NotFoundError(f"note {note_id} not found")
+            portfolio_id = self._owned(state, scope, rows[0]["portfolio_id"], f"note {note_id}")
+            return [
+                JournalNoteVersionView.of(v) for v in note_history(state, note_id, portfolio_id)
+            ]
+
     # ---- helpers -------------------------------------------------------------------
 
     def _order_portfolio(self, state: SqliteState, scope: Scope, client_id: str) -> str:
@@ -450,3 +699,8 @@ class TcaService:
             return owned_portfolio(state, scope, portfolio_id).id
         except NotFound:
             raise NotFoundError(f"{what} not found") from None
+
+
+def _moment(text: str) -> datetime:
+    at = datetime.fromisoformat(text)
+    return at.replace(tzinfo=UTC) if at.tzinfo is None else at

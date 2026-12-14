@@ -166,6 +166,33 @@ describe('TradeOrderPage', () => {
     expect(el.querySelector('.note-list')?.textContent).toContain('(edited)');
   });
 
+  it('shows the earlier versions of an edited note when opened', async () => {
+    // REQ-BOOKS-TCA-12: the original stays readable.
+    setup(VIEWER);
+    await load([note({ versions: 2, note: 'Second look.' }), note({ id: 4 })]);
+    const histories = el.querySelectorAll<HTMLDetailsElement>('app-note-history details');
+    expect(histories.length).toBe(1);
+    histories[0].open = true;
+    histories[0].dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    const version = (n: number, text: string) => ({
+      version: n,
+      note: text,
+      saved_by: 'user:usr_1',
+      saved_at: '2026-09-26T09:00:00Z',
+    });
+    (await nextRequest(controller, '/api/tca/notes/3/history')).flush({
+      items: [version(2, 'Second look.'), version(1, '<b>First look.</b>')],
+      total: 2,
+      limit: 500,
+      offset: 0,
+    });
+    await settle();
+    expect(histories[0].textContent).toContain('Version 1');
+    expect(histories[0].textContent).toContain('<b>First look.</b>');
+    expect(histories[0].querySelector('b')).toBeNull();
+  });
+
   it('shows a viewer the notes but no Add note', async () => {
     setup(VIEWER);
     await load([note()]);

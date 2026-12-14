@@ -7,7 +7,7 @@ sees their own portfolios."""
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -90,7 +90,9 @@ def _bps(value: float | None) -> str:
 @app.command("summary")
 def summary(
     by: str = typer.Option(
-        "all", "--by", help="all | strategy | ticker | portfolio | day | week | month"
+        "all",
+        "--by",
+        help="all | strategy | ticker | portfolio | algo | order_type | day | week | month",
     ),
     since: str | None = _SINCE,
     until: str | None = typer.Option(None, "--until", help="orders decided on or before this day"),
@@ -254,6 +256,71 @@ def edit_note(
     context, service = _service()
     view = _call(lambda: service.update_note(_who(context, user), note_id, NoteRequest(note=text)))
     console.print(f"[green]note #{view.id} updated[/green]")
+
+
+@app.command("note-history")
+def note_history(
+    note_id: int = typer.Argument(..., help="the note id"), user: str | None = _USER
+) -> None:
+    """Every saved text of a note, newest first."""
+    context, service = _service()
+    for v in _call(lambda: service.note_history(_who(context, user), note_id)):
+        console.print(f"version {v.version} by {v.saved_by} ({v.saved_at}): {v.note}", markup=False)
+
+
+@app.command("quality")
+def quality(
+    month: str | None = typer.Option(
+        None, "--month", help="the month, like 2026-03; default: the last finished one"
+    ),
+    as_json: bool = typer.Option(False, "--json", help="print JSON"),
+    portfolio: str | None = _PORTFOLIO,
+    user: str | None = _USER,
+) -> None:
+    """One month's orders by order type: fill rate, price improvement and
+    cost against the cost model."""
+    context, service = _service()
+    scope = _who(context, user)
+    pf = _portfolio(context, scope, portfolio)
+    last_month = datetime.now(UTC).date().replace(day=1) - timedelta(days=1)
+    view = _call(lambda: service.quality(pf, month or f"{last_month:%Y-%m}"))
+    if as_json:
+        typer.echo(view.model_dump_json())
+        return
+    money = "real money" if view.series == "live" else "paper"
+    if not view.groups:
+        console.print(f"no {money} orders to measure in {view.month}")
+    else:
+        table = Table(title=f"execution quality, {view.month} ({pf}, {money})")
+        for col in ("order type", "orders", "filled", "part", "none", "fill rate",
+                    "improvement", "better", "worse", "IS", "model", "gap"):  # fmt: skip
+            table.add_column(col)
+        for g in view.groups:
+            table.add_row(
+                g.key,
+                str(g.orders),
+                str(g.filled),
+                str(g.part_filled),
+                str(g.unfilled),
+                "-" if g.fill_rate is None else f"{g.fill_rate:.0%}",
+                _bps(g.improvement_bps),
+                str(g.improved),
+                str(g.worse),
+                _bps(g.is_bps),
+                _bps(g.expected_bps),
+                _bps(g.model_gap_bps),
+            )
+        console.print(table)
+    if view.other_series_orders:
+        console.print(f"{view.other_series_orders} order(s) on the other side of the move to or "
+                      "from real money left out")  # fmt: skip
+    if view.orders_without_decision:
+        console.print(f"{view.orders_without_decision} order(s) with no decision price left out")
+    if view.fx_missing:
+        console.print(
+            f"{view.fx_missing_orders} order(s) left out, no exchange rate for"
+            f" {', '.join(view.fx_missing)}"
+        )
 
 
 @app.command("refresh")
