@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import Page
 
 from tests.e2e import a11y
-from tests.e2e.conftest import run_axe
+from tests.e2e.conftest import _AXE, run_axe
 
 pytestmark = pytest.mark.e2e
 
@@ -36,6 +36,24 @@ def test_axe_runs_the_wcag_22_rules_with_target_size(show):
         f'<button style="{tiny}" aria-label="Two"></button>'
     )
     assert "target-size" in {v["id"] for v in run_axe(page)}
+
+
+def test_a_full_size_button_half_under_a_bar_is_not_small(show):
+    """The bar goes over the page as it scrolls. The button keeps its size."""
+    bar = "position:sticky;top:0;height:60px;background:white;z-index:1"
+    page = show(
+        f'<div style="{bar}"><button style="width:100%;height:60px">Nav</button></div>'
+        '<div style="height:500px"></div><button style="width:200px">Save</button>'
+        '<div style="height:900px"></div>'
+    )
+    top = page.get_by_role("button", name="Save").bounding_box()["y"]
+    page.evaluate("(y) => scrollTo(0, y)", top - 20)
+    assert "target-size" in {
+        v["id"] for v in _AXE.run(page, options=a11y.AXE_OPTIONS).response["violations"]
+    }
+    scrolled = page.evaluate("scrollY")
+    assert "target-size" not in {v["id"] for v in run_axe(page)}
+    assert page.evaluate("scrollY") == scrolled
 
 
 def test_a_sound_page_passes_every_gate(show):

@@ -349,16 +349,52 @@ _AXE = Axe()
 
 def run_axe(page: Page) -> list[dict[str, Any]]:
     """The WCAG 2.2 AA rules, target size included, by name (REQ-UX-A11Y-2)."""
-    results = _AXE.run(page, options=AXE_OPTIONS)
-    return [
-        {
-            "id": v["id"],
-            "impact": v.get("impact"),
-            "help": v["help"],
-            "nodes": [n.get("target") for n in v.get("nodes", [])][:5],
-        }
-        for v in results.response.get("violations", [])
-    ]
+    violations = _AXE.run(page, options=AXE_OPTIONS).response.get("violations", [])
+    found = []
+    for v in violations:
+        nodes = v.get("nodes", [])
+        if v["id"] == "target-size":
+            nodes = [n for n in nodes if _small_in_view(page, n.get("target"))]
+            if not nodes:
+                continue
+        found.append(
+            {
+                "id": v["id"],
+                "impact": v.get("impact"),
+                "help": v["help"],
+                "nodes": [n.get("target") for n in nodes][:5],
+                "why": [n.get("failureSummary") for n in nodes][:5],
+            }
+        )
+    return found
+
+
+def _small_in_view(page: Page, target: list[Any]) -> bool:
+    """axe measures the part of a control it can see, so a full-size button
+    half under the sticky bar reads as a small one, and so does the bar's own
+    button. Ask axe again from the top of the page, with that control scrolled
+    to the middle when it can be: still small means small. The page is put
+    back where it was."""
+    if len(target) != 1 or not isinstance(target[0], str):
+        return True
+    # "instant": the console scrolls smoothly otherwise, and axe would run mid-scroll.
+    was = page.evaluate(
+        """(selector) => {
+          const was = [scrollX, scrollY];
+          scrollTo({ left: 0, top: 0, behavior: 'instant' });
+          document.querySelector(selector)
+            ?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+          return was;
+        }""",
+        target[0],
+    )
+    again = _AXE.run(
+        page,
+        context=target[0],
+        options={"runOnly": {"type": "rule", "values": ["target-size"]}},
+    )
+    page.evaluate("([x, y]) => scrollTo({ left: x, top: y, behavior: 'instant' })", was)
+    return bool(again.response.get("violations"))
 
 
 def record_axe(page: Page, name: str, viewport: str) -> list[dict[str, Any]]:
