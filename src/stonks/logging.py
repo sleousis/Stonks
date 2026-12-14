@@ -14,12 +14,14 @@ import threading
 import uuid
 from collections.abc import Iterable, Iterator, MutableMapping
 from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from pathlib import Path
 from typing import IO, Any
 
 import structlog
 
 from stonks.core.redact import REDACTED, mask_account, redact
+from stonks.log_buffer import BufferHandler, keep_line
 from stonks.log_privacy import PRIVATE_KEYS, ScrubbingFormatter, scrub_handlers
 
 _CONFIGURED = False
@@ -250,6 +252,8 @@ def configure_logging(
                 root.removeHandler(other)
         _FILE_HANDLER = handler
 
+    if not any(isinstance(h, BufferHandler) for h in root.handlers):
+        root.addHandler(BufferHandler(scrub_text))
     for each in root.handlers:  # the log file's handler too
         if not any(isinstance(f, ScrubFilter) for f in each.filters):
             each.addFilter(ScrubFilter())
@@ -258,6 +262,7 @@ def configure_logging(
 
     _PROCESSORS[:] = [
         structlog.contextvars.merge_contextvars,
+        _renamed_request,
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.StackInfoRenderer(),
@@ -265,6 +270,8 @@ def configure_logging(
         _redact_chat,
         scrub_event,
         structlog.processors.JSONRenderer(),
+        # Kept for the admin log page (REQ-OPS-OBS-8). Must stay last.
+        keep_line,
     ]
     structlog.configure(
         processors=_PROCESSORS,
@@ -324,6 +331,42 @@ def log_context(**values: Any) -> Iterator[None]:
     fresh = {k: v for k, v in values.items() if k not in current}
     with structlog.contextvars.bound_contextvars(**fresh):
         yield
+
+
+#: The header that carries a request's id between Stonks processes. The API
+#: uses a signed-in caller's id on its own log lines (REQ-API-CORE-5).
+REQUEST_ID_HEADER = "X-Request-Id"
+
+#: ``[made, current]`` ids of the running request. A list, because a sync
+#: route runs in a thread on a copy of the context and must still be able to
+#: rename the request for every line after it.
+_REQUEST: ContextVar[list[str] | None] = ContextVar("stonks_request", default=None)
+
+
+@contextmanager
+def request_log_context(request_id: str) -> Iterator[None]:
+    """Every line written inside carries ``request_id``, or the id
+    :func:`rename_request` gave the request since."""
+    token = _REQUEST.set([request_id, request_id])
+    try:
+        with structlog.contextvars.bound_contextvars(request_id=request_id):
+            yield
+    finally:
+        _REQUEST.reset(token)
+
+
+def rename_request(request_id: str) -> None:
+    """Log the running request under ``request_id`` from here on."""
+    ids = _REQUEST.get()
+    if ids is not None:
+        ids[1] = request_id
+
+
+def _renamed_request(_logger: Any, _method: str, event_dict: MutableMapping[str, Any]) -> Any:
+    ids = _REQUEST.get()
+    if ids is not None and event_dict.get("request_id") == ids[0]:
+        event_dict["request_id"] = ids[1]
+    return event_dict
 
 
 def new_run_id(prefix: str) -> str:

@@ -400,7 +400,16 @@ Paths no route takes share the label `unmatched`, and the console's own files sh
 
 ### Request ids
 
-Every answer carries an `X-Request-Id` header. The log line `api.request` has the same `request_id` with the method, the route, the path, the status, `duration_ms` and the caller's `user_id`. Every other line written while that request ran carries the id too, so search the log for it when someone reports an error. The server makes the id. One sent by the client is ignored.
+Every answer carries an `X-Request-Id` header. The log line `api.request` has the same `request_id` with the method, the route, the path, the status, `duration_ms` and the caller's `user_id`. Every other line written while that request ran carries the id too, so search the log for it when someone reports an error. The server makes the id, unless a signed-in caller sends its own `X-Request-Id` (8 to 64 letters, digits, `.`, `_` or `-`). The MCP server and the scheduler do this and log the id when a call fails. An id from anyone who is not signed in is ignored.
+
+### Reading the log
+
+**System > Logs** (`/ops/logs`) shows admins the app's last 500 log lines, newest first, with no shell. Pick warnings and errors, or errors only, or type a run, tick, job or request id to see one action from start to end. A line opens to its other fields and its error trace. `/ops/logs?run=<id>` opens on one id.
+
+- The app keeps the lines in memory: the last 5,000, plus the last 1,000 warnings and errors. A restart starts the list again. The files and the container logs still hold the rest.
+- The list holds what the app process wrote. A scheduler, engine or lab worker that runs as its own process keeps its own log.
+- The server replaces secrets, emails, chat ids and names with `***` before a line leaves it.
+- It needs an admin in a signed-in browser (`platform.read`), never an API token. The route is `GET /api/ops/logs`.
 
 ### Intraday engine monitoring
 

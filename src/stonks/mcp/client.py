@@ -15,6 +15,10 @@ from urllib.parse import urlsplit
 
 import httpx2
 
+from stonks.logging import REQUEST_ID_HEADER, get_logger, new_run_id
+
+_log = get_logger("stonks.mcp.client")
+
 _LOOPBACK_NAMES = frozenset({"localhost"})
 _MAX_DETAIL = 200
 _TOKEN_HINT = (
@@ -134,14 +138,24 @@ class ApiClient:
             )
 
     async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        # The API logs its line under this id, so both logs tie together.
+        request_id = new_run_id("mcp")
+        headers = {REQUEST_ID_HEADER: request_id}
         try:
-            resp = await self._http.request(method, path, **kwargs)
+            resp = await self._http.request(method, path, headers=headers, **kwargs)
         except (httpx2.TransportError, httpx2.TimeoutException) as exc:
             raise ApiUnavailableError(
                 f"Stonks API not reachable at {self.base_url} ({type(exc).__name__}). "
                 "Start it with `stonks serve` (or fix [mcp].api_url)."
             ) from None
         if resp.status_code >= 400:
+            _log.warning(
+                "mcp.api_error",
+                request_id=request_id,
+                method=method,
+                path=path,
+                status=resp.status_code,
+            )
             raise ApiError(self._error_message(resp), status=resp.status_code, code=_code(resp))
         if not resp.content:
             return None

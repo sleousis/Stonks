@@ -19,13 +19,18 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # key=value credentials in URLs, query strings and log fields
     (
         re.compile(
-            r"(?i)\b(api_token|api_key|apikey|access_token|refresh_token|token|key|secret|"
-            r"password|passwd|pwd|chat_id)([\"']?\s*[=:]\s*[\"']?)([^&\s'\",<>]+)"
+            r"(?i)\b([\w-]*(?:token|secret|password|passwd|pwd|api_?key|chat_id)|key|"
+            r"stonks_session|stonks_csrf)([\"']?\s*[=:]\s*[\"']?)([^&\s'\",<>]+)"
         ),
         r"\1\2" + REDACTED,
     ),
-    # emails
-    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), REDACTED),
+    # emails, in any script and URL-encoded too
+    (
+        re.compile(
+            r"[^\s@\"'<>,;:()\[\]{}=/&?]+(?:@|%40)[^\s@\"'<>,;:()\[\]{}=/&?]+\.[^\W\d_]{2,}"
+        ),
+        REDACTED,
+    ),
 )
 
 

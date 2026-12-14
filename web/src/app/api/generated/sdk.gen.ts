@@ -4699,6 +4699,19 @@ export const getDrainResumeReport = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
+ * The app's last log lines, redacted
+ *
+ * Newest first, since the app started. Secrets, emails and chat ids
+ * are replaced by ``***``. Admins in a signed-in browser only, never an
+ * API token.
+ */
+export const getAppLogs = <ThrowOnError extends boolean = false>(options?: Options<GetAppLogsData, ThrowOnError>): RequestResult<GetAppLogsResponses, GetAppLogsErrors, ThrowOnError> => (options?.client ?? client).get<GetAppLogsResponses, GetAppLogsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/ops/logs',
+    ...options
+});
+
+/**
  * Get Retention Table
  *
  * How long each kind of record is kept and what removes it.

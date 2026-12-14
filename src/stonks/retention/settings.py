@@ -28,6 +28,12 @@ class RetentionSettings(BaseModel):
     #: Folders whose ``*.log`` files the job prunes. Empty: the ``logs``
     #: folder next to the state file (and the engine's control folder).
     log_dirs: list[Path] = Field(default_factory=list)
+    #: Days login attempts, ended sessions and expired API tokens are kept.
+    #: At least 90: the new-device notice looks that far back.
+    sign_in_days: int = Field(default=90, ge=90, le=3650)
+    #: Days intraday P&L snapshots and the status and latency of an engine
+    #: that no longer runs are kept.
+    engine_telemetry_days: int = Field(default=365, ge=30, le=36500)
     #: Days quarantined bars are kept.
     quarantine_days: int = Field(default=730, ge=30, le=36500)
     #: Days finished ``ingest_runs`` rows are kept.

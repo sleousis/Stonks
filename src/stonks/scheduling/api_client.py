@@ -20,6 +20,10 @@ from urllib.parse import urlsplit
 
 import httpx2
 
+from stonks.logging import REQUEST_ID_HEADER, get_logger, new_run_id
+
+_log = get_logger("stonks.scheduling.api_client")
+
 _MAX_DETAIL = 300
 
 
@@ -114,13 +118,23 @@ class SchedulerApiClient:
         return self._request("DELETE", path)
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        # The API logs its line under this id, so both logs tie together.
+        request_id = new_run_id("sched")
+        headers = {REQUEST_ID_HEADER: request_id}
         try:
-            resp = self._http.request(method, path, **kwargs)
+            resp = self._http.request(method, path, headers=headers, **kwargs)
         except (httpx2.TransportError, httpx2.TimeoutException) as exc:
             raise SchedulerApiUnavailableError(
                 f"Stonks API not reachable at {self.base_url} ({type(exc).__name__})"
             ) from None
         if resp.status_code >= 400:
+            _log.warning(
+                "scheduler.api_error",
+                request_id=request_id,
+                method=method,
+                path=path,
+                status=resp.status_code,
+            )
             raise SchedulerApiError(self._error_message(resp), status=resp.status_code)
         return resp.json() if resp.content else None
 

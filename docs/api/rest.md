@@ -637,6 +637,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/ops/drain/force` | Force Drain | `app.restart` | [DrainForceBody](#drainforcebody) | [DrainStatus](#drainstatus) |
 | POST | `/api/ops/drain/release` | Release Drain | `app.restart` | [DrainReleaseBody](#drainreleasebody) |  |
 | GET | `/api/ops/drain/resume-report` | Get Resume Report | `app.restart` |  | [ResumeReport](#resumereport) |
+| GET | `/api/ops/logs` | The app's last log lines, redacted | `platform.read` |  | [AppLogsView](#applogsview) |
 
 ## options endpoints
 
@@ -1410,6 +1411,27 @@ A trade's review. Replaces what was there.
 What a credential may do. A token never exceeds its user's role.
 
 Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "status_probe" \| "paper" \| "deploy_agent"
+
+### AppLogLine
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time \| null | no |  |
+| `event` | string | yes |  |
+| `exception` | string \| null | no |  |
+| `fields` | dict[str, string] | yes |  |
+| `level` | "debug" \| "info" \| "warning" \| "error" | yes |  |
+| `number` | integer | yes |  |
+| `run_id` | string \| null | no |  |
+
+### AppLogsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `level` | "debug" \| "info" \| "warning" \| "error" \| null | no |  |
+| `lines` | list[[AppLogLine](#applogline)] | yes |  |
+| `run_id` | string \| null | no |  |
+| `since` | date-time | yes |  |
 
 ### ArtifactFile
 

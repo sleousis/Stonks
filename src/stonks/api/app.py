@@ -58,7 +58,7 @@ from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
 from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
-from stonks.logging import get_logger
+from stonks.logging import REQUEST_ID_HEADER, get_logger
 from stonks.ops.wake import WakeKeeper, start_wake_keeper
 
 _log = get_logger("stonks.api")
@@ -267,7 +267,13 @@ def create_app(
             allow_origins=[cfg.ui_origin],
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "Last-Event-ID", CSRF_HEADER],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Last-Event-ID",
+                CSRF_HEADER,
+                REQUEST_ID_HEADER,
+            ],
         )
     allowed = [*_LOOPBACK_HOSTS, *cfg.allowed_hosts]
     if cfg.host not in _WILDCARD_BINDS:  # "0.0.0.0" binds every address, names none
