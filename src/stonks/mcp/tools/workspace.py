@@ -29,8 +29,8 @@ WatchlistTickers = Annotated[
     list[str], Field(max_length=500, description="instrument ids, kept once and in order")
 ]
 SortKey = Annotated[
-    Literal["sharpe", "return", "drawdown", "trades"],
-    Field(description="rank by paper Sharpe, total return, drawdown or trades"),
+    Literal["verdict", "sharpe", "drawdown", "trades"],
+    Field(description="rank by verdict, paper Sharpe, drawdown or trades"),
 ]
 
 
@@ -95,12 +95,13 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_leaderboard(
-        sort: SortKey = "sharpe", include_retired: bool = False
+        sort: SortKey = "verdict", include_retired: bool = False
     ) -> dict[str, Any]:
-        """Every strategy ranked by its risk-adjusted paper result (the
-        model book the tick keeps for it): total return, CAGR, Sharpe,
-        Sortino, worst drawdown, trades in the model book and in real books,
-        survival tests passed and the go-live verdict."""
+        """Every strategy ranked by its verdict, with its paper result: total
+        return, CAGR, Sharpe, Sortino, worst drawdown, trades in the model
+        book and in real books, survival tests passed and the go-live
+        verdict. ``figures`` gives the source, period and lab trials to quote
+        with any return; when ``too_early`` is true quote only the days."""
         return await t.get(
             "/api/strategies/leaderboard",
             params={"sort": sort, "include_retired": include_retired},
@@ -108,7 +109,8 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_tear_sheet(strategy_id: str) -> dict[str, Any]:
-        """One strategy on one page: paper figures and value curve, monthly
+        """One strategy on one page: paper figures (with ``figures``: their
+        source, period and whether it is too early) and value curve, monthly
         returns, recent model-book trades, survival verdicts, the go-live
         report and the status history."""
         return await t.get(f"/api/strategies/{seg(strategy_id)}/tearsheet")

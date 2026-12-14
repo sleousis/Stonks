@@ -104,7 +104,7 @@ export class JournalResults {
 
   protected readonly columns = computed<TableColumn<GroupStatsView>[]>(() => {
     const by = this.by();
-    const base = this.results.hasValue() ? this.results.value().base_currency : 'USD';
+    const base = this.results.hasValue() ? this.results.value().base_currency : null;
     return [
       {
         key: 'key',

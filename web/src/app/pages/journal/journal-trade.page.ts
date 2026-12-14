@@ -20,7 +20,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, toneClass } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { DateTimePipe, DayPipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
+import { DateTimePipe, DayPipe, MoneyPipe, QtyPipe } from '../../shared/format.pipes';
 import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { GrowText } from '../../shared/ui/grow-text';
@@ -102,7 +102,7 @@ const STOP_SOURCES: Record<string, string> = {
     ErrorState,
     LoadingState,
     MoneyPipe,
-    NumPipe,
+    QtyPipe,
     DateTimePipe,
     DayPipe,
   ],
@@ -146,7 +146,7 @@ const STOP_SOURCES: Record<string, string> = {
               <li class="leg">
                 <p class="leg-head">
                   <strong
-                    ><span class="num">{{ l.quantity | num }}</span> {{ t.ticker }}</strong
+                    ><span class="num">{{ l.quantity | qty }}</span> {{ t.ticker }}</strong
                   >
                   <span class="muted">{{ sleeve(t.sleeve, t.sleeve_name) }}, {{ t.side | t }}</span>
                   @if (source(t.source); as from) {
@@ -157,14 +157,14 @@ const STOP_SOURCES: Record<string, string> = {
                   <div>
                     <dt>{{ 'Entered' | t }}</dt>
                     <dd class="num">
-                      {{ l.entry_price | money: { currency: l.currency } }}
+                      {{ l.entry_price | money: { currency: l.currency, price: true } }}
                       <span class="when">{{ l.entry_at | dateTime }}</span>
                     </dd>
                   </div>
                   <div>
                     <dt>{{ l.is_open ? ('Last close' | t) : ('Exited' | t) }}</dt>
                     <dd class="num">
-                      {{ l.exit_price | money: { currency: l.currency } }}
+                      {{ l.exit_price | money: { currency: l.currency, price: true } }}
                       @if (!l.is_open) {
                         <span class="when">{{ l.exit_at | dateTime }}</span>
                       } @else if (l.mark_date) {
@@ -228,7 +228,7 @@ const STOP_SOURCES: Record<string, string> = {
                       'First stop {stop}, from {source}. At risk: {risk}.'
                         | t
                           : {
-                              stop: (l.stop_price | money: { currency: l.currency }),
+                              stop: (l.stop_price | money: { currency: l.currency, price: true }),
                               source: stopSource(l.stop_source),
                               risk: (l.risk_amount | money: { currency: l.currency }),
                             }
@@ -364,7 +364,9 @@ const STOP_SOURCES: Record<string, string> = {
           <details class="review-history" (toggle)="showHistory.set($any($event.target).open)">
             <summary>{{ 'Earlier versions' | t }}</summary>
             @if (history.error()) {
-              <p class="muted">{{ 'Could not load the earlier versions.' | t }}</p>
+              <p class="muted">
+                {{ 'Could not load the earlier versions. Reload the page to try again.' | t }}
+              </p>
             } @else if (history.hasValue()) {
               @if (history.value().length === 0) {
                 <p class="muted">{{ 'This review has not been saved yet.' | t }}</p>

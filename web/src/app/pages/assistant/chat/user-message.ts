@@ -17,6 +17,7 @@ import { MessageTime, shortTime } from './message-time';
 import { VersionNav } from './version-nav';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { personZone } from '../../../core/format/format';
 
 export const COLLAPSE_LINES = 12;
 
@@ -229,7 +230,7 @@ export class UserMessage {
   readonly editing = input(false);
   readonly running = input(false);
   readonly busy = input(false);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   /** Text to reopen the edit with (an edit that was not sent, CHAT-CONV-19). */
   readonly editText = input<string | null>(null);
 

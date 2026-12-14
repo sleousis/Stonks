@@ -362,7 +362,7 @@ export class JournalCalendar {
     return this.calendar.value().days.find((d) => d.key === day)?.pnl ?? null;
   });
   protected readonly base = computed(() =>
-    this.calendar.hasValue() ? this.calendar.value().base_currency : 'USD',
+    this.calendar.hasValue() ? this.calendar.value().base_currency : null,
   );
   private readonly note = viewChild('note', { read: ElementRef });
   /** Days with a note, marked on the calendar. */

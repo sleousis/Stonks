@@ -357,6 +357,6 @@ describe('TickRunner', () => {
     });
     await settle();
     expect(el.querySelectorAll('app-job-progress').length).toBe(1);
-    expect(el.textContent!.match(/broker down/g)?.length).toBe(1);
+    expect(el.textContent!.match(/Broker down/g)?.length).toBe(1);
   });
 });

@@ -404,6 +404,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'PUT /api/assistant/prefs': 'data.read',
   'PUT /api/assistant/skills/{skill_id}': 'data.read',
   'PUT /api/auth/me/language': 'account.self',
+  'PUT /api/auth/me/timezone': 'account.self',
   'PUT /api/auth/users/{user_id}/email': 'users.manage',
   'PUT /api/calendars/push/calendar': 'notifications.manage',
   'PUT /api/journal/days/{day}': 'portfolio.manage',

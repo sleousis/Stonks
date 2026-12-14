@@ -287,7 +287,7 @@ describe('StatementImportPage', () => {
     );
     await tick();
     fixture.detectChanges();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain("no column named 'When'");
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("No column named 'When'");
   });
 
   it('says a failed import wrote nothing and keeps Import as the retry', async () => {

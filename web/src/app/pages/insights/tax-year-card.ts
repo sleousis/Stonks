@@ -41,13 +41,13 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             <div>
               <dt>{{ 'Short term gain' | t }}</dt>
               <dd class="num" [class]="tone(y.short_term_gain)">
-                {{ money(y.short_term_gain, y.base_currency) }}
+                {{ money(y.short_term_gain, y.base_currency, true) }}
               </dd>
             </div>
             <div>
               <dt>{{ 'Long term gain' | t }}</dt>
               <dd class="num" [class]="tone(y.long_term_gain)">
-                {{ money(y.long_term_gain, y.base_currency) }}
+                {{ money(y.long_term_gain, y.base_currency, true) }}
               </dd>
             </div>
             <div>
@@ -142,7 +142,7 @@ export class TaxYearCard {
   protected pct(v: number): string {
     return formatPercent(v, { digits: 0 });
   }
-  protected money(v: number, currency: string): string {
-    return formatMoney(v, { currency });
+  protected money(v: number, currency: string, signed = false): string {
+    return formatMoney(v, { currency, signed });
   }
 }

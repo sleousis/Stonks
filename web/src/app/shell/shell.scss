@@ -73,7 +73,10 @@ main.bare {
 // The version under every page (REQ-OPS-CD-26): small, muted, out of the way.
 .app-footer {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
   // The gap is padding, so `auto` can take the rest of a short page. Taps go
   // through it: the assistant's pinned composer reaches over this space.
   pointer-events: none;

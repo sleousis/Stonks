@@ -10,7 +10,13 @@ import {
 import type { CoveredCallRowView } from '../../api/models';
 import { OptionsService } from '../../api/options.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { formatDate, formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import {
+  formatDate,
+  formatMoney,
+  formatPrice,
+  formatPercent,
+  formatQuantity,
+} from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { NoBook, bookState } from '../../shared/ui/no-book';
@@ -29,7 +35,7 @@ export function callText(row: CoveredCallRowView): string {
   const reason = REASON[row.status];
   if (reason) return t(reason);
   return t('{strike} call, {date}', {
-    strike: formatNumber(row.strike ?? null),
+    strike: formatPrice(row.strike ?? null, row.currency),
     date: formatDate(row.expiry ?? null),
   });
 }
@@ -106,11 +112,15 @@ export function callText(row: CoveredCallRowView): string {
                 <th scope="row">{{ r.underlying }}</th>
                 <td class="num">{{ number(r.shares) }}</td>
                 <td>{{ call(r) }}</td>
-                <td class="num">{{ money(r.premium) }}</td>
+                <td class="num">{{ money(r.premium, r.currency) }}</td>
                 <td class="num">{{ pct(r.premium_yield) }}</td>
                 <td class="num">{{ pct(r.annualized_yield) }}</td>
                 <td class="num">
-                  {{ r.status === 'too_few_shares' ? ('Under 100 shares' | t) : money(r.income) }}
+                  {{
+                    r.status === 'too_few_shares'
+                      ? ('Under 100 shares' | t)
+                      : money(r.income, r.currency)
+                  }}
                 </td>
               </tr>
             }
@@ -184,8 +194,8 @@ export class CoveredCallsCard {
     return callText(row);
   }
 
-  protected money(v: number | null | undefined): string {
-    return formatMoney(v ?? null);
+  protected money(v: number | null | undefined, currency: string | null | undefined): string {
+    return formatMoney(v ?? null, { currency });
   }
 
   protected pct(v: number | null | undefined): string {
@@ -193,6 +203,6 @@ export class CoveredCallsCard {
   }
 
   protected number(v: number): string {
-    return formatNumber(v);
+    return formatQuantity(v);
   }
 }

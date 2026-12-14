@@ -1,5 +1,10 @@
 @if (notFound()) {
-  <app-page-header [title]="'Draft' | t" backPath="/studio" [backLabel]="'Drafts' | t" />
+  <app-page-header
+    [title]="'Draft' | t"
+    [description]="'Strategy Studio draft.' | t"
+    backPath="/studio"
+    [backLabel]="'Drafts' | t"
+  />
   <app-empty-state
     [title]="'This draft no longer exists' | t"
     [message]="'It may have been deleted, or the link is wrong.' | t"

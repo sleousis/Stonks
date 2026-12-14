@@ -22,7 +22,9 @@ from stonks.app.serialize import UtcDatetime
 from stonks.calendars.models import EarningsEvent
 from stonks.ingest.calendar_schemas import ReportTiming
 from stonks.scheduling.calendar import (
+    CalendarRangeError,
     MarketCalendar,
+    Session,
     UnknownCalendarError,
     ensure_utc,
     get_calendar,
@@ -67,6 +69,38 @@ def _calendar(ticker: str, calendar_for: Callable[[str], MarketCalendar]) -> Mar
         return calendar_for(ticker)
     except UnknownCalendarError:
         return get_calendar(FALLBACK_CALENDAR)
+
+
+def with_session_times(
+    events: Iterable[EarningsEvent], *, calendar_for: Callable[[str], MarketCalendar]
+) -> list[EarningsEvent]:
+    """``events`` with the open or close each report sits next to and its
+    exchange's zone. No fallback calendar here: a market we do not know
+    shows no time rather than New York's."""
+    sessions: dict[tuple[str, date], Session | None] = {}
+    out: list[EarningsEvent] = []
+    for event in events:
+        try:
+            cal = calendar_for(event.ticker)
+        except UnknownCalendarError:
+            out.append(event)
+            continue
+        edge = None
+        if event.before_after_market in ("before", "after"):
+            key = (cal.name, event.report_date)
+            if key not in sessions:
+                try:
+                    sessions[key] = cal.session(event.report_date)
+                except CalendarRangeError:
+                    sessions[key] = None
+            session = sessions[key]
+            if session is not None:
+                before = event.before_after_market == "before"
+                edge = session.open if before else session.close
+        out.append(
+            event.model_copy(update={"session_edge_at": edge, "exchange_time_zone": cal.time_zone})
+        )
+    return out
 
 
 def earnings_before_next_open(

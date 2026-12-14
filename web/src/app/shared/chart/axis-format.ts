@@ -1,5 +1,39 @@
-import { MONEY_MASK, formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import {
+  MONEY_MASK,
+  activeFormat,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  formatTime,
+  wordsLocale,
+} from '../../core/format/format';
 import type { ChartValueFormat } from './chart-engine';
+
+/** What a tick on the time axis marks, coarse to fine (the library's TickMarkType). */
+const TICK_WORDS: readonly Intl.DateTimeFormatOptions[] = [
+  { year: 'numeric' },
+  { month: 'short' },
+  { day: 'numeric' },
+];
+
+/**
+ * The label of an intraday tick in the person's zone (REQ-ADV-XC-10). Null
+ * for a daily point, which is a date and keeps the library's own label.
+ */
+export function axisTick(time: string | null, mark: number): string | null {
+  if (!time || isDay(time)) return null;
+  const words = TICK_WORDS[mark];
+  if (!words) return formatTime(time);
+  return new Intl.DateTimeFormat(wordsLocale(), {
+    ...words,
+    timeZone: activeFormat().timeZone,
+  }).format(new Date(time));
+}
+
+/** Whether a point's time is a calendar date, not a moment. */
+export function isDay(time: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(time);
+}
 
 const COMPACT_FROM = 100_000;
 const NO_CENTS_FROM = 1_000;
@@ -11,6 +45,7 @@ const NO_CENTS_FROM = 1_000;
 export function axisFormatter(
   format: ChartValueFormat | undefined,
   values: readonly number[],
+  currency?: string | null,
 ): (v: number) => string {
   let top = 0;
   let lo = Infinity;
@@ -24,9 +59,9 @@ export function axisFormatter(
   const compact = top >= COMPACT_FROM;
   switch (format) {
     case 'money':
-      if (compact) return (v) => formatMoney(v, { compact: true });
-      if (top >= NO_CENTS_FROM) return (v) => formatMoney(v, { digits: 0 });
-      return (v) => formatMoney(v);
+      if (compact) return (v) => formatMoney(v, { currency, compact: true });
+      if (top >= NO_CENTS_FROM) return (v) => formatMoney(v, { currency, digits: 0 });
+      return (v) => formatMoney(v, { currency, price: top < 1 });
     case 'percent': {
       const digits = percentDigits(hi - lo);
       return (v) => formatPercent(v, { digits });

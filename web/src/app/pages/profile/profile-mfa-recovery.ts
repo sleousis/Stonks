@@ -12,6 +12,7 @@ import { errorMessage } from '../../core/http/api-error';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { formatDateTime } from '../../core/format/format';
 
 /**
  * A waiting reset of two-step sign-in on Profile, Security
@@ -73,7 +74,7 @@ export class ProfileMfaRecovery {
 
   protected whenText(due: string): string {
     return t('It takes effect at the first sign-in after {when}.', {
-      when: new Date(due).toLocaleString(),
+      when: formatDateTime(due),
     });
   }
 

@@ -686,6 +686,13 @@ tr.skeleton td {
       }
     }
 
+    // A strategy return carries its own label line: name the column under it.
+    td.cell-figure:has(app-strategy-return) {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0;
+    }
+
     td.cell-figure.gain {
       color: var(--up);
     }

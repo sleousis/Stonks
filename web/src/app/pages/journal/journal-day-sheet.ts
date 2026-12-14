@@ -155,7 +155,7 @@ export class JournalDaySheet {
   readonly day = input.required<string | null>();
   /** What that day made or lost, as the calendar counts it. */
   readonly total = input<number | null>(null);
-  readonly currency = input('USD');
+  readonly currency = input<string | null>(null);
   readonly filters = input<JournalFilters>({});
   readonly canWrite = input(false);
   readonly dismiss = output<void>();

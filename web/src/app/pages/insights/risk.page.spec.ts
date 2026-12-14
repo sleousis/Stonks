@@ -69,7 +69,13 @@ describe('RiskPage', () => {
           useValue: {
             selectedId: selected,
             live: signal(false),
-            current: () => ({ id: 'pf_1', name: 'Main', kind: 'simulated', trading: 'paper' }),
+            current: () => ({
+              id: 'pf_1',
+              name: 'Main',
+              kind: 'simulated',
+              trading: 'paper',
+              base_currency: 'USD',
+            }),
             state: () => 'ready',
             noBook: () => false,
             query: () => (selected() ? { portfolio_id: selected() } : {}),

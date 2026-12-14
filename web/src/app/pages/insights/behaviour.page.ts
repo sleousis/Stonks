@@ -23,9 +23,9 @@ const STANCE_LABELS: Record<string, string> = {
 };
 
 /** Plain findings from a behaviour report, most telling first. */
-export function findings(r: BehaviourView, currency = 'USD'): string[] {
+export function findings(r: BehaviourView, currency: string | null): string[] {
   const out: string[] = [];
-  const money = (v: number | null | undefined) => formatMoney(v, { currency });
+  const money = (v: number | null | undefined) => formatMoney(v, { currency, signed: true });
   const d = r.disposition;
   if (d.present && d.ratio) {
     out.push(
@@ -433,9 +433,9 @@ export class BehaviourPage {
   protected pct(v: number | null | undefined): string {
     return formatPercent(v ?? null, { digits: 0 });
   }
-  private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
+  private readonly currency = computed(() => this.ctx.current()?.base_currency ?? null);
   protected money(v: number | null | undefined): string {
-    return formatMoney(v ?? null, { currency: this.currency() });
+    return formatMoney(v ?? null, { currency: this.currency(), signed: true });
   }
   protected days(v: number | null | undefined): string {
     return formatNumber(v ?? null, { digits: 1 });

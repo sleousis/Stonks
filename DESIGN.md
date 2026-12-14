@@ -320,6 +320,8 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 - **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 11px and only tightens its box.
 
 ### Named Rules
+**The Figure Rules.** Currency, rounding and signs follow `docs/design/figures.md`: every amount names its currency, rounding is for display only, and a gain has a plus.
+
 **The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Martian Mono with tabular digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.
 
 **The One Condensed Face Rule.** Archivo Condensed appears only on the headline figure. Never on headings, labels, buttons or table figures.
@@ -334,7 +336,7 @@ Mobile first, on breakpoints at 768 (tablet), 1100 (desktop), 1280 (wide) and 14
 
 The shell owns the frame: a sticky 56px ink chrome bar and a 48px session rail, then `main`, at most 1440px wide with a 32px gutter (24 on tablet, 16 on phones). On phones the bar is 52px, the rail scrolls away and a 64px bottom nav takes over; `main` clears it. Pages do not add their own horizontal padding or max width.
 
-Every page opens with one page header (H1, one standfirst, actions: one primary, then secondary, then ghost; on phones the actions become a two-column grid with the primary spanning). Below it the body is a stack of sections 40px apart (28 on phones). From 1100px bodies can split into a 12-column grid with 56px column gaps, a content column plus a 380px side column, or a content column plus a 320px facts column; below 1100 everything is one column. Summary strips are 3 to 4 figure cells under an ink rule with hairlines between them, 2 by 2 on phones.
+Every page opens with one page header (H1, one standfirst, actions: one primary, then secondary, then ghost; on phones the actions become a two-column grid with the primary spanning). `web/scripts/check-page-headers.mjs` checks it for every route in `npm run lint`; the exceptions are the landing page, the sign-in and sign-up cards and the chat. Below it the body is a stack of sections 40px apart (28 on phones). From 1100px bodies can split into a 12-column grid with 56px column gaps, a content column plus a 380px side column, or a content column plus a 320px facts column; below 1100 everything is one column. Summary strips are 3 to 4 figure cells under an ink rule with hairlines between them, 2 by 2 on phones.
 
 Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48, 64). Tables are 36px headers over 52px rows; on phones they become cards, or scroll inside a fading region, never the page.
 

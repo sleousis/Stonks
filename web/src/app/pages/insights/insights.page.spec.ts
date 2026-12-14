@@ -391,6 +391,9 @@ describe('InsightsPage', () => {
     expect(el.textContent).toMatch(/Paper\s*€150,000\.00/);
     expect(el.textContent).not.toContain('400,000');
     expect(el.textContent).toContain('People');
+    // what the sums were converted to, and at the rates of which day (REQ-UX-MONEY-10)
+    expect(el.textContent).toContain('converted to EUR');
+    expect(el.querySelector('[data-testid="totals-rates"]')?.textContent).toContain('2026-09-24');
   });
 
   it('shows no totals section while the sums are held back, never zeros (F125)', async () => {

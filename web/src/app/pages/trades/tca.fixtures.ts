@@ -71,6 +71,7 @@ export function entry(overrides: Partial<JournalEntryView> = {}): JournalEntryVi
     strategy_id: 'momentum-v3',
     strategy_name: null,
     ticker: 'AAPL.US',
+    currency: 'USD',
     trigger: 'signal',
     ...overrides,
   };

@@ -885,6 +885,57 @@ def test_signed_out_cannot_set_a_language(remote):
     assert remote.put("/api/auth/me/language", json={"language": "el"}).status_code in (401, 403)
 
 
+# ---- time zone on the account (REQ-ACCT-ID-9) ------------------------------------------
+
+
+def _zone(remote, s, **body):
+    return remote.put("/api/auth/me/timezone", json=body, headers=s["csrf"])
+
+
+def test_the_time_zone_is_kept_and_quiet_hours_and_summaries_use_it(remote, settings):
+    from stonks.notify.prefs import PreferenceStore
+
+    uid = add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    assert remote.get("/api/auth/me").json()["timezone"] is None
+    resp = _zone(remote, s, timezone="Europe/Athens")
+    assert resp.status_code == 200 and resp.json() == {"timezone": "Europe/Athens"}
+    assert remote.get("/api/auth/me").json()["timezone"] == "Europe/Athens"
+    with SqliteState(settings.state.path) as state:
+        assert PreferenceStore(state).settings(uid).timezone == "Europe/Athens"
+        rows = state.sql("SELECT details_json FROM audit_log WHERE action = 'user.timezone'")
+    # The row outlives the account, so it never says where the person is.
+    assert [r["details_json"] for r in rows] == ["{}"]
+    digest = remote.get("/api/notifications/digest").json()
+    assert digest["timezone"] == "Europe/Athens"
+
+
+def test_the_browsers_zone_never_replaces_a_choice(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    first = _zone(remote, s, timezone="Europe/Berlin", only_if_unset=True)
+    assert first.json() == {"timezone": "Europe/Berlin"}
+    travelling = _zone(remote, s, timezone="Asia/Tokyo", only_if_unset=True)
+    assert travelling.json() == {"timezone": "Europe/Berlin"}
+    # UTC is a choice like any other
+    assert _zone(remote, s, timezone="UTC").json() == {"timezone": "UTC"}
+    assert remote.get("/api/auth/me").json()["timezone"] == "UTC"
+
+
+def test_an_unknown_time_zone_is_refused(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    resp = _zone(remote, s, timezone="Mars/Olympus")
+    assert resp.status_code == 422 and "timezone_unknown" in resp.text
+    assert remote.get("/api/auth/me").json()["timezone"] is None
+
+
+def test_the_time_zone_needs_the_csrf_header(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    _sign_in(remote, "alice@example.com")
+    assert remote.put("/api/auth/me/timezone", json={"timezone": "UTC"}).status_code == 403
+
+
 # ---- token expiry and console idempotency keys --------------------------------------
 
 
