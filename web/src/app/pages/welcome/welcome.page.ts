@@ -25,6 +25,7 @@ import { StrategiesService } from '../../api/strategies.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { WatchlistsService } from '../../api/watchlists.service';
 import { SessionService } from '../../core/auth/session.service';
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { ApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -100,6 +101,7 @@ export class WelcomePage {
   private readonly subscriptionsApi = inject(SubscriptionsService);
   private readonly market = inject(MarketService);
   private readonly toasts = inject(ToastService);
+  private readonly formFocus = inject(FormFocusService);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionService);
   protected readonly portfolios = inject(PortfolioContextService);
@@ -227,13 +229,19 @@ export class WelcomePage {
     });
   }
 
+  /** Say what is wrong by the form, and go to the field. */
+  private fail(id: string, message: string): void {
+    this.formError.set(message);
+    this.formFocus.fail(id);
+  }
+
   protected async createPortfolio(event: Event): Promise<void> {
     event.preventDefault();
     const name = this.portfolioName().trim();
     const cash = Number(this.portfolioCash());
-    if (!name) return this.formError.set(t('Give the portfolio a name.'));
+    if (!name) return this.fail('wp-name', t('Give the portfolio a name.'));
     if (!Number.isFinite(cash) || cash <= 0) {
-      return this.formError.set(t('Starting cash must be a positive amount.'));
+      return this.fail('wp-cash', t('Starting cash must be a positive amount.'));
     }
     await this.run('portfolio', async () => {
       const made = await this.portfoliosApi.create({ name, initial_cash: cash });
@@ -253,9 +261,10 @@ export class WelcomePage {
     const name = this.listName().trim();
     const tickers = this.listTickers();
     const unknown = this.listUnknown();
-    if (!name) return this.formError.set(t('Give the list a name.'));
+    if (!name) return this.fail('wd-name', t('Give the list a name.'));
     if (unknown.length) {
-      return this.formError.set(
+      return this.fail(
+        'wd-tickers-input',
         unknown.length === 1
           ? t('No instrument matches {what}. Fix the spelling or remove it.', { what: unknown[0] })
           : t('No instrument matches {what}. Fix the spelling or remove them.', {
@@ -263,7 +272,8 @@ export class WelcomePage {
             }),
       );
     }
-    if (!tickers.length) return this.formError.set(t('Add at least one ticker, like AAPL.US.'));
+    if (!tickers.length)
+      return this.fail('wd-tickers-input', t('Add at least one ticker, like AAPL.US.'));
     await this.run('data', async () => {
       const made = await this.watchlistsApi.create({ name, tickers });
       await this.watchlists.load(true);

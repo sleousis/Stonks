@@ -181,6 +181,7 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.signup.unverified_days` | `7` | Then the account is purged. |
 | `accounts.signup.captcha` | `none` | `none`, `turnstile`. Only a provider without puzzles (REQ-QUAL-A11Y-7). Site key in settings, secret in `STONKS_CAPTCHA_SECRET`. |
 | `accounts.signup.notify_admins` | `approval_only` | `approval_only` or `every_account`. |
+| `accounts.signup.contact_email` | unset | Shown on the public contact page. Set in the console, never in the repository (Owner QUAL9). |
 | `accounts.signup.terms_version`, `privacy_version`, `risk_version` | `1` | Bumping one makes everyone accept it again. |
 | `accounts.signup.password_screen_online` | `false` | Adds the Have I Been Pwned range check (k-anonymity, network). |
 | `accounts.quotas.lab_jobs_per_day` | unset (no limit, Owner S6) | Backtests, lab runs and sweeps submitted. |
@@ -243,6 +244,7 @@ Public (`auth.public_router`, no principal, CSRF not needed because no session):
 | `POST /api/auth/password/forgot` `{email}` | 202 always; 409 `email_unavailable` when the server has no email (this says nothing about the address). |
 | `POST /api/auth/password/reset` `{token, password}` | 204; 400 `link_used` or `link_invalid`; 422 password errors. |
 | `GET /api/auth/legal/{kind}` | The current text and version of `terms`, `privacy` or `risk` from `config/legal/<kind>.md`. |
+| `GET /api/auth/contact` | `{email}`: the address in `accounts.signup.contact_email`, or null. |
 
 Signed in (`auth.router` and a new `account` router):
 

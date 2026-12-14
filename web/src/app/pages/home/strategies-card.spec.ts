@@ -12,6 +12,7 @@ import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { HomeStore } from './home-store';
 import { StrategiesCard } from './strategies-card';
+import { figures } from '../../../testing/strategy-fixtures';
 import { sub } from '../../../testing/home-fixtures';
 
 describe('StrategiesCard', () => {
@@ -435,6 +436,7 @@ describe('StrategiesCard', () => {
           max_drawdown: -0.01,
           status: 'active',
           total_value: 10_521,
+          figures: figures({ first_day: '2026-09-01' }),
         },
       ],
       total: 1,
@@ -457,7 +459,11 @@ describe('StrategiesCard', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('.ret')?.textContent).toContain('+5.21%');
-    expect(el.querySelector('.ret')?.classList).toContain('gain');
+    expect(el.querySelector('.ret .num')?.classList).toContain('gain');
+    // Where it was earned and when, in sight (REQ-UX-DATA-5).
+    expect(el.querySelector('.ret')?.textContent).toMatch(/Paper, .* to .*2026/);
+    // The return says it is simulated (REQ-QUAL-COMP-2).
+    expect(el.querySelector('app-disclaimer')?.textContent).toContain('simulated');
     expect(el.querySelector('app-sparkline path.line')).not.toBeNull();
     expect(el.querySelector('h2')?.textContent).toContain('Strategies I follow');
   });

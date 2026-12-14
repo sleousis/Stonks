@@ -32,7 +32,7 @@ class Host {
   columns: TableColumn<Row>[] = [
     { key: 'id', label: 'Id' },
     { key: 'sharpe', label: 'Sharpe', format: 'number' },
-    { key: 'cash', label: 'Cash', format: 'money' },
+    { key: 'cash', label: 'Cash', format: 'money', currency: () => 'USD' },
   ];
 }
 

@@ -50,7 +50,7 @@ uv run stonks serve
 
 Then open http://127.0.0.1:8000, sign in and set up your authenticator app.
 
-Yahoo needs no key. Prices are enough. A trading run skips a ticker whose asset class it does not know, so each price ingest records a small profile for a ticker that has none: the ticker, its exchange and currency from the suffix (`.US` is USD), and its asset class (crypto for a pair like `BTC-USD.CC`, otherwise equity). London tickers (`.LSE`) get no currency, because their lines quote in pence, pounds or dollars. Run `stonks ingest metadata` for them before you trade them. The ingest never changes a profile that exists. The scheduled price update and the Lab's on-demand fetch do the same.
+Yahoo needs no key. Prices are enough. A trading run skips a ticker whose asset class it does not know, so each price update records a small profile for a ticker that has none: the ticker, its exchange and currency from the suffix (`.US` is USD), and its asset class (crypto for a pair like `BTC-USD.CC`, otherwise equity). London tickers (`.LSE`) get no currency, because their lines quote in pence, pounds or dollars. Run `stonks ingest metadata` for them before you trade them. The update never changes a profile that exists. The scheduled price update and the Lab's on-demand fetch do the same.
 
 `uv run stonks ingest metadata --source yahoo --tickers ...` is optional. It adds the name, the sector and the rest. After that the scheduler keeps both fresh: its daily price update reads Yahoo while no `EODHD_API_KEY` is set, and its metadata update always reads Yahoo.
 
@@ -78,14 +78,14 @@ A Studio draft has its own backtest on its Test tab.
 A strategy On trial runs its own test book every trading run with simulated money. Its signals are real signals.
 
 - Studio: Put on trial, on the Ship tab of the draft. A trader may do this for their own draft.
-- Lab: after a test that held up, click Put it on trial. It fills in the form again with "Put it on trial if it passes" ticked. Start that lab run.
+- Lab: after a test that held up, click Put it on trial. It needs no new run. If you left out why it should work or what could go wrong, the Lab asks you to fill them in and run it again first.
 - Shell: `stonks lab run ... --register` puts it on trial when every robustness test passes.
 
 ### 5. What "turn it on" means when you only want alerts
 
 For a person who only wants alerts, turning a strategy on means **following it in Alerts only**. That works for an On trial strategy and for an Approved one. The alerts of an On trial strategy say "(on trial)".
 
-Approving is optional. You may still want it, for example so other people can follow it. Approving needs a passing go-live check. A new strategy has no trial days yet, so you approve it with an override and a reason of at least 20 characters. Any trader may, and it starts nobody else's trading:
+Approving is optional. You may still want it, for example so other people can follow it. Approving needs a passing approval check. A new strategy has no trial days yet, so you approve it with an override and a reason of at least 20 characters. Any trader may, and it starts nobody else's trading:
 
 - Console: on the strategy's page click Override…, give the reason, type override and click Override and approve. Every strategy on trial is listed under Strategies, To review.
 - Shell: `uv run stonks registry promote STRATEGY_ID --override --reason "Alerts only for me, nothing trades it."`

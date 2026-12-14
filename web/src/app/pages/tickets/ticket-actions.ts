@@ -3,8 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import type { PortfolioRef } from '../../api/portfolios.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { StepUpService } from '../../core/auth/step-up.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatMoney, marketDateTime } from '../../core/format/format';
+import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
+import { formatMoneyApart, marketDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { costsLine, totalCosts } from '../../shared/ui/order-costs';
 import { ToastService } from '../../core/notify/toast.service';
@@ -20,10 +20,7 @@ export interface TicketRun {
   live: boolean;
   /** The portfolio's stage, for the stamp's words (BROKER PAPER). */
   stage: string | null;
-  /** The portfolio's currency, when the list knows it. */
-  currency: string | undefined;
   tickets: TicketView[];
-  notional: number;
 }
 
 /**
@@ -48,16 +45,32 @@ export function ticketRuns(
         expiresAt: t.expires_at,
         live: book ? book.trading === 'live' : true,
         stage: book?.live_stage ?? null,
-        currency: book?.base_currency,
         tickets: [],
-        notional: 0,
       };
       byKey.set(key, run);
     }
     run.tickets.push(t);
-    run.notional += t.notional ?? 0;
   }
   return [...byKey.values()];
+}
+
+/** What a run's orders come to: one amount per currency they trade in. */
+export function runAmount(run: Pick<TicketRun, 'tickets'>): string {
+  return formatMoneyApart(
+    run.tickets.map((tk) => ({ amount: tk.notional ?? 0, currency: tk.currency })),
+  );
+}
+
+/** The run's costs, per currency too; not known while one order's cost is not. */
+function runCosts(run: Pick<TicketRun, 'tickets'>): TicketLine {
+  const costs = run.tickets.map((tk) => tk.estimated_costs);
+  const line = costsLine(totalCosts(costs), run.tickets[0]?.currency);
+  const mixed = new Set(run.tickets.map((tk) => tk.currency)).size > 1;
+  if (!mixed || totalCosts(costs) === null) return line;
+  const amount = formatMoneyApart(
+    run.tickets.map((tk) => ({ amount: tk.estimated_costs?.total ?? 0, currency: tk.currency })),
+  );
+  return { ...line, value: t('about {amount}', { amount }) };
 }
 
 /**
@@ -102,7 +115,10 @@ export class TicketActions {
   async approveRun(run: TicketRun): Promise<TicketView[] | 'declined' | null> {
     const n = run.tickets.length;
     const ok = await this.confirm.confirm({
-      title: t('Approve {n} orders in {portfolio}?', { n, portfolio: run.portfolioName }),
+      title:
+        n === 1
+          ? t('Approve 1 order in {portfolio}?', { portfolio: run.portfolioName })
+          : t('Approve {n} orders in {portfolio}?', { n, portfolio: run.portfolioName }),
       message: t(
         'Each order goes to your broker in the window before the next open. You can still stop trading from any page until then.',
       ),
@@ -115,8 +131,8 @@ export class TicketActions {
         lines: [
           { label: t('Portfolio'), value: run.portfolioName },
           { label: t('Orders'), value: String(n) },
-          { label: t('About'), value: formatMoney(run.notional, { currency: run.currency }) },
-          costsLine(totalCosts(run.tickets.map((tk) => tk.estimated_costs)), run.currency),
+          { label: t('About'), value: runAmount(run) },
+          runCosts(run),
           {
             label: t('Send by'),
             value: marketDateTime(run.expiresAt, run.tickets[0]?.exchange_time_zone),

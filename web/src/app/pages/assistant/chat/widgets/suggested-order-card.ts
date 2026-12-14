@@ -2,11 +2,17 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 
 import type { SuggestedOrder, SuggestedOrderStatus } from '../../../../api/assistant-events';
-import { formatMoney, formatNumber, formatPercent } from '../../../../core/format/format';
+import {
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  formatQuantity,
+  personZone,
+} from '../../../../core/format/format';
 import { ModeStamp } from '../../../../shared/ui/mode-stamp';
 import { SideTag } from '../../../../shared/ui/side-tag';
 import { COPY } from '../copy';
-import { DEFAULT_ZONE, dayMonth, shortTime } from '../message-time';
+import { dayMonth, shortTime } from '../message-time';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { msg, t } from '../../../../core/i18n/translate';
 
@@ -35,7 +41,7 @@ const VOID_REASON: Record<string, string> = {
 /** "PAPER buy 10 AAPL.US", the card's accessible name, stamp first (CHAT-A11Y-16). */
 export function orderName(o: SuggestedOrder): string {
   const side = o.side === 'sell' ? msg('sell') : msg('buy');
-  return COPY['C-ORD-1'](t(o.stamp), t(side), formatNumber(o.quantity), o.ticker);
+  return COPY['C-ORD-1'](t(o.stamp), t(side), formatQuantity(o.quantity), o.ticker);
 }
 
 /** The approvals deep link for one draft (CHAT-GENUI-1). */
@@ -317,7 +323,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
 export class SuggestedOrderCard {
   readonly order = input.required<SuggestedOrder>();
   readonly now = input(0);
-  readonly timeZone = input(DEFAULT_ZONE);
+  readonly timeZone = input(personZone());
   readonly busy = input(false);
   readonly discard = output<string>();
   /** Show the tool step a figure came from (CHAT-GENUI-9). */

@@ -29,13 +29,11 @@ def test_a_new_trader_walks_the_first_run_guide(browse, stack, viewport):
     v: Visit = browse(person)
     page = v.page
 
-    # Today offers the guide until the steps that matter are done (FR-01).
-    # The full card; its one-line form (place="line") folds in once set up.
-    card = page.locator("app-setup-card:not([place='line'])")
-    expect(card).to_contain_text("Get set up")
-    expect(card).to_contain_text("1 of 3 done")
-    card.get_by_role("link", name="Continue setup").click()
+    # With nothing yet, Today is one next step that opens the guide
+    # (FR-01, REQ-UX-TODAY-10).
+    page.locator("app-first-use").get_by_role("link", name="Follow a strategy").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Get set up")
+    expect(page.locator(".standfirst").first).to_contain_text("1 of 3 done")
     step = page.locator(".step.open")
     # The no-broker path comes first: follow a strategy, then alerts.
     expect(step).to_contain_text("Follow a strategy")

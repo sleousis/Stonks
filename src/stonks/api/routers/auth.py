@@ -191,6 +191,9 @@ class MeView(BaseModel):
     idle_sign_out_seconds: int | None = None
     #: The console language kept on the account; null follows the browser.
     language: UiLanguage | None = None
+    #: The IANA time zone on the account; null until one is set (then times
+    #: follow the browser, and messages use UTC).
+    timezone: str | None = None
 
 
 class MeUpdateRequest(BaseModel):
@@ -210,6 +213,19 @@ class LanguageRequest(BaseModel):
 
 class LanguageView(BaseModel):
     language: UiLanguage | None
+
+
+class TimezoneRequest(BaseModel):
+    #: An IANA name, such as ``Europe/Athens``.
+    timezone: str = Field(min_length=1, max_length=64)
+    #: True: only fill in an account that has no time zone yet (the console
+    #: sends the browser's once). Another choice stays.
+    only_if_unset: bool = False
+
+
+class TimezoneView(BaseModel):
+    #: The zone the account holds now.
+    timezone: str
 
 
 class AuthCheck(BaseModel):
@@ -420,6 +436,8 @@ class SignupRequest(_Secret):
     website: str | None = Field(default=None, max_length=500)
     #: The captcha widget's token, when a provider is on.
     captcha_token: str | None = Field(default=None, max_length=4096)
+    #: The browser's IANA time zone. An unknown one is ignored.
+    timezone: str | None = Field(default=None, max_length=64)
 
 
 class SignupAcceptedView(BaseModel):
@@ -467,6 +485,13 @@ class LegalDocumentView(BaseModel):
     version: int
     #: Markdown.
     text: str
+
+
+class ContactView(BaseModel):
+    """Who to write to about this Stonks."""
+
+    #: The address an admin set, or null when none is set.
+    email: str | None
 
 
 class ConsentView(BaseModel):
@@ -723,6 +748,7 @@ def sign_up(body: SignupRequest, request: Request, signup: SignupDep) -> SignupA
         accept_risk=body.accept_risk,
         honeypot=body.website,
         captcha_token=body.captcha_token,
+        timezone=body.timezone,
         ip=client_ip(request),
     )
     return SignupAcceptedView(status=status)
@@ -871,6 +897,13 @@ def legal_document(kind: LegalKind, signup: SignupDep) -> LegalDocumentView:
     )
 
 
+@public_router.get("/contact", response_model=ContactView, operation_id="getContact")
+def contact(signup: SignupDep) -> ContactView:
+    """The contact address of this server, for questions about Stonks or
+    personal data. Null when the admin has not set one."""
+    return ContactView(email=signup.settings.contact_email)
+
+
 # ---- the caller -------------------------------------------------------------------
 
 
@@ -918,6 +951,7 @@ def _me_view(principal: Principal, auth: AuthService) -> MeView:
         if principal.via == "session"
         else None,
         language=info.user.language,
+        timezone=info.user.timezone if info.user.timezone_set_at else None,
     )
 
 
@@ -931,6 +965,20 @@ def set_my_language(body: LanguageRequest, principal: PrincipalDep, auth: AuthDe
     """Keep the console language on your account (REQ-QUAL-I18N-9), so
     every browser you sign in on opens in it. Null follows the browser."""
     return LanguageView(language=auth.set_language(principal, body.language).language)
+
+
+@router.put(
+    "/me/timezone",
+    response_model=TimezoneView,
+    operation_id="setMyTimezone",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def set_my_timezone(body: TimezoneRequest, principal: PrincipalDep, auth: AuthDep) -> TimezoneView:
+    """Set your time zone (REQ-ACCT-ID-9). Every time you see, your quiet
+    hours and your daily summary follow it. 422 ``timezone_unknown`` for a
+    name that is not an IANA time zone."""
+    user = auth.set_timezone(principal, body.timezone, only_if_unset=body.only_if_unset)
+    return TimezoneView(timezone=user.timezone)
 
 
 def _consent_views(auth: AuthService, user_id: str) -> list[ConsentView]:

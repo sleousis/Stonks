@@ -142,6 +142,11 @@
         {{ (busy() ? copy.F8.busy : copy.F8.idle) | t }}
       </button>
       <p class="quiet-line">{{ copy.F9 | t }}</p>
+      <p class="quiet-line">
+        {{
+          'Times will show in {zone}. You can change that in your profile.' | t: { zone: zoneText }
+        }}
+      </p>
     </form>
   }
 

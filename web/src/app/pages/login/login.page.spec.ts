@@ -256,6 +256,31 @@ describe('LoginPage', () => {
     );
   });
 
+  it('says too many tries with the minutes, the same for any email (REQ-UX-SEC-4)', async () => {
+    const said: string[] = [];
+    for (const email of ['ann@example.com', 'nobody@example.com']) {
+      const el = render();
+      for (let i = 0; i < 6; i++) {
+        type(el, '#login-email', email);
+        type(el, '#login-password', 'nope');
+        submit(el);
+        const req = await nextRequest(controller, '/api/auth/login', 'POST');
+        if (i < 5) req.flush(problem(401, 'invalid_credentials'), UNAUTHORIZED);
+        else
+          req.flush(problem(429, 'too_many_attempts'), {
+            status: 429,
+            statusText: 'Too Many Requests',
+            headers: { 'Retry-After': '840' },
+          });
+        await settle();
+      }
+      said.push(el.querySelector('[role="alert"]')!.textContent!.trim());
+      expect(el.querySelector<HTMLInputElement>('#login-email')!.value).toBe(email);
+    }
+    expect(said[0]).toBe('Too many tries. Wait 14 minutes, then try again.');
+    expect(said[1]).toBe(said[0]);
+  });
+
   describe('when sign-in cannot reach Stonks', () => {
     const UNREACHABLE = "Can't reach Stonks. Check your connection or Tailscale, then try again.";
 

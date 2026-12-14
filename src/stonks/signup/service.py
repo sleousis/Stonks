@@ -41,6 +41,7 @@ from stonks.auth.passwords import MAX_LENGTH, MIN_LENGTH
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.auth.service import AuthService, SessionInfo, UserAuthInfo
+from stonks.core.zones import DEFAULT_ZONE, known_zone
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
 from stonks.signup import mailer as mails
@@ -175,9 +176,13 @@ class SignupService:
         accept_risk: bool,
         honeypot: str | None = None,
         captcha_token: str | None = None,
+        timezone: str | None = None,
         ip: str | None = None,
     ) -> SignupStatus:
+        """``timezone`` is the browser's IANA zone. One this server does not
+        know is left out: it never stops a sign-up."""
         s = self._settings()
+        zone = known_zone(timezone)
         email_works = self.mailer.available
         neutral: SignupStatus = "check_email" if email_works else "awaiting_approval"
         with self._state() as state:
@@ -221,15 +226,15 @@ class SignupService:
         with self._state() as state:
             existing = self._by_email(state, address)
             if existing is not None:
-                self._existing(state, s, existing, name, password_hash)
+                self._existing(state, s, existing, name, password_hash, zone)
                 return neutral
             try:
-                self._create(state, s, address, name, password_hash, ip)
+                self._create(state, s, address, name, password_hash, ip, zone)
             except sqlite3.IntegrityError:
                 # A parallel sign-up with the same email won the UNIQUE.
                 existing = self._by_email(state, address)
                 if existing is not None:
-                    self._existing(state, s, existing, name, password_hash)
+                    self._existing(state, s, existing, name, password_hash, zone)
             return neutral
 
     def _create(
@@ -240,6 +245,7 @@ class SignupService:
         name: str,
         password_hash: str,
         ip: str | None,
+        timezone: str | None = None,
     ) -> SignupStatus:
         limits = self._limits(state, s)
         user_id = f"usr_{uuid.uuid4().hex[:12]}"
@@ -257,18 +263,21 @@ class SignupService:
             status: SignupStatus = "awaiting_approval" if reason == "no_email" else "check_email"
             state.execute(
                 "INSERT INTO users (id, kind, email, display_name, role, timezone, created_at,"
-                " password_hash, password_changed_at, origin, approval, approval_reason)"
-                " VALUES (?, 'human', ?, ?, ?, 'UTC', ?, ?, ?, 'self', ?, ?)",
+                " password_hash, password_changed_at, origin, approval, approval_reason,"
+                " timezone_set_at)"
+                " VALUES (?, 'human', ?, ?, ?, ?, ?, ?, ?, 'self', ?, ?, ?)",
                 [
                     user_id,
                     address,
                     name,
                     role.value,
+                    timezone or DEFAULT_ZONE,
                     _iso(now),
                     password_hash,
                     _iso(now),
                     "pending" if reason else None,
                     reason,
+                    _iso(now) if timezone else None,
                 ],
             )
             actor = f"user:{user_id}"
@@ -298,7 +307,13 @@ class SignupService:
         return status
 
     def _existing(
-        self, state: SqliteState, s: SignupSettings, user: User, name: str, password_hash: str
+        self,
+        state: SqliteState,
+        s: SignupSettings,
+        user: User,
+        name: str,
+        password_hash: str,
+        timezone: str | None = None,
     ) -> None:
         """The address has an account. An unconfirmed self-service account
         takes this sign-up's name and password and gets a fresh link; any
@@ -327,6 +342,11 @@ class SignupService:
                     " mfa_failures = 0, mfa_locked_at = NULL WHERE id = ?",
                     [name, user.id],
                 )
+                if timezone:
+                    state.execute(
+                        "UPDATE users SET timezone = ?, timezone_set_at = ? WHERE id = ?",
+                        [timezone, _iso(self._now()), user.id],
+                    )
                 state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user.id])
                 AuditLog(state).record(actor, "signup.replaced", "user", user.id)
                 self._send_verify(state, s, user.id, user.email, name)

@@ -49,7 +49,7 @@ export function clock(ms: number, timeZone: string, locale = 'en-GB'): string {
     return new Intl.DateTimeFormat('en-GB', {
       hour: '2-digit',
       minute: '2-digit',
-      timeZone: 'Europe/Berlin',
+      timeZone: 'UTC',
     }).format(ms);
   }
 }

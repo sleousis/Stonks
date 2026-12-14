@@ -1,0 +1,11 @@
+kind = "better"
+link = "/profile"
+audience = "admins"
+
+[title]
+en = "Give each program its own key"
+el = "Δώστε σε κάθε πρόγραμμα το δικό του κλειδί"
+
+[body]
+en = "If your own programs reach Stonks with the one shared key from its first setup, that key stops working in the next numbered version. Make a separate key for each program in your profile before you update."
+el = "Αν δικά σας προγράμματα συνδέονται στο Stonks με το ένα κοινό κλειδί της αρχικής ρύθμισης, αυτό θα σταματήσει να λειτουργεί στην επόμενη αριθμημένη έκδοση. Φτιάξτε στο προφίλ σας ένα ξεχωριστό κλειδί για κάθε πρόγραμμα πριν από την ενημέρωση."

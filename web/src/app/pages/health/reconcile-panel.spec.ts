@@ -4,6 +4,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { ReconcileReportView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ReconcilePanel, itemWords, kindWords, reconcileState } from './reconcile-panel';
 
 function report(over: Partial<ReconcileReportView> = {}): ReconcileReportView {
@@ -91,6 +92,14 @@ describe('ReconcilePanel', () => {
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('names the portfolio, never its id (REQ-UX-COPY-4)', async () => {
+    const ctx = TestBed.inject(PortfolioContextService);
+    vi.spyOn(ctx, 'nameOf').mockImplementation((id) => (id === 'pf_live' ? 'Growth' : 'Portfolio'));
+    const el = await render([report()]);
+    expect(el.querySelector('.report-head')?.textContent).toContain('Growth');
+    expect(el.textContent).not.toContain('pf_');
+  });
 
   it('stays hidden while there is no report', async () => {
     const el = await render([]);

@@ -107,6 +107,7 @@ Every journey runs twice, on a desktop (1280 by 800) and on a phone (375 by 812)
 | Backup | Back up now finishes and shows in the backup list |
 | Tenant isolation | The trader gets 404 for the admin's book and sees only their own value and orders |
 | Data pages | An admin starts an update, reads the backfill and the universes with 44px controls, and finds a price the checks set aside. A trader reads which buy our data held back, why, and for which portfolio |
+| Phone rules | `test_phone_rules.py` opens every page at 360 and 430 px wide, and the money and research pages again with something on them: a waiting ticket, an order with errors, a halt, screen results, calendar tables, a payoff. None scrolls sideways, every control is at least 44 x 44 px, and nothing shows only on hover. The measurements are in `tests/e2e/phone_rules.py`, proven on planted faults |
 | Empty install | On its own stack with nothing loaded, the Data page and the setup guide say so and name the one step: an admin adds a key and loads prices, anyone else asks an admin |
 | No broker | On its own stack with no broker, no connection and a Telegram bot whose sends land in a file: a Studio draft is tested, put on trial, approved with the override and followed in Alerts only, Telegram is linked and kept for signals only, and after a trading run the signal is in the feed and in Telegram while no order or fill exists ([without-a-broker.md](without-a-broker.md)) |
 

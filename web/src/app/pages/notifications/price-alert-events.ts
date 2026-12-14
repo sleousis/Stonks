@@ -126,7 +126,7 @@ export class PriceAlertEvents {
 
   protected readonly columns: TableColumn<PriceAlertEventView>[] = [
     { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
-    { key: 'price', label: msg('Price'), format: 'number' },
+    { key: 'price', label: msg('Price'), format: 'price', currency: (e) => e.currency },
     { key: 'detail', label: msg('What happened'), value: (e) => t(e.detail) },
     {
       key: 'rule_id',

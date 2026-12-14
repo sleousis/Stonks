@@ -1,0 +1,11 @@
+kind = "new"
+link = "/strategies"
+audience = "admins"
+
+[title]
+en = "Download the list of strategies"
+el = "Κατεβάστε τη λίστα με τις στρατηγικές"
+
+[body]
+en = "You can now download every strategy with who approved it and when its next review is due, or the full history of one strategy. Strategies nobody uses with real money now need a review less often."
+el = "Μπορείτε πλέον να κατεβάσετε όλες τις στρατηγικές, με το ποιος τις ενέκρινε και πότε είναι ο επόμενος έλεγχός τους, ή όλο το ιστορικό μιας στρατηγικής. Όσες δεν χρησιμοποιούνται με πραγματικά χρήματα χρειάζονται πλέον έλεγχο πιο σπάνια."

@@ -30,6 +30,7 @@ import { ToolGroup } from './tools/tool-group';
 import { SuggestedOrderCard } from './widgets/suggested-order-card';
 import { WidgetHost } from './widgets/widget-host';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { personZone } from '../../../core/format/format';
 
 /** The tool rows, widgets and orders of one tools part, in call order. */
 export function partTools(ids: readonly string[], tools: Record<string, ToolRow>): ToolRow[] {
@@ -246,7 +247,7 @@ export class MessageAnswer {
   readonly live = input(false);
   /** The turn this page watched live: its groups stay open, its summary shows (F6, C-LIVE-2). */
   readonly watched = input(false);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   readonly isAdmin = input(false);
   readonly maxSteps = input(8);
   readonly fetchFull = input<((id: string) => Promise<string | null>) | null>(null);

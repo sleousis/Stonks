@@ -10,6 +10,18 @@ export function formatR(value: number | null | undefined): string {
   return `${r > 0 ? '+' : ''}${r.toFixed(1)}R`;
 }
 
+/** Closed trades a journal figure leaves out for want of a rate: how many, and why. */
+export function unconvertedText(v: {
+  unconverted: number;
+  fx_missing: readonly string[];
+  base_currency: string;
+}): string {
+  const values = { n: v.unconverted, from: v.fx_missing.join(', '), to: v.base_currency };
+  return v.unconverted === 1
+    ? t('1 trade is left out: no exchange rate from {from} to {to}.', values)
+    : t('{n} trades are left out: no exchange rate from {from} to {to}.', values);
+}
+
 /** An excursion or efficiency as a percent, or the empty mark. */
 export function formatShare(value: number | null | undefined, signed = false): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return MISSING;
