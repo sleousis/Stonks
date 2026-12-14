@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import time
+from threading import Event
 from typing import Any
 
 import pytest
@@ -107,13 +108,15 @@ def test_send_is_202_and_the_answer_streams_into_the_log(app, client, people, mo
 
 def test_a_second_message_queues_then_starts_by_itself(app, client, people, model):
     alice = people["alice"]
-    model.turns = [Script(text="first", delay=0.5), Script(text="second")]
+    answer = Event()
+    model.turns = [Script(text="first", gate=answer), Script(text="second")]
     cid = _chat(client, alice["headers"])
     first = _send(client, alice["headers"], cid, "one", "c-00000001").json()
     queued = _send(client, alice["headers"], cid, "two", "c-00000002")
     assert queued.status_code == 202
     q = queued.json()
     assert q["message"] is None and q["queueItem"]["state"] == "queued"
+    answer.set()
     _wait(app, first["turn"]["id"])
     _idle(app, alice["id"])
     detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
@@ -123,7 +126,8 @@ def test_a_second_message_queues_then_starts_by_itself(app, client, people, mode
 
 def test_queue_edit_and_remove(app, client, people, model):
     alice = people["alice"]
-    model.turns = [Script(text="slow", delay=0.8)]
+    answer = Event()
+    model.turns = [Script(text="slow", gate=answer)]
     cid = _chat(client, alice["headers"])
     first = _send(client, alice["headers"], cid, "one", "c-00000001").json()
     item = _send(client, alice["headers"], cid, "two", "c-00000002").json()["queueItem"]
@@ -134,6 +138,7 @@ def test_queue_edit_and_remove(app, client, people, model):
     gone = client.delete(f"{API}/{cid}/queue/{item['id']}", headers=alice["headers"])
     assert gone.status_code == 204
     assert client.get(f"{API}/{cid}/queue", headers=alice["headers"]).json()["items"] == []
+    answer.set()
     _wait(app, first["turn"]["id"])
 
 
@@ -141,13 +146,15 @@ def test_chat_queue_2_a_row_open_for_editing_waits_until_released(app, client, p
     """CHAT-QUEUE-2: a queued row held for editing never starts under the person's
     hands. The hold shows as waiting_edit; Save (the patch) or a release lets it go."""
     alice = people["alice"]
-    model.turns = [Script(text="first", delay=1.5), Script(text="second")]
+    answer = Event()
+    model.turns = [Script(text="first", gate=answer), Script(text="second")]
     cid = _chat(client, alice["headers"])
     first = _send(client, alice["headers"], cid, "one", "c-00000001").json()
     item = _send(client, alice["headers"], cid, "two", "c-00000002").json()["queueItem"]
     held = client.post(f"{API}/{cid}/queue/{item['id']}/hold", headers=alice["headers"])
     assert held.status_code == 200, held.text
     assert held.json()["state"] == "waiting_edit"
+    answer.set()
     _wait(app, first["turn"]["id"])
     time.sleep(0.3)
     store = app.state.services.assistant_chat.store
@@ -165,7 +172,8 @@ def test_chat_queue_2_a_row_open_for_editing_waits_until_released(app, client, p
 
 def test_chat_queue_2_releasing_a_hold_without_saving_starts_the_row(app, client, people, model):
     alice = people["alice"]
-    model.turns = [Script(text="first", delay=1.5), Script(text="second")]
+    answer = Event()
+    model.turns = [Script(text="first", gate=answer), Script(text="second")]
     cid = _chat(client, alice["headers"])
     first = _send(client, alice["headers"], cid, "one", "c-00000001").json()
     item = _send(client, alice["headers"], cid, "two", "c-00000002").json()["queueItem"]
@@ -173,6 +181,7 @@ def test_chat_queue_2_releasing_a_hold_without_saving_starts_the_row(app, client
         client.post(f"{API}/{cid}/queue/{item['id']}/hold", headers=alice["headers"]).status_code
         == 200
     )
+    answer.set()
     _wait(app, first["turn"]["id"])
     gone = client.delete(f"{API}/{cid}/queue/{item['id']}/hold", headers=alice["headers"])
     assert gone.status_code == 204

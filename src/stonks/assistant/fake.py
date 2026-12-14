@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
+from threading import Event
 from typing import Any
 
 import anyio
@@ -36,6 +37,8 @@ class Script:
     error: str | None = None
     #: Sleep this long first (timeout tests).
     delay: float = 0.0
+    #: Answer only once the test sets this, however slow the machine is.
+    gate: Event | None = None
     #: Thinking streamed before the answer, one chunk per word (only when
     #: the model thinks, unless ``thinks_anyway``).
     thinking: str = ""
@@ -82,6 +85,8 @@ class FakeChatModel(ChatModel):
         script = self.turns.pop(0) if self.turns else Script(text="done")
         if script.delay:
             await anyio.sleep(script.delay)
+        while script.gate is not None and not script.gate.is_set():  # noqa: ASYNC110 (set from the test thread)
+            await anyio.sleep(0.01)
         if script.error is not None:
             raise ModelError(script.error)
         thinks = (self.thinking and self.supports_thinking) or script.thinks_anyway
