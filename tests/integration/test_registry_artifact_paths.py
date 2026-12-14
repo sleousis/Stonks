@@ -15,7 +15,7 @@ import pytest
 
 from stonks.ops.backup import DataPaths, create_backup
 from stonks.ops.restore import restore_backup
-from stonks.registry.store import StrategyRegistry
+from stonks.registry.store import ArtifactChangedError, StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.momentum import Momentum
@@ -85,7 +85,7 @@ def test_a_legacy_absolute_path_outside_the_artifacts_folder_is_not_loaded(tmp_p
 
         [handle] = reg.list_all()
         assert handle.artifact_path == tmp_path / "artifacts" / sid
-        with pytest.raises(FileNotFoundError):
+        with pytest.raises(ArtifactChangedError):
             reg.load(sid)
         shutil.move(elsewhere, tmp_path / "artifacts" / sid)
         assert reg.load(sid).params["lookback_days"] == 20

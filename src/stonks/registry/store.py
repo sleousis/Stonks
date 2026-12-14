@@ -15,6 +15,7 @@ are always allowed but need a reason.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import importlib
 import json
@@ -431,8 +432,9 @@ class StrategyRegistry:
     def verify_files(self, strategy_id: str, what: str, path: Path, sha256: str | None) -> None:
         """Check where the bundle is, then what it holds. The folder comes
         first: the hash reads every file, and must not follow a link out of
-        the artifacts folder. A missing folder is left to the hash."""
-        if path.is_dir():
+        the artifacts folder. A path outside is refused even when nothing is
+        there. A missing folder in the right place is left to the hash."""
+        with contextlib.suppress(FileNotFoundError):
             self.trusted_path(strategy_id, path)
         verify_bundle(what, path, sha256)
 

@@ -17,7 +17,7 @@ import pytest
 
 from stonks.registry.artifact import ArtifactBundle, UntrustedArtifact
 from stonks.registry.ids import UnsafeStrategyId
-from stonks.registry.store import StrategyRegistry
+from stonks.registry.store import ArtifactChangedError, StrategyRegistry
 from stonks.registry.versions import ModelVersionRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.momentum import Momentum
@@ -118,7 +118,18 @@ def test_a_bundle_outside_the_artifacts_folder_is_never_loaded(registry, state, 
     _point_at(state, sid, str(elsewhere))
     [handle] = registry.list_all()  # the list still works
     assert handle.artifact_path == tmp_path / "artifacts" / sid
+    with pytest.raises(ArtifactChangedError):
+        registry.load(sid)
+    # a bundle stored before hashes were kept is missing, not changed
+    state.execute("UPDATE strategies SET artifact_sha256 = NULL WHERE id = ?", [sid])
     with pytest.raises(FileNotFoundError):
+        registry.load(sid)
+
+
+def test_a_path_that_climbs_out_is_refused_even_when_nothing_is_there(registry, state):
+    sid = registry.register(_momentum(), reports=[])
+    _point_at(state, sid, "../evil")
+    with pytest.raises(UntrustedArtifact, match="outside"):
         registry.load(sid)
 
 
