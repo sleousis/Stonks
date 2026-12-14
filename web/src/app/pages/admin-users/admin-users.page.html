@@ -178,9 +178,11 @@
             <span class="avatar" aria-hidden="true">{{ initials(u) }}</span>
             <span class="who-text">
               <span class="name">
-                {{ u.display_name }}
+                <a class="person-link" [routerLink]="['/admin/users', u.id]">{{
+                  u.display_name
+                }}</a>
                 @if (u.id === myId()) {
-                  <span class="muted">{{ '(you)' | t }}</span>
+                  <span class="muted you">{{ '(you)' | t }}</span>
                 }
               </span>
               <span class="email">{{ u.email ?? ('No email' | t) }}</span>
@@ -203,6 +205,21 @@
             <app-status-pill status="warn" tone="warn" [label]="'No authenticator' | t" />
           } @else {
             <span class="muted">{{ 'Active' | t }}</span>
+          }
+        </ng-template>
+        <ng-template appCell="attention" [appCellOf]="sorted()" let-u>
+          @if (needs(u); as n) {
+            <a class="needs" [routerLink]="['/admin/users', u.id]">
+              <app-status-pill
+                [status]="n.blocked ? 'error' : 'warn'"
+                [tone]="n.blocked ? 'negative' : 'warn'"
+                [label]="needsWords(n)"
+              />
+            </a>
+          } @else if (attention.hasValue()) {
+            <span class="muted words">{{ 'Nothing to fix' | t }}</span>
+          } @else {
+            <span class="muted">–</span>
           }
         </ng-template>
         <ng-template appCell="last_seen" [appCellOf]="sorted()" let-u>
@@ -241,12 +258,15 @@
                 role="group"
                 [attr.aria-label]="'Actions for {name}' | t: { name: u.display_name }"
               >
+                <a class="btn" [routerLink]="['/admin/users', u.id]">{{
+                  'Open {name}' | t: { name: u.display_name }
+                }}</a>
                 <button
                   type="button"
                   class="btn"
                   [disabled]="busy() === u.id || u.id === myId()"
                   [attr.aria-label]="'Reset password for {name}' | t: { name: u.display_name }"
-                  (click)="openReset(u)"
+                  (click)="resetting.set(u)"
                 >
                   {{ 'Reset password' | t }}
                 </button>
@@ -303,81 +323,7 @@
   </section>
 }
 
-<app-sheet
-  [open]="!!resetting()"
-  labelledBy="reset-title"
-  describedBy="reset-message"
-  (dismiss)="closeReset()"
->
-  @if (resetting(); as u) {
-    <form
-      id="reset-password-form"
-      class="sheet-form"
-      (submit)="$event.preventDefault(); resetPassword()"
-      novalidate
-    >
-      <h2 id="reset-title">
-        {{ 'Reset the password for {name}?' | t: { name: u.display_name } }}
-      </h2>
-      <p id="reset-message" class="sheet-message">
-        {{
-          'They are signed out everywhere and their API tokens stop working. Share the new password privately.'
-            | t
-        }}
-      </p>
-      <div class="field">
-        <label for="reset-password">{{ 'New password' | t }}</label>
-        <div class="with-button">
-          <input
-            id="reset-password"
-            class="input"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            data-1p-ignore
-            data-lpignore="true"
-            data-form-type="other"
-            aria-describedby="reset-password-hint"
-            [type]="showResetPassword() ? 'text' : 'password'"
-            [value]="newPassword()"
-            (input)="newPassword.set($any($event.target).value)"
-          />
-          <button
-            type="button"
-            class="btn"
-            [attr.aria-pressed]="showResetPassword()"
-            [attr.aria-label]="showResetPassword() ? ('Hide password' | t) : ('Show password' | t)"
-            (click)="showResetPassword.set(!showResetPassword())"
-          >
-            {{ showResetPassword() ? ('Hide' | t) : ('Show' | t) }}
-          </button>
-        </div>
-        <div class="pw-tools">
-          <button type="button" class="btn btn-ghost" (click)="generateResetPassword()">
-            {{ 'Generate' | t }}
-          </button>
-          @if (newPassword()) {
-            <app-copy-button [text]="newPassword()" [label]="'password' | t" />
-          }
-        </div>
-        <span id="reset-password-hint" class="hint">{{
-          'At least {n} characters.' | t: { n: passwordMin }
-        }}</span>
-      </div>
-      <div class="sheet-actions">
-        <button type="button" class="btn" (click)="closeReset()">{{ 'Cancel' | t }}</button>
-        <button
-          type="submit"
-          class="btn btn-danger"
-          [disabled]="!canReset()"
-          [attr.aria-busy]="resetBusy()"
-        >
-          {{ 'Reset password' | t }}
-        </button>
-      </div>
-    </form>
-  }
-</app-sheet>
+<app-reset-password-sheet [person]="resetting()" (closed)="resetting.set(null)" />
 
 <app-sheet
   [open]="!!granting()"
