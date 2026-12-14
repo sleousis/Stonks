@@ -22,7 +22,15 @@ disabled, ``deleted_at`` set) is the pseudonymous id the kept rows point
 at. Every portfolio's orders and fills (simulated ones are archived and
 renamed ``Deleted portfolio <id>``) for the tax and journal history; the
 feed (``alerts``); ``audit_log`` and ``consents`` (append only); registered
-strategies and universes in the shared catalog.
+strategies in the shared catalog; jobs (they name only the pseudonymous id).
+
+What passes on (REQ-DATA-GOV-6, REQ-UNIV-OPEN-6): the universes the person
+made. Lab runs, screens and the daily tick may name them, so they are
+never deleted. Each passes to an admin (the admin who deleted the account,
+else the longest-serving active admin) and keeps its sharing switch. The
+audit row lists them. Market data and ingest runs are global and are never
+touched here.
+
 
 With a mailer, the person gets one last security email at the address the
 account had, saying the account was deleted (REQ-ACCT-REG-18). It is
@@ -218,6 +226,7 @@ class AccountErasure:
                 "user",
                 user_id,
                 details={"by": by, "kept": list(KEPT), "areas": areas}
+                | ctx.details
                 | ({"reason": reason} if reason else {}),
                 ip=ip,
             )

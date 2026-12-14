@@ -17,13 +17,17 @@ logic lives here, and heavy imports stay inside the functions so
   commands only the app itself can do.
 - :class:`ExitCode` is the one table of exit codes (REQ-API-CLI-18). The
   same table is in docs/operations.md "Exit codes".
+- :func:`shell_actor_name` names the shell user in audit rows, and
+  :func:`audit_shell` writes one audit row for a shell command that
+  changed stored data by hand (P41).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
 from enum import IntEnum
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import typer
@@ -181,3 +185,34 @@ def parse_day(value: str | None, flag: str) -> date | None:
 def split_csv(value: str | None) -> list[str]:
     """A comma-separated option as a list, items stripped, empty ones dropped."""
     return [item.strip() for item in (value or "").split(",") if item.strip()]
+
+
+def audit_shell(
+    state_path: str | Path,
+    action: str,
+    target_kind: str,
+    target_id: str | None,
+    details: Mapping[str, Any] | None = None,
+) -> bool:
+    """One ``audit_log`` row under :func:`shell_actor_name` in the state DB at
+    ``state_path`` (migrated first). The change it records is already
+    made, so a row that cannot be written is a warning, never a failed
+    command. ``True`` when the row was written."""
+    from stonks.accounts.audit import AuditLog
+    from stonks.logging import get_logger
+    from stonks.store.state import SqliteState
+
+    try:
+        Path(state_path).parent.mkdir(parents=True, exist_ok=True)
+        with SqliteState(state_path) as state:
+            state.migrate()
+            AuditLog(state).record(
+                shell_actor_name(), action, target_kind, target_id, details=details
+            )
+    except Exception as exc:
+        get_logger("stonks.cli").error(
+            "cli.audit_failed", action=action, error_type=type(exc).__name__, error=str(exc)
+        )
+        typer.echo(f"warning: the audit row for {action} was not written ({exc})", err=True)
+        return False
+    return True

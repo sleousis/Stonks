@@ -20,6 +20,7 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { SymbolChanges } from './symbol-changes';
 import { UniverseEditor } from './universe-editor';
 import { KIND_LABEL, isStale, readFileText } from './universe-form';
 import { msg, t } from '../../core/i18n/translate';
@@ -49,6 +50,7 @@ type KindFilter = 'all' | UniverseView['kind'];
     NumPipe,
     PermissionNote,
     UniverseEditor,
+    SymbolChanges,
   ],
   templateUrl: './universes.page.html',
   styleUrl: './universes.page.scss',
@@ -66,6 +68,8 @@ export class UniversesPage {
   protected readonly isAdmin = computed(() => this.session.can('operations.run'));
 
   protected readonly universes = resource({ loader: () => this.api.list() });
+  /** The Symbol changes section is open (its list loads then). */
+  protected readonly symbolsOpen = signal(false);
 
   protected readonly universeKey = (u: UniverseView) => u.id;
 

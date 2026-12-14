@@ -157,6 +157,52 @@ def test_erasure_scrubs_the_person_and_keeps_the_audit_trail(db, tmp_path):
         assert "account.deleted" in actions
 
 
+def test_erasure_hands_the_persons_universes_to_an_admin(db, tmp_path):
+    """REQ-DATA-GOV-6, REQ-UNIV-OPEN-6: universes outlive their maker. They
+    pass to an admin, keep their sharing, and the audit row names them."""
+    uid = add_user(db, "maker@example.com", Role.TRADER)
+    admin = add_user(db, "boss@example.com", Role.ADMIN)
+    with SqliteState(db) as state:
+        for universe_id, shared in (("mine", 0), ("ours", 1)):
+            state.execute(
+                "INSERT INTO universe_access (universe_id, owner_id, shared, created_at,"
+                " updated_at) VALUES (?, ?, ?, ?, ?)",
+                [universe_id, uid, shared, NOW.isoformat(), NOW.isoformat()],
+            )
+        AccountErasure(state, clock=lambda: NOW, data_dir=tmp_path).erase(
+            uid, actor=f"user:{admin}", by="admin"
+        )
+        rows = state.sql("SELECT universe_id, owner_id, shared FROM universe_access ORDER BY 1")
+        audit = state.sql(
+            "SELECT actor, details_json FROM audit_log WHERE action = 'account.deleted'"
+        )[0]
+    assert {r["universe_id"]: (r["owner_id"], r["shared"]) for r in rows} == {
+        "mine": (admin, 0),
+        "ours": (admin, 1),
+    }
+    details = json.loads(audit["details_json"])
+    assert audit["actor"] == f"user:{admin}"  # the person who deleted the account
+    assert details["universes_to"] == admin
+    assert details["universes"] == ["mine", "ours"]
+
+
+def test_a_self_deletion_hands_universes_to_an_active_admin(db, tmp_path):
+    uid = add_user(db, "maker@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        state.execute(
+            "INSERT INTO universe_access (universe_id, owner_id, shared, created_at,"
+            " updated_at) VALUES ('mine', ?, 0, ?, ?)",
+            [uid, NOW.isoformat(), NOW.isoformat()],
+        )
+        AccountErasure(state, clock=lambda: NOW, data_dir=tmp_path).erase(
+            uid, actor=f"user:{uid}", by="self"
+        )
+        owner = state.sql("SELECT owner_id FROM universe_access")[0]["owner_id"]
+        role = state.sql("SELECT role, status FROM users WHERE id = ?", [owner])[0]
+    assert owner != uid
+    assert (role["role"], role["status"]) == ("admin", "active")
+
+
 def test_the_last_admin_cannot_be_erased(db):
     admin = "usr_owner"  # the migrated state's only admin
     with SqliteState(db) as state, pytest.raises(ErasureRefused) as exc:
