@@ -222,6 +222,9 @@ class FakeApp:
         self.drain_mode = "drained"
         self.exits_on_request = True
         self.backup_fails = False
+        self.prepare_fails = False
+        #: What happens while the backup is prepared (it takes a while).
+        self.while_preparing: Callable[[], None] | None = None
         self.has_token = True
         self.readiness_fails = False
         self.current_drain: DrainStatus | None = None
@@ -441,7 +444,18 @@ class FakeApp:
         self._need_up("roster")
         return self.roster_value
 
-    def backup(self, clock, *, drain_id: str | None, timeout_s: float) -> str:
+    def prepare_backup(self, clock, *, timeout_s: float, stall_s: float, on_wait=None) -> bool:
+        self._need_up("prepare")
+        self.events.append("prepare backup")
+        if self.while_preparing is not None:
+            self.while_preparing()
+        if self.prepare_fails:
+            raise BackupFailed("preparing the backup failed: the disk is full")
+        return True
+
+    def backup(
+        self, clock, *, drain_id: str | None, timeout_s: float, stall_s=None, on_wait=None
+    ) -> str:
         self._need_up("backup")
         self.events.append(f"backup drain={drain_id}")
         if self.backup_fails:

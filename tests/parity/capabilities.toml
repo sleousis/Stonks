@@ -1412,6 +1412,7 @@ routes = [
   "GET /api/deploy/readiness",
   "POST /api/deploy/banner",
   "POST /api/deploy/backup",
+  "POST /api/deploy/backup/prepare",
   "GET /api/deploy/backup/{job_id}",
   "POST /api/deploy/backup/{job_id}/verify",
 ]

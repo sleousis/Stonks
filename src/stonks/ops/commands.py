@@ -22,6 +22,7 @@ from stonks.ops.backup import (
     configured_target,
     expired_backups,
     run_configured_backup,
+    sweep_deleted,
     verify_backup,
 )
 from stonks.ops.restore import RestoreError, restore_backup
@@ -177,6 +178,9 @@ def backup(
     for old in result.pruned:
         _audit(settings, "backup.prune", old, "succeeded", kept=result.ref.id, reason=PRUNE_REASON)
         typer.echo(f"pruned {old}")
+    if not no_prune:
+        # The backup is done. This process ends now, so it removes the files itself.
+        sweep_deleted(target.root)
 
 
 @app.command()

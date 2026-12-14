@@ -938,7 +938,7 @@ Start the task again, open `http://127.0.0.1:8001`, sign in and set up the secon
 
 With the deployer installed (section 8), an upgrade needs no hands. Every update follows this order:
 
-1. Drain: new work is held and the backfill pauses between two write batches.
+1. Drain: new work is held and the backfill pauses between two write batches. Before an update that changes the lake, the app first links the bar files for the backup while it still works.
 2. Back up what the update can change, and verify the copy. An update without a database change takes no backup.
 3. Start the new version and check its health. The backfill resumes by itself.
 4. Keep that backup until the new version has passed one full trading day.
@@ -1045,6 +1045,7 @@ flowchart LR
 | `releases\<sha>\` | One built release per commit: source, `.venv`, `web\dist` |
 | `current.json`, `previous.json` | Which release runs, and the one before |
 | `state.json`, `history.jsonl` | What the deployer does now, and one line per update. The Deploys page reads them. |
+| `backup_retry.json` | The last backup failed: why, and when the next try is. A good backup removes it. |
 | `control\inbox\` | Commands from the console and the CLI |
 | `control\hold`, `control\stop` | The launcher waits while one exists |
 | `bin\` | `supervisor.ps1`, `run-app.ps1`, `restart-app.ps1` |
@@ -1085,7 +1086,11 @@ After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sy
 3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
 4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now. An app that is still starting (after a reboot its `db init` can take minutes, and `serve` needs a moment more before it answers) also puts the update off: the deployer never switches `current.json` under it, because the launcher only reads it again once that app exits. Before the build the update just waits. At the drain step it waits up to the db init plus health limits (11 minutes by default) for the app to serve, then drains and restarts it as usual. The reason shows on the Deploys page and in the journal.
 5. Drains the app: new jobs are held, running work reaches a safe point, nothing is killed. If the drain is not done in 10 minutes it is lifted and the update put off.
-6. Backs up what the release can change. No new migration: no backup, a rollback just starts the previous release. Only state migrations: once the app has exited, the deployer copies `state.sqlite` into `snapshots\state-<deploy id>` in the deploy home (seconds). A lake migration: a full verified backup through the app (on a big Parquet lake this takes hours, so such a deploy may be put off).
+6. Backs up what the release can change. No new migration: no backup, a rollback just starts the previous release. Only state migrations: once the app has exited, the deployer copies `state.sqlite` into `snapshots\state-<deploy id>` in the deploy home (seconds). A lake migration: a full verified backup through the app, in two parts. **Before** step 5 the app links the bar files for it while it still works (`bars.spare`, see [operations.md](operations.md#backups-and-restore)), and the deployer then asks again whether a restart is safe. **After** the drain the backup links only what changed since, copies the two databases and checks itself, which takes minutes.
+
+   The deployer watches how far the backup is. One that stands still for 20 minutes (`backup_stall_seconds`) has failed. One that moves may go on, up to 1 hour while the app is drained (`backup_timeout_seconds`) and up to 6 hours before the drain (`backup_prepare_timeout_seconds`).
+
+   After a failed backup the running version goes on, and no update tries another backup for 1 hour, then 2, 4 and at most 12 (`backup_retry_minutes`, `backup_retry_max_minutes`), also when something new is merged. The reason and the time of the next try show on the Deploys page. Deploy now does not wait. Each figure can be set in `deploy.toml`.
 7. The drained app exits by itself (code 75). The deployer switches `current.json`, and the launcher starts the new release.
 8. Health gate: `/api/health` answers within 60 s, the app reports the new commit with every migration applied, and stays healthy for 2 minutes. Then held and parked work resumes and admins get a notice listing it.
 
