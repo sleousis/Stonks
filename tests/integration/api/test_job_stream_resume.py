@@ -18,16 +18,20 @@ from tests.integration.app.conftest import AUTH
 def _events(client: TestClient, url: str, **kw) -> list[tuple[str, str, dict]]:
     """``(event, id, data)`` for each event of the stream."""
     found: list[tuple[str, str, dict]] = []
-    name, ident = "message", ""
+    name, ident, data = "message", "", None
     with client.stream("GET", url, **kw) as resp:
         assert resp.status_code == 200, resp.read()
-        for line in resp.iter_lines():
+        for line in [*resp.iter_lines(), ""]:
             if line.startswith("event:"):
                 name = line[len("event:") :].strip()
             elif line.startswith("id:"):
                 ident = line[len("id:") :].strip()
             elif line.startswith("data:"):
-                found.append((name, ident, json.loads(line[len("data:") :])))
+                data = json.loads(line[len("data:") :])
+            elif not line.strip() and data is not None:
+                # A blank line ends an event, whatever order its fields came in.
+                found.append((name, ident, data))
+                name, ident, data = "message", "", None
     return found
 
 

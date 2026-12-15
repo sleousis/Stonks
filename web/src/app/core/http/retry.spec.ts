@@ -50,9 +50,7 @@ describe('retries', () => {
     vi.advanceTimersByTime(999);
     controller.expectNone(URL);
     vi.advanceTimersByTime(1);
-    controller
-      .expectOne(URL)
-      .flush(problem(502), { status: 502, statusText: 'Bad Gateway' });
+    controller.expectOne(URL).flush(problem(502), { status: 502, statusText: 'Bad Gateway' });
     vi.advanceTimersByTime(2000);
     controller.expectOne(URL).flush([1]);
     expect(answers).toEqual([[1]]);
@@ -62,9 +60,11 @@ describe('retries', () => {
     let failed: unknown = null;
     http.get(URL).subscribe({ error: (e: unknown) => (failed = e) });
     for (let n = 0; n < RETRIES; n++) {
-      controller
-        .expectOne(URL)
-        .flush(problem(503, 'lake_busy'), { status: 503, statusText: 'Busy' });
+      controller.expectOne(URL).flush(problem(503, 'lake_busy'), {
+        status: 503,
+        statusText: 'Busy',
+        headers: { 'Retry-After': '2' },
+      });
       expect(failed).toBeNull();
       vi.advanceTimersByTime(5000);
     }
@@ -87,7 +87,9 @@ describe('retries', () => {
     controller.expectOne(URL).flush([]);
   });
 
-  it('never asks again for a refusal, a bug or a background poll', () => {
+  it('never asks again for a refusal, a bug, a 503 with no time to come back or a background poll', () => {
+    http.get(URL).subscribe({ error: () => undefined });
+    controller.expectOne(URL).flush(problem(503), { status: 503, statusText: 'Unavailable' });
     http.get(URL).subscribe({ error: () => undefined });
     controller.expectOne(URL).flush(problem(404), { status: 404, statusText: 'Not Found' });
     http.get(URL).subscribe({ error: () => undefined });

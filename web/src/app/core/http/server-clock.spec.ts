@@ -28,7 +28,9 @@ describe('ServerClockService', () => {
 
   function answer(url: string, date: number, headers: Record<string, string> = {}): void {
     http.get(url).subscribe();
-    controller.expectOne(url).flush({}, { headers: { Date: new Date(date).toUTCString(), ...headers } });
+    controller
+      .expectOne(url)
+      .flush({}, { headers: { Date: new Date(date).toUTCString(), ...headers } });
   }
 
   it('trusts the device until an answer says otherwise', () => {
