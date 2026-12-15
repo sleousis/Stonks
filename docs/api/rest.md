@@ -88,6 +88,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
 | DELETE | `/api/assistant/freeze` | Clear Freeze | `killswitch.resume` |  |  |
+| GET | `/api/assistant/memories` | List Memories | sign-in |  | list[[MemoryView](#memoryview)] |
+| POST | `/api/assistant/memories` | Create Memory | `data.read` | [MemoryCreate](#memorycreate) | [MemoryView](#memoryview) |
+| PATCH | `/api/assistant/memories/{memory_id}` | Update Memory | `data.read` | [MemoryUpdate](#memoryupdate) | [MemoryView](#memoryview) |
+| DELETE | `/api/assistant/memories/{memory_id}` | Delete Memory | `data.read` |  |  |
 | GET | `/api/assistant/mentions` | Search Mentions | sign-in |  | [MentionPage](#mentionpage) |
 | POST | `/api/assistant/messages/{message_id}/branch-to-new` | Branch To New | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/messages/{message_id}/feedback` | Set Feedback | `data.read` | [FeedbackSet](#feedbackset) | [MessageView](#messageview) |
@@ -2649,11 +2653,13 @@ A chat's kept model and thinking choice.
 | `activeLeafId` | integer \| null | no |  |
 | `archived` | boolean | no |  |
 | `askBeforeChange` | boolean | no |  |
+| `contextPct` | number \| null | no | Share of the model's context the last answer used, in percent (CHAT-MEM-5). |
 | `createdAt` | date-time | yes |  |
 | `deleted` | boolean | no |  |
 | `hasMore` | boolean | no |  |
 | `id` | string | yes |  |
 | `lastSeq` | integer | no |  |
+| `memoryOff` | boolean | no | This chat leaves your saved memories out (CHAT-MEM-12). |
 | `messages` | list[[MessageView](#messageview)] | yes | One page of the active path, oldest first. |
 | `mode` | "ask" \| "auto" \| "research" | no | What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask. |
 | `model` | string \| null | no |  |
@@ -2688,6 +2694,7 @@ A chat's kept model and thinking choice.
 | `clearModel` | boolean | no | Back to the default model. |
 | `clearPortfolio` | boolean | no |  |
 | `clearSkill` | boolean | no |  |
+| `memoryOff` | boolean \| null | no | Leave your saved memories out of this chat (CHAT-MEM-12). |
 | `mode` | "ask" \| "auto" \| "research" \| null | no | ask, auto or research. Role, freeze and halt limits still win: a viewer or a frozen or halted desk stays at research. |
 | `model` | string \| null | no | Pick a model from the catalog for this chat (CHAT-MODEL-9). |
 | `pinned` | boolean \| null | no |  |
@@ -2703,10 +2710,12 @@ A chat's kept model and thinking choice.
 |-------|------|----------|-------------|
 | `archived` | boolean | no |  |
 | `askBeforeChange` | boolean | no |  |
+| `contextPct` | number \| null | no | Share of the model's context the last answer used, in percent (CHAT-MEM-5). |
 | `createdAt` | date-time | yes |  |
 | `deleted` | boolean | no |  |
 | `id` | string | yes |  |
 | `lastSeq` | integer | no |  |
+| `memoryOff` | boolean | no | This chat leaves your saved memories out (CHAT-MEM-12). |
 | `mode` | "ask" \| "auto" \| "research" | no | What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask. |
 | `model` | string \| null | no |  |
 | `pendingOrders` | integer | no |  |
@@ -6012,6 +6021,31 @@ One stretch of membership: a member from ``start_date`` up to the day before ``e
 | `end_date` | date \| null | no |  |
 | `start_date` | date \| null | no |  |
 | `ticker` | string | yes |  |
+
+### MemoryCreate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string \| null | no | The chat you saved it from: it shows Saved to memory there. |
+| `text` | string | yes |  |
+
+### MemoryUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | string | yes |  |
+
+### MemoryView
+
+A note you asked the assistant to keep (CHAT-MEM-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `id` | string | yes |  |
+| `sourceConversationId` | string \| null | no |  |
+| `text` | string | yes |  |
+| `updatedAt` | date-time | yes |  |
 
 ### MentionPage
 

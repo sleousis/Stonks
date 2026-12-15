@@ -274,6 +274,8 @@ export class ChatView {
   readonly settingsChanged = output<{ thinking?: boolean; model?: string | null }>();
 
   protected readonly session = inject(ChatSession);
+  /** The context share the running or last watched turn reported (CHAT-MEM-5). */
+  readonly liveContextPct = computed(() => this.session.contextPct());
   private readonly status = inject(STATUS_PORT);
   private readonly sheets = inject(SHEET_STACK);
   private readonly announcer = inject(ANNOUNCER);

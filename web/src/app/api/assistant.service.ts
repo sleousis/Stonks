@@ -33,6 +33,12 @@ export const ASSISTANT_FETCH = new InjectionToken<typeof fetch>('ASSISTANT_FETCH
 });
 
 /** The server's status view as the page shell reads it (spec 6.11). */
+/** The context floor warning of a status, or null (CHAT-MEM-1). */
+function contextFloor(v: AssistantStatusView): { fix: string | null } | null {
+  const w = (v.warnings ?? []).find((x) => x.code === 'context_floor');
+  return w ? { fix: w.adminFix ?? null } : null;
+}
+
 export function toStatus(v: AssistantStatusView): AssistantStatus {
   const env = v.envelope;
   const limits = v.limits;
@@ -68,6 +74,7 @@ export function toStatus(v: AssistantStatusView): AssistantStatus {
     remoteModel: v.remoteModel && !v.remoteModel.accepted ? v.remoteModel.host : null,
     role,
     isAdmin: v.isAdmin ?? role === 'admin',
+    contextFloor: contextFloor(v),
     maxSteps: v.maxSteps ?? 8,
     retryInS: null,
     loading: v.loading ?? false,

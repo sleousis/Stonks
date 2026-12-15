@@ -508,6 +508,7 @@ class AssistantRuntime:
             flags={
                 "stopped": ending == "stopped",
                 "context_dropped": state.context_dropped,
+                "context_truncated": state.context_truncated,
                 **({"after_update": after_update} if after_update is not None else {}),
             },
         )

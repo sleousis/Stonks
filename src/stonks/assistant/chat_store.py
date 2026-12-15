@@ -78,6 +78,10 @@ class ConversationRow:
     updated_at: str
     #: The stored chat mode; None for a chat from before modes.
     mode_raw: str | None = None
+    #: This chat leaves the person's saved memories out (CHAT-MEM-12).
+    memory_off: bool = False
+    #: Share of the context the last answer used (CHAT-MEM-5).
+    context_pct: float | None = None
 
     @property
     def mode(self) -> str:
@@ -86,6 +90,27 @@ class ConversationRow:
         if self.mode_raw in ("ask", "auto", "research"):
             return self.mode_raw
         return "ask" if self.ask_before_change else "auto"
+
+
+@dataclass(frozen=True)
+class MemoryRow:
+    """A note the person asked the assistant to keep (CHAT-MEM-12)."""
+
+    id: str
+    text: str
+    source_conversation_id: str | None
+    created_at: str
+    updated_at: str
+
+
+def _memory(r: Any) -> MemoryRow:
+    return MemoryRow(
+        id=r["id"],
+        text=r["text"],
+        source_conversation_id=r["source_conversation_id"],
+        created_at=r["created_at"],
+        updated_at=r["updated_at"],
+    )
 
 
 @dataclass(frozen=True)
@@ -222,6 +247,8 @@ def _conv(r: Any) -> ConversationRow:
         created_at=r["created_at"],
         updated_at=r["updated_at"],
         mode_raw=r["mode"] if "mode" in r.keys() else None,  # noqa: SIM118 - a sqlite3.Row
+        memory_off=bool(r["memory_off"]) if "memory_off" in r.keys() else False,  # noqa: SIM118
+        context_pct=r["context_pct"] if "context_pct" in r.keys() else None,  # noqa: SIM118
     )
 
 
@@ -1388,6 +1415,50 @@ class ChatStore:
                     now_iso(),
                 ],
             )
+
+    # ---- memories (CHAT-MEM-12) ----------------------------------------------------------
+
+    def memories(self, owner_id: str) -> list[MemoryRow]:
+        """The person's saved memories, oldest first."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_memories WHERE owner_id = ? ORDER BY created_at, id",
+                [owner_id],
+            )
+        return [_memory(r) for r in rows]
+
+    def add_memory(
+        self, owner_id: str, text: str, *, conversation_id: str | None = None
+    ) -> MemoryRow:
+        mid = f"mem_{secrets.token_hex(8)}"
+        now = now_iso()
+        with self._open() as state:
+            state.execute(
+                "INSERT INTO assistant_memories (id, owner_id, text, source_conversation_id,"
+                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [mid, owner_id, text, conversation_id, now, now],
+            )
+        return MemoryRow(mid, text, conversation_id, now, now)
+
+    def update_memory(self, owner_id: str, memory_id: str, text: str) -> MemoryRow | None:
+        """None when the memory is not this person's."""
+        with self._open() as state:
+            cur = state.execute(
+                "UPDATE assistant_memories SET text = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+                [text, now_iso(), memory_id, owner_id],
+            )
+            if not cur.rowcount:
+                return None
+            rows = state.sql("SELECT * FROM assistant_memories WHERE id = ?", [memory_id])
+        return _memory(rows[0])
+
+    def delete_memory(self, owner_id: str, memory_id: str) -> bool:
+        with self._open() as state:
+            cur = state.execute(
+                "DELETE FROM assistant_memories WHERE id = ? AND owner_id = ?",
+                [memory_id, owner_id],
+            )
+        return bool(cur.rowcount)
 
     def set_card_status(self, message_id: int, draft_id: str, status: str) -> None:
         """The new status of one suggested-order card kept on a message."""

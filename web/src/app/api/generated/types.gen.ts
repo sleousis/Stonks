@@ -3951,6 +3951,12 @@ export type ConversationDetailView = {
      */
     askBeforeChange?: boolean;
     /**
+     * Contextpct
+     *
+     * Share of the model's context the last answer used, in percent (CHAT-MEM-5).
+     */
+    contextPct?: number | null;
+    /**
      * Createdat
      */
     createdAt: string;
@@ -3970,6 +3976,12 @@ export type ConversationDetailView = {
      * Lastseq
      */
     lastSeq?: number;
+    /**
+     * Memoryoff
+     *
+     * This chat leaves your saved memories out (CHAT-MEM-12).
+     */
+    memoryOff?: boolean;
     /**
      * Messages
      *
@@ -4085,6 +4097,12 @@ export type ConversationUpdate = {
      */
     clearSkill?: boolean;
     /**
+     * Memoryoff
+     *
+     * Leave your saved memories out of this chat (CHAT-MEM-12).
+     */
+    memoryOff?: boolean | null;
+    /**
      * Mode
      *
      * ask, auto or research. Role, freeze and halt limits still win: a viewer or a frozen or halted desk stays at research.
@@ -4135,6 +4153,12 @@ export type ConversationView = {
      */
     askBeforeChange?: boolean;
     /**
+     * Contextpct
+     *
+     * Share of the model's context the last answer used, in percent (CHAT-MEM-5).
+     */
+    contextPct?: number | null;
+    /**
      * Createdat
      */
     createdAt: string;
@@ -4150,6 +4174,12 @@ export type ConversationView = {
      * Lastseq
      */
     lastSeq?: number;
+    /**
+     * Memoryoff
+     *
+     * This chat leaves your saved memories out (CHAT-MEM-12).
+     */
+    memoryOff?: boolean;
     /**
      * Mode
      *
@@ -13581,6 +13611,60 @@ export type MembershipSpanView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * MemoryCreate
+ */
+export type MemoryCreate = {
+    /**
+     * Conversationid
+     *
+     * The chat you saved it from: it shows Saved to memory there.
+     */
+    conversationId?: string | null;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * MemoryUpdate
+ */
+export type MemoryUpdate = {
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * MemoryView
+ *
+ * A note you asked the assistant to keep (CHAT-MEM-12).
+ */
+export type MemoryView = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Sourceconversationid
+     */
+    sourceConversationId?: string | null;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
 };
 
 /**
@@ -33828,6 +33912,182 @@ export type ClearAssistantFreezeResponses = {
 };
 
 export type ClearAssistantFreezeResponse = ClearAssistantFreezeResponses[keyof ClearAssistantFreezeResponses];
+
+export type ListAssistantMemoriesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/memories';
+};
+
+export type ListAssistantMemoriesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantMemoriesError = ListAssistantMemoriesErrors[keyof ListAssistantMemoriesErrors];
+
+export type ListAssistantMemoriesResponses = {
+    /**
+     * Response Listassistantmemories
+     *
+     * Successful Response
+     */
+    200: Array<MemoryView>;
+};
+
+export type ListAssistantMemoriesResponse = ListAssistantMemoriesResponses[keyof ListAssistantMemoriesResponses];
+
+export type CreateAssistantMemoryData = {
+    body: MemoryCreate;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/memories';
+};
+
+export type CreateAssistantMemoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateAssistantMemoryError = CreateAssistantMemoryErrors[keyof CreateAssistantMemoryErrors];
+
+export type CreateAssistantMemoryResponses = {
+    /**
+     * Successful Response
+     */
+    201: MemoryView;
+};
+
+export type CreateAssistantMemoryResponse = CreateAssistantMemoryResponses[keyof CreateAssistantMemoryResponses];
+
+export type DeleteAssistantMemoryData = {
+    body?: never;
+    path: {
+        /**
+         * Memory Id
+         */
+        memory_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/memories/{memory_id}';
+};
+
+export type DeleteAssistantMemoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteAssistantMemoryError = DeleteAssistantMemoryErrors[keyof DeleteAssistantMemoryErrors];
+
+export type DeleteAssistantMemoryResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteAssistantMemoryResponse = DeleteAssistantMemoryResponses[keyof DeleteAssistantMemoryResponses];
+
+export type UpdateAssistantMemoryData = {
+    body: MemoryUpdate;
+    path: {
+        /**
+         * Memory Id
+         */
+        memory_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/memories/{memory_id}';
+};
+
+export type UpdateAssistantMemoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UpdateAssistantMemoryError = UpdateAssistantMemoryErrors[keyof UpdateAssistantMemoryErrors];
+
+export type UpdateAssistantMemoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: MemoryView;
+};
+
+export type UpdateAssistantMemoryResponse = UpdateAssistantMemoryResponses[keyof UpdateAssistantMemoryResponses];
 
 export type SearchAssistantMentionsData = {
     body?: never;

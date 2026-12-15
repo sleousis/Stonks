@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from stonks.app.errors import AppError
@@ -284,6 +284,13 @@ class ConversationView(Camel):
     waiting_card: bool = False
     last_seq: int = 0
     source_conversation_id: str | None = None
+    memory_off: bool = Field(
+        default=False, description="This chat leaves your saved memories out (CHAT-MEM-12)."
+    )
+    context_pct: float | None = Field(
+        default=None,
+        description="Share of the model's context the last answer used, in percent (CHAT-MEM-5).",
+    )
     created_at: UtcDatetime
     updated_at: UtcDatetime
 
@@ -328,6 +335,48 @@ class ConversationUpdate(CamelIn):
         " or a frozen or halted desk stays at research.",
     )
     tool_categories: list[str] | None = Field(default=None, max_length=40)
+    memory_off: bool | None = Field(
+        default=None, description="Leave your saved memories out of this chat (CHAT-MEM-12)."
+    )
+
+
+class MemoryView(Camel):
+    """A note you asked the assistant to keep (CHAT-MEM-12)."""
+
+    id: str
+    text: str
+    source_conversation_id: str | None = None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+
+
+class MemoryCreate(CamelIn):
+    text: str = Field(min_length=1, max_length=500)
+    conversation_id: str | None = Field(
+        default=None,
+        max_length=80,
+        description="The chat you saved it from: it shows Saved to memory there.",
+    )
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("a memory needs some text")
+        return text
+
+
+class MemoryUpdate(CamelIn):
+    text: str = Field(min_length=1, max_length=500)
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("a memory needs some text")
+        return text
 
 
 class AttachmentView(Camel):

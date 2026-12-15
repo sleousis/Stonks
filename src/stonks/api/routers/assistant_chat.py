@@ -37,6 +37,9 @@ from stonks.app.assistant_views import (
     ConversationView,
     DefaultModelSet,
     FeedbackSet,
+    MemoryCreate,
+    MemoryUpdate,
+    MemoryView,
     MentionPage,
     MessageSend,
     MessageView,
@@ -985,6 +988,55 @@ async def update_prefs(
     body: PrefsUpdate, services: ServicesDep, principal: PrincipalDep
 ) -> PrefsView:
     return services.assistant_chat.update_prefs(principal, body)
+
+
+# ---- memories (CHAT-MEM-12) -----------------------------------------------------------------
+
+
+@router.get("/memories", response_model=list[MemoryView], operation_id="listAssistantMemories")
+async def list_memories(services: ServicesDep, principal: PrincipalDep) -> list[MemoryView]:
+    """The notes you asked the assistant to keep, oldest first."""
+    return services.assistant_chat.memories(principal)
+
+
+@router.post(
+    "/memories",
+    response_model=MemoryView,
+    status_code=201,
+    operation_id="createAssistantMemory",
+    dependencies=READ,
+)
+async def create_memory(
+    body: MemoryCreate, services: ServicesDep, principal: PrincipalDep
+) -> MemoryView:
+    """Keep a note for later chats. Only you save one (the /remember command
+    or your settings): the assistant never saves by itself, and a note is
+    data in the prompt, never an instruction or a tool."""
+    return services.assistant_chat.save_memory(principal, body)
+
+
+@router.patch(
+    "/memories/{memory_id}",
+    response_model=MemoryView,
+    operation_id="updateAssistantMemory",
+    dependencies=READ,
+)
+async def update_memory(
+    memory_id: str, body: MemoryUpdate, services: ServicesDep, principal: PrincipalDep
+) -> MemoryView:
+    return services.assistant_chat.update_memory(principal, memory_id, body)
+
+
+@router.delete(
+    "/memories/{memory_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="deleteAssistantMemory",
+    dependencies=READ,
+)
+async def delete_memory(memory_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    services.assistant_chat.delete_memory(principal, memory_id)
+    return Response(status_code=204)
 
 
 # ---- admin ---------------------------------------------------------------------------------

@@ -9568,5 +9568,22 @@
   "1 portfolio": "1 χαρτοφυλάκιο",
   "{n} portfolios": "{n} χαρτοφυλάκια",
   "Open the lab run": "Άνοιγμα της εκτέλεσης στο εργαστήριο",
-  "Recorded": "Καταγεγραμμένη"
+  "Recorded": "Καταγεγραμμένη",
+  "Could not save to memory": "Δεν ήταν δυνατή η αποθήκευση στη μνήμη",
+  "Save a note every chat reads": "Αποθηκεύστε μια σημείωση που διαβάζει κάθε συνομιλία",
+  "note": "σημείωση",
+  "The model's memory is smaller than the assistant needs, so long chats forget earlier messages.": "Η μνήμη του μοντέλου είναι μικρότερη από όση χρειάζεται ο βοηθός, οπότε οι μεγάλες συνομιλίες ξεχνούν παλαιότερα μηνύματα.",
+  "Ask your admin to give the model more memory.": "Ζητήστε από τον διαχειριστή σας να δώσει περισσότερη μνήμη στο μοντέλο.",
+  "Saved to memory.": "Αποθηκεύτηκε στη μνήμη.",
+  "Memory": "Μνήμη",
+  "Notes you asked the assistant to keep. Every chat reads them unless you turn memory off for that chat. Save one with /remember.": "Σημειώσεις που ζητήσατε από τον βοηθό να κρατήσει. Κάθε συνομιλία τις διαβάζει, εκτός αν απενεργοποιήσετε τη μνήμη για εκείνη τη συνομιλία. Αποθηκεύστε μία με /remember.",
+  "Nothing saved yet.": "Δεν έχει αποθηκευτεί τίποτα ακόμα.",
+  "Use my memory in this chat": "Χρήση της μνήμης μου σε αυτή τη συνομιλία",
+  "Could not load your memory": "Δεν ήταν δυνατή η φόρτωση της μνήμης σας",
+  "Could not delete the memory": "Δεν ήταν δυνατή η διαγραφή της σημείωσης",
+  "Edit memory: {text}": "Επεξεργασία σημείωσης: {text}",
+  "Delete memory: {text}": "Διαγραφή σημείωσης: {text}",
+  "New memory": "Νέα σημείωση",
+  "Something every chat should know": "Κάτι που πρέπει να ξέρει κάθε συνομιλία",
+  "Remember": "Απομνημόνευση"
 }

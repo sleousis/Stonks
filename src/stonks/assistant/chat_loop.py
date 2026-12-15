@@ -36,7 +36,16 @@ import anyio
 
 from stonks.assistant import catalog, honesty, widgets
 from stonks.assistant.chat_store import ChatStore, MessageRow
-from stonks.assistant.context import estimate_tokens, fit_history, shorten, tools_tokens
+from stonks.assistant.context import (
+    IMAGE_TOKENS,
+    ContextOverflow,
+    estimate_tokens,
+    fit_history,
+    message_tokens,
+    shorten,
+    tools_tokens,
+    truncated_prompt,
+)
 from stonks.assistant.errors import ModelTimeout
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.guard import Gate
@@ -204,6 +213,8 @@ class TurnState:
     usage: dict[str, Any] | None = None
     #: The prompt tokens of the last model call (context use).
     last_prompt_tokens: int = 0
+    #: The server read fewer prompt tokens than were sent (CHAT-MEM-8).
+    context_truncated: bool = False
 
     def carry(self) -> dict[str, Any]:
         """What the second half of a paused turn must still know, as plain
@@ -396,6 +407,10 @@ class ChatTurn:
         """One model call, streamed. None when the turn ended (length,
         repetition, empty reasoning): ``state.ending`` says why."""
         messages = self._messages(specs, extra)
+        # text only: servers count images very differently (CHAT-MEM-8)
+        estimated = tools_tokens(specs) + sum(
+            message_tokens(m) - IMAGE_TOKENS * len(m.images) for m in messages
+        )
         self.state.model_calls += 1
         max_tokens = self._cfg.max_tokens + (
             self._cfg.reasoning_budget if self.input.thinking else 0
@@ -467,6 +482,7 @@ class ChatTurn:
         if turn is not None:
             self._account(turn)
             self._exact_usage(turn)
+            self._check_truncated(turn.prompt_tokens, estimated)
         if repeated:
             self.state.text = _cut_repeat(self.state.text)
             self._close_text(status="complete")
@@ -650,6 +666,22 @@ class ChatTurn:
             "tool_call_start",
             {"toolCallId": delta.id, "toolCallName": delta.name, "parentMessageId": parent},
         )
+
+    def _check_truncated(self, reported: int | None, estimated: int) -> None:
+        """CHAT-MEM-8: the server's prompt count against the estimate; a cut
+        prompt flags the turn once and the console says so."""
+        if self.state.context_truncated or not truncated_prompt(
+            reported=reported, estimated=estimated, context_tokens=self._context_tokens
+        ):
+            return
+        self.state.context_truncated = True
+        _log.warning(
+            "assistant.context_truncated",
+            turn_id=self.input.turn_id,
+            reported=reported,
+            estimated=estimated,
+        )
+        self.emit("notice", {"kind": "context_truncated", "data": {}})
 
     def _account(self, turn: ModelTurn) -> None:
         s = self.state
@@ -1618,12 +1650,15 @@ def btw_messages(
         if m.role != "tool" and not m.tool_calls
     ]
     turns = _turns(history)
-    kept, _dropped = fit_history(
-        estimate_tokens(system) + estimate_tokens(question),
-        turns,
-        context_tokens=context_tokens,
-        reserve_tokens=reserve_tokens,
-    )
+    try:
+        kept, _dropped = fit_history(
+            estimate_tokens(system) + estimate_tokens(question),
+            turns,
+            context_tokens=context_tokens,
+            reserve_tokens=reserve_tokens,
+        )
+    except ContextOverflow:
+        kept = []  # the last turn alone is too long: the question goes without it
     return [ChatMessage("system", system), *kept, ChatMessage("user", question)]
 
 

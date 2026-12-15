@@ -416,6 +416,7 @@ export type NoticeKind =
   | 'context_dropped'
   | 'summarized'
   | 'context_truncated'
+  | 'memory_saved'
   | 'order_claim';
 
 export interface Notice {

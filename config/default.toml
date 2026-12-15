@@ -1088,6 +1088,7 @@ provider = "auto"                 # auto | ollama | openai
 model = "gemma"                   # owner decision 2026-12-06; an id or a name from [[assistant.models]]
 thinking_default = "off"          # "on": chats on a model that can think reason first
 num_ctx = 32768                   # sent on every native call; 32k floor
+context_exchanges = ["US", "XETRA", "LSE"]  # market sessions named in each turn's context
 keep_alive = "30m"
 max_steps = 8                     # model calls per turn
 max_tokens = 4096                 # tokens per answer

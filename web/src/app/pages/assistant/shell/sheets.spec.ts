@@ -100,7 +100,12 @@ describe('SettingsSheet', () => {
         SheetStack,
         {
           provide: AssistantPrefsService,
-          useValue: { get: vi.fn(async () => PREFS), update, exportAll: vi.fn() },
+          useValue: {
+            get: vi.fn(async () => PREFS),
+            update,
+            exportAll: vi.fn(),
+            memories: vi.fn(async () => []),
+          },
         },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],

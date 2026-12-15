@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import type { Notice } from '../../../api/assistant-events';
 import { COPY } from './copy';
+import { COPY as SHELL_COPY } from '../shell/copy';
 import { t } from '../../../core/i18n/translate';
 
 function str(v: unknown, fallback = ''): string {
@@ -33,6 +34,8 @@ export function noticeText(n: Notice): string | null {
       return COPY['C-MEM-2-plain'];
     case 'summarized':
       return COPY['C-MEM-2'];
+    case 'memory_saved':
+      return SHELL_COPY['C-MEM-5'];
     case 'order_claim':
       return COPY['C-NOTICE-4'];
     default:
