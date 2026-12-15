@@ -436,6 +436,31 @@ describe('chat-state reducer', () => {
     expect(edited.messages.map((m) => m.text)).toEqual(['How is MSFT?']);
   });
 
+  it('CHAT-ATT-12: the detail view keeps each attachment kind, name and size on your message', () => {
+    const s = fromDetail({
+      id: 'cnv_1',
+      lastSeq: 1,
+      messages: [
+        {
+          id: 1,
+          role: 'user',
+          content: 'Q',
+          createdAt: '2026-12-05T10:00:00Z',
+          attachments: [
+            { id: 'att_1', kind: 'image', name: 'chart.png', sizeBytes: 2048 },
+            { id: 'att_2' },
+          ],
+        },
+      ],
+      queue: { conversationId: 'cnv_1', items: [] },
+    });
+    expect(s.messages[0].attachmentIds).toEqual(['att_1', 'att_2']);
+    expect(s.messages[0].attachmentRefs).toEqual([
+      { id: 'att_1', kind: 'image', name: 'chart.png', sizeBytes: 2048 },
+      { id: 'att_2', kind: 'text', name: '', sizeBytes: 0 },
+    ]);
+  });
+
   it('builds state from the detail view, merging one turn into one answer', () => {
     const s = fromDetail({
       id: 'cnv_1',

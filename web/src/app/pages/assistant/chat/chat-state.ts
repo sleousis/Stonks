@@ -27,6 +27,7 @@ import type {
   StoredReasoningSegment,
   ToolProgress,
 } from './live-events';
+import type { AttachmentRef, ChipKind } from '../contracts';
 
 /** One tool call of an answer, built from TOOL_CALL_* and stonks.tool_meta. */
 export interface ToolRow {
@@ -110,6 +111,8 @@ export interface ChatMessage {
   text: string;
   clientMessageId: string | null;
   attachmentIds: string[];
+  /** Kind, name and size of each attachment, when the server sent them (CHAT-ATT-12). */
+  attachmentRefs: AttachmentRef[];
   contextRefs: ContextRefChip[];
   local: LocalSendState | null;
   /** The model a held message waits for (CHAT-MODEL-8). */
@@ -218,6 +221,7 @@ export function newMessage(
     text: '',
     clientMessageId: null,
     attachmentIds: [],
+    attachmentRefs: [],
     contextRefs: [],
     local: null,
     runId: null,
@@ -999,7 +1003,7 @@ export interface DetailMessage {
   toolCalls?: { id: string; name: string; arguments: Record<string, unknown> }[];
   toolCallId?: string | null;
   toolName?: string | null;
-  attachments?: { id: string }[];
+  attachments?: { id: string; kind?: string; name?: string; sizeBytes?: number }[];
   contextRefs?: { kind: string; id: string; label: string }[];
   meta?: Record<string, unknown>;
   feedback?: 'up' | 'down' | null;
@@ -1062,6 +1066,16 @@ function withStoredSegments(
   return out;
 }
 
+function attachmentRef(a: {
+  id: string;
+  kind?: string;
+  name?: string;
+  sizeBytes?: number;
+}): AttachmentRef {
+  const kind: ChipKind = a.kind === 'image' || a.kind === 'video' ? a.kind : 'text';
+  return { id: a.id, kind, name: a.name ?? '', sizeBytes: a.sizeBytes ?? 0 };
+}
+
 /**
  * Build the state from `GET /conversations/{id}`. Assistant message meta may
  * carry the turn's recorded tool metas, widgets, orders, grounding, outcome,
@@ -1089,6 +1103,7 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
           text: m.content,
           clientMessageId: m.clientMessageId ?? null,
           attachmentIds: (m.attachments ?? []).map((a) => a.id),
+          attachmentRefs: (m.attachments ?? []).map(attachmentRef),
           contextRefs: m.contextRefs ?? [],
           createdAt: at,
           feedback: m.feedback ?? null,

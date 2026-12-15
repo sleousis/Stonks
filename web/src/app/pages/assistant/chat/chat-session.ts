@@ -24,7 +24,14 @@ import {
 } from '../../../api/assistant-stream';
 import type { ConversationDetailView } from '../../../api/generated/types.gen';
 import { ApiError } from '../../../core/http/api-error';
-import { ANNOUNCER, ATTACHMENTS_PORT, MODEL_PORT, OPEN_PHASES, SESSION_PORT } from '../contracts';
+import {
+  ANNOUNCER,
+  ATTACHMENTS_PORT,
+  type AttachmentRef,
+  MODEL_PORT,
+  OPEN_PHASES,
+  SESSION_PORT,
+} from '../contracts';
 import { announcementFor } from './announcer';
 import {
   type ChatMessage,
@@ -916,6 +923,16 @@ export class ChatSession {
       held.length ? held : null,
       HELD,
       'session',
+    );
+  }
+
+  /** Include again: earlier images go back in this chat's composer (CHAT-ATT-12). */
+  includeAgain(refs: readonly AttachmentRef[]): void {
+    if (!refs.length) return;
+    this.attachments.restore(
+      this.draftKey,
+      refs.map((r) => r.id),
+      refs,
     );
   }
 
