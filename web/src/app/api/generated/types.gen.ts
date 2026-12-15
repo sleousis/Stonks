@@ -21867,6 +21867,10 @@ export type ProviderView = {
      * Needs Gateway
      */
     needs_gateway: boolean;
+    /**
+     * Read Only Reason
+     */
+    read_only_reason?: string | null;
 };
 
 /**

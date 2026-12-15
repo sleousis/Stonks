@@ -371,6 +371,19 @@ class SubscriptionRepository:
         reasons: list[str] = []
         if status != "active":
             reasons.append(f"the broker connection is {status}")
+        # REQ-LEAD-BRK-7: a broker whose terms forbid automatic trading
+        # (Trading 212), however the account is linked
+        from stonks.connections.route_policy import refused_trading
+
+        account = self._state.sql(
+            "SELECT institution FROM broker_accounts WHERE connection_id = ?"
+            " AND external_account_id = ?",
+            [portfolio.broker_connection_id, portfolio.external_account_id],
+        )
+        institution = account[0]["institution"] if account else None
+        refused = refused_trading(provider, institution)
+        if refused is not None:
+            reasons.append(refused.reason)
         cls = provider_classes().get(provider)
         if cls is None or Capability.TRADE not in _offered(cls):
             reasons.append(f"the {provider} connection cannot place orders")
@@ -394,10 +407,17 @@ def _offered(cls: Any) -> frozenset[Any]:
     """The provider's capabilities under the server's connections settings
     (eToro trades only with ``[connections.etoro] trading`` on). Settings
     that cannot be read leave the provider's own list."""
+    from stonks.connections.base import Capability
+    from stonks.connections.route_gate import offered as route_offered
     from stonks.connections.settings import ConnectionsConfig
+    from stonks.execution.brokers.conformance import provider_gate
 
     try:
         # transaction-io: one small local settings file, never the network
-        return cls.capabilities_for(ConnectionsConfig.load())
+        return route_offered(cls, ConnectionsConfig.load())
     except Exception:
-        return cls.capabilities
+        # a route that has not passed the broker checks never trades
+        # (REQ-LEAD-BRK-5), whatever the settings say
+        if provider_gate(cls.provider).may_trade:
+            return cls.capabilities
+        return cls.capabilities - {Capability.TRADE}

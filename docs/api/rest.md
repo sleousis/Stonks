@@ -8980,6 +8980,7 @@ The paper a published factor comes from (roadmap 23.13).
 | `has_paper` | boolean | yes |  |
 | `name` | string | yes |  |
 | `needs_gateway` | boolean | yes |  |
+| `read_only_reason` | string \| null | no |  |
 
 ### PurgeResult
 

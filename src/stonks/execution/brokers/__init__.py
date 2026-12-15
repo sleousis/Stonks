@@ -93,6 +93,14 @@ def make_broker(
     at once (roadmap 19.17).
     """
     kind = kind or settings.brokers.kind
+    if kind != "simulated" and broker_mode(settings) == "live":
+        # REQ-LEAD-BRK-5: real money only through an adapter that passed
+        # the broker checks in this version
+        from stonks.execution.brokers.conformance import route_gate
+
+        gate = route_gate(kind)
+        if not gate.may_trade:
+            raise LiveTradingRefusedError(f"{kind}: {gate.reason}")
     if kind == "simulated":
         return SimulatedCosts.from_settings(settings).build_broker(portfolio)
     if kind == "ibkr":

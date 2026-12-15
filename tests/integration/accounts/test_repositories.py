@@ -433,6 +433,25 @@ def test_auto_needs_a_healthy_connection_that_can_trade(state, alice, portfolios
     assert subs.auto_blockers(alice, sub.id) == ["the portfolio's broker connection is gone"]
 
 
+def test_auto_is_refused_at_trading_212_with_its_terms(state, alice, portfolios, subs):
+    """REQ-LEAD-BRK-7: an account at Trading 212, however it is linked,
+    never trades on its own, and the reason names its terms."""
+    pf = portfolios.create(alice, name="T212", kind="broker")
+    sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO)
+    con = link_connection(state, pf.id, provider="fake_trading")
+    state.execute(
+        "INSERT INTO broker_accounts (connection_id, external_account_id, name, institution,"
+        " first_seen_at, last_seen_at) VALUES (?, 'fake-acc-1', 'Invest', 'Trading 212',"
+        " 'x', 'x')",
+        [con],
+    )
+    blockers = subs.auto_blockers(alice, sub.id)
+    assert any("Trading 212's API terms" in b and "6.3" in b for b in blockers)
+    state.execute("UPDATE broker_accounts SET institution = 'Other broker'")
+    assert not any("Trading 212" in b for b in subs.auto_blockers(alice, sub.id))
+
+
 def test_auto_is_refused_while_a_halt_is_in_force(state, alice, portfolios, subs):
     from stonks.production.halts import trip_halt
 

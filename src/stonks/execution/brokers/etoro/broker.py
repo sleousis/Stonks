@@ -43,6 +43,7 @@ from stonks.connections.base import (
 )
 from stonks.core.types import Fill, Order, OrderSide, Portfolio
 from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
     QTY_EPSILON,
     BrokerError,
     BrokerOpenOrder,
@@ -132,6 +133,9 @@ class EtoroBroker:
 
     #: ``MarketOrdersOnly``: eToro rests no limit or stop order.
     market_orders_only = True
+    #: ``OrderLookupScope``: eToro finds an order by its reference id
+    #: whatever its status, with its executions (REQ-LEAD-BRK-4).
+    order_lookup_covers = frozenset(LOOKUP_PLACES)
 
     def __init__(
         self,

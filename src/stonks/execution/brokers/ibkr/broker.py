@@ -63,6 +63,7 @@ from stonks.core.options import is_option_id
 from stonks.core.types import Fill, Order, OrderSide, Portfolio, TimeInForce
 from stonks.execution.borrow import BorrowSource
 from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
     AccountType,
     BrokerError,
     BrokerOpenOrder,
@@ -157,6 +158,9 @@ class IbkrBroker:
     #: The execution algos IBKR runs itself (roadmap 23.16,
     #: ``NativeAlgoBroker``): the order goes out with ``algoStrategy``.
     native_algos: frozenset[str] = frozenset({"adaptive", "twap", "vwap"})
+    #: ``OrderLookupScope``: ``get_order_state`` reads the open and the
+    #: completed orders and the session's executions (REQ-LEAD-BRK-4).
+    order_lookup_covers = frozenset(LOOKUP_PLACES)
 
     def __init__(
         self,

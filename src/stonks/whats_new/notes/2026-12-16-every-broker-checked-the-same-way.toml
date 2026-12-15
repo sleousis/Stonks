@@ -1,0 +1,10 @@
+kind = "better"
+link = "/going-live"
+
+[title]
+en = "Every broker is checked the same way before it trades"
+el = "Κάθε μεσίτης ελέγχεται με τον ίδιο τρόπο πριν κάνει συναλλαγές"
+
+[body]
+en = "Every broker now goes through the same checks for fills, refusals, cancels and lost answers. One that has not passed only reads your account, and the broker list says why. An order whose answer got lost is never sent twice, and Trading 212 never trades on its own because its terms forbid it."
+el = "Κάθε μεσίτης περνά πλέον τους ίδιους ελέγχους για εκτελέσεις, απορρίψεις, ακυρώσεις και χαμένες απαντήσεις. Όποιος δεν τους πέρασε μόνο διαβάζει τον λογαριασμό σας, και η λίστα λέει γιατί. Μια εντολή με χαμένη απάντηση δεν στέλνεται ποτέ δύο φορές, και η Trading 212 δεν δέχεται αυτόματες εντολές γιατί το απαγορεύουν οι όροι της."

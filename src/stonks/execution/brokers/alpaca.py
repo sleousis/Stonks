@@ -46,6 +46,7 @@ from alpaca.trading.requests import GetOrdersRequest, LimitOrderRequest, MarketO
 from stonks.core.types import Fill, Order, OrderStatus, Portfolio
 from stonks.execution.brokers.alpaca_http import DEFAULT_TIMEOUT_SECONDS, bound_requests
 from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
     QTY_EPSILON,
     BrokerAccount,
     BrokerError,
@@ -104,6 +105,10 @@ class AlpacaBroker:
     use; the constructor takes an already-built client so tests can inject a
     fake.
     """
+
+    #: ``OrderLookupScope``: Alpaca finds an order by client id whatever its
+    #: status, and its fills live on the order (REQ-LEAD-BRK-4).
+    order_lookup_covers = frozenset(LOOKUP_PLACES)
 
     def __init__(
         self,

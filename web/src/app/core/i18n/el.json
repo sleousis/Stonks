@@ -9959,5 +9959,9 @@
   "This strategy was checked {n} times so far.": "Αυτή η στρατηγική έχει ελεγχθεί {n} φορές ως τώρα.",
   "1 number in its rules can be tuned.": "Ρυθμίζεται 1 αριθμός στους κανόνες της.",
   "{n} numbers in its rules can be tuned.": "Ρυθμίζονται {n} αριθμοί στους κανόνες της.",
-  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}."
+  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}.",
+  "Reads only for now.": "Προς το παρόν μόνο ανάγνωση.",
+  "Stonks has no broker checks for this route yet, so it only reads.": "Το Stonks δεν έχει ακόμη ελέγχους για αυτόν τον μεσίτη, οπότε μόνο διαβάζει.",
+  "This route changed since it last passed the broker checks, so it only reads until it passes them again.": "Αυτός ο μεσίτης άλλαξε από την τελευταία φορά που πέρασε τους ελέγχους, οπότε μόνο διαβάζει μέχρι να τους περάσει ξανά.",
+  "Trading 212's API terms (sections 4.2(a), 6.2 and 6.3) forbid automated trading, so Stonks never places orders there on its own until Trading 212 agrees in writing.": "Οι όροι του API της Trading 212 (ενότητες 4.2(a), 6.2 και 6.3) απαγορεύουν τις αυτόματες συναλλαγές, οπότε το Stonks δεν βάζει ποτέ μόνο του εντολές εκεί μέχρι να συμφωνήσει γραπτώς η Trading 212."
 }

@@ -74,6 +74,8 @@ from stonks.connections.models import (
 )
 from stonks.connections.ratelimit import limiter_for
 from stonks.connections.registry import enabled_provider, provider_classes
+from stonks.connections.route_gate import offered as route_offered
+from stonks.connections.route_gate import read_only_reason
 from stonks.connections.settings import ConnectionsConfig
 from stonks.logging import get_logger
 from stonks.security import SecretBox, SecretBoxError
@@ -193,7 +195,7 @@ class ConnectionService:
                 enabled = False
             else:
                 enabled = True
-            offered = cls.capabilities_for(self.config)
+            offered = route_offered(cls, self.config)
             out.append(
                 ProviderInfo(
                     name=name,
@@ -205,6 +207,7 @@ class ConnectionService:
                     enabled=enabled,
                     has_paper=cls.has_paper,
                     needs_gateway=cls.needs_gateway,
+                    read_only_reason=read_only_reason(cls, self.config),
                 )
             )
         return out
@@ -871,8 +874,11 @@ class ConnectionService:
             raise ConnectionsError(f"portfolio {portfolio_id!r} is not linked to a broker account")
         record = owned_connection(self._state, scope, portfolio.broker_connection_id)
         cls = enabled_provider(self.config, record.provider)
-        if Capability.TRADE not in cls.capabilities_for(self.config):
-            raise CapabilityMissing(f"{record.provider} does not place orders here")
+        if Capability.TRADE not in route_offered(cls, self.config):
+            # REQ-LEAD-BRK-5: a route whose adapter has not passed the
+            # broker checks in this version only reads
+            reason = read_only_reason(cls, self.config)
+            raise CapabilityMissing(reason or f"{record.provider} does not place orders here")
         credentials = self._open_credentials(self._secret_box(), record.id)
         try:
             # the trader runs in the caller's thread, so it may use the state

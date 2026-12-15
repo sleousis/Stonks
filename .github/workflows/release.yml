@@ -60,6 +60,20 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: python3 -m tools.asvs_check --release "$VERSION"
+      # REQ-LEAD-BRK-10: every release proves again that a person with no
+      # broker can create, test and follow a strategy with Telegram
+      # signals, and that every broker adapter passes the broker checks
+      # (REQ-LEAD-BRK-1 to -5).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked
+      - name: No-broker path and broker checks
+        run: >-
+          uv run pytest -q
+          tests/integration/test_no_broker_signal_path.py
+          tests/integration/brokers
 
   image:
     needs: verify

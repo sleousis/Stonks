@@ -72,6 +72,9 @@ class ProviderInfo:
     has_paper: bool = False
     #: Trading needs a gateway on the server (IBKR), set up by an admin.
     needs_gateway: bool = False
+    #: Why a provider that could trade only reads here: its adapter has not
+    #: passed the broker checks in this version (REQ-LEAD-BRK-5).
+    read_only_reason: str | None = None
 
 
 @dataclass(frozen=True)

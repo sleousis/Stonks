@@ -39787,6 +39787,17 @@
           "needs_gateway": {
             "title": "Needs Gateway",
             "type": "boolean"
+          },
+          "read_only_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Only Reason"
           }
         },
         "required": [
