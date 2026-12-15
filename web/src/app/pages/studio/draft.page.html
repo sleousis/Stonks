@@ -139,6 +139,21 @@
     </form>
   }
 
+  @if (first() && isRule()) {
+    <div class="callout first-visit" role="note">
+      <p class="callout-title">{{ 'A first idea to start from' | t }}</p>
+      <p>
+        {{
+          'This is a private draft made from a template. Change any step, then see how it did. Nothing trades.'
+            | t
+        }}
+      </p>
+      <a class="btn btn-compact" routerLink="/studio" [queryParams]="{ step: 'new' }">
+        {{ 'Try another idea' | t }}
+      </a>
+    </div>
+  }
+
   <div class="tabs" role="tablist" [attr.aria-label]="'Draft steps' | t">
     @for (t of tabs; track t.id; let i = $index) {
       <button

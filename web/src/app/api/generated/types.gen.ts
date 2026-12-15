@@ -8346,6 +8346,18 @@ export type FillView = {
 };
 
 /**
+ * FirstVisit
+ *
+ * What the Studio opens: a template draft on the first visit, else nothing.
+ */
+export type FirstVisit = {
+    /**
+     * Draft Id
+     */
+    draft_id: string | null;
+};
+
+/**
  * FlowBlock
  *
  * One block: what it is, its settings, and which blocks feed it.
@@ -23745,16 +23757,22 @@ export type RuleSettings = {
 
 /**
  * RuleTemplateView
+ *
+ * A starting point, titled by its idea (REQ-FLOW-START-2).
  */
 export type RuleTemplateView = {
     /**
      * Description
      */
     description: string;
+    fails: Text;
     /**
      * Id
      */
     id: string;
+    idea: Text;
+    name: Text;
+    other_side: Text;
     /**
      * Spec
      */
@@ -58532,6 +58550,51 @@ export type ValidateDraftResponses = {
 };
 
 export type ValidateDraftResponse = ValidateDraftResponses[keyof ValidateDraftResponses];
+
+export type OpenStudioFirstVisitData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/studio/first-visit';
+};
+
+export type OpenStudioFirstVisitErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type OpenStudioFirstVisitError = OpenStudioFirstVisitErrors[keyof OpenStudioFirstVisitErrors];
+
+export type OpenStudioFirstVisitResponses = {
+    /**
+     * Successful Response
+     */
+    200: FirstVisit;
+};
+
+export type OpenStudioFirstVisitResponse = OpenStudioFirstVisitResponses[keyof OpenStudioFirstVisitResponses];
 
 export type CheckFlowData = {
     body: FlowCheckRequest;

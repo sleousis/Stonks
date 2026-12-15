@@ -35,6 +35,7 @@ from stonks.app.studio import (
     DraftLabRunRequest,
     DraftUpdate,
     DraftValidation,
+    FirstVisit,
     RuleTemplateView,
     SpecValidateRequest,
     StudioCapabilities,
@@ -92,6 +93,18 @@ def capabilities(services: ServicesDep) -> StudioCapabilities:
 def templates(services: ServicesDep) -> list[RuleTemplateView]:
     """Starter rule specs for the rule builder."""
     return _call(services, lambda s: s.templates())
+
+
+@router.post(
+    "/first-visit",
+    response_model=FirstVisit,
+    operation_id="openStudioFirstVisit",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def first_visit(services: ServicesDep, principal: PrincipalDep) -> FirstVisit:
+    """A person's first visit opens the template "Buy the dip in strong
+    stocks" as a private draft. Later visits get no draft and open the list."""
+    return _call(services, lambda s: s.first_visit(principal))
 
 
 @router.get("/schema", response_model=dict[str, Any], operation_id="getRuleSpecSchema")

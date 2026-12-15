@@ -963,6 +963,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
+| POST | `/api/studio/first-visit` | First Visit | `lab.run` |  | [FirstVisit](#firstvisit) |
 | POST | `/api/studio/flow/check` | Check Flow | `lab.run` | [FlowCheckRequest](#flowcheckrequest) | [FlowCheck](#flowcheck) |
 | GET | `/api/studio/flow/schema` | Flow Schema | sign-in |  | object |
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
@@ -4281,6 +4282,14 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `side` | string \| null | no |  |
 | `tick_id` | string \| null | yes |  |
 | `ticker` | string | yes |  |
+
+### FirstVisit
+
+What the Studio opens: a template draft on the first visit, else nothing.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draft_id` | string \| null | yes |  |
 
 ### FlowBlock
 
@@ -9725,10 +9734,16 @@ Type: "viewer" \| "trader" \| "admin"
 
 ### RuleTemplateView
 
+A starting point, titled by its idea (REQ-FLOW-START-2).
+
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `description` | string | yes |  |
+| `fails` | [Text](#text) | yes |  |
 | `id` | string | yes |  |
+| `idea` | [Text](#text) | yes |  |
+| `name` | [Text](#text) | yes |  |
+| `other_side` | [Text](#text) | yes |  |
 | `spec` | object | yes |  |
 | `title` | string | yes |  |
 

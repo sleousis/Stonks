@@ -384,6 +384,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/studio/drafts/{draft_id}/lab-runs': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/register': 'strategy.trial',
   'POST /api/studio/drafts/{draft_id}/validate': 'lab.run',
+  'POST /api/studio/first-visit': 'lab.run',
   'POST /api/studio/flow/check': 'lab.run',
   'POST /api/studio/spec/validate': 'lab.run',
   'POST /api/subscriptions': 'paper.manage',

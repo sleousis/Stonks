@@ -438,3 +438,13 @@
   color: var(--ink-2);
   font-size: var(--text-sm);
 }
+
+.first-visit {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+
+  .btn {
+    justify-self: start;
+  }
+}

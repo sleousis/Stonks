@@ -64,6 +64,47 @@ DIP: dict[str, Any] = {
 }
 
 
+#: A dip buyer as version 1 rules, fixed here so a template change leaves these tests alone.
+DIP_RULES: dict[str, Any] = {
+    "version": 1,
+    "name": "RSI mean reversion",
+    "interval": "1d",
+    "universe": {"asset_classes": ["equity"]},
+    "indicators": [
+        {"id": "rsi14", "kind": "rsi", "period": 14},
+        {"id": "sma50", "kind": "sma", "period": 50},
+        {"id": "close", "kind": "close"},
+    ],
+    "entry": {
+        "type": "all",
+        "conditions": [
+            {
+                "type": "compare",
+                "left": {"type": "indicator", "id": "rsi14"},
+                "op": "<",
+                "right": {"type": "constant", "value": 30},
+            },
+            {
+                "type": "compare",
+                "left": {"type": "indicator", "id": "close"},
+                "op": ">",
+                "right": {"type": "indicator", "id": "sma50"},
+            },
+        ],
+    },
+    "exit": {
+        "type": "compare",
+        "left": {"type": "indicator", "id": "rsi14"},
+        "op": ">",
+        "right": {"type": "constant", "value": 55},
+    },
+    "exit_when_entry_false": False,
+    "rank": {"by": "rsi14", "order": "asc"},
+    "sizing": {"max_positions": 5, "allocation": 1.0},
+    "risk": {"stop_loss_pct": 0.08, "take_profit_pct": None},
+}
+
+
 def dip() -> dict[str, Any]:
     return copy.deepcopy(DIP)
 

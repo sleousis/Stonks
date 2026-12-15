@@ -17,6 +17,7 @@ import {
   listDraftBacktests,
   listDrafts,
   listStudioTemplates,
+  openStudioFirstVisit,
   registerDraft,
   startDraftBacktest,
   startDraftLabRun,
@@ -132,6 +133,11 @@ export class StudioService {
 
   templates() {
     return unwrap(listStudioTemplates());
+  }
+
+  /** The draft a person's first visit opens, or none on a later visit. Silent: the list opens either way. */
+  firstVisit() {
+    return unwrap(openStudioFirstVisit({ headers: SILENT_HEADERS }));
   }
 
   /** Every block, or those of the Add list that match `q` in English or Greek. */

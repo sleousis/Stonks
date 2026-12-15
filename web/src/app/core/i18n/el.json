@@ -9696,5 +9696,10 @@
   "1 time": "1 φορά",
   "Add what it would hold": "Προσθήκη του τι θα κρατούσε",
   "Add how many it holds": "Προσθήκη του πόσους κρατά",
-  "That change was not saved. Change it and try again.": "Αυτή η αλλαγή δεν αποθηκεύτηκε. Διορθώστε την και δοκιμάστε ξανά."
+  "That change was not saved. Change it and try again.": "Αυτή η αλλαγή δεν αποθηκεύτηκε. Διορθώστε την και δοκιμάστε ξανά.",
+  "When it fails: {why}": "Πότε αποτυγχάνει: {why}",
+  "A first idea to start from": "Μια πρώτη ιδέα για να ξεκινήσετε",
+  "This is a private draft made from a template. Change any step, then see how it did. Nothing trades.": "Αυτό είναι ένα ιδιωτικό πρόχειρο από ένα πρότυπο. Αλλάξτε όποιο βήμα θέλετε και δείτε πώς τα πήγε. Τίποτα δεν αγοράζεται.",
+  "Try another idea": "Δοκιμάστε άλλη ιδέα",
+  "Write at least {count} characters: what advantage it uses and who pays.": "Γράψτε τουλάχιστον {count} χαρακτήρες: ποιο πλεονέκτημα χρησιμοποιεί και ποιος πληρώνει."
 }

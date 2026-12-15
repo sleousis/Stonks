@@ -90,6 +90,8 @@ export class DraftPage {
   readonly id = input.required<string>();
   /** Query param `?tab=test|ship` opens that tab ("Test again" on a strategy page). */
   readonly tab = input<string | undefined>(undefined);
+  /** Query param `?first=1`: the first visit opened this template for you. */
+  readonly first = input<string | undefined>(undefined);
 
   protected readonly draftRes = resource({
     params: () => ({ id: this.id() }),

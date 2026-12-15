@@ -15,7 +15,7 @@ from stonks.strategies.flow import FlowDocument, block_registry, check, open_rul
 from stonks.strategies.rule_based import RuleStrategy
 from stonks.strategies.rules import INDICATOR_KINDS, TEMPLATES, validate_spec
 from stonks.strategies.rules.spec import RiskExits, RuleSpec, Sizing
-from tests.unit.flow.kit import DIP, block, dip, rule_specs
+from tests.unit.flow.kit import DIP, DIP_RULES, block, dip, rule_specs
 
 GOLDEN = [
     json.loads(line)
@@ -112,7 +112,7 @@ def test_block_bounds_are_the_version_1_bounds():
 
 # ---- unfinished drafts ----------------------------------------------------------
 
-SPEC = TEMPLATES["rsi_mean_reversion"].spec
+SPEC = DIP_RULES
 
 
 def test_an_empty_draft_opens_as_an_empty_strategy():

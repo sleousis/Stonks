@@ -15337,6 +15337,27 @@
         "title": "FillView",
         "type": "object"
       },
+      "FirstVisit": {
+        "description": "What the Studio opens: a template draft on the first visit, else nothing.",
+        "properties": {
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "FirstVisit",
+        "type": "object"
+      },
       "FlowBlock": {
         "additionalProperties": false,
         "description": "One block: what it is, its settings, and which blocks feed it.",
@@ -43491,14 +43512,27 @@
         "type": "object"
       },
       "RuleTemplateView": {
+        "description": "A starting point, titled by its idea (REQ-FLOW-START-2).",
         "properties": {
           "description": {
             "title": "Description",
             "type": "string"
           },
+          "fails": {
+            "$ref": "#/components/schemas/Text"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "idea": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "other_side": {
+            "$ref": "#/components/schemas/Text"
           },
           "spec": {
             "additionalProperties": true,
@@ -43514,6 +43548,10 @@
           "id",
           "title",
           "description",
+          "name",
+          "idea",
+          "fails",
+          "other_side",
           "spec"
         ],
         "title": "RuleTemplateView",
@@ -112526,6 +112564,94 @@
           }
         ],
         "summary": "Validate Draft",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/studio/first-visit": {
+      "post": {
+        "description": "A person's first visit opens the template \"Buy the dip in strong\nstocks\" as a private draft. Later visits get no draft and open the list.",
+        "operationId": "openStudioFirstVisit",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstVisit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "First Visit",
         "tags": [
           "studio"
         ],

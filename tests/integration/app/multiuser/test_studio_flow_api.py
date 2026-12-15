@@ -14,6 +14,7 @@ import pytest
 
 from stonks.store.state import SqliteState
 from stonks.strategies.flow import block_registry
+from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
 from stonks.strategies.rules import TEMPLATES, validate_spec
 from tests.integration.app.test_studio import GOOD_CODE, TREND
 from tests.unit.flow.kit import dip
@@ -392,3 +393,91 @@ def test_templates_open_over_the_api(alice):
 def test_the_schema_lists_every_block(alice):
     text = json.dumps(alice.send("GET", "/api/studio/flow/schema"))
     assert set(re.findall(r'"const": "([a-z_]+(?:\.[a-z_]+)?)"', text)) >= set(block_registry())
+
+
+# ---- the same routes as today's rule drafts (REQ-FLOW-TEST-2) --------------------
+
+
+def test_a_strategy_made_of_blocks_tests_and_goes_on_trial_through_the_same_routes(alice, settings):
+    rules_id = alice.draft(name="Still rules")
+    blocks_id = alice.draft(name="Now blocks")
+    alice.edit(blocks_id, {"op": "set_text", "description": "Made of blocks."})
+    assert alice.send("GET", f"{DRAFTS}/{rules_id}")["format"] == "rules"
+    assert alice.send("GET", f"{DRAFTS}/{blocks_id}")["format"] == "blocks"
+
+    # The full backtest: the same job as a rule draft's, with the same trades.
+    as_rules, as_blocks = alice.backtest(rules_id), alice.backtest(blocks_id)
+    assert as_blocks["kind"] == as_rules["kind"]
+    assert as_blocks["result"]["trades"] == as_rules["result"]["trades"]
+
+    # The lab run: the same check of the hypothesis, then the same job.
+    for draft_id in (rules_id, blocks_id):
+        short = alice.client.post(
+            f"{DRAFTS}/{draft_id}/lab-runs",
+            json={**WINDOW, "hypothesis": "x"},
+            headers=alice.headers,
+        )
+        assert short.status_code == 422, short.text
+    why = "Slow money follows a move that fast money started."
+    runs = [
+        alice.send("POST", f"{DRAFTS}/{d}/lab-runs", 202, **WINDOW, budget=1, hypothesis=why)
+        for d in (rules_id, blocks_id)
+    ]
+    assert runs[0]["kind"] == runs[1]["kind"]
+
+    # Put on trial: the same registration, as a rule strategy with the same rules.
+    stored = []
+    for draft_id in (rules_id, blocks_id):
+        sid = alice.send("POST", f"{DRAFTS}/{draft_id}/register")["registered_strategy_id"]
+        assert alice.send("GET", f"/api/strategies/{sid}")["status"] == "shadow"
+        with SqliteState(settings.state.path) as state:
+            row = state.sql("SELECT class_path, params_json FROM strategies WHERE id = ?", [sid])
+        stored.append((row[0]["class_path"], json.loads(row[0]["params_json"])["spec"]))
+    assert stored[0][0] == stored[1][0] == RULE_STRATEGY_CLASS_PATH
+    words = {"name", "description", "hypothesis"}
+    as_rules_spec, as_blocks_spec = (
+        validate_spec(spec).model_dump(exclude=words) for _, spec in stored
+    )
+    assert as_blocks_spec == as_rules_spec
+
+
+# ---- first use (REQ-FLOW-START-1, -2) -------------------------------------------
+
+
+def test_the_first_visit_opens_buy_the_dip_once_as_a_private_draft(alice, client, people):
+    first = alice.send("POST", "/api/studio/first-visit")
+    draft = alice.send("GET", f"{DRAFTS}/{first['draft_id']}")
+    assert draft["name"] == "Buy the dip in strong stocks"
+    assert alice.flow(draft["id"])["check"]["ready"]
+    # Private: another person does not find it.
+    bob = _Caller(client, people["bob"]["headers"])
+    bob.send("GET", f"{DRAFTS}/{draft['id']}", 404)
+    # Later visits open the list.
+    assert alice.send("POST", "/api/studio/first-visit") == {"draft_id": None}
+    assert len(alice.send("GET", DRAFTS)["items"]) == 1
+
+
+def test_a_person_who_already_has_drafts_opens_the_list(client, people):
+    bob = _Caller(client, people["bob"]["headers"])
+    bob.draft()
+    assert bob.send("POST", "/api/studio/first-visit") == {"draft_id": None}
+    vic = _Caller(client, people["vic"]["headers"])
+    vic.send("POST", "/api/studio/first-visit", 403)
+
+
+def test_templates_are_titled_by_idea_with_when_they_fail_in_both_languages(alice):
+    templates = alice.send("GET", "/api/studio/templates")
+    assert [t["name"]["en"] for t in templates] == [
+        "Buy the dip in strong stocks",
+        "Ride the trend",
+        "Buy a new high",
+        "Good companies at a fair price",
+    ]
+    for t in templates:
+        assert all(t[k]["en"] and t[k]["el"] for k in ("name", "idea", "fails", "other_side"))
+        assert alice.send("POST", "/api/studio/flow/check", document=_blocks_of(alice, t))["ready"]
+
+
+def _blocks_of(alice: _Caller, template: dict[str, Any]) -> dict[str, Any]:
+    draft_id = alice.draft(name=template["title"], spec=template["spec"])
+    return alice.flow(draft_id)["document"]

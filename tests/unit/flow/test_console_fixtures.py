@@ -1,4 +1,4 @@
-"""The console's tests use the server's own catalogue and a template opened
+"""The console's tests use the server's own catalogue and a dip buyer opened
 as blocks, never a hand-written copy (REQ-FLOW-API-2). This fails when the
 catalogue changes until the fixture is written again:
 
@@ -15,15 +15,14 @@ from stonks.app.studio_flow import FlowCheck, FlowNote, StudioFlow, Text
 from stonks.strategies.flow.checking import check
 from stonks.strategies.flow.notes import notes_of
 from stonks.strategies.flow.rules_v1 import open_rules
-from stonks.strategies.rules import TEMPLATES
+from tests.unit.flow.kit import DIP_RULES
 
 FIXTURE = Path(__file__).parents[3] / "web" / "src" / "testing" / "block-fixtures.json"
-TEMPLATE = "rsi_mean_reversion"
 
 
 def fixtures() -> dict[str, Any]:
     catalogue = StudioFlow(None).catalogue().model_dump(mode="json")  # type: ignore[arg-type]
-    document = open_rules(TEMPLATES[TEMPLATE].spec).document
+    document = open_rules(DIP_RULES).document
     flow = {
         "draft_id": "draft_abc123",
         "revision": "rev1",
