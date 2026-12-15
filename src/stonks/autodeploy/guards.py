@@ -95,8 +95,10 @@ def heavy_lock(
     poll_seconds: float = 10,
 ) -> Iterator[None]:
     """The shared lock folder every heavy local job takes (pytest, e2e,
-    npm build). Created with an atomic ``mkdir``; a folder older than
-    ``stale_minutes`` is taken over; removed afterwards."""
+    npm build). Created with an atomic ``mkdir``; a lock older than
+    ``stale_minutes`` is taken over; removed afterwards. Some tools leave
+    the lock as a plain file (2026-12-15): a stale file is taken over the
+    same way, a fresh one is waited for like a folder."""
     waited = 0.0
     while True:
         try:
@@ -104,9 +106,7 @@ def heavy_lock(
             break
         except FileExistsError:
             age = _age(path)
-            if age is not None and age > timedelta(minutes=stale_minutes):
-                with suppress(OSError):
-                    os.rmdir(path)
+            if age is not None and age > timedelta(minutes=stale_minutes) and _take_over(path):
                 continue
             if waited >= wait_seconds:
                 raise HeavyLockTimeout(f"{path} is held by another heavy job") from None
@@ -117,6 +117,21 @@ def heavy_lock(
     finally:
         with suppress(OSError):
             os.rmdir(path)
+
+
+def _take_over(path: Path) -> bool:
+    """Remove a stale lock, folder or file. ``False`` when it cannot be
+    removed (a folder with files in it, no rights): then it is waited for."""
+    try:
+        if path.is_dir():
+            os.rmdir(path)
+        else:
+            os.remove(path)
+    except FileNotFoundError:
+        return True  # another waiter took it over first
+    except OSError:
+        return False
+    return True
 
 
 def _age(path: Path) -> timedelta | None:
