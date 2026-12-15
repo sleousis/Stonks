@@ -206,7 +206,12 @@ describe('TradeOrderPage', () => {
       fixture.detectChanges();
       (await nextRequest(controller, '/api/tca/notes/3/history')).flush({
         items: [
-          { version: 1, note: 'Paid $1,250.00 too much.', saved_by: 'user:usr_1', saved_at: '2026-09-26T09:00:00Z' },
+          {
+            version: 1,
+            note: 'Paid $1,250.00 too much.',
+            saved_by: 'user:usr_1',
+            saved_at: '2026-09-26T09:00:00Z',
+          },
         ],
         total: 1,
         limit: 500,
