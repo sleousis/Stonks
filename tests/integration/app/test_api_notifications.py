@@ -494,6 +494,19 @@ def test_failed_deliveries_are_listed_and_sent_again_once_a_minute(client, setti
     assert client.post("/api/notifications/failed/999999/resend").status_code == 404
 
 
+def test_your_deliveries_are_listed_with_status_and_reason(client, settings):
+    """REQ-NOTIF-DELIV-14: only the caller's rows, no channel error text."""
+    assert client.get("/api/notifications/deliveries").status_code == 401
+    client.headers.update(AUTH)
+    dead = _dead(settings)
+    items = client.get("/api/notifications/deliveries").json()["items"]
+    assert [(i["id"], i["status"], i["channel"]) for i in items] == [(dead, "dead", "webpush")]
+    [item] = items
+    assert item["reason"] == "The channel did not take it after every try."
+    assert item["ended_at"] is not None and item["sent_at"] is None
+    assert "HTTP 400" not in str(item) and "last_error" not in item
+
+
 def test_one_click_unsubscribe_needs_no_sign_in(settings, services, monkeypatch):
     """REQ-NOTIF-MAIL-3, RFC 8058."""
     monkeypatch.setenv("STONKS_SECRET_KEYS", f"k1:{generate_key()}")

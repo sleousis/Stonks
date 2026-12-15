@@ -1640,6 +1640,15 @@ cli = { limited = "a personal list lives in the console" }
 mcp = { limited = "checking a channel works again is a person's check" }
 
 [[capability]]
+id = "notifications.deliveries"
+domain = "notifications"
+title = "Your deliveries of the last 30 days, with status and reason"
+routes = ["GET /api/notifications/deliveries"]
+console = "listNotificationDeliveries"
+cli = { limited = "a personal list lives in the console" }
+mcp = { limited = "a person's own delivery list, read in the console" }
+
+[[capability]]
 id = "notifications.unsubscribe"
 domain = "notifications"
 title = "One-click email unsubscribe (RFC 8058)"

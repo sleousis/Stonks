@@ -54,10 +54,20 @@ class DeliveryStatus:
     waiting: int
     #: Deliveries given up in the last day, per channel.
     dead: dict[str, int] = field(default_factory=dict)
+    #: When a delivery last went out, or ``None`` when none ever did.
+    last_sent_at: datetime | None = None
+    #: Deliveries due for longer than ``stalled_minutes`` while none was
+    #: sent for as long (REQ-NOTIF-OPS-3). Zero when delivery works.
+    stalled: int = 0
 
 
 def read_delivery_status(
-    state: SqliteState, *, now: datetime, waiting_minutes: float, dead_hours: float = 24.0
+    state: SqliteState,
+    *,
+    now: datetime,
+    waiting_minutes: float,
+    dead_hours: float = 24.0,
+    stalled_minutes: float = 30.0,
 ) -> DeliveryStatus:
     beat = state.sql("SELECT last_pass_at FROM notification_heartbeat WHERE id = 1")
     # ``next_attempt_at`` is when a row is due: the retry time of a failed
@@ -73,8 +83,27 @@ def read_delivery_status(
         " WHERE status = 'dead' AND updated_at >= ? GROUP BY channel ORDER BY channel",
         [_iso(now - timedelta(hours=dead_hours))],
     )
+    [sent] = state.sql(
+        "SELECT MAX(sent_at) AS at FROM notification_deliveries WHERE status = 'sent'"
+    )
+    last_sent = datetime.fromisoformat(sent["at"]) if sent["at"] else None
+    since = now - timedelta(minutes=stalled_minutes)
+    stalled = 0
+    if last_sent is None or last_sent < since:
+        # Due and still queued since before the window: a row held by quiet
+        # hours or a burst counts only once its time came. A retry counts
+        # however often it was put off: none of its attempts went through.
+        [row] = state.sql(
+            "SELECT COUNT(*) AS n FROM notification_deliveries"
+            " WHERE created_at <= ? AND ((status IN ('pending', 'failed', 'sending'))"
+            "   OR (status = 'deferred' AND next_attempt_at <= ?))",
+            [_iso(since), _iso(since)],
+        )
+        stalled = int(row["n"])
     return DeliveryStatus(
         last_pass_at=datetime.fromisoformat(beat[0]["last_pass_at"]) if beat else None,
         waiting=int(waiting[0]["n"]),
         dead={str(r["channel"]): int(r["n"]) for r in dead},
+        last_sent_at=last_sent,
+        stalled=stalled,
     )

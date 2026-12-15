@@ -10,10 +10,20 @@ Mute this strategy for a day. No button trades. Telegram only takes a public
 
 A send that Telegram refuses with 403 (the person blocked the bot or left
 the chat) is ``gone``: the link is removed. 429 and server errors retry.
+
+Telegram's limits are paced before they are hit (REQ-NOTIF-DELIV-10): at
+most :data:`PER_SECOND` messages a second across chats and one a second
+per chat (:class:`Pacer`). A message over the limit is not sent: the
+channel answers ``later`` and the worker puts it back in the outbox with
+no attempt counted.
 """
 
 from __future__ import annotations
 
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -29,6 +39,52 @@ from stonks.telegram.links import LinkStore
 from stonks.telegram.settings import bot_token
 
 _log = get_logger("stonks.telegram.channel")
+
+
+#: Telegram's bot limits: about 30 messages a second across chats and one a
+#: second per chat (https://core.telegram.org/bots/faq). Kept under both.
+PER_SECOND = 25
+PER_CHAT_SECONDS = 1.0
+
+
+class Pacer:
+    """Paces sends to Telegram's limits. :meth:`reserve` answers 0 and
+    counts the send when it may go now, else the seconds to wait. Each
+    channel has its own: the delivery worker builds its channels once and
+    is the one sender to Telegram."""
+
+    def __init__(
+        self,
+        per_second: int = PER_SECOND,
+        per_chat_seconds: float = PER_CHAT_SECONDS,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._per_second = per_second
+        self._per_chat = per_chat_seconds
+        self._clock = clock
+        self._sent: deque[float] = deque()
+        self._chats: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def reserve(self, chat_id: str) -> float:
+        with self._lock:
+            now = self._clock()
+            while self._sent and now - self._sent[0] >= 1.0:
+                self._sent.popleft()
+            wait = 0.0
+            if len(self._sent) >= self._per_second:
+                wait = self._sent[0] + 1.0 - now
+            last = self._chats.get(chat_id)
+            if last is not None:
+                wait = max(wait, last + self._per_chat - now)
+            if wait > 0:
+                return wait
+            self._sent.append(now)
+            self._chats[chat_id] = now
+            if len(self._chats) > 10_000:  # forget chats quiet for a while
+                self._chats = {c: t for c, t in self._chats.items() if now - t < self._per_chat}
+            return 0.0
 
 
 def format_message(message: Message, base_url: str | None = None, *, with_link: bool = True) -> str:
@@ -63,9 +119,12 @@ class TelegramChannel(Channel):
     default_enabled = True
     fallback = True
 
-    def __init__(self, api: TelegramApi, *, base_url: str | None = None) -> None:
+    def __init__(
+        self, api: TelegramApi, *, base_url: str | None = None, pacer: Pacer | None = None
+    ) -> None:
         self._api = api
         self._base_url = base_url
+        self._pacer = pacer if pacer is not None else Pacer()
 
     def __repr__(self) -> str:
         return "TelegramChannel()"
@@ -90,6 +149,9 @@ class TelegramChannel(Channel):
         return link.chat_id if link is not None and link.chat_id == target_id else None
 
     def send(self, message: Message, target: str) -> DeliveryResult:
+        wait = self._pacer.reserve(target)
+        if wait > 0:
+            return DeliveryResult.later(wait)
         try:
             self._send(message, target)
         except TelegramApiError as exc:

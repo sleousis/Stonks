@@ -43,6 +43,11 @@ class OutboxSettings(BaseSettings):
     retention_days: int = Field(default=180, ge=1)
     #: Days a dead delivery is kept for diagnosis, whatever its age.
     dead_keep_days: int = Field(default=30, ge=0)
+    #: A burst (REQ-NOTIF-ROUTE-12): after this many messages of one
+    #: category to one person on one channel within ``burst_window_minutes``,
+    #: the rest of that window goes out as one summary per channel.
+    burst_limit: int = Field(default=5, ge=1)
+    burst_window_minutes: float = Field(default=10.0, gt=0)
 
 
 class WebPushSettings(BaseSettings):

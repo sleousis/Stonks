@@ -452,6 +452,9 @@ class HealthConfig(BaseModel):
     # REQ-NOTIF-OPS-2: the report fails when a notification is due for longer
     # than this, and tells when no delivery worker ran for as long.
     delivery_waiting_minutes: int = Field(default=5, ge=1)
+    # REQ-NOTIF-OPS-3: the report fails, and admins get a system alert, when
+    # no delivery succeeded for this long while a delivery was due as long.
+    delivery_stalled_minutes: int = Field(default=30, ge=1)
     # REQ-DATA-BF-13: a running backfill that stored nothing for this long is
     # unhealthy. Longer than its own lane wait (60 minutes), which ends the
     # run with a reason. Never trips the operational halt.

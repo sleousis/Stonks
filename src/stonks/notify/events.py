@@ -77,6 +77,19 @@ TTL_SECONDS: dict[str, int] = {
     "deploy": 24 * 3600,
 }
 
+#: The urgency an event gets when its producer names none
+#: (REQ-NOTIF-ROUTE-13). A risk event is ``high``. So is any event at level
+#: ``error``, whatever its category (:func:`default_urgency`).
+DEFAULT_URGENCY: dict[str, Urgency] = {
+    category: ("high" if category == "risk" else "normal") for category in CATEGORIES
+}
+
+
+def default_urgency(category: str, level: str) -> Urgency:
+    """The urgency of an event whose producer names none."""
+    return "high" if level == "error" else DEFAULT_URGENCY[category]
+
+
 #: Pressure words a signal alert never carries (REQ-NOTIF-TRADE-11): no
 #: "now", no "hurry", no countdown. A signal is information, never a push.
 _URGENCY = re.compile(
@@ -210,8 +223,7 @@ class Event:
                 raise ValueError("dedupe_key must be 1-200 characters")
             object.__setattr__(self, "dedupe_key", key)
         if self.urgency is None:
-            high = self.category == "risk" or self.level == "error"
-            object.__setattr__(self, "urgency", "high" if high else "normal")
+            object.__setattr__(self, "urgency", default_urgency(self.category, self.level))
 
     @property
     def ttl_seconds(self) -> int:
@@ -262,16 +274,30 @@ class Message:
 
     @classmethod
     def digest(
-        cls, user_id: str, count: int, ttl_seconds: int, covers: tuple[str, ...] = ()
+        cls,
+        user_id: str,
+        count: int,
+        ttl_seconds: int,
+        covers: tuple[str, ...] = (),
+        *,
+        burst: bool = False,
     ) -> Message:
+        """Many notifications as one message: held by quiet hours, or a
+        ``burst`` of one category in a few minutes (REQ-NOTIF-ROUTE-12)."""
+        if burst:
+            title = f"{count} more notifications"
+            body = "Many came in a few minutes, so they arrive as one message. Open Stonks to see them."
+        else:
+            title = f"{count} notifications while you were away"
+            body = "Open Stonks to see them."
         return cls(
             notification_id=None,
             user_id=user_id,
             category="system",
             level="info",
             urgency="normal",
-            title=f"{count} notifications while you were away",
-            body="Open Stonks to see them.",
+            title=title,
+            body=body,
             deep_link="/notifications",
             dedupe_key=None,
             ttl_seconds=ttl_seconds,

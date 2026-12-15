@@ -374,6 +374,8 @@ min_free_disk_gb = 20
 # Unhealthy when a notification waits longer than this to go out
 # (REQ-NOTIF-OPS-2). Never halts trading.
 delivery_waiting_minutes = 5
+# No delivery sent for this long while one was due: admins are told (REQ-NOTIF-OPS-3).
+delivery_stalled_minutes = 30
 # Unhealthy when a running backfill stored nothing for this long.
 stalled_backfill_minutes = 90
 # A warning when a scheduled data job last succeeded longer ago than this.

@@ -27,8 +27,10 @@ Checks:
 - ``notification_backlog``, ``notification_worker`` and
   ``notification_dead`` (REQ-NOTIF-OPS-2): deliveries waiting longer than
   ``delivery_waiting_minutes``, whether a worker delivers, and what was
-  given up in the last 24 hours per channel. None opens the operational
-  halt.
+  given up in the last 24 hours per channel. ``notification_stalled``
+  (REQ-NOTIF-OPS-3): no delivery went out for ``delivery_stalled_minutes``
+  while one was due as long, which alerts every admin. None opens the
+  operational halt.
 - ``lake_open``: DuckDB opens the lake file (REQ-DATA-STORE-14). While it
   does not, every check that reads the lake is left out.
 - ``backfill_stalled`` and ``data_job:<job>`` (with settings): a running
@@ -369,7 +371,8 @@ def _deliveries(state: SqliteState, config: HealthConfig, now: datetime) -> list
     from stonks.notify.heartbeat import read_delivery_status
 
     limit = config.delivery_waiting_minutes
-    found = read_delivery_status(state, now=now, waiting_minutes=limit)
+    stall = config.delivery_stalled_minutes
+    found = read_delivery_status(state, now=now, waiting_minutes=limit, stalled_minutes=stall)
     beat = found.last_pass_at
     if beat is None:
         ran = "no delivery worker has run here yet"
@@ -394,6 +397,19 @@ def _deliveries(state: SqliteState, config: HealthConfig, now: datetime) -> list
             detail=ran,
             warning=not found.waiting,
             alert_key="stopped",
+        ),
+        # REQ-NOTIF-OPS-3: a failing check alerts every admin (a system
+        # event through the outbox), and their feed shows it even then.
+        HealthCheck(
+            name="notification_stalled",
+            ok=not found.stalled,
+            detail=(
+                f"nothing delivered for {stall} min while"
+                f" {counted(found.stalled, 'notification')} waited"
+                if found.stalled
+                else "deliveries go out"
+            ),
+            alert_key="stalled",
         ),
         HealthCheck(
             name="notification_dead",

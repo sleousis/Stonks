@@ -3,8 +3,13 @@ transaction, so a push-service outage never blocks a tick.
 
 One pass (:meth:`DeliveryWorker.run_once`):
 
+0. **Expire the stale** in one UPDATE before anything is claimed
+   (REQ-NOTIF-DELIV-13): after an outage or a restore every row past its
+   category's TTL ends ``expired`` at once, never a flood of old alerts, and
+   each person gets one feed note that says how many were not delivered.
 1. **Claim** due rows (``pending``, ``deferred``, ``failed``, or ``sending``
    whose lease ran out, i.e. a worker that crashed mid-send) in one UPDATE,
+   ``high`` urgency first, then ``normal``, then ``low`` (REQ-NOTIF-DELIV-8),
    setting ``sending`` with a lease and the worker's own ``claimed_by``
    token. Two workers never claim the same row. Before each send the worker
    renews the lease of the rows it still holds, and sends only those: when a
@@ -18,19 +23,25 @@ One pass (:meth:`DeliveryWorker.run_once`):
 3. **Quiet hours.** ``low``/``normal`` rows for a user inside their quiet
    hours go back to ``deferred`` until the window ends (in the user's time
    zone). ``high`` always goes.
-4. **Digest.** Rows held by quiet hours that come due together for the same
-   user, channel and target go out as one "N notifications" message.
-5. **Cancel at send time** (REQ-NOTIF-DELIV-11): a row whose recipient
+4. **Burst** (REQ-NOTIF-ROUTE-12). A ``low``/``normal`` row that would be
+   more than ``burst_limit`` messages of one category to one person on one
+   channel within ``burst_window_minutes`` is held to the end of the
+   window. Its feed row is already there. The held rows go out together.
+5. **Digest.** Rows held by quiet hours or a burst that come due together
+   for the same user, channel and target go out as one "N notifications"
+   message.
+6. **Cancel at send time** (REQ-NOTIF-DELIV-11): a row whose recipient
    is disabled or deleted, whose channel the person turned off for that
    category after publish, or whose push device or Telegram link is gone
    ends ``cancelled`` (nothing failed, so never ``dead``) and is not sent.
    The recipient is checked again right before each send, so a disable
    during a slow batch still stops it.
-6. **Send** and record: ``sent``; ``retry`` becomes ``failed`` with
+7. **Send** and record: ``sent``; ``retry`` becomes ``failed`` with
    exponential backoff (``Retry-After`` honoured) until ``max_attempts``,
    then ``dead``; ``dead`` and ``gone`` are dead at once (the channel hook
-   revokes a gone push subscription).
-7. **Stop.** When the stop event is set (a restart), the pass ends after the
+   revokes a gone push subscription); ``later`` (a channel that paces
+   itself, like Telegram) goes back to the outbox with no attempt counted.
+8. **Stop.** When the stop event is set (a restart), the pass ends after the
    send in progress, every row it claimed but did not send goes back to the
    outbox at once (:meth:`DeliveryWorker.release`), and no new row is
    claimed. So no notice is lost or sent twice across a restart
@@ -46,6 +57,8 @@ that runs it (SQLite connections are per thread).
 
 from __future__ import annotations
 
+import json
+import math
 import threading
 import uuid
 from collections import defaultdict
@@ -68,6 +81,18 @@ _log = get_logger("stonks.notify.worker")
 
 _ERROR_MAX = 500
 
+#: ``last_error`` of a row held by a burst: why it has not gone yet.
+BURST_HELD = "held: many messages in a few minutes"
+
+#: The feed note's dedupe key after deliveries expired (REQ-NOTIF-DELIV-13).
+EXPIRED_NOTE_KEY = "notify:expired"
+
+#: Claim order (REQ-NOTIF-DELIV-8). A row whose notification is gone sorts last.
+_URGENCY_RANK = "CASE o.urgency WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END"
+
+#: Statuses a worker may still send.
+_QUEUED = "('pending', 'deferred', 'failed', 'sending')"
+
 
 @dataclass
 class WorkerStats:
@@ -78,10 +103,14 @@ class WorkerStats:
     skipped: int = 0
     cancelled: int = 0
     expired: int = 0
+    #: Held by a burst (REQ-NOTIF-ROUTE-12).
+    held: int = 0
+    #: Put back by a channel that paces itself.
+    paced: int = 0
 
     @property
     def total(self) -> int:
-        not_sent = self.skipped + self.cancelled + self.expired
+        not_sent = self.skipped + self.cancelled + self.expired + self.held + self.paced
         return self.sent + self.retried + self.dead + self.deferred + not_sent
 
 
@@ -117,18 +146,22 @@ class DeliveryWorker:
         down sends nothing (a standby worker, ``scheduling.delivery``).
         On the way out the rows it still holds go back to the outbox."""
         self._stop = stop
+        soon = False  # a channel paced rows: they are due again in about a second
         try:
             while not stop.is_set():
                 try:
                     busy = False
                     if active is None or active():
                         self._heartbeat.beat(self._clock())
-                        busy = self.run_once().total > 0
+                        stats = self.run_once()
+                        busy = stats.total > 0
+                        soon = soon or stats.paced > 0
                 except Exception as exc:  # keep the loop alive; the next pass retries
                     _log.error("notify.worker.pass_failed", error_type=type(exc).__name__)
                     busy = False
                 if not busy:
-                    stop.wait(interval_seconds)
+                    stop.wait(min(1.0, interval_seconds) if soon else interval_seconds)
+                    soon = False
         finally:
             try:
                 self.release()
@@ -162,10 +195,22 @@ class DeliveryWorker:
         stats.sent += self._account_emails(now)
         if self.stopping:
             return stats
-        rows = self._claim(now)
-        if not rows:
-            return stats
+        expired = self._expire_stale(now)
+        stats.expired += sum(len(ids) for ids in expired.values())
+        try:
+            rows = self._claim(now)
+            if not rows:
+                return stats
+            self._pass(rows, now, stats, expired)
+        finally:
+            self._note_expired(expired, now)
+        return stats
+
+    def _pass(
+        self, rows: list[dict], now: datetime, stats: WorkerStats, expired: dict[str, set[int]]
+    ) -> None:
         notes = self._notifications({r["notification_id"] for r in rows})
+        rows = sorted(rows, key=lambda r: (_rank(notes.get(r["notification_id"])), r["id"]))
         quiet_cache: dict[str, Any] = {}
         recipients: dict[str, bool] = {}
         digests: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
@@ -184,18 +229,20 @@ class DeliveryWorker:
             if self._left(note, now) <= 0:
                 self._finish(row, "expired", now, error="too old to send")
                 stats.expired += 1
+                expired.setdefault(row["user_id"], set()).add(row["notification_id"])
                 continue
             if note["urgency"] != "high":
                 end = self._quiet_end(row["user_id"], now, quiet_cache)
                 if end is not None:
-                    self._state.execute(
-                        "UPDATE notification_deliveries SET status = 'deferred', deferred = 1,"
-                        " next_attempt_at = ?, updated_at = ?, claimed_by = NULL"
-                        " WHERE id = ? AND claimed_by = ?",
-                        [iso(end), iso(now), row["id"], self.token],
-                    )
+                    self._hold(row, end, now, None)
                     stats.deferred += 1
                     continue
+                if not row["deferred"]:
+                    until = self._burst_until(row, note, now)
+                    if until is not None:
+                        self._hold(row, until, now, BURST_HELD)
+                        stats.held += 1
+                        continue
             if row["deferred"]:
                 digests[(row["user_id"], row["channel"], row["target_id"])].append(row)
             else:
@@ -212,9 +259,142 @@ class DeliveryWorker:
             else:
                 ttl = max(self._left(notes[r["notification_id"]], now) for r in group)
                 covers = sorted({notes[r["notification_id"]]["category"] for r in group})
-                message = Message.digest(user_id, len(group), ttl, tuple(covers))
+                burst = all(r["last_error"] == BURST_HELD for r in group)
+                message = Message.digest(user_id, len(group), ttl, tuple(covers), burst=burst)
             self._deliver(group, message, now, stats)
-        return stats
+
+    def _hold(self, row: dict, until: datetime, now: datetime, why: str | None) -> None:
+        """Back to ``deferred`` until ``until``, sent with the others held
+        then. ``why`` stays in ``last_error``: a burst, or quiet hours (None)."""
+        self._state.execute(
+            "UPDATE notification_deliveries SET status = 'deferred', deferred = 1,"
+            " next_attempt_at = ?, last_error = ?, updated_at = ?, claimed_by = NULL"
+            " WHERE id = ? AND claimed_by = ?",
+            [iso(until), why, iso(now), row["id"], self.token],
+        )
+
+    def _burst_until(self, row: dict, note: dict, now: datetime) -> datetime | None:
+        """When a row that is part of a burst may go, or None when it goes
+        now (REQ-NOTIF-ROUTE-12). A burst is more than ``burst_limit``
+        notifications of one category for one person on one channel and
+        target within ``burst_window_minutes``. The rows over the limit
+        wait for the end of the window, all of them for the same time, so
+        the channel sends one summary."""
+        s = self._settings
+        window = timedelta(minutes=s.burst_window_minutes)
+        since = datetime.fromisoformat(note["created_at"]) - window
+        [before] = self._state.sql(
+            "SELECT COUNT(*) AS n FROM notification_deliveries d"
+            " JOIN notification_outbox o ON o.id = d.notification_id"
+            " WHERE d.user_id = ? AND d.channel = ? AND d.target_id = ? AND o.category = ?"
+            " AND o.id < ? AND o.created_at > ?"
+            " AND d.status NOT IN ('cancelled', 'expired', 'skipped')",
+            [
+                row["user_id"],
+                row["channel"],
+                row["target_id"],
+                note["category"],
+                note["id"],
+                iso(since),
+            ],
+        )
+        if before["n"] < s.burst_limit:
+            return None
+        [held] = self._state.sql(
+            "SELECT MIN(next_attempt_at) AS at FROM notification_deliveries"
+            " WHERE user_id = ? AND channel = ? AND target_id = ? AND status = 'deferred'"
+            " AND last_error = ? AND next_attempt_at > ?",
+            [row["user_id"], row["channel"], row["target_id"], BURST_HELD, iso(now)],
+        )
+        if held["at"] is not None:
+            return datetime.fromisoformat(held["at"])
+        return now + window
+
+    # ---- expiring ---------------------------------------------------------------
+
+    def _expire_stale(self, now: datetime) -> dict[str, set[int]]:
+        """Every queued row past its category's TTL ends ``expired`` in one
+        UPDATE, before any claim, so a long outage never sends old alerts.
+        A row another worker holds under a live lease is left to it, and a
+        row of a person who may no longer get alerts is left to the cancel
+        step. Returns the notification ids that expired, per person."""
+        cases = " OR ".join("(o.category = ? AND o.created_at <= ?)" for _ in TTL_SECONDS)
+        params: list[Any] = []
+        for category, ttl in TTL_SECONDS.items():
+            params += [category, iso(now - timedelta(seconds=ttl))]
+        cur = self._state.execute(
+            "UPDATE notification_deliveries SET status = 'expired', last_error = 'too old to send',"
+            " updated_at = ?, claimed_by = NULL"
+            f" WHERE status IN {_QUEUED}"
+            " AND (status != 'sending' OR next_attempt_at <= ?)"
+            " AND user_id IN (SELECT id FROM users WHERE status = 'active' AND kind = 'human'"
+            "   AND deleted_at IS NULL)"
+            " AND EXISTS (SELECT 1 FROM notification_outbox o"
+            f"   WHERE o.id = notification_deliveries.notification_id AND ({cases}))"
+            " RETURNING user_id, notification_id",
+            [iso(now), iso(now), *params],
+        )
+        out: dict[str, set[int]] = {}
+        for r in cur.fetchall():
+            out.setdefault(str(r["user_id"]), set()).add(int(r["notification_id"]))
+        if out:
+            _log.warning(
+                "notify.delivery.expired",
+                people=len(out),
+                notifications=sum(len(ids) for ids in out.values()),
+            )
+        return out
+
+    def _note_expired(self, expired: dict[str, set[int]], now: datetime) -> None:
+        """One feed note per person whose notifications expired: "N
+        notifications were not delivered while delivery was down". While
+        the note is unread it is updated, never repeated. Never raises."""
+        for user_id in sorted(expired):
+            try:
+                self._note_one(user_id, now)
+            except Exception as exc:  # a note must not stop delivery
+                _log.error("notify.worker.expired_note_failed", error_type=type(exc).__name__)
+
+    def _note_one(self, user_id: str, now: datetime) -> None:
+        with self._state.transaction():
+            rows = self._state.sql(
+                "SELECT id, created_at FROM alerts WHERE user_id = ? AND dedupe_key = ?"
+                " AND read_at IS NULL AND cleared_at IS NULL ORDER BY id DESC LIMIT 1",
+                [user_id, EXPIRED_NOTE_KEY],
+            )
+            since = rows[0]["created_at"] if rows else iso(now)
+            [found] = self._state.sql(
+                "SELECT COUNT(DISTINCT notification_id) AS n FROM notification_deliveries"
+                " WHERE user_id = ? AND status = 'expired' AND updated_at >= ?",
+                [user_id, since],
+            )
+            count = int(found["n"])
+            if not count:
+                return
+            noun = "notification was" if count == 1 else "notifications were"
+            message = (
+                f"{count} {noun} not delivered while delivery was down. "
+                "They were too old to send. Your feed has each one."
+            )
+            context = json.dumps({"expired": count}, sort_keys=True)
+            if rows:
+                self._state.execute(
+                    "UPDATE alerts SET message = ?, context_json = ? WHERE id = ?",
+                    [message, context, rows[0]["id"]],
+                )
+                return
+            self._state.execute(
+                "INSERT INTO alerts (level, title, message, context_json, created_at, user_id,"
+                " category, dedupe_key) VALUES ('warning', ?, ?, ?, ?, ?, 'system', ?)",
+                [
+                    "Some notifications were not sent",
+                    message,
+                    context,
+                    iso(now),
+                    user_id,
+                    EXPIRED_NOTE_KEY,
+                ],
+            )
 
     def _account_emails(self, now: datetime) -> int:
         """Account emails (sign-up, reset) ride on the same pass, through
@@ -239,10 +419,12 @@ class DeliveryWorker:
         cur = self._state.execute(
             "UPDATE notification_deliveries SET status = 'sending', next_attempt_at = ?,"
             " updated_at = ?, claimed_by = ?"
-            " WHERE id IN (SELECT id FROM notification_deliveries"
-            "   WHERE status IN ('pending', 'deferred', 'failed', 'sending')"
-            "   AND next_attempt_at <= ? ORDER BY next_attempt_at, id LIMIT ?)"
-            " RETURNING id, notification_id, user_id, channel, target_id, attempts, deferred",
+            " WHERE id IN (SELECT d.id FROM notification_deliveries d"
+            "   LEFT JOIN notification_outbox o ON o.id = d.notification_id"
+            f"   WHERE d.status IN {_QUEUED} AND d.next_attempt_at <= ?"
+            f"   ORDER BY {_URGENCY_RANK}, d.next_attempt_at, d.id LIMIT ?)"
+            " RETURNING id, notification_id, user_id, channel, target_id, attempts, deferred,"
+            " last_error",
             [iso(lease), iso(now), self.token, iso(now), self._settings.batch_size],
         )
         rows = [dict(r) for r in cur.fetchall()]
@@ -378,6 +560,13 @@ class DeliveryWorker:
                 result = channel.send(message, target)
             except Exception as exc:  # a channel bug must not stop the pass
                 result = DeliveryResult.retry(channel.redact(f"{type(exc).__name__}: {exc}"))
+        if result.outcome == "later":  # nothing was tried: no attempt counted
+            wait = timedelta(seconds=max(1, math.ceil(result.retry_after or 1)))
+            for row in rows:
+                status = "deferred" if row["deferred"] else "pending"
+                self._finish(row, status, now, error=row["last_error"], next_at=now + wait)
+            stats.paced += len(rows)
+            return
         error = redact_text(result.error or "")[:_ERROR_MAX] or None
         dead_before = stats.dead
         if result.outcome == "sent":
@@ -447,3 +636,9 @@ class DeliveryWorker:
                 self.token,
             ],
         )
+
+
+def _rank(note: dict | None) -> int:
+    """Send order inside a pass: ``high`` first (REQ-NOTIF-DELIV-8)."""
+    urgency = note["urgency"] if note is not None else None
+    return {"high": 0, "normal": 1}.get(urgency or "", 2)

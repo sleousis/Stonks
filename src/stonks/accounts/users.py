@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
@@ -84,11 +85,20 @@ class UserRepository:
     def set_status(self, user_id: str, status: UserStatus, *, actor: str) -> User:
         """Disabling a user pauses their auto subscriptions (reason
         ``user_disabled``); S2 also revokes their sessions and tokens."""
+        from stonks.notify.outbox import cancel_queued
+
         before = self.get(user_id)
         with self._state.transaction():
             self._state.execute("UPDATE users SET status = ? WHERE id = ?", [status, user_id])
             if status == "disabled":
                 self.pause_trading_follows(user_id, "user_disabled", actor=actor)
+            if status != before.status:
+                # Nothing queued before the change goes out: not while the
+                # account is off, and no backlog once it is back
+                # (REQ-NOTIF-ROLE-6).
+                cancel_queued(
+                    self._state, user_id, reason="recipient disabled", now=datetime.now(UTC)
+                )
             self._audit.record(
                 actor,
                 "user.status",

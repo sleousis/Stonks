@@ -14,6 +14,7 @@ from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.notifications import (
     AlertEmailUpdate,
+    DeliveryView,
     DigestUpdate,
     DigestView,
     FailedDeliveryView,
@@ -258,6 +259,18 @@ def list_failed(services: ServicesDep, scope: ScopeDep, page: PageDep) -> Page[F
     """Your messages that no retry could deliver, of the last 30 days,
     newest first."""
     return page_of(services.notifications.failed(scope), page)
+
+
+@router.get(
+    "/deliveries",
+    response_model=Page[DeliveryView],
+    operation_id="listNotificationDeliveries",
+)
+def list_deliveries(services: ServicesDep, scope: ScopeDep, page: PageDep) -> Page[DeliveryView]:
+    """Every message sent or queued to you on push, email, Telegram or your
+    webhook in the last 30 days, newest first: its status, tries, when it
+    went out or ended, and why it did not go."""
+    return page_of(services.notifications.deliveries(scope), page)
 
 
 @router.post(

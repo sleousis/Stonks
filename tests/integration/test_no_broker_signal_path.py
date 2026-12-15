@@ -56,6 +56,7 @@ from stonks.notify.worker import DeliveryWorker
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from stonks.telegram.bot import TelegramBot
+from stonks.telegram.channel import Pacer, TelegramChannel
 from stonks.telegram.fake import FakeTelegramApi
 from stonks.telegram.settings import TOKEN_ENV, TelegramConfig
 from tests.integration.app.stepup import allow_step_up
@@ -455,11 +456,26 @@ def _channels(settings: Settings) -> set[str]:
 
 
 def _deliver(settings: Settings, at: datetime) -> int:
-    """One pass of the delivery worker, as the scheduler runs it."""
+    """Passes of the delivery worker, as the scheduler runs it, a second
+    apart while Telegram paces one chat to a message a second
+    (REQ-NOTIF-DELIV-10). Returns how many were sent."""
     notify = NotifySettings.from_env()
+    channels = build_channels(notify)
+    step = [0]
+    telegram = channels.get("telegram")
+    if isinstance(telegram, TelegramChannel):
+        telegram._pacer = Pacer(clock=lambda: float(step[0]))
+    sent = 0
     with SqliteState(settings.state.path) as state:
-        worker = DeliveryWorker(state, build_channels(notify), notify.outbox, clock=lambda: at)
-        return worker.run_once().sent
+        worker = DeliveryWorker(
+            state, channels, notify.outbox, clock=lambda: at + timedelta(seconds=step[0])
+        )
+        while True:
+            stats = worker.run_once()
+            sent += stats.sent
+            if not stats.paced:
+                return sent
+            step[0] += 1
 
 
 # ---- the journey through the API --------------------------------------------------------

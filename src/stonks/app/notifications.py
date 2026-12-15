@@ -21,7 +21,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, RateLimitedError, ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.calendars.importance import Importance
-from stonks.notify import digest, resend
+from stonks.notify import digest, history, resend
 from stonks.notify import service as notify
 from stonks.notify.channels import build_channels
 from stonks.notify.events import Audience, Category, Event
@@ -295,6 +295,27 @@ class FailedDeliveryView(BaseModel):
     failed_at: UtcDatetime
 
 
+class DeliveryView(BaseModel):
+    """One message to one channel, and what became of it (REQ-NOTIF-DELIV-14)."""
+
+    id: int
+    #: ``webpush``, ``email``, ``telegram`` or ``webhook``.
+    channel: str
+    category: str
+    title: str
+    #: ``pending``, ``deferred``, ``sending``, ``failed``, ``sent``, ``dead``,
+    #: ``cancelled``, ``expired`` or ``skipped``.
+    status: str
+    #: Tries so far.
+    attempts: int
+    created_at: UtcDatetime
+    sent_at: UtcDatetime | None
+    #: When it was sent, given up, cancelled or expired. Empty while queued.
+    ended_at: UtcDatetime | None
+    #: Why it has not gone, or did not go, in plain words. Empty once sent.
+    reason: str | None
+
+
 class ResendView(BaseModel):
     #: Messages queued: one, or one per push device.
     deliveries: int
@@ -543,6 +564,14 @@ class NotificationsAppService:
             return [
                 FailedDeliveryView.model_validate(f, from_attributes=True)
                 for f in resend.failed_deliveries(state, scope)
+            ]
+
+    def deliveries(self, scope: Scope) -> list[DeliveryView]:
+        """Your deliveries of the last 30 days, newest first."""
+        with self._state() as state:
+            return [
+                DeliveryView.model_validate(d, from_attributes=True)
+                for d in history.deliveries(state, scope)
             ]
 
     def resend(self, scope: Scope, delivery_id: int) -> ResendView:

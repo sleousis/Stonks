@@ -59,7 +59,9 @@ describe('AlertSettingsPage', () => {
         req.flush(page([]));
       }
       for (const req of http.match((r) =>
-        r.url.split('?')[0].endsWith('/api/notifications/failed'),
+        ['/api/notifications/failed', '/api/notifications/deliveries'].some((u) =>
+          r.url.split('?')[0].endsWith(u),
+        ),
       )) {
         req.flush(page([]));
       }

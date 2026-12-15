@@ -4885,6 +4885,54 @@ export type DeletionCheckView = {
 };
 
 /**
+ * DeliveryView
+ *
+ * One message to one channel, and what became of it (REQ-NOTIF-DELIV-14).
+ */
+export type DeliveryView = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Ended At
+     */
+    ended_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Sent At
+     */
+    sent_at: string | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * DemoPointView
  */
 export type DemoPointView = {
@@ -8707,6 +8755,10 @@ export type HealthCheckView = {
  * Thresholds for ``stonks health`` (``[production.health]``).
  */
 export type HealthConfig = {
+    /**
+     * Delivery Stalled Minutes
+     */
+    delivery_stalled_minutes?: number;
     /**
      * Delivery Waiting Minutes
      */
@@ -16095,6 +16147,28 @@ export type PageCoverageRow = {
      * Items
      */
     items: Array<CoverageRow>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[DeliveryView]
+ */
+export type PageDeliveryView = {
+    /**
+     * Items
+     */
+    items: Array<DeliveryView>;
     /**
      * Limit
      */
@@ -48085,6 +48159,58 @@ export type ClearNotificationsResponses = {
 };
 
 export type ClearNotificationsResponse = ClearNotificationsResponses[keyof ClearNotificationsResponses];
+
+export type ListNotificationDeliveriesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/notifications/deliveries';
+};
+
+export type ListNotificationDeliveriesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListNotificationDeliveriesError = ListNotificationDeliveriesErrors[keyof ListNotificationDeliveriesErrors];
+
+export type ListNotificationDeliveriesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageDeliveryView;
+};
+
+export type ListNotificationDeliveriesResponse = ListNotificationDeliveriesResponses[keyof ListNotificationDeliveriesResponses];
 
 export type GetNotificationDigestData = {
     body?: never;

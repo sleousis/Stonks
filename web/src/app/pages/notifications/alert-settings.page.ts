@@ -9,6 +9,7 @@ import { NotificationPrefs } from '../../shared/ui/notification-prefs';
 import { NotificationSettings } from '../../shared/ui/notification-settings';
 import { PageHeader } from '../../shared/ui/page-header';
 import { DailySummary } from './daily-summary';
+import { DeliveryHistory } from './delivery-history';
 import { FailedDeliveries } from './failed-deliveries';
 import { NotificationsTabs } from './notifications-tabs';
 import { PushDevices } from './push-devices';
@@ -32,6 +33,7 @@ import { TelegramLink } from './telegram-link';
     NotificationPrefs,
     BriefingPrefs,
     DailySummary,
+    DeliveryHistory,
     FailedDeliveries,
     NotificationSettings,
     PushDevices,
@@ -53,6 +55,7 @@ import { TelegramLink } from './telegram-link';
         <app-push-devices />
         <app-notification-prefs [only]="['webhook']" />
         <app-failed-deliveries />
+        <app-delivery-history />
       </section>
 
       <section *appSection class="group" aria-labelledby="what-group">
