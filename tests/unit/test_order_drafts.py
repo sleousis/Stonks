@@ -203,3 +203,25 @@ def test_a_rule_that_keeps_the_whole_order_is_a_passing_line_on_the_card():
     assert _adjustment_check(clipped)["ok"] is False
     assert _adjustment_check(dropped)["ok"] is False
     assert _adjustment_check({"rule": "price_band", "reason": "x"})["ok"] is False
+
+
+def test_a_limit_is_compared_with_the_unadjusted_close(state, lake, owner, portfolio_id):
+    """CHAT-GENUI-23: after a 2-for-1 split the adjusted history halves, but a
+    draft's limit is checked against the price that really traded."""
+    lake.con.execute("UPDATE bars SET adj_close = close / 2 WHERE ticker = 'UP.US'")
+    draft, _ = create_draft(
+        state,
+        lake,
+        _req(owner, portfolio_id, order_type="limit", limit_price=101.0),
+        Envelope(),
+        now=NOW,
+    )
+    assert draft.reference_price == 100.0 and draft.limit_price == 101.0
+    with pytest.raises(DraftRefused, match="outside the 5% band"):
+        create_draft(
+            state,
+            lake,
+            _req(owner, portfolio_id, retry_key="k2", order_type="limit", limit_price=50.0),
+            Envelope(),
+            now=NOW,
+        )

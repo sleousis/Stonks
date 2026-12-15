@@ -7,6 +7,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 
 import type { ListQuarantinedBarsData, QuarantinedBarView } from '../../api/models';
 import { OperationsService } from '../../api/operations.service';
@@ -196,7 +197,12 @@ export class SetAsidePanel {
     value,
     label,
   }));
-  protected readonly ticker = signal('');
+  /** A link from the chat's data-quality mark names the ticker (CHAT-GRND-17). */
+  protected readonly ticker = signal(
+    (
+      inject(ActivatedRoute, { optional: true })?.snapshot?.queryParamMap.get('aside') ?? ''
+    ).toUpperCase(),
+  );
   protected readonly reason = signal<SetAsideReason | ''>('');
   protected readonly start = signal('');
   protected readonly end = signal('');
