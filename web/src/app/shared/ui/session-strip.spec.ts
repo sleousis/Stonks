@@ -19,8 +19,16 @@ import { ConnectivityService } from '../../core/pwa/connectivity.service';
 import { activeFormat, browserFormat } from '../../core/format/format';
 import { activeLanguage } from '../../core/i18n/language';
 import { DEFAULT_KILL_REASON } from './kill-sheet';
-import { SCHEDULE_POLL_MS, SessionStrip, countdown, nextJob, sessionPhase } from './session-strip';
+import {
+  SCHEDULE_POLL_MS,
+  SessionStrip,
+  countdown,
+  nextJob,
+  sessionPhase,
+  stripAnnouncement,
+} from './session-strip';
 import { book } from '../../../testing/portfolio-fixtures';
+import { LiveRegion } from '../live-region/live-region';
 
 /** The text a screen reader reads: the aria-label, or the text without aria-hidden parts. */
 function spokenText(node: Element): string {
@@ -70,6 +78,28 @@ describe('session strip helpers', () => {
     expect(countdown(4 * 60_000 + 9_000)).toBe('4m 09s');
     expect(countdown(2 * 3_600_000 + 5 * 60_000)).toBe('2h 05m');
     expect(countdown(3 * 86_400_000)).toBe('3d 0h');
+  });
+
+  it('says only state changes: never the first reading or a phase that just loaded', () => {
+    const calm = { book: 'pf_a', halt: null, unknown: false, phase: 'Market closed' };
+    expect(stripAnnouncement(null, { ...calm, halt: 'Trading stopped.' })).toBeNull();
+    expect(stripAnnouncement(calm, calm)).toBeNull();
+    expect(stripAnnouncement({ ...calm, phase: null }, calm)).toBeNull();
+    expect(stripAnnouncement(calm, { ...calm, phase: 'Market open' })).toEqual({
+      text: 'Market open',
+      how: 'polite',
+    });
+    expect(stripAnnouncement(calm, { ...calm, unknown: true })).toEqual({
+      text: 'Halt state unknown',
+      how: 'polite',
+    });
+    const halted = { ...calm, halt: 'Trading stopped. Every portfolio' };
+    expect(stripAnnouncement(calm, halted)?.how).toBe('assertive');
+    expect(stripAnnouncement(halted, halted)).toBeNull();
+    expect(stripAnnouncement(halted, calm)).toEqual({ text: 'Trading resumed', how: 'polite' });
+    // Picking another portfolio is not a halt starting or ending.
+    expect(stripAnnouncement(halted, { ...calm, book: 'pf_b' })).toBeNull();
+    expect(stripAnnouncement(calm, { ...halted, book: 'pf_b' })).toBeNull();
   });
 });
 
@@ -827,6 +857,44 @@ describe('SessionStrip', () => {
       const viewer = await renderEl();
       expect(viewer.querySelector('.stop')).toBeNull();
       expect(viewer.querySelector('app-kill-sheet')).toBeNull();
+    });
+  });
+
+  describe('screen readers (REQ-UX-A11Y-12, REQ-QUAL-A11Y-6)', () => {
+    const KILL = { id: 1, kind: 'kill', scope: 'global', halt: 'all', active: true } as HaltView;
+
+    it('keeps the ticking countdown and the rail out of every live region', async () => {
+      const el = await renderEl();
+      expect(el.querySelector('.clock')).not.toBeNull();
+      expect(el.querySelector('[aria-live], [role="timer"], [role="log"]')).toBeNull();
+      expect(el.querySelector('.clock')!.closest('[role="status"], [role="alert"]')).toBeNull();
+    });
+
+    it('says a new halt at once and its lift politely, each once', async () => {
+      options.set([book({ id: 'pf_main', name: 'Main book', is_default: true })]);
+      const fixture = await render();
+      const live = TestBed.inject(LiveRegion);
+      expect(live.assertive()).toBe('');
+      active.set([KILL]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(live.assertive()).toContain('Trading stopped.');
+      const said = live.assertive();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(live.assertive()).toBe(said);
+      active.set([]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(live.polite()).toBe('Trading resumed');
+    });
+
+    it('says nothing for the halt that was already there when the page opened', async () => {
+      active.set([KILL]);
+      await render();
+      const live = TestBed.inject(LiveRegion);
+      expect(live.assertive()).toBe('');
+      expect(live.polite()).toBe('');
     });
   });
 });

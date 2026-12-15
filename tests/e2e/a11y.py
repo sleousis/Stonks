@@ -9,6 +9,8 @@ sentences, so a gate can collect every page before it fails.
 - :func:`keyboard_walk`: the whole page by Tab alone.
 - :func:`silent_charts`: drawings a screen reader gets nothing from.
 - :func:`colour_only`: gains and losses told by colour alone.
+- :func:`clipped_text`: text a box cuts off at 320 px or 200 % zoom.
+- :func:`mark_actions`, :func:`lost_actions`: controls a smaller size takes away.
 """
 
 from __future__ import annotations
@@ -312,3 +314,153 @@ _COLOUR_ONLY = """() => {
 def colour_only(page: Page) -> list[str]:
     """Figures in the gain or loss colour with neither a sign nor a word."""
     return [f"told by colour alone: {found}" for found in page.evaluate(_COLOUR_ONLY)]
+
+
+# ---- reflow: nothing cut off, nothing lost ------------------------------------
+
+#: Text a box cuts off at its edge. A box that scrolls keeps its content
+#: reachable, and an ellipsis with the full words in a ``title`` or an
+#: ``aria-label`` keeps them too. Visually hidden text (a 1 px box with a clip)
+#: is for screen readers and is skipped (WCAG 1.4.4, 1.4.10).
+_CLIPPED = """() => {
+  const out = [];
+  const tiny = (b) => b.width <= 2 || b.height <= 2;
+  const skip = 'svg, svg *, canvas, img, video, input, select, textarea, option, script, style, [aria-hidden=true], [aria-hidden=true] *';
+  for (const e of document.body.querySelectorAll('*')) {
+    if (e.matches(skip) || !e.checkVisibility({ visibilityProperty: true })) continue;
+    const s = getComputedStyle(e);
+    const cutX = ['hidden', 'clip'].includes(s.overflowX) && e.scrollWidth > e.clientWidth + 1;
+    const cutY = ['hidden', 'clip'].includes(s.overflowY) && e.scrollHeight > e.clientHeight + 1;
+    if (!cutX && !cutY) continue;
+    const box = e.getBoundingClientRect();
+    if (tiny(box) || e.closest('.visually-hidden')) continue;
+    const text = (e.innerText ?? '').trim();
+    if (!text) continue;
+    // Shown elsewhere in full: a tooltip or the accessible name.
+    const full = e.closest('[title], [aria-label]');
+    if (cutX && !cutY && s.textOverflow === 'ellipsis' && full) continue;
+    // The cut part holds no text: a box clipped only by its own padding or
+    // a decoration. Every line of text this box clips (not a scrolling box
+    // inside it) must sit inside the box.
+    const clipper = (n) => {
+      for (let p = n.parentElement; p; p = p.parentElement)
+        if (getComputedStyle(p).overflowX !== 'visible' || getComputedStyle(p).overflowY !== 'visible') return p;
+      return null;
+    };
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    let lost = false;
+    for (let t = walk.nextNode(); t && !lost; t = walk.nextNode()) {
+      if (!t.data.trim() || clipper(t) !== e || !t.parentElement.checkVisibility()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      lost = [...range.getClientRects()].some((r) => r.width > 1 && r.height > 1
+        && (r.right > box.right + 1 || r.bottom > box.bottom + 1 || r.left < box.left - 1));
+    }
+    if (!lost && !(cutX && s.textOverflow === 'ellipsis')) continue;
+    out.push(`${e.tagName.toLowerCase()}.${String(e.className).trim().replaceAll(/\\s+/g, '.')}`
+      + ` "${text.replaceAll(/\\s+/g, ' ').slice(0, 50)}"`);
+  }
+  return [...new Set(out)].slice(0, 12);
+}"""
+
+
+def clipped_text(page: Page) -> list[str]:
+    """Text a box cuts off with no way to read the rest."""
+    return [f"cut off: {found}" for found in page.evaluate(_CLIPPED)]
+
+
+#: Marks every control a person can see now, by its name, so a later
+#: :func:`lost_actions` at a smaller size finds the same elements.
+_MARK_ACTIONS = """(selector) => {
+  let n = 0;
+  for (const e of document.querySelectorAll(selector)) {
+    if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('[inert], [aria-hidden=true]')) continue;
+    e.setAttribute('data-reflow-seen', String(n++));
+  }
+  return n;
+}"""
+
+#: Every name a control goes by: its aria-label, its labels and its text as
+#: shown (``innerText`` keeps the break between a name and its blurb).
+_NAMES = """(e) => [e.getAttribute('aria-label'), ...[...(e.labels ?? [])].map((l) => l.innerText), e.innerText]
+    .map((n) => (n ?? '').replaceAll(/\\s+/g, ' ').trim()).filter(Boolean)"""
+
+#: The names of every control shown now.
+_VISIBLE_NAMES = f"""(selector) => {{
+  const names = {_NAMES};
+  return [...document.querySelectorAll(selector)]
+    .filter((e) => e.checkVisibility({{ visibilityProperty: true }})).flatMap(names);
+}}"""
+
+#: Controls seen at full size that are not visible now and not in a closed
+#: ``details``, dialog or popover. A control the page drew again at the new
+#: size counts when one with the same name shows. A menu button is not an
+#: action itself: what it opens is checked by name. Two moves are allowed: a
+#: contents link whose section still shows, and a table column the data table
+#: moves into its row detail on tablets (its values stay one press away).
+_LOST_ACTIONS = f"""(selector) => {{
+  const names = {_NAMES};
+  const shown = (e) => e.checkVisibility({{ visibilityProperty: true }});
+  const visible = new Set([...document.querySelectorAll(selector)].filter(shown).flatMap(names));
+  const folded = (e) => !!e.closest('details:not([open]), dialog:not([open]), [popover]:not(:popover-open)');
+  const out = [];
+  for (const e of document.querySelectorAll('[data-reflow-seen]')) {{
+    if (shown(e) || folded(e) || e.hasAttribute('aria-expanded')) continue;
+    // A link to a part of this page that still shows: a contents list.
+    const target = e.hash && e.pathname === location.pathname && document.getElementById(e.hash.slice(1));
+    if (target && shown(target)) continue;
+    // A table's supporting column, moved into its row detail on tablets.
+    if (e.closest('th.hide-tablet')) continue;
+    if (names(e).some((n) => visible.has(n))) continue;
+    out.push({{ tag: e.tagName.toLowerCase(), names: names(e) }});
+  }}
+  for (const e of document.querySelectorAll('[data-reflow-seen]')) e.removeAttribute('data-reflow-seen');
+  return out;
+}}"""
+
+#: Menu and disclosure buttons shown now, closed.
+_OPENERS = "button[aria-expanded=false]:visible, details:not([open]) > summary:visible"
+_FRAMES = "() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))"
+
+
+def mark_actions(page: Page) -> int:
+    """Marks the controls shown at this size; returns how many."""
+    return page.evaluate(_MARK_ACTIONS, _CONTROLS)
+
+
+def lost_actions(page: Page) -> list[str]:
+    """Controls marked by :func:`mark_actions` that a person cannot reach now.
+
+    A control is reached when it shows, when one with the same name shows, or
+    when a menu or disclosure button shown now opens onto one with its name
+    (one press away). Each is opened, read and closed again.
+    """
+    lost = page.evaluate(_LOST_ACTIONS, _CONTROLS)
+    if not lost:
+        return []
+    reachable: set[str] = set(page.evaluate(_VISIBLE_NAMES, _CONTROLS))
+    for opener in page.locator(_OPENERS).element_handles():
+        if not opener.is_visible():
+            continue
+        opener.click()
+        page.evaluate(_FRAMES)
+        reachable.update(page.evaluate(_VISIBLE_NAMES, _CONTROLS))
+        page.keyboard.press("Escape")
+        page.evaluate(_FRAMES)
+        if opener.evaluate(_STILL_OPEN):
+            opener.click()
+            page.evaluate(_FRAMES)
+    return [
+        f'action lost: {item["tag"]} "{(item["names"] or [""])[0][:40]}"'
+        for item in lost
+        if not any(_reached(name, reachable) for name in item["names"])
+    ]
+
+
+_STILL_OPEN = """(e) => e.isConnected && (e.getAttribute('aria-expanded') === 'true'
+  || (e.tagName === 'SUMMARY' && e.parentElement.open))"""
+
+
+def _reached(name: str, reachable: set[str]) -> bool:
+    """The same name, or one that goes on after it ("Today" in "Today G T")."""
+    return name in reachable or any(r.startswith((f"{name} ", f"{name},")) for r in reachable)

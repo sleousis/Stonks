@@ -26,6 +26,7 @@ import { KillSheet } from './kill-sheet';
 import { StopTradingVisibility } from '../../shell/stop-visibility';
 import { PortfolioPicker } from './portfolio-picker';
 import { StripHaltActions } from './strip-halt-actions';
+import { LiveRegion, type Politeness } from '../live-region/live-region';
 
 /** How often the rail re-reads the schedule (the countdown ticks every second). */
 export const SCHEDULE_POLL_MS = new InjectionToken<number>('SCHEDULE_POLL_MS', {
@@ -141,6 +142,38 @@ export function sessionPhase(market: MarketSessionsView, now: number): SessionPh
   return nextOpen('closed', msg('Market closed'));
 }
 
+/** What the rail says to a screen reader, compared between two readings. */
+export interface StripState {
+  /** The portfolio on screen: another one is a new baseline, not news. */
+  book: string | null;
+  /** The halt's title and text, or null while nothing is halted. */
+  halt: string | null;
+  /** The halt state could not be read. */
+  unknown: boolean;
+  /** "Market open": the phase's name, never its ticking times. */
+  phase: string | null;
+}
+
+/**
+ * What changed between two readings of the rail, for the live region, or
+ * null. A new halt is said at once, everything else politely. The first
+ * reading (`before` null) is the baseline and says nothing, and so are the
+ * first reading for another portfolio and a phase that only now loaded (REQ-UX-A11Y-12, REQ-QUAL-A11Y-6).
+ */
+export function stripAnnouncement(
+  before: StripState | null,
+  after: StripState,
+): { text: string; how: Politeness } | null {
+  if (!before || before.book !== after.book) return null;
+  if (after.halt && after.halt !== before.halt) return { text: after.halt, how: 'assertive' };
+  if (!after.halt && before.halt) return { text: t('Trading resumed'), how: 'polite' };
+  if (after.unknown && !before.unknown) return { text: t('Halt state unknown'), how: 'polite' };
+  if (after.phase && before.phase && after.phase !== before.phase) {
+    return { text: after.phase, how: 'polite' };
+  }
+  return null;
+}
+
 /** "16:45" for today, "Mon 16:45" for another day. */
 function runTime(iso: string, now: number): string {
   const sameDay =
@@ -165,7 +198,9 @@ function runTime(iso: string, now: number): string {
   template: `
     @let halt = halted();
     @let day = phase();
-    <div aria-live="polite">
+    <!-- Not a live region: the clock ticks every second. State changes are
+         said once through the shell's live region (REQ-UX-A11Y-12). -->
+    <div>
       @if (
         halt ||
         unknown() ||
@@ -809,6 +844,24 @@ export class SessionStrip {
   );
 
   constructor() {
+    // State changes go to the shell's live region once each; the rail
+    // itself is never live, so the countdown is never read (REQ-UX-A11Y-12).
+    const live = inject(LiveRegion);
+    let last: StripState | null = null;
+    effect(() => {
+      if (this.halts.status() === 'loading') return;
+      const halt = this.halted();
+      const day = this.phase();
+      const state: StripState = {
+        book: this.portfolios.current()?.id ?? null,
+        halt: halt ? `${halt.title} ${halt.text}`.trim() : null,
+        unknown: this.unknown() !== null,
+        phase: day ? t(day.label) : null,
+      };
+      const said = stripAnnouncement(last, state);
+      last = state;
+      if (said) untracked(() => live.say(said.text, said.how));
+    });
     // Nothing is asked of the API before sign-in (BUG-1).
     effect(() => {
       if (this.session.canRead()) {

@@ -3,9 +3,11 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -32,6 +34,8 @@ import {
   signalTicker,
 } from '../../core/watchlists/watchlist-context.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { LiveRegion, newKeys } from '../../shared/live-region/live-region';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { RUN_WORDS } from '../../shared/status-words';
 import { countdown } from '../../shared/ui/session-strip';
 import { SideTag } from '../../shared/ui/side-tag';
@@ -215,6 +219,33 @@ export interface TapeRow {
   ticker: string | null;
   qty: string | null;
   price: string | null;
+}
+
+/** The fills one reading of the tape held, for the portfolio it was for. */
+export interface FillReading {
+  portfolio: string | null;
+  ids: ReadonlySet<string>;
+}
+
+/**
+ * What the live region says about fills that landed since the last reading,
+ * or null (REQ-QUAL-A11Y-6). The tape itself is never a live region: a
+ * refresh would read it all again. The first reading and the first one for
+ * another portfolio are the baseline. `shown` is the fills the tape shows
+ * (the picked watchlist), so a hidden fill is not said.
+ */
+export function fillNews(
+  before: FillReading | null,
+  after: FillReading,
+  shown: readonly FillView[],
+): string | null {
+  if (!before || before.portfolio !== after.portfolio) return null;
+  const added = new Set(newKeys(before.ids, [...after.ids]));
+  const fresh = shown.filter((f) => added.has(String(f.id)));
+  if (!fresh.length) return null;
+  return fresh.length === 1
+    ? t('New fill: {ticker}', { ticker: fresh[0].ticker })
+    : t('{n} new fills', { n: fresh.length });
 }
 
 /** The weekday for a time on another day than `now`, else null. */
@@ -571,6 +602,24 @@ export class SignalsCard {
       nextTickDelay(nextTradingRun(this.day.jobs(), Date.now()), Date.now()),
     );
     inject(DestroyRef).onDestroy(() => clearTimeout(clock));
+
+    // New fills are said once through the shell's live region.
+    const live = inject(LiveRegion);
+    const picked = inject(PortfolioContextService);
+    let last: FillReading | null = null;
+    effect(() => {
+      const fills = this.store?.fills;
+      if (!fills || fills.status() !== 'resolved') return;
+      const all = fills.value() ?? [];
+      const reading = {
+        portfolio: picked.selectedId(),
+        ids: new Set(all.map((f) => String(f.id))),
+      };
+      const shown = all.filter((f) => this.watch.keeps(f.ticker));
+      const text = fillNews(last, reading, shown);
+      last = reading;
+      if (text) untracked(() => live.say(text));
+    });
   }
 
   /** Fresh through the session: every minute, and when a trading run starts (UX-12). */

@@ -9959,5 +9959,7 @@
   "This strategy was checked {n} times so far.": "Αυτή η στρατηγική έχει ελεγχθεί {n} φορές ως τώρα.",
   "1 number in its rules can be tuned.": "Ρυθμίζεται 1 αριθμός στους κανόνες της.",
   "{n} numbers in its rules can be tuned.": "Ρυθμίζονται {n} αριθμοί στους κανόνες της.",
-  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}."
+  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}.",
+  "New fill: {ticker}": "Νέα εκτέλεση: {ticker}",
+  "{n} new fills": "{n} νέες εκτελέσεις"
 }

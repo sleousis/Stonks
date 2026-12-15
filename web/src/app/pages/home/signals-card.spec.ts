@@ -14,6 +14,7 @@ import type { FillView } from '../../api/models';
 import type { TicketView } from '../../api/tickets.service';
 import {
   SignalsCard,
+  fillNews,
   groupTickets,
   latestFills,
   nextTickDelay,
@@ -419,6 +420,24 @@ describe('tape helpers', () => {
     ];
     expect(latestFills(fills, now).map((f) => f.id)).toEqual([2, 1]);
     expect(latestFills([fill(4, '2026-09-10T20:45:00Z')], now)).toEqual([]);
+  });
+
+  it('says new fills once, never the ones there at load or after a portfolio switch (REQ-QUAL-A11Y-6)', () => {
+    const at = '2026-09-25T20:45:00Z';
+    const one = [fill(1, at)];
+    const two = [fill(1, at), fill(2, at, { ticker: 'BBB.US' })];
+    const read = (portfolio: string, fills: FillView[]) => ({
+      portfolio,
+      ids: new Set(fills.map((f) => String(f.id))),
+    });
+    expect(fillNews(null, read('pf_a', one), one)).toBeNull();
+    expect(fillNews(read('pf_a', one), read('pf_a', one), one)).toBeNull();
+    expect(fillNews(read('pf_a', one), read('pf_a', two), two)).toBe('New fill: BBB.US');
+    const three = [...two, fill(3, at)];
+    expect(fillNews(read('pf_a', one), read('pf_a', three), three)).toBe('2 new fills');
+    expect(fillNews(read('pf_a', one), read('pf_b', two), two)).toBeNull();
+    // A new fill the picked watchlist hides is not said.
+    expect(fillNews(read('pf_a', one), read('pf_a', two), one)).toBeNull();
   });
 
   it('says a price check in words, with a tone (23.6)', () => {
