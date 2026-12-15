@@ -944,6 +944,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies/{strategy_id}/history` | Get Strategy History | sign-in |  | [Page_StatusChangeView_](#page_statuschangeview_) |
 | GET | `/api/strategies/{strategy_id}/history/export` | A strategy's full history as a file | `audit.read` |  | binary |
 | POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/report` | Report Strategy | `data.read` | [StrategyReportRequest](#strategyreportrequest) | [StrategyReportView](#strategyreportview) |
 | POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/review` | Mark Reviewed | `strategy.promote` | [ReviewRequest](#reviewrequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
@@ -6477,6 +6478,15 @@ A holding no ticker maps to (a synced account's fund Stonks does not know), coun
 | `notification_ids` | list[integer] | yes |  |
 | `sent` | boolean | yes |  |
 
+### NotifiedView
+
+Who a status change told (REQ-STRAT-STATE-9): the owners of the follows it paused and of the portfolios asked what to do with its positions. Counted, not named: who follows a strategy is each person's own business.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `people` | integer | no | How many people were told. |
+| `you` | boolean | no | The caller is one of them. |
+
 ### ObjectiveInfo
 
 An objective a lab request can name in ``objective``.
@@ -10572,6 +10582,7 @@ One audited status change or intervention (BL-24).
 | `actor_name` | string \| null | no |  |
 | `automatic` | boolean | no |  |
 | `created_at` | string | yes |  |
+| `from_label` | string \| null | no |  |
 | `from_status` | string \| null | yes |  |
 | `golive_passed` | boolean \| null | yes |  |
 | `golive_report` | object \| null | yes |  |
@@ -10579,6 +10590,7 @@ One audited status change or intervention (BL-24).
 | `kind` | string | yes |  |
 | `override` | boolean | yes |  |
 | `reason` | string | yes |  |
+| `to_label` | string \| null | no |  |
 | `to_status` | string \| null | yes |  |
 
 ### StatusComponentView
@@ -10692,6 +10704,7 @@ A position at a broker, as of the last sync.
 | `metadata` | [StrategyMetadataView](#strategymetadataview) | yes |  |
 | `n_trials` | integer | no |  |
 | `name` | string | no |  |
+| `notified` | [NotifiedView](#notifiedview) \| null | no |  |
 | `params` | object | yes |  |
 | `provenance` | [StrategyProvenance](#strategyprovenance) | no |  |
 | `quit_rule` | [QuitRuleView](#quitruleview) | yes |  |
@@ -10700,6 +10713,7 @@ A position at a broker, as of the last sync.
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
 | `status_history` | list[[StatusChangeView](#statuschangeview)] | yes |  |
+| `status_label` | string | no | The status in the console's words: On trial, Approved or Retired. |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `updated_at` | string | yes |  |
 
@@ -10755,6 +10769,22 @@ Which strategy to run: a registered id, or a catalog class + params.
 | `class_path` | string \| null | no |  |
 | `params` | object | no |  |
 | `strategy_id` | string \| null | no |  |
+
+### StrategyReportRequest
+
+Body of ``POST /api/strategies/{id}/report`` (REQ-STRAT-SEC-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | What is wrong with it, in your words. |
+
+### StrategyReportView
+
+The answer to a report: the admins were told.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reported` | boolean | no |  |
 
 ### StrategyReviewView
 
@@ -10827,6 +10857,7 @@ How many registered strategies are in each lifecycle status.
 | `review` | [StrategyReviewView](#strategyreviewview) | no | The periodic review: next date and whether it is due (approved only). |
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
+| `status_label` | string | no | The status in the console's words: On trial, Approved or Retired. |
 | `updated_at` | string | yes |  |
 
 ### StreamHealthView

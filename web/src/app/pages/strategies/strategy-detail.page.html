@@ -15,6 +15,14 @@
           {{ 'Tested on its own paper book.' | t }}
         }
       </span>
+      @if (byOther()) {
+        <!-- Its name and notes are another member's words (REQ-STRAT-SEC-10). -->
+        <span class="meta-note by-other">{{
+          s.author
+            ? ('Built by another member, {name}.' | t: { name: s.author })
+            : ('Built by another member.' | t)
+        }}</span>
+      }
       @if (candidate(); as c) {
         <app-status-pill
           class="candidate-badge"
@@ -855,6 +863,25 @@
                     <dd class="text">{{ demoteWords() }}</dd>
                   </div>
                 </dl>
+                @if (byOther()) {
+                  <div class="report-line">
+                    <p class="meta-note">
+                      {{
+                        'Another member built it. Its name and notes are their words, not checked by Stonks.'
+                          | t
+                      }}
+                    </p>
+                    <button
+                      type="button"
+                      class="btn"
+                      [disabled]="reporting()"
+                      [attr.aria-busy]="reporting()"
+                      (click)="report()"
+                    >
+                      {{ reporting() ? ('Sending…' | t) : ('Report it to the admins' | t) }}
+                    </button>
+                  </div>
+                }
               </section>
             </div>
           </div>

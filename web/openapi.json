@@ -27455,6 +27455,25 @@
         "title": "NoticeResult",
         "type": "object"
       },
+      "NotifiedView": {
+        "description": "Who a status change told (REQ-STRAT-STATE-9): the owners of the\nfollows it paused and of the portfolios asked what to do with its\npositions. Counted, not named: who follows a strategy is each person's\nown business.",
+        "properties": {
+          "people": {
+            "default": 0,
+            "description": "How many people were told.",
+            "title": "People",
+            "type": "integer"
+          },
+          "you": {
+            "default": false,
+            "description": "The caller is one of them.",
+            "title": "You",
+            "type": "boolean"
+          }
+        },
+        "title": "NotifiedView",
+        "type": "object"
+      },
       "ObjectiveInfo": {
         "description": "An objective a lab request can name in ``objective``.",
         "properties": {
@@ -47684,6 +47703,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "from_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Label"
+          },
           "from_status": {
             "anyOf": [
               {
@@ -47733,6 +47763,17 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "to_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Label"
           },
           "to_status": {
             "anyOf": [
@@ -48213,6 +48254,16 @@
             "title": "Name",
             "type": "string"
           },
+          "notified": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotifiedView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "params": {
             "additionalProperties": true,
             "title": "Params",
@@ -48259,6 +48310,12 @@
             },
             "title": "Status History",
             "type": "array"
+          },
+          "status_label": {
+            "default": "",
+            "description": "The status in the console's words: On trial, Approved or Retired.",
+            "title": "Status Label",
+            "type": "string"
           },
           "survival_reports": {
             "items": {
@@ -48563,6 +48620,36 @@
           }
         },
         "title": "StrategyRef",
+        "type": "object"
+      },
+      "StrategyReportRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/strategies/{id}/report`` (REQ-STRAT-SEC-10).",
+        "properties": {
+          "reason": {
+            "description": "What is wrong with it, in your words.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "StrategyReportRequest",
+        "type": "object"
+      },
+      "StrategyReportView": {
+        "description": "The answer to a report: the admins were told.",
+        "properties": {
+          "reported": {
+            "default": true,
+            "title": "Reported",
+            "type": "boolean"
+          }
+        },
+        "title": "StrategyReportView",
         "type": "object"
       },
       "StrategyReviewView": {
@@ -48921,6 +49008,12 @@
               "retired"
             ],
             "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "default": "",
+            "description": "The status in the console's words: On trial, Approved or Retired.",
+            "title": "Status Label",
             "type": "string"
           },
           "updated_at": {
@@ -110519,6 +110612,105 @@
           "strategies"
         ],
         "x-permission": "strategy.go_live"
+      }
+    },
+    "/api/strategies/{strategy_id}/report": {
+      "post": {
+        "description": "Report a registered strategy to the admins (REQ-STRAT-SEC-10): its\nname or description is abusive, misleading or not what it says. Anyone\nsigned in may, viewers too. The report is in the audit trail and the\nadmins get an alert. Nothing about the strategy changes.",
+        "operationId": "reportStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyReportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Report Strategy",
+        "tags": [
+          "strategies"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/strategies/{strategy_id}/retire": {

@@ -21,6 +21,8 @@ import type {
 } from '../../api/models';
 import { ShadowService } from '../../api/shadow.service';
 import { StrategiesService } from '../../api/strategies.service';
+import { SystemService } from '../../api/system.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { SubscriptionsService, type SubscriptionView } from '../../api/subscriptions.service';
 import { isoDay } from '../../core/format/format';
 import { mapSettledLimit } from '../../core/http/map-limit';
@@ -44,7 +46,13 @@ import { StrategyReturn } from '../../shared/ui/figures-note';
 import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DECISION_ORDER, type Decision, decisionOf } from './decision';
 import { DecisionPill } from './decision-pill';
-import { STATUS_FILTERS, asStatus, strategyDisplayName, strategyKindName } from './strategy-format';
+import {
+  STATUS_FILTERS,
+  asStatus,
+  builtByAnotherMember,
+  strategyDisplayName,
+  strategyKindName,
+} from './strategy-format';
 import { OnTrialView } from './views/on-trial-view';
 import { RankedView } from './views/ranked-view';
 import { ReviewView } from './views/review-view';
@@ -261,8 +269,13 @@ export class StrategiesPage {
   private readonly session = inject(SessionService);
   protected readonly buildAction = msg('Build and test');
   protected readonly exportAction = msg('The strategy list as a file');
+  private readonly systemApi = inject(SystemService);
+  private readonly toasts = inject(ToastService);
   /** Building and testing strategies need `lab.run` (REQ-STRAT-UI-8). */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
+  /** An empty registry offers the starter set to admins only (REQ-STRAT-STATE-2). */
+  protected readonly canInstallStarters = computed(() => this.session.isAdmin());
+  protected readonly installing = signal(false);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -317,6 +330,30 @@ export class StrategiesPage {
 
   protected setLead(view: StrategiesView, text: string): void {
     this.viewLead.set({ view, text });
+  }
+
+  /** Another member made it: the row says so (REQ-STRAT-SEC-10). */
+  protected builtByOther(s: Pick<StrategySummary, 'created_by'>): boolean {
+    return builtByAnotherMember(s.created_by, this.session.me()?.user_id);
+  }
+
+  /** Put the three starter strategies on trial, then read the list again. */
+  protected async installStarters(): Promise<void> {
+    if (this.installing() || !this.canInstallStarters()) return;
+    this.installing.set(true);
+    try {
+      const done = await this.systemApi.installStarterSet();
+      this.toasts.success(
+        done.registered.length
+          ? t('{n} starter strategies are on trial.', { n: done.registered.length })
+          : t('The starter strategies are already in the list.'),
+      );
+      this.strategies.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.installing.set(false);
+    }
   }
 
   // All view ---------------------------------------------------------------------

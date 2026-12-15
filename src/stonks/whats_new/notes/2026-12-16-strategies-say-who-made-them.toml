@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "See who made a strategy, and report one that looks wrong"
+el = "Δείτε ποιος έφτιαξε μια στρατηγική και αναφέρετε όποια φαίνεται λάθος"
+
+[body]
+en = "A strategy another member made now says so, and you can report it to the admins from its page. When you change a strategy's status, Stonks also tells you how many people who follow it were told. With no strategies yet, the page says what a strategy is and helps you build your first."
+el = "Μια στρατηγική που έφτιαξε άλλο μέλος το λέει πλέον, και μπορείτε να την αναφέρετε στους διαχειριστές από τη σελίδα της. Όταν αλλάζετε την κατάσταση μιας στρατηγικής, το Stonks σάς λέει επίσης πόσοι από όσους την ακολουθούν ενημερώθηκαν. Όταν δεν υπάρχει καμία στρατηγική, η σελίδα εξηγεί τι είναι και σας βοηθά να φτιάξετε την πρώτη σας."

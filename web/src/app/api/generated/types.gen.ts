@@ -14821,6 +14821,29 @@ export type NoticeResult = {
 };
 
 /**
+ * NotifiedView
+ *
+ * Who a status change told (REQ-STRAT-STATE-9): the owners of the
+ * follows it paused and of the portfolios asked what to do with its
+ * positions. Counted, not named: who follows a strategy is each person's
+ * own business.
+ */
+export type NotifiedView = {
+    /**
+     * People
+     *
+     * How many people were told.
+     */
+    people?: number;
+    /**
+     * You
+     *
+     * The caller is one of them.
+     */
+    you?: boolean;
+};
+
+/**
  * ObjectiveInfo
  *
  * An objective a lab request can name in ``objective``.
@@ -26003,6 +26026,10 @@ export type StatusChangeView = {
      */
     created_at: string;
     /**
+     * From Label
+     */
+    from_label?: string | null;
+    /**
      * From Status
      */
     from_status: string | null;
@@ -26032,6 +26059,10 @@ export type StatusChangeView = {
      * Reason
      */
     reason: string;
+    /**
+     * To Label
+     */
+    to_label?: string | null;
     /**
      * To Status
      */
@@ -26318,6 +26349,7 @@ export type StrategyDetail = {
      * Name
      */
     name?: string;
+    notified?: NotifiedView | null;
     /**
      * Params
      */
@@ -26346,6 +26378,12 @@ export type StrategyDetail = {
      * Status History
      */
     status_history: Array<StatusChangeView>;
+    /**
+     * Status Label
+     *
+     * The status in the console's words: On trial, Approved or Retired.
+     */
+    status_label?: string;
     /**
      * Survival Reports
      */
@@ -26515,6 +26553,32 @@ export type StrategyRef = {
      * Strategy Id
      */
     strategy_id?: string | null;
+};
+
+/**
+ * StrategyReportRequest
+ *
+ * Body of ``POST /api/strategies/{id}/report`` (REQ-STRAT-SEC-10).
+ */
+export type StrategyReportRequest = {
+    /**
+     * Reason
+     *
+     * What is wrong with it, in your words.
+     */
+    reason: string;
+};
+
+/**
+ * StrategyReportView
+ *
+ * The answer to a report: the admins were told.
+ */
+export type StrategyReportView = {
+    /**
+     * Reported
+     */
+    reported?: boolean;
 };
 
 /**
@@ -26726,6 +26790,12 @@ export type StrategySummary = {
      * Status
      */
     status: 'active' | 'shadow' | 'retired';
+    /**
+     * Status Label
+     *
+     * The status in the console's words: On trial, Approved or Retired.
+     */
+    status_label?: string;
     /**
      * Updated At
      */
@@ -57515,6 +57585,52 @@ export type PromoteStrategyResponses = {
 };
 
 export type PromoteStrategyResponse = PromoteStrategyResponses[keyof PromoteStrategyResponses];
+
+export type ReportStrategyData = {
+    body: StrategyReportRequest;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/report';
+};
+
+export type ReportStrategyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReportStrategyError = ReportStrategyErrors[keyof ReportStrategyErrors];
+
+export type ReportStrategyResponses = {
+    /**
+     * Successful Response
+     */
+    202: StrategyReportView;
+};
+
+export type ReportStrategyResponse = ReportStrategyResponses[keyof ReportStrategyResponses];
 
 export type RetireStrategyData = {
     body: StatusChangeRequest;

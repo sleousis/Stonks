@@ -157,24 +157,42 @@
         />
       } @else if (!listShown()) {
         <app-loading-state [label]="'Loading strategies' | t" [rows]="6" />
-      } @else if (visible().length === 0 && !search().trim()) {
+      } @else if (visible().length === 0 && statusFilter() && !search().trim()) {
         <app-empty-state
-          [title]="
-            statusFilter()
-              ? ('Nothing is {status}' | t: { status: filterWord() })
-              : ('No strategies yet' | t)
-          "
+          [title]="'Nothing is {status}' | t: { status: filterWord() }"
           [message]="
             'A strategy appears here once it passes its tests in the lab and goes on trial, or when you put a draft you built on trial.'
               | t
           "
         >
-          @if (statusFilter()) {
-            <button type="button" class="btn" (click)="setStatus(null)">
-              {{ 'Show all statuses' | t }}
+          <button type="button" class="btn" (click)="setStatus(null)">
+            {{ 'Show all statuses' | t }}
+          </button>
+        </app-empty-state>
+      } @else if (visible().length === 0 && !search().trim()) {
+        <!-- No registered strategy at all (REQ-STRAT-STATE-2). -->
+        <app-empty-state
+          [title]="'No strategies yet' | t"
+          [message]="
+            'A strategy is a set of rules that decides what to buy and sell. It is tested on paper before anyone follows it.'
+              | t
+          "
+        >
+          @if (canLab()) {
+            <a routerLink="/studio" [queryParams]="{ step: 'new' }" class="btn btn-primary">{{
+              'Build one in Studio' | t
+            }}</a>
+          }
+          @if (canInstallStarters()) {
+            <button
+              type="button"
+              class="btn"
+              [disabled]="installing()"
+              [attr.aria-busy]="installing()"
+              (click)="installStarters()"
+            >
+              {{ installing() ? ('Working…' | t) : ('Install the starters' | t) }}
             </button>
-          } @else {
-            <a routerLink="/lab" class="btn btn-primary">{{ 'Test in the lab' | t }}</a>
           }
         </app-empty-state>
       } @else if (visible().length === 0) {
@@ -203,6 +221,9 @@
             <span class="name-cell">
               <a class="row-link table-link" [routerLink]="['/strategies', s.id]">{{ s.name }}</a>
               <span class="meta">{{ s.kind }}</span>
+              @if (builtByOther(s)) {
+                <span class="meta by-other">{{ 'Built by another member' | t }}</span>
+              }
             </span>
           </ng-template>
           <ng-template appCell="status" [appCellOf]="visible()" let-s>

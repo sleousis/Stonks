@@ -22,6 +22,8 @@ from stonks.app.strategies import (
     StatusChangeRequest,
     StatusChangeView,
     StrategyDetail,
+    StrategyReportRequest,
+    StrategyReportView,
     StrategyStatus,
     StrategyStatusCounts,
     StrategySummary,
@@ -290,3 +292,23 @@ def mark_reviewed(
         outcome=request.outcome,
         principal=principal,
     )
+
+
+@router.post(
+    "/{strategy_id}/report",
+    response_model=StrategyReportView,
+    operation_id="reportStrategy",
+    status_code=202,
+    dependencies=[Depends(require_permission(Permission.READ))],
+)
+def report_strategy(
+    strategy_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: StrategyReportRequest,
+) -> StrategyReportView:
+    """Report a registered strategy to the admins (REQ-STRAT-SEC-10): its
+    name or description is abusive, misleading or not what it says. Anyone
+    signed in may, viewers too. The report is in the audit trail and the
+    admins get an alert. Nothing about the strategy changes."""
+    return services.strategies.report(strategy_id, principal=principal, reason=body.reason)

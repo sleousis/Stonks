@@ -67,6 +67,16 @@ def test_registry_list_prints_both(runner, cli_env):
     assert "shadow" in result.output
 
 
+def test_registry_list_uses_the_console_status_words(runner, cli_env):
+    """REQ-STRAT-UI-9: the shell says On trial and Approved like the console."""
+    runner.invoke(app, ["db", "init"])
+    _seed_registry(cli_env)
+    result = runner.invoke(app, ["registry", "list"])
+    assert result.exit_code == 0, result.output
+    assert "Approved (active)" in result.output
+    assert "On trial (shadow)" in result.output
+
+
 def test_registry_list_status_filter(runner, cli_env):
     runner.invoke(app, ["db", "init"])
     a, b = _seed_registry(cli_env)

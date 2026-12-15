@@ -21,7 +21,17 @@ from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
+from stonks.core.text import capped
 from stonks.starter import starter_info
+
+#: The lifecycle words people read for each status code (REQ-STRAT-UI-9),
+#: the same as the console's ``STATUS_WORDS``. "Live" is never a strategy
+#: word: it means real money at a broker, a portfolio's stage.
+STATUS_LABELS: dict[str, str] = {"shadow": "On trial", "active": "Approved", "retired": "Retired"}
+
+#: The longest strategy name shown. Names other people write are untrusted
+#: text (REQ-STRAT-SEC-10): one line, no hidden characters, capped.
+NAME_MAX_CHARS = 100
 
 #: A slug plus the registry's eight hex characters (``momentum_0a1b2c3d``).
 _GENERATED_ID = re.compile(r"^(.+?)_([0-9a-f]{8})$")
@@ -56,6 +66,11 @@ _ACRONYMS = {
 _NAME_HELP = "The strategy's plain title (a starter's), or null: the console names it from the id."
 
 
+def status_label(status: str | None) -> str | None:
+    """The word people read for a status code, or ``None`` for an unknown one."""
+    return STATUS_LABELS.get(status or "")
+
+
 def strategy_title(strategy_id: str | None) -> str | None:
     """The plain title of ``strategy_id``, or ``None`` when it has none."""
     if not strategy_id:
@@ -76,8 +91,9 @@ def strategy_display_name(strategy_id: str, *, draft_name: str | None = None) ->
     title = strategy_title(strategy_id)
     if title:
         return title
-    if draft_name and draft_name.strip():
-        return draft_name.strip()
+    shown = capped(draft_name, NAME_MAX_CHARS) if draft_name else ""
+    if shown:
+        return shown
     match = _GENERATED_ID.match(strategy_id)
     if match:
         slug, digest = match.groups()

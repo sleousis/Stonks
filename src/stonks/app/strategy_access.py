@@ -114,15 +114,15 @@ def approver_id(actor: str) -> str:
     return actor.removeprefix("user:") if actor.startswith("user:") else DEFAULT_OWNER_ID
 
 
-def hold_live_follows(state: Any, strategy_id: str, status: str) -> None:
+def hold_live_follows(state: Any, strategy_id: str, status: str) -> list[str]:
     """Part of an approval, with the ``status`` the strategy left. An
     approve or auto follow of a strategy that is not active may not trade,
     and the next trading run would pause it (BE-01). Pause one that nobody
     paused yet, or this approval would start its real orders. Its owner
-    resumes it through the checklist."""
+    resumes it through the checklist. Returns the paused ids."""
     from stonks.production.auto_pause import pause_auto_for_strategy
 
-    pause_auto_for_strategy(state, strategy_id, status)
+    return pause_auto_for_strategy(state, strategy_id, status)
 
 
 def refuse_restarting_others(state: Any, strategy_id: str, approver: str) -> None:

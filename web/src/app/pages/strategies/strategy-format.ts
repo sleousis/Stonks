@@ -1,4 +1,9 @@
-import type { StatusChangeView, StrategyProvenance, StrategyStatus } from '../../api/models';
+import type {
+  NotifiedView,
+  StatusChangeView,
+  StrategyProvenance,
+  StrategyStatus,
+} from '../../api/models';
 import { formatInstantUtc } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { STATUS_WORDS } from '../../shared/governance-labels';
@@ -61,4 +66,30 @@ export function utcTime(value: string): string {
 export function testedOver(p: StrategyProvenance | null | undefined): string {
   const period = periodWords(p?.tested_from, p?.tested_to);
   return period ? `${t('Backtest')}, ${period}` : t('Backtest, on past prices');
+}
+
+/** Makers that name a source, not a person (REQ-STRAT-REG-16). */
+const CREATOR_SOURCES: ReadonlySet<string> = new Set(['lab', 'studio', 'starter', 'system']);
+
+/**
+ * Another person made it: its name and notes are their words, untrusted text
+ * the page marks "Built by another member" (REQ-STRAT-SEC-10).
+ */
+export function builtByAnotherMember(
+  createdBy: string | null | undefined,
+  me: string | null | undefined,
+): boolean {
+  return !!createdBy && !CREATOR_SOURCES.has(createdBy) && createdBy !== me;
+}
+
+/** Who a status change told, after its toast (REQ-STRAT-STATE-9). */
+export function notifiedWords(n: Pick<NotifiedView, 'people' | 'you'> | null | undefined): string {
+  if (!n) return '';
+  const people = n.people ?? 0;
+  if (people === 0) return t('Nobody else was told.');
+  if (n.you && people === 1) return t('Stonks told you, as the owner of a follow it changed.');
+  if (n.you) return t('Stonks told {n} people who follow it, you among them.', { n: people });
+  return people === 1
+    ? t('Stonks told 1 person who follows it.')
+    : t('Stonks told {n} people who follow it.', { n: people });
 }

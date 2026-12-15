@@ -350,6 +350,70 @@ describe('StrategiesPage', () => {
     expect(el.textContent).not.toContain('command line');
   });
 
+  it('says what a strategy is and offers Studio on an empty registry (REQ-STRAT-STATE-2)', async () => {
+    (await nextRequest(controller, '/api/strategies')).flush(page([]));
+    await settle();
+    const empty = el.querySelector('app-empty-state')!;
+    expect(empty.textContent).toContain('A strategy is a set of rules');
+    expect(empty.querySelector('a[href="/studio?step=new"]')?.textContent).toContain(
+      'Build one in Studio',
+    );
+    // The starters are an admin's to install.
+    expect(empty.textContent).not.toContain('Install the starters');
+  });
+
+  it('lets an admin install the starters from an empty registry (REQ-STRAT-STATE-2)', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'isAdmin').mockReturnValue(true);
+    (await nextRequest(controller, '/api/strategies')).flush(page([]));
+    await settle();
+    const install = [...el.querySelectorAll<HTMLButtonElement>('app-empty-state button')].find(
+      (b) => b.textContent?.includes('Install the starters'),
+    )!;
+    install.click();
+    const req = await nextRequest(controller, '/api/starter/install');
+    expect(req.request.method).toBe('POST');
+    req.flush({ registered: ['starter_trend'], skipped: [], next_steps: [] });
+    // The list is read again and shows the new strategy.
+    (await nextRequest(controller, '/api/strategies')).flush(
+      page([strategy('starter_trend', 'shadow', 'MomentumStrategy')]),
+    );
+    await settle();
+    expect(rowIds()).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
+  it('gives a viewer an empty registry without actions that would fail', async () => {
+    canLab = false;
+    (await nextRequest(controller, '/api/strategies')).flush(page([]));
+    await settle();
+    expect(el.querySelector('app-empty-state a, app-empty-state button')).toBeNull();
+  });
+
+  it('marks a strategy another member built (REQ-STRAT-SEC-10)', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'me').mockReturnValue({
+      user_id: 'usr_alice',
+    } as ReturnType<SessionService['me']>);
+    const theirs = {
+      ...strategy('their_pick', 'shadow', 'MomentumStrategy'),
+      name: '<img src=x onerror=alert(1)>',
+      created_by: 'usr_bob',
+    };
+    const mine = { ...strategy('my_pick', 'shadow', 'MomentumStrategy'), created_by: 'usr_alice' };
+    const starter = {
+      ...strategy('starter_trend', 'shadow', 'MomentumStrategy'),
+      created_by: 'starter',
+    };
+    (await nextRequest(controller, '/api/strategies')).flush(page([theirs, mine, starter]));
+    await settle();
+    const rows = [...el.querySelectorAll('tbody tr')];
+    const marked = rows.filter((r) => r.textContent?.includes('Built by another member'));
+    expect(marked).toHaveLength(1);
+    // Their words are text, never markup.
+    expect(marked[0].querySelector('img')).toBeNull();
+    expect(marked[0].textContent).toContain('<img src=x onerror=alert(1)>');
+    vi.restoreAllMocks();
+  });
+
   it('filters by status in the browser, with a count on each pill', async () => {
     const req = await nextRequest(controller, '/api/strategies');
     expect(statusParam(req)).toBeNull();

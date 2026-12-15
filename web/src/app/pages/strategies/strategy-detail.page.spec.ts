@@ -612,6 +612,49 @@ describe('StrategyDetailPage', () => {
     await reloaded('retired');
   });
 
+  it('says who it told after a status change, without a reload (REQ-STRAT-STATE-9)', async () => {
+    const success = vi.spyOn(toasts, 'success');
+    await load();
+    await openTab('Review');
+    button(LIFECYCLE.stop.label, 'section[aria-labelledby="status-title"]')!.click();
+    await settle();
+    answerDialog(fixture, { reason: 'Edge is gone' });
+    const post = await nextRequest(controller, '/api/strategies/momentum-v3/retire', 'POST');
+    post.flush({ ...DETAIL, status: 'retired', notified: { people: 2, you: false } });
+    await reloaded('retired');
+    expect(success).toHaveBeenCalledWith(
+      expect.stringContaining('Stonks told 2 people who follow it.'),
+    );
+  });
+
+  it('marks a strategy another member built and lets anyone report it (REQ-STRAT-SEC-10)', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'me').mockReturnValue({
+      user_id: 'usr_alice',
+    } as ReturnType<SessionService['me']>);
+    const success = vi.spyOn(toasts, 'success');
+    await load({ ...DETAIL, status: 'shadow', created_by: 'usr_bob', author: 'Bob' });
+    expect(el.querySelector('.title-meta')?.textContent).toContain('Built by another member, Bob.');
+    const report = button('Report it to the admins', '.report-line')!;
+    report.click();
+    await settle();
+    expect(dialogForm(el)!.textContent).toContain('Nothing about the strategy changes');
+    answerDialog(fixture, { reason: 'Misleading name' });
+    const post = await nextRequest(controller, '/api/strategies/momentum-v3/report', 'POST');
+    expect(post.request.body).toEqual({ reason: 'Misleading name' });
+    post.flush({ reported: true });
+    await settle();
+    expect(success).toHaveBeenCalledWith(expect.stringContaining('The admins have your report'));
+  });
+
+  it('does not mark your own strategy or a starter (REQ-STRAT-SEC-10)', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'me').mockReturnValue({
+      user_id: 'usr_alice',
+    } as ReturnType<SessionService['me']>);
+    await load({ ...DETAIL, status: 'shadow', created_by: 'usr_alice' });
+    expect(el.textContent).not.toContain('Built by another member');
+    expect(el.querySelector('.report-line')).toBeNull();
+  });
+
   it('a strategy on trial that fails shows no Approve, admins get Override (UX-23)', async () => {
     await load();
     expect(button(LIFECYCLE.live.label)).toBeUndefined();

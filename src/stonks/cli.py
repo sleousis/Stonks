@@ -987,6 +987,15 @@ def _open_registry(settings: Settings) -> tuple[SqliteState, StrategyRegistry]:
     return state, StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
 
 
+def _status_words(status: str | None) -> str:
+    """``On trial (shadow)``: the console's word with the code the options
+    take (REQ-STRAT-UI-9)."""
+    from stonks.app.strategy_names import status_label
+
+    word = status_label(status)
+    return f"{word} ({status})" if word else str(status)
+
+
 @registry_app.command("list")
 def registry_list(
     status: str | None = typer.Option(
@@ -1025,7 +1034,7 @@ def registry_list(
         for h in handles:
             table.add_row(
                 h.id,
-                h.status,
+                _status_words(h.status),
                 h.class_path,
                 ",".join(f"{k}={v}" for k, v in sorted(h.params.items())),
                 h.created_at,
@@ -1166,7 +1175,9 @@ def registry_history(strategy_id: str) -> None:
             table.add_row(
                 c.created_at,
                 c.kind,
-                f"{c.from_status} → {c.to_status}" if c.to_status else "-",
+                f"{_status_words(c.from_status)} → {_status_words(c.to_status)}"
+                if c.to_status
+                else "-",
                 c.actor,
                 "override" if c.override else "",
                 golive,
