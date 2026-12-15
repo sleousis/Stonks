@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { SessionService } from '../../core/auth/session.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState } from '../../shared/ui/states';
 import { StatementImportPage } from './statement-import.page';
 
@@ -14,7 +15,7 @@ import { StatementImportPage } from './statement-import.page';
 @Component({
   selector: 'app-import-gate-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EmptyState, PageHeader, StatementImportPage, TranslatePipe],
+  imports: [RouterLink, EmptyState, PageHeader, PermissionNote, StatementImportPage, TranslatePipe],
   template: `
     @if (canImport()) {
       <app-statement-import-page [preset]="preset()" />
@@ -33,6 +34,7 @@ import { StatementImportPage } from './statement-import.page';
         "
       >
         <a class="btn" routerLink="/insights">{{ 'Open the portfolio overview' | t }}</a>
+        <app-permission-note permission="portfolio.manage" instead />
       </app-empty-state>
     }
   `,

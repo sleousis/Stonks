@@ -1,6 +1,7 @@
 import type { SendBlock } from '../contracts';
 import { COPY } from './copy';
 import { t } from '../../../core/i18n/translate';
+import { wordsLocale } from '../../../core/format/format';
 
 export const MAX_CHARS = 8000;
 export const COUNTER_FROM = Math.floor(MAX_CHARS * 0.8);
@@ -37,7 +38,7 @@ export interface SendView {
   over: boolean;
 }
 
-export function clock(ms: number, timeZone: string, locale = 'en-GB'): string {
+export function clock(ms: number, timeZone: string, locale = wordsLocale()): string {
   try {
     return new Intl.DateTimeFormat(locale, {
       hour: '2-digit',

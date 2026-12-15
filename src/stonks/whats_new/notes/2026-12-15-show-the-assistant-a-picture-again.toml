@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Show the assistant a picture again"
+el = "Δείξτε ξανά μια εικόνα στον βοηθό"
+
+[body]
+en = "The assistant looks at a photo or video only in the message you send it with. Older ones now say so, and one tap on Include again adds the file to your next message. Location details are removed from photos before they are saved."
+el = "Ο βοηθός βλέπει μια φωτογραφία ή ένα βίντεο μόνο στο μήνυμα με το οποίο το στείλατε. Τα παλιότερα το λένε πλέον, και με ένα πάτημα στο «Ξανά συμπερίληψη» το αρχείο μπαίνει στο επόμενο μήνυμά σας. Οι πληροφορίες τοποθεσίας αφαιρούνται από τις φωτογραφίες πριν αποθηκευτούν."

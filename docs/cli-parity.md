@@ -320,6 +320,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/options/payoff` | - |
 | `POST /api/orders/drafts` | - |
 | `POST /api/orders/drafts/{draft_id}/approve` | - |
+| `POST /api/orders/drafts/{draft_id}/recheck` | - |
 | `POST /api/orders/drafts/{draft_id}/reject` | - |
 | `POST /api/orders/manual` | `stonks orders place` |
 | `POST /api/orders/manual/overrides` | - |

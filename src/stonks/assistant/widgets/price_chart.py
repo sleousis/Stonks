@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from stonks.assistant.widgets._base import Shaped, markdown_table, rows_of
@@ -10,6 +11,8 @@ KIND = "price_chart"
 TOOLS = ("get_bars",)
 MAX_POINTS = 2000
 _TIME_KEYS = ("timestamp", "date", "t", "time")
+#: A ticker that is safe as one path segment of the chart page's link.
+_SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._^=-]{0,39}")
 
 
 def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shaped | None:
@@ -36,6 +39,9 @@ def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shape
             "points": points,
         },
         markdown=(f"{ticker} {interval}, last close {last['close']}\n\n" if last else "") + md,
-        open_in={"path": "/market", "query": {"ticker": ticker, "interval": interval}},
+        open_in={
+            "path": f"/charts/{ticker}" if _SAFE.fullmatch(ticker) else "/charts",
+            "query": {},
+        },
         caption={"adjusted": adjusted, "interval": interval},
     )

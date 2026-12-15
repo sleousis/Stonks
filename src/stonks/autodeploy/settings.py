@@ -111,6 +111,11 @@ class DeploySettings(BaseModel):
     backup_stall_seconds: int = Field(default=1200, ge=60)
     #: The longest the app is kept drained for a backup that does move.
     backup_timeout_seconds: int = 3600
+    #: The longest the deployer's own check of the backup may take, while the
+    #: app stays drained. An app from before 2026-12-15 cannot verify a large
+    #: backup within one request, so the deployer runs ``stonks backup
+    #: verify`` itself (4.3 million bar files took about 90 min to back up).
+    backup_verify_timeout_seconds: int = Field(default=6 * 3600, ge=60)
     #: The longest wait for the part made before the drain, while the app works.
     backup_prepare_timeout_seconds: int = Field(default=6 * 3600, ge=60)
     #: After a failed backup the app is not drained for another one before

@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -16,7 +16,15 @@ describe('ImportGatePage (REQ-BOOKS-ROLE-2)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: SessionService, useValue: { can: () => canManage } },
+        {
+          provide: SessionService,
+          useValue: {
+            me: signal(null),
+            can: () => canManage,
+            whyNot: () => (canManage ? null : 'Traders only.'),
+            howToGet: () => (canManage ? null : 'Needs a trader account.'),
+          },
+        },
       ],
     });
     TestBed.overrideComponent(ImportGatePage, {
@@ -41,6 +49,7 @@ describe('ImportGatePage (REQ-BOOKS-ROLE-2)', () => {
     const el = render(false);
     expect(el.textContent).not.toContain('the import form');
     expect(el.textContent).toContain('Importing needs a trader account');
+    expect(el.querySelector('.permission-note')?.textContent).toContain('Needs a trader account.');
     expect(el.querySelector('input, select, button')).toBeNull();
   });
 });
