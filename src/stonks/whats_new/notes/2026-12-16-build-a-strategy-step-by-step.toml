@@ -6,5 +6,5 @@ en = "Build a strategy step by step"
 el = "Φτιάξτε μια στρατηγική βήμα βήμα"
 
 [body]
-en = "A strategy now reads as a list of steps in the order it works: what it may buy, what it measures, when it buys and sells, and how much it puts in each. Tap a step to change it, and use Undo if you change your mind. Your first visit opens a ready idea to start from, and each starting idea says when it tends to fail."
-el = "Μια στρατηγική εμφανίζεται πλέον ως λίστα βημάτων με τη σειρά που δουλεύει: τι μπορεί να αγοράσει, τι μετρά, πότε αγοράζει και πουλά, και πόσα βάζει στον καθένα. Πατήστε ένα βήμα για να το αλλάξετε και χρησιμοποιήστε την Αναίρεση αν αλλάξετε γνώμη. Η πρώτη σας επίσκεψη ανοίγει μια έτοιμη ιδέα για να ξεκινήσετε, και κάθε αρχική ιδέα λέει πότε συνήθως αποτυγχάνει."
+en = "A strategy now reads as a list of steps in the order it works. Tap a step to change it, and use Undo if you change your mind. Your first visit opens a ready idea, and each starting idea says when it tends to fail."
+el = "Μια στρατηγική εμφανίζεται πλέον ως λίστα βημάτων με τη σειρά που δουλεύει. Πατήστε ένα βήμα για να το αλλάξετε και χρησιμοποιήστε την Αναίρεση αν αλλάξετε γνώμη. Η πρώτη σας επίσκεψη ανοίγει μια έτοιμη ιδέα, και κάθε αρχική ιδέα λέει πότε συνήθως αποτυγχάνει."
