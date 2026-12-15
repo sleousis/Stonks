@@ -48,8 +48,8 @@ def test_a_clean_answer_flags_nothing(tmp_path):
     h = harness(tmp_path, StreamModel(calls=[_answer("Your cash is in the portfolio page.")]))
     turn = _turn(h, h.conversation())
     assert turn.extra["claims_flagged"] == 0
-    assert turn.extra["grounding_outcome"] == "no_figures"
-    assert turn.extra["unverified_share"] is None
+    assert turn.extra["grounding_outcome"] == "ok"
+    assert turn.extra["unverified_share"] == 0.0
 
 
 def test_the_share_of_unverified_numbers_is_stored(tmp_path):
@@ -59,7 +59,7 @@ def test_the_share_of_unverified_numbers_is_stored(tmp_path):
     h = harness(tmp_path, model)
     turn = _turn(h, h.conversation())
     # 1000 came from the tool, 4321 from nowhere
-    assert turn.extra["grounding_outcome"] == "ungrounded"
+    assert turn.extra["grounding_outcome"] == "flagged"
     assert turn.extra["unverified_share"] == 0.5
 
 
@@ -67,5 +67,5 @@ def test_figures_from_tools_are_grounded(tmp_path):
     model = StreamModel(calls=[_read_portfolio(), _answer("Your cash is 1000.")])
     h = harness(tmp_path, model)
     turn = _turn(h, h.conversation())
-    assert turn.extra["grounding_outcome"] == "grounded"
+    assert turn.extra["grounding_outcome"] == "ok"
     assert turn.extra["unverified_share"] == 0.0

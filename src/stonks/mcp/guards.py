@@ -84,7 +84,7 @@ def ingest_cancel_preview(job: dict[str, Any]) -> dict[str, Any]:
 
 
 def status_change_preview(strategy: dict[str, Any], new_status: str) -> dict[str, Any]:
-    reports = strategy.get("survival_reports") or []
+    reports = [r for r in strategy.get("survival_reports") or [] if not r.get("not_needed")]
     passed = [r.get("test_id") for r in reports if r.get("passed")]
     failed = [r.get("test_id") for r in reports if not r.get("passed")]
     current = strategy.get("status")

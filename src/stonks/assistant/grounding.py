@@ -61,11 +61,25 @@ _DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z
 _TIME = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
 _MARKER = re.compile(r"(?m)^\s*\d+[.)](?=\s)")
 _NUMBER = re.compile(
-    r"(?<![\w.])(?P<sign>[-+−])?(?P<cur>[$€£])?"
-    r"(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<dec>\d+))?"
-    r"(?:\s?(?P<unit>%|thousand|million|billion|mn|bn|[kKmMbB])(?![\w]))?"
+    r"(?<![\w.,])(?P<sign>[-+−])?(?P<cur>[$€£])?"
+    r"(?P<num>"
+    # 1.234,56 (German, Greek): dot groups then a decimal comma
+    r"\d{1,3}(?:\.\d{3})+,\d+"
+    # 1.234.567: two or more dot groups are thousands
+    r"|\d{1,3}(?:\.\d{3}){2,}(?![.,]\d)"
+    # 1,234.56 (English): comma groups, an optional decimal point
+    r"|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![.,]\d)"
+    # 3 456,7 (French): narrow or no-break space groups
+    r"|\d{1,3}(?:[\u00a0\u202f]\d{3})+(?:,\d+)?"
+    # 12,5: a decimal comma with one or two digits
+    r"|\d+,\d{1,2}(?![.,]?\d)"
+    r"|\d+(?:\.\d+)?"
+    r")"
+    r"(?:[\s\u00a0]?(?P<unit>%|thousand|million|billion|mn|bn|[kKmMbB])(?![\w]))?"
     r"(?![\w])"
 )
+_EN_GROUPS = re.compile(r"\d{1,3}(?:,\d{3})+")
+_ONE_DOT_GROUP = re.compile(r"\d{1,3}\.\d{3}")
 
 
 @dataclass(frozen=True)
@@ -80,6 +94,10 @@ class NumberMention:
     percent: bool = False
     negative: bool = False
     currency: bool = False
+    #: The other reading of an ambiguous form (``1.234`` is 1234 in German).
+    alternative: float | None = None
+    #: Where the mention starts in the text.
+    start: int = 0
 
     @property
     def is_integer(self) -> bool:
@@ -89,6 +107,8 @@ class NumberMention:
         """``(value, tolerance)`` pairs this mention may stand for."""
         half = 0.5 * 10.0**-self.decimals
         out = [(self.value * self.scale, half * self.scale)]
+        if self.alternative is not None:
+            out.append((self.alternative * self.scale, 0.5 * self.scale))
         if self.percent:
             out.append((self.value / 100.0, half / 100.0))
         return out
@@ -115,21 +135,45 @@ def extract_numbers(text: str) -> list[NumberMention]:
     cleaned = _MARKER.sub(_blank, _TIME.sub(_blank, _DATE.sub(_blank, text or "")))
     out: list[NumberMention] = []
     for m in _NUMBER.finditer(cleaned):
-        whole = m.group("int").replace(",", "")
-        dec = m.group("dec") or ""
+        value, decimals, alternative = parse_number(m.group("num"))
         unit = (m.group("unit") or "").lower()
         out.append(
             NumberMention(
                 text=m.group(0).strip(),
-                value=float(f"{whole}.{dec}" if dec else whole),
-                decimals=len(dec),
+                value=value,
+                decimals=decimals,
                 scale=_SCALES.get(unit, 1.0),
                 percent=unit == "%",
                 negative=m.group("sign") in ("-", "−"),
                 currency=m.group("cur") is not None,
+                alternative=alternative,
+                start=m.start(),
             )
         )
     return out
+
+
+def parse_number(text: str) -> tuple[float, int, float | None]:
+    """``(value, decimals, other reading)`` of a written number in English
+    or European form (CHAT-GRND-12): ``1,234.5``, ``1.234,5``, ``3 456,7``,
+    ``12,5``. ``1.234`` is ambiguous: 1.234, or 1234 as the other reading."""
+    raw = text.replace("\u00a0", "").replace("\u202f", "")
+    if "," in raw and "." in raw:
+        point = max(raw.rfind(","), raw.rfind("."))
+        whole = raw[:point].replace(",", "").replace(".", "")
+        dec = raw[point + 1 :]
+    elif "," in raw:
+        if _EN_GROUPS.fullmatch(raw):
+            whole, dec = raw.replace(",", ""), ""
+        else:
+            whole, _, dec = raw.partition(",")
+    elif raw.count(".") > 1:
+        whole, dec = raw.replace(".", ""), ""
+    else:
+        whole, _, dec = raw.partition(".")
+    value = float(f"{whole}.{dec}" if dec else whole)
+    alternative = float(raw.replace(".", "")) if _ONE_DOT_GROUP.fullmatch(raw) else None
+    return value, len(dec), alternative
 
 
 def grounded_values(payloads: Iterable[Any]) -> set[float]:
@@ -229,19 +273,3 @@ def _json(text: str) -> Any:
         return json.loads(stripped)
     except ValueError:
         return None
-
-
-def turn_grounding(
-    reply: str, payloads: Sequence[Any], user_texts: Sequence[str] = ()
-) -> dict[str, Any]:
-    """A turn's grounding for its record (CHAT-OBS-2): ``grounding_outcome``
-    is ``grounded``, ``ungrounded`` or ``no_figures``, and
-    ``unverified_share`` the share of checked figures no tool returned
-    (None with no figure)."""
-    report = check_grounding(reply, payloads, user_texts=user_texts)
-    if report.checked == 0:
-        return {"grounding_outcome": "no_figures", "unverified_share": None}
-    return {
-        "grounding_outcome": "grounded" if report.ok else "ungrounded",
-        "unverified_share": round(len(report.ungrounded) / report.checked, 4),
-    }
