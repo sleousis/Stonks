@@ -8398,7 +8398,7 @@
         "open_world": true,
         "read_only": false
       },
-      "description": "Queue a market-data update into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns\nthe job; use wait_for_job for the outcome.",
+      "description": "Queue a market-data update into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns\nthe job; use wait_for_job for the outcome.",
       "input_schema": {
         "properties": {
           "chains": {
@@ -8521,6 +8521,7 @@
               "filings",
               "insiders",
               "holdings",
+              "facts",
               "aggregate",
               "all_intervals",
               "statement_audit"

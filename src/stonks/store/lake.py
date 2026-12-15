@@ -294,7 +294,7 @@ _INSIDER_NATURAL_KEY_SQL = """md5(concat_ws(chr(31),
 
 # NULL-safe natural key for filed_fact_versions (period_start is NULL for
 # a figure at one instant). MUST stay identical to the comment in
-# migrations_duckdb/035_filed_fact_versions.sql.
+# migrations_duckdb/033_filed_fact_versions.sql.
 _FILED_FACT_NATURAL_KEY_SQL = """md5(concat_ws(chr(31),
     COALESCE('v' || issuer_cik, 'n'),
     COALESCE('v' || concept, 'n'),
@@ -2658,7 +2658,7 @@ class DuckDBLake:
     )
 
     def upsert_filed_facts(self, df: pd.DataFrame) -> int:
-        """Store versions of filed statement figures (migration 035), keyed
+        """Store versions of filed statement figures (migration 033), keyed
         by the figure and the filing that reported it. A re-run of the same
         filings stores nothing twice. Versions are never deleted."""
         if df.empty:
