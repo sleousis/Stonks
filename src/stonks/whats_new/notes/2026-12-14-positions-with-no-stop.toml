@@ -1,0 +1,10 @@
+kind = "new"
+link = "/portfolios"
+
+[title]
+en = "See which positions have no safety net"
+el = "Δείτε ποιες θέσεις δεν έχουν δίχτυ ασφαλείας"
+
+[body]
+en = "Portfolios now lists every real-money position that nothing would sell if its price fell while Stonks is off, and says why. You also get an alert when a new one stays that way for an hour. Before a portfolio moves to real money, you choose to protect its positions or accept the risk."
+el = "Τα Χαρτοφυλάκια δείχνουν πλέον κάθε θέση με πραγματικά χρήματα που τίποτα δεν θα πουλούσε αν έπεφτε η τιμή της όσο το Stonks είναι κλειστό, και εξηγούν γιατί. Λαμβάνετε και ειδοποίηση όταν μια νέα θέση μείνει έτσι για μία ώρα. Πριν ένα χαρτοφυλάκιο περάσει σε πραγματικά χρήματα, επιλέγετε να προστατεύσετε τις θέσεις του ή να αποδεχτείτε τον κίνδυνο."

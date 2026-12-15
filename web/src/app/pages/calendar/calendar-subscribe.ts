@@ -16,7 +16,9 @@ import { formatAgo } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-subscribe-view';
+import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /**
  * Your calendar in another app (REQ-UNIV-CAL-17, -23, -24): a read-only
@@ -26,7 +28,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-calendar-subscribe',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, CopyButton],
+  imports: [PermissionNote, TranslatePipe, CopyButton],
   template: `
     <details class="subscribe" [open]="!!outcome() || !!created()">
       <summary>
@@ -101,6 +103,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           <p class="muted">
             {{ 'Viewers can read the calendar here. A trader makes a feed URL.' | t }}
           </p>
+          <app-permission-note permission="notifications.manage" />
         }
       </section>
 
@@ -120,6 +123,8 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
               <button type="button" class="btn" (click)="connect(p.provider)" [disabled]="busy()">
                 {{ 'Connect {name}' | t: { name: p.label } }}
               </button>
+            } @else {
+              <app-permission-note permission="notifications.manage" [action]="connectAction" />
             }
           } @else {
             <p>
@@ -254,6 +259,7 @@ export class CalendarSubscribe {
   private readonly session = inject(SessionService);
   private readonly route = inject(ActivatedRoute, { optional: true });
 
+  protected readonly connectAction = msg('Connect a calendar');
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
   protected readonly feed = resource({ loader: () => this.api.feed() });
   protected readonly push = resource({ loader: () => this.api.pushStatus() });

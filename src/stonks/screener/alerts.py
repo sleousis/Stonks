@@ -30,6 +30,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, Literal
+from urllib.parse import quote
 
 from stonks.core.cancel import checkpoint
 from stonks.core.progress import step
@@ -192,6 +193,7 @@ def run_screen_alerts(
                     )
                 }
                 finding: ScreenAlertFinding | None = None
+                event_id: int | None = None
                 if rule.last_as_of is None:
                     baselines += 1
                 else:
@@ -205,7 +207,8 @@ def run_screen_alerts(
                             new=new,
                             matched=len(tickers),
                         )
-                        if not _record_event(state, finding, now):
+                        event_id = _record_event(state, finding, now)
+                        if event_id is None:
                             finding = None
                 _replace_matches(state, rule.screen_id, previous, tickers, as_of)
                 state.execute(
@@ -213,10 +216,10 @@ def run_screen_alerts(
                     " WHERE screen_id = ?",
                     [as_of.isoformat(), _iso(now), rule.screen_id],
                 )
-            if finding is not None:
+            if finding is not None and event_id is not None:
                 fired += 1
                 findings.append(finding)
-                if _publish(publish, finding):
+                if _publish(publish, finding, event_id):
                     published += 1
     summary = ScreenAlertRunSummary(
         alerts=len(rules),
@@ -231,8 +234,10 @@ def run_screen_alerts(
     return summary
 
 
-def finding_event(finding: ScreenAlertFinding) -> Event:
-    """The notification: the owner only, one per screen and day."""
+def finding_event(finding: ScreenAlertFinding, event_id: int) -> Event:
+    """The notification: the owner only, one per screen and day. It opens the
+    first new name's page, which shows the screen and links the other new
+    names (REQ-UX-XAREA-5)."""
     count = len(finding.new)
     noun = "name" if count == 1 else "names"
     return Event(
@@ -243,7 +248,7 @@ def finding_event(finding: ScreenAlertFinding) -> Event:
         ),
         audience=Audience.users(finding.owner_id),
         dedupe_key=f"screen:{finding.screen_id}:{finding.as_of.isoformat()}",
-        deep_link=f"/screener?screen={finding.screen_id}",
+        deep_link=f"/charts/{quote(finding.new[0], safe='')}?alert=screen.{event_id}",
     )
 
 
@@ -264,7 +269,8 @@ def _replace_matches(
             )
 
 
-def _record_event(state: SqliteState, finding: ScreenAlertFinding, now: datetime) -> bool:
+def _record_event(state: SqliteState, finding: ScreenAlertFinding, now: datetime) -> int | None:
+    """Insert the event and return its id; ``None`` when that day has one."""
     cur = state.execute(
         "INSERT OR IGNORE INTO screen_alert_events (screen_id, owner_id, as_of, tickers_json,"
         " matched, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -277,7 +283,7 @@ def _record_event(state: SqliteState, finding: ScreenAlertFinding, now: datetime
             _iso(now),
         ],
     )
-    return bool(cur.rowcount)
+    return int(cur.lastrowid or 0) if cur.rowcount else None
 
 
 def _record_error(state: SqliteState, screen_id: str, error: str, now: datetime | None) -> None:
@@ -289,9 +295,9 @@ def _record_error(state: SqliteState, screen_id: str, error: str, now: datetime 
     )
 
 
-def _publish(publish: Publish, finding: ScreenAlertFinding) -> bool:
+def _publish(publish: Publish, finding: ScreenAlertFinding, event_id: int) -> bool:
     try:
-        publish(finding_event(finding))
+        publish(finding_event(finding, event_id))
     except Exception as exc:  # alerting is a side channel
         _log.error("screen_alerts.publish_failed", screen_id=finding.screen_id, error=str(exc))
         return False
