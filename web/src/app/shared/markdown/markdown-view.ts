@@ -18,7 +18,7 @@ import { MdTable } from './md-table';
       @switch (b.kind) {
         @case ('code') {
           <app-code-block
-            [lang]="b.code!.lang"
+            [language]="b.code!.lang"
             [text]="b.code!.text"
             [closed]="b.code!.closed"
             [class.open]="last && streaming()"

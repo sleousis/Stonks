@@ -7,8 +7,11 @@
 
 @if (missing()) {
   <app-empty-state
-    [title]="'We could not find this order' | t"
-    [message]="'The link may be wrong, or the order belongs to another portfolio.' | t"
+    [title]="'No access' | t"
+    [message]="
+      'We could not find this order. The link may be wrong, or the order belongs to someone else.'
+        | t
+    "
   >
     <a class="btn" routerLink="/orders">{{ 'Open Orders' | t }}</a>
   </app-empty-state>
@@ -232,7 +235,7 @@
                   </div>
                   <app-write-error [message]="editFailed()" />
                 } @else {
-                  <p class="note-text">{{ n.note }}</p>
+                  <p class="note-text">{{ n.note | privateText }}</p>
                   @if (canWrite() && isMine(n)) {
                     <button type="button" class="btn btn-ghost" (click)="startEdit(n)">
                       {{ 'Edit note' | t }}

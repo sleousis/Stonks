@@ -29,9 +29,17 @@ class ModelUnavailable(ModelError):
     ``slot_code`` is the switch's code (``low_memory``, ``stuck``, ...) and
     ``reason`` its plain sentence."""
 
-    def __init__(self, slot_code: str | None, reason: str | None) -> None:
+    def __init__(
+        self,
+        slot_code: str | None,
+        reason: str | None,
+        *,
+        retry_in_seconds: float | None = None,
+    ) -> None:
         self.slot_code = slot_code or "unknown"
         self.reason = (reason or "").strip().rstrip(".")
+        #: When the slot tries a load again (``gpu_busy``, CHAT-FAIL-22).
+        self.retry_in_seconds = retry_in_seconds
         super().__init__(f"{self.slot_code}: {self.reason or 'the model is not available now'}")
 
 
@@ -128,8 +136,12 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+#: The model name in an Ollama "not found" error.
+_MISSING_MODEL = re.compile(r"model ['\"]([^'\"\s]+)['\"] not found", re.I)
+
+
 def classify(exc: BaseException) -> Failure:
-    """The failure code of a model error."""
+    """The failure code of a model error, with its admin fix line."""
     if isinstance(exc, ModelTimeout):
         return failure(exc.code)
     if isinstance(exc, ContextOverflow):
@@ -139,14 +151,39 @@ def classify(exc: BaseException) -> Failure:
     text = str(exc)
     for code, pattern in _PATTERNS:
         if pattern.search(text):
-            return failure(code)
+            found = failure(code)
+            missing = _MISSING_MODEL.search(text) if code == "model_not_found" else None
+            if missing is not None:
+                return Failure(
+                    code=code,
+                    message=found.message,
+                    admin_fix=f"Run ollama pull {missing.group(1)}, or change [assistant] model.",
+                )
+            return found
     return failure("internal")
+
+
+def detail_with_fix(exc: BaseException, f: Failure) -> str:
+    """The admin-only detail of a failed turn: the scrubbed error, then the
+    fix line of its code (CHAT-FAIL-16)."""
+    base = detail(exc)
+    return f"{base} Fix: {f.admin_fix}" if f.admin_fix else base
 
 
 def _unavailable(exc: ModelUnavailable) -> Failure:
     """A plain sentence that says the model could not load and why."""
     if exc.slot_code in _LOW_MEMORY:
         return failure("model_low_memory")
+    if exc.slot_code == "gpu_busy":
+        # another program holds the GPU: say so, with when to try again (CHAT-FAIL-22)
+        busy = failure("gpu_busy")
+        retry = exc.retry_in_seconds
+        return Failure(
+            code=busy.code,
+            message=busy.message,
+            admin_fix=busy.admin_fix,
+            retry_after_ms=int(retry * 1000) if retry else None,
+        )
     base = failure("model_load_failed")
     if not exc.reason:
         return base

@@ -310,7 +310,8 @@ export interface Widget {
     interval?: string;
     label?: 'model_forecast' | 'backtest';
   };
-  openInStonks?: { path: string; query?: Record<string, string> };
+  /** `portfolio`: the book the page should show, selected before it opens (CHAT-GENUI-6). */
+  openInStonks?: { path: string; query?: Record<string, string>; portfolio?: string };
   fallbackMarkdown: string;
 }
 
@@ -360,6 +361,8 @@ export interface SuggestedOrder {
   status: SuggestedOrderStatus;
   voidReason?: 'split' | 'ex_dividend' | 'ticker_change';
   replacedByVersion?: number;
+  /** Checked again into this draft (CHAT-GENUI-10): the card offers no action. */
+  replacedBy?: string;
   sources: string[]; // toolCallIds
 }
 
@@ -369,6 +372,7 @@ export interface OrderStatusValue {
   at: number;
   reason?: string;
   replacedByVersion?: number;
+  replacedBy?: string;
 }
 
 export type FigureStatus =
@@ -378,7 +382,8 @@ export type FigureStatus =
   | 'not_from_stonks'
   | 'data_quality'
   | 'mixed_modes'
-  | 'mixed_currency';
+  | 'mixed_currency'
+  | 'memory';
 
 export interface Figure {
   text: string;
@@ -390,6 +395,17 @@ export interface Figure {
     args: Record<string, string>;
   };
   reason?: string;
+  /** Where the data-quality reason is shown (CHAT-GRND-17). */
+  link?: string;
+}
+
+/** A backtest or lab window against the model's training cutoff (CHAT-GRND-19). */
+export interface CutoffNote {
+  tool: string;
+  start: string;
+  end: string | null;
+  cutoff: string;
+  after: boolean;
 }
 
 export interface Grounding {
@@ -402,6 +418,12 @@ export interface Grounding {
   stale: { kind: 'prices' | 'broker_sync'; day?: string; sessions?: number; at?: number } | null;
   notChecked: { what: string; reason: string }[];
   mostlyUnverified: boolean;
+  /** The past day the question asked about (YYYY-MM-DD, CHAT-GRND-9). */
+  asKnownOn?: string;
+  /** Backtest windows against the model's training cutoff (CHAT-GRND-19). */
+  cutoff?: CutoffNote[];
+  /** The oldest broker sync the answer rests on (CHAT-GRND-20). */
+  brokerSync?: { at: number; failed: boolean; stale: boolean } | null;
 }
 
 export type NoticeKind =

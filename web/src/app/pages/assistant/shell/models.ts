@@ -104,7 +104,11 @@ export interface SearchHit {
 
 export interface Starter {
   id: string;
+  /** The starter in English with its values filled in. */
   text: string;
+  /** The English catalogue text with {named} values, for translation (CHAT-CONV-9). */
+  template?: string;
+  params?: Readonly<Record<string, string>>;
 }
 
 export interface ToolEntry {

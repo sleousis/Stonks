@@ -95,6 +95,7 @@
               [phoneRow]="true"
               [summarizing]="summarizing()"
               (opened)="openSheet($event)"
+              (removed)="removeChip($event)"
               (summarize)="summarize()"
             />
             <button type="button" class="btn new-btn" (click)="newChat()">
@@ -111,6 +112,7 @@
             [compact]="keyboardOpen()"
             [summarizing]="summarizing()"
             (opened)="openSheet($event)"
+            (removed)="removeChip($event)"
             (summarize)="summarize()"
           />
         </header>
@@ -136,7 +138,6 @@
         } @else {
           <stk-chat-view
             class="chat"
-            data-region="transcript"
             [conversationId]="id()"
             [draftKey]="draftKey()"
             [focusMessageId]="focusMessageId()"

@@ -149,7 +149,11 @@ async function setup(
       { provide: UniversesService, useValue: universes },
       {
         provide: SessionService,
-        useValue: { can, whyNot: (p: string) => (can(p) ? null : 'Traders and admins only.') },
+        useValue: {
+          can,
+          me: () => null,
+          whyNot: (p: string) => (can(p) ? null : 'Traders and admins only.'),
+        },
       },
       {
         provide: WatchlistContextService,

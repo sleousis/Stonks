@@ -1,0 +1,11 @@
+# Daily at 04:10 UTC. Persistent: a run missed while the VM was down runs
+# once at the next start.
+[Unit]
+Description=Stonks container log pruning
+
+[Timer]
+OnCalendar=*-*-* 04:10:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -12,6 +12,7 @@ import { msg, t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
 
 export type ChipSheet = 'envelope' | 'skill' | 'portfolio' | 'model' | 'tools' | 'more';
+export type ChipRemoval = 'skill' | 'portfolio' | 'thinking';
 
 /** The envelope chip's words (C-ENV-1, C-ENV-2, C-ENV-3). */
 export function envelopeText(
@@ -97,6 +98,16 @@ export function envelopeText(
           >
             <span class="text">{{ skillText() }}</span>
           </button>
+          @if (chat()?.skillName; as skill) {
+            <button
+              type="button"
+              class="remove"
+              [attr.aria-label]="'Remove skill {name}' | t: { name: skill }"
+              (click)="removed.emit('skill')"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
+            </button>
+          }
         </li>
         @if (chat()?.portfolioName; as name) {
           <li>
@@ -112,6 +123,14 @@ export function envelopeText(
             >
               <span class="text">{{ name }}</span>
               <app-mode-stamp [live]="!!chat()?.portfolioLive" />
+            </button>
+            <button
+              type="button"
+              class="remove"
+              [attr.aria-label]="'Unpin portfolio {name}' | t: { name }"
+              (click)="removed.emit('portfolio')"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
             </button>
           </li>
         }
@@ -141,6 +160,14 @@ export function envelopeText(
               [attr.aria-label]="'Thinking is on' | t"
             >
               <span class="text">{{ thinking }}</span>
+            </button>
+            <button
+              type="button"
+              class="remove"
+              [attr.aria-label]="'Turn Thinking off' | t"
+              (click)="removed.emit('thinking')"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
             </button>
           </li>
         }
@@ -216,6 +243,39 @@ export function envelopeText(
     .chip:hover {
       background: var(--sunk);
     }
+    .chips li:has(> .remove) {
+      display: inline-flex;
+      align-items: center;
+    }
+    .chips li:has(> .remove) .chip {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+      border-right: 0;
+    }
+    .remove {
+      display: inline-grid;
+      place-items: center;
+      width: 32px;
+      min-height: 32px;
+      padding: 0;
+      border: 1px solid var(--rule-control);
+      border-radius: 0 var(--r-pill) var(--r-pill) 0;
+      background: var(--raise);
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+    .remove:hover {
+      background: var(--sunk);
+      color: var(--ink);
+    }
+    .remove svg {
+      width: 14px;
+      height: 14px;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      fill: none;
+    }
     .chip.unset {
       color: var(--ink-2);
     }
@@ -283,6 +343,8 @@ export class HeaderChips {
   readonly phoneRow = input(false);
   readonly summarizing = input(false);
   readonly opened = output<ChipSheet>();
+  /** A chip's remove button: skill off, portfolio unpinned, Thinking off (CHAT-CONV-23). */
+  readonly removed = output<ChipRemoval>();
   readonly summarize = output<void>();
 
   protected readonly thinking = COPY['C-HEAD-4'];

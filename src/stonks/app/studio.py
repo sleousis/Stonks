@@ -61,6 +61,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.fair_tests import FairTests, FlowChecksView
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import (
     BACKTEST_JOB,
@@ -86,13 +87,16 @@ from stonks.core.interval import Interval
 from stonks.core.params import validate_params
 from stonks.core.types import Order, Portfolio
 from stonks.lab.governance import MIN_HYPOTHESIS_CHARS, says_too_little
+from stonks.lab.lineage import LineageStore
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
+from stonks.production.universe import EmptyUniverseError, production_tickers
 from stonks.sandbox.limits import deadline_passed, run_deadline
 from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.store.pit import PitSession
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
+from stonks.strategies.rules.meaning import meaning_hash
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
 
 STUDIO_BACKTEST_JOB = "studio_backtest"
@@ -127,6 +131,14 @@ class CodeStrategiesDisabledError(AppError):
     """A code-draft operation while ``api.allow_code_strategies`` is off."""
 
     title = "Code strategies disabled"
+
+
+class DraftMovedError(ConflictError):
+    """A save that started from an older revision of the draft
+    (REQ-FLOW-VER-2). Nothing was written."""
+
+    title = "Changed somewhere else"
+    code = "draft_moved"
 
 
 class RuleStrategySource:
@@ -165,6 +177,12 @@ class DraftCreate(BaseModel):
     #: constructor params for code drafts.
     spec: dict[str, Any] = Field(default_factory=dict)
     source_code: str | None = Field(default=None, max_length=_MAX_SOURCE_CHARS)
+    copy_of: str | None = Field(
+        default=None,
+        max_length=64,
+        description="One of your rule drafts this one is a copy of. The copy counts as the same "
+        "strategy: its checks and the months kept back stay together.",
+    )
 
     @field_validator("name")
     @classmethod
@@ -178,12 +196,21 @@ class DraftCreate(BaseModel):
     def _kind_fields(self) -> Self:
         if self.kind == "rule" and self.source_code is not None:
             raise ValueError("source_code is only allowed on code drafts")
+        if self.kind == "code" and self.copy_of is not None:
+            raise ValueError("copy_of is only for rule drafts")
         if self.kind == "code" and not (self.source_code or "").strip():
             raise ValueError("code drafts need source_code")
         return self
 
 
 class DraftUpdate(BaseModel):
+    base_revision: int | None = Field(
+        default=None,
+        ge=1,
+        description="The revision of the draft this change started from. When the draft moved on "
+        "since, nothing is saved and the answer is 409 draft_moved. Without it the change is "
+        "saved over whatever is there.",
+    )
     name: str | None = Field(default=None, min_length=1, max_length=100)
     spec: dict[str, Any] | None = None
     source_code: str | None = Field(default=None, max_length=_MAX_SOURCE_CHARS)
@@ -201,6 +228,9 @@ class Draft(BaseModel):
     registered_strategy_id: str | None
     #: Registry status of the registered strategy, when there is one.
     strategy_status: StrategyStatus | None
+    revision: int = Field(
+        default=1, description="Goes up by one with every saved change. Send it as base_revision."
+    )
     created_at: UtcText
     updated_at: UtcText
     #: Who made it. Only the owner and admins see or change a draft.
@@ -284,6 +314,11 @@ class DraftJob(BaseModel):
     job: Job
     #: The body of the backtest or lab run request.
     request: dict[str, Any]
+    rules_changed: bool = Field(
+        default=False,
+        description="The draft's rules trade differently now than when this ran, so its result is "
+        "not about the rules as they are.",
+    )
 
 
 class DraftJobs(BaseModel):
@@ -309,6 +344,23 @@ class DraftBacktestRow(BaseModel):
     sharpe: float | None
     max_drawdown: float | None
     trade_count: int | None
+
+
+class TrialCheckView(BaseModel):
+    """Which of a draft's names the daily trading run trades
+    (REQ-FLOW-TEST-10)."""
+
+    n_names: int = Field(
+        description="The names the rules list, else the ones its newest test used. 0 when it has "
+        "neither: it then picks from the trading run's own list."
+    )
+    n_untraded: int = Field(description="How many of them the daily trading run does not trade.")
+    untraded: list[str] = Field(description="Up to 5 of those.")
+    n_traded_daily: int = Field(description="How many names the daily trading run trades.")
+
+
+class PracticeEndUpdate(BaseModel):
+    practice_end: date = Field(description="The new last day tests may read. It only moves later.")
 
 
 class DraftBacktests(Page[DraftBacktestRow]):
@@ -386,6 +438,14 @@ class StudioService:
         draft_id = f"draft_{uuid.uuid4().hex[:12]}"
         now = _now()
         with self._ctx.state() as state:
+            if body.copy_of is not None:
+                source = self._row(state, body.copy_of)
+                if source["owner_id"] != LineageStore(state).owner(
+                    owner_id
+                ):  # like a draft that is not there
+                    raise NotFoundError(f"no draft with id {body.copy_of!r}")
+                if source["kind"] != "rule":
+                    raise ValidationError("copy_of is only for rule drafts")
             state.execute(
                 "INSERT INTO strategy_drafts (id, name, kind, spec_json, source_code, status, "
                 "created_at, updated_at, owner_id) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)",
@@ -400,34 +460,43 @@ class StudioService:
                     owner_id,
                 ],
             )
+            if body.kind == "rule":
+                FairTests(self._ctx.settings, state).start_draft(draft_id, copy_of=body.copy_of)
         _log.info("studio.draft_created", draft_id=draft_id, kind=body.kind)
         return self.get_draft(draft_id)
 
     def update_draft(self, draft_id: str, body: DraftUpdate) -> Draft:
-        with self._ctx.state() as state:
+        """Save the fields given. A change that started from an older
+        revision is refused (``DraftMovedError``). One that changes nothing
+        is accepted and adds no revision, so a save whose answer got lost can
+        be sent again."""
+        with self._ctx.state() as state, state.transaction():
             row = self._row(state, draft_id)
             if body.source_code is not None and row["kind"] != "code":
                 raise ValidationError("source_code is only allowed on code drafts")
-            sets: list[str] = []
-            params: list[Any] = []
+            new: dict[str, Any] = {}
             if body.name is not None:
                 if not body.name.strip():
                     raise ValidationError("name must not be blank")
-                sets.append("name = ?")
-                params.append(body.name.strip())
+                new["name"] = body.name.strip()
             if body.spec is not None:
-                sets.append("spec_json = ?")
-                params.append(json.dumps(to_jsonable(body.spec), sort_keys=True))
+                new["spec_json"] = json.dumps(to_jsonable(body.spec), sort_keys=True)
             if body.source_code is not None:
                 if not body.source_code.strip():
                     raise ValidationError("source_code must not be blank")
-                sets.append("source_code = ?")
-                params.append(body.source_code)
-            sets.append("updated_at = ?")
-            params.append(_now())
-            state.execute(
-                f"UPDATE strategy_drafts SET {', '.join(sets)} WHERE id = ?", [*params, draft_id]
-            )
+                new["source_code"] = body.source_code
+            if any(row[column] != value for column, value in new.items()):
+                if body.base_revision not in (None, row["revision"]):
+                    raise DraftMovedError(
+                        "this draft was changed somewhere else since you opened it, so your "
+                        "change was not saved. Open the newer one, or keep yours as a copy"
+                    )
+                columns = ", ".join(f"{column} = ?" for column in new)
+                state.execute(
+                    f"UPDATE strategy_drafts SET {columns}, updated_at = ?,"
+                    " revision = revision + 1 WHERE id = ?",
+                    [*new.values(), _now(), draft_id],
+                )
         return self.get_draft(draft_id)
 
     def delete_draft(self, draft_id: str) -> Draft:
@@ -468,6 +537,10 @@ class StudioService:
             return DraftValidation(valid=False, issues=_issues(exc))
         factory = lambda: RuleStrategy({"spec": draft.spec})  # noqa: E731
         if request.tickers and Path(self._ctx.settings.lake.path).exists():
+            with self._ctx.state() as state:
+                end = FairTests(self._ctx.settings, state).practice_end_of(draft.id)
+            if end is not None:  # no signals from the months kept back either
+                request = request.model_copy(update={"as_of": min(request.as_of or end, end)})
             smoke, detail = self._smoke_lake(factory, request)
         else:
             smoke, detail = _smoke_sample(factory, request.bars)
@@ -570,19 +643,33 @@ class StudioService:
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
         self._lab.check_lab_quota(owner_id)
+        asked: dict[str, str] = {}
+        if draft.kind == "rule":
+            request, asked = self._lab.cut_to_practice(
+                RuleStrategy,
+                {"spec": _valid_spec(draft.spec)},
+                request,
+                owner_id=owner_id,
+                draft_id=draft.id,
+            )
         self._lab.check_request_limits(request, owner_id=owner_id)
         opening = self._lab.check_lockbox(request, owner_id=owner_id)
         if request.registers and draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
             )
-        params: dict[str, Any] = {"draft_id": draft.id, "kind": draft.kind}
+        params: dict[str, Any] = {"draft_id": draft.id, "kind": draft.kind, **asked}
         if draft.kind == "rule":
             spec = _valid_spec(draft.spec)
             own = spec["hypothesis"]
             if says_too_little(own) and not says_too_little(request.hypothesis):
                 own = spec["hypothesis"] = (request.hypothesis or "").strip()
-                self.update_draft(draft_id, DraftUpdate(spec=draft.spec | {"hypothesis": own}))
+                self.update_draft(
+                    draft_id,
+                    DraftUpdate(
+                        spec=draft.spec | {"hypothesis": own}, base_revision=draft.revision
+                    ),
+                )
             params["spec"] = spec
         else:
             loaded = self._checked_code(draft)
@@ -605,9 +692,60 @@ class StudioService:
             )
         return job
 
+    # ---- how often it was checked --------------------------------------------
+
+    def checks(self, draft_id: str, principal: Principal | None = None) -> FlowChecksView:
+        """How often the draft's strategy was checked, and the months its
+        tests keep back (REQ-FLOW-HONEST-3, -15, -16)."""
+        self.get_draft(draft_id, principal)
+        with self._ctx.state() as state:
+            return FairTests(self._ctx.settings, state).checks(draft_id)
+
+    def move_practice_end(
+        self, draft_id: str, body: PracticeEndUpdate, principal: Principal | None = None
+    ) -> FlowChecksView:
+        """Move the draft's practice end forward (REQ-FLOW-HONEST-16)."""
+        self.get_draft(draft_id, principal)
+        with self._ctx.state() as state:
+            fair = FairTests(self._ctx.settings, state)
+            fair.move_practice_end(
+                draft_id,
+                body.practice_end,
+                moved_by=None if principal is None else principal.user_id,
+            )
+            return fair.checks(draft_id)
+
+    def trial_check(self, draft_id: str, principal: Principal | None = None) -> TrialCheckView:
+        """Which names of the draft the daily trading run would not trade."""
+        draft = self.get_draft(draft_id, principal)
+        universe = draft.spec.get("universe") if draft.kind == "rule" else None
+        names = (universe.get("tickers") if isinstance(universe, dict) else None) or []
+        if not names:
+            jobs = self.latest_jobs(draft_id, principal)
+            ran = [j for j in (jobs.backtest, jobs.lab_run) if j is not None]
+            newest = max(ran, key=lambda j: j.job.created_at, default=None)
+            names = (newest.request.get("universe") or []) if newest is not None else []
+        names = list(dict.fromkeys(str(n) for n in names))
+        with self._ctx.lake() as lake:
+            try:
+                daily = set(
+                    production_tickers(
+                        lake, self._ctx.settings.production.universe, datetime.now(UTC).date()
+                    )
+                )
+            except EmptyUniverseError:
+                daily = set()
+        untraded = [n for n in names if n not in daily]
+        return TrialCheckView(
+            n_names=len(names),
+            n_untraded=len(untraded),
+            untraded=untraded[:5],
+            n_traded_daily=len(daily),
+        )
+
     def latest_jobs(self, draft_id: str, principal: Principal | None = None) -> DraftJobs:
         """The draft's newest backtest and lab run (REQ-STRAT-STATE-8)."""
-        self.get_draft(draft_id, principal)
+        draft = self.get_draft(draft_id, principal)
         owner = owner_filter(principal)
 
         def newest(kinds: tuple[str, ...], model: type[BaseModel]) -> DraftJob | None:
@@ -619,6 +757,7 @@ class StudioService:
             return DraftJob(
                 job=job.model_copy(update={"result": None, "error_detail": None}),
                 request={k: v for k, v in sent.items() if k in model.model_fields},
+                rules_changed=draft.kind == "rule" and _rules_changed(draft.spec, job.params),
             )
 
         return DraftJobs(
@@ -751,6 +890,7 @@ class StudioService:
             registered_strategy_id=sid,
             strategy_status=status,
             owner_id=row["owner_id"],
+            revision=row["revision"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
@@ -1047,6 +1187,18 @@ def _failed_smoke(
         ok=False, data=data, tickers=tickers, evaluations=0, signals=0, errors=[message]
     )
     return check, detail
+
+
+def _rules_changed(spec: dict[str, Any], params: dict[str, Any]) -> bool:
+    """Whether a rule draft trades differently now than the job with
+    ``params`` did. Its name, notes and hypothesis change nothing."""
+    ran = params.get("spec") or ((params.get("strategy") or {}).get("params") or {}).get("spec")
+    if ran is None:
+        return False
+    try:
+        return meaning_hash(spec) != meaning_hash(ran)
+    except RuleSpecError:
+        return True  # unfinished rules are not the ones that ran
 
 
 def _backtest_row(row: Any) -> DraftBacktestRow:

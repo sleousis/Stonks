@@ -466,7 +466,9 @@ class ChatExtrasMixin:
     # ---- titles ------------------------------------------------------------------------------
 
     def maybe_title(self, conversation_id: str, owner_id: str) -> None:
-        """After the first answer, a short model title (lowest priority)."""
+        """After the first answer, a short model title (lowest priority). It
+        gives way the moment a person's turn waits for the model, and the
+        first words of the first message stay the title (CHAT-FAIL-29)."""
         conv = self.store.conversation(conversation_id)
         if (
             not self.config.auto_titles
@@ -492,18 +494,35 @@ class ChatExtrasMixin:
             )
             model = await self._model(False)
             parts: list[str] = []
+            scheduler = self.runtime.scheduler
+
+            async def write() -> None:
+                async for chunk in model.stream(
+                    [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
+                    [],
+                    max_tokens=24,
+                    temperature=0.2,
+                ):
+                    if isinstance(chunk, str):
+                        parts.append(chunk)
+                    elif isinstance(chunk, ModelTurn) and not parts:
+                        parts.append(chunk.text)
+
             with anyio.fail_after(60):
-                async with slot():
-                    async for chunk in model.stream(
-                        [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
-                        [],
-                        max_tokens=24,
-                        temperature=0.2,
-                    ):
-                        if isinstance(chunk, str):
-                            parts.append(chunk)
-                        elif isinstance(chunk, ModelTurn) and not parts:
-                            parts.append(chunk.text)
+                async with slot(), anyio.create_task_group() as tg:
+
+                    async def give_way() -> None:
+                        # a person's turn never waits for a title (CHAT-FAIL-29)
+                        await scheduler.until_interactive_waits()
+                        parts.clear()
+                        tg.cancel_scope.cancel()
+
+                    async def title_then_stop() -> None:
+                        await write()
+                        tg.cancel_scope.cancel()
+
+                    tg.start_soon(give_way)
+                    tg.start_soon(title_then_stop)
             title = " ".join("".join(parts).replace('"', "").split())[:60].rstrip(".")
             fresh = self.store.conversation(conversation_id)
             if not title or fresh is None or fresh.title_source != "fallback":
@@ -526,12 +545,85 @@ MENTION_KINDS = (
     "factor",
     "chat",
 )
+#: What a message may reference: the picker's kinds, and ``run`` for a lab run.
+REF_KINDS = (*MENTION_KINDS, "run")
 
 
 class MentionsMixin:
     if TYPE_CHECKING:
         # The host is AssistantChatService: its attributes, typed loosely here.
         def __getattr__(self, name: str) -> Any: ...
+
+    def resolve_refs(
+        self, principal: Principal, refs: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """The @ chips of a message, resolved here with an owner check
+        (CHAT-CONV-11): each gets the server's label, and one the person
+        cannot see (another person's portfolio, a deleted watchlist) is kept
+        as a gone chip with its id only, so its name and data never reach
+        the model. An unknown kind is refused."""
+        out: list[dict[str, Any]] = []
+        for ref in refs:
+            kind, ref_id = str(ref.get("kind", "")), str(ref.get("id", ""))
+            if kind not in REF_KINDS:
+                raise ChatError(f"Unknown reference kind {kind!r}.", code="invalid", status=422)
+            try:
+                label = self._ref_label(principal, "lab_run" if kind == "run" else kind, ref_id)
+            except Exception as exc:  # fails closed: unreadable means not shown
+                _log.warning("assistant_chat.ref_failed", kind=kind, error=str(exc))
+                label = None
+            out.append(
+                {"kind": kind, "id": ref_id, "label": label or ref_id, "gone": label is None}
+            )
+        return out
+
+    def _ref_label(self, principal: Principal, kind: str, ref_id: str) -> str | None:
+        """The label of one thing the person may name, or None."""
+        uid = principal.user_id
+        owned = {
+            "portfolio": (
+                "SELECT name FROM portfolios WHERE id = ? AND owner_id = ? AND status != 'archived'"
+            ),
+            "watchlist": "SELECT name FROM watchlists WHERE id = ? AND owner_id = ?",
+            "screen": "SELECT name FROM screens WHERE id = ? AND owner_id = ?",
+            "chat": (
+                "SELECT CASE WHEN title = '' THEN 'New chat' ELSE title END"
+                " FROM assistant_conversations WHERE id = ? AND owner_id = ?"
+                " AND deleted_at IS NULL"
+            ),
+        }
+        shared = {
+            "strategy": "SELECT id FROM strategies WHERE id = ?",
+            "lab_run": "SELECT id FROM lab_runs WHERE id = ?",
+        }
+        if kind in owned or kind in shared:
+            sql = owned.get(kind) or shared[kind]
+            args = [ref_id, uid] if kind in owned else [ref_id]
+            with self._ctx.state() as state:
+                rows = state.sql(sql, args)
+            return str(rows[0][0]) if rows else None
+        if kind == "ticker":
+            from stonks.app.market import MarketDataService
+
+            page = MarketDataService(self._ctx).instruments(
+                q=ref_id, include_delisted=True, limit=1, offset=0
+            )
+            hit = next((i for i in page.items if i.id.upper() == ref_id.upper()), None)
+            return hit.id if hit is not None else None
+        if kind == "factor":
+            from stonks.factors.registry import factor_catalog
+
+            return ref_id if ref_id in factor_catalog() else None
+        if kind == "universe":
+            from stonks.app.universe_access import UniverseAccess
+            from stonks.universes.store import UniverseStore
+
+            if ref_id not in set(UniverseAccess(self._ctx).visible_ids(principal, [ref_id])):
+                return None
+            with self._ctx.lake() as lake:
+                found = next((d for d in UniverseStore(lake).list() if d.id == ref_id), None)
+            return (found.name or found.id) if found is not None else None
+        return None
 
     def mentions(
         self,

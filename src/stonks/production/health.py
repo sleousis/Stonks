@@ -35,6 +35,10 @@ Checks:
   backfill moves, and how old each scheduled data job's last success is
   (:mod:`stonks.production.data_checks`). Neither opens the halt.
 
+- ``key_locations`` (with settings): the owner recorded where the keys are
+  kept and confirmed it within ``key_location_confirm_days``
+  (REQ-OPS-ABS-4, :mod:`stonks.production.key_locations`). Always a warning.
+
 A check that itself crashes (missing table, locked file) is reported as
 failed rather than raised: a health command that dies is not a healthy one.
 
@@ -156,6 +160,8 @@ def check_health(
         checks.extend(_guard("local_backup", lambda: [local_backup_check(settings, now, state)]))
     if settings is not None and settings.backup.offsite.enabled:
         checks.extend(_guard("offsite_backup", lambda: [offsite_backup_check(settings, now)]))
+    if settings is not None:
+        checks.extend(_guard("key_locations", lambda: [_key_locations(state, config, now)]))
     report = HealthReport(checks=checks, checked_at=now)
     _log.info(
         "health.checked",
@@ -168,7 +174,7 @@ def check_health(
 def _ops_checks(
     state: SqliteState, config: HealthConfig, now: datetime, settings: Any | None
 ) -> list[HealthCheck]:
-    """The scheduler heartbeat, late fires, sign-in rates and the vendor
+    """The scheduler heartbeat, the outside check, late fires, sign-in rates and the vendor
     budget (:mod:`stonks.production.ops_checks`)."""
     from stonks.production import ops_checks as ops
 
@@ -180,7 +186,10 @@ def _ops_checks(
                 "scheduler_heartbeat", lambda: [ops.scheduler_heartbeat_check(state, config, now)]
             )
         )
+    if scheduler is not None and scheduler.enabled:
+        checks.extend(_guard("outside_watch", lambda: [ops.outside_watch_check(state, scheduler)]))
     checks.extend(_guard("missed_fires", lambda: [ops.missed_fires_check(state, config, now)]))
+    checks.extend(_guard("power", lambda: [c for c in [ops.power_check(config)] if c]))
     checks.extend(_guard("access_rates", lambda: [ops.access_rates_check(state, config, now)]))
     if settings is not None:
         checks.extend(
@@ -344,6 +353,12 @@ def offsite_backup_check(settings: Any, now: datetime) -> HealthCheck:
         detail=result.detail,
         alert_key=f"{status}: {result.newest_id or 'none'}",
     )
+
+
+def _key_locations(state: SqliteState, config: HealthConfig, now: datetime) -> HealthCheck:
+    from stonks.production.key_locations import key_locations_check
+
+    return key_locations_check(state, config, now)
 
 
 def _disk_space(lake_path: Path | None, config: HealthConfig) -> list[HealthCheck]:

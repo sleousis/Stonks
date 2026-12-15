@@ -20,6 +20,19 @@
               | t
           }}
         </p>
+        @if (untraded(); as text) {
+          <p class="callout untraded" data-tone="warn">
+            {{ text }}
+            {{ 'Pick other stocks, or ask an admin to add them to the daily run.' | t }}
+          </p>
+        } @else if (trialCheckFailed()) {
+          <p class="hint">
+            {{
+              'Could not check which of its stocks the daily trading run trades. Reload the page to try again.'
+                | t
+            }}
+          </p>
+        }
         <div>
           <button
             type="button"
@@ -51,6 +64,30 @@
             }}
           }
         </p>
+        @if (!enabled()) {
+          <!-- What happens now (REQ-FLOW-TEST-9). -->
+          <ul class="after">
+            <li>{{ nextRun() }}</li>
+            <li>
+              {{ 'What it buys and sells then shows under Results on its page.' | t }}
+              <a
+                class="text-link"
+                [routerLink]="['/strategies', strategyId()]"
+                [queryParams]="{ tab: 'results' }"
+                >{{ 'Open its results' | t }}</a
+              >
+            </li>
+            <li>
+              {{ 'To get its signals as alerts, follow it with Alerts only.' | t }}
+              <a
+                class="text-link"
+                [routerLink]="['/strategies', strategyId()]"
+                fragment="follow-title"
+                >{{ 'Follow it' | t }}</a
+              >
+            </li>
+          </ul>
+        }
         @if (canShip()) {
           <div class="actions">
             <button
@@ -79,6 +116,7 @@
           </p>
         } @else if (!enabled()) {
           <p class="hint">{{ 'A trader approves it after the approval check.' | t }}</p>
+          <app-permission-note permission="strategy.go_live" />
         }
         <div class="links">
           <a
