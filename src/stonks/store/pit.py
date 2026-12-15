@@ -35,7 +35,8 @@ a daily decision). Then:
 - **universe membership** shows spans that started by then, and an exit
   dated later reads as still open (nobody knew it yet);
 - **names** (``bar_tickers``) are listed once their first bar is visible;
-- static profile reads (asset classes, sectors) pass through;
+- static profile reads (asset classes, sectors) pass through. Sector
+  versions show those seen by the reach, plus each name's first version;
 - raw ``sql()`` raises :class:`PointInTimeViolation` unless the view was
   built with ``allow_raw=True``, and nothing else of the lake (writes, the
   connection) is reachable. A reader the lake itself lacks is missing on
@@ -165,6 +166,7 @@ _READERS: Mapping[str, str] = {
     "universe_ids": "universe_ids",
     "get_asset_classes": "get_asset_classes",
     "instrument_sectors": "instrument_sectors",
+    "instrument_sector_versions": "instrument_sector_versions",
     "bar_tickers": "bar_first_stamps",
     "sql": "sql",
 }
@@ -524,6 +526,20 @@ class PointInTimeLake:
 
     def _read_instrument_sectors(self, tickers: list[str]) -> pd.DataFrame:
         return self._lake.instrument_sectors(tickers)
+
+    def _read_instrument_sector_versions(self, tickers: list[str]) -> pd.DataFrame:
+        """The sector versions seen by the decision's close, plus each name's
+        first version, which counts on every earlier day (lake migration 022:
+        it is the oldest label there is)."""
+        full = self._cached(
+            ("instrument_sector_versions", tuple(tickers)),
+            lambda: self._lake.instrument_sector_versions(tickers),
+        )
+        if full is None or full.empty:
+            return pd.DataFrame(full)
+        known = pd.to_datetime(full["known_at"]) <= pd.Timestamp(self._reach)
+        first = ~full["id"].duplicated(keep="first")
+        return _rows(full, (known | first).astype(bool))
 
     # ---- raw SQL -------------------------------------------------------------------
 
