@@ -40,6 +40,8 @@ PUBLIC_WRITES = {
     ("POST", "/api/auth/mfa/recovery/confirm"),
     ("POST", "/api/auth/password/reset/lost-factor"),
     ("POST", "/api/auth/alert-email/confirm"),
+    # An invite link chooses a first password and opens no session (REQ-UX-HELP-8).
+    ("POST", "/api/auth/invite/accept"),
     # One-click email unsubscribe (RFC 8058): the mail client has no session.
     # The sealed token in the link is the credential, and it can only turn
     # email off (REQ-NOTIF-MAIL-3, test_unsubscribe.py).

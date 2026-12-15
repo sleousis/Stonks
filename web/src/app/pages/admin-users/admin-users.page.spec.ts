@@ -272,7 +272,11 @@ describe('AdminUsersPage', () => {
     fixture.detectChanges();
     pickPassword(el);
     // One line per role, each saying what it may do (AO-13, ux-ease flow 8); Trader first.
-    const roles = [...el.querySelectorAll<HTMLInputElement>('#add-user input[type="radio"]')];
+    const roles = [
+      ...el.querySelectorAll<HTMLInputElement>(
+        '#add-user input[type="radio"][formcontrolname="role"]',
+      ),
+    ];
     expect(roles.map((r) => r.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       'Viewer: sees everything and runs paper portfolios. No real money.',
       'Trader: follows strategies and approves orders on their own portfolios.',
@@ -501,7 +505,7 @@ describe('AdminUsersPage', () => {
     expect(actionsOf(el, 'Ann').textContent).not.toContain('real money');
   });
 
-  it('is called People, and Close is a secondary button so Add person is the one primary', async () => {
+  it('is called People, and Close is a secondary button so the form has the one primary', async () => {
     const el = await render();
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('People');
     button(el, 'Add person').click();
@@ -509,7 +513,8 @@ describe('AdminUsersPage', () => {
     const close = button(el, 'Close');
     expect(close.classList).not.toContain('btn-primary');
     const primaries = [...el.querySelectorAll('.btn-primary')].map((b) => b.textContent?.trim());
-    expect(primaries).toEqual(['Add person']);
+    // An invite link is the default way in (REQ-UX-HELP-8).
+    expect(primaries).toEqual(['Invite person']);
   });
 
   it('opens the Add form from ?add=1', async () => {

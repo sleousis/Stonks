@@ -107,7 +107,7 @@ class Invite:
     emailed: bool
     #: Only when this server can't send email: the one-time link to pass on
     #: (a path when no public address is set). Never stored or logged.
-    link: str | None
+    url: str | None
     expires_at: str
 
 
@@ -639,7 +639,7 @@ class SignupService:
         return Invite(
             person=person,
             emailed=emailed,
-            link=None if emailed else link,
+            url=None if emailed else link,
             expires_at=_iso(self._now() + timedelta(hours=s.invite_link_hours)),
         )
 

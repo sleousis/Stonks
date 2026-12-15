@@ -40,7 +40,7 @@ def _row(db):  # noqa: F811
 
 def test_an_invite_is_mailed_and_sets_the_first_password(svc, db, auth, mailer):  # noqa: F811
     invite = _invite(svc)
-    assert invite.emailed and invite.link is None and invite.person.invited
+    assert invite.emailed and invite.url is None and invite.person.invited
     sent = mailer.last("invite")
     assert sent.to == EMAIL and "https://stonks.test/password/invite#t=" in sent.email.body
     with pytest.raises(InvalidCredentials):
@@ -65,8 +65,8 @@ def test_without_email_the_admin_gets_the_link_once(svc, mailer):  # noqa: F811
     mailer.works = False
     invite = _invite(svc)
     assert not invite.emailed and not mailer.sent
-    assert invite.link is not None and invite.link.startswith("/password/invite#t=")
-    svc.accept_invite(invite.link.split("#t=")[1], PASSWORD)
+    assert invite.url is not None and invite.url.startswith("/password/invite#t=")
+    svc.accept_invite(invite.url.split("#t=")[1], PASSWORD)
 
 
 def test_a_new_invite_replaces_the_old_one(svc, mailer):  # noqa: F811

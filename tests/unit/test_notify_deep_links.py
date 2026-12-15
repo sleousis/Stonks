@@ -38,6 +38,9 @@ PASS_THROUGHS = {
     ("src/stonks/app/notifications.py", "i.deep_link"),  # feed item to the API model
     # A What's new note's page, not a notification: tools/whats_new.py checks it against the menu.
     ("src/stonks/app/whats_new.py", "n.link"),
+    # An invite's one-time sign-up link, not a notification: the API hands it
+    # to the admin once (REQ-UX-HELP-8), and test_invites.py checks its page.
+    ("src/stonks/api/routers/auth.py", "invite.url"),
     ("src/stonks/calendars/alert_kinds/base.py", "self.link"),  # set by link= in the kinds
     ("src/stonks/calendars/alerts.py", "hit.deep_link"),  # the property above
     ("src/stonks/notify/service.py", "link if isinstance(link, str) else None"),  # stored row

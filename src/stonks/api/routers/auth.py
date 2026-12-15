@@ -1552,7 +1552,7 @@ def _invite_view(invite: Invite) -> InviteView:
     return InviteView(
         user=_user_view(invite.person),
         emailed=invite.emailed,
-        link=invite.link,
+        link=invite.url,
         expires_at=invite.expires_at,
     )
 
