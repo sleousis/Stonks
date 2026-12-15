@@ -328,6 +328,51 @@
   gap: var(--space-2);
 }
 
+// What to do with the matches: save them as a file, or keep them on a list.
+.match-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-3);
+
+  .icon {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  > .btn {
+    gap: var(--space-2);
+  }
+}
+
+.to-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  select {
+    width: auto;
+    min-width: 12rem;
+    max-width: 100%;
+  }
+}
+
+.freshness {
+  font-size: var(--text-sm);
+}
+
+.pick {
+  width: 18px;
+  height: 18px;
+}
+
 @include bp.phone {
   .saved {
     flex-direction: column;
@@ -340,5 +385,20 @@
 
   .screen-pill .pill-delete {
     width: 40px;
+  }
+
+  .to-list {
+    width: 100%;
+
+    select {
+      flex: 1 1 100%;
+    }
+  }
+
+  // a full 44 px target around the checkbox on a phone card
+  .pick {
+    width: 24px;
+    height: 24px;
+    margin: 10px;
   }
 }

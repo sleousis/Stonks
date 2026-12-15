@@ -8152,6 +8152,22 @@ export type FillView = {
 };
 
 /**
+ * FilterDrop
+ *
+ * How many candidates one metric filter removes on its own.
+ */
+export type FilterDrop = {
+    /**
+     * Metric
+     */
+    metric: string;
+    /**
+     * Removed
+     */
+    removed: number;
+};
+
+/**
  * ForecastFanView
  */
 export type ForecastFanView = {
@@ -24079,9 +24095,25 @@ export type ScreenResult = {
      */
     candidates: number;
     /**
+     * Filter Drops
+     */
+    filter_drops?: Array<FilterDrop>;
+    /**
      * Fx Missing
      */
     fx_missing?: Array<string>;
+    /**
+     * Last Bar Date
+     */
+    last_bar_date?: string | null;
+    /**
+     * Last Session
+     */
+    last_session?: string | null;
+    /**
+     * Last Statement Date
+     */
+    last_statement_date?: string | null;
     /**
      * Matched
      */
@@ -24095,9 +24127,17 @@ export type ScreenResult = {
      */
     rows: Array<ScreenRow>;
     /**
+     * Stale
+     */
+    stale?: Array<'bars' | 'statements'>;
+    /**
      * Truncated
      */
     truncated: boolean;
+    /**
+     * Warnings
+     */
+    warnings?: Array<string>;
 };
 
 /**
@@ -24197,6 +24237,10 @@ export type ScreenSpec = {
      * Base Currency
      */
     base_currency?: string | null;
+    /**
+     * Beta Benchmark
+     */
+    beta_benchmark?: string;
     /**
      * Columns
      */
@@ -31103,6 +31147,30 @@ export type WalkForwardConfig = {
      * Train Days
      */
     train_days?: number | null;
+};
+
+/**
+ * WatchlistAdd
+ *
+ * Tickers to add to a list in one action, for example a screen's rows
+ * (REQ-UNIV-SCR-19). Ones already on it stay where they are.
+ */
+export type WatchlistAdd = {
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
+ * WatchlistAdded
+ */
+export type WatchlistAdded = {
+    /**
+     * Added
+     */
+    added: number;
+    watchlist: WatchlistView;
 };
 
 /**
@@ -61765,6 +61833,52 @@ export type UpdateWatchlistResponses = {
 };
 
 export type UpdateWatchlistResponse = UpdateWatchlistResponses[keyof UpdateWatchlistResponses];
+
+export type AddWatchlistTickersData = {
+    body: WatchlistAdd;
+    path: {
+        /**
+         * Watchlist Id
+         */
+        watchlist_id: string;
+    };
+    query?: never;
+    url: '/api/watchlists/{watchlist_id}/tickers';
+};
+
+export type AddWatchlistTickersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AddWatchlistTickersError = AddWatchlistTickersErrors[keyof AddWatchlistTickersErrors];
+
+export type AddWatchlistTickersResponses = {
+    /**
+     * Successful Response
+     */
+    200: WatchlistAdded;
+};
+
+export type AddWatchlistTickersResponse = AddWatchlistTickersResponses[keyof AddWatchlistTickersResponses];
 
 export type GetWhatsNewData = {
     body?: never;

@@ -1094,6 +1094,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/watchlists/{watchlist_id}` | Get Watchlist | sign-in |  | [WatchlistView](#watchlistview) |
 | PATCH | `/api/watchlists/{watchlist_id}` | Update Watchlist | `portfolio.manage` | [WatchlistUpdate](#watchlistupdate) | [WatchlistView](#watchlistview) |
 | DELETE | `/api/watchlists/{watchlist_id}` | Delete Watchlist | `portfolio.manage` |  |  |
+| POST | `/api/watchlists/{watchlist_id}/tickers` | Add Watchlist Tickers | `portfolio.manage` | [WatchlistAdd](#watchlistadd) | [WatchlistAdded](#watchlistadded) |
 
 ## whats-new endpoints
 
@@ -1192,6 +1193,7 @@ it leaves a `request.refused` row in the audit log.
 | `reason_required` | 422 | Approve and auto need a reason, kept in the audit log. | Say why you switch, then try again. |
 | `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
 | `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
+| `screen_failed` | 500 | A screen stopped on an error reading the market data. | Try again. If it fails again, an admin reads error_detail for the cause. |
 | `second_factor_required` | 401 | This account also needs a code to reset the password. | Enter a code from your authenticator app or a recovery code. |
 | `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |
 | `skill_conflict` | 409 | The skill changed since you opened it. | Reload and make your change again. |
@@ -4211,6 +4213,15 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `side` | string \| null | no |  |
 | `tick_id` | string \| null | yes |  |
 | `ticker` | string | yes |  |
+
+### FilterDrop
+
+How many candidates one metric filter removes on its own.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `metric` | string | yes |  |
+| `removed` | integer | yes |  |
 
 ### ForecastFanView
 
@@ -9855,11 +9866,17 @@ Turn an alert on for one of your saved screens, or change it.
 | `base_currency` | string \| null | no |  |
 | `cached` | boolean | no |  |
 | `candidates` | integer | yes |  |
+| `filter_drops` | list[[FilterDrop](#filterdrop)] | no |  |
 | `fx_missing` | list[string] | no |  |
+| `last_bar_date` | date \| null | no |  |
+| `last_session` | date \| null | no |  |
+| `last_statement_date` | date \| null | no |  |
 | `matched` | integer | yes |  |
 | `metrics` | list[string] | yes |  |
 | `rows` | list[[ScreenRow](#screenrow)] | yes |  |
+| `stale` | list["bars" \| "statements"] | no |  |
 | `truncated` | boolean | yes |  |
+| `warnings` | list[string] | no |  |
 
 ### ScreenRow
 
@@ -9902,6 +9919,7 @@ How big a screen is before any metric is read, and how to run it.
 | `adv_window_bars` | integer | no |  |
 | `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | no |  |
 | `base_currency` | string \| null | no |  |
+| `beta_benchmark` | string | no |  |
 | `columns` | list[string] | no |  |
 | `descending` | boolean | no |  |
 | `exchanges` | list[string] \| null | no |  |
@@ -12327,6 +12345,21 @@ Walk-forward settings. ``test_days=None`` splits the dataset's validation window
 | `seed` | integer \| null | no |  |
 | `test_days` | integer \| null | no |  |
 | `train_days` | integer \| null | no |  |
+
+### WatchlistAdd
+
+Tickers to add to a list in one action, for example a screen's rows (REQ-UNIV-SCR-19). Ones already on it stay where they are.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `tickers` | list[string] | yes |  |
+
+### WatchlistAdded
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `added` | integer | yes |  |
+| `watchlist` | [WatchlistView](#watchlistview) | yes |  |
 
 ### WatchlistCreate
 

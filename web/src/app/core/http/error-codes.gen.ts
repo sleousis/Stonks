@@ -559,6 +559,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  screen_failed: {
+    status: 500,
+    meaning: 'A screen stopped on an error reading the market data.',
+    action: 'Try again. If it fails again, an admin reads error_detail for the cause.',
+    refusal: false,
+    generic: false,
+  },
   second_factor_required: {
     status: 401,
     meaning: 'This account also needs a code to reset the password.',

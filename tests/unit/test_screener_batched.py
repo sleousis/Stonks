@@ -297,7 +297,49 @@ def _reference(data: ScreenData, lake, names: list[str]) -> dict[str, dict[str, 
         "roe": _ratio(col("net_income"), equity),
         "debt_to_equity": _ratio(data.column(data.balance, "total_debt"), equity),
         "revenue_growth": {t: v - 1.0 for t, v in growth.items()},
+        # technical metrics (REQ-UNIV-SCR-7)
+        **{
+            f"from_sma_{n}": {
+                t: float(p[-1] / p[-n:].mean() - 1.0)
+                for t, p in adjusted.items()
+                if len(p) >= n and p[-n:].mean() > 0
+            }
+            for n in (20, 50, 200)
+        },
+        "relative_volume": _reference_relative_volume(data),
+        "rsi_14": {t: v for t, p in adjusted.items() if (v := _reference_rsi(p)) is not None},
     }
+
+
+def _reference_relative_volume(data: ScreenData) -> dict[str, float]:
+    bars = data.bars
+    priced = bars.loc[bars["adj_close"].notna() | bars["close"].notna()]
+    out: dict[str, float] = {}
+    for t, rows in priced.groupby("ticker"):
+        volume = rows["volume"].to_numpy(dtype=float)
+        before = volume[-21:-1]
+        if len(volume) < 2 or np.count_nonzero(~np.isnan(before)) < 20:
+            continue
+        mean = float(np.nanmean(before))
+        if mean > 0:
+            out[str(t)] = float(volume[-1] / mean)
+    return out
+
+
+def _reference_rsi(prices: np.ndarray) -> float | None:
+    """Wilder's RSI(14) one ticker at a time, seeded with the first change."""
+    change = np.diff(prices[-250:])
+    if len(change) < 14:
+        return None
+    gain = loss = None
+    for c in change:
+        g, lo = max(c, 0.0), max(-c, 0.0)
+        if gain is None or loss is None:
+            gain, loss = g, lo
+        else:
+            gain, loss = gain + (g - gain) / 14, loss + (lo - loss) / 14
+    assert gain is not None and loss is not None
+    return 100.0 * gain / (gain + loss) if gain + loss > 0 else None
 
 
 def _assert_same(got: dict[str, float], want: dict[str, float], metric: str) -> None:
@@ -315,8 +357,12 @@ def test_batched_metrics_match_the_per_ticker_reference(random_lake):
     for as_of in (AS_OF, AS_OF - timedelta(days=40), date(2024, 3, 15)):
         data = ScreenData(lake, names, as_of)
         want = _reference(data, lake, names)
-        # the chart setups (roadmap 23.13) are factor reads, tested on their own
-        batched = [m for m in metric_ids() if not m.startswith("setup_")]
+        # the chart setups (roadmap 23.13) are factor reads, tested on their
+        # own, and ATR and beta read highs, lows and a benchmark this lake
+        # lacks (tests/unit/test_screener_should.py)
+        batched = [
+            m for m in metric_ids() if not m.startswith("setup_") and m not in ("atr_pct", "beta")
+        ]
         assert set(want) == set(batched)
         for metric in batched:
             _assert_same(data.metric(metric), want[metric], metric)

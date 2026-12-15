@@ -11,6 +11,9 @@ Steps timed (median of ``--repeat`` runs, seconds):
 - ``candidates``: the universe rule on the date.
 - ``metrics``: every registered metric over all candidates.
 - ``run_screen``: a full screen that filters, sorts and shows every metric.
+
+:func:`metrics_seconds` is the ``screener`` case of ``tools.benchmark_gate``:
+every metric on 5,000 tickers, which REQ-UNIV-SCR-12 holds under 2 seconds.
 """
 
 from __future__ import annotations
@@ -162,6 +165,33 @@ def measure(path: Path, *, repeat: int = 3, as_of: date = AS_OF) -> dict[str, An
     finally:
         lake.close()
     return {k: round(v, 3) if isinstance(v, float) else v for k, v in out.items()}
+
+
+def metrics_seconds(n: int = 5000, days: int = 300, *, repeat: int = 3) -> float:
+    """Seconds, best of ``repeat``, for every registered metric over ``n``
+    synthetic tickers: the number REQ-UNIV-SCR-12 holds under 2 seconds,
+    and the ``screener`` case of ``tools.benchmark_gate``."""
+    from stonks.screener import ScreenSpec, metric_ids
+    from stonks.screener.data import ScreenData
+    from stonks.screener.engine import candidates
+    from stonks.store.lake import DuckDBLake
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "lake.duckdb"
+        seed(path, n, days)
+        lake = DuckDBLake(path, read_only=True)
+        try:
+            names = candidates(lake, ScreenSpec(), AS_OF)
+            times = []
+            for _ in range(repeat):
+                start = time.perf_counter()
+                data = ScreenData(lake, names, AS_OF)
+                for m in metric_ids():
+                    data.metric(m)
+                times.append(time.perf_counter() - start)
+        finally:
+            lake.close()
+    return min(times)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

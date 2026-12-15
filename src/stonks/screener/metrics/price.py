@@ -95,3 +95,90 @@ class FromHigh52w(ScreenMetric):
 
     def compute(self, data: ScreenData) -> dict[str, float]:
         return data.from_high
+
+
+# ---- technical metrics (REQ-UNIV-SCR-7) -------------------------------------------------
+
+
+class Rsi14(ScreenMetric):
+    id = "rsi_14"
+    label = "RSI (14)"
+    group = "price"
+    unit = "ratio"
+    description = (
+        "Relative strength index over 14 sessions with Wilder's smoothing, 0 to 100."
+        " Above 70 reads as overbought, below 30 as oversold."
+    )
+
+    def compute(self, data: ScreenData) -> dict[str, float]:
+        return data.rsi
+
+
+class _FromSma(ScreenMetric):
+    sessions: ClassVar[int]
+
+    def compute(self, data: ScreenData) -> dict[str, float]:
+        return data.distance_from_sma(self.sessions)
+
+
+class FromSma20(_FromSma):
+    id = "from_sma_20"
+    label = "From 20-day average"
+    group = "price"
+    unit = "percent"
+    description = "Last adjusted close against its 20-session simple average."
+    sessions = 20
+
+
+class FromSma50(_FromSma):
+    id = "from_sma_50"
+    label = "From 50-day average"
+    group = "price"
+    unit = "percent"
+    description = "Last adjusted close against its 50-session simple average."
+    sessions = 50
+
+
+class FromSma200(_FromSma):
+    id = "from_sma_200"
+    label = "From 200-day average"
+    group = "price"
+    unit = "percent"
+    description = "Last adjusted close against its 200-session simple average."
+    sessions = 200
+
+
+class RelativeVolume(ScreenMetric):
+    id = "relative_volume"
+    label = "Relative volume"
+    group = "price"
+    unit = "ratio"
+    description = "The last session's volume over the average of the 20 sessions before it."
+
+    def compute(self, data: ScreenData) -> dict[str, float]:
+        return data.relative_volume
+
+
+class AtrPercent(ScreenMetric):
+    id = "atr_pct"
+    label = "ATR %"
+    group = "price"
+    unit = "percent"
+    description = "Average true range of the last 14 sessions over the last close."
+
+    def compute(self, data: ScreenData) -> dict[str, float]:
+        return data.atr_pct
+
+
+class Beta(ScreenMetric):
+    id = "beta"
+    label = "Beta"
+    group = "price"
+    unit = "ratio"
+    description = (
+        "How much the price moves with the benchmark (SPY.US unless the screen names"
+        " another), from up to a year of daily returns."
+    )
+
+    def compute(self, data: ScreenData) -> dict[str, float]:
+        return data.beta

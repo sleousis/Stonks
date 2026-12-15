@@ -30,6 +30,14 @@ function spoken(node: Element): string {
   return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
+const WATCHLIST = {
+  id: 'wl_1',
+  name: 'Income',
+  tickers: ['KO.US'],
+  created_at: '2026-09-01T00:00:00Z',
+  updated_at: '2026-09-01T00:00:00Z',
+};
+
 describe('ScreenerPage', () => {
   let http: HttpTestingController;
   const confirm = vi.fn();
@@ -70,7 +78,7 @@ describe('ScreenerPage', () => {
     fixture.detectChanges();
   }
 
-  async function render(screens = [SAVED]) {
+  async function render(screens = [SAVED], watchlists = [WATCHLIST]) {
     const fixture = TestBed.createComponent(ScreenerPage);
     fixture.detectChanges();
     (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
@@ -78,6 +86,7 @@ describe('ScreenerPage', () => {
     (await nextRequest(http, '/api/universes')).flush(
       page([{ id: 'sp500', name: 'S&P 500', kind: 'index', spec: {} }]),
     );
+    (await nextRequest(http, '/api/watchlists')).flush(page(watchlists));
     await settle(fixture);
     // the screen alerts panel under your screens (roadmap 23.17)
     (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
@@ -484,5 +493,103 @@ describe('ScreenerPage', () => {
     (await nextRequest(http, '/api/screener/alerts/events')).flush(page([]));
     await settle(fixture);
     expect(labelled(el(fixture), `Open ${SAVED.name}`).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  async function runWith(fixture: ComponentFixture<unknown>, result: object) {
+    const root = el(fixture);
+    button(root, 'Run screen').click();
+    (await nextRequest(http, '/api/screener/size', 'POST')).flush(screenSize(120));
+    (await nextRequest(http, '/api/screener/run', 'POST')).flush(result);
+    await settle(fixture);
+    return root;
+  }
+
+  it('downloads the matches as CSV with formula cells escaped (REQ-UNIV-SCR-18)', async () => {
+    const fixture = await render();
+    const saved: { name: string; text: Promise<string> }[] = [];
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved.push({ name: '', text: (blob as Blob).text() });
+      return 'blob:x';
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved[saved.length - 1].name = this.download;
+    });
+    const root = await runWith(fixture, {
+      ...RESULT,
+      rows: [{ ...RESULT.rows[0], name: '=cmd()' }, RESULT.rows[1]],
+    });
+    button(root, 'Download CSV').click();
+    expect(saved).toHaveLength(1);
+    expect(saved[0].name).toBe('stonks-screen-matches-2026-09-25.csv');
+    const text = await saved[0].text;
+    expect(text.split('\r\n')[0]).toBe('Ticker,Name,Sector,Exchange,Currency,Dividend yield,Price');
+    expect(text).toContain(`KO.US,"'=cmd()",Consumer Staples,US,USD,0.031,62.5`);
+    create.mockRestore();
+    click.mockRestore();
+  });
+
+  it('adds picked matches, or all of them, to a watchlist (REQ-UNIV-SCR-19)', async () => {
+    const fixture = await render();
+    const root = await runWith(fixture, RESULT);
+    type(root, '#sc-watchlist', 'wl_1', 'change');
+    fixture.detectChanges();
+    expect(button(root, 'Add 0 picked').disabled).toBe(true);
+    const pick = root.querySelector<HTMLInputElement>('input[aria-label="Pick T.US"]')!;
+    pick.checked = true;
+    pick.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    button(root, 'Add 1 picked').click();
+    const one = await nextRequest(http, '/api/watchlists/wl_1/tickers', 'POST');
+    expect(one.request.body).toEqual({ tickers: ['T.US'] });
+    one.flush({ watchlist: { ...WATCHLIST, tickers: ['KO.US', 'T.US'] }, added: 1 });
+    await settle(fixture);
+    button(root, 'Add all 2').click();
+    const all = await nextRequest(http, '/api/watchlists/wl_1/tickers', 'POST');
+    expect(all.request.body).toEqual({ tickers: ['KO.US', 'T.US'] });
+    all.flush({ watchlist: { ...WATCHLIST, tickers: ['KO.US', 'T.US'] }, added: 0 });
+    await settle(fixture);
+  });
+
+  it('offers to make a watchlist when there is none', async () => {
+    const fixture = await render([SAVED], []);
+    const root = await runWith(fixture, RESULT);
+    expect(root.querySelector('#sc-watchlist')).toBeNull();
+    expect(root.textContent).toContain('Make a watchlist to keep matches');
+  });
+
+  it('says which filter removed the most when nothing matched (REQ-UNIV-SCR-25)', async () => {
+    const fixture = await render();
+    const root = await runWith(fixture, {
+      ...RESULT,
+      matched: 0,
+      rows: [],
+      filter_drops: [
+        { metric: 'dividend_yield', removed: 110 },
+        { metric: 'price', removed: 4 },
+      ],
+    });
+    expect(root.textContent).toContain(
+      'The filter on Dividend yield removes the most: 110 of 120 candidates on its own.',
+    );
+    const none = await runWith(fixture, { ...RESULT, candidates: 0, matched: 0, rows: [] });
+    expect(none.textContent).toContain('Nothing fits the starting rules on this date.');
+  });
+
+  it('says how fresh the data is and warns when it is old (REQ-UNIV-SCR-14)', async () => {
+    const fixture = await render();
+    const root = await runWith(fixture, {
+      ...RESULT,
+      last_bar_date: '2026-09-18',
+      last_statement_date: '2026-06-30',
+      last_session: '2026-09-25',
+      stale: ['bars'],
+    });
+    expect(root.textContent).toContain(`Prices to ${formatDate('2026-09-18')}.`);
+    expect(root.textContent).toContain(`Company figures to ${formatDate('2026-06-30')}.`);
+    expect(root.textContent).toContain(
+      `before the last closed session on ${formatDate('2026-09-25')}`,
+    );
   });
 });

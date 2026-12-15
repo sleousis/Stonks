@@ -15006,6 +15006,25 @@
         "title": "FillView",
         "type": "object"
       },
+      "FilterDrop": {
+        "description": "How many candidates one metric filter removes on its own.",
+        "properties": {
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric",
+          "removed"
+        ],
+        "title": "FilterDrop",
+        "type": "object"
+      },
       "ForecastFanView": {
         "properties": {
           "cutoff": {
@@ -44065,6 +44084,14 @@
             "title": "Candidates",
             "type": "integer"
           },
+          "filter_drops": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FilterDrop"
+            },
+            "title": "Filter Drops",
+            "type": "array"
+          },
           "fx_missing": {
             "default": [],
             "items": {
@@ -44072,6 +44099,42 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "last_bar_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar Date"
+          },
+          "last_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Session"
+          },
+          "last_statement_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Statement Date"
           },
           "matched": {
             "title": "Matched",
@@ -44091,9 +44154,29 @@
             "title": "Rows",
             "type": "array"
           },
+          "stale": {
+            "default": [],
+            "items": {
+              "enum": [
+                "bars",
+                "statements"
+              ],
+              "type": "string"
+            },
+            "title": "Stale",
+            "type": "array"
+          },
           "truncated": {
             "title": "Truncated",
             "type": "boolean"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -44302,6 +44385,14 @@
               }
             ],
             "title": "Base Currency"
+          },
+          "beta_benchmark": {
+            "default": "SPY.US",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.\\-_^=]*$",
+            "title": "Beta Benchmark",
+            "type": "string"
           },
           "columns": {
             "items": {
@@ -56827,6 +56918,43 @@
           }
         },
         "title": "WalkForwardConfig",
+        "type": "object"
+      },
+      "WatchlistAdd": {
+        "additionalProperties": false,
+        "description": "Tickers to add to a list in one action, for example a screen's rows\n(REQ-UNIV-SCR-19). Ones already on it stay where they are.",
+        "properties": {
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tickers"
+        ],
+        "title": "WatchlistAdd",
+        "type": "object"
+      },
+      "WatchlistAdded": {
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          },
+          "watchlist": {
+            "$ref": "#/components/schemas/WatchlistView"
+          }
+        },
+        "required": [
+          "watchlist",
+          "added"
+        ],
+        "title": "WatchlistAdded",
         "type": "object"
       },
       "WatchlistCreate": {
@@ -119457,6 +119585,106 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/watchlists/{watchlist_id}/tickers": {
+      "post": {
+        "description": "Add tickers to a watchlist in one action (a screen's rows, for\nexample). Ones already on it stay where they are.",
+        "operationId": "addWatchlistTickers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "watchlist_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Watchlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchlistAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Watchlist Tickers",
+        "tags": [
+          "watchlists"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
     "/api/whats-new": {
       "get": {
         "description": "What changed in Stonks in plain words, newest first, in English and\nGreek. Notes for admins are listed for admins only.",
@@ -120324,6 +120552,14 @@
       "meaning": "No text could be read from this file.",
       "refusal": false,
       "status": 422
+    },
+    {
+      "action": "Try again. If it fails again, an admin reads error_detail for the cause.",
+      "code": "screen_failed",
+      "generic": false,
+      "meaning": "A screen stopped on an error reading the market data.",
+      "refusal": false,
+      "status": 500
     },
     {
       "action": "Enter a code from your authenticator app or a recovery code.",

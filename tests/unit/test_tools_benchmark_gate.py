@@ -35,6 +35,9 @@ def test_the_limits_match_the_requirements():
     by_name = {c.name: c for c in gate.CASES}
     assert by_name["tick"].limit == 1.25 and by_name["tick"].blocks  # REQ-OPS-PERF-7
     assert by_name["ingest"].limit == 1.5 and by_name["ingest"].blocks  # REQ-DATA-STORE-16
+    # REQ-UNIV-SCR-12: every screen metric on 5,000 tickers, under 2 s. It
+    # warns until CI has stored its baseline.
+    assert by_name["screener"].limit == 1.5 and by_name["screener"].budget == 2.0
     for name in ("risk", "tickets", "registry", "preview_paper", "preview_live"):
         # EXEC11: warn, never block
         assert not by_name[name].blocks

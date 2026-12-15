@@ -246,9 +246,12 @@ Funds and ETFs are equities, because the asset classes are a closed set (`equity
 | Group | Metrics |
 |---|---|
 | price | `price`, `dollar_volume_20d`, `return_1m`, `return_3m`, `return_6m`, `return_12m`, `volatility_3m`, `from_high_52w` |
+| technical | `rsi_14` (Wilder's RSI over 14 sessions), `from_sma_20`, `from_sma_50`, `from_sma_200` (last close against the simple average), `relative_volume` (last session's volume over the 20 before), `atr_pct` (mean true range of 14 sessions over the close), `beta` (against `beta_benchmark`, `SPY.US` by default, up to a year of daily returns) |
 | fundamental | `market_cap`, `pe_ratio`, `pb_ratio`, `ps_ratio`, `dividend_yield`, `net_margin`, `roe`, `debt_to_equity`, `revenue_growth` |
 
-`GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`.
+`GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`. Any factor of the factor library is a metric too, as `factor:<id>` (`factor:ROC20`), valued as the factor is at the close of the screen date.
+
+The sector filter uses the sector Stonks knew on the screen date (`instrument_sector_versions`), not today's label. With a base currency, `min_price` and `min_adv` compare in it too, at the FX rate known on the date.
 
 Every value is point in time (P12). Returns use adjusted closes up to the date. A last bar more than 10 days old means no price. Flows (revenue, net income) sum the last four quarters filed before the date, else the last annual statement. A statement counts from the day after its filing date, and one with no filing date counts as known 90 days after its period end. Each period uses the version Stonks knew on the date, so a later restatement never leaks back. The balance sheet is the latest one filed. The market cap is the stored one near the date, else price times shares.
 
@@ -272,7 +275,9 @@ flowchart LR
 - **A candidate cap.** When the rule keeps more than `max_candidates` names, the screen stops before it reads any metric. The API answers 422 with the count, the cap and how to narrow it: a universe, asset classes, sectors, exchanges, `min_price` or `min_adv`.
 - **A background job.** `POST /api/screener/size` counts the candidates and says `use_job` above `job_threshold`. `POST /api/screener/jobs` queues the `screen_run` job. Follow it at `/api/jobs/{id}` or its event stream, with one progress step per metric, and cancel it there. Read the rows at `GET /api/screener/jobs/{id}/result`. The console does this by itself above the threshold.
 - **A time limit in a request.** A screen that is still running after `request_seconds` is stopped and answered with 409 `needs_job`. The console and the MCP tool then start the job. The job has no such limit, and cancelling it stops the query that is running.
-- **A short cache.** The same spec on the same date returns the stored result for `cache_seconds`, marked `cached: true`. A new ingest shows up once that time has passed.
+- **A short cache.** The same spec on the same date returns the stored result for `cache_seconds`, marked `cached: true`. A write of bars, statements, market caps, dividends, sectors or FX rates drops it at once.
+
+A result says how fresh its data is: `last_bar_date`, `last_statement_date`, and `stale` (`bars` before `last_session`, the last closed session, or `statements` more than 200 days before the screen date) with the same in plain `warnings`. `filter_drops` counts what each filter removes on its own, so an empty screen can say which one to loosen. A screen that fails on the lake answers `screen_failed` with a plain sentence, and the raw error for admins only. The console downloads the matches as CSV (formula cells escaped) and adds picked or all matches to a watchlist (`POST /api/watchlists/{id}/tickers`).
 
 Metrics come from a few set-based DuckDB queries over all candidates at once, never a loop per ticker. The point-in-time rules above do not change, and a test checks the batched values against the old per-ticker ones and against data that arrives after the date.
 

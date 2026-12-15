@@ -376,3 +376,86 @@ def test_the_saved_screens_cap_is_a_plain_409(client, people, market, monkeypatc
     over = client.post("/api/screener/screens", json={"name": "B", "spec": {}}, headers=alice)
     assert over.status_code == 409
     assert "at most 1 saved screens" in over.json()["detail"]
+
+
+# ---- should rows (REQ-UNIV-SCR-13, -14, -19, -25) ----------------------------------------
+
+
+def test_new_bars_drop_the_cached_result(client, people, settings, market):
+    """REQ-UNIV-SCR-13: a write of bars inside cache_seconds is seen."""
+    from tests.fixtures.screener import seed_path
+
+    vic = people["vic"]["headers"]
+    body = {"spec": {"sort_by": "price"}, "as_of": AS_OF}
+    first = client.post("/api/screener/run", json=body, headers=vic).json()
+    assert client.post("/api/screener/run", json=body, headers=vic).json()["cached"] is True
+    with DuckDBLake(settings.lake.path) as lake:
+        seed_path(lake, "BBB.US", 50.0, 70.0)
+    fresh = client.post("/api/screener/run", json=body, headers=vic).json()
+    assert fresh["cached"] is False
+    assert fresh["rows"] != first["rows"]
+
+
+def test_a_result_says_how_fresh_its_data_is_and_why_it_is_empty(client, people, market):
+    """REQ-UNIV-SCR-14 and -25."""
+    body = {
+        "spec": {"filters": [{"metric": "return_12m", "min": 5}], "columns": ["pe_ratio"]},
+        "as_of": AS_OF,
+    }
+    out = client.post("/api/screener/run", json=body, headers=people["vic"]["headers"]).json()
+    assert out["matched"] == 0
+    assert out["filter_drops"] == [{"metric": "return_12m", "removed": out["candidates"]}]
+    assert out["last_bar_date"] == AS_OF
+    assert out["last_statement_date"] == "2024-09-30"
+    assert out["warnings"] == []
+
+
+def test_a_failed_screen_is_plain_with_the_raw_error_for_admins(
+    client, people, market, monkeypatch
+):
+    """REQ-UNIV-SCR-25: a plain sentence for everyone, the raw error for admins."""
+    import duckdb
+
+    def broken(*args, **kwargs):
+        raise duckdb.IOException("raw failure at /secret/path")
+
+    monkeypatch.setattr("stonks.app.screener.run_screen", broken)
+    body = {"spec": {"sort_by": "price"}, "as_of": AS_OF}
+    vic = client.post("/api/screener/run", json=body, headers=people["vic"]["headers"])
+    assert vic.status_code == 500
+    problem = vic.json()
+    assert problem["code"] == "screen_failed"
+    assert "could not be read" in problem["detail"]
+    assert "secret" not in vic.text
+    ada = client.post("/api/screener/run", json=body, headers=people["ada"]["headers"]).json()
+    assert "raw failure" in ada["error_detail"]
+
+
+def test_screen_rows_go_to_a_watchlist_in_one_action(client, people):
+    """REQ-UNIV-SCR-19: add the picked rows, or all of them, at once."""
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    made = client.post(
+        "/api/watchlists", json={"name": "Picks", "tickers": ["BBB.US"]}, headers=alice
+    ).json()
+    added = client.post(
+        f"/api/watchlists/{made['id']}/tickers",
+        json={"tickers": ["aaa.us", "BBB.US", "CCC.US"]},
+        headers=alice,
+    )
+    assert added.status_code == 200, added.text
+    assert added.json()["added"] == 2
+    assert added.json()["watchlist"]["tickers"] == ["BBB.US", "AAA.US", "CCC.US"]
+    theirs = client.post(
+        f"/api/watchlists/{made['id']}/tickers", json={"tickers": ["X.US"]}, headers=bob
+    )
+    assert theirs.status_code == 404
+    viewer = client.post(
+        f"/api/watchlists/{made['id']}/tickers",
+        json={"tickers": ["X.US"]},
+        headers=people["vic"]["headers"],
+    )
+    assert viewer.status_code == 403
+    empty = client.post(
+        f"/api/watchlists/{made['id']}/tickers", json={"tickers": []}, headers=alice
+    )
+    assert empty.status_code == 422

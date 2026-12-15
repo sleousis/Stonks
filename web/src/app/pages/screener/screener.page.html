@@ -426,6 +426,12 @@
             }}
           </p>
         }
+        @if (freshness(); as fresh) {
+          <p class="muted freshness num">{{ fresh }}</p>
+        }
+        @for (note of staleNotes(); track note) {
+          <p class="callout" data-tone="warn" role="status">{{ note }}</p>
+        }
         @let fxMissing = r.fx_missing ?? [];
         @if (fxMissing.length) {
           <p class="callout" role="status">
@@ -465,11 +471,58 @@
           </p>
         }
         @if (r.rows.length === 0) {
-          <app-empty-state
-            [title]="'Nothing passes this screen' | t"
-            [message]="'Loosen a filter, or start from more instruments.' | t"
-          />
+          <app-empty-state [title]="'Nothing passes this screen' | t" [message]="emptyReason()" />
         } @else {
+          <div class="match-tools" role="group" [attr.aria-label]="'Use the matches' | t">
+            <button type="button" class="btn btn-ghost" (click)="download()">
+              <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10" />
+              </svg>
+              {{ 'Download CSV' | t }}
+            </button>
+            @if (canSave()) {
+              @let lists = watchlists.hasValue() ? watchlists.value() : [];
+              @if (lists.length) {
+                <div class="to-list">
+                  <label class="visually-hidden" for="sc-watchlist">{{ 'Watchlist' | t }}</label>
+                  <select
+                    id="sc-watchlist"
+                    class="input"
+                    [value]="watchlistId()"
+                    (change)="watchlistId.set($any($event.target).value)"
+                  >
+                    <option value="">{{ 'Pick a watchlist' | t }}</option>
+                    @for (w of lists; track w.id) {
+                      <option [value]="w.id">{{ w.name }}</option>
+                    }
+                  </select>
+                  <button
+                    type="button"
+                    class="btn"
+                    [disabled]="adding() || !watchlistId() || picked().size === 0"
+                    (click)="addToWatchlist(false)"
+                  >
+                    {{
+                      (picked().size === 1 ? 'Add 1 picked' : 'Add {n} picked')
+                        | t: { n: picked().size }
+                    }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost"
+                    [disabled]="adding() || !watchlistId()"
+                    (click)="addToWatchlist(true)"
+                  >
+                    {{ 'Add all {n}' | t: { n: r.rows.length } }}
+                  </button>
+                </div>
+              } @else if (watchlists.hasValue()) {
+                <a class="btn btn-ghost" routerLink="/watchlists">{{
+                  'Make a watchlist to keep matches' | t
+                }}</a>
+              }
+            }
+          </div>
           <app-data-table
             [caption]="'Instruments that pass the screen' | t"
             [rows]="r.rows"
@@ -478,6 +531,15 @@
             [pageSize]="50"
             [busy]="running()"
           >
+            <ng-template appCell="pick" [appCellOf]="r.rows" let-row>
+              <input
+                type="checkbox"
+                class="pick"
+                [checked]="isPicked(row.ticker)"
+                [attr.aria-label]="'Pick {ticker}' | t: { ticker: row.ticker }"
+                (change)="pick(row.ticker, $any($event.target).checked)"
+              />
+            </ng-template>
             <ng-template appCell="ticker" [appCellOf]="r.rows" let-row>
               <a class="ticker" [routerLink]="['/charts', row.ticker]">{{ row.ticker }}</a>
             </ng-template>
