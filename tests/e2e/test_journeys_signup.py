@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.conftest import Visit
+from tests.e2e.conftest import Visit, filter_long_table
 from tests.e2e.stack import Person, Stack
 from tests.e2e.test_journeys_account import (
     allow_step_up,
@@ -291,6 +291,8 @@ def test_in_approval_mode_an_admin_approves_the_new_account(browse, stack, viewp
     # The admin sees them on People and has no say over their real money
     # (REQ-ACCT-REG-20).
     apage = admin.go("/admin/users")
+    # The table shows 50 people a page, and other tests add people too.
+    filter_long_table(apage, email)
     row = apage.locator("tbody tr", has=apage.locator(".who"), has_text=name)
     row.get_by_role("button", name=f"Details for {name}").click()
     actions = apage.get_by_role("group", name=f"Actions for {name}")

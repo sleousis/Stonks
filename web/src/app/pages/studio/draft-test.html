@@ -201,6 +201,7 @@
     <div class="lock-note"><app-permission-note permission="lab.run" /></div>
   }
   <div class="panel-body lab-options">
+    <app-shared-history-note />
     @if (draft().kind === 'rule') {
       <div class="field">
         <label for="t-hypothesis">

@@ -311,7 +311,7 @@ outside `shared/chart/lightweight-chart-engine.ts`.
 Series: `{ id, label, kind: 'line' | 'area', color: 'brass' | 'primary' | 'gain' | 'loss' | 'muted' | 'violet', pane?: 0 | 1, format?: 'money' | 'percent' | 'number', points: { time, value }[] }`.
 `time` is `YYYY-MM-DD` for daily data or an ISO timestamp. Equity is a
 `primary` line in pane 0 (`brass` only for a live portfolio); drawdown is a `loss` area in pane 1. Comparison lines (other strategies on the shadow chart) use `violet`, never amber or brass. Always pass a one or two
-sentence `summary` (the canvas is invisible to screen readers). Tests use
+sentence `summary` with the key figures (the canvas is invisible to screen readers). The input is required. Tests use
 `provideFakeChart()` from `src/testing/fake-chart.ts`.
 
 With a benchmark, the strategy and the benchmark share pane 0, both rebased
@@ -812,6 +812,11 @@ top of Settings, System. It reads `GET /api/settings/system` through
   single ticket or a whole run. Approve all shows one ticket for the run
   (orders, notional, send by) before the code. Reject opens a sheet that
   asks for a reason, kept in the audit log.
+- **Shared with you** lists the tickets of portfolios other people share
+  with you (REQ-EXEC-TKT-18), read only: no Approve or Reject, and none
+  counts as waiting. The owner shares from Portfolios, Share approvals in
+  the row's detail, by the email the person signs in with. The API is
+  `GET /api/tickets?shared=true` and `/api/portfolios/{id}/shares`.
 - The push that tickets wait is high urgency and names only the count and
   the portfolio. It opens `/tickets`. Approvals sits in the More group of
   the menu, for people who may trade. It has no `g` shortcut because every
@@ -1664,7 +1669,8 @@ each of your portfolios with its PAPER or LIVE stamp (`GET /api/data/holds`,
 your live portfolios holds. An empty page names one step, by role
 (`pages/data/empty-data.ts`): an admin adds a key and loads prices, anyone
 else asks an admin. Raw errors sit in `<app-admin-detail>`, which shows only
-when the API sent `error_detail`, so only admins see it.
+when the API sent `error_detail` and the person is an admin. It is closed
+at first and has a Copy button. Never print a raw error another way.
 
 Admins find Universes in the System group of the menu. The Data page links
 to it, and so do the screener and the lab forms. Anyone signed in can open
@@ -1767,7 +1773,16 @@ fills in a form that ends in a 403. The server still decides.
   code when the API wants one.
 - `SessionService.can('strategy.go_live')` and `whyNot(...)`. Put
   `<app-permission-note permission="...">` after a disabled action: it
-  prints "Admins only." and renders nothing when allowed.
+  prints "Admins only." and renders nothing when allowed. When the action is
+  hidden instead, name it: `[action]="exportAction"` prints "Full history as
+  a file: Admins only.".
+- A viewer gets "Request trader access" in the note when a trader may do the
+  action (`core/auth/trader-access.service.ts`). Once asked, the note links to
+  Trader access in the profile (`/profile#access`), which shows the state:
+  Sent, Granted, or Declined with the admin's reason. People lists who waits
+  on top, with Make trader and Decline. See [people.md](people.md).
+- `tests/unit/test_console_permission_notes.py` fails when a component gates
+  by role and has no note, unless it is on the list there with a reason.
   `route-permissions.gen.ts` supplies the permission names, and
   `permissions.spec.ts` fails if a route's permission has no rule.
 - The account menu behind the avatar shows the user's name and role.
@@ -1952,6 +1967,18 @@ which admins also see without a single recipient.
   `{"notification": {"title": "...", "body": "...", "icon": "icons/icon-192.png",
   "data": {"onActionClick": {"default": {"operation": "navigateLastFocusedOrOpen",
   "url": "/strategies/momentum-v3"}}}}}`.
+- A link names its item. A price alert, a screen alert and a signal open
+  `/charts/{ticker}?alert=<kind>.<id>`: `pages/charts/alert-callout.ts` shows
+  what was sent, the rule that fired and the price then and now
+  (`GET /api/alert-triggers/{ref}`), and Place order opens a ticket with no
+  side and no quantity. Any other link carries `?notice=<id>`, and
+  `shell/opened-notice-strip.ts` keeps the notification's words above the page
+  until it is closed.
+- A linked item that is missing or someone else's says "No access" in the same
+  words: give `app-error-state` the `item` attribute.
+- `app-change-history` lists what changed on a portfolio, who, when and why,
+  from the audit log. `shared/actor-name.ts` turns an actor into "You", a name
+  or "Stonks".
 - Every deep link a notification carries must open a console page.
   `tests/unit/test_notify_deep_links.py` reads the links the backend writes
   and checks them against `app.routes.ts`. Old links (`/alerts`,
@@ -2253,11 +2280,14 @@ Use the mixins (`@use 'breakpoints' as bp;` then `@include bp.phone { … }`,
   so set a sensible `initialSort`.
 - **Charts** size to their container (plot height is 80% on phones); the legend
   shows values at the crosshair (tap and hold), and vertical swipes scroll the
-  page, not the chart.
+  page, not the chart. Under the plot, Earlier, Later, Zoom in, Zoom out and Show
+  all do what a drag or a pinch does (`shared/chart/chart-view.ts`).
 - **Touch:** every control is at least 44×44px on phones and coarse pointers
   (`.btn`, `.input`, `.check` do this already; custom controls use
   `--touch-min`). No hover-only information: anything in a hover state must
-  also be visible or reachable by tap and keyboard.
+  also be visible or reachable by tap and keyboard. `scripts/check-pointer.mjs`
+  in the lint lists every drag and hover with its other way, and fails a new
+  one that is not listed.
 - **Dialogs** (confirm) become full-screen sheets with the actions at the
   bottom. A sheet with one short question (`docked`, such as the reason for a
   reject) is a bottom sheet as tall as its content; the More sheet is a modal `<dialog>`. Content clears the bottom nav
@@ -2273,8 +2303,7 @@ Checked by hand in Chromium (Playwright) at 375×812, 390×844, 820×1000 and
 scroll) and every visible button and link at least 44px tall on phones:
 
 
-Repeat the check for every new page. Playwright smoke tests (WP 5.4) will
-automate it.
+The browser tests measure this on every page ([testing](testing.md)).
 
 ## Accessibility
 

@@ -97,7 +97,8 @@ Invoke-Hidden (Join-Path $copy '.venv\Scripts\python.exe') @('-m', 'stonks.autod
 Write-Output "deployer copy $($sha.Substring(0,7)) ready"
 
 # 4. No running release is recorded here: the dev checkout is never a
-#    release or a rollback target (finding 5). The cutover
+#    release. The task saved below is the way back until the first release
+#    passed its gate (CD-36). The cutover
 #    (`stonks-deploy cutover`) builds main into a release, starts the app
 #    from it and records it in current.json.
 

@@ -23,6 +23,7 @@ from stonks.app.backups import (
     BACKUP_JOB,
     RESTORE_JOB,
     BackupResultView,
+    BackupStart,
     BackupView,
     RestoreRequest,
     RestoreResultView,
@@ -44,12 +45,16 @@ ADMIN_ONLY = [Depends(require_permission(Permission.OPERATIONS_RUN))]
 
 
 @router.post("", **JOB_CREATED, operation_id="startBackup", dependencies=ADMIN_ONLY)
-def start_backup(services: ServicesDep, principal: PrincipalDep, response: Response) -> Job:
+def start_backup(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+    body: BackupStart | None = None,
+) -> Job:
     """Queue a backup of the lake, state DB and artifacts to ``[backup]``'s
-    target, pruned by its retention. Runs beside no ingest (lake lock)."""
-    return accepted(
-        services.backups.submit(owner_id=principal.user_id, actor=principal.actor), response
-    )
+    target, pruned by its retention. Runs beside no ingest (lake lock).
+    Audited with the ``reason``, which a browser session has to give."""
+    return accepted(services.backups.submit_as(body, principal), response)
 
 
 @router.get(

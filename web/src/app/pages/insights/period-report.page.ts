@@ -317,6 +317,16 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
+    /* At 320px (a zoomed page too) the three columns still fit. */
+    @media (max-width: 359.98px) {
+      .report th,
+      .report td {
+        padding-inline: var(--space-1);
+      }
+      .report th {
+        overflow-wrap: anywhere;
+      }
+    }
     .notes {
       margin: 0 0 var(--space-4);
       padding-left: var(--space-7);

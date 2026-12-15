@@ -39,6 +39,7 @@ from stonks.api.deps import (
     session_token,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.routers.access_requests import AccessRequestView, access_request_view
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
@@ -194,6 +195,9 @@ class MeView(BaseModel):
     #: The IANA time zone on the account; null until one is set (then times
     #: follow the browser, and messages use UTC).
     timezone: str | None = None
+    #: Your last request for trader access and its answer; null: never asked
+    #: (REQ-UX-ROLE-10).
+    access_request: AccessRequestView | None = None
 
 
 class MeUpdateRequest(BaseModel):
@@ -893,7 +897,9 @@ def legal_document(kind: LegalKind, signup: SignupDep) -> LegalDocumentView:
     """The current text and version of the Terms, the Privacy notice or the
     risk notice."""
     return LegalDocumentView(
-        kind=kind, version=signup.settings.versions[kind], text=legal_text(kind)
+        kind=kind,
+        version=signup.settings.versions[kind],
+        text=legal_text(kind, contact_email=signup.settings.contact_email),
     )
 
 
@@ -952,6 +958,7 @@ def _me_view(principal: Principal, auth: AuthService) -> MeView:
         else None,
         language=info.user.language,
         timezone=info.user.timezone if info.user.timezone_set_at else None,
+        access_request=access_request_view(info.access_request) if info.access_request else None,
     )
 
 

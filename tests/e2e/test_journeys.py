@@ -631,7 +631,9 @@ def test_admin_backs_up_now_and_lists_backups(browse, stack, viewport):
     page = v.go("/ops/schedule")
     v.check_page("schedule")
     page.get_by_role("button", name="Back up now").click()
-    page.locator("dialog[open]").get_by_role("button", name="Back up now").click()
+    dialog = page.locator("dialog[open]")
+    dialog.get_by_label("Reason").fill("e2e backup")
+    dialog.get_by_role("button", name="Back up now").click()
     backups = page.locator("section", has=page.get_by_role("heading", name="Backups"))
     # R17: job pills read in words ("Done"), and the new backup is listed.
     expect(backups).to_contain_text("Done", timeout=120_000)

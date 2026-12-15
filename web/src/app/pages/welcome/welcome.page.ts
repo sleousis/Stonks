@@ -52,6 +52,7 @@ import { strategyDisplayName } from '../../shared/strategy-names';
 import { TelegramLink } from '../notifications/telegram-link';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { COPY } from '../signup/signup-copy';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** The starting cash of a paper portfolio the guide opens. */
 const DEFAULT_PAPER_CASH = 100000;
@@ -71,6 +72,7 @@ const SHORT_LIST = 6;
   selector: 'app-welcome-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     RouterLink,
     PageHeader,
     ModeStamp,

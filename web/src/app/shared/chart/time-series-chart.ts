@@ -23,6 +23,7 @@ import {
   type CrosshairReadout,
 } from './chart-engine';
 import { readChartTheme } from './chart-theme';
+import { ChartViewButtons, type ChartViewState } from './chart-view';
 
 /**
  * Time-series chart (equity, drawdown, prices) behind the ChartEngine seam.
@@ -37,7 +38,7 @@ import { readChartTheme } from './chart-theme';
  */
 @Component({
   selector: 'app-time-series-chart',
-  imports: [TranslatePipe],
+  imports: [ChartViewButtons, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--chart-h.px]': 'height()' },
   template: `
@@ -73,6 +74,9 @@ import { readChartTheme } from './chart-theme';
         [class.gone]="failed()"
         [attr.aria-label]="ariaLabel() | t"
       ></div>
+      @if (!failed()) {
+        <app-chart-view-buttons [state]="view()" (moved)="handle()?.move($event)" />
+      }
       @if (summary() && !failed()) {
         <p class="visually-hidden">{{ summary() | t }}</p>
       }
@@ -200,7 +204,7 @@ export class TimeSeriesChart {
   /** Short name of the chart for screen readers. */
   readonly ariaLabel = input.required<string>();
   /** One or two sentences with the takeaway (latest value, change, worst drawdown). */
-  readonly summary = input<string | null>(null);
+  readonly summary = input.required<string | null>();
   /** Plot height in px on tablet/desktop; phones use 80%. */
   readonly height = input(280);
   /** The exchange's zone, so an intraday point shows its local time too. */
@@ -210,7 +214,9 @@ export class TimeSeriesChart {
   private readonly loadEngine = inject(CHART_ENGINE);
   private readonly theme = inject(ThemeService);
   private readonly doc = inject(DOCUMENT);
-  private readonly handle = signal<ChartHandle | null>(null);
+  protected readonly handle = signal<ChartHandle | null>(null);
+  /** What the view buttons can do now. */
+  protected readonly view = signal<ChartViewState | null>(null);
   private readonly readout = signal<CrosshairReadout>({ time: null, values: null });
   /** The engine chunk failed to load (often right after a deploy). */
   protected readonly failed = signal(false);
@@ -247,6 +253,7 @@ export class TimeSeriesChart {
         if (destroyed) return;
         created = engine.create(this.plot().nativeElement, this.readTheme());
         created.onCrosshair((r) => this.readout.set(r));
+        created.onView((v) => this.view.set(v));
         this.handle.set(created);
       })
       .catch((err: unknown) => {
