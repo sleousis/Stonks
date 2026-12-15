@@ -364,12 +364,7 @@
           {{ 'Restored copy:' | t }} <code>{{ r.data_dir }}</code>
         </p>
         @if (r.copy_gap_minutes) {
-          <p class="copy-gap" data-tone="warn">
-            {{
-              'The trading records and the price data in this backup were copied {n} minutes apart. After you switch, check that the latest orders have their prices.'
-                | t: { n: r.copy_gap_minutes }
-            }}
-          </p>
+          <p class="copy-gap" data-tone="warn">{{ copyGap(r.copy_gap_minutes) }}</p>
         }
         @if (r.next_steps.length) {
           <p>{{ 'To switch to it:' | t }}</p>

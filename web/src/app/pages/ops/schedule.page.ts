@@ -455,6 +455,15 @@ export class SchedulePage {
     const backup = this.backupRows().find((b) => b.id === id);
     return backup ? this.when(backup.created_at) : (id ?? '');
   }
+  /** A restore's warning that the two stores were copied far apart (REQ-OPS-BAK-24). */
+  protected copyGap(minutes: number): string {
+    const gap = minutes === 1 ? t('1 minute') : t('{n} minutes', { n: minutes });
+    return t(
+      'The trading records and the price data in this backup were copied {gap} apart. After you switch, check that the latest orders have their prices.',
+      { gap },
+    );
+  }
+
   protected untilNext(iso: string | null | undefined): string | null {
     if (!iso) return null;
     const left = countdown(Date.parse(iso) - this.now());

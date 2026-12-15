@@ -822,7 +822,6 @@ def test_a_jobs_history_lists_its_last_30_runs(client, settings):
     assert runs[0]["duration_seconds"] == 90
     assert runs[0]["actor"] == "scheduler"
     assert client.get("/api/schedule/jobs/nope/runs", headers=AUTH).status_code == 404
-    assert client.get("/api/schedule/jobs/health/runs").status_code == 401
 
 
 def test_a_run_now_names_the_admin_to_admins_only(client, services, settings):

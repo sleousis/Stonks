@@ -9576,6 +9576,6 @@
   "The last {n} runs of the {job}": "Οι τελευταίες {n} εκτελέσεις: {job}",
   "No jobs are scheduled, so there is no history.": "Δεν υπάρχουν προγραμματισμένες εργασίες, οπότε δεν υπάρχει ιστορικό.",
   "The run history shows once the schedule loads.": "Το ιστορικό εκτελέσεων εμφανίζεται μόλις φορτωθεί το πρόγραμμα.",
-  "The trading records and the price data in this backup were copied {n} minutes apart. After you switch, check that the latest orders have their prices.": "Τα στοιχεία συναλλαγών και τα δεδομένα τιμών σε αυτό το αντίγραφο ασφαλείας αντιγράφηκαν με διαφορά {n} λεπτών. Αφού κάνετε την αλλαγή, ελέγξτε ότι οι πιο πρόσφατες εντολές έχουν τις τιμές τους.",
-  "Run now by {name}": "Εκτέλεση τώρα από {name}"
+  "Run now by {name}": "Εκτέλεση τώρα από {name}",
+  "The trading records and the price data in this backup were copied {gap} apart. After you switch, check that the latest orders have their prices.": "Τα στοιχεία συναλλαγών και τα δεδομένα τιμών σε αυτό το αντίγραφο ασφαλείας αντιγράφηκαν με διαφορά {gap}. Αφού κάνετε την αλλαγή, ελέγξτε ότι οι πιο πρόσφατες εντολές έχουν τις τιμές τους."
 }

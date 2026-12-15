@@ -9076,6 +9076,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `backup_id` | string | yes |  |
+| `copy_gap_minutes` | integer \| null | no |  |
 | `data_dir` | string | yes |  |
 | `deletions_replayed` | integer | no |  |
 | `halted_portfolios` | list[string] | no |  |

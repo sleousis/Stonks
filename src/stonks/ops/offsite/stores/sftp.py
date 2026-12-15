@@ -23,7 +23,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from stonks.ops.offsite.store import ObjectInfo, ObjectStore, ObjectStoreError, register_store
 
@@ -255,8 +255,10 @@ def _paramiko_session(
             f"cannot sign in to sftp {user}@{host}:{port} ({type(exc).__name__})"
         ) from None
     sftp = ssh.open_sftp()
-    sftp.get_channel().settimeout(_TIMEOUT * 4)
-    return _Session(ssh, sftp)
+    channel = sftp.get_channel()
+    if channel is not None:
+        channel.settimeout(_TIMEOUT * 4)
+    return cast("SftpClient", _Session(ssh, sftp))
 
 
 class _Session:  # pragma: no cover - wraps a real connection
