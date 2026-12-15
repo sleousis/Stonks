@@ -3447,7 +3447,11 @@ def _reader_gone(exc: OSError) -> bool:
 
 
 def _say_stopped() -> None:
-    err_console.print(cli_progress.stopped_note(cli_progress.command_name(sys.argv[1:])))
+    try:
+        name = cli_progress.command_name(sys.argv[1:])
+    except Exception:  # an unknown name still gets the general line
+        name = ""
+    err_console.print(cli_progress.stopped_note(name))
 
 
 def main() -> None:

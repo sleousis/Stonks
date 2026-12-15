@@ -361,7 +361,11 @@ def _print_report(report: Any) -> None:
     target = report.target or "none"
     console.print(f"gate {report.from_stage} -> {target}: {verdict}")
     for c in report.checks:
-        mark = {True: "[green]pass[/green]", False: "[red]fail[/red]", None: "[yellow]n/a[/yellow]"}
+        mark = {
+            True: "[green]pass[/green]",
+            False: "[red]fail[/red]",
+            None: "[yellow]unknown[/yellow]",
+        }
         console.print(f"  {mark[c.passed]} {c.name}: {c.detail}")
     m = report.metrics
     console.print(
