@@ -253,11 +253,22 @@ const FIRST_TRADES = 5;
     .loss {
       color: var(--down);
     }
+    /* Each line ends in a help button. The gap keeps those buttons apart
+       (WCAG 2.2 target size): 24px boxes on a pointer, and 44px boxes on a
+       phone, which a line pitch of at least 34px leaves 24px of. */
     .honest {
       display: grid;
-      gap: var(--space-1);
+      gap: var(--space-2);
       max-width: 70ch;
       color: var(--ink-2);
+    }
+    @media (pointer: coarse), (max-width: 767.98px) {
+      .honest {
+        gap: var(--space-3);
+      }
+      .honest p {
+        min-height: 24px;
+      }
     }
     .next {
       display: grid;
