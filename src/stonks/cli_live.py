@@ -24,10 +24,10 @@ from pathlib import Path
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
+from stonks.cli_common import JSON_FLAG, console, err_console, print_json
 from stonks.core.progress import counted
 
 app = typer.Typer(
@@ -37,13 +37,6 @@ app = typer.Typer(
 stage_app = typer.Typer(help="A portfolio's live stage and its gate", no_args_is_help=True)
 app.add_typer(stage_app, name="stage")
 
-
-class _LazyConsole:
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 #: Brokers the drill may use. Only the simulated one: the drill never sends
 #: a real order (the IBKR paper round trip is the live contract tests' job).
@@ -73,7 +66,7 @@ def soak_report_cmd(
     model: str | None = typer.Option(
         None, "--model", help="test book portfolio id (default: the paper twin)"
     ),
-    as_json: bool = typer.Option(False, "--json", help="print JSON"),
+    as_json: bool = JSON_FLAG,
     strict: bool = typer.Option(False, "--strict", help="exit 1 when the soak is not clean"),
 ) -> None:
     """Sum up N trading days of paper trading at the broker: outcomes,
@@ -88,7 +81,7 @@ def soak_report_cmd(
         model_portfolio_id=model,
     )
     if as_json:
-        typer.echo(json.dumps(report.to_dict(), indent=2, default=str))
+        print_json(report.to_dict())
     else:
         _print_soak(report)
     if strict and not report.clean:
@@ -309,7 +302,7 @@ def _call[T](fn: Callable[[], T]) -> T:
     try:
         return fn()
     except AppError as exc:
-        console.print(f"[red]{exc}[/red]")
+        err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from None
 
 
@@ -391,24 +384,41 @@ def _print_report(report: Any) -> None:
 def stage_show(
     portfolio: str = typer.Argument(..., help="portfolio id"),
     days: int = typer.Option(20, "--days", min=1, max=260, help="sessions of gate metrics"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """The stage, the last sessions' gate metrics and the stage changes."""
-    _print_stage(_call(lambda: _service().stage(_operator(), portfolio, days)))
+    view = _call(lambda: _service().stage(_operator(), portfolio, days))
+    if as_json:
+        print_json(view)
+        return
+    _print_stage(view)
 
 
 @stage_app.command("report")
-def stage_report(portfolio: str = typer.Argument(..., help="portfolio id")) -> None:
+def stage_report(
+    portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
+) -> None:
     """The gate report for the next stage, computed now."""
     report = _call(lambda: _service().gate_report(_operator(), portfolio))
+    if as_json:
+        print_json(report)
+        if not report.passed:
+            raise typer.Exit(code=1)
+        return
     _print_report(report)
     if not report.passed:
         raise typer.Exit(code=1)
 
 
 @stage_app.command("path")
-def stage_path(portfolio: str = typer.Argument(..., help="portfolio id")) -> None:
+def stage_path(
+    portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
+) -> None:
     """Every gate left between paper and real money, in order, with what clears each."""
     view = _call(lambda: _service().path(_operator(), portfolio))
+    if as_json:
+        print_json(view)
+        return
     marks = {
         "done": "[green]done[/green]",
         "todo": "[red]todo[/red]",
@@ -461,10 +471,15 @@ def stage_demote(
 
 
 @app.command("preview")
-def preview(portfolio: str = typer.Argument(..., help="portfolio id")) -> None:
+def preview(
+    portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
+) -> None:
     """The orders the live book would send now, through every rule and the
     broker's what-if. It never sends an order."""
     view = _call(lambda: _service().preview(_operator(), portfolio))
+    if as_json:
+        print_json(view)
+        return
     console.print(
         f"preview of {view.portfolio_id} on {view.as_of} ({view.stage}): {view.status}"
         + (f", {view.reason}" if view.reason else "")

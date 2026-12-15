@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from stonks.cli_common import split_csv
+from stonks.cli_common import print_json, split_csv
 from stonks.cli_forward import RunningApp
 from stonks.core.progress import counted
 
@@ -544,7 +544,7 @@ def cash_flows_record(
 # ---- operations -----------------------------------------------------------------------
 
 
-def health(app: RunningApp, *, tickers: str | None, notify: bool) -> None:
+def health(app: RunningApp, *, tickers: str | None, notify: bool, as_json: bool) -> None:
     """The app's own health run. Exit code 1 when unhealthy, as here."""
     import typer
 
@@ -552,6 +552,11 @@ def health(app: RunningApp, *, tickers: str | None, notify: bool) -> None:
         app.refuse("it sends the health alerts after its own checks: leave --notify out")
     body = {"tickers": split_csv(tickers)} if tickers else {}
     report = app.post("/api/health/run", body, what="health check")
+    if as_json:
+        print_json(report)
+        if not report["healthy"]:
+            raise typer.Exit(code=1)
+        return
     for check in report["checks"]:
         app.say(f"{'ok' if check['ok'] else 'FAIL'} {check['name']}: {check['detail']}")
     if not report["healthy"]:

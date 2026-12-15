@@ -211,6 +211,31 @@ class RotatingLogFile:
         return self.path.with_name(f"{self.path.name}.{suffix}")
 
 
+class _ConsoleStream:
+    """Where structlog's lines go without a log file: the current stdout, or
+    stderr for a shell command, whose stdout is its result
+    (REQ-API-CLI-5). Looked up per line, so a logger cached earlier follows."""
+
+    to_stderr = False
+
+    def _stream(self) -> Any:
+        return sys.stderr if self.to_stderr else sys.stdout
+
+    def write(self, text: str) -> int:
+        return self._stream().write(text)
+
+    def flush(self) -> None:
+        self._stream().flush()
+
+
+_CONSOLE_STREAM = _ConsoleStream()
+
+
+def logs_to_stderr(on: bool = True) -> None:
+    """Send the log lines of this process to stderr instead of stdout."""
+    _CONSOLE_STREAM.to_stderr = on
+
+
 def configure_logging(
     level: str = "INFO",
     *,
@@ -222,7 +247,8 @@ def configure_logging(
     """JSON lines through structlog. With ``file``, every line (structlog
     and the stdlib loggers, uvicorn's too) goes to that file, rotated at
     ``max_mb`` MB with ``files`` files kept (``[logging]``, REQ-OPS-OBS-7).
-    Without it, structlog writes to stdout and the stdlib to stderr. Every
+    Without it, structlog writes to stdout (a shell command: stderr, see
+    :func:`logs_to_stderr`) and the stdlib to stderr. Every
     line is scrubbed, the file's too. ``secrets`` are the values to remove."""
     global _CONFIGURED, _FILE_HANDLER
     numeric = getattr(logging, level.upper(), logging.INFO)
@@ -276,7 +302,7 @@ def configure_logging(
     structlog.configure(
         processors=_PROCESSORS,
         wrapper_class=structlog.make_filtering_bound_logger(numeric),
-        logger_factory=structlog.PrintLoggerFactory(file=sink),  # type: ignore[arg-type]
+        logger_factory=structlog.PrintLoggerFactory(file=sink or _CONSOLE_STREAM),  # type: ignore[arg-type]
         cache_logger_on_first_use=True,
     )
     _CONFIGURED = True

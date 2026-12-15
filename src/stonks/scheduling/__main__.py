@@ -3,8 +3,9 @@
 Commands::
 
     run                   run the scheduler until SIGINT / SIGTERM
-    next                  list jobs with their triggers and next fire times
-    runs [--job J]        recent scheduled runs
+    next [--json]         list jobs with their triggers and next fire times
+    runs [--job J] [--json]
+                          recent scheduled runs
     run-now JOB --reason WHY [--as-of YYYY-MM-DD]
                           run one job immediately (recorded as a manual run)
     check                 deadline watchdog once (alerts, exit 1 on a miss)
@@ -140,7 +141,30 @@ def _cmd_run(ld: _Loaded) -> int:
     return EXIT_OK
 
 
-def _cmd_next(ld: _Loaded, now: datetime) -> int:
+def _print_json(data: Any) -> int:
+    """Machine output on stdout, like ``--json`` of every ``stonks`` command."""
+    import json
+
+    from stonks.app.serialize import to_jsonable
+
+    print(json.dumps(to_jsonable(data), indent=2, allow_nan=False))
+    return EXIT_OK
+
+
+def _cmd_next(ld: _Loaded, now: datetime, as_json: bool = False) -> int:
+    if as_json:
+        jobs = []
+        for spec in ld.specs:
+            fire = spec.trigger.next_fire(now)
+            jobs.append(
+                {
+                    "job": spec.name,
+                    "next_run": fire.scheduled_for if fire else None,
+                    "as_of": fire.as_of if fire else None,
+                    "trigger": spec.trigger.describe(),
+                }
+            )
+        return _print_json({"backend": ld.executor.backend, "jobs": jobs})
     print(f"backend: {ld.executor.backend}")
     for spec in ld.specs:
         fire = spec.trigger.next_fire(now)
@@ -150,7 +174,9 @@ def _cmd_next(ld: _Loaded, now: datetime) -> int:
     return EXIT_OK
 
 
-def _cmd_runs(ld: _Loaded, job: str | None, limit: int) -> int:
+def _cmd_runs(ld: _Loaded, job: str | None, limit: int, as_json: bool = False) -> int:
+    if as_json:
+        return _print_json(_store(ld.settings).recent(job_name=job, limit=limit))
     for r in _store(ld.settings).recent(job_name=job, limit=limit):
         print(
             f"{r.job_name:<20} {r.run_key:<27} {r.status:<9} "
@@ -248,10 +274,12 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--config", type=Path, default=None, help="TOML config file")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("run", help="run the scheduler until stopped")
-    sub.add_parser("next", help="jobs and their next fire times")
+    upcoming = sub.add_parser("next", help="jobs and their next fire times")
+    upcoming.add_argument("--json", action="store_true", help="print JSON")
     runs = sub.add_parser("runs", help="recent scheduled runs")
     runs.add_argument("--job", default=None)
     runs.add_argument("--limit", type=int, default=20)
+    runs.add_argument("--json", action="store_true", help="print JSON")
     now = sub.add_parser("run-now", help="run one job immediately")
     now.add_argument("job")
     now.add_argument("--reason", required=True, help="why (kept in the audit log)")
@@ -285,9 +313,9 @@ def main(
     if args.command == "run":
         return _cmd_run(ld)
     if args.command == "next":
-        return _cmd_next(ld, now)
+        return _cmd_next(ld, now, args.json)
     if args.command == "runs":
-        return _cmd_runs(ld, args.job, args.limit)
+        return _cmd_runs(ld, args.job, args.limit, args.json)
     if args.command == "run-now":
         return _cmd_run_now(ld, args.job, args.as_of, args.reason)
     if args.command == "check":

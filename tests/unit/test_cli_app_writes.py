@@ -379,7 +379,7 @@ def test_the_rest_end_with_one_sentence(app, monkeypatch, capsys, line):
     with pytest.raises(SystemExit) as code:
         cli.main()
     assert code.value.code == 3
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "running app" in out and "Traceback" not in out
     assert app.calls == []
 

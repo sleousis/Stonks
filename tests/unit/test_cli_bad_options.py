@@ -131,14 +131,14 @@ def test_a_file_that_cannot_be_written_is_one_sentence(shell, tmp_path, monkeypa
     folder = tmp_path / "folder"
     folder.mkdir()
     assert _main(monkeypatch, "report", f"--out={folder}") == 2
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "folder" in out and "Traceback" not in out
 
 
 def test_a_file_that_is_missing_is_one_sentence(shell, tmp_path, monkeypatch, capsys):
     missing = str(tmp_path / "missing.csv")
     assert _main(monkeypatch, "universe", "create", "mine", "--csv", missing) == 2
-    assert "Traceback" not in capsys.readouterr().out
+    assert "Traceback" not in capsys.readouterr().err
 
 
 def test_another_file_error_keeps_its_traceback(monkeypatch):
