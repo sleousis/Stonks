@@ -578,6 +578,16 @@ describe('halt actor words (AO-17)', () => {
       endedText(halt({ cleared_by: 'user:usr_1', cleared_at: '2026-09-20T10:00:00Z' }), 'usr_1'),
     ).toMatch(/^You, /);
   });
+
+  it('names where a halt was resumed outside the console (REQ-UX-XAREA-3)', () => {
+    const at = '2026-09-20T10:00:00Z';
+    expect(
+      endedText(halt({ cleared_by: 'user:usr_1', cleared_at: at, cleared_source: 'telegram' }), 'usr_1'),
+    ).toMatch(/^You, in Telegram, /);
+    expect(
+      endedText(halt({ cleared_by: 'user:usr_1', cleared_at: at, cleared_source: 'console' }), 'usr_1'),
+    ).toMatch(/^You, \d/);
+  });
 });
 
 describe('active halt order (old table initialSort tripped_at desc)', () => {

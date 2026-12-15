@@ -11,6 +11,7 @@ import {
 
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { TypedConfirm } from './sheet';
 
 /** How long the button must be held, in milliseconds. */
 export const HOLD_MS = 1000;
@@ -28,11 +29,14 @@ let nextId = 0;
  * and no press, so such a click arms the button ("Press again to confirm")
  * and a second one within a few seconds confirms.
  *
+ * For people who cannot hold at all (WCAG 2.5.1, REQ-UX-SAFE-8), "Type
+ * instead" opens a field below: type the action's name and one tap confirms.
+ *
  *   <app-hold-button label="Go live" [disabled]="!ok()" (confirmed)="send()" />
  */
 @Component({
   selector: 'app-hold-button',
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, TypedConfirm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button
@@ -65,10 +69,45 @@ let nextId = 0;
     <span class="visually-hidden" aria-live="polite">{{
       armed() ? ('Press again to confirm' | t) : ''
     }}</span>
+    <button
+      type="button"
+      class="btn btn-ghost btn-compact cant-hold"
+      [attr.aria-expanded]="typing()"
+      [attr.aria-controls]="typedId"
+      (click)="toggleTyping()"
+    >
+      {{ "Can't hold? Type instead" | t }}
+    </button>
+    @if (typing()) {
+      <div class="typed" [id]="typedId" (keydown.enter)="submitTyped($event)">
+        <app-typed-confirm [inputId]="typedId + '-field'" [phrase]="phrase()" [(value)]="typed" />
+        <button
+          type="button"
+          class="btn typed-submit"
+          [class.btn-primary]="tone() !== 'danger'"
+          [class.btn-danger]="tone() === 'danger'"
+          [disabled]="!typedOk()"
+          (click)="submitTyped()"
+        >
+          {{ label() | t }}
+        </button>
+      </div>
+    }
   `,
   styles: `
     :host {
       display: inline-flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-1);
+    }
+    .cant-hold {
+      align-self: center;
+    }
+    .typed {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
     }
     .hold {
       position: relative;
@@ -104,7 +143,17 @@ export class HoldButton {
   readonly holdMs = input(HOLD_MS);
   readonly confirmed = output<void>();
 
-  protected readonly hintId = `hold-hint-${nextId++}`;
+  private readonly uid = nextId++;
+  protected readonly hintId = `hold-hint-${this.uid}`;
+  protected readonly typedId = `hold-typed-${this.uid}`;
+  /** The typed path is open. */
+  protected readonly typing = signal(false);
+  protected readonly typed = signal('');
+  /** What to type: the action's name as the button shows it. */
+  protected readonly phrase = computed(() => t(this.label()));
+  protected readonly typedOk = computed(
+    () => !this.disabled() && sameWords(this.typed(), this.phrase()),
+  );
   protected readonly holding = signal(false);
   protected readonly armed = signal(false);
   private readonly heldTooShort = signal(false);
@@ -165,6 +214,19 @@ export class HoldButton {
     this.armTimer = setTimeout(() => this.disarm(), ARM_MS);
   }
 
+  protected toggleTyping(): void {
+    this.typing.update((open) => !open);
+    this.typed.set('');
+  }
+
+  protected submitTyped(event?: Event): void {
+    event?.preventDefault();
+    if (!this.typedOk()) return;
+    this.typing.set(false);
+    this.typed.set('');
+    this.confirmed.emit();
+  }
+
   private start(): void {
     this.clearHold();
     this.disarm();
@@ -189,4 +251,10 @@ export class HoldButton {
     this.armTimer = null;
     this.armed.set(false);
   }
+}
+
+/** The same words, ignoring case and spaces around and between them. */
+function sameWords(typed: string, phrase: string): boolean {
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  return norm(phrase) !== '' && norm(typed) === norm(phrase);
 }

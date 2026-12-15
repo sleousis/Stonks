@@ -112,4 +112,74 @@ describe('HoldButton', () => {
     vi.advanceTimersByTime(HOLD_MS);
     expect(confirmed).not.toHaveBeenCalled();
   });
+  describe('typed path for people who cannot hold (WCAG 2.5.1)', () => {
+    function typedSetup() {
+      const ctx = setup();
+      const host = ctx.fixture.nativeElement as HTMLElement;
+      const toggle = host.querySelector<HTMLButtonElement>('button.cant-hold')!;
+      return { ...ctx, host, toggle };
+    }
+
+    it('offers a tap path next to every hold', () => {
+      const { toggle } = typedSetup();
+      expect(toggle).toBeTruthy();
+      expect(toggle.textContent).toContain('Type instead');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('confirms with one tap once the phrase is typed', () => {
+      const { fixture, host, toggle, confirmed } = typedSetup();
+      toggle.click();
+      fixture.detectChanges();
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      const field = host.querySelector<HTMLInputElement>('app-typed-confirm input')!;
+      expect(host.querySelector('app-typed-confirm label')?.textContent).toContain('Go live');
+      const submit = host.querySelector<HTMLButtonElement>('button.typed-submit')!;
+      expect(submit.disabled).toBe(true);
+      submit.click();
+      expect(confirmed).not.toHaveBeenCalled();
+
+      field.value = 'go live ';
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(submit.disabled).toBe(false);
+      submit.click();
+      expect(confirmed).toHaveBeenCalledTimes(1);
+      fixture.detectChanges();
+      // Used once: the field closes and empties.
+      expect(host.querySelector('app-typed-confirm')).toBeNull();
+    });
+
+    it('does not confirm a wrong phrase or while disabled', () => {
+      const { fixture, host, toggle, confirmed } = typedSetup();
+      toggle.click();
+      fixture.detectChanges();
+      const field = host.querySelector<HTMLInputElement>('app-typed-confirm input')!;
+      field.value = 'go';
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      const submit = host.querySelector<HTMLButtonElement>('button.typed-submit')!;
+      expect(submit.disabled).toBe(true);
+
+      field.value = 'Go live';
+      field.dispatchEvent(new Event('input'));
+      fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
+      expect(submit.disabled).toBe(true);
+      submit.click();
+      expect(confirmed).not.toHaveBeenCalled();
+    });
+
+    it('submits with Enter in the field', () => {
+      const { fixture, host, toggle, confirmed } = typedSetup();
+      toggle.click();
+      fixture.detectChanges();
+      const field = host.querySelector<HTMLInputElement>('app-typed-confirm input')!;
+      field.value = 'Go live';
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      expect(confirmed).toHaveBeenCalledTimes(1);
+    });
+  });
 });

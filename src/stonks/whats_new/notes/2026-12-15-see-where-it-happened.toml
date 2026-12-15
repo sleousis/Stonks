@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "See where an approval happened"
+el = "Δείτε από πού έγινε μια έγκριση"
+
+[body]
+en = "When you approve, reject or resume trading in Telegram, the web app now says so next to it. Approvals remember the tab and dates you picked, so Back and a shared link open the same view."
+el = "Όταν εγκρίνετε, απορρίπτετε ή συνεχίζετε τις συναλλαγές από το Telegram, η εφαρμογή το γράφει δίπλα. Οι Εγκρίσεις θυμούνται την καρτέλα και τις ημερομηνίες που επιλέξατε, οπότε το Πίσω και ένας σύνδεσμος που μοιράζεστε ανοίγουν την ίδια προβολή."

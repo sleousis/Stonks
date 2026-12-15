@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { type CanActivateFn, Router, type Routes } from '@angular/router';
 import { msg } from '../../core/i18n/translate';
+import { confirmUnsavedChanges } from '../../core/router/unsaved-changes';
 
 /**
  * `/orders?tab=approvals` is the address the shell and old links use for
@@ -33,6 +34,7 @@ export default [
         path: 'new',
         title: msg('New order'),
         loadComponent: () => import('./manual-ticket.page').then((m) => m.ManualTicketPage),
+        canDeactivate: [confirmUnsavedChanges],
       },
       {
         path: 'rebalance',

@@ -61,6 +61,7 @@ import {
 } from './ticket-words';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { haltHolding } from '../../core/halts/halt-view';
+import { queryState } from '../../core/router/url-state';
 
 type View = 'waiting' | 'history';
 
@@ -756,7 +757,8 @@ export class TicketsPage {
       this.view.set('history');
     }
   });
-  protected readonly view = signal<View>('waiting');
+  /** The tab, kept in the address (`?view=history`, REQ-UX-NAV-12). */
+  protected readonly view = queryState<View>('view', 'waiting', ['waiting', 'history']);
   /** The tab bar, with the count of orders waiting beside its tab. */
   protected readonly tabs = computed<PageTab[]>(() =>
     this.views.map((v) => ({
@@ -811,7 +813,8 @@ export class TicketsPage {
   });
   protected readonly ranges = HISTORY_RANGES;
   /** Every ticket is kept, so the whole history shows until the trader narrows it (REQ-UX-AUDIT-3). */
-  protected readonly historyRange = signal<HistoryRange>('all');
+  /** History's range, kept in the address (`?range=90`, REQ-UX-NAV-12). */
+  protected readonly historyRange = queryState<HistoryRange>('range', 'all', ['all', '30', '90', '365']);
   /** The link names a ticket that is not among yours (REQ-UX-NAV-13). */
   protected readonly notFound = computed(() => {
     const id = this.linkedId();
@@ -861,7 +864,7 @@ export class TicketsPage {
     {
       key: 'decided_by',
       label: msg('Decided by'),
-      value: (row) => deciderWords(row.decided_by),
+      value: (row) => deciderWords(row.decided_by, row.decided_source),
     },
     // Your own decision: when, how it was confirmed, and why (REQ-UX-AUDIT-3).
     { key: 'decided_at', label: msg('Decided'), format: 'datetime', mobile: 'inline' },

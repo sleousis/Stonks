@@ -9959,5 +9959,11 @@
   "This strategy was checked {n} times so far.": "Αυτή η στρατηγική έχει ελεγχθεί {n} φορές ως τώρα.",
   "1 number in its rules can be tuned.": "Ρυθμίζεται 1 αριθμός στους κανόνες της.",
   "{n} numbers in its rules can be tuned.": "Ρυθμίζονται {n} αριθμοί στους κανόνες της.",
-  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}."
+  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}.",
+  "Can't hold? Type instead": "Δεν μπορείτε να κρατήσετε; Πληκτρολογήστε",
+  "Discard what you typed?": "Να απορριφθούν όσα πληκτρολογήσατε;",
+  "What you typed on this page is not saved or sent yet. Leaving drops it.": "Όσα πληκτρολογήσατε σε αυτή τη σελίδα δεν έχουν αποθηκευτεί ούτε σταλεί. Αν φύγετε, χάνονται.",
+  "Approved {where}. It goes to your broker before the open.": "Εγκρίθηκε {where}. Πηγαίνει στον μεσίτη σας πριν από το άνοιγμα.",
+  "Rejected by you {where}: {why}. Nothing was sent.": "Την απορρίψατε {where}: {why}. Δεν στάλθηκε τίποτα.",
+  "Rejected by you {where}: no reason given. Nothing was sent.": "Την απορρίψατε {where} χωρίς λόγο. Δεν στάλθηκε τίποτα."
 }

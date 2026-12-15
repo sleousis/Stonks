@@ -29352,6 +29352,12 @@ export type TicketView = {
      */
     decided_by: string | null;
     /**
+     * Decided Source
+     *
+     * Where a person approved or rejected it (REQ-UX-XAREA-3): ``console``, ``telegram``, ``cli`` (the server's shell), ``api`` (a token) or ``assistant``. Null for an automatic decision, a shared reader and one made before this was recorded.
+     */
+    decided_source?: 'console' | 'telegram' | 'cli' | 'api' | 'assistant' | 'system' | null;
+    /**
      * Decided With
      *
      * How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh second factor in the browser, ``typed`` with the typed phrase on the server. Null for a rejection, an automatic decision and one made before this was recorded.

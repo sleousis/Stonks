@@ -44,6 +44,7 @@ import {
   toIssueMap,
 } from './rule-spec';
 import { SpecJson } from './spec-json';
+import { warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 export type DraftTab = 'build' | 'test' | 'ship';
 const VALIDATE_DEBOUNCE_MS = 400;
@@ -574,6 +575,6 @@ export class DraftPage {
   }
 
   protected onBeforeUnload(event: BeforeUnloadEvent): void {
-    if (this.dirty()) event.preventDefault();
+    warnBeforeUnload(event, this.dirty());
   }
 }

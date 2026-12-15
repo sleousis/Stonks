@@ -53780,6 +53780,26 @@
             ],
             "title": "Decided By"
           },
+          "decided_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "console",
+                  "telegram",
+                  "cli",
+                  "api",
+                  "assistant",
+                  "system"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a person approved or rejected it (REQ-UX-XAREA-3): ``console``, ``telegram``, ``cli`` (the server's shell), ``api`` (a token) or ``assistant``. Null for an automatic decision, a shared reader and one made before this was recorded.",
+            "title": "Decided Source"
+          },
           "decided_with": {
             "anyOf": [
               {

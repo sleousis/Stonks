@@ -198,6 +198,38 @@ Status changes (promote, retire, …) need a reason: see below.
 Use `tone: 'danger'` for retire/delete and anything touching a live broker.
 Disable the triggering button while the request runs.
 
+A hold to confirm (`app-hold-button`) works by mouse, touch and a held
+Enter or Space. A screen reader confirms with two presses, and "Can't
+hold? Type instead" under every hold opens a field: type the action's name
+(any case) and one tap confirms (WCAG 2.5.1, REQ-UX-SAFE-8).
+
+### Page state in the address
+
+A tab, a filter, a sort or a range that changes what a list shows lives
+in the address, so Back returns to the same view and a copied link opens
+it (REQ-UX-NAV-12). Use `queryState` from `core/router/url-state.ts`:
+
+```ts
+protected readonly range = queryState<HistoryRange>('range', 'all', ['all', '30', '90', '365']);
+```
+
+It is a writable signal: it reads `?range=`, falls back on an unknown
+value, and setting it rewrites the address in place (no new history entry),
+keeping the other parameters. The fallback leaves the address clean.
+Approvals keeps its tab and History range this way (`?view=history&range=90`).
+
+### Typed input and leaving a page
+
+A page that holds typed input not saved or sent yet implements
+`HasUnsavedChanges` (`core/router/unsaved-changes.ts`), adds
+`canDeactivate: [confirmUnsavedChanges]` to its route and calls
+`warnBeforeUnload` from a `window:beforeunload` host listener. Leaving then
+asks "Discard what you typed?" with Keep editing (REQ-UX-PAGE-12). A link's
+prefill (a ticker, a side) is not typed input. The New order ticket does
+this, Studio drafts save first and ask only when that fails, and System
+settings asks before dropping edits. When the session ends instead,
+`FormKeeperService` keeps the typed text for after sign-in.
+
 #### Status changes need a reason (governance)
 
 Promote, move to shadow, retire (Strategies) and enable, disable (Studio)
@@ -2398,13 +2430,13 @@ same moment at the exchange: "Exchange time: 09:30 New York".
   Ctrl+K / Cmd+K opens the command palette (ARIA combobox: the input keeps
   focus, arrows move `aria-activedescendant`, Enter runs, Escape closes and
   returns focus); `?` lists every shortcut; `g` then a key jumps between
-  pages (`g m` Today, `g s` Strategies, `g u` Build a strategy, `g l` Lab,
-  `g o` Orders, `g e` Insights, `g z` Charts, `g x` Watchlists,
-  `g f` Screener, `g w` Trial results, `g b` Leaderboard, `g y` Assistant,
-  `g g` Strategy review, `g t` Trade costs, `g k` Halts, `g n`
-  Notifications, `g p` Profile, `g ,` Settings, `g c` Broker connections,
-  `g i` Help, and for admins `g d` Dashboard, `g h` Health, `g j` Schedule,
-  `g a` Data, `g q` Data quality, `g v` Universes, `g r` Users), and `n b` new
+  pages (`g m` Today, `g o` Orders, `g t` Journal, `g z` Charts,
+  `g x` Watchlists, `g f` Screener, `g s` Strategies, `g b` Ranked strategies,
+  `g w` On trial, `g g` To review, `g u` Build, `g l` Lab, `g v` Universes,
+  `g y` Assistant, `g e` Overview, `g k` Stop and resume, `g c` Broker
+  connections, `g n` Notifications, `g p` Profile, `g i` Help, and for admins
+  `g h` Dashboard, `g j` Schedule, `g a` Data, `g q` Data quality, `g r`
+  People, `g ,` Settings), and `n b` new
   backtest, `n t` a dry-run trading run. The menu shows each page's key
   next to its name. Pages and actions a user may not
   use are hidden from the palette, the shortcuts and the cheat sheet. Single-key shortcuts can

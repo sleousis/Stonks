@@ -464,3 +464,29 @@ describe('auditTable', () => {
     expect(problems.some((p) => p.includes('same action "View run"'))).toBe(true);
   });
 });
+
+describe('DataTable with a long list (REQ-UX-PAGE-13)', () => {
+  it('opens 10 000 rows in under 2 s, draws one page and states the total', async () => {
+    const rows: Row[] = Array.from({ length: 10_000 }, (_, i) => ({
+      ticker: `T${String(i).padStart(5, '0')}`,
+      value: i,
+    }));
+    const started = performance.now();
+    const { fixture, el } = await render({ rows });
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(el.querySelectorAll('tbody tr').length).toBe(20);
+    expect(el.querySelector('.pager .range')?.textContent).toContain('1–20 of 10000');
+
+    // Sorting all 10 000 and paging stay quick too: input is never held up.
+    const sortStarted = performance.now();
+    el.querySelector<HTMLButtonElement>('thead th button')!.click();
+    await fixture.whenStable();
+    const next = [...el.querySelectorAll<HTMLButtonElement>('.pager button')].at(-1)!;
+    next.click();
+    await fixture.whenStable();
+    expect(performance.now() - sortStarted).toBeLessThan(2000);
+    expect(el.querySelector('.pager .range')?.textContent).toContain('21–40 of 10000');
+    expect(el.querySelectorAll('tbody tr').length).toBe(20);
+  });
+});
+

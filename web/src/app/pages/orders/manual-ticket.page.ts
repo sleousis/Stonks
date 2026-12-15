@@ -49,6 +49,7 @@ import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
 import { costsLine } from '../../shared/ui/order-costs';
 import { brokerCostLines, brokerQuoteLine } from './broker-preview';
+import { type HasUnsavedChanges, warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 type Side = 'buy' | 'sell';
 type OrderType = 'market' | 'limit' | 'stop' | 'stop_limit';
@@ -263,6 +264,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
 @Component({
   selector: 'app-manual-ticket-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   imports: [
     AlertPrices,
     ErrorState,
@@ -974,7 +976,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     }
   `,
 })
-export class ManualTicketPage implements OnInit {
+export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   private readonly api = inject(ManualOrdersService);
   private readonly alerts = inject(AlertTriggersService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -1124,6 +1126,19 @@ export class ManualTicketPage implements OnInit {
       price: p.limit_price ?? p.reference_price,
     };
   });
+
+  /**
+   * Typed input not placed yet: a size, a price or the reason. A ticker or
+   * side a link filled in is not typed input (REQ-UX-PAGE-12).
+   */
+  hasUnsavedChanges(): boolean {
+    return [this.quantity, this.limit, this.trigger, this.reason, this.stop, this.target]
+      .some((field) => field().trim() !== '');
+  }
+
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    warnBeforeUnload(event, this.hasUnsavedChanges());
+  }
 
   constructor() {
     // A check, a size or a refusal was for the portfolio picked then:
