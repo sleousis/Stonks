@@ -211,6 +211,28 @@ describe('AssistantPage', () => {
     expect(page.chat()?.thinking).toBe(true);
   });
 
+  it('CHAT-CONV-23: a header chip is removed in one tap', async () => {
+    let row = chat('c1', new Date().toISOString(), {
+      skillId: 'sk1',
+      skillName: 'review',
+      portfolioId: 'pf_1',
+      portfolioName: 'Main',
+    });
+    conversations['page'] = vi.fn(async () => ({ items: [row], nextCursor: null }));
+    conversations['update'] = vi.fn(async (_id: string, p: object) => (row = { ...row, ...p }));
+    await mount('/assistant/c1');
+    const remove = (label: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('.chips-full button.remove')]
+        .find((b) => b.getAttribute('aria-label') === label)!
+        .click();
+    remove('Unpin portfolio Main');
+    await settle();
+    expect(conversations['update']).toHaveBeenCalledWith('c1', { portfolioId: null });
+    remove('Remove skill review');
+    await settle();
+    expect(conversations['update']).toHaveBeenCalledWith('c1', { skillId: null });
+  });
+
   it('CHAT-PERF-6: warms the model on open and at most once a minute', async () => {
     await mount();
     expect(assistant['warm']).toHaveBeenCalledTimes(1);

@@ -9568,5 +9568,9 @@
   "1 portfolio": "1 χαρτοφυλάκιο",
   "{n} portfolios": "{n} χαρτοφυλάκια",
   "Open the lab run": "Άνοιγμα της εκτέλεσης στο εργαστήριο",
-  "Recorded": "Καταγεγραμμένη"
+  "Recorded": "Καταγεγραμμένη",
+  "Ask about this": "Ρωτήστε γι' αυτό",
+  "Remove skill {name}": "Αφαίρεση της δεξιότητας {name}",
+  "Unpin portfolio {name}": "Ξεκαρφίτσωμα του χαρτοφυλακίου {name}",
+  "Turn Thinking off": "Απενεργοποίηση της Σκέψης"
 }
