@@ -43,7 +43,7 @@ describe('AlertCallout (REQ-UX-XAREA-5)', () => {
     const el = await render({});
     expect(el.querySelector('h2')?.textContent).toBe('UP.US rose above 250 (breakout)');
     expect(el.textContent).toContain('It closed at 251.5 on the close of 2026-04-01.');
-    expect(el.querySelector('mark')?.textContent?.trim()).toBe('breakout: Rises above 250');
+    expect(el.querySelector('mark')?.textContent?.trim()).toBe('breakout: Rises above 250.00');
     // The alert's price and the latest close, each with its own day.
     const then = el.querySelector('[data-fact="alert"]')!.textContent!;
     const now = el.querySelector('[data-fact="last"]')!.textContent!;
