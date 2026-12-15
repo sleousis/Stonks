@@ -50,9 +50,9 @@ export function ruleText(a: AlertTriggerView): string {
     } @else {
       @let a = trigger.value();
       <section class="alert" aria-labelledby="alert-title">
-        <p class="kicker">{{ 'From your notification' | t }}</p>
         <h2 id="alert-title">{{ a.title }}</h2>
         <p>{{ a.detail }}</p>
+        <p class="source">{{ 'From your notification' | t }}</p>
         <p class="rule">
           <mark>{{ rule(a) }}</mark>
         </p>
@@ -113,10 +113,9 @@ export function ruleText(a: AlertTriggerView): string {
       gap: var(--space-3);
       min-width: 0;
       padding: var(--space-4);
-      border: 1px solid var(--rule);
+      border: 1px solid var(--accent);
       border-radius: var(--r-sheet);
       background: var(--raise);
-      box-shadow: inset 3px 0 0 var(--accent);
       overflow-wrap: anywhere;
     }
     p,
@@ -128,7 +127,7 @@ export function ruleText(a: AlertTriggerView): string {
       font-size: var(--text-body);
       font-weight: var(--weight-semibold);
     }
-    .kicker {
+    .source {
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
