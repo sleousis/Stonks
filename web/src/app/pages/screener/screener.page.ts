@@ -127,6 +127,8 @@ export class ScreenerPage {
   protected readonly running = signal(false);
   protected readonly saving = signal(false);
   protected readonly result = signal<ScreenResult | null>(null);
+  /** What the shown matches are sorted by, whatever the form says now. */
+  protected readonly sortedBy = signal<string | null>(null);
   protected readonly savedUniverse = signal<ScreenUniverseView | null>(null);
   /** The size check of the last run: over the cap, or big enough for a job. */
   protected readonly size = signal<ScreenSize | null>(null);
@@ -182,6 +184,8 @@ export class ScreenerPage {
         label: m?.label ?? id,
         format: 'number',
         help: false,
+        // On a phone card the sort metric sits beside the ticker, never in Details.
+        ...(id === this.sortedBy() ? { mobile: 'figure' as const, hoist: 'never' as const } : {}),
         value: (row) => row.values[id] ?? null,
         display: (row) => formatMetric(row.values[id], unit, row.currency),
       });
@@ -305,6 +309,7 @@ export class ScreenerPage {
   }
 
   private async runSized(body: ScreenRunRequest): Promise<void> {
+    this.sortedBy.set(body.spec?.sort_by ?? null);
     try {
       const size = await this.api.size(body);
       this.size.set(size);

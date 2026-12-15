@@ -94,7 +94,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
         min-height: var(--touch-min);
       }
       textarea {
-        font-size: 16px;
+        font-size: var(--text-lg);
       }
     }
   `,

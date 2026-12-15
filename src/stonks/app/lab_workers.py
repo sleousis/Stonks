@@ -118,7 +118,8 @@ class HeartbeatReply(BaseModel):
 class WorkerOutcome(BaseModel):
     worker_id: str = Field(pattern=WORKER_ID_PATTERN)
     status: Literal["succeeded", "failed", "cancelled"]
-    #: The job's result (``succeeded``), as the handler returned it.
+    #: The job's result, as the handler returned it, or what a stopped job
+    #: found so far (a cancelled sweep's finished rows).
     result: Any = None
     error: str | None = Field(default=None, max_length=20_000)
     #: The raw error of a crash, kept for admins (``Job.error_detail``).
@@ -255,7 +256,7 @@ class LabWorkerService:
             for text in (outcome.error, outcome.error_detail)
         )
         status = outcome.status
-        result = outcome.result if status == "succeeded" else None
+        result = outcome.result  # a cancelled sweep keeps the rows that finished
         self._runner.store.finish(job_id, status, result=result, error=error, error_detail=detail)
         queue.worker_done(outcome.worker_id, status)
         _log.info(

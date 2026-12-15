@@ -111,6 +111,8 @@ def test_tca_summary_money_in_base(settings, foreign, services):
     group, money = after.groups[0], after.groups_base[0]
     assert after.fx_missing == []
     assert money.filled_notional == pytest.approx(group.filled_notional * 2.0)
+    # REQ-BOOKS-ST-3: that rate was already old on the order's day
+    assert before.fx_stale_day is None and after.fx_stale_day == date(2026, 1, 1)
 
 
 def test_a_pence_quoted_order_costs_pounds(settings, seeded, services):

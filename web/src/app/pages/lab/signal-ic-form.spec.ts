@@ -25,8 +25,8 @@ describe('SignalIcFormView', () => {
     });
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockImplementation(() => allowed());
-    vi.spyOn(session, 'whyNot').mockImplementation(() =>
-      allowed() ? null : 'Traders and admins only.',
+    vi.spyOn(session, 'howToGet').mockImplementation(() =>
+      allowed() ? null : 'This needs the Trader role. Ask an admin to give it to you.',
     );
     fixture = TestBed.createComponent(SignalIcFormView);
     fixture.componentRef.setInput('classes', CATALOG);
@@ -110,8 +110,10 @@ describe('SignalIcFormView', () => {
     allowed.set(false);
     fixture.detectChanges();
     fillBasics();
-    expect(submitButton(el).disabled).toBe(true);
-    submit();
+    expect(() => submitButton(el)).toThrow('No submit button');
+    expect(el.textContent).toContain('This needs the Trader role.');
+    // Enter in a field can still send the form: nothing goes out.
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
     expect(emitted).toEqual([]);
   });
 });

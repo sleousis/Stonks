@@ -8,6 +8,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { RefreshStatus, UpdatedAgo } from '../../shared/auto-refresh';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { HaltNote } from '../../shared/ui/halt-note';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { LoadingState } from '../../shared/ui/states';
@@ -62,6 +63,7 @@ const STANDFIRST: Record<OrdersView, string> = {
     UpdatedAgo,
     ExportButton,
     OrdersTabs,
+    HaltNote,
     NoBook,
     LoadingState,
     TranslatePipe,
@@ -92,6 +94,10 @@ const STANDFIRST: Record<OrdersView, string> = {
 
     @if (!subPage()) {
       <app-orders-tabs />
+    }
+    <!-- Approvals says it for each run instead: they can sit in several portfolios. -->
+    @if (view() !== 'approvals' && book() === 'ready') {
+      <app-halt-note />
     }
 
     @if (needsNoBook() || book() === 'ready') {

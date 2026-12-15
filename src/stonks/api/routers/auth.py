@@ -484,6 +484,13 @@ class LegalDocumentView(BaseModel):
     text: str
 
 
+class ContactView(BaseModel):
+    """Who to write to about this Stonks."""
+
+    #: The address an admin set, or null when none is set.
+    email: str | None
+
+
 class ConsentView(BaseModel):
     kind: LegalKind
     #: The current version.
@@ -884,6 +891,13 @@ def legal_document(kind: LegalKind, signup: SignupDep) -> LegalDocumentView:
     return LegalDocumentView(
         kind=kind, version=signup.settings.versions[kind], text=legal_text(kind)
     )
+
+
+@public_router.get("/contact", response_model=ContactView, operation_id="getContact")
+def contact(signup: SignupDep) -> ContactView:
+    """The contact address of this server, for questions about Stonks or
+    personal data. Null when the admin has not set one."""
+    return ContactView(email=signup.settings.contact_email)
 
 
 # ---- the caller -------------------------------------------------------------------

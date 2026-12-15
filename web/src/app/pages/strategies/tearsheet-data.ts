@@ -65,12 +65,15 @@ export function resultTiles(sheet: TearSheetView): ResultTile[] {
   const num = (v: number | null | undefined) =>
     v == null ? MISSING : formatNumber(v, { digits: 2 });
   const day = earlyWords(sheet.figures);
+  const tried = sheet.strategy.n_trials;
   // Ratios over a few weeks say nothing: CAGR +109% after 10 days (R09).
   const early = p.days < DAYS_FOR_RATIOS || day !== null;
   return [
     { label: msg('Total return'), value: day ?? pct(p.total_return, true), help: 'total_return' },
     { label: 'CAGR', value: early ? t(TOO_EARLY) : pct(p.cagr, true), help: 'cagr' },
     { label: 'Sharpe', value: day ?? (early ? t(TOO_EARLY) : num(p.sharpe)), help: 'sharpe' },
+    // How many settings the lab ever tried for it: a Sharpe never stands without it (P2).
+    { label: msg('Settings tried'), value: tried ? formatNumber(tried) : MISSING, help: 'trials' },
     { label: 'Sortino', value: early ? t(TOO_EARLY) : num(p.sortino), help: 'sortino' },
     { label: msg('Worst drop'), value: pct(p.max_drawdown), help: 'max_drawdown' },
     { label: msg('Volatility'), value: pct(p.volatility), help: 'volatility' },

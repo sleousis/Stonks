@@ -27,22 +27,23 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 151 | 11 | 8 | 0 |
-| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 104 | 19 | 25 | 0 |
-| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 127 | 18 | 25 | 0 |
+| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 105 | 18 | 25 | 0 |
+| [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 138 | 9 | 23 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 154 | 20 | 18 | 0 |
 | [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 0 | 13 | 131 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 141 | 11 | 5 | 0 |
-| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 154 | 20 | 6 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 143 | 9 | 5 | 0 |
+| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 156 | 18 | 6 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 174 | 14 | 3 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 118 | 15 | 30 | 0 |
-| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 161 | 23 | 7 | 0 |
-| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 159 | 17 | 16 | 0 |
-| [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 144 | 37 | 14 | 0 |
+| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 169 | 15 | 7 | 0 |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 160 | 16 | 16 | 0 |
+| [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 157 | 24 | 14 | 0 |
 | [OPS](ops.md) | Operations | 239 | 155 | 76 | 8 | 189 | 15 | 35 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 109 | 32 | 15 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 115 | 30 | 11 | 0 |
+| [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 0 | 68 | 157 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **2022** | **287** | **344** | **483** |
+| **Total** | | **3361** | **2294** | **937** | **130** | **2066** | **317** | **495** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
@@ -58,6 +59,8 @@ The journeys below cross several files. Each step names the rows that carry it.
 7. **Leave.** Download my data (REQ-ACCT-REG-10, REQ-ACCT-ID-11), delete the account with a grace period (REQ-ACCT-REG-9, REQ-ACCT-ID-12), and what each area removes or keeps (REQ-BOOKS-SEC-4, REQ-UNIV-OPEN-6).
 8. **Run the family install.** The home PC in Docker Compose in a WSL distro (REQ-OPS-DEP-27, REQ-OPS-DEP-28), reached over Tailscale (REQ-QUAL-PORT-7), off-machine backup (REQ-OPS-BAK-13), mail that arrives (REQ-OPS-DEP-24), privacy notice (REQ-OPS-DEP-25, REQ-QUAL-PRIV-1), the sign-up switch (REQ-ACCT-REG-13), and the recorded data licence decision (REQ-DATA-GOV-4).
 9. **From an idea to paper, by drawing.** Open a working example (REQ-FLOW-START-1), add blocks on the map or in the step list (REQ-FLOW-MAP-2, REQ-FLOW-STEP-1), drag a limit and watch every block show its values (REQ-FLOW-LIVE-1, REQ-FLOW-LIVE-12), tap See how it did for a counted quick test (REQ-FLOW-HONEST-1, REQ-FLOW-TEST-1), read one plain verdict and one next step (REQ-FLOW-TEST-8, REQ-FLOW-TEST-9), ask why it bought a name (REQ-FLOW-TRACE-2), write the hypothesis and run the lab (REQ-STRAT-STUDIO-23, REQ-STRAT-STUDIO-8), put it on trial (REQ-STRAT-STUDIO-11), follow it in paper (REQ-ACCT-SUB-1). Target: the first test within 10 minutes without help (REQ-FLOW-GOAL-1), and the whole path works on a phone (REQ-FLOW-PHONE-1).
+10. **200 euro every month.** Create a plan on paper or as reminders (REQ-LEAD-PLAN-1, REQ-LEAD-PLAN-2, REQ-LEAD-EASE-1), see its cost and test it on the past (REQ-LEAD-COST-1, REQ-LEAD-SIM-1), get the list on the day (REQ-LEAD-MSG-1), carry what is left (REQ-LEAD-BUY-4), and move to real money through the same stages as any portfolio (REQ-LEAD-PLAN-3). Planned, not built.
+11. **A record others can check.** Declare it before the first session (REQ-LEAD-SEAL-1), trade through the live stages (REQ-EXEC-STAGE-1), seal each day (REQ-LEAD-SEAL-2), see the real result next to the test (REQ-LEAD-GAP-2), match each month with the broker (REQ-LEAD-SEAL-7), and publish only by choice (REQ-LEAD-PUB-1). Planned, not built.
 
 ## Citing an ID
 
@@ -80,7 +83,6 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [univ.md](univ.md) | Universes, screener, calendars, factors, market pages |
 | [lab.md](lab.md) | Lab runs, tuning, survival tests, trial ledger, verify |
 | [strat.md](strat.md) | Strategy catalog, Studio, registry, go-live, model lifecycle |
-| [flow.md](flow.md) | Visual strategy building: the document, map, step list, block values, honest testing ([design](../design/visual-studio.md)) |
 | [port.md](port.md) | Construction pipeline, risk rules, tick, halts, P&L |
 | [exec.md](exec.md) | Brokers, orders, tickets, algos, live stages, reconcile |
 | [acct.md](acct.md) | Accounts, sign-in, 2FA, roles, portfolios, follows, settings, sign-up |
@@ -91,6 +93,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [ops.md](ops.md) | Deploy, scheduler, backups, health, CI, capacity |
 | [api.md](api.md) | REST API, MCP, CLI, OpenAPI client, docs |
 | [quality.md](quality.md) | Cross-cutting: resilience, performance, security, open sign-up, privacy, accessibility |
+| [lead.md](lead.md) | What makes Stonks better than its competitors: a real-money record, regular investing, a library, more routes, live prices, crypto, options, ranking ([plan](../design/beyond-competitors.md)) |
 | [assistant-chat.md](assistant-chat.md) | The assistant chat |
-| [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed, and the Studio choices Claude made at the owner's request |
+| [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed, and the choices Claude made for the Studio and for LEAD |
 | [open-questions.md](open-questions.md) | Questions still waiting for the owner |

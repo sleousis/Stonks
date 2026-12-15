@@ -42,6 +42,7 @@ from stonks.connections.base import ConnectionsError
 from stonks.connections.registry import enabled_provider
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
+from stonks.core.progress import counted
 from stonks.security import SecretBoxError
 from stonks.store.state import SqliteState
 
@@ -138,7 +139,7 @@ def _dispatch(
             _say(f"{p.name}\t{p.auth_flow}\t{','.join(p.capabilities)}")
         return 0
     if cmd == "rotate-keys":
-        _say(f"re-sealed {service.rotate_credentials(scheduler)} credential(s)")
+        _say(f"re-sealed {counted(service.rotate_credentials(scheduler), 'credential')}")
         return 0
     if cmd == "sync" and args.due:
         results = service.sync_due(scheduler)

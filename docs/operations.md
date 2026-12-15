@@ -1972,4 +1972,5 @@ The dump only reads the process. It does not pause or stop it, so take it before
 - [Drift between Stonks and the broker](runbooks/reconcile-drift.md)
 - [Gateway login expired](runbooks/gateway-reauth.md)
 - [Kill switch and drills](runbooks/kill-switch-drill.md)
+- [Lost device, leaked token or break-in](runbooks/security-incident.md)
 - IB Gateway set-up and the weekly login: `deploy/ibkr/README.md`

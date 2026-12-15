@@ -207,7 +207,7 @@ import { ResearchOnly } from '../../shared/ui/research-only';
               />
             }
           </div>
-          <app-research-only kind="simulated" />
+          <app-research-only kind="hypothetical" />
           @if (r.synthetic) {
             <p class="warn callout" data-tone="warn" role="note">
               {{

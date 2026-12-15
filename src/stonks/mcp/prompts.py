@@ -126,7 +126,7 @@ Explain the chain from signal to order in plain words, oldest step first.
 Compare these strategies: {strategy_ids}.
 1. Call get_strategy for each: class, parameters and survival-test results.
 2. Call get_tear_sheet for each: paper return, Sharpe, worst drawdown and turnover.
-3. Call get_golive_report for each: which go-live checks pass and which do not.
+3. Call get_golive_report for each: which approval checks pass and which do not.
 Put the figures in one table with a row per strategy, then say in two sentences where
 they differ most.
 """,

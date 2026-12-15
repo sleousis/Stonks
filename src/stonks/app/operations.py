@@ -23,6 +23,7 @@ from stonks.app.strategy_figures import FigureReader, StrategyFigures
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
+from stonks.core.progress import counted
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
 from stonks.insights.models import ReturnFigure
@@ -348,7 +349,7 @@ class OperationsService:
                 [cutoff],
             )[0]["n"]
         if waiting:
-            problems.append(f"{waiting} account(s) waited more than 48 hours for approval")
+            problems.append(f"{counted(waiting, 'account')} waited more than 48 hours for approval")
         if mode != "closed":
             from stonks.signup.limits import PROXY_WATCH
 

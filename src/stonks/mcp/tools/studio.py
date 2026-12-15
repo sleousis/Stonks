@@ -310,7 +310,7 @@ def register(t: ToolContext) -> None:
     ) -> dict[str, Any]:
         draft = await t.get(draft_path(draft_id), hints=HINTS)
         if confirm and action == "enable":
-            raise step_up_refusal("Enabling a draft (a promotion)")
+            raise step_up_refusal("Enabling a draft (an approval)")
         if not confirm:
             strategy = None
             sid = draft.get("registered_strategy_id")
@@ -327,8 +327,8 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=GUARDED_CREATE)
     async def register_draft(draft_id: str, confirm: Confirm = False) -> dict[str, Any]:
-        """Register a draft's strategy in shadow (virtual portfolio, never traded
-        until enabled). Without confirm=true returns a preview and changes nothing."""
+        """Put a draft's strategy on trial (a test book, never traded until
+        enabled). Without confirm=true returns a preview and changes nothing."""
         return await guarded(draft_id, "register", confirm)
 
     @server.tool(annotations=STATUS_CHANGE)
@@ -338,8 +338,8 @@ def register(t: ToolContext) -> None:
         reason: Reason = None,
         override: Override = False,
     ) -> dict[str, Any]:
-        """Promote a registered draft's strategy to active so production ticks rank
-        and trade it. Same go-live gate as promote_strategy (override=true needs a
+        """Approve a registered draft's strategy (`active`) so trading runs rank
+        and trade it. Same approval check as promote_strategy (override=true needs a
         reason of at least 20 characters). Without confirm=true returns a preview
         (survival results, warnings) and changes nothing. Enabling needs a fresh
         second factor (STRAT3), which an MCP token never has: with confirm=true
@@ -350,6 +350,6 @@ def register(t: ToolContext) -> None:
     async def disable_draft(
         draft_id: str, confirm: Confirm = False, reason: Reason = None
     ) -> dict[str, Any]:
-        """Move a registered draft's strategy back to shadow (stops trading it).
+        """Move a registered draft's strategy back on trial (stops trading it).
         Needs a reason. Without confirm=true returns a preview and changes nothing."""
         return await guarded(draft_id, "disable", confirm, status_body(reason))

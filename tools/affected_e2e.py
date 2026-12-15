@@ -165,6 +165,7 @@ AREAS: tuple[Area, ...] = (
     Area(
         "strategies",
         tests=(
+            "test_phone_rules.py",
             "test_journeys.py",
             "test_journeys_strategies.py",
             "test_journeys_subscribe.py",
@@ -215,6 +216,7 @@ AREAS: tuple[Area, ...] = (
     Area(
         "data",
         tests=(
+            "test_phone_rules.py",
             "test_journeys_data.py",
             "test_journeys_empty_install.py",
             "test_journeys_universes.py",
@@ -229,6 +231,7 @@ AREAS: tuple[Area, ...] = (
     Area(
         "screener",
         tests=(
+            "test_phone_rules.py",
             "test_journeys_calendar_screener.py",
             "test_journeys_comforts.py",
             "test_journeys_workspace.py",
@@ -243,6 +246,7 @@ AREAS: tuple[Area, ...] = (
     Area(
         "orders",
         tests=(
+            "test_phone_rules.py",
             "test_journeys.py",
             "test_journeys_manual.py",
             "test_journeys_money_keys.py",
@@ -292,6 +296,7 @@ AREAS: tuple[Area, ...] = (
     Area(
         "portfolios",
         tests=(
+            "test_phone_rules.py",
             "test_journeys.py",
             "test_journeys_portfolio.py",
             "test_journeys_live.py",
@@ -378,6 +383,7 @@ AREAS: tuple[Area, ...] = (
     Area(
         "admin",
         tests=(
+            "test_phone_rules.py",
             "test_journeys_admin.py",
             "test_journeys_progress.py",
             "test_journeys_running_jobs.py",
@@ -420,6 +426,7 @@ AREAS: tuple[Area, ...] = (
     Area(
         "insights",
         tests=(
+            "test_phone_rules.py",
             "test_journeys_insights.py",
             "test_journeys_options.py",
             "test_journeys_workspace.py",

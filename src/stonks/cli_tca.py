@@ -20,6 +20,7 @@ from stonks import cli_common
 # ``_call`` and ``_day`` keep their names: cli_journal and cli_tax import them from here
 from stonks.cli_common import call as _call
 from stonks.cli_common import parse_day as _day
+from stonks.core.progress import counted
 from stonks.production.tca import GROUP_BYS
 
 app = typer.Typer(
@@ -326,13 +327,13 @@ def quality(
 @app.command("refresh")
 def refresh() -> None:
     """Fill the next session's open and close of past orders from the lake
-    (the tick does this after every run)."""
+    (every trading run does this at its end)."""
     from stonks.production.tca import refresh_benchmarks
 
     context, _ = _service()
     with context.lake() as lake, context.state() as state:
         updated = refresh_benchmarks(state, lake)
-    console.print(f"benchmark prices filled for {updated} order(s)")
+    console.print(f"benchmark prices filled for {counted(updated, 'order')}")
 
 
 # ---- intraday (roadmap 21.3.5) ------------------------------------------------------
