@@ -138,6 +138,37 @@ async function labelsFrom(
 }
 
 describe('LedgerRunPage', () => {
+  it('says when the data was read and labels a stale run with its last check', async () => {
+    TestBed.configureTestingModule({
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LedgerRunPage);
+    fixture.componentRef.setInput('runId', 'lab_3');
+    fixture.detectChanges();
+    const detail: LedgerRunDetail = {
+      ...run(3, {
+        data_read_at: '2026-04-02T08:30:00Z',
+        stale: true,
+        last_verified_at: '2026-12-01T06:00:00Z',
+      }),
+      trials: [],
+    };
+    (await nextRequest(http, '/api/lab/ledger/lab_3')).flush(detail);
+    (await nextRequest(http, '/api/catalog/strategies')).flush(CATALOG);
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('2025-10-01 to 2026-04-01, 1d bars, read on 2026-04-02');
+    const note = el.querySelector('.stale-note')!;
+    expect(note.textContent).toContain('Stale since the check on 2026-12-01');
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/lab/verify?target=lab_3');
+    await labelsFrom(http, fixture);
+    http.verify();
+  });
+
   it('shows the idea, the data and every trial, with the class count explained', async () => {
     TestBed.configureTestingModule({
       providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],

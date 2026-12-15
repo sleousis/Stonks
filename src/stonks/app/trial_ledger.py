@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -20,12 +21,13 @@ from stonks.app.errors import NotFoundError
 from stonks.app.lab_outcome import LabRunOutcome, load_outcome
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import CursorPage, Keyset, and_where
-from stonks.app.serialize import UtcDatetime
+from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.app.trial_settings import TrialsSummary, trials_summary
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.lab.trials import LAB_RUN_STOPPED_MESSAGE, TrialLedger
+from stonks.lab.verify_checks import VerifyCheck, VerifyCheckStore
 
 #: The run's robustness outcome, apart from how its trials ran (visual audit
 #: M5): ``survived`` or ``did_not_survive`` the robustness tests, ``error``
@@ -87,6 +89,19 @@ class LedgerRunView(BaseModel):
     interval: str | None = None
     start: str | None = None
     end: str | None = None
+    data_read_at: UtcDatetime | None = Field(
+        default=None,
+        description="When the run read its data (REQ-UX-RESIL-7): a rerun on restated data "
+        "is a different result. Null for a run that recorded no manifest.",
+    )
+    last_verified_at: UtcText | None = Field(
+        default=None, description="When verify last checked this run; null if never."
+    )
+    stale: bool = Field(
+        default=False,
+        description="The last verify found the score moved or the data under it changed "
+        "(REQ-LAB-STATE-3). Show it with last_verified_at.",
+    )
     error: str | None = Field(
         default=None, description="Why the run failed, in plain words. Null unless it failed."
     )
@@ -174,7 +189,7 @@ class TrialLedgerService:
         with self._ctx.state() as state:
             total = int(state.sql(f"SELECT COUNT(*) FROM lab_runs r {where}", params)[0][0])
             rows = state.sql(
-                "SELECT r.*, COUNT(t.trial_index) AS n_trials,"
+                f"SELECT r.*, {_READ_AT}, COUNT(t.trial_index) AS n_trials,"
                 " SUM(CASE WHEN t.status = 'failed' THEN 1 ELSE 0 END) AS n_failed,"
                 " MAX(t.score) AS best_score"
                 f" FROM lab_runs r LEFT JOIN lab_trials t ON t.run_id = r.id"
@@ -185,11 +200,17 @@ class TrialLedgerService:
             ledger = self._ledger(state)
             shown = {str(r["strategy_class"]) for r in rows[:limit]}
             counts = {name: ledger.n_trials(name) for name in shown}
+            checks = VerifyCheckStore(state).latest_for_runs(str(r["id"]) for r in rows[:limit])
         next_cursor = _RUN_KEYS.next_cursor(rows, ("started_at", "id"), limit)
         items = self._hide_private(
             principal,
             [
-                _run_view(dict(r), sees_all(principal), counts[str(r["strategy_class"])])
+                _run_view(
+                    dict(r),
+                    sees_all(principal),
+                    counts[str(r["strategy_class"])],
+                    checks.get(str(r["id"])),
+                )
                 for r in rows[:limit]
             ],
         )
@@ -202,7 +223,7 @@ class TrialLedgerService:
         require(principal, Permission.LAB_RUN)
         with self._ctx.state() as state:
             rows = state.sql(
-                "SELECT r.*, COUNT(t.trial_index) AS n_trials,"
+                f"SELECT r.*, {_READ_AT}, COUNT(t.trial_index) AS n_trials,"
                 " SUM(CASE WHEN t.status = 'failed' THEN 1 ELSE 0 END) AS n_failed,"
                 " MAX(t.score) AS best_score"
                 " FROM lab_runs r LEFT JOIN lab_trials t ON t.run_id = r.id"
@@ -215,7 +236,8 @@ class TrialLedgerService:
             trials = ledger.trials(run_id)
             n_class = ledger.n_trials(rows[0]["strategy_class"])
             outcome = load_outcome(state, run_id)
-        full = _run_view(dict(rows[0]), sees_all(principal), n_class)
+            check = VerifyCheckStore(state).latest_for_runs([run_id]).get(run_id)
+        full = _run_view(dict(rows[0]), sees_all(principal), n_class, check)
         [view] = self._hide_private(principal, [full])
         if view.universe_id != full.universe_id and outcome is not None:
             outcome = outcome.without_names()  # they are the hidden universe's members
@@ -239,9 +261,20 @@ class TrialLedgerService:
         )
 
 
-def _run_view(row: dict[str, Any], admin: bool, n_class: int) -> LedgerRunView:
+#: When the run read its data: the manifest's time, read in SQL so the
+#: (large) manifest is not parsed per row.
+_READ_AT = (
+    "CASE WHEN json_valid(r.manifest_json)"
+    " THEN json_extract(r.manifest_json, '$.created_at') END AS data_read_at"
+)
+
+
+def _run_view(
+    row: dict[str, Any], admin: bool, n_class: int, check: VerifyCheck | None = None
+) -> LedgerRunView:
     """One run as the API shows it, with its strategy's ``n_class`` trials
-    over every run: the raw error only for an ``admin``."""
+    over every run and its last verify ``check``: the raw error only for an
+    ``admin``."""
     dataset = json.loads(row.get("dataset_json") or "{}")
     best = row.get("best_score")
     universe = dataset.get("universe") or []
@@ -273,9 +306,27 @@ def _run_view(row: dict[str, Any], admin: bool, n_class: int) -> LedgerRunView:
         interval=dataset.get("interval"),
         start=_edge(dataset.get("full_window"), 0),
         end=_edge(dataset.get("full_window"), -1),
+        data_read_at=row.get("data_read_at") or _read_at(row.get("manifest_json")),
+        last_verified_at=check.checked_at if check is not None else None,
+        stale=bool(check is not None and check.stale),
         error=row.get("error"),
         error_detail=row.get("error_detail") if admin else None,
     )
+
+
+#: The manifest's top-level ``created_at``. Its keys are sorted, so only
+#: ``backtest``, ``config_hash`` and ``costs`` come first, and none of them
+#: holds a ``created_at``.
+_CREATED_AT = re.compile(r'"created_at": "([0-9T:.+\-]{10,40})"')
+
+
+def _read_at(manifest_json: Any) -> str | None:
+    """When the run read its data, for a manifest SQLite cannot parse (one
+    with a NaN, which Python's JSON writes): found in the text instead."""
+    if not isinstance(manifest_json, str):
+        return None
+    found = _CREATED_AT.search(manifest_json)
+    return found.group(1) if found else None
 
 
 def _edge(window: Any, i: int) -> str | None:

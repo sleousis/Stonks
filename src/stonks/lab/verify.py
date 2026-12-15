@@ -10,7 +10,11 @@ the same answer on today's data? It takes the stored manifest of a lab run
    since (a vendor restatement, a new split, a filled gap), with the
    restated statements and the changed tables named apart;
 2. compares the config hash and the code identity with today's: the git
-   sha, else the source hash when a deploy has no ``.git``;
+   sha, else the source hash when a deploy has no ``.git``. A code change
+   is named first, with both identities ("Code changed since this run:
+   <sha> to <sha>", REQ-LAB-REPRO-10), and the run is still rescored;
+   the stored universe's membership spans in the window are compared too,
+   so a refresh that moved a span shows (REQ-UNIV-SET-19);
 3. takes the trial the tuner chose (``lab_runs.best_trial_index``, never a
    heatmap cell), rebuilds the run's dataset from the manifest (lots,
    shorting, fills, construction, benchmark, embargo), scores the trial's
@@ -36,9 +40,10 @@ from typing import Any
 
 from stonks.lab.manifest import (
     changed_tables,
-    code_identity_changed,
+    code_change,
     config_hash,
     fingerprint_changes,
+    membership_changes,
     refingerprint,
     restated_tickers,
 )
@@ -88,6 +93,16 @@ class VerifyReport:
     changed_tables: list[str] = field(default_factory=list)
     config_changed: bool | None = None
     code_changed: bool | None = None
+    #: The code identity the run recorded and today's (a short git sha, else
+    #: ``source <hash>``), ``None`` when they cannot be compared.
+    code_from: str | None = None
+    code_to: str | None = None
+    #: The stored universe's membership spans in the run's window changed
+    #: since (REQ-UNIV-SET-19); ``None`` for a ticker-list run or an older
+    #: manifest that kept no spans.
+    universe_changed: bool | None = None
+    #: Tickers whose spans were added, removed or moved.
+    universe_changed_tickers: list[str] = field(default_factory=list)
     #: The backup the lake was restored from after the run (REQ-DATA-GOV-7):
     #: the bars the run read may have been replaced by older ones.
     restored_since_run: str | None = None
@@ -102,6 +117,22 @@ class VerifyReport:
         if not (math.isfinite(self.stored_score) and math.isfinite(self.current_score)):
             return None
         return self.current_score - self.stored_score
+
+    @property
+    def code_note(self) -> str | None:
+        """ "Code changed since this run: <then> to <now>", shown before the
+        rerun's scores (REQ-LAB-REPRO-10); ``None`` when the code is the
+        same or cannot be compared."""
+        if not self.code_changed:
+            return None
+        return f"Code changed since this run: {self.code_from or '?'} to {self.code_to or '?'}"
+
+    @property
+    def stale(self) -> bool:
+        """The data under the result changed since the run (REQ-LAB-STATE-3):
+        the score moved, the bars or statements it read changed, or the
+        universe's membership did."""
+        return bool(self.moved or self.data_changed or self.universe_changed)
 
     @property
     def moved(self) -> bool:
@@ -130,6 +161,12 @@ class VerifyReport:
             "changed_tables": list(self.changed_tables),
             "config_changed": self.config_changed,
             "code_changed": self.code_changed,
+            "code_from": self.code_from,
+            "code_to": self.code_to,
+            "code_note": self.code_note,
+            "universe_changed": self.universe_changed,
+            "universe_changed_tickers": list(self.universe_changed_tickers),
+            "stale": self.stale,
             "restored_since_run": self.restored_since_run,
             "run_on_restored_lake": self.run_on_restored_lake,
             "error": self.error,
@@ -238,7 +275,18 @@ def verify(
         if stored_config is None or settings is None
         else config_hash(settings) != stored_config
     )
-    code_changed = code_identity_changed(manifest)
+    code_changed, code_from, code_to = code_change(manifest)
+    if code_changed:  # said first, then still rescored (REQ-LAB-REPRO-10)
+        _log.info("lab.verify.code_changed", target=target.target, then=code_from, now=code_to)
+    universe_changed: bool | None = None
+    universe_tickers: list[str] = []
+    spans = manifest.get("universe_membership")
+    if isinstance(spans, dict) and spans.get("window"):
+        try:
+            universe_changed, universe_tickers = membership_changes(lake, spans)
+        except Exception as exc:
+            _log.warning("lab.verify.membership_failed", target=target.target, error=str(exc))
+            errors.append("the universe it read could not be compared")
     ran_on = manifest.get("lake_restore")
 
     current_score: float | None = None
@@ -263,6 +311,10 @@ def verify(
         changed_tables=tables,
         config_changed=config_changed,
         code_changed=code_changed,
+        code_from=code_from,
+        code_to=code_to,
+        universe_changed=universe_changed,
+        universe_changed_tickers=universe_tickers,
         restored_since_run=_restored_since(manifest, lake),
         run_on_restored_lake=ran_on.get("backup_id") if isinstance(ran_on, dict) else None,
         error="; ".join(errors) or None,

@@ -3075,7 +3075,14 @@ def golive_check(
     since_d = date.fromisoformat(since) if since else None
     state, registry = _open_registry(settings)
     try:
-        report = evaluate_golive(state, registry, strategy_id, settings.golive, since=since_d)
+        report = evaluate_golive(
+            state,
+            registry,
+            strategy_id,
+            settings.golive,
+            since=since_d,
+            production_universe=settings.production.universe,
+        )
     except KeyError:
         console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
         raise typer.Exit(code=1) from None

@@ -131,7 +131,14 @@ class GoLiveService:
         with self._ctx.state() as state:
             registry = self._ctx.registry_on(state)
             try:
-                report = evaluate_golive(state, registry, strategy_id, policy, since=since)
+                report = evaluate_golive(
+                    state,
+                    registry,
+                    strategy_id,
+                    policy,
+                    since=since,
+                    production_universe=self._ctx.settings.production.universe,
+                )
             except KeyError:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
             hide = report.source == "portfolio" and not _sees_default_book(state, principal)

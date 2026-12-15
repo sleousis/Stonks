@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "Check a lab result again on today's data"
+el = "Ελέγξτε ξανά ένα αποτέλεσμα εργαστηρίου στα σημερινά δεδομένα"
+
+[body]
+en = "Open a lab run or a strategy and choose Check it again to see the saved score next to the score now. A result whose prices changed since is marked stale with the date of the check, and each run now says when its prices were read."
+el = "Ανοίξτε μια εκτέλεση εργαστηρίου ή μια στρατηγική και επιλέξτε Ελέγξτε το ξανά για να δείτε την αποθηκευμένη βαθμολογία δίπλα στην τωρινή. Ένα αποτέλεσμα του οποίου άλλαξαν οι τιμές σημειώνεται ως παρωχημένο με την ημερομηνία του ελέγχου, και κάθε εκτέλεση λέει πότε διαβάστηκαν οι τιμές της."

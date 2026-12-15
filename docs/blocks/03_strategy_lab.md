@@ -163,12 +163,17 @@ The trial family is the run's own trials plus every run of the same research fam
 
 1. It recomputes the data fingerprint over the same tickers, window, interval and lake tables, and names the tickers whose bars, corporate actions or statement versions changed since. Restated statements are listed apart (`restated_tickers`), and so are changed tables (`changed_tables`).
 2. It says whether the lake was restored from a backup after the run (`restored_since_run`), or had been when the run read it (`run_on_restored_lake`), because a restore puts older data back.
-3. It compares the config hash and the code identity with today's. That is the git sha, or the source hash when the deploy has no `.git`.
-4. It takes the trial the tuner chose (`lab_runs.best_trial_index`). A heatmap cell that scored higher is never picked. An old run without that column falls back to the best tuner trial.
-5. It rebuilds the run's dataset from the manifest: windows, costs, lots, shorting, the fill model and settlement, construction, benchmark and embargo. An old manifest without the `backtest` block takes what it lacks from today's settings.
-6. It scores the trial's params with the run's objective on the train window, seeded with the trial's own seed (`lab_trials.seed`), and compares with the stored score.
+3. It compares the config hash and the code identity with today's. That is the git sha, or the source hash when the deploy has no `.git`. A code change is said first, with both identities ("Code changed since this run: <sha> to <sha>"), and the run is still rescored (REQ-LAB-REPRO-10).
+4. For a run on a stored universe it compares the membership spans the manifest kept for the window with today's, and names the tickers whose spans changed (`universe_changed`, REQ-UNIV-SET-19). A span that moved with the same tickers shows too.
+5. It takes the trial the tuner chose (`lab_runs.best_trial_index`). A heatmap cell that scored higher is never picked. An old run without that column falls back to the best tuner trial.
+6. It rebuilds the run's dataset from the manifest: windows, costs, lots, shorting, the fill model and settlement, construction, benchmark and embargo. An old manifest without the `backtest` block takes what it lacks from today's settings.
+7. It scores the trial's params with the run's objective on the train window, seeded with the trial's own seed (`lab_trials.seed`), and compares with the stored score.
 
 A result has moved when the score changed by more than `[lab.verify] tolerance`, or can no longer be scored. Changed data alone is reported, not judged: a restated revenue figure does not move a price-only strategy. The CLI exits 1 when a result moved.
+
+Every check is kept in `lab_verify_checks` (state migration 122). The latest check of a run decides its `stale` flag in the ledger: the score moved, or the data or the universe under it changed. The console shows "Stale since the check on <date>" on the run and in Lab history, and every run says when it read its data (REQ-LAB-STATE-3, REQ-UX-RESIL-7). A newer check that finds the result again clears the label.
+
+In the console, Lab, More tools, Check again (`/lab/verify`) starts a check for a run id, a strategy id, or every strategy of `[lab.verify] statuses`, and lists recent checks. A run's page and a strategy's Where it came from link to it as Check it again (REQ-LAB-REPRO-7). REST: `GET /api/lab/verify/checks?target=`.
 
 ### The manifest (BL-06, P46)
 
@@ -184,6 +189,7 @@ Every lab run stores a manifest in `lab_runs.manifest_json` and in the artifact'
 | `data_fingerprint` | Per ticker, every bar from the first stored one to the window end, corporate actions and statement versions. Plus one hash per table in the strategy's `data_tables`. |
 | `data_sources` | The sources recorded for each ticker's bars, the tickers nobody recorded one for, and every source that has put data into the lake, by kind of ingest (`lab/data_sources.py`). |
 | `quarantined_bars` | How many bars of the run's interval ingest rejected inside the window, in all and per ticker. A bar an admin released is not counted. |
+| `universe_membership` | For a run on a stored universe: the membership spans that touch the window, with one sha256 over them. |
 | `costs`, `lots`, `shorting`, `backtest` | What every backtest used: costs, lots, shorting, and the fill model, construction, benchmark and embargo. |
 | `seeds` | The tuner's seed and every seeded survival test's, from a seed attribute or the `seed` of its options or config. |
 | `recipe` | The suite with each test's options, the tuner with its class, seed and options, the objective, the budget, the heatmap and the pinned params. |

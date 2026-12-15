@@ -14,7 +14,13 @@ import { LabService } from '../../api/lab.service';
 import type { LedgerRunView } from '../../api/models';
 import { SystemService } from '../../api/system.service';
 import { LabChoices } from '../../api/lab-choices.service';
-import { MISSING, formatDateTime, formatNumber, humanizeTag } from '../../core/format/format';
+import {
+  MISSING,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  humanizeTag,
+} from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -172,7 +178,15 @@ export function scoreText(score: number | null | undefined): string {
                 </ng-template>
                 <ng-template appCell="robustness" [appCellOf]="p.items" let-r>
                   @let w = robustness(r.robustness);
-                  <app-status-pill [status]="w.status" [label]="w.label" />
+                  <span class="pills">
+                    <app-status-pill [status]="w.status" [label]="w.label" />
+                    @if (r.stale && r.last_verified_at) {
+                      <app-status-pill
+                        status="stale"
+                        [label]="'Stale since {date}' | t: { date: day(r.last_verified_at) }"
+                      />
+                    }
+                  </span>
                 </ng-template>
               </app-data-table>
             }
@@ -199,6 +213,7 @@ export class LedgerPage {
   protected readonly key = (r: LedgerRunView) => r.id;
   protected readonly robustness = robustnessWords;
   protected readonly when = (iso: string) => formatDateTime(iso);
+  protected readonly day = (iso: string) => formatDate(iso);
 
   private readonly classes = resource({ loader: () => this.system.strategyClasses() });
   protected readonly classOptions = computed(() =>

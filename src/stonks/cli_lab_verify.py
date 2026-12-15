@@ -64,6 +64,8 @@ def register(app: typer.Typer) -> None:
             typer.echo(json.dumps(result.model_dump(mode="json"), indent=2))
         else:
             for r in result.reports:
+                if r.code_note:  # said first, the rerun still ran (REQ-LAB-REPRO-10)
+                    console.print(f"[yellow]{r.code_note}[/yellow]")
                 verdict = "[red]MOVED[/red]" if r.moved else "[green]same[/green]"
                 console.print(
                     f"{r.target} ({r.kind}, {r.objective or '-'}): {verdict}  "
@@ -80,8 +82,9 @@ def register(app: typer.Typer) -> None:
                     console.print(f"  statements restated for: {shown}")
                 if r.config_changed:
                     console.print("  the config changed since the run")
-                if r.code_changed:
-                    console.print("  the code changed since the run")
+                if r.universe_changed:
+                    shown = ", ".join(r.universe_changed_tickers[:10])
+                    console.print(f"  the universe's membership changed since the run: {shown}")
                 if r.restored_since_run:
                     console.print(f"  data restored from {r.restored_since_run} since the run")
                 if r.run_on_restored_lake:

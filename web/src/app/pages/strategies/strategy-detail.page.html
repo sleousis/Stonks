@@ -534,9 +534,17 @@
                     <dt>{{ 'Lab run' | t }}</dt>
                     <dd>
                       @if (canLab()) {
-                        <a class="text-link" [routerLink]="['/lab/ledger', p.lab_run_id]">{{
-                          'Open the lab run' | t
-                        }}</a>
+                        <span class="lab-links">
+                          <a class="text-link" [routerLink]="['/lab/ledger', p.lab_run_id]">{{
+                            'Open the lab run' | t
+                          }}</a>
+                          <a
+                            class="text-link"
+                            routerLink="/lab/verify"
+                            [queryParams]="{ target: detail()!.id }"
+                            >{{ 'Check it again' | t }}</a
+                          >
+                        </span>
                       } @else {
                         {{ 'Recorded' | t }}
                       }

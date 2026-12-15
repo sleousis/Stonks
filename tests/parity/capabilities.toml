@@ -438,9 +438,18 @@ id = "lab.verify"
 domain = "lab"
 title = "Rerun lab results from their stored manifests and flag the ones restatements moved"
 routes = ["POST /api/lab/verify", "GET /api/lab/verify/jobs/{job_id}/result"]
-console = { limited = "an operator check, run weekly by the lab_verify job, which alerts on a move" }
+console = ["startLabVerify", "getLabVerifyResult"]
 cli = "stonks lab verify"
 mcp = "verify_lab_results"
+
+[[capability]]
+id = "lab.verify_checks"
+domain = "lab"
+title = "Read the stored verify checks: the last check of a run decides its stale label"
+routes = ["GET /api/lab/verify/checks"]
+console = ["listLabVerifyChecks"]
+cli = { limited = "the ledger and the console show the stale label; the CLI prints each check as it runs" }
+mcp = { limited = "verify_lab_results returns the reports; the history is a console list" }
 
 [[capability]]
 id = "factors.catalog"

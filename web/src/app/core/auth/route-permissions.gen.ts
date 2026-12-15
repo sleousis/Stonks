@@ -135,6 +135,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/lab/lockbox': 'data.read',
   'GET /api/lab/runs/{job_id}/partial': 'data.read',
   'GET /api/lab/runs/{job_id}/trials': 'data.read',
+  'GET /api/lab/verify/checks': 'lab.run',
   'GET /api/lab/worker/snapshots/{name}': 'lab.worker',
   'GET /api/market/breadth': 'data.read',
   'GET /api/onboarding/system': 'operations.run',

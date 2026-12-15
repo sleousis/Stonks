@@ -540,6 +540,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/lab/sweeps/{job_id}/result` | Get Sweep Result | sign-in |  | [SweepResultView](#sweepresultview) |
 | GET | `/api/lab/tuners` | List Lab Tuners | sign-in |  | list[[TunerInfo](#tunerinfo)] |
 | POST | `/api/lab/verify` | Start Verify | `lab.run` | [VerifyRequest](#verifyrequest) \| null | [Job](#job) |
+| GET | `/api/lab/verify/checks` | List Verify Checks | `lab.run` |  | [VerifyChecksView](#verifychecksview) |
 | GET | `/api/lab/verify/jobs/{job_id}/result` | Get Verify Result | sign-in |  | [VerifyResultView](#verifyresultview) |
 
 ## lab-worker endpoints
@@ -5461,6 +5462,7 @@ Counts of one trading run over every book, for admins only.
 | `best_params` | object \| null | no | The settings the search picked; null unless the run finished. |
 | `best_score` | number \| null | yes | Best finite objective score, null if none. |
 | `budget` | integer \| null | yes |  |
+| `data_read_at` | date-time \| null | no | When the run read its data (REQ-UX-RESIL-7): a rerun on restated data is a different result. Null for a run that recorded no manifest. |
 | `end` | string \| null | no |  |
 | `error` | string \| null | no | Why the run failed, in plain words. Null unless it failed. |
 | `error_detail` | string \| null | no | The raw error of a failed run, for admins only: null for everyone else. |
@@ -5469,6 +5471,7 @@ Counts of one trading run over every book, for admins only.
 | `hypothesis` | string \| null | yes |  |
 | `id` | string | yes |  |
 | `interval` | string \| null | no |  |
+| `last_verified_at` | string \| null | no | When verify last checked this run; null if never. |
 | `n_failed` | integer | yes | Trials that failed (no finite score). |
 | `n_trials` | integer | yes | Trials this run evaluated. |
 | `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
@@ -5480,6 +5483,7 @@ Counts of one trading run over every book, for admins only.
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
 | `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
 | `seed` | integer \| null | yes |  |
+| `stale` | boolean | no | The last verify found the score moved or the data under it changed (REQ-LAB-STATE-3). Show it with last_verified_at. |
 | `start` | string \| null | no |  |
 | `started_at` | date-time | yes |  |
 | `strategy_class` | string | yes |  |
@@ -5500,6 +5504,7 @@ One recorded lab run: what was tested, why, and how it came out.
 |-------|------|----------|-------------|
 | `best_score` | number \| null | yes | Best finite objective score, null if none. |
 | `budget` | integer \| null | yes |  |
+| `data_read_at` | date-time \| null | no | When the run read its data (REQ-UX-RESIL-7): a rerun on restated data is a different result. Null for a run that recorded no manifest. |
 | `end` | string \| null | no |  |
 | `error` | string \| null | no | Why the run failed, in plain words. Null unless it failed. |
 | `error_detail` | string \| null | no | The raw error of a failed run, for admins only: null for everyone else. |
@@ -5507,6 +5512,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `hypothesis` | string \| null | yes |  |
 | `id` | string | yes |  |
 | `interval` | string \| null | no |  |
+| `last_verified_at` | string \| null | no | When verify last checked this run; null if never. |
 | `n_failed` | integer | yes | Trials that failed (no finite score). |
 | `n_trials` | integer | yes | Trials this run evaluated. |
 | `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
@@ -5514,6 +5520,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `premortem` | string \| null | yes |  |
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
 | `seed` | integer \| null | yes |  |
+| `stale` | boolean | no | The last verify found the score moved or the data under it changed (REQ-LAB-STATE-3). Show it with last_verified_at. |
 | `start` | string \| null | no |  |
 | `started_at` | date-time | yes |  |
 | `strategy_class` | string | yes |  |
@@ -12203,6 +12210,22 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 |-------|------|----------|-------------|
 | `public_key` | string \| null | yes |  |
 
+### VerifyCheckView
+
+One stored check of one result (REQ-LAB-REPRO-7).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked_at` | string | yes |  |
+| `id` | integer | yes |  |
+| `report` | [VerifyReportView](#verifyreportview) | yes |  |
+
+### VerifyChecksView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checks` | list[[VerifyCheckView](#verifycheckview)] | yes |  |
+
 ### VerifyReportView
 
 | Field | Type | Required | Description |
@@ -12210,6 +12233,9 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `changed_tickers` | list[string] | yes |  |
 | `class_path` | string | yes |  |
 | `code_changed` | boolean \| null | yes |  |
+| `code_from` | string \| null | no |  |
+| `code_note` | string \| null | no |  |
+| `code_to` | string \| null | no |  |
 | `config_changed` | boolean \| null | yes |  |
 | `current_score` | number \| null | yes |  |
 | `data_changed` | boolean \| null | yes |  |
@@ -12222,9 +12248,12 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `run_id` | string \| null | yes |  |
 | `run_on_restored_lake` | string \| null | no |  |
 | `score_delta` | number \| null | yes |  |
+| `stale` | boolean | no |  |
 | `stored_score` | number \| null | yes |  |
 | `target` | string | yes |  |
 | `tolerance` | number | yes |  |
+| `universe_changed` | boolean \| null | no |  |
+| `universe_changed_tickers` | list[string] | no |  |
 
 ### VerifyRequest
 
@@ -12240,6 +12269,7 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 |-------|------|----------|-------------|
 | `alerted` | boolean | no |  |
 | `checked` | integer | yes |  |
+| `checked_at` | string \| null | no |  |
 | `moved` | list[string] | yes |  |
 | `reports` | list[[VerifyReportView](#verifyreportview)] | yes |  |
 

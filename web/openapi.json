@@ -22195,6 +22195,19 @@
             ],
             "title": "Budget"
           },
+          "data_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the run read its data (REQ-UX-RESIL-7): a rerun on restated data is a different result. Null for a run that recorded no manifest.",
+            "title": "Data Read At"
+          },
           "end": {
             "anyOf": [
               {
@@ -22274,6 +22287,18 @@
               }
             ],
             "title": "Interval"
+          },
+          "last_verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When verify last checked this run; null if never.",
+            "title": "Last Verified At"
           },
           "n_failed": {
             "description": "Trials that failed (no finite score).",
@@ -22384,6 +22409,12 @@
               }
             ],
             "title": "Seed"
+          },
+          "stale": {
+            "default": false,
+            "description": "The last verify found the score moved or the data under it changed (REQ-LAB-STATE-3). Show it with last_verified_at.",
+            "title": "Stale",
+            "type": "boolean"
           },
           "start": {
             "anyOf": [
@@ -22526,6 +22557,19 @@
             ],
             "title": "Budget"
           },
+          "data_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the run read its data (REQ-UX-RESIL-7): a rerun on restated data is a different result. Null for a run that recorded no manifest.",
+            "title": "Data Read At"
+          },
           "end": {
             "anyOf": [
               {
@@ -22599,6 +22643,18 @@
             ],
             "title": "Interval"
           },
+          "last_verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When verify last checked this run; null if never.",
+            "title": "Last Verified At"
+          },
           "n_failed": {
             "description": "Trials that failed (no finite score).",
             "title": "N Failed",
@@ -22658,6 +22714,12 @@
               }
             ],
             "title": "Seed"
+          },
+          "stale": {
+            "default": false,
+            "description": "The last verify found the score moved or the data under it changed (REQ-LAB-STATE-3). Show it with last_verified_at.",
+            "title": "Stale",
+            "type": "boolean"
           },
           "start": {
             "anyOf": [
@@ -56184,6 +56246,45 @@
         "title": "VapidKeyView",
         "type": "object"
       },
+      "VerifyCheckView": {
+        "description": "One stored check of one result (REQ-LAB-REPRO-7).",
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "report": {
+            "$ref": "#/components/schemas/VerifyReportView"
+          }
+        },
+        "required": [
+          "id",
+          "checked_at",
+          "report"
+        ],
+        "title": "VerifyCheckView",
+        "type": "object"
+      },
+      "VerifyChecksView": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/VerifyCheckView"
+            },
+            "title": "Checks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checks"
+        ],
+        "title": "VerifyChecksView",
+        "type": "object"
+      },
       "VerifyReportView": {
         "properties": {
           "changed_tickers": {
@@ -56207,6 +56308,39 @@
               }
             ],
             "title": "Code Changed"
+          },
+          "code_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code From"
+          },
+          "code_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Note"
+          },
+          "code_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code To"
           },
           "config_changed": {
             "anyOf": [
@@ -56322,6 +56456,11 @@
             ],
             "title": "Score Delta"
           },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
           "stored_score": {
             "anyOf": [
               {
@@ -56340,6 +56479,24 @@
           "tolerance": {
             "title": "Tolerance",
             "type": "number"
+          },
+          "universe_changed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Changed"
+          },
+          "universe_changed_tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Universe Changed Tickers",
+            "type": "array"
           }
         },
         "required": [
@@ -56404,6 +56561,17 @@
           "checked": {
             "title": "Checked",
             "type": "integer"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
           },
           "moved": {
             "items": {
@@ -90384,6 +90552,117 @@
           }
         ],
         "summary": "Start Verify",
+        "tags": [
+          "lab"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/lab/verify/checks": {
+      "get": {
+        "description": "Stored verify checks, newest first: per result, the stored and rerun\nscore, whether it moved, the tickers whose data changed and whether the\ncode changed. Shared like the trial ledger; the tickers a check names\nshow only to the person who ran it and to admins.",
+        "operationId": "listLabVerifyChecks",
+        "parameters": [
+          {
+            "description": "only checks of this run or strategy",
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only checks of this run or strategy",
+              "title": "Target"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyChecksView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Verify Checks",
         "tags": [
           "lab"
         ],

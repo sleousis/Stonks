@@ -581,7 +581,13 @@ def change_status(
         registry = ctx.registry_on(state)
         try:
             report = (
-                evaluate_golive(state, registry, strategy_id, ctx.settings.golive)
+                evaluate_golive(
+                    state,
+                    registry,
+                    strategy_id,
+                    ctx.settings.golive,
+                    production_universe=ctx.settings.production.universe,
+                )
                 if status == "active"
                 else None
             )
