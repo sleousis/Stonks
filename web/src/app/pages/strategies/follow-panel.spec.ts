@@ -32,7 +32,13 @@ describe('FollowPanel', () => {
     );
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    // A followed strategy shows its mute switch, which reads the preferences.
+    controller
+      .match((r) => r.url.split('?')[0] === '/api/notifications/preferences')
+      .forEach((r) => r.flush({ muted_strategies: [] }));
+    controller.verify();
+  });
 
   async function render(subs = [sub({ strategy_id: 'other' })], books = [MAIN, SWING]) {
     fixture = TestBed.createComponent(FollowPanel);
@@ -220,5 +226,26 @@ describe('FollowPanel', () => {
     const el = await render();
     expect(button(el, 'Follow').disabled).toBe(true);
     expect(el.textContent).toContain('Traders and admins only.');
+  });
+
+  // REQ-NOTIF-PREF-2: mute a followed strategy from its page.
+  it('mutes the alerts of a followed strategy', async () => {
+    const el = await render([sub({ strategy_id: 'mom' })]);
+    (await nextRequest(controller, '/api/notifications/preferences')).flush({
+      muted_strategies: [],
+    });
+    await tick();
+    fixture.detectChanges();
+    const mute = el.querySelector<HTMLInputElement>('[data-testid=strategy-mute]')!;
+    expect(mute.checked).toBe(false);
+    expect(mute.getAttribute('role')).toBe('switch');
+    mute.checked = true;
+    mute.dispatchEvent(new Event('change'));
+    const req = await nextRequest(controller, '/api/notifications/strategies/mom/mute', 'PUT');
+    expect(req.request.body).toEqual({ muted: true });
+    req.flush({ muted_strategies: [{ strategy_id: 'mom', until: '9999-12-31T00:00:00Z' }] });
+    await tick();
+    fixture.detectChanges();
+    expect(mute.checked).toBe(true);
   });
 });

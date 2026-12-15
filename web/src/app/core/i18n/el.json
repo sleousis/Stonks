@@ -9570,7 +9570,6 @@
   "Open the lab run": "Άνοιγμα της εκτέλεσης στο εργαστήριο",
   "Recorded": "Καταγεγραμμένη",
   "Urgent notification: {title}": "Επείγουσα ειδοποίηση: {title}",
-  "{n} urgent notifications. Open the Inbox to read them.": "{n} επείγουσες ειδοποιήσεις. Ανοίξτε τα Εισερχόμενα για να τις διαβάσετε.",
   "Last deliveries": "Τελευταίες αποστολές",
   "Could not read your last deliveries": "Δεν ήταν δυνατή η ανάγνωση των τελευταίων αποστολών σας",
   "Loading your last deliveries": "Φόρτωση των τελευταίων αποστολών σας",
@@ -9598,7 +9597,6 @@
   "Alerts are paused until you resume them.": "Οι ειδοποιήσεις είναι σε παύση μέχρι να τις συνεχίσετε.",
   "Alerts are paused until {when}.": "Οι ειδοποιήσεις είναι σε παύση μέχρι {when}.",
   "Alerts are on again.": "Οι ειδοποιήσεις λειτουργούν ξανά.",
-  "Open the Inbox": "Άνοιγμα των Εισερχομένων",
   "Pause alerts": "Παύση ειδοποιήσεων",
   "They still land in the Inbox. Urgent alerts about real money still come.": "Συνεχίζουν να φτάνουν στα Εισερχόμενα. Οι επείγουσες ειδοποιήσεις για πραγματικά χρήματα έρχονται κανονικά.",
   "Resume alerts now": "Συνέχιση ειδοποιήσεων τώρα",
@@ -9619,5 +9617,7 @@
   "The service asked Stonks to slow down.": "Η υπηρεσία ζήτησε από το Stonks να στέλνει πιο αργά.",
   "Stonks could not reach the service.": "Το Stonks δεν μπόρεσε να επικοινωνήσει με την υπηρεσία.",
   "The service had a problem on its side.": "Η υπηρεσία είχε πρόβλημα από τη μεριά της.",
-  "The service did not accept the message.": "Η υπηρεσία δεν δέχτηκε το μήνυμα."
+  "The service did not accept the message.": "Η υπηρεσία δεν δέχτηκε το μήνυμα.",
+  "New urgent notifications: {n}. Open the Inbox to read them.": "Νέες επείγουσες ειδοποιήσεις: {n}. Ανοίξτε τα Εισερχόμενα για να τις διαβάσετε.",
+  "See all notifications": "Όλες οι ειδοποιήσεις"
 }

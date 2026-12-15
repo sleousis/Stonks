@@ -128,7 +128,7 @@ describe('NotificationFeedService', () => {
   it('words several urgent rows as a count', () => {
     expect(urgentAnnouncement([])).toBe('');
     expect(urgentAnnouncement([row(1), row(2)])).toBe(
-      '2 urgent notifications. Open the Inbox to read them.',
+      'New urgent notifications: 2. Open the Inbox to read them.',
     );
   });
 

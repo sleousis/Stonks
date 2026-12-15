@@ -584,8 +584,8 @@ describe('NotificationPrefs', () => {
     const css = componentCss(NotificationPrefs);
     expect(css).toMatch(/@media \(max-width: ?30rem\)/);
     const narrow = css.slice(css.search(/@media \(max-width: ?30rem\)/));
-    expect(narrow).toMatch(/\.grid tr[^{]*\{[^}]*display: ?block/);
-    expect(narrow).toMatch(/\.cell-channel\s*\{[^}]*display: ?inline/);
+    expect(narrow).toMatch(/\.grid(\[[^\]]*\])?\s+tr[^{]*\{[^}]*display: ?block/);
+    expect(narrow).toMatch(/\.cell-channel(\[[^\]]*\])?\s*\{[^}]*display: ?inline/);
   });
 
   // REQ-NOTIF-PREF-14

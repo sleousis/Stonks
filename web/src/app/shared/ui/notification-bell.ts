@@ -96,7 +96,7 @@ export function pausedLine(until: string | null | undefined): string {
         [attr.aria-label]="'Notifications' | t"
       >
         <a class="row-button inbox" routerLink="/notifications" (click)="close()">
-          {{ 'Open the Inbox' | t }}
+          {{ 'See all notifications' | t }}
           @if (count() > 0) {
             <span class="state">{{ '{n} unread' | t: { n: count() } }}</span>
           }

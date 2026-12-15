@@ -105,7 +105,7 @@ describe('NotificationBell', () => {
       'Until I resume',
     ]);
     choices[2].click();
-    const put = await nextRequest(http, '/api/notifications/pause');
+    const put = await nextRequest(http, '/api/notifications/pause', 'PUT');
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toEqual({ pause: 'next_open' });
     put.flush({ paused_until: '2026-01-06T14:30:00Z' });
@@ -122,7 +122,7 @@ describe('NotificationBell', () => {
     fixture.detectChanges();
     expect(el.querySelector('.paused')?.textContent).toContain('until you resume them');
     el.querySelector<HTMLButtonElement>('.pause button')!.click();
-    const resume = await nextRequest(http, '/api/notifications/pause');
+    const resume = await nextRequest(http, '/api/notifications/pause', 'PUT');
     expect(resume.request.body).toEqual({ pause: null });
     resume.flush({ paused_until: null });
     await tick();

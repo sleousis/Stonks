@@ -29,7 +29,7 @@ export function urgentAnnouncement(rows: readonly FeedItemView[]): string {
   if (rows.length === 1) {
     return t('Urgent notification: {title}', { title: privateText(t(rows[0].title)) });
   }
-  return t('{n} urgent notifications. Open the Inbox to read them.', { n: rows.length });
+  return t('New urgent notifications: {n}. Open the Inbox to read them.', { n: rows.length });
 }
 
 /**
