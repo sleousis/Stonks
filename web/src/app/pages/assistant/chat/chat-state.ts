@@ -1189,7 +1189,11 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
       summary: target.summary ?? carried ?? null,
       ending:
         (meta['ending'] as Ending | undefined) ??
-        (m.status === 'stopped' ? 'stopped' : target.ending),
+        (m.status === 'stopped'
+          ? 'stopped'
+          : m.status === 'interrupted'
+            ? 'interrupted'
+            : target.ending),
       error: (meta['error'] as ChatMessage['error']) ?? target.error,
       grounding: (meta['grounding'] as Grounding | undefined) ?? target.grounding,
       outcome: (meta['outcome'] as Outcome | undefined) ?? target.outcome,

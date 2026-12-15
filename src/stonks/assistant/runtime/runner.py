@@ -37,7 +37,7 @@ from stonks.assistant.chat_loop import (
     TurnState,
 )
 from stonks.assistant.chat_store import ChatStore, now_iso
-from stonks.assistant.errors import Failure, classify, detail
+from stonks.assistant.errors import Failure, classify, detail, detail_with_fix
 from stonks.assistant.errors import failure as failure_of
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ModelError, ToolCall
@@ -446,14 +446,14 @@ class AssistantRuntime:
                 ending, error = "refused", failure_of("session_revoked")
             else:
                 ending, error = "refused", classify(failure)
-            error_detail = detail(failure)
+            error_detail = detail_with_fix(failure, error)
             # every failure is in the server log with its turn (CHAT-FAIL-33)
             _log.error(
                 "assistant.turn_failed",
                 turn_id=plan.turn_id,
                 conversation_id=plan.conversation_id,
                 code=error.code,
-                error=error_detail,
+                error=detail(failure),
                 model_error=isinstance(failure, ModelError),
             )
         else:

@@ -11,7 +11,8 @@ model makes the server unload one and load the other, which takes about
   first-out queue (CHAT-MODEL-25). Turns on the loaded model run side by
   side; a switch waits until the running turns end, so it never cuts
   another person's answer (CHAT-MODEL-9). Scheduled work (briefings, the
-  research loop) never starts a switch while a person waits (CHAT-MODEL-28).
+  research loop) never starts a switch while a person waits (CHAT-MODEL-28),
+  and its calls wait while a person's call runs or waits (CHAT-FAIL-10).
 - A switch is a record with an id and the time of each phase (waiting,
   unloading, loading, warming, then ready, failed, cancelled or
   interrupted), stored in ``assistant_model_switches`` and published to
@@ -948,6 +949,17 @@ class ModelSlot:
                     self._refreshing = True
                     loop.create_task(self._refresh_then_pump())
                     break
+                if entry.kind == "background":
+                    waiting = any(e.interactive for e in list(self._queue)[1:])
+                    if waiting and id(entry) not in moved:
+                        # a person's call goes first (CHAT-FAIL-10, CHAT-MODEL-28)
+                        self._queue.popleft()
+                        last = max(i for i, e in enumerate(self._queue) if e.interactive)
+                        self._queue.insert(last + 1, entry)
+                        moved.add(id(entry))
+                        continue
+                    if waiting or any(t.interactive for t in self._leases.values()):
+                        break  # scheduled work waits while a person's call runs
                 if entry.model == "":  # unload everything
                     needs = not (self._known and self._loaded is None)
                 else:
@@ -959,17 +971,6 @@ class ModelSlot:
                         self._end(entry.switch, "ready")
                     else:
                         self._grant(entry)
-                    continue
-                if (
-                    entry.kind == "background"
-                    and id(entry) not in moved
-                    and any(e.interactive for e in list(self._queue)[1:])
-                ):
-                    # scheduled work never starts a switch while a person waits
-                    self._queue.popleft()
-                    last = max(i for i, e in enumerate(self._queue) if e.interactive)
-                    self._queue.insert(last + 1, entry)
-                    moved.add(id(entry))
                     continue
                 if self._leases:
                     break  # the switch waits for the running turns (CHAT-MODEL-9)
