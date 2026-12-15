@@ -367,6 +367,12 @@ class OrderDraftService:
                         + (f": {gate.reason}" if gate.reason else " (research only)")
                     )
                 self._paper_until_soak(state, pid)
+                # the instrument check a manual order runs first (CHAT-SAFE-11)
+                why = self._manual.scope_refusal(
+                    principal, pid, body.ticker, body.side, body.quantity
+                )
+                if why is not None:
+                    raise ConflictError(f"This portfolio cannot trade it: {why}.")
             with self._ctx.lake() as lake, state.transaction():
                 try:
                     draft, _ = create_draft(

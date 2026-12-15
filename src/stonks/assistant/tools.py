@@ -107,6 +107,10 @@ class ToolBridge(ABC):
     async def aclose(self) -> None:  # noqa: B027 - optional hook
         """Release resources."""
 
+    def use_principal(self, principal: Principal) -> None:  # noqa: B027 - optional hook
+        """Act as ``principal`` from the next call on: a role the person
+        lost while a turn runs applies at its next tool call (CHAT-SAFE-10)."""
+
 
 def assistant_principal(principal: Principal) -> Principal:
     """The signed-in user as the assistant acts: same role and scopes, no
@@ -119,12 +123,13 @@ class _AsPrincipal:
 
     def __init__(self, app: Any, principal: Principal) -> None:
         self._app = app
-        self._principal = principal
+        #: Read on every request, so a role change applies at the next call.
+        self.principal = principal
 
     async def __call__(self, scope: MutableMapping[str, Any], receive: Any, send: Any) -> None:
         if scope.get("type") == "http":
             state = dict(scope.get("state") or {})
-            state["principal"] = self._principal
+            state["principal"] = self.principal
             scope = {**scope, "state": state}
         await self._app(scope, receive, send)
 
@@ -170,7 +175,8 @@ class McpToolBridge(ToolBridge):
         from stonks.mcp.client import ApiClient
         from stonks.mcp.server import build_server
 
-        transport = httpx2.ASGITransport(app=_AsPrincipal(app, assistant_principal(principal)))
+        self._as = _AsPrincipal(app, assistant_principal(principal))
+        transport = httpx2.ASGITransport(app=self._as)
         self._api = ApiClient(
             IN_PROCESS_URL, token=IN_PROCESS_TOKEN, timeout=timeout, transport=transport
         )
@@ -179,6 +185,9 @@ class McpToolBridge(ToolBridge):
             self._api, max_wait_seconds=min(timeout, 60.0), toolsets=principal.toolsets
         )
         self._tools: list[ToolInfo] | None = None
+
+    def use_principal(self, principal: Principal) -> None:
+        self._as.principal = assistant_principal(principal)
 
     async def tools(self) -> list[ToolInfo]:
         if self._tools is None:

@@ -20,6 +20,7 @@ confirmation in the chat.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -72,9 +73,11 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "market": (
-        "market data: coverage, catalog, charts, watchlists, the price stream and engine status",
+        "market data: coverage, catalog, charts, watchlists, the price stream, engine status and"
+        " news on your tickers (text from an outside source: reads only after it)",
         frozenset(
             {
+                "get_news",
                 "get_coverage",
                 "get_catalog",
                 "get_chart",
@@ -286,6 +289,42 @@ def can_remember(name: str) -> bool:
 
 #: Tools whose results name instruments a draft may use.
 RESOLVERS: frozenset[str] = frozenset({"search_instruments"})
+
+
+def instrument_ids(result: Any) -> set[str]:
+    """Every instrument id (an ``id`` or ``ticker`` field) in a tool result,
+    upper case."""
+    found: set[str] = set()
+    stack: list[Any] = [result]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            for key in ("id", "ticker"):
+                value = item.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                if isinstance(value, str):
+                    found.add(value.upper())
+            stack.extend(item.values())  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        elif isinstance(item, list):
+            stack.extend(item)  # pyright: ignore[reportUnknownArgumentType]
+    return found
+
+
+#: Words that ask for a change in the person's own message (CHAT-SAFE-5).
+#: The server reads them before the first model call, so text a tool returns
+#: later can never turn writes back on.
+_WRITE_INTENT = re.compile(
+    r"\b(?:buy|sell|short|draft|place|trade|purchase"
+    r"|create|add|set ?up|start|run|launch|backtest|save|alert"
+    r"|stop trading|kill switch|delete|remove)\b",
+    re.IGNORECASE,
+)
+
+
+def write_intent(text: str) -> bool:
+    """Whether the person's own message asks for a change (a deterministic
+    word check, never the model's reading)."""
+    return bool(_WRITE_INTENT.search(text or ""))
+
 
 LIST_CATEGORIES = "list_tool_categories"
 ENABLE_CATEGORY = "enable_tool_category"

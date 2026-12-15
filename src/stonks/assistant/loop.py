@@ -825,18 +825,4 @@ def _untrusted(message: ChatMessage) -> ChatMessage:
     )
 
 
-def _instrument_ids(result: Any) -> set[str]:
-    """Every instrument id (an ``id`` or ``ticker`` field) in a tool result."""
-    found: set[str] = set()
-    stack: list[Any] = [result]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, dict):
-            for key in ("id", "ticker"):
-                value = item.get(key)
-                if isinstance(value, str):
-                    found.add(value.upper())
-            stack.extend(item.values())
-        elif isinstance(item, list):
-            stack.extend(item)
-    return found
+_instrument_ids = catalog.instrument_ids

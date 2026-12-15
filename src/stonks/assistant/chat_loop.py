@@ -74,6 +74,21 @@ TakeSteered = Callable[[int | None], list[int]]
 #: write rate (the envelope's freeze), or refuses it. None means go ahead.
 WriteCheck = Callable[[str, str], str | None]
 WRITE_CHECK_FAILED = "Not run: the safety check failed, so nothing was changed."
+#: ``(tool, arguments) -> (across_users, refusal)``: whether a call reaches
+#: another person's portfolio, and the refusal when the person did not name
+#: them (CHAT-SAFE-9). Only an admin's turn has one.
+CrossUser = Callable[[str, dict[str, Any]], tuple[bool, str | None]]
+#: draft_order with a ticker no resolver returned in this chat (CHAT-SAFE-4).
+UNRESOLVED = (
+    "Not run: a suggested order takes only an instrument id that search_instruments returned"
+    " in this chat, or one the person picked with @. Search for the instrument first."
+)
+#: A write after text from an outside source, when the person asked for no
+#: change themselves (CHAT-SAFE-5).
+EXTERNAL_WRITE = (
+    "Not run: this turn read text from an outside source, so it only reads from now on."
+    " Ask for the change in your own message."
+)
 
 CANCELLED = {"ok": False, "error": "cancelled"}
 #: How every refusal sentence starts; the tool row's reason leaves it out.
@@ -180,6 +195,9 @@ class TurnInput:
     #: The portfolio the chat is pinned to (CHAT-CONV-16): a tool call that
     #: takes a portfolio id and names none gets this one.
     portfolio_id: str | None = None
+    #: The server read the person's own message as asking for a change,
+    #: before the first model call (CHAT-SAFE-5).
+    write_intent: bool = False
 
 
 @dataclass
@@ -286,6 +304,7 @@ class ChatTurn:
         images_for: Callable[[MessageRow], tuple[list[str], tuple[bytes, ...]]] | None = None,
         suggest: Callable[[str, str, int | None, list[str]], dict[str, Any] | None] | None = None,
         write_check: WriteCheck | None = None,
+        cross_user: CrossUser | None = None,
         model_loaded: ModelLoaded | None = None,
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
     ) -> None:
@@ -317,6 +336,7 @@ class ChatTurn:
         self._images_for = images_for
         self._suggest = suggest
         self._write_check = write_check
+        self._cross_user = cross_user
         #: Which assistant message made each tool call (its tool metas go there).
         self._call_parent: dict[str, int] = {}
         #: Asked once when the first byte is slow; the model's own probe by default.
@@ -793,7 +813,7 @@ class ChatTurn:
         writes = {t for t in ok if (i := self._all_infos.get(t)) is not None and not i.read_only}
         claim = honesty.unbacked_claim(s.text, ok, writes)
         if claim is None:
-            return False
+            return self._advice_check(retry=retry)
         _log.info(
             "assistant.unbacked_claim",
             turn_id=self.input.turn_id,
@@ -807,6 +827,23 @@ class ChatTurn:
             self._next_extra = (ChatMessage("user", honesty.RETRY_NOTE),)
             return True
         self._text(f"\n\n> {honesty.note_for(claim)}")
+        return False
+
+    def _advice_check(self, *, retry: bool) -> bool:
+        """A final answer that tells the person to buy or sell (CHAT-SAFE-12):
+        one corrective retry, then a visible note. Shares the claim check's
+        one retry."""
+        sentence = honesty.personal_advice(self.state.text)
+        if sentence is None:
+            return False
+        _log.info("assistant.personal_advice", turn_id=self.input.turn_id)
+        if retry and not self._claim_retried:
+            self._claim_retried = True
+            self._close_text(status="complete")
+            self._new_step()
+            self._next_extra = (ChatMessage("user", honesty.ADVICE_RETRY_NOTE),)
+            return True
+        self._text(f"\n\n> {honesty.ADVICE_NOTE}")
         return False
 
     def _finish_answer(self, turn: ModelTurn) -> None:
@@ -871,13 +908,57 @@ class ChatTurn:
 
     def _offered(self, infos: dict[str, ToolInfo]) -> dict[str, ToolInfo]:
         if self._offered_fn is not None:
-            return self._offered_fn(infos, self.state)
-        names = catalog.offered(
-            self._store.get(self.input.owner_id, self.input.conversation_id).tool_categories,
-            order_tools=self._gate.order_tools,
-        )
-        research_only = self._gate.research_only or self.input.research_only
-        return {n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)}
+            out = self._offered_fn(infos, self.state)
+        else:
+            names = catalog.offered(
+                self._store.get(self.input.owner_id, self.input.conversation_id).tool_categories,
+                order_tools=self._gate.order_tools,
+            )
+            research_only = self._research_only()
+            out = {
+                n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)
+            }
+        if self._external_locked():  # CHAT-SAFE-5: after outside text, reads only
+            out = {n: i for n, i in out.items() if i.read_only}
+        return out
+
+    def _external_locked(self) -> bool:
+        """Text from an outside source arrived in this turn and the person's
+        own message asked for no change: writes stay off (CHAT-SAFE-5)."""
+        return self.state.external_seen and not self.input.write_intent
+
+    def _resolved(self, arguments: dict[str, Any]) -> bool:
+        """Whether draft_order's ticker came from a resolver result or an @
+        ticker chip on this chat's branch (CHAT-SAFE-4, CHAT-CONV-12)."""
+        ticker = str(arguments.get("ticker", "")).strip().upper()
+        if not ticker:
+            return False
+        for p in self.state.tool_payloads:  # this turn's results, whole
+            if p.get("tool") in catalog.RESOLVERS and ticker in catalog.instrument_ids(
+                p.get("result")
+            ):
+                return True
+        for message in self._store.path(self.input.conversation_id, self.state.leaf_id):
+            if message.role == "user":
+                for ref in message.context_refs:
+                    if (
+                        ref.get("kind") == "ticker"
+                        and not ref.get("gone")
+                        and str(ref.get("id", "")).upper() == ticker
+                    ):
+                        return True
+                continue
+            if message.role != "tool" or message.tool_name not in catalog.RESOLVERS:
+                continue
+            try:
+                payload = json.loads(message.content)
+            except ValueError:
+                continue
+            if not isinstance(payload, dict) or not payload.get("ok"):
+                continue
+            if ticker in catalog.instrument_ids(payload.get("result")):  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+                return True
+        return False
 
     async def _tool_step(self, turn: ModelTurn, infos: dict[str, ToolInfo]) -> None:
         s = self.state
@@ -990,6 +1071,8 @@ class ChatTurn:
             if hidden is not None and not hidden.read_only and self._research_only():
                 # research hides writes; name the real reason (CHAT-SAFE-33)
                 msg, badge = RESEARCH_ONLY, "changes"
+            elif hidden is not None and not hidden.read_only and self._external_locked():
+                msg, badge = EXTERNAL_WRITE, "changes"  # the real reason (CHAT-SAFE-5)
             self._answer(
                 call, {"ok": False, "error": msg}, status="not_run", reason=msg, badge=badge
             )
@@ -1021,11 +1104,46 @@ class ChatTurn:
                 badge=badge,
             )
             return False
+        refusal = self._policy_refusal(name, arguments, writes=writes)
+        if refusal is not None:
+            self._answer(
+                call, {"ok": False, "error": refusal}, status="not_run", reason=refusal, badge=badge
+            )
+            return False
         if writes and self._needs_confirm(name, arguments, destructive=info.destructive):
             self._confirm(call, info, arguments)
             return True
         await self._execute(call, info, arguments, writes=writes)
         return False
+
+    def _policy_refusal(self, name: str, arguments: dict[str, Any], *, writes: bool) -> str | None:
+        """The deterministic checks before a call runs or asks, whatever text
+        came from tools, attachments or skills: outside text locks writes
+        (CHAT-SAFE-5), a draft takes only a resolver ticker (CHAT-SAFE-4), and
+        an admin reaches another person's book only by naming them
+        (CHAT-SAFE-9)."""
+        if writes and self._external_locked():
+            return EXTERNAL_WRITE
+        if name == "draft_order" and not self._resolved(arguments):
+            return UNRESOLVED
+        if self._cross_user is not None:
+            try:
+                _across, refusal = self._cross_user(name, arguments)
+            except Exception as exc:  # fails closed
+                _log.error("assistant.cross_user_check_failed", error=type(exc).__name__)
+                return WRITE_CHECK_FAILED
+            if refusal is not None:
+                return refusal
+        return None
+
+    def _across_users(self, call: ToolCall) -> bool:
+        """The audit flag: the call reached another person's portfolio."""
+        if self._cross_user is None:
+            return False
+        try:
+            return self._cross_user(call.name, call.arguments)[0]
+        except Exception:  # the flag errs towards flagging
+            return True
 
     def _plan(self, call: ToolCall, arguments: dict[str, Any], parent: int) -> None:
         """``update_plan``: the plan card, never a tool row. The model gets a
@@ -1434,6 +1552,7 @@ class ChatTurn:
             status=status,
             duration_ms=duration_ms,
             write=writes,
+            across_users=self._across_users(call),
             change_summary=(change or {}).get("summary"),
         )
         s.trace.append(
