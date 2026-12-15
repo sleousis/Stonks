@@ -80,7 +80,15 @@ def test_create_list_show_members_refresh_delete(runner, env):
 
     members = _run(runner, "universe", "members", "mine", "--as-of", "2026-01-02")
     assert members.exit_code == 0
-    assert members.output.split() == ["FLAT.US", "UP.US"]
+    assert members.stdout.split() == ["FLAT.US", "UP.US"]
+    assert members.stderr.strip() == "2 members on 2026-01-02"
+    # REQ-UNIV-SET-14: without a date the default is the UTC date, labelled.
+    today = _run(runner, "universe", "members", "mine")
+    assert today.stderr.strip().endswith("(today in UTC)")
+
+    coverage = _run(runner, "universe", "coverage", "mine")
+    assert coverage.exit_code == 0, coverage.output
+    assert "members per year against 2 today" in coverage.output
 
     assert _run(runner, "universe", "delete", "mine").exit_code == 2  # needs --yes
     assert _run(runner, "universe", "delete", "mine", "--yes").exit_code == 0

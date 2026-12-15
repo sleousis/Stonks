@@ -96,7 +96,12 @@
     </div>
     <div class="fact">
       <dt>{{ 'Last refresh' | t }}</dt>
-      <dd class="num">{{ u.refreshed_at ? (u.refreshed_at | dateTime) : ('Never' | t) }}</dd>
+      <dd>
+        <span class="num">{{ u.refreshed_at ? (u.refreshed_at | dateTime) : ('Never' | t) }}</span>
+        @if (u.refreshed_at) {
+          <span class="zone">{{ 'Your time, {zone}' | t: { zone } }}</span>
+        }
+      </dd>
     </div>
     <div class="fact">
       <dt>{{ 'Id' | t }}</dt>
@@ -118,6 +123,17 @@
             ? ('The members are still those of the last good refresh, {date}.'
               | t: { date: (u.refreshed_at | dateTime) })
             : ('It has never refreshed, so it has no members yet.' | t)
+        }}
+      </p>
+    </div>
+  }
+  @if (u.stale && !u.refresh_failed_at) {
+    <div class="callout notice out-of-date" data-tone="warn" role="status">
+      <p>
+        <strong>{{ 'The members may be out of date.' | t }}</strong>
+        {{
+          'It has not refreshed for two market days or more. Lab runs and the trading run still use the members of {date}.'
+            | t: { date: (u.refreshed_at | dateTime) }
         }}
       </p>
     </div>
@@ -299,76 +315,126 @@
         }
       </section>
 
-      <!-- Members on a date --------------------------------------------------->
-      <section
-        *appSection
-        class="page-section section-flush members"
-        aria-labelledby="members-title"
-      >
-        <div class="section-head">
-          <h2 id="members-title">{{ 'Members on a date' | t }}</h2>
-          @if (members.hasValue()) {
-            <span class="muted num-text">{{
-              '{n} on {date}'
-                | t
-                  : {
-                      n: (members.value().count | num: { digits: 0 }),
-                      date: day(members.value().as_of),
-                    }
-            }}</span>
+      <div class="side-stack">
+        <!-- Members on a date --------------------------------------------------->
+        <section
+          *appSection
+          class="page-section section-flush members"
+          aria-labelledby="members-title"
+        >
+          <div class="section-head">
+            <h2 id="members-title">{{ 'Members on a date' | t }}</h2>
+            @if (members.hasValue()) {
+              <span class="muted num-text">{{ membersLine() }}</span>
+            }
+          </div>
+          <div class="section-body date-row">
+            <div class="field">
+              <label for="m-date">{{ 'Date' | t }}</label>
+              <input
+                id="m-date"
+                class="input"
+                type="date"
+                aria-describedby="m-date-hint"
+                [value]="asOf()"
+                (change)="asOf.set($any($event.target).value)"
+              />
+              <p id="m-date-hint" class="hint">
+                {{ 'A calendar day. Today is your date in {zone}.' | t: { zone } }}
+              </p>
+            </div>
+            <div class="field">
+              <label for="m-find">{{ 'Find a ticker' | t }}</label>
+              <input
+                id="m-find"
+                class="input"
+                type="search"
+                [placeholder]="'e.g. AAPL' | t"
+                autocapitalize="characters"
+                spellcheck="false"
+                [value]="find()"
+                (input)="find.set($any($event.target).value)"
+              />
+            </div>
+          </div>
+          @if (members.error(); as err) {
+            <app-error-state
+              [title]="'Could not load members' | t"
+              [error]="err"
+              (retry)="members.reload()"
+            />
+          } @else if (!members.hasValue()) {
+            <app-loading-state [label]="'Loading members' | t" [rows]="3" />
+          } @else if (members.value().tickers.length === 0) {
+            <app-empty-state
+              [title]="'No members on this date' | t"
+              [message]="
+                'Refresh the universe to build its membership, or pick a date inside its window.'
+                  | t
+              "
+            />
+          } @else {
+            <app-data-table
+              [caption]="'Members on this date' | t"
+              [rows]="memberRows()"
+              [columns]="memberColumns"
+              [rowKey]="memberKey"
+              [pageSize]="membersPageSize"
+              [emptyMessage]="'No member matches.' | t"
+            />
           }
-        </div>
-        <div class="section-body date-row">
-          <div class="field">
-            <label for="m-date">{{ 'Date' | t }}</label>
-            <input
-              id="m-date"
-              class="input"
-              type="date"
-              [value]="asOf()"
-              (change)="asOf.set($any($event.target).value)"
-            />
+        </section>
+
+        <!-- Members per year (REQ-UNIV-SET-20) --------------------------------->
+        <section
+          *appSection
+          class="page-section section-flush coverage"
+          aria-labelledby="coverage-title"
+        >
+          <div class="section-head">
+            <h2 id="coverage-title">{{ 'Members per year' | t }}</h2>
+            @if (coverage.hasValue() && coverage.value().expected) {
+              <span class="muted num-text">{{
+                'against {n} today' | t: { n: (coverage.value().expected | num: { digits: 0 }) }
+              }}</span>
+            }
           </div>
-          <div class="field">
-            <label for="m-find">{{ 'Find a ticker' | t }}</label>
-            <input
-              id="m-find"
-              class="input"
-              type="search"
-              [placeholder]="'e.g. AAPL' | t"
-              autocapitalize="characters"
-              spellcheck="false"
-              [value]="find()"
-              (input)="find.set($any($event.target).value)"
+          @if (coverage.error(); as err) {
+            <app-error-state
+              [title]="'Could not count the members per year' | t"
+              [error]="err"
+              (retry)="coverage.reload()"
             />
-          </div>
-        </div>
-        @if (members.error(); as err) {
-          <app-error-state
-            [title]="'Could not load members' | t"
-            [error]="err"
-            (retry)="members.reload()"
-          />
-        } @else if (!members.hasValue()) {
-          <app-loading-state [label]="'Loading members' | t" [rows]="3" />
-        } @else if (members.value().tickers.length === 0) {
-          <app-empty-state
-            [title]="'No members on this date' | t"
-            [message]="
-              'Refresh the universe to build its membership, or pick a date inside its window.' | t
-            "
-          />
-        } @else {
-          <app-data-table
-            [caption]="'Members on this date' | t"
-            [rows]="memberRows()"
-            [columns]="memberColumns"
-            [rowKey]="memberKey"
-            [pageSize]="membersPageSize"
-            [emptyMessage]="'No member matches.' | t"
-          />
-        }
-      </section>
+          } @else if (!coverage.hasValue()) {
+            <app-loading-state [label]="'Counting members per year' | t" [rows]="3" />
+          } @else if (!coverage.value().expected) {
+            <app-empty-state
+              compact
+              [title]="'Nothing to count yet' | t"
+              [message]="'Refresh the universe to build its membership.' | t"
+            />
+          } @else {
+            @if (coverage.value().thin_until; as year) {
+              <p class="callout notice thin" data-tone="warn" role="status">
+                {{
+                  'The history names fewer members going back. Backtests up to {year} may favour the names that survived.'
+                    | t: { year }
+                }}
+              </p>
+            }
+            <p class="muted intro history-intro">
+              {{ 'Members on 30 June of each year, against the members today.' | t }}
+            </p>
+            <app-data-table
+              [caption]="'Members per year' | t"
+              [rows]="coverageRows()"
+              [columns]="coverageColumns"
+              [rowKey]="coverageKey"
+              [pageSize]="membersPageSize"
+            />
+          }
+        </section>
+      </div>
     </div>
 
     <!-- Ensure data ---------------------------------------------------------->

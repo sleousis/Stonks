@@ -13913,6 +13913,34 @@ export type MeView = {
 };
 
 /**
+ * MembersInYear
+ *
+ * How many members the history names on one day of a year.
+ */
+export type MembersInYear = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Members
+     */
+    members: number;
+    /**
+     * Share
+     */
+    share?: number | null;
+    /**
+     * Thin
+     */
+    thin?: boolean;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
  * MembershipSpanView
  *
  * One stretch of membership: a member from ``start_date`` up to the
@@ -30230,6 +30258,38 @@ export type UndoEffect = {
 };
 
 /**
+ * UniverseCoverage
+ *
+ * Members per year against the expected count (REQ-UNIV-SET-20).
+ *
+ * A history that names fewer members going back (an index source that
+ * only knows today's names, or a short changes list) biases a backtest
+ * towards survivors (P14).
+ */
+export type UniverseCoverage = {
+    /**
+     * Expected
+     */
+    expected?: number | null;
+    /**
+     * Thin Until
+     */
+    thin_until?: number | null;
+    /**
+     * Universe Id
+     */
+    universe_id: string;
+    /**
+     * Warning
+     */
+    warning?: string | null;
+    /**
+     * Years
+     */
+    years?: Array<MembersInYear>;
+};
+
+/**
  * UniverseCreate
  */
 export type UniverseCreate = {
@@ -30287,6 +30347,10 @@ export type UniverseMembers = {
      * As Of
      */
     as_of: string;
+    /**
+     * As Of Default
+     */
+    as_of_default?: boolean;
     /**
      * Count
      */
@@ -30469,6 +30533,14 @@ export type UniverseView = {
     spec: {
         [key: string]: unknown;
     };
+    /**
+     * Stale
+     */
+    stale?: boolean;
+    /**
+     * Stale Reason
+     */
+    stale_reason?: string | null;
     /**
      * Trading
      */
@@ -61282,6 +61354,52 @@ export type UpdateUniverseResponses = {
 };
 
 export type UpdateUniverseResponse = UpdateUniverseResponses[keyof UpdateUniverseResponses];
+
+export type GetUniverseCoverageData = {
+    body?: never;
+    path: {
+        /**
+         * Universe Id
+         */
+        universe_id: string;
+    };
+    query?: never;
+    url: '/api/universes/{universe_id}/coverage';
+};
+
+export type GetUniverseCoverageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetUniverseCoverageError = GetUniverseCoverageErrors[keyof GetUniverseCoverageErrors];
+
+export type GetUniverseCoverageResponses = {
+    /**
+     * Successful Response
+     */
+    200: UniverseCoverage;
+};
+
+export type GetUniverseCoverageResponse = GetUniverseCoverageResponses[keyof GetUniverseCoverageResponses];
 
 export type EnsureUniverseDataData = {
     body: EnsureDataRequest;

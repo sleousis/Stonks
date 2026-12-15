@@ -33,6 +33,7 @@ from stonks.core.progress import plan, step
 from stonks.ingest.ensure import DataEnsurer, EnsureReport, EnsureSettings
 from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.logging import get_logger
+from stonks.scheduling.calendar import US_CALENDAR, MarketCalendar, get_calendar
 from stonks.universes import (
     UniverseDefinition,
     UniverseKind,
@@ -43,6 +44,7 @@ from stonks.universes.base import EARLIEST, UNIVERSE_ID_PATTERN
 from stonks.universes.index_import import parse_index_history
 from stonks.universes.membership_audit import MemberDiff, membership_details
 from stonks.universes.providers.static_list import parse_list_csv
+from stonks.universes.staleness import universe_staleness
 from stonks.universes.usage import UniverseUse, UseKind, describe_uses, universe_uses
 
 UNIVERSE_REFRESH_JOB = "universe_refresh"
@@ -79,6 +81,12 @@ class UniverseView(BaseModel):
     #: plain words. The members are still those of ``refreshed_at``.
     refresh_failed_at: UtcDatetime | None = None
     refresh_error: str | None = None
+    #: The members are out of date (REQ-UNIV-SET-26): the last refresh is
+    #: older than two NYSE session closes, or it did not finish. A universe
+    #: never refreshed is not stale, it has no members yet.
+    stale: bool = False
+    #: Why it is stale, in plain words.
+    stale_reason: str | None = None
 
 
 class UniverseUser(BaseModel):
@@ -181,9 +189,47 @@ class ExchangeView(BaseModel):
 
 class UniverseMembers(BaseModel):
     universe_id: str
+    #: The calendar day the members are read for (membership spans are
+    #: calendar dates, not sessions).
     as_of: date
     tickers: list[str]
     count: int
+    #: No date was asked, so ``as_of`` is today's date in UTC
+    #: (REQ-UNIV-SET-14). Before 01:00 in Berlin that is still yesterday, so
+    #: a transport that shows the date says it is the UTC date.
+    as_of_default: bool = False
+
+
+class MembersInYear(BaseModel):
+    """How many members the history names on one day of a year."""
+
+    year: int
+    #: The day counted: 30 June, or today in the current year.
+    as_of: date
+    members: int
+    #: ``members`` over ``expected``; ``None`` without an expected count.
+    share: float | None = None
+    #: Fewer than :data:`THIN_SHARE` of the expected count.
+    thin: bool = False
+
+
+class UniverseCoverage(BaseModel):
+    """Members per year against the expected count (REQ-UNIV-SET-20).
+
+    A history that names fewer members going back (an index source that
+    only knows today's names, or a short changes list) biases a backtest
+    towards survivors (P14)."""
+
+    universe_id: str
+    #: The count a full history should name each year: today's members.
+    expected: int | None = None
+    #: Oldest year first.
+    years: list[MembersInYear] = Field(default_factory=list)
+    #: The latest year whose count is thin; every year before it is
+    #: suspect too. ``None`` when no year is thin.
+    thin_until: int | None = None
+    #: A plain sentence when the history thins out going back.
+    warning: str | None = None
 
 
 class UniverseRefreshView(BaseModel):
@@ -233,13 +279,82 @@ class IndexHistoryView(BaseModel):
     changes: int
 
 
+#: A year's count below this share of the expected count is thin (SET-20).
+THIN_SHARE = 0.9
+#: The most years a coverage report counts back.
+MAX_COVERAGE_YEARS = 60
+
+
+def _refresh_calendar() -> MarketCalendar | None:
+    """The calendar the daily ``universes_refresh`` job follows (after the
+    NYSE close). ``None`` when it cannot be built: weekdays stand in."""
+    try:
+        return get_calendar(US_CALENDAR)
+    except Exception as exc:  # never fail a page over a calendar
+        _log.warning("universes.calendar_unavailable", error=str(exc)[:200])
+        return None
+
+
 def _view(
     d: UniverseDefinition,
     access: dict[str, Any] | None = None,
     failure: tuple[datetime, str] | None = None,
 ) -> UniverseView:
     failed = {"refresh_failed_at": failure[0], "refresh_error": failure[1]} if failure else {}
-    return UniverseView(**d.model_dump(), **(access or {}), **failed)
+    staleness = universe_staleness(
+        d.refreshed_at, failure[0] if failure else None, SYSTEM_CLOCK.now(), _refresh_calendar
+    )
+    return UniverseView(
+        **d.model_dump(),
+        **(access or {}),
+        **failed,
+        stale=staleness.stale,
+        stale_reason=staleness.reason,
+    )
+
+
+def coverage_days(first: date | None, today_: date) -> list[date]:
+    """The day counted per year: 30 June of every year from ``first`` (the
+    earliest dated change) to this year, today in this year when 30 June
+    is still ahead."""
+    start = first.year if first is not None else today_.year
+    start = max(start, today_.year - MAX_COVERAGE_YEARS + 1)
+    return [min(date(y, 6, 30), today_) for y in range(start, today_.year + 1)]
+
+
+def coverage_of(universe_id: str, counts: dict[date, int]) -> UniverseCoverage:
+    """Each year's count against today's count, the expected one."""
+    days = sorted(counts)
+    expected = counts[days[-1]] if days else None
+    years: list[MembersInYear] = []
+    for day in days:
+        n = counts[day]
+        share = n / expected if expected else None
+        years.append(
+            MembersInYear(
+                year=day.year,
+                as_of=day,
+                members=n,
+                share=None if share is None else round(share, 4),
+                thin=share is not None and share < THIN_SHARE,
+            )
+        )
+    thin = [y for y in years if y.thin]
+    warning = None
+    if thin and expected:
+        worst = min(thin, key=lambda y: y.members)
+        warning = (
+            f"The history thins out going back: it names {worst.members:,} members in "
+            f"{worst.year} against {expected:,} today. Backtests before {thin[-1].year + 1} "
+            "may favour the names that survived."
+        )
+    return UniverseCoverage(
+        universe_id=universe_id,
+        expected=expected,
+        years=years,
+        thin_until=thin[-1].year if thin else None,
+        warning=warning,
+    )
 
 
 def _spec_of(d: UniverseDefinition) -> dict[str, Any]:
@@ -480,8 +595,23 @@ class UniverseService:
             self._definition(UniverseStore(lake), universe_id)
             tickers = lake.members_as_of(universe_id, day)
         return UniverseMembers(
-            universe_id=universe_id, as_of=day, tickers=tickers, count=len(tickers)
+            universe_id=universe_id,
+            as_of=day,
+            tickers=tickers,
+            count=len(tickers),
+            as_of_default=as_of is None,
         )
+
+    def coverage(self, universe_id: str, principal: Principal | None = None) -> UniverseCoverage:
+        """Members per year against today's count, so a history that thins
+        out going back is seen (REQ-UNIV-SET-20)."""
+        self.access.check_read(principal, universe_id)
+        with self._ctx.lake() as lake:
+            store = UniverseStore(lake)
+            self._definition(store, universe_id)
+            days = coverage_days(store.first_dated_change(universe_id), today(SYSTEM_CLOCK))
+            counts = store.members_on_days(universe_id, days)
+        return coverage_of(universe_id, counts)
 
     def import_index_history(
         self,

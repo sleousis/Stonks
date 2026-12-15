@@ -7,6 +7,7 @@ import {
   deleteUniverse,
   ensureUniverseData,
   getUniverse,
+  getUniverseCoverage,
   getUniverseEnsureResult,
   getUniverseHistory,
   getUniverseMembers,
@@ -81,6 +82,11 @@ export class UniversesService {
     return unwrap(
       getUniverseMembers({ path: { universe_id: id }, query: { as_of: asOf || null } }),
     );
+  }
+
+  /** Members per year against today's count, warned when the history thins out. */
+  coverage(id: string) {
+    return unwrap(getUniverseCoverage({ path: { universe_id: id } }));
   }
 
   importIndexHistory(body: IndexHistoryImport) {

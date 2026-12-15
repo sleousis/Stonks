@@ -108,6 +108,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_tick`](#get_tick) | read | no |
 | [`get_ticket`](#get_ticket) | read | no |
 | [`get_universe`](#get_universe) | read | no |
+| [`get_universe_coverage`](#get_universe_coverage) | read | no |
 | [`get_universe_history`](#get_universe_history) | read | no |
 | [`get_universe_members`](#get_universe_members) | read | no |
 | [`get_watchlist`](#get_watchlist) | read | no |
@@ -1184,6 +1185,18 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `universe_id` | string | yes |  | universe id, e.g. sp500 or us_common |
 
+### `get_universe_coverage`
+
+Members per year (on 30 June) against today's count. ``warning``
+says when the history thins out going back, so backtests over those
+years may favour the names that survived.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `universe_id` | string | yes |  | universe id, e.g. sp500 or us_common |
+
 ### `get_universe_history`
 
 Membership spans of a universe, latest change first: each ticker
@@ -1201,8 +1214,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_universe_members`
 
-Members of a universe on a date (default today), point in time:
-names that later died are members on the days they were listed.
+Members of a universe on a date (default today's UTC date, and
+``as_of_default`` is then true), point in time: names that later
+died are members on the days they were listed.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

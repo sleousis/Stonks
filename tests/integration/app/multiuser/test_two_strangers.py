@@ -84,6 +84,7 @@ CASES: dict[str, Case] = {
     "deleteUniverse": Case("DELETE", "/api/universes/{universe}", status=403),
     "getUniverseMembers": _get("/api/universes/{universe}/members", 404),
     "getUniverseHistory": _get("/api/universes/{universe}/history", 404),
+    "getUniverseCoverage": _get("/api/universes/{universe}/coverage", 404),
     "refreshUniverse": Case("POST", "/api/universes/{universe}/refresh", status=404),
     "ensureUniverseData": Case("POST", "/api/universes/{universe}/ensure", WINDOW, status=404),
     # screener

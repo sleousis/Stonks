@@ -106,6 +106,64 @@ describe('UniversesPage', () => {
     expect(list.querySelector('.stale.failed')?.textContent).toContain('Last refresh failed');
   });
 
+  it('marks a universe whose members are out of date (REQ-UNIV-SET-26)', async () => {
+    const list = el.querySelector('[aria-labelledby="list-title"]')!;
+    expect(list.querySelector('.out-of-date')).toBeNull();
+    fixture.componentInstance['universes'].reload();
+    fixture.detectChanges();
+    const old = { ...UNIVERSES[0], updated_at: null, stale: true, stale_reason: 'Not refreshed.' };
+    (await nextRequest(http, '/api/universes')).flush(page([old]));
+    await settle();
+    expect(list.querySelector('.out-of-date')?.textContent).toContain('Out of date');
+    // It counts as one that needs a refresh.
+    expect(el.querySelector('.summary-strip')?.textContent).toContain(
+      'changed, out of date or never filled',
+    );
+  });
+
+  it('has loading, error with retry, and a first-time empty state (REQ-UNIV-SET-27)', async () => {
+    const page2 = TestBed.createComponent(UniversesPage);
+    const el2: HTMLElement = page2.nativeElement;
+    page2.detectChanges();
+    // Loading: a skeleton in the list's place.
+    expect(el2.querySelector('[aria-labelledby="list-title"] app-loading-state')).not.toBeNull();
+    (await nextRequest(http, '/api/universes')).flush(
+      { title: 'Server error', status: 500, detail: 'The lake is busy.' },
+      { status: 500, statusText: 'Server error' },
+    );
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      page2.detectChanges();
+    }
+    const failed = el2.querySelector('[aria-labelledby="list-title"] app-error-state')!;
+    expect(failed.textContent).toContain('Could not load universes');
+    const retry = [...failed.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Try again'),
+    )!;
+    retry.click();
+    (await nextRequest(http, '/api/universes')).flush(page([]));
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      page2.detectChanges();
+    }
+    // Empty, for a first-time user: what a universe is, and two first steps.
+    const empty = el2.querySelector('app-empty-state')!;
+    expect(empty.textContent).toContain('A universe is the list of tickers');
+    const fromScreen = [...empty.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Create from a screen',
+    )!;
+    const fromIndex = [...empty.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Import an index',
+    )!;
+    expect(fromIndex).toBeDefined();
+    fromScreen.click();
+    page2.detectChanges();
+    // A screen is a rule universe: the form opens on that kind.
+    expect(el2.querySelector<HTMLSelectElement>('#u-kind')!.value).toBe('rule');
+    (await nextRequest(http, '/api/screener/metrics')).flush([]);
+    page2.destroy();
+  });
+
   it('creates a universe from its fields and opens it', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     button('New universe')!.click();

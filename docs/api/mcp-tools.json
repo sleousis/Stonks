@@ -4154,6 +4154,31 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Members per year (on 30 June) against today's count. ``warning``\nsays when the history thins out going back, so backtests over those\nyears may favour the names that survived.",
+      "input_schema": {
+        "properties": {
+          "universe_id": {
+            "description": "universe id, e.g. sp500 or us_common",
+            "title": "Universe Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "universe_id"
+        ],
+        "title": "get_universe_coverageArguments",
+        "type": "object"
+      },
+      "name": "get_universe_coverage",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Membership spans of a universe, latest change first: each ticker\njoined on start_date (null: from the start) and left on end_date\n(null: still a member).",
       "input_schema": {
         "properties": {
@@ -4205,7 +4230,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Members of a universe on a date (default today), point in time:\nnames that later died are members on the days they were listed.",
+      "description": "Members of a universe on a date (default today's UTC date, and\n``as_of_default`` is then true), point in time: names that later\ndied are members on the days they were listed.",
       "input_schema": {
         "properties": {
           "as_of": {

@@ -25859,6 +25859,47 @@
         "title": "MeView",
         "type": "object"
       },
+      "MembersInYear": {
+        "description": "How many members the history names on one day of a year.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "members": {
+            "title": "Members",
+            "type": "integer"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "thin": {
+            "default": false,
+            "title": "Thin",
+            "type": "boolean"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "as_of",
+          "members"
+        ],
+        "title": "MembersInYear",
+        "type": "object"
+      },
       "MembershipSpanView": {
         "description": "One stretch of membership: a member from ``start_date`` up to the\nday before ``end_date``.",
         "properties": {
@@ -55232,6 +55273,60 @@
         "title": "UndoEffect",
         "type": "object"
       },
+      "UniverseCoverage": {
+        "description": "Members per year against the expected count (REQ-UNIV-SET-20).\n\nA history that names fewer members going back (an index source that\nonly knows today's names, or a short changes list) biases a backtest\ntowards survivors (P14).",
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "thin_until": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thin Until"
+          },
+          "universe_id": {
+            "title": "Universe Id",
+            "type": "string"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/MembersInYear"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "universe_id"
+        ],
+        "title": "UniverseCoverage",
+        "type": "object"
+      },
       "UniverseCreate": {
         "properties": {
           "csv": {
@@ -55339,6 +55434,11 @@
             "format": "date",
             "title": "As Of",
             "type": "string"
+          },
+          "as_of_default": {
+            "default": false,
+            "title": "As Of Default",
+            "type": "boolean"
           },
           "count": {
             "title": "Count",
@@ -55683,6 +55783,22 @@
             "additionalProperties": true,
             "title": "Spec",
             "type": "object"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Reason"
           },
           "trading": {
             "default": false,
@@ -118467,6 +118583,94 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/universes/{universe_id}/coverage": {
+      "get": {
+        "description": "Members per year (on 30 June) against today's count, with a warning\nwhen the history thins out going back (REQ-UNIV-SET-20).",
+        "operationId": "getUniverseCoverage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "title": "Universe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UniverseCoverage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Coverage",
+        "tags": [
+          "universes"
+        ]
+      }
+    },
     "/api/universes/{universe_id}/ensure": {
       "post": {
         "description": "Queue a job that fetches the missing bars of every member over the\nwindow, delisted names included.",
@@ -118705,7 +118909,7 @@
     },
     "/api/universes/{universe_id}/members": {
       "get": {
-        "description": "Members on ``as_of`` (default today), point in time.",
+        "description": "Members on ``as_of``, point in time. Without it, today's date in UTC,\nand ``as_of_default`` says so (REQ-UNIV-SET-14).",
         "operationId": "getUniverseMembers",
         "parameters": [
           {
