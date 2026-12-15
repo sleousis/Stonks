@@ -13,9 +13,10 @@ import { ConnectionsService } from '../../api/connections.service';
 import type { BrokerSyncView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDateTime } from '../../core/format/format';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { PermissionNote } from './permission-note';
 import { AsOf } from './states';
 
 /**
@@ -29,7 +30,7 @@ import { AsOf } from './states';
 @Component({
   selector: 'app-broker-sync-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AsOf, RouterLink, TranslatePipe],
+  imports: [AsOf, PermissionNote, RouterLink, TranslatePipe],
   template: `
     @if (words(); as w) {
       <div
@@ -56,6 +57,8 @@ import { AsOf } from './states';
             >
               {{ busy() ? ('Syncing…' | t) : ('Try again now' | t) }}
             </button>
+          } @else {
+            <app-permission-note permission="portfolio.manage" [action]="retryAction" />
           }
           @if (link()) {
             <a class="text-link" [routerLink]="['/connections', sync()?.connection_id]">{{
@@ -98,6 +101,7 @@ export class BrokerSyncNote {
   private readonly toasts = inject(ToastService);
   protected readonly session = inject(SessionService);
   protected readonly busy = signal(false);
+  protected readonly retryAction = msg('Try again now');
 
   protected readonly words = computed(() => {
     const s = this.sync();
