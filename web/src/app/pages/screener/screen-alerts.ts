@@ -102,10 +102,12 @@ export function alertBody(when: string): ScreenAlertSet {
                     }
                   </span>
                   @if (a?.last_run_at; as at) {
-                    <span class="hint">{{ 'Last run {when}.' | t: { when: moment(at) } }}</span>
+                    <span class="hint"
+                      >{{ 'Last run' | t }} <span class="num">{{ moment(at) }}</span>.</span
+                    >
                   }
                   @if (a?.paused; as p) {
-                    <span class="error" role="status">{{ p | t }}</span>
+                    <span class="paused" role="status">{{ p | t }}</span>
                   }
                   @if (a?.last_error; as e) {
                     <span class="error">{{
@@ -224,6 +226,11 @@ export function alertBody(when: string): ScreenAlertSet {
     }
     .error {
       color: var(--down);
+      font-size: var(--text-sm);
+    }
+    /* Paused is a warning, not a failure: orange (DESIGN.md warning rule). */
+    .paused {
+      color: var(--warn);
       font-size: var(--text-sm);
     }
     .alert-actions {

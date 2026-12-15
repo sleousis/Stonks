@@ -9792,7 +9792,6 @@
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
   "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
-  "Last run {when}.": "Τελευταία εκτέλεση {when}.",
   "The screen and its alert go, with the names the alert found. Universes made from it stay.": "Το φίλτρο διαγράφεται μαζί με την ειδοποίησή του και τα ονόματα που βρήκε. Τα σύμπαντα που φτιάχτηκαν από αυτό μένουν.",
   "This alert does not run, because your role can no longer manage alerts.": "Αυτή η ειδοποίηση δεν εκτελείται, γιατί ο ρόλος σας δεν επιτρέπει πια τη διαχείριση ειδοποιήσεων.",
   "This alert does not run, because the account is disabled.": "Αυτή η ειδοποίηση δεν εκτελείται, γιατί ο λογαριασμός είναι απενεργοποιημένος."

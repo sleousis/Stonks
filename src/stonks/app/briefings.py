@@ -284,7 +284,12 @@ def markets_open(state: Any, user_id: str, day: date) -> bool:
     from stonks.scheduling.calendar import US_CALENDAR, calendar_for_ticker, get_calendar
 
     calendars: dict[int, Any] = {}  # by instance: calendars are cached
-    for ticker in tracked_tickers(state, user_id):
+    try:
+        tickers = tracked_tickers(state, user_id)
+    except Exception as exc:  # not knowing the markets never holds a briefing back
+        _log.warning("briefing.markets_unknown", user_id=user_id, error=type(exc).__name__)
+        return True
+    for ticker in tickers:
         try:
             cal = calendar_for_ticker(ticker)
         except Exception:  # an unknown exchange says nothing about the day
