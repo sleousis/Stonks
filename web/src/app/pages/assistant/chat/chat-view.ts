@@ -138,7 +138,10 @@ export function recallScroll(key: string): number | null {
         <app-switch-strip [now]="now()" />
         <app-plan-card />
         @if (recap(); as r) {
-          <p class="recap">{{ r }}</p>
+          @if (!session.away()) {
+            <!-- the return lines in the transcript say it already (CHAT-FAIL-25) -->
+            <p class="recap">{{ r }}</p>
+          }
         }
         <app-queue-panel
           #queue

@@ -56,6 +56,7 @@ from stonks.assistant.prompt import PROMPT_VERSION, chat_system_prompt
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
 from stonks.logging import get_logger
+from stonks.store.busy import is_lock_busy
 
 _log = get_logger("stonks.assistant.chat_loop")
 
@@ -110,12 +111,21 @@ USAGE_EVERY_SECONDS = 1.0
 PROGRESS_EVERY_SECONDS = 1.0
 #: Characters per token for the live estimate (the exact count comes at the end).
 CHARS_PER_TOKEN = 4
+#: Words of a held database lock in a tool error: SQLite's own, DuckDB's
+#: single writer, and the API's lake_busy and state_busy answers (CHAT-FAIL-21).
 BUSY_MARKERS = (
     "database is locked",
+    "database table is locked",
     "write-write conflict",
     "write conflict",
     "could not set lock",
+    "busy with another write",
 )
+#: A busy store is tried once more after this wait (CHAT-FAIL-21).
+BUSY_BACKOFF_SECONDS = 0.5
+#: The card's reason for a store that stayed busy: the console says
+#: "Data store busy, try again" (C-TOOL-7).
+STORE_BUSY_REASON = "store_busy"
 
 META_TOOLS = catalog.META_TOOLS
 
@@ -1177,7 +1187,7 @@ class ChatTurn:
             info.name, arguments, limit, writes=writes, progress=progress
         )
         if not outcome.ok and _busy(outcome.error):
-            await anyio.sleep(0.25)
+            await anyio.sleep(BUSY_BACKOFF_SECONDS)
             outcome = await self._run_tool(
                 info.name, arguments, limit, writes=writes, progress=progress
             )
@@ -1247,6 +1257,8 @@ class ChatTurn:
         except TimeoutError:
             return ToolOutcome(ok=False, error=TIMED_OUT.format(seconds=limit), content="timed_out")
         except Exception as exc:  # a tool crashed: report, never raise into the turn
+            if is_lock_busy(exc):  # a raw lock error is busy, not broken (CHAT-FAIL-21)
+                return ToolOutcome(ok=False, error="database is locked")
             return ToolOutcome(ok=False, error=f"the tool failed ({type(exc).__name__})")
 
     def _answer_outcome(
@@ -1273,7 +1285,7 @@ class ChatTurn:
         else:
             payload = {"ok": False, "error": outcome.error}
             status = "timed_out" if outcome.content == "timed_out" else "failed"
-            reason = outcome.error
+            reason = STORE_BUSY_REASON if outcome.error == STORE_BUSY else outcome.error
             self.state.not_checked.append({"what": call.name, "reason": status})
         change = None
         if writes and outcome.ok:

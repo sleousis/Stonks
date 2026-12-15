@@ -173,6 +173,11 @@ class ModelSlotSettings(BaseModel):
     pause_minutes: float = Field(default=10.0, ge=0, le=24 * 60)
     #: Wait after unloading everything on out of memory, before the default loads.
     oom_settle_seconds: float = Field(default=10.0, ge=0, le=600)
+    #: A load out of memory while other programs hold at least this much GPU
+    #: memory is "the GPU is busy with another program" (CHAT-FAIL-22).
+    gpu_busy_mb: int = Field(default=1536, ge=0, le=1_000_000)
+    #: Then no load is tried for this long, and the chat counts down to it.
+    gpu_busy_retry_seconds: float = Field(default=60.0, ge=0, le=3600)
     #: Read ``/api/ps`` again before a turn when the last read is older,
     #: since Ollama unloads an idle model by itself (OLLAMA_KEEP_ALIVE).
     refresh_after_seconds: float = Field(default=30.0, ge=0, le=3600)

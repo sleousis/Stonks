@@ -1182,12 +1182,21 @@ class ChatStore:
             )
 
     def mark_seen(self, conversation_id: str, seq: int) -> None:
+        """The person saw the chat up to ``seq``, now (CHAT-FAIL-25)."""
         with self._open() as state:
             state.execute(
-                "UPDATE assistant_conversations SET seen_seq = MAX(seen_seq, MIN(?, last_seq))"
-                " WHERE id = ?",
-                [seq, conversation_id],
+                "UPDATE assistant_conversations SET seen_seq = MAX(seen_seq, MIN(?, last_seq)),"
+                " seen_at = ? WHERE id = ?",
+                [seq, now_iso(), conversation_id],
             )
+
+    def seen_at(self, conversation_id: str) -> str | None:
+        """When the person last saw the chat, None when never (CHAT-FAIL-25)."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT seen_at FROM assistant_conversations WHERE id = ?", [conversation_id]
+            )
+        return str(rows[0]["seen_at"]) if rows and rows[0]["seen_at"] else None
 
     def search(
         self, owner_id: str, query: str, *, before_id: int | None, limit: int

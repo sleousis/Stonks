@@ -273,6 +273,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     stopping: signal(false),
     stopError: signal<string | null>(null),
     reopenEdit: signal<{ messageId: number; text: string } | null>(null),
+    away: signal<null>(null),
     quiet: signal(false),
     lastDeltaAt: signal(0),
     plan: computed(() => state().plan),

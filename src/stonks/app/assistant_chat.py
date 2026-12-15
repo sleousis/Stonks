@@ -73,6 +73,7 @@ from stonks.app.assistant_views import (
     TurnRefView,
     TurnStopView,
     TurnTraceView,
+    WhileAwayView,
     WriteRefView,
 )
 from stonks.app.context import AppContext
@@ -133,6 +134,35 @@ def _capable(setting: Any, name: str, reported: frozenset[str]) -> bool:
     if setting is True or setting is False:
         return bool(setting)
     return name in reported
+
+
+#: A chat is named by this many words of its first message until the model
+#: titles it, and when the model title fails (CHAT-FAIL-29).
+FALLBACK_TITLE_WORDS = 6
+
+
+def fallback_title(text: str) -> str:
+    """The first 6 words of the first message, "New chat" when it has none."""
+    return " ".join(text.split()[:FALLBACK_TITLE_WORDS])[:60] or "New chat"
+
+
+def _choice_not_installed(
+    chosen: str | None,
+    cfg: AssistantConfig,
+    default: AssistantConfig,
+    info: ModelInfo | None,
+) -> bool:
+    """The chat picked a model other than the default, and the model server
+    answered that it is not installed (an unreachable or slow server proves
+    nothing, CHAT-FAIL-24)."""
+    return (
+        bool(chosen)
+        and cfg.model_name != default.model_name
+        and info is not None
+        and info.reachable
+        and info.error is None
+        and not info.installed
+    )
 
 
 def _not_found(conversation_id: str) -> ChatError:
@@ -695,6 +725,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
             pending_interrupt=interrupt_view(opened[-1], _now_ms()) if opened else None,
+            while_away=self._while_away(conv, path, all_messages) if before_id is None else None,
             queue=queue_view(self.runtime.queue_snapshot(conv.id)),
             running_turn=RunningTurnView(
                 id=running.id,
@@ -706,6 +737,29 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             )
             if running
             else None,
+        )
+
+    def away(self, principal: Principal, conversation_id: str) -> WhileAwayView | None:
+        """What happened since you last saw this chat (CHAT-FAIL-25): read
+        when a hidden tab is shown again, before it marks the chat seen."""
+        conv = self._owned(principal, conversation_id, live=False)
+        return self._while_away(
+            conv, self.store.path(conv.id, conv.active_leaf_id), self.store.all_messages(conv.id)
+        )
+
+    def _while_away(
+        self, conv: ConversationRow, path: list[MessageRow], all_messages: list[MessageRow]
+    ) -> WhileAwayView | None:
+        from stonks.app.assistant_away import while_away
+
+        return while_away(
+            self._ctx.state,
+            conversation_id=conv.id,
+            owner_id=conv.owner_id,
+            seen_seq=conv.seen_seq,
+            seen_at=self.store.seen_at(conv.id),
+            path=path,
+            all_messages=all_messages,
         )
 
     def draft_changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
@@ -1063,6 +1117,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
         async def frames() -> AsyncIterator[str]:
             try:
+                # server time at once, so expiries and timestamps use the
+                # server clock from the first frame on (CHAT-FAIL-23)
+                yield heartbeat_frame(_now_ms())
                 while True:
                     try:
                         body = await sub.next(wait_seconds=HEARTBEAT_SECONDS)
@@ -1249,7 +1306,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 "UPDATE assistant_turns SET user_message_id = ? WHERE id = ?", [mid, turn_id]
             )
         if not conv.title:
-            title = " ".join(text.split())[:60] or "New chat"
+            title = fallback_title(text)
             self.store.update(conv.id, title=title, title_source="fallback")
             self.events.append(conv.id, ChatEvent("conversation", {"title": title}))
         message = self.store.message(mid)
@@ -1385,6 +1442,24 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             )
         bridge = self._bridge(principal)
         info = await self._model_info(cfg.model_name)
+        if _choice_not_installed(conv.model, cfg, self.config, info):
+            # the chat's model left the server: the default answers, and the
+            # transcript says so (CHAT-FAIL-24)
+            requested = cfg.default_spec.label
+            self.store.update(conv.id, model=None)
+            conv = self.store.conversation(plan.conversation_id) or conv
+            cfg = self.config_for(conv)
+            info = await self._model_info(cfg.model_name)
+            emit(
+                ChatEvent(
+                    "notice",
+                    {
+                        "kind": "model_fallback",
+                        "data": {"requested": requested, "used": cfg.default_spec.label},
+                    },
+                    run_id=plan.turn_id,
+                )
+            )
         spec = cfg.default_spec
         thinking = (
             bool(conv.thinking)
