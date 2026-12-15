@@ -32,7 +32,10 @@ describe('FollowPanel', () => {
     );
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    controller.match((r) => r.url.startsWith('/api/subscriptions/notes'));
+    controller.verify();
+  });
 
   async function render(subs = [sub({ strategy_id: 'other' })], books = [MAIN, SWING]) {
     fixture = TestBed.createComponent(FollowPanel);
@@ -87,6 +90,30 @@ describe('FollowPanel', () => {
   it('says when nobody is on record as the author', async () => {
     const el = await render([]);
     expect(el.querySelector('.author')!.textContent).toContain('Its author is not recorded.');
+  });
+
+  it('says before a follow what the picked portfolio does differently (REQ-FLOW-TEST-3)', async () => {
+    const el = await render([]);
+    (await nextRequest(controller, '/api/subscriptions/notes')).flush({
+      portfolios: [
+        { portfolio_id: 'pf_1', own_exits_ignored: true, scores_differ: false },
+        { portfolio_id: 'pf_2', own_exits_ignored: false, scores_differ: true },
+      ],
+    });
+    await tick();
+    fixture.detectChanges();
+    const notes = () => [...el.querySelectorAll('.book-note')].map((n) => n.textContent!.trim());
+    expect(notes()).toEqual([]); // alerts only: no portfolio takes part
+    pick(el, 'paper');
+    expect(notes()).toEqual([
+      "This portfolio picks the sizes itself and ignores the strategy's own stops and sizing.",
+    ]);
+    const select = el.querySelector<HTMLSelectElement>('#follow-portfolio')!;
+    select.value = 'pf_2';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0]).toContain('not on the same scale');
   });
 
   it('follows for alerts only', async () => {
