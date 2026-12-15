@@ -84,7 +84,7 @@ describe('UserMessage', () => {
     const chips = [...(f.nativeElement as HTMLElement).querySelectorAll('.ref')];
     expect(chips.map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Growth',
-      `s-old ${COPY['C-TOOL-14']}`,
+      `s-old, ${COPY['C-TOOL-14']}`,
     ]);
     expect(chips[1].classList.contains('gone')).toBe(true);
     expect(COPY['C-TOOL-14']).toBe('No longer exists');

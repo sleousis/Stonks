@@ -63,11 +63,11 @@ export function highlightMatch(root: HTMLElement, query: string): boolean {
   const range = findMatch(root, query);
   if (!range) return false;
   root.setAttribute('data-search-hit', '');
-  const win = root.ownerDocument.defaultView as
-    | (Window & { Highlight?: new (r: Range) => unknown })
-    | null;
-  const registry = (win?.CSS as unknown as { highlights?: HighlightRegistry } | undefined)
-    ?.highlights;
+  const win = root.ownerDocument.defaultView as unknown as {
+    Highlight?: new (r: Range) => unknown;
+    CSS?: { highlights?: HighlightRegistry };
+  } | null;
+  const registry = win?.CSS?.highlights;
   if (registry && win?.Highlight) {
     registry.set(HIGHLIGHT_NAME, new win.Highlight(range));
     return true;

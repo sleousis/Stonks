@@ -5,7 +5,9 @@ deleted or archived (CHAT-LIST-11). A scripted model: no network."""
 
 from __future__ import annotations
 
-from stonks.assistant.fake import Script
+import pytest
+
+from stonks.assistant.fake import FakeChatModel, Script
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import (
     API,
@@ -13,8 +15,20 @@ from tests.integration.app.multiuser.test_assistant_chat_api import (
     _send,
     _wait,
 )
-from tests.integration.app.multiuser.test_assistant_chat_api import model as _model_fixture  # noqa: F401  (the fixture)
 from tests.integration.app.multiuser.test_assistant_owner_decisions import _named_book
+from tests.unit.assistant.chat_support import FakeBridge
+
+
+@pytest.fixture
+def model(app) -> FakeChatModel:
+    """A scripted model and a fake tool bridge, as in test_assistant_chat_api.py."""
+    services = app.state.services
+    services.context.settings.assistant.base_url = "http://model.local/v1"
+    services.context.settings.assistant.auto_titles = False
+    fake = FakeChatModel()
+    services.assistant.model_factory = lambda cfg: fake
+    services.assistant.bridge_factory = lambda app, principal: FakeBridge()
+    return fake
 
 
 def _row(client, headers, cid: str, **query: str) -> dict:

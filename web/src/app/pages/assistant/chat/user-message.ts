@@ -82,9 +82,9 @@ export function localLine(m: ChatMessage): string | null {
         <ul class="refs" [attr.aria-label]="'Named in this message' | t">
           @for (r of m.contextRefs; track r.kind + '/' + r.id) {
             <li class="ref" [class.gone]="r.gone">
-              <span class="ref-label">{{ r.label || r.id }}</span>
+              <span class="ref-label">{{ r.label }}</span>
               @if (r.gone) {
-                <span class="ref-gone">{{ goneWords }}</span>
+                <span class="ref-gone"><span class="visually-hidden">, </span>{{ goneWords }}</span>
               }
             </li>
           }
