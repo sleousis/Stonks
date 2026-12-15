@@ -10616,6 +10616,20 @@
             "description": "tuning trials, at most the setting",
             "title": "Max Trials"
           },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "the assistant model id that proposes; it needs a training cutoff. Default: the default model",
+            "title": "Model"
+          },
           "universe": {
             "anyOf": [
               {
