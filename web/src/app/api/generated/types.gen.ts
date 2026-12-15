@@ -10705,6 +10705,26 @@ export type JobProgressOutput = {
 };
 
 /**
+ * JobRunsView
+ *
+ * One job's last runs, newest first (REQ-OPS-SCHED-23).
+ */
+export type JobRunsView = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Job
+     */
+    job: string;
+    /**
+     * Runs
+     */
+    runs: Array<ScheduledRunView>;
+};
+
+/**
  * JournalEntryView
  *
  * One order: why it was placed, the signal context, the outcome and the
@@ -22696,6 +22716,10 @@ export type RestoreResultView = {
      */
     backup_id: string;
     /**
+     * Copy Gap Minutes
+     */
+    copy_gap_minutes?: number | null;
+    /**
      * Data Dir
      */
     data_dir: string;
@@ -22731,6 +22755,10 @@ export type RestoreResultView = {
      * Tokens Working
      */
     tokens_working?: number;
+    /**
+     * Warnings
+     */
+    warnings?: Array<string>;
 };
 
 /**
@@ -23980,6 +24008,14 @@ export type ScheduledRunView = {
      */
     action: string;
     /**
+     * Actor
+     */
+    actor?: 'scheduler' | 'admin' | 'outside';
+    /**
+     * Actor Name
+     */
+    actor_name?: string | null;
+    /**
      * As Of
      */
     as_of: string | null;
@@ -23994,9 +24030,17 @@ export type ScheduledRunView = {
         [key: string]: unknown;
     } | null;
     /**
+     * Duration Seconds
+     */
+    duration_seconds?: number | null;
+    /**
      * Error
      */
     error: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
     /**
      * Finished At
      */
@@ -55320,6 +55364,59 @@ export type GetScheduleResponses = {
 };
 
 export type GetScheduleResponse = GetScheduleResponses[keyof GetScheduleResponses];
+
+export type GetScheduledJobRunsData = {
+    body?: never;
+    path: {
+        /**
+         * Job
+         */
+        job: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * runs, newest first
+         */
+        limit?: number;
+    };
+    url: '/api/schedule/jobs/{job}/runs';
+};
+
+export type GetScheduledJobRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetScheduledJobRunsError = GetScheduledJobRunsErrors[keyof GetScheduledJobRunsErrors];
+
+export type GetScheduledJobRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobRunsView;
+};
+
+export type GetScheduledJobRunsResponse = GetScheduledJobRunsResponses[keyof GetScheduledJobRunsResponses];
 
 export type GetMarketHoursData = {
     body?: never;

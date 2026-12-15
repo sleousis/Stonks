@@ -840,6 +840,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/schedule` | Get Schedule | sign-in |  | [ScheduleView](#scheduleview) |
+| GET | `/api/schedule/jobs/{job}/runs` | Get Job Runs | sign-in |  | [JobRunsView](#jobrunsview) |
 | GET | `/api/schedule/market` | Market Hours | none |  | [MarketSessionsView](#marketsessionsview) |
 | POST | `/api/schedule/{job}/run-now` | Run Now | `operations.run` | [RunNowRequest](#runnowrequest) | [RunNowView](#runnowview) |
 
@@ -5093,6 +5094,16 @@ A job's progress tree (docs/design/live-progress.md, section 2.1).
 | `updated_at` | date-time \| null | no |  |
 | `version` | integer | no |  |
 
+### JobRunsView
+
+One job's last runs, newest first (REQ-OPS-SCHED-23).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string | yes |  |
+| `job` | string | yes |  |
+| `runs` | list[[ScheduledRunView](#scheduledrunview)] | yes |  |
+
 ### JournalEntryView
 
 One order: why it was placed, the signal context, the outcome and the notes people added.
@@ -9295,6 +9306,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `backup_id` | string | yes |  |
+| `copy_gap_minutes` | integer \| null | no |  |
 | `data_dir` | string | yes |  |
 | `deletions_replayed` | integer | no |  |
 | `halted_portfolios` | list[string] | no |  |
@@ -9304,6 +9316,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | `state_migrations_applied` | list[integer] | yes |  |
 | `tokens_revoked` | integer | no |  |
 | `tokens_working` | integer | no |  |
+| `warnings` | list[string] | no |  |
 
 ### ResumeCheckView
 
@@ -9819,10 +9832,14 @@ Rename, replace the spec, or both. Unset fields stay.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `action` | string | yes |  |
+| `actor` | "scheduler" \| "admin" \| "outside" | no |  |
+| `actor_name` | string \| null | no |  |
 | `as_of` | string \| null | yes |  |
 | `catch_up` | boolean | yes |  |
 | `detail` | object \| null | yes |  |
+| `duration_seconds` | number \| null | no |  |
 | `error` | string \| null | yes |  |
+| `error_detail` | string \| null | no |  |
 | `finished_at` | date-time \| null | yes |  |
 | `id` | string | yes |  |
 | `job_name` | string | yes |  |

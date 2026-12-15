@@ -2,7 +2,12 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { getMarketHours, getSchedule, runScheduledJobNow } from './generated/sdk.gen';
+import {
+  getMarketHours,
+  getSchedule,
+  getScheduledJobRuns,
+  runScheduledJobNow,
+} from './generated/sdk.gen';
 import type { GetScheduleData, RunNowRequest } from './models';
 
 /** The scheduler: jobs with their next run, recent runs, and run-now. */
@@ -20,6 +25,15 @@ export class ScheduleService {
    */
   marketHours() {
     return unwrap(getMarketHours({ headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * One job's last runs, newest first (30 by default): state, start,
+   * duration, who started it and the plain error. Admins also get the raw
+   * error and the admin's name.
+   */
+  jobRuns(job: string, limit = 30) {
+    return unwrap(getScheduledJobRuns({ path: { job }, query: { limit } }));
   }
 
   /** Starts in the background; the run shows up in `overview()`. */
