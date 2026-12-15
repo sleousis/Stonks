@@ -180,3 +180,26 @@ def test_resume_gives_held_drafts_back_their_time(state, lake, owner, portfolio_
     # 90 minutes were left when trading stopped: they count again from resume
     assert datetime.fromisoformat(back.expires_at) == resumed + timedelta(minutes=90)
     claim_draft(state, owner, draft.id, "placed", actor="user:x", now=resumed)
+
+
+def test_a_rule_that_keeps_the_whole_order_is_a_passing_line_on_the_card():
+    """CHAT-GENUI-8: a price collar sets a limit and keeps the quantity, so
+    the order still goes. A rule that cuts or drops it fails the check."""
+    from stonks.app.order_drafts import _adjustment_check
+
+    collar = {
+        "rule": "price_band",
+        "original_quantity": 5.0,
+        "adjusted_quantity": 5.0,
+        "reason": "limit set to 202.0000 (reference 200.0000, close)",
+    }
+    clipped = collar | {"rule": "max_order_notional", "adjusted_quantity": 2.0, "reason": "cap"}
+    dropped = collar | {"adjusted_quantity": 0.0, "reason": "no reference price"}
+    assert _adjustment_check(collar) == {
+        "name": "price_band",
+        "ok": True,
+        "reason": "limit set to 202.0000 (reference 200.0000, close)",
+    }
+    assert _adjustment_check(clipped)["ok"] is False
+    assert _adjustment_check(dropped)["ok"] is False
+    assert _adjustment_check({"rule": "price_band", "reason": "x"})["ok"] is False

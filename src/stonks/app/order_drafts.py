@@ -269,10 +269,15 @@ RECHECK_PREFIX = "recheck:"
 
 
 def _adjustment_check(adjustment: dict[str, Any]) -> dict[str, Any]:
-    """A risk rule that clipped or dropped the order, as a failed check line."""
+    """A risk rule's change to the order as a check line. One that clipped or
+    dropped it fails. One that kept the whole quantity (a price collar
+    setting a limit) passes and says what it changed."""
     rule = str(adjustment.get("rule") or "risk_rule")
     reason = str(adjustment.get("reason") or rule)
-    return {"name": rule, "ok": False, "reason": reason}
+    before = adjustment.get("original_quantity")
+    after = adjustment.get("adjusted_quantity")
+    kept = before is not None and after is not None and float(after) >= float(before) > 0
+    return {"name": rule, "ok": kept, "reason": reason}
 
 
 class OrderDraftService:
@@ -513,7 +518,7 @@ class OrderDraftService:
             checks.append({"name": "halt", "ok": False, "reason": result.halt})
         if result.status == "rejected":
             checks.append({"name": "pre_trade", "ok": False, "reason": result.reason or "refused"})
-        if len(checks) == 1:
+        if all(c["ok"] for c in checks):
             checks.append({"name": "risk_rules", "ok": True})
         return {"passed": all(c["ok"] for c in checks), "checks": checks}
 
