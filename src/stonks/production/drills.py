@@ -25,11 +25,19 @@ drill cancels its order and clears its halt before it returns.
 :class:`SimulatedWorkingBroker` is the default broker: an in-memory book
 that keeps limit orders working until they cross, so there is something to
 cancel. It never talks to a real broker.
+
+The route drill (REQ-LEAD-BRK-8) rests one such order at each of at least
+three routes, stops everything at once and times each route's cancel:
+:class:`RouteDrillReport` keeps one :class:`RouteLine` per route.
+:class:`SilentWorkingBroker` is a route that takes a cancel and does not
+answer, to prove the time limit. :class:`TimedRoute` stamps when a route's
+cancel came back.
 """
 
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -59,11 +67,16 @@ __all__ = [
     "DrillRefusedError",
     "DrillReport",
     "DrillStep",
+    "RouteDrillReport",
+    "RouteLine",
+    "SilentWorkingBroker",
     "SimulatedWorkingBroker",
+    "TimedRoute",
     "engage_global_kill",
     "latest_drill",
     "record_drill",
     "run_kill_switch_drill",
+    "timed_route",
 ]
 
 _log = get_logger("stonks.production.drills")
@@ -123,7 +136,7 @@ class DrillReport:
 
 def record_drill(
     state: SqliteState,
-    report: DrillReport,
+    report: DrillReport | RouteDrillReport,
     *,
     ran_by: str,
     portfolio_id: str | None = None,
@@ -266,6 +279,116 @@ class SimulatedWorkingBroker:
 
     def working(self) -> list[str]:
         return [cid for cid, e in self._book.items() if e.state == "accepted"]
+
+
+class SilentWorkingBroker(SimulatedWorkingBroker):
+    """A route that takes a cancel and does not answer until ``release`` is
+    set (at most ``hold_seconds``). Only for drills and tests."""
+
+    def __init__(self, hold_seconds: float = 60.0) -> None:
+        super().__init__()
+        self.release = threading.Event()
+        self.hold_seconds = hold_seconds
+
+    def cancel_order(self, client_id: str) -> bool:
+        self.release.wait(self.hold_seconds)
+        return super().cancel_order(client_id)
+
+
+class TimedRoute:
+    """Wraps a route's broker and stamps the moment its first accepted
+    cancel came back. Every other call passes through. Protocol checks look
+    methods up statically, so the order methods are spelled out here and
+    :func:`timed_route` adds ``cancel_all`` only when the broker has it."""
+
+    def __init__(self, broker: object, clock: Callable[[], float] = time.monotonic) -> None:
+        self._broker = broker
+        self._clock = clock
+        self.cancelled_at: float | None = None
+
+    def place_order(self, order: Order, decided_at: datetime | None = None) -> Any:
+        return self._broker.place_order(order)  # type: ignore[attr-defined]
+
+    def get_order_state(self, client_id: str) -> BrokerOrderState | None:
+        return self._broker.get_order_state(client_id)  # type: ignore[attr-defined]
+
+    def cancel_order(self, client_id: str) -> bool:
+        accepted = bool(self._broker.cancel_order(client_id))  # type: ignore[attr-defined]
+        if accepted and self.cancelled_at is None:
+            self.cancelled_at = self._clock()
+        return accepted
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._broker, name)
+
+
+class _TimedGlobalRoute(TimedRoute):
+    def cancel_all(self) -> int:
+        return int(self._broker.cancel_all())  # type: ignore[attr-defined]
+
+
+def timed_route(broker: object) -> TimedRoute:
+    """A :class:`TimedRoute` with the broker's global cancel when it has one."""
+    return _TimedGlobalRoute(broker) if isinstance(broker, GlobalCanceller) else TimedRoute(broker)
+
+
+@dataclass(frozen=True)
+class RouteLine:
+    """One route of a route drill."""
+
+    route: str
+    broker: str
+    portfolio_id: str
+    client_id: str
+    #: The broker cancelled the drill order.
+    cancelled: bool
+    #: Seconds from engaging the kill switch to that cancel coming back.
+    seconds: float | None
+    #: The order waits for the ``halt_cancels`` retry job.
+    queued: bool
+    #: The route was expected not to answer.
+    silent: bool
+    ok: bool
+    detail: str
+
+
+@dataclass(frozen=True)
+class RouteDrillReport:
+    """The kill switch drill over several routes (REQ-LEAD-BRK-8)."""
+
+    started_at: datetime
+    finished_at: datetime
+    #: The time limit the kill switch had for all routes together.
+    limit_seconds: float
+    #: Seconds the engage took, all routes included.
+    engage_seconds: float
+    routes: tuple[RouteLine, ...]
+    halt_id: int | None = None
+
+    @property
+    def broker(self) -> str:
+        return "routes:" + ",".join(sorted(r.route for r in self.routes))
+
+    @property
+    def passed(self) -> bool:
+        return (
+            len(self.routes) >= 3
+            and all(r.ok for r in self.routes)
+            and self.engage_seconds <= self.limit_seconds + ENGAGE_SLACK_SECONDS
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["started_at"] = self.started_at.isoformat()
+        data["finished_at"] = self.finished_at.isoformat()
+        data["broker"] = self.broker
+        data["passed"] = self.passed
+        return data
+
+
+#: What an engage may take beyond the route limit: the halt row, the audit
+#: rows and the queue of a silent route.
+ENGAGE_SLACK_SECONDS = 2.0
 
 
 # ---- the drill -------------------------------------------------------------------------

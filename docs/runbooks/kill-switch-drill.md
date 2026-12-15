@@ -20,6 +20,7 @@ uv run stonks halts kill --scope global --reason "what happened"
 - `--scope portfolio --portfolio <id>` stops one portfolio, `--scope user --user <email>` all of one person's.
 - By default it stops every order and cancels the working ones at the broker. `--buys-only` stops only buys and leaves sells and exits alone.
 - Engage again to retry a cancel that failed.
+- Every route is cancelled at the same time: the system broker of the default portfolio, and each portfolio's own broker connection. A route that has not answered after 30 seconds is left to the `halt_cancels` job, which tries it again every few minutes. The others never wait for it.
 - At IBKR it works while a tick runs (the API has its own client id). A stop-all kill that covers every portfolio of the gateway then uses IBKR's global cancel. A buys-only kill cannot cancel the running tick's orders: engage it again when the tick is done. See [deploy/ibkr/README.md](../../deploy/ibkr/README.md#client-ids-and-the-master-client).
 - Turn it off with `uv run stonks halts resume <halt-id> --reason "..."`. It asks you to type `RESUME TRADING` when the switch covers real money; a paper-only resume needs the reason alone.
 
@@ -47,6 +48,14 @@ Each run, passed or failed, is then recorded in the real state DB, in the `kill_
 - `--no-record` skips the record.
 
 The `live_small` and `live_scale` stage gates need a passing drill from the last 30 days. Set the window with `drill_max_age_days` under `[production.live.stages]`. Only the latest drill counts. Without a recent passing drill, or when the latest drill failed, the gate is blocked and its message says to run `stonks halts drill`.
+
+## Drill 1b: several routes at once
+
+```bash
+uv run stonks halts drill --routes 3 [--silent-route]
+```
+
+The same dry run over three or more simulated routes. Each route gets its own scratch portfolio and one far limit, then one global stop cancels them all. The table shows, per route, how many seconds its cancel took. `--silent-route` makes the last route take the cancel and never answer: its line passes when its order is queued for the retry job within the 30 second limit, and the others still cancel at once. The run is recorded like the dry run.
 
 ## Drill 2: against the IBKR paper account
 

@@ -20,9 +20,13 @@ down the cancels that could not be sent show on the halt
 (``cancels_pending``) and the ``halt_cancels`` job sends them when the
 gateway answers again (``production.halt_cancels``, REQ-EXEC-HALT-10).
 Parent orders Stonks works in slices stop at once, with what they filled
-(REQ-EXEC-ALGO-10). Engaging writes the state store only and never opens
-the lake, so it works while the lake, the lab, the data vendor and the
-model server are down (REQ-QUAL-RES-11, REQ-PORT-HALT-25). Every log line
+(REQ-EXEC-ALGO-10). Each portfolio's route (the system broker of the
+default portfolio, or the portfolio's own broker connection) is opened and
+cancelled on its own worker, so one route that does not answer never holds
+the others back: after :data:`ROUTE_SECONDS` its working orders are queued
+for the ``halt_cancels`` job (REQ-LEAD-BRK-8). Engaging writes the state
+store only and never opens the lake, so it works while the lake, the
+lab, the data vendor and the model server are down (REQ-QUAL-RES-11, REQ-PORT-HALT-25). Every log line
 of a halt action carries its ``run_id`` (REQ-PORT-CC-5). Pending order drafts
 are held, not cancelled, and resume gives them back the time they had left
 (REQ-UX-SAFE-4). Engaging, resuming and clearing each write an ``audit_log``
@@ -51,10 +55,13 @@ Other users' portfolios and halts read as missing (404), never forbidden.
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import json
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -346,12 +353,21 @@ def _is_admin(scope: Scope) -> bool:
 #: The broker a portfolio trades at, or ``None`` when it has none with
 #: working orders (simulated books fill inside the tick).
 BrokerLookup = Callable[[str], object | None]
+#: The same, opened on the calling worker's own state connection: a
+#: connection trader may use the state DB in the thread that opened it.
+RouteOpener = Callable[[SqliteState, str], object | None]
+
+#: How long the kill switch waits for all routes together before it queues
+#: the working orders of a route that has not answered (REQ-LEAD-BRK-8).
+ROUTE_SECONDS = 30.0
+#: The most routes cancelled side by side.
+ROUTE_WORKERS = 8
 
 
 def settings_brokers(context: AppContext) -> BrokerLookup:
-    """Today only the default portfolio trades at an external broker
-    (``[brokers].kind``). At IBKR it uses the API's own client id, so it
-    connects while a tick holds the tick's (roadmap 19.17)."""
+    """The system broker (``[brokers].kind``) of the default portfolio. At
+    IBKR it uses the API's own client id, so it connects while a tick holds
+    the tick's (roadmap 19.17)."""
 
     def lookup(portfolio_id: str) -> object | None:
         from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
@@ -364,6 +380,45 @@ def settings_brokers(context: AppContext) -> BrokerLookup:
         return make_broker(settings, Portfolio(cash=0.0), ibkr_role="api")
 
     return lookup
+
+
+def route_opener(context: AppContext) -> RouteOpener:
+    """Every route a portfolio trades through: the system broker of the
+    default portfolio, else the portfolio's own broker connection (the
+    same trader the ``live_submit`` job sends through), opened as the API
+    session. A linked portfolio with no working order is not opened, so a
+    kill switch over many idle accounts logs in nowhere."""
+    system = settings_brokers(context)
+
+    def open_route(state: SqliteState, portfolio_id: str) -> object | None:
+        from stonks.execution.cancel import working_order_ids
+
+        broker = system(portfolio_id)
+        if broker is not None:
+            return broker
+        rows = state.sql(
+            "SELECT kind, broker_connection_id, external_account_id FROM portfolios WHERE id = ?",
+            [portfolio_id],
+        )
+        if not rows or rows[0]["kind"] != "broker" or not rows[0]["broker_connection_id"]:
+            return None
+        if not rows[0]["external_account_id"] or not working_order_ids(state, portfolio_id):
+            return None
+        from stonks.connections.service import ConnectionService
+        from stonks.connections.settings import ConnectionsConfig
+
+        service = ConnectionService(state, ConnectionsConfig.load())
+        return service.open_trader(Scope.service("kill_switch"), portfolio_id, session="api")
+
+    return open_route
+
+
+@dataclass(frozen=True)
+class _RouteResult:
+    """What one route's worker did. ``None`` lists: nothing to record."""
+
+    cancelled: tuple[str, ...] = ()
+    failed: tuple[str, ...] = ()
 
 
 def _logged_run[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
@@ -388,9 +443,22 @@ def _check(who: Who, permission: Permission, allowed: bool, message: str) -> Non
 
 
 class HaltService:
-    def __init__(self, context: AppContext, *, brokers: BrokerLookup | None = None) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        *,
+        brokers: BrokerLookup | None = None,
+        route_seconds: float = ROUTE_SECONDS,
+    ) -> None:
         self._context = context
+        # the resume checks read the system broker (or the given lookup)
         self._brokers = brokers or settings_brokers(context)
+        if brokers is not None:
+            lookup = brokers
+            self._open_route: RouteOpener = lambda _state, portfolio_id: lookup(portfolio_id)
+        else:
+            self._open_route = route_opener(context)
+        self._route_seconds = route_seconds
 
     @contextmanager
     def _state(self) -> Iterator[SqliteState]:
@@ -744,29 +812,78 @@ class HaltService:
         covers (only opening orders for a reduce-only ``buys`` halt: buys and
         short sales, never covers, BE-12), and stop its sliced parents.
         Runs on every engage, so pressing again retries a cancel that
-        failed. A broker that cannot be reached queues every working order
-        of that portfolio for the ``halt_cancels`` job (REQ-EXEC-HALT-10).
-        Never raises."""
+        failed. Each portfolio's route runs on its own worker with its own
+        state connection, side by side (REQ-LEAD-BRK-8). A route that cannot
+        be reached, or has not answered after ``route_seconds``, queues
+        every working order of that portfolio for the ``halt_cancels`` job
+        (REQ-EXEC-HALT-10). The audit rows are written here, in portfolio
+        order. Never raises."""
+        from stonks.execution.cancel import working_order_ids
+
+        covered = _covered_portfolios(state, halt)
+        if not covered:
+            return
+        pool = ThreadPoolExecutor(
+            max_workers=min(len(covered), ROUTE_WORKERS), thread_name_prefix="kill-route"
+        )
+        # each worker runs in a copy of this context, so its log lines carry
+        # the halt's run_id too (REQ-PORT-CC-5)
+        futures: dict[str, Future[_RouteResult | None]] = {
+            pid: pool.submit(contextvars.copy_context().run, self._cancel_route, pid, halt, covered)
+            for pid in covered
+        }
+        wait(futures.values(), timeout=self._route_seconds)
+        # a late route finishes in the background and the retry job sees
+        # what it did; nothing waits for it here
+        pool.shutdown(wait=False, cancel_futures=True)
+        reduce_only = halt.halt == "buys"
+        for portfolio_id, future in futures.items():
+            result: _RouteResult | None
+            if future.done() and not future.cancelled():
+                try:
+                    result = future.result()
+                except Exception as exc:  # the worker never raises; belt and braces
+                    _log.error(
+                        "kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc)
+                    )
+                    continue
+            else:
+                _log.error(
+                    "kill_switch.route_timeout",
+                    portfolio_id=portfolio_id,
+                    seconds=self._route_seconds,
+                )
+                _stop_parents(state, None, portfolio_id, halt)
+                failed = working_order_ids(state, portfolio_id, openings_only=reduce_only)
+                result = _RouteResult(failed=tuple(failed))
+            if result is not None:
+                self._record_cancels(
+                    state, scope, halt, portfolio_id, result.cancelled, result.failed, ip
+                )
+
+    def _cancel_route(
+        self, portfolio_id: str, halt: Halt, covered: list[str]
+    ) -> _RouteResult | None:
+        """One portfolio's cancels, on the calling worker's own state
+        connection. ``None`` when the cancel failed as a whole (logged)."""
         from stonks.execution.brokers.base import close_broker
         from stonks.execution.cancel import cancel_working_orders, working_order_ids
 
         reduce_only = halt.halt == "buys"
-        covered = _covered_portfolios(state, halt)
-        for portfolio_id in covered:
+        with self._context.state() as state:
             broker: object | None = None
             try:
                 try:
-                    broker = self._brokers(portfolio_id)
+                    broker = self._open_route(state, portfolio_id)
                 except Exception as exc:
                     _log.error(
                         "kill_switch.broker_unavailable", portfolio_id=portfolio_id, error=str(exc)
                     )
                     failed = working_order_ids(state, portfolio_id, openings_only=reduce_only)
                     _stop_parents(state, None, portfolio_id, halt)
-                    self._record_cancels(state, scope, halt, portfolio_id, [], failed, ip)
-                    continue
+                    return _RouteResult(failed=tuple(failed))
                 if broker is None:
-                    continue
+                    return _RouteResult()
                 summary = cancel_working_orders(
                     broker,
                     state,
@@ -777,12 +894,10 @@ class HaltService:
                 _stop_parents(state, broker, portfolio_id, halt)
             except Exception as exc:
                 _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
-                continue
+                return None
             finally:
                 close_broker(broker)
-            self._record_cancels(
-                state, scope, halt, portfolio_id, summary.cancelled, summary.failed, ip
-            )
+            return _RouteResult(cancelled=summary.cancelled, failed=summary.failed)
 
     def _record_cancels(
         self,

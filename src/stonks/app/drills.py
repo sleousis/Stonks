@@ -7,6 +7,10 @@
   sent. Afterwards one row goes into ``kill_switch_drills`` in the real
   state DB (unless ``record=False``), which the live stage gates read.
   Nothing else in production is read or written.
+- :func:`run_route_drill_scratch` is the same drill over at least three
+  routes (REQ-LEAD-BRK-8): one portfolio and one resting order per route,
+  one global stop, and the time each route's cancel took. A route that
+  does not answer is queued for the retry job within the time limit.
 - :func:`live_soak_report` reads the paper soak report of one portfolio
   from the configured state DB (read-only).
 - :func:`reconcile_portfolio` syncs one portfolio's open orders with its
@@ -16,8 +20,9 @@
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Callable
-from datetime import date
+import time
+from collections.abc import Callable, Collection, Mapping
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from stonks.accounts import Scope
@@ -27,15 +32,29 @@ from stonks.execution.reconcile import StartupReconcile
 from stonks.production.drills import (
     DRILL_ACTOR,
     DRILL_REASON,
+    FAR_FROM_MARKET,
     DrillReport,
+    RouteDrillReport,
+    RouteLine,
     SimulatedWorkingBroker,
+    broker_label,
     record_drill,
     run_kill_switch_drill,
+    timed_route,
 )
 from stonks.production.soak import SoakReport, soak_report
 from stonks.store.state import SqliteState
 
-__all__ = ["live_soak_report", "reconcile_portfolio", "run_kill_switch_drill_scratch"]
+__all__ = [
+    "MIN_ROUTES",
+    "live_soak_report",
+    "reconcile_portfolio",
+    "run_kill_switch_drill_scratch",
+    "run_route_drill_scratch",
+]
+
+#: The fewest routes a route drill runs over (REQ-LEAD-BRK-8).
+MIN_ROUTES = 3
 
 
 def run_kill_switch_drill_scratch(
@@ -111,6 +130,163 @@ def _scratch_drill(
                 engage=engage,
                 cancel_timeout=cancel_timeout,
             )
+
+
+def run_route_drill_scratch(
+    settings: Settings,
+    *,
+    routes: Mapping[str, object] | None = None,
+    route_seconds: float | None = None,
+    silent: Collection[str] = (),
+    ticker: str = "AAPL.US",
+    reference_price: float = 100.0,
+    record: bool = True,
+    ran_by: str = DRILL_ACTOR,
+) -> RouteDrillReport:
+    """The kill switch drill over several routes, on a scratch state.
+
+    ``routes`` names each route's broker (default: three simulated working
+    brokers). Each gets its own portfolio with one buy limit far below the
+    market, then one global stop-all runs through ``HaltService`` with the
+    time limit ``route_seconds`` (default the kill switch's own). A route in
+    ``silent`` is expected not to answer: its line passes when its order is
+    queued for the retry job in time. Any other route passes when the
+    broker cancelled its order within the limit. A broker in ``live`` mode
+    or fewer than :data:`MIN_ROUTES` routes raise :class:`ValueError`
+    before anything runs. The run is recorded, passed or failed, like the
+    one-route drill."""
+    from stonks.app.halts import ROUTE_SECONDS
+
+    brokers: dict[str, object] = (
+        dict(routes)
+        if routes is not None
+        else {name: SimulatedWorkingBroker() for name in ("route_1", "route_2", "route_3")}
+    )
+    if len(brokers) < MIN_ROUTES:
+        raise ValueError(f"the route drill needs at least {MIN_ROUTES} routes")
+    live = [name for name, b in brokers.items() if getattr(b, "mode", None) == "live"]
+    if live:
+        raise ValueError(f"the drill never runs against a live broker: {', '.join(live)}")
+    limit = ROUTE_SECONDS if route_seconds is None else route_seconds
+    try:
+        report = _scratch_route_drill(
+            settings, brokers, limit, set(silent), ticker=ticker, reference_price=reference_price
+        )
+    finally:
+        _release(brokers)
+    if record:
+        with AppContext(settings).state() as state:
+            state.migrate()
+            record_drill(state, report, ran_by=ran_by)
+    return report
+
+
+def _release(brokers: Mapping[str, object]) -> None:
+    """Let a silent drill route answer, so its worker ends."""
+    for broker in brokers.values():
+        release = getattr(broker, "release", None)
+        if release is not None:
+            release.set()
+
+
+def _scratch_route_drill(
+    settings: Settings,
+    brokers: dict[str, object],
+    limit: float,
+    silent: set[str],
+    *,
+    ticker: str,
+    reference_price: float,
+) -> RouteDrillReport:
+    from stonks.accounts import Scope
+    from stonks.accounts.models import DEFAULT_OWNER_ID
+    from stonks.accounts.portfolios import PortfolioRepository
+    from stonks.accounts.users import UserRepository
+    from stonks.app.halts import HaltService, KillSwitchRequest
+    from stonks.core.types import Order
+    from stonks.execution.cancel import working_order_ids
+    from stonks.production.drills import _record_pending
+
+    started = datetime.now(UTC)
+    timed = {name: timed_route(b) for name, b in brokers.items()}
+    with tempfile.TemporaryDirectory(prefix="stonks-drill-", ignore_cleanup_errors=True) as tmp:
+        scratch = settings.model_copy(
+            update={"state": StateConfig(path=Path(tmp) / "state.sqlite")}
+        )
+        context = AppContext(scratch)
+        placed: dict[str, tuple[str, str]] = {}
+        with context.state() as state:
+            state.migrate()
+            owner = Scope.for_user(UserRepository(state).get(DEFAULT_OWNER_ID))
+            portfolios = PortfolioRepository(state)
+            for i, name in enumerate(timed):
+                pid = portfolios.create(owner, name=f"drill {name}").id
+                client_id = f"drill-{i}-{name}"[:60]
+                order = Order(
+                    client_id=client_id,
+                    ticker=ticker,
+                    side="buy",
+                    quantity=1,
+                    order_type="limit",
+                    limit_price=round(reference_price * FAR_FROM_MARKET, 2),
+                    portfolio_id=pid,
+                    decision_price=reference_price,
+                    time_in_force="day",
+                    position_effect="open",
+                )
+                _record_pending(state, order, pid)
+                brokers[name].place_order(order)  # type: ignore[attr-defined]
+                placed[name] = (pid, client_id)
+        by_portfolio = {pid: timed[name] for name, (pid, _) in placed.items()}
+        service = HaltService(context, brokers=by_portfolio.get, route_seconds=limit)
+        t0 = time.monotonic()
+        view = service.engage_kill(
+            Scope.service("drill"),
+            KillSwitchRequest(scope="global", buys_only=False, reason=DRILL_REASON),
+        )
+        engage_seconds = round(time.monotonic() - t0, 3)
+        lines: list[RouteLine] = []
+        with context.state() as state:
+            pending = set(view.cancels_pending)
+            for name, (pid, client_id) in placed.items():
+                at = timed[name].cancelled_at
+                seconds = None if at is None else round(at - t0, 3)
+                row = state.sql("SELECT status FROM orders WHERE client_id = ?", [client_id])
+                ledger = row[0]["status"] if row else "missing"
+                # the broker took the cancel in time and the ledger follows
+                cancelled = seconds is not None and seconds <= limit and ledger == "cancelled"
+                queued = client_id in pending and client_id in working_order_ids(state, pid)
+                expect_silent = name in silent
+                ok = queued if expect_silent else cancelled
+                if cancelled:
+                    detail = f"cancelled in {seconds:g}s"
+                elif queued:
+                    detail = f"no answer within {limit:g}s, queued for the retry job"
+                else:
+                    detail = f"not cancelled and not queued (ledger {ledger})"
+                lines.append(
+                    RouteLine(
+                        route=name,
+                        broker=broker_label(brokers[name]),
+                        portfolio_id=pid,
+                        client_id=client_id,
+                        cancelled=cancelled,
+                        seconds=seconds,
+                        queued=queued,
+                        silent=expect_silent,
+                        ok=ok,
+                        detail=detail,
+                    )
+                )
+        _release(brokers)
+    return RouteDrillReport(
+        started_at=started,
+        finished_at=datetime.now(UTC),
+        limit_seconds=limit,
+        engage_seconds=engage_seconds,
+        routes=tuple(lines),
+        halt_id=view.id,
+    )
 
 
 def live_soak_report(

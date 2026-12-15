@@ -4,6 +4,8 @@
   stages, their gates and the dry-run preview (roadmap 19.9). A promotion
   needs a passing gate report computed now and asks you to type the target
   stage. A demotion needs a reason only. A preview never sends an order.
+- ``live route-report`` is the quarterly report per live route
+  (``production.live.route_report``, REQ-LEAD-BRK-13).
 - ``live soak-report`` sums up N trading days of a broker portfolio's paper
   trading (``production.soak``). It only reads the state DB.
 - ``live reconcile`` syncs a portfolio's open orders with its broker now.
@@ -19,7 +21,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +95,48 @@ def soak_report_cmd(
         _print_soak(report)
     if strict and not report.clean:
         raise typer.Exit(code=1)
+
+
+@app.command("route-report")
+def route_report_cmd(
+    quarter: str | None = typer.Option(
+        None, "--quarter", help="the quarter, like 2026-Q4 (default: this quarter)"
+    ),
+    as_json: bool = typer.Option(False, "--json", help="print JSON"),
+) -> None:
+    """The quarterly report per live route: orders sent, orders sent twice,
+    unexplained differences and the share of positions with a resting stop
+    or a written acceptance. Counts only, no personal data."""
+    from stonks.app.context import AppContext
+    from stonks.production.controls_review import quarter_of
+    from stonks.production.live.route_report import route_report
+
+    settings = _settings()
+    q = quarter or quarter_of(datetime.now(UTC).date())
+    try:
+        with AppContext(settings).state() as state:
+            report = route_report(state, settings, q)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--quarter") from exc
+    if as_json:
+        typer.echo(json.dumps(report.to_dict(), indent=2, default=str))
+        return
+    table = Table(title=f"Live routes, {report.quarter}")
+    for col in ("route", "books", "sent", "sent twice", "unexplained", "protected"):
+        table.add_column(col)
+    for r in report.routes:
+        share = "no positions" if r.protected_share is None else f"{r.protected_share:.0%}"
+        table.add_row(
+            r.route,
+            str(r.portfolios),
+            str(r.orders_sent),
+            str(r.sent_twice),
+            str(r.unexplained),
+            f"{share} ({r.protected} of {r.positions})",
+        )
+    console.print(table)
+    if not report.routes:
+        console.print("no portfolio traded real money in this quarter")
 
 
 @app.command("reconcile")
@@ -236,6 +280,18 @@ def register(halts_app: typer.Typer) -> None:
         record: bool = typer.Option(
             True, "--record/--no-record", help="record the run for the live stage gates"
         ),
+        routes: int = typer.Option(
+            1,
+            "--routes",
+            min=1,
+            max=20,
+            help="drill this many simulated routes at once (3 or more), each timed",
+        ),
+        silent_route: bool = typer.Option(
+            False,
+            "--silent-route",
+            help="with --routes: one route never answers, to prove the time limit",
+        ),
     ) -> None:
         """Stop trading drill, dry run: on a scratch state, place a tiny limit
         far from the market, stop trading for everyone, and check that new
@@ -249,6 +305,9 @@ def register(halts_app: typer.Typer) -> None:
             raise typer.BadParameter(
                 f"--broker must be one of {list(DRILL_BROKERS)}", param_hint="--broker"
             )
+        if routes > 1 or silent_route:
+            _route_drill(routes, silent_route, ticker, price, record, json_out)
+            return
         try:
             report = run_kill_switch_drill_scratch(
                 _settings(),
@@ -276,6 +335,49 @@ def register(halts_app: typer.Typer) -> None:
             console.print(f"recorded {scope} (the live stage gates read it)")
         if not report.passed:
             raise typer.Exit(code=1)
+
+
+def _route_drill(
+    count: int, silent: bool, ticker: str, price: float, record: bool, json_out: str | None
+) -> None:
+    """``halts drill --routes N``: the drill over several simulated routes
+    (REQ-LEAD-BRK-8), each route's cancel timed."""
+    from stonks.app.drills import MIN_ROUTES, run_route_drill_scratch
+    from stonks.cli import _cli_actor
+    from stonks.production.drills import SilentWorkingBroker, SimulatedWorkingBroker
+
+    if count < MIN_ROUTES:
+        raise typer.BadParameter(f"--routes needs at least {MIN_ROUTES}", param_hint="--routes")
+    brokers: dict[str, object] = {
+        f"route_{i + 1}": SimulatedWorkingBroker() for i in range(count - int(silent))
+    }
+    if silent:
+        brokers[f"route_{count}"] = SilentWorkingBroker()
+    report = run_route_drill_scratch(
+        _settings(),
+        routes=brokers,
+        silent={f"route_{count}"} if silent else (),
+        ticker=ticker,
+        reference_price=price,
+        record=record,
+        ran_by=_cli_actor(),
+    )
+    if json_out:
+        Path(json_out).write_text(json.dumps(report.to_dict(), indent=2, default=str))
+    table = Table(title=f"Stop trading drill over {count} routes (limit {report.limit_seconds:g}s)")
+    for col in ("route", "result", "seconds", "detail"):
+        table.add_column(col)
+    for line in report.routes:
+        mark = "[green]ok[/green]" if line.ok else "[red]failed[/red]"
+        secs = "" if line.seconds is None else f"{line.seconds:g}"
+        table.add_row(line.route, mark, secs, line.detail)
+    console.print(table)
+    console.print(f"engage took {report.engage_seconds:g}s for every route together")
+    console.print("[green]drill passed[/green]" if report.passed else "[red]drill failed[/red]")
+    if record:
+        console.print("recorded for every portfolio (the live stage gates read it)")
+    if not report.passed:
+        raise typer.Exit(code=1)
 
 
 _REASON = typer.Option(..., "--reason", help="why (logged with the change)")

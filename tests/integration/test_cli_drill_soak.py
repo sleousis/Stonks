@@ -201,3 +201,35 @@ def test_reconcile_portfolio_syncs_open_orders(tmp_path):
     state = SqliteState(path)
     assert state.sql("SELECT status FROM orders WHERE client_id = 'w1'")[0]["status"] == "cancelled"
     state.close()
+
+
+def test_cli_route_drill_times_each_route_and_proves_the_limit(runner, workdir, monkeypatch):
+    """`halts drill --routes 3 --silent-route` (REQ-LEAD-BRK-8)."""
+    import stonks.app.halts as halts_module
+
+    monkeypatch.setattr(halts_module, "ROUTE_SECONDS", 0.5)
+    out = workdir / "routes.json"
+    result = runner.invoke(
+        app, ["halts", "drill", "--routes", "3", "--silent-route", "--json-out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    assert "drill passed" in result.output
+    report = json.loads(out.read_text())
+    assert [r["route"] for r in report["routes"]] == ["route_1", "route_2", "route_3"]
+    assert report["routes"][2]["queued"] and report["routes"][2]["silent"]
+    assert report["broker"] == "routes:route_1,route_2,route_3"
+
+
+def test_cli_route_drill_needs_three_routes(runner, workdir):
+    result = runner.invoke(app, ["halts", "drill", "--routes", "2"])
+    assert result.exit_code != 0
+    assert "at least 3" in result.output
+
+
+def test_cli_route_report_prints_an_empty_quarter(runner, workdir):
+    assert runner.invoke(app, ["db", "init"]).exit_code == 0
+    result = runner.invoke(app, ["live", "route-report", "--quarter", "2026-Q4", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["routes"] == []
+    bad = runner.invoke(app, ["live", "route-report", "--quarter", "2026-Q9"])
+    assert bad.exit_code != 0

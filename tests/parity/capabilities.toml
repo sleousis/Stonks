@@ -1329,6 +1329,15 @@ cli = "stonks live soak-report"
 mcp = { limited = "operator report for the go-live gate, read from the server shell" }
 
 [[capability]]
+id = "live.route_report"
+domain = "risk"
+title = "Quarterly report per live route: orders sent, sent twice, unexplained differences, protected positions"
+routes = []
+console = { limited = "admin report for the quarterly review, read from the server shell" }
+cli = "stonks live route-report"
+mcp = { limited = "admin report for the quarterly review, read from the server shell" }
+
+[[capability]]
 id = "live.reconcile"
 domain = "risk"
 title = "Reconcile a portfolio's open orders with its broker now"

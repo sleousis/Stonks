@@ -1,0 +1,10 @@
+kind = "better"
+link = "/ops/halts"
+
+[title]
+en = "Stop trading reaches all your brokers at once"
+el = "Η Διακοπή συναλλαγών φτάνει σε όλους τους χρηματιστές σας μαζί"
+
+[body]
+en = "When you stop trading, Stonks now cancels your open orders at every broker account you linked, all at the same time. If one broker does not answer within 30 seconds, the others are not kept waiting: new orders stay blocked, and Stonks keeps trying that broker every few minutes."
+el = "Όταν διακόπτετε τις συναλλαγές, το Stonks ακυρώνει πλέον τις ανοιχτές εντολές σας σε κάθε λογαριασμό χρηματιστή που έχετε συνδέσει, όλες ταυτόχρονα. Αν κάποιος χρηματιστής δεν απαντήσει μέσα σε 30 δευτερόλεπτα, οι υπόλοιποι δεν περιμένουν: οι νέες εντολές μένουν μπλοκαρισμένες και το Stonks ξαναδοκιμάζει εκείνον τον χρηματιστή κάθε λίγα λεπτά."
