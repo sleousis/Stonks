@@ -13,7 +13,9 @@ them from the outside, without reading the strategy's code:
 3. Build another fresh copy on a lake that holds only what was known at
    ``t``: bars of every interval up to the last one visible at the
    decision, and dated rows (filings, versions, dividends, macro prints,
-   news, ...) up to the decision. Score the same tickers at ``t``.
+   news, ...) up to the decision. A figure's first version stays even
+   when it was seen later, as the view shows it then too (statement,
+   macro and sector versions). Score the same tickers at ``t``.
 4. A signal is a ticker where either side gave a score. It is a mismatch
    when the two scores differ (beyond ``tolerance``, relative) or only one
    side has a score. An honest strategy cannot tell the two lakes apart,
@@ -61,6 +63,7 @@ from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
+from stonks.store.statement_versions import STATEMENT_KEY
 from stonks.strategies._common import decision_interval
 
 _log = get_logger("stonks.lab.survival.lookahead")
@@ -106,6 +109,18 @@ _STAMP_COLUMNS: tuple[tuple[str, str], ...] = (
     ("transaction_date", "day"),
     ("date", "day"),
 )
+
+#: Version tables whose first version the point-in-time view shows even
+#: when it was seen after the decision (it is the oldest value there is),
+#: with the columns that name one figure. The cut keeps that first version
+#: and drops only later versions seen after the decision.
+_FIRST_VERSION_KEYS: dict[str, tuple[str, ...]] = {
+    "income_statement_versions": STATEMENT_KEY,
+    "balance_sheet_versions": STATEMENT_KEY,
+    "cash_flow_statement_versions": STATEMENT_KEY,
+    "macro_indicators_versions": ("country_iso", "indicator", "observation_date"),
+    "instrument_sector_versions": ("ticker",),
+}
 
 _ERROR = object()
 
@@ -346,9 +361,28 @@ def _cut(lake: DuckDBLake, as_of: datetime, interval: Interval) -> None:
     bounds = {"reach": view.reach, "day": view.known_through}
     for table, column, kind in _stamped_tables(lake):
         try:
+            first_key = _FIRST_VERSION_KEYS.get(table) if column == "known_at" else None
+            if first_key:
+                _cut_later_versions(lake, table, first_key, bounds[kind])
+                continue
             lake.con.execute(f'DELETE FROM "{table}" WHERE "{column}" > ?', [bounds[kind]])
         except Exception as exc:  # an odd column type: keep the rows, log it
             _log.warning("lookahead.cut_skipped", table=table, column=column, error=str(exc))
+
+
+def _cut_later_versions(
+    lake: DuckDBLake, table: str, key: Sequence[str], bound: datetime
+) -> None:
+    """Drop the versions of ``table`` seen after ``bound``, except each
+    figure's first version (the view shows it at every decision)."""
+    partition = ", ".join(f'"{c}"' for c in key)
+    lake.con.execute(
+        f'DELETE FROM "{table}" WHERE rowid IN ('
+        "SELECT rowid FROM (SELECT rowid, known_at,"
+        f" MIN(known_at) OVER (PARTITION BY {partition}) AS first_seen"
+        f' FROM "{table}") WHERE known_at > ? AND known_at > first_seen)',
+        [bound],
+    )
 
 
 def _trim_before(lake: DuckDBLake, first: datetime) -> None:

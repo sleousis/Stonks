@@ -212,3 +212,24 @@ def test_cut_drops_later_bars_and_later_dated_rows():
         assert _bar_count(source) == 30
     finally:
         source.close()
+
+
+def test_cut_keeps_first_versions_the_view_shows():
+    """The point-in-time view shows a figure's first version even when it
+    was seen after the decision (a late load), so the cut lake keeps it.
+    Later versions seen after the decision go."""
+    source = signal_lake(":memory:", ["A"], periods=30, seed=1)
+    try:
+        source.con.execute(
+            "INSERT INTO instrument_sector_versions (ticker, sector, gic_sector, known_at)"
+            " VALUES ('A', 'Tech', NULL, TIMESTAMP '2026-01-01'),"
+            " ('A', 'Energy', NULL, TIMESTAMP '2026-06-01')"
+        )
+        bars = source.sql("SELECT * FROM bars")
+        with _lake_copy(source, ["A"], bars) as copy:
+            copy.con.execute("DELETE FROM instrument_sector_versions WHERE ticker <> 'A'")
+            _cut(copy, datetime(2023, 1, 10), Interval.DAY_1)
+            kept = copy.sql("SELECT sector FROM instrument_sector_versions WHERE ticker = 'A'")
+            assert list(kept["sector"]) == ["Tech"]
+    finally:
+        source.close()
