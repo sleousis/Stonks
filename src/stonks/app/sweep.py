@@ -92,7 +92,7 @@ class SweepRow:
     #: run's true Sharpe beats the best of the sweep's strategies had none
     #: of them any skill. ``None`` without validation returns.
     adjusted_score: float | None = None
-    #: 1 is best by ``adjusted_score``; ``None`` without one.
+    #: 1 is best by ``adjusted_score``, ``None`` without one.
     rank: int | None = None
     #: 1 is best by the raw ``best_score``, shown only beside ``rank``.
     raw_rank: int | None = None
@@ -504,7 +504,7 @@ class SweepRowView(BaseModel):
     survival: dict[str, dict[str, Any]] = Field(default_factory=dict)
     error: str | None = None
     #: The fitted strategy's validation return moments (``sharpe_per_bar``,
-    #: ``n_bars``, ``skew``, ``kurtosis``, ``rho``); empty when none.
+    #: ``n_bars``, ``skew``, ``kurtosis``, ``rho``), empty when none.
     validation: dict[str, float] = Field(default_factory=dict)
     #: Deflated Sharpe across the sweep: the chance (0 to 1) the run's true
     #: Sharpe beats the best of the sweep's strategies had none any skill

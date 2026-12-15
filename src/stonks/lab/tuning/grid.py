@@ -75,7 +75,7 @@ class GridTuner:
         self._grid_size = grid_size
         self._oversize: Oversize = oversize
         #: What the last search did with a grid larger than the budget, in
-        #: plain words; ``None`` when it tried the whole grid.
+        #: plain words, ``None`` when it tried the whole grid.
         self.search_note: str | None = None
         #: Picks the sample when the grid is larger than the budget, and
         #: roots the per-trial seeds.

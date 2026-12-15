@@ -37,9 +37,9 @@ and REQ-LAB-DATA-16). They read the instrument profiles, and a ticker with
 no stored currency or asset class is left out of them:
 
 * ``mixed_currencies``: the basket trades in more than one currency (or
-  unit, pence and pounds), and backtests do not convert between them;
+  unit, pence and pounds), and backtests do not convert between them.
 * ``asset_class_not_applicable``: the strategy does not declare the
-  basket's asset class (``applicable_asset_classes``). It names the class;
+  basket's asset class (``applicable_asset_classes``). It names the class.
 * ``mixed_asset_classes``: the basket mixes asset classes and the strategy
   does not declare every one of them. A mix it declares (equity and bond
   for dual momentum) runs.
@@ -253,8 +253,9 @@ def _basket_mix(
 def declared_asset_classes(strategy: Any, params: Mapping[str, Any] | None = None) -> list[str]:
     """The asset classes ``strategy`` (a class or an instance) declares. A
     class is built with ``params`` first, since a param can change them
-    (``asset_classes``, a factor's classes); the class attribute when that
-    fails. Strategies that declare nothing trade equities, as in production."""
+    (``asset_classes``, a factor's classes), and the class attribute is
+    read when that fails. Strategies that declare nothing trade equities,
+    as in production."""
     target = strategy
     if isinstance(strategy, type):
         try:

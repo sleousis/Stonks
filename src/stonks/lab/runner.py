@@ -235,7 +235,7 @@ class LabRunResult:
     #: matches it (a tuner that reports a winner it did not try).
     best_trial_index: int | None = None
     #: What the tuner did with a search larger than the budget, in plain
-    #: words (a sampled grid, REQ-LAB-TUNE-10); ``None`` otherwise.
+    #: words (a sampled grid, REQ-LAB-TUNE-10), else ``None``.
     search_note: str | None = None
 
     @property
@@ -451,9 +451,7 @@ class LabRunner:
                 TrialMemory.forget(self._ledger.trials_dir, run_id)
         return result
 
-    def _window_reuse(
-        self, class_path: str, manifest: Mapping[str, Any]
-    ) -> PreflightIssue | None:
+    def _window_reuse(self, class_path: str, manifest: Mapping[str, Any]) -> PreflightIssue | None:
         """``reused_window`` when the class was already scored on this
         run's validation window ``[lab] window_reuse_limit`` times or more,
         so the window has become in-sample (REQ-LAB-DATA-13, P7). A warning,

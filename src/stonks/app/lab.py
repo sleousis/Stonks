@@ -827,7 +827,7 @@ class LabRunView(BaseModel):
     #: The parameter heatmap around the tuned set (``heatmap`` option).
     heatmap: HeatmapView | None = None
     #: What the tuner did with a search larger than the budget, in plain
-    #: words (a grid it sampled, REQ-LAB-TUNE-10); ``None`` otherwise.
+    #: words (a grid it sampled, REQ-LAB-TUNE-10), else ``None``.
     search_note: str | None = None
 
 
@@ -846,7 +846,7 @@ class LabExecution:
     #: The whole window.
     window: tuple[date, date] | None = None
     #: The validation returns' per-bar Sharpe, skew, kurtosis and
-    #: autocorrelation, for a sweep's deflated ranking (REQ-LAB-SWEEP-4);
+    #: autocorrelation, for a sweep's deflated ranking (REQ-LAB-SWEEP-4).
     #: ``None`` when they could not be read.
     validation_moments: ReturnMoments | None = None
 
