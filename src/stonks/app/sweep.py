@@ -7,6 +7,12 @@ gets one lab run per basket ticker (the ticker pinned for the search, like
 gets one run over the whole basket. Wrapper strategies (they need an inner
 strategy) only run when named explicitly.
 
+Ranking (REQ-LAB-SWEEP-4, P3): after many strategies the best raw score is
+mostly luck, so :func:`rank_rows` ranks the rows by the deflated Sharpe of
+each run's validation returns, judged against the best Sharpe that as many
+skill-less strategies would show. The raw rank (by the tuning score) stays
+beside it.
+
 Execution: every (strategy, ticker) run is one task of the one process
 pool, ``lab.parallel.run_tasks``. The basket's bars are copied once into a
 read-only :class:`~stonks.lab.parallel.LakeSnapshot` that every worker
@@ -30,6 +36,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Literal, Self
 
+import numpy as np
 from pydantic import BaseModel, Field, model_validator
 
 from stonks.app.lab import LabRunOptions, LabRunRequest, execute_lab_run
@@ -39,10 +46,12 @@ from stonks.core.csv_cells import escape_formula
 from stonks.lab.catalog import is_wrapper, load_strategy_class, resolve_strategy, strategy_catalog
 from stonks.lab.dataset import data_tickers
 from stonks.lab.governance import hypothesis_problem
+from stonks.lab.objectives import build_objective
 from stonks.lab.parallel import LakeSnapshot, ParallelSettings, planned_workers, run_tasks
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.production.universe import window_tickers
+from stonks.stats.sharpe import dsr
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.base import strategy_data_tickers
@@ -75,6 +84,18 @@ class SweepRow:
     #: ``test_id -> {"passed": bool, "metrics": {...}}``.
     survival: dict[str, dict[str, Any]] = field(default_factory=dict)
     error: str | None = None
+    #: The fitted strategy's validation returns: ``sharpe_per_bar``,
+    #: ``n_bars``, ``skew``, ``kurtosis`` (normal 3) and ``rho``. Empty when
+    #: the run gave none.
+    validation: dict[str, float] = field(default_factory=dict)
+    #: Deflated Sharpe across the sweep (:func:`rank_rows`): the chance the
+    #: run's true Sharpe beats the best of the sweep's strategies had none
+    #: of them any skill. ``None`` without validation returns.
+    adjusted_score: float | None = None
+    #: 1 is best by ``adjusted_score``; ``None`` without one.
+    rank: int | None = None
+    #: 1 is best by the raw ``best_score``, shown only beside ``rank``.
+    raw_rank: int | None = None
 
 
 def plan_sweep(
@@ -107,6 +128,9 @@ class _Payload:
     settings: Any
     request: LabRunRequest
     snapshot_path: Path
+    #: Who started the sweep, recorded on each of its ledger runs
+    #: (REQ-LAB-LEDG-10).
+    started_by: str | None = None
 
 
 @dataclass
@@ -134,7 +158,7 @@ def _run_task(worker: _WorkerState, task: SweepTask) -> SweepRow:
     try:
         cls = load_strategy_class(task.class_path)
         pinned = {"ticker": task.ticker} if task.ticker is not None else None
-        result = execute_lab_run(
+        execution = execute_lab_run(
             payload.settings,
             cls,
             request,
@@ -143,7 +167,9 @@ def _run_task(worker: _WorkerState, task: SweepTask) -> SweepRow:
             fixed_params=pinned,
             # pools never nest: the tuner runs in this worker
             parallel=ParallelSettings(max_workers=1),
-        ).result
+            started_by=payload.started_by,
+        )
+        result = execution.result
     except Exception as exc:  # one broken strategy must not end the sweep
         _log.warning(
             "sweep.task.failed", strategy=task.strategy_id, ticker=task.ticker, error=str(exc)
@@ -169,7 +195,86 @@ def _run_task(worker: _WorkerState, task: SweepTask) -> SweepRow:
             }
             for r in result.survival_reports
         },
+        validation=_moments(execution.validation_moments),
     )
+
+
+def _moments(moments: Any) -> dict[str, float]:
+    """A run's validation return moments as plain floats (empty when none)."""
+    if moments is None:
+        return {}
+    return {
+        "sharpe_per_bar": float(moments.sharpe),
+        "n_bars": float(moments.n),
+        "skew": float(moments.skew),
+        "kurtosis": float(moments.kurt),
+        "rho": float(moments.rho),
+    }
+
+
+#: Fewest validation returns a deflated Sharpe needs (as the survival test).
+_MIN_BARS = 3
+#: The lag-1 autocorrelation is clipped to this, as the survival test does.
+_RHO_CLIP = 0.95
+
+
+def rank_rows(rows: Sequence[SweepRow], direction: str = "maximize") -> list[SweepRow]:
+    """``rows`` (in their order) with the deflated Sharpe across the sweep,
+    its rank, and the raw rank by ``best_score`` in the objective's
+    ``direction`` (REQ-LAB-SWEEP-4).
+
+    Every row with at least three validation returns is one strategy tried.
+    Its per-bar Sharpe is judged against :func:`~stonks.stats.sharpe.
+    expected_max_sharpe` of that many trials with the cross-row variance of
+    their Sharpes (Bailey and Lopez de Prado 2014), so one lucky winner
+    among many ranks below a steadier result."""
+    scored = {
+        i: row.validation
+        for i, row in enumerate(rows)
+        if row.validation.get("n_bars", 0.0) >= _MIN_BARS
+        and math.isfinite(row.validation.get("sharpe_per_bar", math.nan))
+    }
+    sharpes = np.array([v["sharpe_per_bar"] for v in scored.values()], dtype=float)
+    var_sr = float(sharpes.var(ddof=1)) if sharpes.size > 1 else 0.0
+    adjusted: dict[int, float] = {}
+    for i, v in scored.items():
+        rho = float(np.clip(v.get("rho", 0.0), -_RHO_CLIP, _RHO_CLIP))
+        try:
+            value = dsr(
+                v["sharpe_per_bar"],
+                len(scored),
+                var_sr,
+                v["n_bars"],
+                v.get("skew", 0.0),
+                v.get("kurtosis", 3.0),
+                rho,
+            )
+        except ValueError:  # a variance the moments cannot give
+            continue
+        if math.isfinite(value):
+            adjusted[i] = value
+    rank = _ranks(adjusted, descending=True)
+    raw = {i: r.best_score for i, r in enumerate(rows) if r.best_score is not None}
+    raw_rank = _ranks(raw, descending=direction != "minimize")
+    return [
+        replace(row, adjusted_score=adjusted.get(i), rank=rank.get(i), raw_rank=raw_rank.get(i))
+        for i, row in enumerate(rows)
+    ]
+
+
+def _ranks(values: Mapping[int, float], *, descending: bool) -> dict[int, int]:
+    """``{row index: rank}``, 1 the best, ties in row order."""
+    order = sorted(values, key=lambda i: (-values[i] if descending else values[i], i))
+    return {i: n for n, i in enumerate(order, start=1)}
+
+
+def objective_direction(name: str) -> str:
+    """``maximize`` or ``minimize`` for objective ``name`` (maximize when
+    it cannot be built)."""
+    try:
+        return str(build_objective(name).direction)
+    except Exception:
+        return "maximize"
 
 
 def snapshot_tickers(
@@ -202,6 +307,7 @@ def run_sweep(
     on_row: Callable[[SweepRow], None] | None = None,
     checkpoint: Callable[[], None] = checkpoint,
     whole_rows: Callable[[], AbstractContextManager[Any]] = nullcontext,
+    started_by: str | None = None,
 ) -> list[SweepRow]:
     """Run every task; ``request`` carries the shared lab options and the
     basket (``universe``). Rows come back in task order.
@@ -210,7 +316,8 @@ def run_sweep(
     not run again. ``on_row`` gets each new row as it finishes.
     ``checkpoint`` (a cancel, or the job memory guard) is called between
     tasks, and ``whole_rows`` is held while they run, so a restart never
-    cuts one in the middle."""
+    cuts one in the middle. ``started_by`` is recorded on every ledger run
+    of the sweep (REQ-LAB-LEDG-10)."""
     if request.registers:
         raise ValueError("a sweep never registers strategies")
     if not tasks:
@@ -230,7 +337,7 @@ def run_sweep(
         snapshot_tickers(request, tasks, default_benchmark=settings.lab.benchmark),
         end=request.end,
     ) as snapshot:
-        payload = _Payload(settings, request, snapshot.path)
+        payload = _Payload(settings, request, snapshot.path, started_by)
         if planned_workers(len(tasks), settings=parallel) > 1:
             with whole_rows():
                 return run_tasks(
@@ -310,6 +417,9 @@ def row_record(row: SweepRow) -> dict[str, Any]:
         "n_trials_class": row.n_trials_class,
         "run_id": row.run_id,
         "error": row.error or "",
+        "rank": row.rank,
+        "adjusted_score": row.adjusted_score,
+        "raw_rank": row.raw_rank,
     }
     for test_id, report in row.survival.items():
         record[f"{test_id}.passed"] = report["passed"]
@@ -393,6 +503,17 @@ class SweepRowView(BaseModel):
     #: ``test_id -> {"passed": bool, "metrics": {...}}``.
     survival: dict[str, dict[str, Any]] = Field(default_factory=dict)
     error: str | None = None
+    #: The fitted strategy's validation return moments (``sharpe_per_bar``,
+    #: ``n_bars``, ``skew``, ``kurtosis``, ``rho``); empty when none.
+    validation: dict[str, float] = Field(default_factory=dict)
+    #: Deflated Sharpe across the sweep: the chance (0 to 1) the run's true
+    #: Sharpe beats the best of the sweep's strategies had none any skill
+    #: (REQ-LAB-SWEEP-4). ``None`` without validation returns.
+    adjusted_score: float | None = None
+    #: 1 is best by ``adjusted_score``, the order a sweep is read in.
+    rank: int | None = None
+    #: 1 is best by the raw ``best_score``, shown only beside ``rank``.
+    raw_rank: int | None = None
 
 
 class SweepResultView(BaseModel):
@@ -459,8 +580,9 @@ def execute_sweep(
     if on_plan is not None:
 
         def stopped(rows: Iterable[SweepRow]) -> SweepResultView:
-            counted = with_class_counts(
-                stopped_rows(tasks, rows), class_trial_counts(settings, tasks)
+            counted = rank_rows(
+                with_class_counts(stopped_rows(tasks, rows), class_trial_counts(settings, tasks)),
+                objective_direction(request.objective),
             )
             return SweepResultView.of(request, basket, counted, stopped=True)
 
@@ -474,4 +596,5 @@ def execute_sweep(
     )
     rows = run_sweep(settings, tasks, lab_request, lake=lake, parallel=parallel, **parts)
     rows = with_class_counts(rows, class_trial_counts(settings, tasks))
+    rows = rank_rows(rows, objective_direction(request.objective))
     return SweepResultView.of(request, basket, rows)

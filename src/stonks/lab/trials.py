@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
+from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -39,8 +40,12 @@ if TYPE_CHECKING:  # pragma: no cover
 
 TrialStatus = Literal["ok", "failed"]
 Verdict = Literal["pass", "fail", "error"]
+#: Who or what starts a lab run (REQ-LAB-LEDG-10).
+StarterKind = Literal["user", "cli", "scheduler", "assistant", "worker"]
 
 TRIALS_SUBDIR = "_trials"
+
+_log = get_logger("stonks.lab.trials")
 
 #: What the ledger says of a run stopped before it finished (a cancel, or a
 #: process that died and was reaped).
@@ -128,6 +133,8 @@ class LabRunSpec:
     #: The job running it, so its trials can be read while it runs
     #: (docs/design/live-progress.md); None outside a job.
     job_id: str | None = None
+    #: Who or what started it (:func:`starter`), None when unknown.
+    started_by: str | None = None
 
 
 @dataclass
@@ -168,8 +175,8 @@ class TrialLedger:
             """
             INSERT INTO lab_runs
                 (id, strategy_class, hypothesis, premortem, tuner, objective, budget, seed,
-                 dataset_json, manifest_json, started_at, family, job_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 dataset_json, manifest_json, started_at, family, job_id, started_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 rid,
@@ -185,6 +192,7 @@ class TrialLedger:
                 _iso_now(),
                 spec.family,
                 spec.job_id,
+                spec.started_by,
             ],
         )
         return rid
@@ -366,6 +374,23 @@ class TrialLedger:
             return self.n_trials(strategy_class)
         return self._count("r.strategy_class = ? OR r.family = ?", [strategy_class, family])
 
+    def n_runs_on_window(
+        self, strategy_class: str, val_window: Sequence[str], *, exclude: str | None = None
+    ) -> int:
+        """Runs of the class already scored on the validation window
+        ``(start, end)`` (ISO dates, as ``dataset_json`` stores them), every
+        verdict counted, the run ``exclude`` left out (REQ-LAB-DATA-13)."""
+        if len(val_window) != 2:
+            return 0
+        rows = self.state.sql(
+            "SELECT COUNT(*) FROM lab_runs WHERE strategy_class = ?"
+            " AND json_extract(dataset_json, '$.val_window[0]') = ?"
+            " AND json_extract(dataset_json, '$.val_window[1]') = ?"
+            " AND id != ?",
+            [strategy_class, str(val_window[0]), str(val_window[1]), exclude or ""],
+        )
+        return int(rows[0][0])
+
     def n_trials_draft(self, draft_id: str) -> int:
         """Trials of every lab run of one Studio draft. Rule drafts share one
         strategy class, so the class count says nothing about a draft."""
@@ -467,11 +492,19 @@ class TrialLedger:
         return out
 
     def trial_matrix(self, run_id: str) -> TrialMatrix | None:
+        """The run's per-bar trial returns from ``<trials_dir>/<run_id>.npz``.
+        ``None`` when the file is missing or cannot be read
+        (REQ-LAB-LEDG-11): PBO and data snooping then fail for lack of
+        data, never crash."""
         path = self.trials_dir / f"{run_id}.npz"
         if not path.exists():
             return None
-        with np.load(path, allow_pickle=False) as data:
-            return TrialMatrix(index=data["index"], values=data["values"])
+        try:
+            with np.load(path, allow_pickle=False) as data:
+                return TrialMatrix(index=data["index"], values=data["values"])
+        except Exception as exc:  # a damaged file is no data, never a crash
+            _log.warning("lab.trials.matrix_unreadable", run_id=run_id, error=str(exc))
+            return None
 
 
 def trials_from_tuning(tuned: Any) -> tuple[list[TrialRecord], TrialMatrix | None]:
@@ -567,6 +600,12 @@ def reap_unfinished_runs(
         ],
     )
     return sorted(str(r["id"]) for r in rows)
+
+
+def starter(kind: StarterKind, who: str | None = None) -> str:
+    """The ``lab_runs.started_by`` value: ``kind``, or ``kind:who`` when it
+    names one (a user id, an assistant session, a lab worker)."""
+    return f"{kind}:{who}" if who else kind
 
 
 def new_run_id() -> str:

@@ -767,7 +767,9 @@ def _seed_of(obj: Any) -> Any:
 
 #: Attributes left out of a tuner's or test's options: the worker pool and
 #: live RNG state change no result, and the seed is recorded apart.
-_NOT_OPTIONS = frozenset({"seed", "parallel", "rng", "bound", "tuning", "inner", "max_workers"})
+_NOT_OPTIONS = frozenset(
+    {"seed", "parallel", "rng", "bound", "tuning", "inner", "max_workers", "search_note"}
+)
 
 
 def build_recipe(

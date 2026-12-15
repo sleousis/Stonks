@@ -61,6 +61,7 @@ class Strategy(Protocol):
 
 - Tuners: `grid`, `random`, `optuna` and `prescreen` (`--tuner`). A tuner reads only the `ParamSpace`.
 - Tuners and objectives are registries. A tuner is a class with `@register_tuner("name")` in a `lab/tuning/` module, and an `Options` model for what `tuner_options` (`--tuner-options JSON`) may set. An objective is a class with `@register_objective("name", cv=...)`. The API, CLI, MCP and console read the names from the registries (`GET /api/lab/tuners`, `GET /api/lab/objectives`, `stonks lab tuners`, `stonks lab objectives`). Outside packages add more through entry points, see [strategies](../strategies/README.md#add-your-own).
+- `grid` tries every setting when the grid fits the budget. A larger grid gets a seeded sample of `budget` settings, and the run says so (`search_note` on the result, printed by the CLI and shown in the console). With `tuner_options.oversize = "refuse"` such a grid is refused before it is queued, naming the grid size and the budget (REQ-LAB-TUNE-10).
 - `prescreen` scores a large grid with the vectorised fast path, then runs the full backtest on the best `budget` sets (see [fast path](#fast-path)). A strategy without the fast path gets the plain grid.
 - `optuna` is Bayesian search. Optuna stays inside `lab/tuning/optuna.py`, behind the `Tuner` seam. It asks for trials in fixed batches and our process pool runs them, so the result is the same for any worker count and the same seed gives the same trials.
 - `--sampler` (or `tuner_options.sampler`) picks how optuna searches: `tpe` (default), `nsga2` (a Pareto search over the parts of the `multi` objective) or `random`.
@@ -69,6 +70,8 @@ class Strategy(Protocol):
 - `lab.cv.CVObjective(inner, folds=5)` wraps any of them: it scores a strategy on purged folds of the train window, each fold fitted on the others, so a tuner stops picking on in-sample fit (BL-45). The `cv_*` objectives are this wrapper.
 - Trials run in parallel on `[lab.parallel] max_workers` processes (0 = every core). Results do not depend on the worker count. The setting caps every pool in the run, survival tests too (`lab.parallel.run_max_workers`).
 - Each trial reaches the trial ledger as it finishes (`lab.tuning.base.trial_sink`), with its seed. A search where every trial failed raises `TuningFailed` and the run ends as `error`.
+- Each ledger run records who or what started it in `lab_runs.started_by`: `user:<id>` for a person's job, `cli`, `scheduler` for a job nobody owns, `assistant:<session>` for a research session, and `worker:<id>` for a lab worker's job with no owner (REQ-LAB-LEDG-10).
+- Per-trial returns live in `<artifacts>/_trials/<run_id>.npz` for as long as the ledger run. `stonks backup` copies them with the artifacts. A missing or damaged file makes PBO and data snooping fail with "insufficient data", never crash (REQ-LAB-LEDG-11).
 - Worker snapshots and the permuted, perturbed and noise lakes of the survival tests copy every ticker a run reads: the universe, `LabDataset.reference_tickers` (filled from the strategy's `data_tickers()`) and the benchmark ticker. See `lab.dataset.data_tickers`. References are permuted together with the universe.
 
 ### Fast path
@@ -93,7 +96,7 @@ uv run stonks lab run ma_crossover --tickers AAPL.US --start 2023-01-01 --end 20
 
 ## Survival tests
 
-A test is one module in `lab/survival/` with an `id` and a `run` method; `survival/registry.py` finds it. There are 23:
+A test is one module in `lab/survival/` with an `id` and a `run` method; `survival/registry.py` finds it. A test that raises is reported as failed with a note that starts with `error:`, and the other tests still run and report (REQ-LAB-RUN-9). There are 23:
 
 | Id | Checks |
 |----|--------|
@@ -253,11 +256,11 @@ uv run stonks lab run momentum --tickers AAPL.US,MSFT.US --start 2023-01-01 --en
 uv run stonks lab sweep --start 2023-01-01 --end 2025-01-01 --csv-out sweep.csv
 ```
 
-`lab sweep` runs every catalogued strategy (or `--strategies`) over one basket and summarises the verdicts.
+`lab sweep` runs every catalogued strategy (or `--strategies`) over one basket and summarises the verdicts. It ranks the rows by the deflated Sharpe of each run's validation returns across the sweep (`adjusted_score`, `rank`): the chance the result beats the best Sharpe that as many skill-less strategies would show. The raw rank by tuning score (`raw_rank`) is shown beside it (REQ-LAB-SWEEP-4, P3).
 
 ### Preflight and universes
 
-Before tuning, the runner checks the data (`lab/preflight.py`). An empty universe, or no bars at all in the window, stops the run with a clear message. Everything else is a warning: missing tickers, data that starts late, too little history for the strategy's `required_history_bars`, quarantined bars, audit flags, a static ticker list (survivorship bias, P14), members of the named universe missing from the dataset, a long window with no delisted name, zero costs, a benchmark with no bars, a reference ticker the strategy reads with no bars (`missing_reference_data`), tickers that are never members of the named universe in the window (`not_members`, they never trade), and tickers whose prices could not be fetched first (`ensure_incomplete`, also with the preflight off). Warnings go to the log and to the run manifest. `LabRunner(strict_preflight=True)` turns them into errors, and `preflight=False` turns the check off. A preflight that crashes never blocks a run.
+Before tuning, the runner checks the data (`lab/preflight.py`). An empty universe, or no bars at all in the window, stops the run with a clear message. Everything else is a warning: missing tickers, data that starts late, too little history for the strategy's `required_history_bars`, quarantined bars, audit flags, a static ticker list (survivorship bias, P14), members of the named universe missing from the dataset, a long window with no delisted name, zero costs, a benchmark with no bars, a reference ticker the strategy reads with no bars (`missing_reference_data`), tickers that are never members of the named universe in the window (`not_members`, they never trade), and tickers whose prices could not be fetched first (`ensure_incomplete`, also with the preflight off). Three checks on what the basket trades always stop the run (REQ-LAB-DATA-15, REQ-LAB-DATA-16): a basket in more than one currency (`mixed_currencies`, backtests do not convert between currencies yet), a basket of an asset class the strategy does not declare in `applicable_asset_classes` (`asset_class_not_applicable`, it names the class), and a mix of classes the strategy does not all declare (`mixed_asset_classes`). A run also warns with `reused_window` when its strategy class was already scored `[lab] window_reuse_limit` times (default 10) on the same validation window, which has then become in-sample (REQ-LAB-DATA-13, P7). Warnings go to the log and to the run manifest. `LabRunner(strict_preflight=True)` turns them into errors, and `preflight=False` turns the check off. A preflight that crashes never blocks a run.
 
 `lab/universe.py` resolves a universe on a date. It takes a universe id (rows in `universe_membership`), a static list, or a rule with `min_adv`, `asset_classes` and `exclude_sectors`. A rule includes a delisted name up to its delisting date. `resolve_window` gives every name that was in the universe at any point in a window.
 

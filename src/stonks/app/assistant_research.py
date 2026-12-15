@@ -63,7 +63,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.core.zones import moment_text
-from stonks.lab.trials import TrialLedger
+from stonks.lab.trials import TrialLedger, starter
 from stonks.logging import get_logger
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 
@@ -307,6 +307,7 @@ class ServiceLabExecutor(LabExecutor):
                 request,
                 progress=cast(JobContext, _Checkpoints(self._job, checkpoint)),
                 family=session.id,
+                started_by=starter("assistant", session.id),
             )
         if view.registered_strategy_id is not None:  # pragma: no cover - defence in depth
             raise RuntimeError("a research run registered a strategy")

@@ -8,9 +8,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from stonks.core.cancel import checkpoint
 from stonks.core.progress import step
 from stonks.core.protocols import Objective, Strategy, SurvivalReport, SurvivalTest, Tuner
 from stonks.lab.tuning.base import fixed_params_of
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.lab.survival")
+
 
 #: What people read for each built-in test while a lab run shows its
 #: progress. A test may set ``progress_label`` itself; an unknown id falls
@@ -86,7 +91,12 @@ class SurvivalSuite:
     A test that leaves a result on the dataset for later tests (it sets the
     class attribute ``publishes_to_dataset = True``, as ``walk_forward``
     does with its stitched OOS report) runs before the others, so a
-    consumer such as ``mc_trades`` sees it wherever it is listed."""
+    consumer such as ``mc_trades`` sees it wherever it is listed.
+
+    A test that raises becomes a failed report whose note starts with
+    ``error:`` and the other tests still run (REQ-LAB-RUN-9): a crash never
+    passes, and it never loses the other reports. A cancel still stops the
+    suite."""
 
     def __init__(self, tests: Sequence[SurvivalTest]) -> None:
         self._tests = list(tests)
@@ -110,13 +120,29 @@ class SurvivalSuite:
             )
             for i in order:
                 test = self._tests[i]
-                with step(keys[i], progress_label(test), weight=progress_weight(test)):
-                    reports[i] = with_used_options(test.run(strategy, context), test)
+                try:
+                    with step(keys[i], progress_label(test), weight=progress_weight(test)):
+                        reports[i] = with_used_options(test.run(strategy, context), test)
+                except Exception as exc:
+                    checkpoint()  # a cancel that interrupted the test's query stops the suite
+                    reports[i] = crashed_report(test, keys[i], exc)
         return [reports[i] for i in range(len(self._tests))]
 
     @property
     def tests(self) -> list[SurvivalTest]:
         return list(self._tests)
+
+
+def crashed_report(test: Any, key: str, exc: Exception) -> SurvivalReport:
+    """The failed report of a test that raised (REQ-LAB-RUN-9): no metrics,
+    and a note that starts with ``error:`` and names the kind of error. The
+    message itself goes to the log only, like a crashed run's detail."""
+    _log.warning("lab.survival.test_crashed", test=key, error=f"{type(exc).__name__}: {exc}")
+    note = f"error: the test crashed ({type(exc).__name__}), so it counts as failed"
+    report = SurvivalReport(
+        test_id=str(getattr(test, "id", "") or key), passed=False, metrics={}, notes=note
+    )
+    return with_used_options(report, test)
 
 
 def with_used_options(report: SurvivalReport, test: Any) -> SurvivalReport:

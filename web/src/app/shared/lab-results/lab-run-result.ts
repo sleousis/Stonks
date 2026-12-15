@@ -195,6 +195,11 @@ function paramText(v: unknown): string {
     @if (r.preflight) {
       <app-preflight-issues [preflight]="r.preflight" />
     }
+    @if (r.search_note) {
+      <p class="search-note">
+        <strong>{{ 'How the search ran:' | t }}</strong> {{ r.search_note }}
+      </p>
+    }
 
     <section aria-labelledby="best-params-title">
       <h3 id="best-params-title">{{ 'Best settings' | t }}</h3>

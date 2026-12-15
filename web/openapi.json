@@ -21589,6 +21589,17 @@
             "title": "Run Id",
             "type": "string"
           },
+          "search_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Note"
+          },
           "start": {
             "anyOf": [
               {
@@ -50249,6 +50260,17 @@
       },
       "SweepRowView": {
         "properties": {
+          "adjusted_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Score"
+          },
           "best_params": {
             "additionalProperties": true,
             "title": "Best Params",
@@ -50286,6 +50308,28 @@
             "title": "N Trials Class",
             "type": "integer"
           },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "raw_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Rank"
+          },
           "run_id": {
             "default": "",
             "title": "Run Id",
@@ -50313,6 +50357,13 @@
               }
             ],
             "title": "Ticker"
+          },
+          "validation": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Validation",
+            "type": "object"
           },
           "verdict": {
             "enum": [
