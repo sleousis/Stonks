@@ -56,6 +56,7 @@ from stonks.assistant.prompt import PROMPT_VERSION, chat_system_prompt
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
 from stonks.logging import get_logger
+from stonks.store.busy import is_lock_busy
 
 _log = get_logger("stonks.assistant.chat_loop")
 
@@ -110,12 +111,21 @@ USAGE_EVERY_SECONDS = 1.0
 PROGRESS_EVERY_SECONDS = 1.0
 #: Characters per token for the live estimate (the exact count comes at the end).
 CHARS_PER_TOKEN = 4
+#: Words of a held database lock in a tool error: SQLite's own, DuckDB's
+#: single writer, and the API's lake_busy and state_busy answers (CHAT-FAIL-21).
 BUSY_MARKERS = (
     "database is locked",
+    "database table is locked",
     "write-write conflict",
     "write conflict",
     "could not set lock",
+    "busy with another write",
 )
+#: A busy store is tried once more after this wait (CHAT-FAIL-21).
+BUSY_BACKOFF_SECONDS = 0.5
+#: The card's reason for a store that stayed busy: the console says
+#: "Data store busy, try again" (C-TOOL-7).
+STORE_BUSY_REASON = "store_busy"
 
 META_TOOLS = catalog.META_TOOLS
 
@@ -126,6 +136,19 @@ class SessionRevoked(RuntimeError):
 
 class TurnDeadline(RuntimeError):
     """The turn passed its deadline."""
+
+
+def _partial_hint(widget: dict[str, Any] | None) -> str | None:
+    """Tell the model the person sees only part of a long list (CHAT-GENUI-5)."""
+    if widget is None:
+        return None
+    shown, total = widget.get("shownRows"), widget.get("totalRows")
+    if not isinstance(shown, int) or not isinstance(total, int) or total <= shown:
+        return None
+    return (
+        f"The person sees this list as a table showing {shown} of {total} rows, so the list"
+        " on screen is partial. Say so when you refer to it, and do not say they can see every row."
+    )
 
 
 @dataclass
@@ -154,6 +177,9 @@ class TurnInput:
     carried: dict[str, Any] | None = None
     #: Tools the person allowed for the rest of this chat ("don't ask again").
     allowed_tools: frozenset[str] = frozenset()
+    #: The portfolio the chat is pinned to (CHAT-CONV-16): a tool call that
+    #: takes a portfolio id and names none gets this one.
+    portfolio_id: str | None = None
 
 
 @dataclass
@@ -258,7 +284,7 @@ class ChatTurn:
         context_tokens: int | None = None,
         vision: bool = False,
         images_for: Callable[[MessageRow], tuple[list[str], tuple[bytes, ...]]] | None = None,
-        suggest: Callable[[str, str, int | None], dict[str, Any] | None] | None = None,
+        suggest: Callable[[str, str, int | None, list[str]], dict[str, Any] | None] | None = None,
         write_check: WriteCheck | None = None,
         model_loaded: ModelLoaded | None = None,
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
@@ -921,6 +947,7 @@ class ChatTurn:
         s = self.state
         name = call.name
         arguments = {k: v for k, v in call.arguments.items() if k != "confirm"}
+        arguments = self._with_pinned_portfolio(infos.get(name), arguments)
         if name == catalog.UPDATE_PLAN:
             self._plan(call, arguments, parent)
             return False
@@ -1093,6 +1120,19 @@ class ChatTurn:
         )
         return True
 
+    def _with_pinned_portfolio(
+        self, info: ToolInfo | None, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The pinned portfolio for a tool that takes ``portfolio_id`` and was
+        given none (CHAT-CONV-16). An id the model named is kept as it is."""
+        pinned = self.input.portfolio_id
+        if not pinned or info is None or arguments.get("portfolio_id"):
+            return arguments
+        properties = (info.parameters or {}).get("properties") or {}
+        if "portfolio_id" not in properties:
+            return arguments
+        return {**arguments, "portfolio_id": pinned}
+
     async def _execute(
         self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any], *, writes: bool
     ) -> ToolOutcome:
@@ -1147,7 +1187,7 @@ class ChatTurn:
             info.name, arguments, limit, writes=writes, progress=progress
         )
         if not outcome.ok and _busy(outcome.error):
-            await anyio.sleep(0.25)
+            await anyio.sleep(BUSY_BACKOFF_SECONDS)
             outcome = await self._run_tool(
                 info.name, arguments, limit, writes=writes, progress=progress
             )
@@ -1217,6 +1257,8 @@ class ChatTurn:
         except TimeoutError:
             return ToolOutcome(ok=False, error=TIMED_OUT.format(seconds=limit), content="timed_out")
         except Exception as exc:  # a tool crashed: report, never raise into the turn
+            if is_lock_busy(exc):  # a raw lock error is busy, not broken (CHAT-FAIL-21)
+                return ToolOutcome(ok=False, error="database is locked")
             return ToolOutcome(ok=False, error=f"the tool failed ({type(exc).__name__})")
 
     def _answer_outcome(
@@ -1229,9 +1271,12 @@ class ChatTurn:
         writes: bool = False,
     ) -> None:
         summary: str | None = None
+        widget: dict[str, Any] | None = None
         if outcome.ok:
             payload: dict[str, Any] = {"ok": True, "result": outcome.content}
-            hint = catalog.result_hint(call.name, outcome.content)
+            widget = self._shape(call, outcome.content)
+            hints = [catalog.result_hint(call.name, outcome.content), _partial_hint(widget)]
+            hint = " ".join(h for h in hints if h)
             if hint:
                 payload["hint"] = hint
             status = "done"
@@ -1240,7 +1285,7 @@ class ChatTurn:
         else:
             payload = {"ok": False, "error": outcome.error}
             status = "timed_out" if outcome.content == "timed_out" else "failed"
-            reason = outcome.error
+            reason = STORE_BUSY_REASON if outcome.error == STORE_BUSY else outcome.error
             self.state.not_checked.append({"what": call.name, "reason": status})
         change = None
         if writes and outcome.ok:
@@ -1268,8 +1313,8 @@ class ChatTurn:
             change=change,
             result_summary=summary,
         )
-        if outcome.ok:
-            self._widget(call, outcome.content)
+        if widget is not None:
+            self._widget(call, widget)
         if call.name == "draft_order" and outcome.ok and isinstance(outcome.content, dict):
             self._suggested(call, str(outcome.content.get("id") or ""))
 
@@ -1278,20 +1323,41 @@ class ChatTurn:
         if not draft_id or self._suggest is None:
             return
         holder = self._call_parent.get(call.id) or self._caller_of(call.id)
-        card = self._suggest(draft_id, call.id, holder)
+        card = self._suggest(draft_id, call.id, holder, self._sources(call))
         if card is None:
             return
         self.emit("suggested_order", card)
         if holder is not None:
             self._store.update_message(holder, meta={"suggestedOrders": [card]})
 
-    def _widget(self, call: ToolCall, content: Any) -> None:
+    def _sources(self, call: ToolCall, *, most: int = 4) -> list[str]:
+        """The earlier steps of this turn whose results name the drafted
+        ticker (a quote, a chart, a holding), then the draft itself: the
+        card links each one (CHAT-GENUI-9)."""
+        ticker = str(call.arguments.get("ticker") or "").strip().upper()
+        # the ticker as a whole JSON value, so "A" never matches every result
+        needle = json.dumps(ticker)
+        found: list[str] = []
+        if ticker:
+            for p in self.state.tool_payloads:
+                cid = str(p.get("toolCallId") or "")
+                if not cid or cid == call.id or cid in found:
+                    continue
+                try:
+                    text = json.dumps(p.get("result"), default=str).upper()
+                except (TypeError, ValueError):
+                    continue
+                if needle in text:
+                    found.append(cid)
+        return [*found[-most:], call.id]
+
+    def _shape(self, call: ToolCall, content: Any) -> dict[str, Any] | None:
         """A widget for the result, when a shaper knows it (D15)."""
-        widget = widgets.shape(
+        return widgets.shape(
             call.name, call.arguments, content, tool_call_id=call.id, rows=self._cfg.widget_rows
         )
-        if widget is None:
-            return
+
+    def _widget(self, call: ToolCall, widget: dict[str, Any]) -> None:
         self.emit("widget", widget)
         holder = self._call_parent.get(call.id) or self._caller_of(call.id)
         if holder is not None:
@@ -1588,6 +1654,9 @@ def _history(
                     )
             continue
         text = m.content
+        note = refs_note(m.context_refs)
+        if note:
+            text = f"{note}\n\n{text}" if text else note
         images: tuple[bytes, ...] = ()
         if images_for is not None and m.attachments:
             parts, imgs = images_for(m)
@@ -1598,6 +1667,19 @@ def _history(
         out.append(ChatMessage("user", text, images=images))
     # tool rows whose answers came out of order: keep them right after
     return out
+
+
+def refs_note(refs: Sequence[dict[str, Any]]) -> str:
+    """The @ chips of a user message for the model (CHAT-CONV-11): kind, id
+    and the server's label of each one the person may see. A gone chip, or
+    one stored before the server resolved chips (no label), is left out, so
+    the model never names what the owner check refused."""
+    shown = [
+        f"{r.get('kind')} {r.get('id')} ({r.get('label')})"
+        for r in refs
+        if r.get("id") and r.get("label") and not r.get("gone")
+    ]
+    return f"References in this message: {'; '.join(shown)}." if shown else ""
 
 
 BTW_NOTE = (

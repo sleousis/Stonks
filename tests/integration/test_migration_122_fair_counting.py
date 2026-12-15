@@ -1,4 +1,4 @@
-"""Migration 121: a draft from before fair counting gets a lineage with its
+"""Migration 122: a draft from before fair counting gets a lineage with its
 earlier tests and the last day they saw (REQ-FLOW-MIG-5)."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ def test_drafts_from_before_keep_their_checks_and_what_they_saw(tmp_path, monkey
     path = tmp_path / "old.sqlite"
     real = state_module.migration_files
     monkeypatch.setattr(
-        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 121]
+        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 122]
     )
     with SqliteState(path) as state:
         state.migrate()
