@@ -1,3 +1,5 @@
+@use 'breakpoints' as bp;
+
 .add {
   align-content: start;
 }
@@ -12,8 +14,13 @@
 .groups {
   display: grid;
   gap: var(--space-5);
-  max-height: min(60dvh, 34rem);
-  overflow-y: auto;
+
+  // On a phone the sheet is the whole screen and scrolls as one.
+  @include bp.from-tablet {
+    max-height: min(60dvh, 34rem);
+    overflow-y: auto;
+  }
+
   // The focus ring of a choice shows in full while it scrolls.
   padding: 2px;
 }

@@ -148,6 +148,8 @@ describe('FlowBuild, the step list', () => {
     note(await sent());
 
     // set_text and set_interval: the head of the list.
+    button('Describe it in your words').click();
+    await settle();
     change(el.querySelector<HTMLTextAreaElement>('#flow-description')!, 'Buys a dip.');
     note(await sent());
     change(el.querySelector<HTMLSelectElement>('#flow-interval')!, '1w');

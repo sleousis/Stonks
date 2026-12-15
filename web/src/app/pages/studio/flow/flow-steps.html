@@ -15,21 +15,27 @@
       }
     </select>
   </div>
-  <div class="field">
-    <label for="flow-description">
-      {{ 'What it does, in your words' | t }}
-      <span class="optional">{{ 'optional' | t }}</span>
-    </label>
-    <textarea
-      id="flow-description"
-      class="input"
-      rows="2"
-      maxlength="2000"
-      [readonly]="readonly()"
-      [value]="doc()?.description ?? ''"
-      (change)="setDescription($any($event.target).value)"
-    ></textarea>
-  </div>
+  @if (describing() || doc()?.description) {
+    <div class="field">
+      <label for="flow-description">
+        {{ 'What it does, in your words' | t }}
+        <span class="optional">{{ 'optional' | t }}</span>
+      </label>
+      <textarea
+        id="flow-description"
+        class="input"
+        rows="2"
+        maxlength="2000"
+        [readonly]="readonly()"
+        [value]="doc()?.description ?? ''"
+        (change)="setDescription($any($event.target).value)"
+      ></textarea>
+    </div>
+  } @else if (!readonly()) {
+    <button type="button" class="btn btn-ghost btn-compact describe" (click)="startDescribing()">
+      {{ 'Describe it in your words' | t }}
+    </button>
+  }
 </div>
 
 <ol class="lanes" [attr.aria-label]="'Your strategy, step by step' | t">

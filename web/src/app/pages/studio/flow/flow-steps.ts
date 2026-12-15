@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -70,6 +72,7 @@ const ADD_WORDS: Record<Lane, string> = {
 export class FlowSteps {
   protected readonly editor = inject(FlowEditor);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   /** The block whose settings are open. */
   readonly selected = input<string | null>(null);
@@ -99,6 +102,17 @@ export class FlowSteps {
     void this.editor.apply([{ op: 'set_interval', interval }], {
       label: t('how long each candle is'),
     });
+  }
+
+  /** The description field shows once there is one, or a person asks for it. */
+  protected readonly describing = signal(false);
+
+  protected startDescribing(): void {
+    this.describing.set(true);
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>('#flow-description')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected setDescription(text: string): void {

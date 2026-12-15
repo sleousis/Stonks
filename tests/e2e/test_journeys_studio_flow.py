@@ -47,6 +47,7 @@ def test_edits_save_on_their_own_and_a_failed_save_keeps_them(browse, stack, vie
     page = v.page
     draft_id = _draft(v, f"Autosave {viewport}")
     url = re.compile(rf"/api/studio/drafts/{draft_id}/flow/edits$")
+    page.get_by_role("button", name="Describe it in your words").click()
     words = page.locator("#flow-description")
 
     with page.expect_response(lambda r: url.search(r.url) is not None and r.ok):

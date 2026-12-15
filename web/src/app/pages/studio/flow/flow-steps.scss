@@ -13,7 +13,11 @@
 
   @include bp.from-tablet {
     grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-    align-items: start;
+    align-items: end;
+  }
+
+  .describe {
+    justify-self: start;
   }
 
   textarea {

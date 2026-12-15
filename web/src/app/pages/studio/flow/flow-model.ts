@@ -167,6 +167,14 @@ export function lengthWords(n: number, doc: FlowDocument | null): string {
   return n === 1 ? t('1 candle') : t('{n} candles', { n });
 }
 
+/** "over the last 14 days", whole, so each language can say it its own way. */
+function overTheLast(n: number, doc: FlowDocument | null): string {
+  if (interval(doc) === '1d') {
+    return n === 1 ? t('over the last day') : t('over the last {n} days', { n });
+  }
+  return n === 1 ? t('over the last candle') : t('over the last {n} candles', { n });
+}
+
 /** A share such as 0.08 as "8%". */
 export function percent(value: number): string {
   const n = Math.round(value * 10000) / 100;
@@ -344,7 +352,7 @@ export function sentenceOf(
       for (const st of kind.settings.filter((x) => !x.stamped)) {
         const v = value(st.name);
         if (st.unit === 'candles' && typeof v === 'number' && st.name === 'period') {
-          parts.push(t('over the last {length}', { length: lengthWords(v, doc) }));
+          parts.push(overTheLast(v, doc));
         } else if (v !== st.default) {
           parts.push(`${say(st.label).toLowerCase()} ${valueWords(st, v, doc).toLowerCase()}`);
         }

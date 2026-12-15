@@ -97,6 +97,7 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     )
 
     # Write the steps: a description, then buy only while momentum is up too.
+    page.get_by_role("button", name="Describe it in your words").click()
     words = page.locator("#flow-description")
     words.fill("Above its 50-day average with positive momentum.")
     words.press("Tab")

@@ -9640,7 +9640,6 @@
   "{names}, of {what}.": "{names}, από {what}.",
   "No names typed yet.": "Δεν έχουν γραφτεί ακόμη τίτλοι.",
   "Everything the daily trading run trades: {what}.": "Ό,τι διαπραγματεύεται η ημερήσια εκτέλεση συναλλαγών: {what}.",
-  "over the last {length}": "σε διάστημα {length}",
   "No condition yet.": "Δεν υπάρχει ακόμη συνθήκη.",
   "When this is not true: {words}.": "Όταν δεν ισχύει αυτό: {words}.",
   "{share} of the money, split equally between the names it holds.": "Το {share} των χρημάτων, μοιρασμένο εξίσου στους τίτλους που κρατά.",
@@ -9702,5 +9701,10 @@
   "This is a private draft made from a template. Change any step, then see how it did. Nothing trades.": "Αυτό είναι ένα ιδιωτικό πρόχειρο από ένα πρότυπο. Αλλάξτε όποιο βήμα θέλετε και δείτε πώς τα πήγε. Τίποτα δεν αγοράζεται.",
   "Try another idea": "Δοκιμάστε άλλη ιδέα",
   "Write at least {count} characters: what advantage it uses and who pays.": "Γράψτε τουλάχιστον {count} χαρακτήρες: ποιο πλεονέκτημα χρησιμοποιεί και ποιος πληρώνει.",
-  "That change was not saved. Retry to send it again.": "Αυτή η αλλαγή δεν αποθηκεύτηκε. Πατήστε Δοκιμή ξανά για να σταλεί πάλι."
+  "That change was not saved. Retry to send it again.": "Αυτή η αλλαγή δεν αποθηκεύτηκε. Πατήστε Δοκιμή ξανά για να σταλεί πάλι.",
+  "over the last day": "την τελευταία ημέρα",
+  "over the last {n} days": "τις τελευταίες {n} ημέρες",
+  "over the last candle": "το τελευταίο κερί",
+  "over the last {n} candles": "τα τελευταία {n} κεριά",
+  "Describe it in your words": "Περιγράψτε τη με δικά σας λόγια"
 }
