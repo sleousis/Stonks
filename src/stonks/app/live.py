@@ -1143,7 +1143,11 @@ class LiveService:
         require(principal, Permission.PORTFOLIO_TRADE)
         settings = self._ctx.settings
         with self._ctx.state() as state, self._ctx.lake() as lake:
-            self._owned(state, principal, portfolio_id)
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            deadline = _broker_deadline(
+                _provider(state, portfolio, settings.brokers.kind),
+                settings.api.upstream_timeout_seconds,
+            )
             # the books first (they do not depend on the universe), so a
             # portfolio with no live book is told so before any scoring
             books = build_tick_runtime(settings, [])
@@ -1170,6 +1174,7 @@ class LiveService:
                     plan,
                     portfolio_id,
                     broker_factory=runtime.broker_factory,
+                    deadline=deadline,
                 )
             except PreviewError as exc:
                 raise ValidationError(str(exc)) from exc
@@ -1216,6 +1221,27 @@ class LiveService:
     @classmethod
     def _owned(cls, state: SqliteState, principal: Principal, portfolio_id: str) -> str:
         return cls._portfolio(state, principal, portfolio_id).id
+
+
+def _provider(state: SqliteState, portfolio: Portfolio, configured: str) -> str:
+    """The broker's plain name for a 503: the connection's provider, else the
+    configured broker of the default book. Never a key or an account."""
+    if portfolio.broker_connection_id:
+        rows = state.sql(
+            "SELECT provider FROM broker_connections WHERE id = ?",
+            [portfolio.broker_connection_id],
+        )
+        if rows:
+            return str(rows[0]["provider"])
+    return configured
+
+
+def _broker_deadline(provider: str, timeout: float) -> Callable[[Callable[[], Any]], Any]:
+    """Each broker call of the live preview within ``timeout`` seconds, else
+    503 ``upstream_unavailable`` naming ``provider`` (REQ-API-ERR-12)."""
+    from stonks.app.upstream import call_upstream
+
+    return lambda fn: call_upstream(provider, fn, timeout=timeout)
 
 
 def _open_broker(context: AppContext, portfolio: Portfolio) -> Any:

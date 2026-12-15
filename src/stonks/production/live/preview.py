@@ -13,10 +13,16 @@ orders" button:
 It **never transmits**. The broker is wrapped in :class:`PreviewBroker`,
 which refuses every call that places or cancels an order, whatever the
 tick does. The preview needs trade permission but no second factor.
+
+A request passes a ``deadline`` (REQ-API-ERR-12): every broker call, the
+connect included, runs through it. The first call that does not answer in
+time ends the preview with the deadline's error, and every later call to
+that broker fails at once, so a silent broker never holds the request open.
 """
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -41,6 +47,10 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.live.preview")
 
+#: Runs one broker call within the request's deadline, raising when it is
+#: late or the broker cannot be reached (``stonks.app.upstream.call_upstream``).
+Deadline = Callable[[Callable[[], Any]], Any]
+
 
 class PreviewError(ValueError):
     """The portfolio has no live book to preview."""
@@ -50,36 +60,85 @@ class TransmitRefusedError(RuntimeError):
     """A preview tried to place or cancel an order. It never may."""
 
 
+class BrokerGuard:
+    """Runs broker calls through the request's ``deadline``. The broker's own
+    errors pass through. The first late or unreachable call is remembered,
+    and every later call raises it at once."""
+
+    def __init__(self, deadline: Deadline | None) -> None:
+        self._deadline = deadline
+        self.silent: BaseException | None = None
+
+    def __call__[T](self, fn: Callable[[], T]) -> T:
+        if self._deadline is None:
+            return fn()
+        if self.silent is not None:
+            raise self.silent
+        own: list[BaseException] = []
+
+        def run() -> T:
+            try:
+                return fn()
+            except BaseException as exc:
+                own.append(exc)
+                raise
+
+        try:
+            return self._deadline(run)
+        except BaseException as exc:
+            if not (own and exc is own[0]):
+                self.silent = exc
+            raise
+
+    def last(self, fn: Callable[[], object]) -> None:
+        """A closing call: within the deadline too, but a late one is not
+        remembered, since nothing waits on its answer."""
+        if self._deadline is None:
+            fn()
+        else:
+            self._deadline(fn)
+
+
 class PreviewBroker:
     """A read-only view of a broker: reads, quotes and what-if pass through,
     and every call that would send or cancel an order raises."""
 
-    def __init__(self, inner: Broker) -> None:
+    def __init__(self, inner: Broker, *, guard: BrokerGuard | None = None) -> None:
         self.inner = inner
+        self._call = guard if guard is not None else BrokerGuard(None)
+
+    @property
+    def silent(self) -> BaseException | None:
+        """The deadline's error once a call went unanswered."""
+        return self._call.silent
 
     # reads
     def fetch_portfolio(self) -> Portfolio:
-        return self.inner.fetch_portfolio()
+        return self._call(self.inner.fetch_portfolio)
 
     def get_order_state(self, client_id: str) -> BrokerOrderState | None:
-        if isinstance(self.inner, OrderStateSource):
-            return self.inner.get_order_state(client_id)
+        inner = self.inner
+        if isinstance(inner, OrderStateSource):
+            return self._call(lambda: inner.get_order_state(client_id))
         return None
 
     def fetch_account(self) -> LiveAccountState:
-        if not isinstance(self.inner, AccountReader):
+        inner = self.inner
+        if not isinstance(inner, AccountReader):
             raise TypeError("the broker cannot read the account")
-        return self.inner.fetch_account()
+        return self._call(inner.fetch_account)
 
     def quotes(self, tickers: Sequence[str]) -> dict[str, Quote]:
-        if not isinstance(self.inner, QuoteSource):
+        inner = self.inner
+        if not isinstance(inner, QuoteSource):
             return {}
-        return dict(self.inner.quotes(tickers))
+        return dict(self._call(lambda: inner.quotes(tickers)))
 
     def what_if(self, order: Order) -> MarginPreview:
-        if not isinstance(self.inner, MarginPreviewer):
+        inner = self.inner
+        if not isinstance(inner, MarginPreviewer):
             raise TypeError("the broker has no what-if preview")
-        return self.inner.what_if(order)
+        return self._call(lambda: inner.what_if(order))
 
     def reconcile(self) -> list[Fill]:
         return []
@@ -96,8 +155,13 @@ class PreviewBroker:
 
     def close(self) -> None:
         close = getattr(self.inner, "close", None)
-        if callable(close):
-            close()
+        if not callable(close):
+            return
+        if self.silent is not None:
+            # a silent broker may not answer the close either: never wait on it
+            threading.Thread(target=close, name="preview-close", daemon=True).start()
+            return
+        self._call.last(close)
 
 
 @dataclass(frozen=True)
@@ -174,18 +238,22 @@ def run_preview(
     *,
     broker_factory: Any = None,
     as_of: date | None = None,
+    deadline: Deadline | None = None,
 ) -> LivePreview:
     """Preview ``portfolio_id``'s live book with a dry-run tick over
     ``plan`` (``load_tick_plan(..., dry_run=True)``). Every broker the tick
-    opens is wrapped in :class:`PreviewBroker` and closed afterwards."""
+    opens is wrapped in :class:`PreviewBroker` and closed afterwards. With
+    ``deadline``, a broker that does not answer in time ends the preview
+    with the deadline's error."""
     from stonks.production.tick import BookDecision, run_tick
 
     books = [live_book(plan, portfolio_id)]
     opened: list[PreviewBroker] = []
+    guard = BrokerGuard(deadline)
 
     def wrap(open_broker: Callable[[Any], Broker]) -> Callable[[Any], Broker]:
         def opener(arg: Any) -> Broker:
-            wrapped = PreviewBroker(open_broker(arg))
+            wrapped = PreviewBroker(guard(lambda: open_broker(arg)), guard=guard)
             opened.append(wrapped)
             return wrapped
 
@@ -232,8 +300,11 @@ def run_preview(
         for broker in opened:
             try:
                 broker.close()
-            except Exception as exc:  # pragma: no cover - best effort
+            except Exception as exc:  # best effort
                 _log.warning("live.preview_close_failed", error=str(exc))
+    if guard.silent is not None:
+        _log.warning("live.preview_broker_silent", portfolio_id=portfolio_id)
+        raise guard.silent
     book = next((r for r in result.portfolios if r.portfolio_id == portfolio_id), None)
     status = book.status if book is not None else result.status
     summary = book.summary if book is not None else {}

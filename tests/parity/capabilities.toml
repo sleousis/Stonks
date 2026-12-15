@@ -988,6 +988,15 @@ cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person opens a book, an assistant should not" }
 
 [[capability]]
+id = "portfolios.close"
+domain = "portfolio"
+title = "Close a portfolio: archived, history kept"
+routes = ["DELETE /api/portfolios/{portfolio_id}"]
+console = { limited = "API only for now: the console's pause, resume and archive actions are REQ-ACCT-PF-5" }
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person closes a book, an assistant should not" }
+
+[[capability]]
 id = "portfolios.trading_scope"
 domain = "portfolio"
 title = "Choose the asset classes and markets a portfolio may open"

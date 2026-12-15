@@ -52712,6 +52712,52 @@ export type ListTradingModesResponses = {
 
 export type ListTradingModesResponse = ListTradingModesResponses[keyof ListTradingModesResponses];
 
+export type ClosePortfolioData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}';
+};
+
+export type ClosePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClosePortfolioError = ClosePortfolioErrors[keyof ClosePortfolioErrors];
+
+export type ClosePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ClosePortfolioResponse = ClosePortfolioResponses[keyof ClosePortfolioResponses];
+
 export type RenamePortfolioData = {
     body: PortfolioRename;
     path: {
@@ -61849,7 +61895,7 @@ export type DeleteUniverseResponses = {
     /**
      * Successful Response
      */
-    200: UniverseView;
+    204: void;
 };
 
 export type DeleteUniverseResponse = DeleteUniverseResponses[keyof DeleteUniverseResponses];

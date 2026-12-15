@@ -171,6 +171,12 @@ Before the tag, work through this checklist:
 
 - [ ] Dependabot alerts and security updates are on: `uv run python -m tools.dependabot_check --strict`, signed in to `gh` as an admin of the repository. The nightly CI run checks the alerts too.
 - [ ] The [accessibility statement](docs/site/accessibility.html) still lists the right gaps, with a new review date.
+- [ ] The API is still quick on the home PC with the full lake: Today reads in p95 under 300 ms, health under 50 ms, a job start under 500 ms. The check only warns, it never blocks the release (owner decision API13). It starts one dry-run tick of one ticker; `--no-job` leaves it out.
+
+  ```bash
+  uv run python -m tools.api_load --release-check --url http://127.0.0.1:8001 --token "$STONKS_API_TOKEN"
+  ```
+
 
 Versions follow [Semantic Versioning](https://semver.org): breaking change = major, feature = minor, fix = patch.
 

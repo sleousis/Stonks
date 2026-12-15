@@ -334,6 +334,34 @@ def test_a_portfolio_without_a_live_book_has_nothing_to_preview(client, settings
     assert viewer.status_code == 403
 
 
+def test_a_silent_broker_ends_the_preview_with_503_naming_it(client, settings, people, monkeypatch):
+    """REQ-API-ERR-12: every broker call of the preview runs within the
+    request's deadline; a silent broker is 503 naming the provider."""
+    import threading
+
+    alice = people["alice"]["headers"]
+    pid = _portfolio(settings, people["alice"], "Live")
+    settings.api.upstream_timeout_seconds = 0.2
+    hang = threading.Event()
+    seen: dict = {}
+
+    def fake_preview(*args, deadline, **kwargs):
+        seen["deadline"] = deadline
+        return deadline(lambda: hang.wait(5))
+
+    monkeypatch.setattr("stonks.app.live.live_book", lambda plan, portfolio_id: None)
+    monkeypatch.setattr("stonks.app.live.run_preview", fake_preview)
+    try:
+        got = client.post(f"/api/portfolios/{pid}/live/preview", headers=alice)
+    finally:
+        hang.set()
+    assert got.status_code == 503, got.text
+    body = got.json()
+    assert body["code"] == "upstream_unavailable"
+    assert body["provider"] == settings.brokers.kind
+    assert "did not answer in time" in body["detail"]
+
+
 def test_the_path_to_real_money_lists_every_gate_in_order(client, settings, people):
     """REQ-UX-MONEY-13, REQ-EXEC-STAGE-12: one ordered view, each item with
     its state and the one action that clears it, your portfolios only."""

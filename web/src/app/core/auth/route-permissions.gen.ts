@@ -67,6 +67,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/demo': 'data.read',
   'DELETE /api/journal/images/{image_id}': 'portfolio.manage',
   'DELETE /api/notifications/alert-email': 'notifications.self',
+  'DELETE /api/portfolios/{portfolio_id}': 'paper.manage',
   'DELETE /api/portfolios/{portfolio_id}/execution-algos': 'portfolio.manage',
   'DELETE /api/portfolios/{portfolio_id}/shares/{share_id}': 'paper.manage',
   'DELETE /api/price-alerts/{alert_id}': 'notifications.manage',

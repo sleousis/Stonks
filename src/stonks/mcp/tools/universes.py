@@ -260,5 +260,5 @@ def register(t: ToolContext) -> None:
                     "screen alert uses it",
                 ],
             )
-        deleted = await t.delete(f"/api/universes/{uid}")
-        return applied(universe=deleted)
+        await t.delete(f"/api/universes/{uid}")  # 204, no body
+        return applied(universe=current)

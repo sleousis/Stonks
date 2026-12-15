@@ -5,6 +5,8 @@
 - A read that takes ``as_of`` says which ``as_of`` it used (REQ-API-LIST-6).
 - A schema with money in it names its currency; the known gaps may only
   shrink (REQ-API-CORE-14).
+- A delete answers 204 with no body; the few that answer what they did
+  are listed with the reason (REQ-API-WRITE-8).
 """
 
 from __future__ import annotations
@@ -46,6 +48,15 @@ STANDARD_NAMES: dict[tuple[str, str], str] = {
 #: Reads that take ``as_of`` and answer a file, not JSON: the file name
 #: carries the day.
 AS_OF_IN_FILE_NAME = {("get", "/api/tax/exports/lots")}
+
+#: Deletes that answer 200 with a body, and why. The list may only shrink.
+DELETES_WITH_A_BODY: dict[str, str] = {
+    "deleteUser": "says whether the account was purged or erased",
+    "deleteConnection": "names the portfolios it archived and the broker side outcome",
+    "clearAlertEmail": "answers the preferences after the change",
+    "deleteDraft": "answers the deleted draft (its strategy stays)",
+    "removeSymbolChange": "answers the removed row",
+}
 
 BASELINE = Path(__file__).with_name("money_without_currency.json")
 _MONEY = re.compile(
@@ -192,3 +203,34 @@ def test_the_money_baseline_only_shrinks():
     known = set(json.loads(BASELINE.read_text(encoding="utf-8")))
     fixed = sorted(known - _money_without_currency())
     assert fixed == [], f"remove these from {BASELINE.name}: they name a currency now or are gone"
+
+
+def _deletes() -> dict[str, list[str]]:
+    """operationId of every DELETE route to its 2xx status codes."""
+    out: dict[str, list[str]] = {}
+    for ops in _spec()["paths"].values():
+        op = ops.get("delete")
+        if op is not None:
+            out[op["operationId"]] = sorted(c for c in op["responses"] if c.startswith("2"))
+    return out
+
+
+def test_a_delete_answers_204():
+    wrong = sorted(
+        f"{op} answers {codes}"
+        for op, codes in _deletes().items()
+        if codes != ["204"] and op not in DELETES_WITH_A_BODY
+    )
+    assert wrong == [], "a delete answers 204 with no body (REQ-API-WRITE-8)"
+
+
+def test_the_deletes_with_a_body_are_real():
+    deletes = _deletes()
+    stale = sorted(op for op in DELETES_WITH_A_BODY if deletes.get(op, ["204"]) == ["204"])
+    assert stale == [], "remove these from DELETES_WITH_A_BODY: they answer 204 or are gone"
+
+
+def test_the_portfolio_and_universe_deletes_answer_204():
+    deletes = _deletes()
+    assert deletes["closePortfolio"] == ["204"]
+    assert deletes["deleteUniverse"] == ["204"]

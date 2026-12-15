@@ -189,7 +189,8 @@ def update_universe(
 
 @router.delete(
     "/{universe_id}",
-    response_model=UniverseView,
+    status_code=204,
+    response_class=Response,
     operation_id="deleteUniverse",
     dependencies=_admin,
 )
@@ -200,11 +201,12 @@ def delete_universe(
     reason: Annotated[
         str | None, Query(max_length=500, description="why; kept in the audit log")
     ] = None,
-) -> UniverseView:
-    """Delete the definition and its membership rows (returns the
-    definition). 409 ``universe_in_use`` with ``used_by`` while the daily
+) -> Response:
+    """Delete the definition and its membership rows (204, then 404 for a
+    second delete). 409 ``universe_in_use`` with ``used_by`` while the daily
     tick, a registered strategy, a rule universe or a screen alert names it."""
-    return services.universes.delete(universe_id, principal, reason=reason)
+    services.universes.delete(universe_id, principal, reason=reason)
+    return Response(status_code=204)
 
 
 @router.get(

@@ -38,6 +38,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - The daily P&L CSV (`GET /api/exports/pnl`) renames `daily_return` to `daily_change_pct` and `cumulative_return` to `change_since_start_pct`, and adds the TWR with its dates.
 - `GET /api/market/bars` answers split- and dividend-adjusted prices. Pass `adjusted=false` for prices as traded.
 - `InsightsTotalsView` and `PortfolioTotalsView` give `cash` and `total_value` apart for paper and real money, never added together.
+- `DELETE /api/universes/{universe_id}` answers 204 with no body, not 200 with the deleted definition. A second delete answers 404. The new `DELETE /api/portfolios/{portfolio_id}` closes a portfolio: it is archived, its history stays, and a second delete answers 204 again.
 
 ### Operations
 

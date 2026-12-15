@@ -95,6 +95,25 @@ def rename_portfolio(
     return services.portfolio.rename(principal, portfolio_id, body)
 
 
+@router.delete(
+    "/{portfolio_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="closePortfolio",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def close_portfolio(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Close one of your portfolios: it is archived and stops trading, and
+    its orders, fills and snapshots stay for tax and the audit log. A
+    second delete answers 204 again. 409 while it still has working
+    orders, waiting tickets or a live stage, or when it is the default
+    portfolio. A broker portfolio needs the trader role."""
+    services.portfolio.close(principal, portfolio_id)
+    return Response(status_code=204)
+
+
 @router.get(
     "/trading-modes",
     response_model=Page[TradingModeView],
