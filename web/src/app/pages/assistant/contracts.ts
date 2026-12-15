@@ -20,6 +20,14 @@ export interface AttachmentChip {
   seenByModel: boolean; // false for chips from earlier turns (C-ATT-12)
 }
 
+/** A stored attachment as a sent message names it (CHAT-ATT-12). */
+export interface AttachmentRef {
+  id: string;
+  kind: ChipKind;
+  name: string;
+  sizeBytes: number;
+}
+
 export interface AttachmentsPort {
   chips(key: string): Signal<readonly AttachmentChip[]>;
   /** Uploads or reads still running for this composer. Send holds while > 0. */
@@ -28,8 +36,11 @@ export interface AttachmentsPort {
   addText(key: string, name: string, text: string): void;
   /** Ready attachment ids for a send; clears the tray. Failed and refused chips stay. */
   takeReady(key: string): readonly string[];
-  /** Puts chips back (Escape on the queue, edit in place, failed send). */
-  restore(key: string, attachmentIds: readonly string[]): void;
+  /**
+   * Puts chips back (Escape on the queue, edit in place, failed send,
+   * Include again). `refs` names files this session never showed.
+   */
+  restore(key: string, attachmentIds: readonly string[], refs?: readonly AttachmentRef[]): void;
   remove(key: string, chipId: string): void;
 }
 

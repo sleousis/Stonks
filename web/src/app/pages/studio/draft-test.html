@@ -54,12 +54,21 @@
           (change)="initialCash.set(numberValue($any($event.target).value, 10000))"
         />
       </div>
+      @if (checks(); as c) {
+        <app-practice-note
+          class="span-all"
+          [draftId]="draft().id"
+          [checks]="c"
+          (moved)="checks.set($event)"
+        />
+      }
       @if (lockboxShown()) {
         <app-lockbox-note
           class="span-all"
           idPrefix="t"
           [end]="lockboxCapped() ? end() : labEnd()"
           [capped]="lockboxCapped()"
+          [practiceEnd]="practiceEnd()"
           [reason]="lockboxReason()"
           (fix)="end.set($event)"
           (reasonChange)="lockboxReason.set($event)"
@@ -68,8 +77,12 @@
       @if (labWindowError(); as e) {
         <div class="span-all lab-window-error">
           <p class="error">{{ e }}</p>
-          <button type="button" class="btn" (click)="useLabWindow()">
-            {{ 'Use two years before the lockbox' | t }}
+          <button type="button" class="btn" id="t-lockbox-fix" (click)="useLabWindow()">
+            {{
+              practiceEnd()
+                ? ('Use the two years before it' | t)
+                : ('Use two years before the lockbox' | t)
+            }}
           </button>
         </div>
       }
@@ -119,6 +132,7 @@
   <div class="panel-head">
     <h2 id="bt-title">{{ 'Backtest' | t }}</h2>
     <button
+      id="t-run-backtest"
       type="button"
       class="btn"
       [class.btn-primary]="!backtest.result.value()"
@@ -156,15 +170,26 @@
   }
   @if (backtest.result.value(); as r) {
     <div class="panel-body">
-      @if (noTrades(r)) {
+      @if (backtestOld()) {
+        <p class="old callout" data-tone="warn" role="status">
+          {{
+            'This result is about the rules before your last change. Test again to see the rules as they are now.'
+              | t
+          }}
+        </p>
+      }
+      @if (noTrades(r) && !r.summary) {
         <p class="no-trades" role="status">
           {{
             'No trades: the buy rule was never true on these tickers and dates. Try more tickers, a longer window or a looser rule.'
               | t
           }}
         </p>
+        @if (r.checks; as c) {
+          <app-test-check-note [check]="c" />
+        }
       } @else {
-        <app-backtest-result [result]="r" />
+        <app-backtest-result [result]="r" [actions]="actions" (act)="act($event)" />
       }
     </div>
   } @else if (!backtest.handle()) {
@@ -187,6 +212,7 @@
   <div class="panel-head">
     <h2 id="lab-title">{{ 'Lab run' | t }}</h2>
     <button
+      id="t-run-lab"
       type="button"
       class="btn"
       [class.btn-primary]="!!backtest.result.value()"
@@ -201,6 +227,7 @@
     <div class="lock-note"><app-permission-note permission="lab.run" /></div>
   }
   <div class="panel-body lab-options">
+    <app-shared-history-note />
     @if (draft().kind === 'rule') {
       <div class="field">
         <label for="t-hypothesis">
@@ -327,7 +354,15 @@
   }
   @if (labRun.result.value(); as v) {
     <div class="panel-body">
-      <app-lab-run-result [result]="v" />
+      @if (labRunOld()) {
+        <p class="old callout" data-tone="warn" role="status">
+          {{
+            'This result is about the rules before your last change. Test again to see the rules as they are now.'
+              | t
+          }}
+        </p>
+      }
+      <app-lab-run-result [result]="v" [actions]="actions" (act)="act($event)" />
     </div>
   } @else if (!labRun.handle()) {
     <p class="panel-body muted">

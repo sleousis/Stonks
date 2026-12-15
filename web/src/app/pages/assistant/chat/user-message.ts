@@ -11,6 +11,8 @@ import {
 
 import type { ChatMessage, VersionInfo } from './chat-state';
 import { COPY } from './copy';
+import { COPY as SHELL_COPY } from '../shell/copy';
+import type { AttachmentRef } from '../contracts';
 import { MODEL_COPY } from './model-copy';
 import { EditInPlace } from './edit-in-place';
 import { MessageTime, shortTime } from './message-time';
@@ -100,6 +102,15 @@ export function localLine(m: ChatMessage): string | null {
           {{ expanded() ? ('Show less' | t) : ('Show more' | t) }}
         </button>
       }
+      @for (a of unseen(); track a.id) {
+        <p class="unseen">
+          <span class="unseen-name" dir="auto">{{ a.name || ('Attachment' | t) }}</span>
+          <span>{{ unseenWords }}</span>
+          <button type="button" class="ghost" (click)="includeAgain.emit([a])">
+            {{ includeWords }}
+          </button>
+        </p>
+      }
       @if (line(); as l) {
         <p class="local-line" [class.bad]="m.local === 'failed'">
           {{ l }}
@@ -130,6 +141,7 @@ export function localLine(m: ChatMessage): string | null {
           <button
             type="button"
             class="ghost"
+            data-action="edit"
             [attr.aria-label]="'Edit message' | t"
             [attr.aria-disabled]="running() ? 'true' : null"
             (click)="onEdit()"
@@ -209,6 +221,21 @@ export function localLine(m: ChatMessage): string | null {
     .ref-gone {
       color: var(--ink-2);
     }
+    .unseen {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-1) var(--space-2);
+      max-width: min(85%, 40rem);
+      margin: var(--space-1) 0 0;
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+    }
+    .unseen-name {
+      overflow-wrap: anywhere;
+      color: var(--ink);
+    }
     .local-line {
       display: flex;
       flex-wrap: wrap;
@@ -273,6 +300,8 @@ export class UserMessage {
   readonly timeZone = input(personZone());
   /** Text to reopen the edit with (an edit that was not sent, CHAT-CONV-19). */
   readonly editText = input<string | null>(null);
+  /** A later message exists: this one's images and frames are no longer sent (CHAT-ATT-12). */
+  readonly earlier = input(false);
 
   readonly startEdit = output<void>();
   readonly cancelEdit = output<void>();
@@ -281,6 +310,8 @@ export class UserMessage {
   readonly retrySend = output<void>();
   readonly editFailed = output<void>();
   readonly cancelHeld = output<void>();
+  /** Include again: hand an image or video back to the composer (CHAT-ATT-12). */
+  readonly includeAgain = output<readonly AttachmentRef[]>();
 
   /** Over 12 lines collapses with Show more (CHAT-MSG-8). */
   protected readonly long = computed(() => isLong(this.message().text));
@@ -297,6 +328,16 @@ export class UserMessage {
     });
   }
   protected readonly line = computed(() => localLine(this.message()));
+  protected readonly unseenWords = SHELL_COPY['C-ATT-12'];
+  protected readonly includeWords = SHELL_COPY['C-ATT-12-BUTTON'];
+  /**
+   * Images and video frames reach the model only in the turn they were
+   * attached (the server sends them with the current message only); text
+   * files go with every turn, so only images and videos get the note.
+   */
+  protected readonly unseen = computed(() =>
+    this.earlier() ? this.message().attachmentRefs.filter((a) => a.kind !== 'text') : [],
+  );
   protected readonly when = computed(() => shortTime(this.message().createdAt, this.timeZone()));
   protected readonly attachments = computed(() => {
     const n = this.message().attachmentIds.length;

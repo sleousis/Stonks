@@ -1,5 +1,13 @@
-"""axe-core on every page of the console, on desktop and on a phone, and
-no sideways scroll at phone width.
+"""The accessibility gates on every page of the console, on desktop and on a
+phone (WCAG 2.2 AA, :mod:`tests.e2e.a11y`):
+
+- axe-core with the 2.2 rules, target size included;
+- every control is at least 44 x 44 px on a phone and 24 px elsewhere;
+- no sideways scroll at phone width, at 320 px and at 200 % zoom;
+- every chart has its key figures in text;
+- no gain or loss is told by colour alone.
+
+``test_accessibility_keyboard.py`` walks the same pages by keyboard.
 
 One test per viewport signs in once and visits every route, so a failure
 lists all pages with violations at once. The journeys also record axe
@@ -12,7 +20,8 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.conftest import KNOWN_AXE, new_axe_violations, record_axe
+from tests.e2e import a11y
+from tests.e2e.conftest import KNOWN_AXE, VIEWPORTS, new_axe_violations, record_axe
 from tests.e2e.stack import ACTIVE_IDS, Stack
 
 pytestmark = pytest.mark.e2e
@@ -59,11 +68,16 @@ ADMIN_PAGES = (
     "/insights/cash-flows",
     "/insights/report",
     "/insights/history",
+    "/insights/behaviour",
     "/insights/tax",
     "/going-live?portfolio=pf_default",
     "/orders/new",
     "/going-live",
     "/connections",
+    "/connections/import",
+    "/journal?tab=calendar",
+    "/journal?tab=results",
+    "/journal?tab=playbooks",
     "/journal?tab=costs",
     "/notifications/price-alerts",
     "/notifications/settings",
@@ -81,7 +95,12 @@ ADMIN_PAGES = (
     "/ops/jobs",
     "/lab/sweeps",
     "/lab/signal-ic",
+    "/whats-new",
+    "/help",
+    "/demo",
 )
+#: What anyone can open before signing in.
+SIGNED_OUT_PAGES = ("/login", "/landing", "/signup", "/password", "/legal")
 TRADER_PAGES = (
     "/",
     "/insights",
@@ -117,7 +136,10 @@ VIEWER_PAGES = (
     "/insights",
     "/insights/risk",
     "/insights/cash-flows",
+    "/insights/report",
     "/insights/tax",
+    "/insights/behaviour",
+    "/insights/history",
     "/strategies",
     "/strategies?view=ranked",
     "/strategies?view=on-trial",
@@ -160,46 +182,92 @@ def _settle(page, path: str) -> None:
     page.wait_for_load_state("load" if path.startswith(LIVE_PATHS) else "networkidle")
 
 
+#: What each viewport stands for when a page is zoomed. A 1280 x 800 window at
+#: 200 % is 640 x 400 CSS px, and at 400 % it is 320 px wide, as the
+#: narrowest phone is (WCAG 1.4.4, 1.4.10).
+REFLOW = {
+    "desktop": ("at 200 % zoom", {"width": 640, "height": 400}),
+    "phone": ("at 320 px", {"width": 320, "height": 640}),
+}
+# The page has laid out again at its new size.
+_TWO_FRAMES = "() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))"
+
+
+def page_problems(visit, name: str) -> list[str]:
+    """Every gate on the page that is open."""
+    page = visit.page
+    violations = new_axe_violations(page, record_axe(page, name, visit.viewport))
+    problems = [f"{v['id']} ({v['impact']}) {v['nodes']}" for v in violations]
+    problems += a11y.small_targets(page, a11y.TOUCH_PX if visit.phone else a11y.MOUSE_PX)
+    problems += a11y.silent_charts(page)
+    problems += a11y.colour_only(page)
+    problems += a11y.sideways_scroll(page)
+    zoom, size = REFLOW[visit.viewport]
+    page.set_viewport_size(size)
+    page.evaluate(_TWO_FRAMES)
+    problems += [f"{zoom}: {found}" for found in a11y.sideways_scroll(page)]
+    page.set_viewport_size(VIEWPORTS[visit.viewport])
+    return problems
+
+
 def _audit(visit, pages, who: str) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for path in pages:
         page = visit.go(path)
         expect(page.get_by_role("heading", level=1)).to_be_visible()
         _settle(page, path)
-        violations = new_axe_violations(page, record_axe(page, f"{who} {path}", visit.viewport))
-        problems = [f"{v['id']} ({v['impact']})" for v in violations]
-        if visit.phone:
-            scroll, client = page.evaluate(
-                "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
-            )
-            if scroll > client:
-                problems.append(f"scrolls sideways ({scroll}px in {client}px)")
-        if problems:
+        if problems := page_problems(visit, f"{who} {path}"):
             found[f"{who} {path}"] = problems
     return found
 
 
-def test_every_page_has_no_axe_violations(browse, stack, viewport):
+def report(found: dict[str, list[str]]) -> str:
+    return "accessibility problems:\n" + "\n".join(
+        f"{where}:\n  " + "\n  ".join(problems) for where, problems in found.items()
+    )
+
+
+def test_every_signed_out_page_is_accessible(browse, viewport):
+    found = _audit(browse(), SIGNED_OUT_PAGES, "signed out")
+    assert not found, report(found)
+
+
+def test_every_page_is_accessible(browse, stack, viewport):
     found: dict[str, list[str]] = {}
-
-    signed_out = browse()
-    page = signed_out.go("/login")
-    expect(page.get_by_role("heading", level=1)).to_be_visible()
-    if violations := record_axe(page, "signed out /login", viewport):
-        found["signed out /login"] = [v["id"] for v in violations]
-
     admin = browse(stack.admin)
     _expect_live_settings_refusals(admin)
     found |= _audit(admin, ADMIN_PAGES, "admin")
     trader = browse(stack.trader)
     _expect_live_settings_refusals(trader)
     found |= _audit(trader, _trader_pages(stack), "trader")
-    assert not found, "axe or phone width problems:\n" + "\n".join(
-        f"{k}: {v}" for k, v in found.items()
-    )
+    assert not found, report(found)
 
 
-def test_every_viewer_page_has_no_axe_violations(browse, stack, viewport):
+def test_the_shell_opens_into_sheets_with_full_targets(browse, stack, viewport):
+    """The site map, the account menu and the palette (REQ-UX-PHONE-4)."""
+    visit = browse(stack.trader)
+    page = visit.go("/")
+    _settle(page, "/")
+    found: dict[str, list[str]] = {}
+
+    def check(name: str) -> None:
+        if problems := page_problems(visit, f"trader {name}"):
+            found[name] = problems
+
+    visit.open_nav()
+    check("site map")
+    page.keyboard.press("Escape")
+    page.locator("button[data-account-button]").click()
+    expect(page.locator("#account-menu")).to_be_visible()
+    check("account menu")
+    page.keyboard.press("Escape")
+    page.locator("button.chrome-search").click()
+    expect(page.locator("dialog[data-palette]")).to_be_visible()
+    check("palette")
+    assert not found, report(found)
+
+
+def test_every_viewer_page_is_accessible(browse, stack, viewport):
     """REQ-UX-ROLE-6, REQ-ACCT-ROLE-14: a signed-in viewer, on desktop and phone."""
     from tests.e2e.test_journeys_viewer import viewer, viewer_portfolio
 
@@ -210,9 +278,7 @@ def test_every_viewer_page_has_no_axe_violations(browse, stack, viewport):
     visit = browse(person)
     _expect_live_settings_refusals(visit)
     found = _audit(visit, VIEWER_PAGES, "viewer")
-    assert not found, "axe or phone width problems:\n" + "\n".join(
-        f"{k}: {v}" for k, v in found.items()
-    )
+    assert not found, report(found)
 
 
 # Skipped while KNOWN_AXE is empty: nothing is known to be broken.
@@ -279,6 +345,8 @@ def test_assistant_names_and_forced_colors(browse, stack, viewport):
         "() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle + ' ' + s.outlineWidth; }"
     )
     assert not outline.startswith("none"), f"focus ring lost in forced colours: {outline}"
+    # The skip link covers the brand while it has focus: measure the page at rest.
+    page.evaluate("() => document.activeElement.blur()")
     violations = new_axe_violations(page, record_axe(page, "assistant forced colours", viewport))
     # In forced colours the user's own palette sets contrast and axe still reads the
     # author colours; contrast is checked in light and dark above.

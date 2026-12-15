@@ -27,6 +27,7 @@ import type {
   StoredReasoningSegment,
   ToolProgress,
 } from './live-events';
+import type { AttachmentRef, ChipKind } from '../contracts';
 
 /** One tool call of an answer, built from TOOL_CALL_* and stonks.tool_meta. */
 export interface ToolRow {
@@ -112,6 +113,8 @@ export interface ChatMessage {
   text: string;
   clientMessageId: string | null;
   attachmentIds: string[];
+  /** Kind, name and size of each attachment, when the server sent them (CHAT-ATT-12). */
+  attachmentRefs: AttachmentRef[];
   contextRefs: ContextRefChip[];
   local: LocalSendState | null;
   /** The model a held message waits for (CHAT-MODEL-8). */
@@ -220,6 +223,7 @@ export function newMessage(
     text: '',
     clientMessageId: null,
     attachmentIds: [],
+    attachmentRefs: [],
     contextRefs: [],
     local: null,
     runId: null,
@@ -731,6 +735,7 @@ function reduceCustom(
             ...existing,
             status: v.status,
             replacedByVersion: v.replacedByVersion ?? existing.replacedByVersion,
+            replacedBy: v.replacedBy ?? existing.replacedBy,
           },
         },
       };
@@ -1001,7 +1006,7 @@ export interface DetailMessage {
   toolCalls?: { id: string; name: string; arguments: Record<string, unknown> }[];
   toolCallId?: string | null;
   toolName?: string | null;
-  attachments?: { id: string }[];
+  attachments?: { id: string; kind?: string; name?: string; sizeBytes?: number }[];
   contextRefs?: { kind: string; id: string; label: string; gone?: boolean }[];
   meta?: Record<string, unknown>;
   feedback?: 'up' | 'down' | null;
@@ -1064,6 +1069,16 @@ function withStoredSegments(
   return out;
 }
 
+function attachmentRef(a: {
+  id: string;
+  kind?: string;
+  name?: string;
+  sizeBytes?: number;
+}): AttachmentRef {
+  const kind: ChipKind = a.kind === 'image' || a.kind === 'video' ? a.kind : 'text';
+  return { id: a.id, kind, name: a.name ?? '', sizeBytes: a.sizeBytes ?? 0 };
+}
+
 /**
  * Build the state from `GET /conversations/{id}`. Assistant message meta may
  * carry the turn's recorded tool metas, widgets, orders, grounding, outcome,
@@ -1091,6 +1106,7 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
           text: m.content,
           clientMessageId: m.clientMessageId ?? null,
           attachmentIds: (m.attachments ?? []).map((a) => a.id),
+          attachmentRefs: (m.attachments ?? []).map(attachmentRef),
           contextRefs: m.contextRefs ?? [],
           createdAt: at,
           feedback: m.feedback ?? null,
@@ -1191,7 +1207,11 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
       summary: target.summary ?? carried ?? null,
       ending:
         (meta['ending'] as Ending | undefined) ??
-        (m.status === 'stopped' ? 'stopped' : target.ending),
+        (m.status === 'stopped'
+          ? 'stopped'
+          : m.status === 'interrupted'
+            ? 'interrupted'
+            : target.ending),
       error: (meta['error'] as ChatMessage['error']) ?? target.error,
       grounding: (meta['grounding'] as Grounding | undefined) ?? target.grounding,
       outcome: (meta['outcome'] as Outcome | undefined) ?? target.outcome,

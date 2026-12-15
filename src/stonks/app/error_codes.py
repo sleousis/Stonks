@@ -68,6 +68,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Check the API reference for the right method."),
     _E("conflict", 409, "The item is not in a state that allows this.",
        "Reload to see its current state, then try again."),
+    _E("draft_moved", 409, "The draft was changed somewhere else since you opened it.",
+       "Open the newer one, or keep yours as a copy."),
     _E("needs_job", 409, "This takes longer than a request may.",
        "Start it as a background job. The detail names the route."),
     _E("too_large", 413, "The request body or file is over the size limit.",
@@ -167,6 +169,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Pick another name."),
     _E("timezone_unknown", 422, "The time zone is not one Stonks knows.",
        "Pick a time zone from the list."),
+    _E("looks_like_a_key", 422, "The text looks like a key, so it was not saved.",
+       "Write only where the key is kept, in words."),
     _E("email_unavailable", 409, "The server cannot send email now.",
        "Ask your admin to set up email."),
     _E("last_admin", 409, "You are the last admin, so this account cannot be deleted.",
@@ -195,6 +199,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Review the new price and make a new draft."),
     _E("draft_voided", 409, "This order draft is no longer valid.",
        "Make a new draft."),
+    _E("draft_not_recheckable", 409, "Only an expired draft, or one whose price moved, can "
+       "be checked again.", "Review the draft in Approvals."),
     # ---- requests and jobs ------------------------------------------------------
     _E("idempotency_key_required", 400, "This write needs an Idempotency-Key header.",
        "Send a fresh key with the request."),

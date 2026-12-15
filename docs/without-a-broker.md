@@ -108,7 +108,7 @@ Alerts only places no order and writes no fill. You get the signals and nothing 
 2. Put it in `.env` as `STONKS_TELEGRAM_BOT_TOKEN`. Every process that sends or queues alerts reads `.env`, so one line covers them all.
 3. So the bot can read your link message, set `[telegram] enabled = true` and restart `stonks serve`. Or run `uv run stonks telegram poll` in a second terminal.
 4. In the console open Notifications, Alert settings, Telegram and click Get a link code. From the shell: `uv run stonks telegram link-code --user you@example.com`.
-5. Send `/link CODE` to your bot in a private chat within 10 minutes. Click Check the link in the console, or run `uv run stonks telegram status --user you@example.com`.
+5. On the phone, tap Open Telegram, then Start: the code goes along. Or send `/link CODE` to your bot in a private chat. The code works for 10 minutes. The page shows the link when you come back to it, or run `uv run stonks telegram status --user you@example.com`.
 
 Linking needs no broker. A linked chat also counts as alerts on in Get set up.
 

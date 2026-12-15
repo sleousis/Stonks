@@ -158,10 +158,11 @@ describe('EngineBooksPanel', () => {
     expect(el.querySelector('.engine-book')!.textContent).toContain('Stopped');
   });
 
-  it('locks Stop without the right to stop trading', async () => {
+  it('shows no Stop without the right to stop trading, and says who may', async () => {
     allowed = false;
     const el = await render([engineBook()]);
-    expect(button(el, 'Stop this engine book').disabled).toBe(true);
+    expect(button(el, 'Stop this engine book')).toBeUndefined();
+    expect(el.querySelector('.permission-note')!.textContent).toContain('Stop this engine book:');
   });
 
   it('shows an error with a retry when the books do not load', async () => {
