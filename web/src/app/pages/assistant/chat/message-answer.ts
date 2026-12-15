@@ -93,6 +93,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
                   [now]="coarseNow()"
                   [timeZone]="timeZone()"
                   (discard)="discardOrder.emit($event)"
+                  (recheck)="recheckOrder.emit($event)"
                   (source)="showStep.emit($event)"
                 />
               }
@@ -259,6 +260,8 @@ export class MessageAnswer {
   readonly act = output<MessageAction>();
   readonly feedback = output<FeedbackChoice>();
   readonly discardOrder = output<string>();
+  /** Re-check price on an expired or moved draft (CHAT-GENUI-10). */
+  readonly recheckOrder = output<string>();
   readonly undo = output<string>();
   readonly showStep = output<string>();
   readonly switchVersion = output<number>();

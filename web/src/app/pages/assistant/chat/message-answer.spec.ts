@@ -10,6 +10,7 @@ import { type ChatMessage, type ChatState, initialState, newMessage } from './ch
 import { COPY } from './copy';
 import { LiveClock } from './live-clock';
 import { MessageAnswer } from './message-answer';
+import { order } from './testing';
 
 function mount(m: ChatMessage, now = 0) {
   TestBed.configureTestingModule({
@@ -251,5 +252,42 @@ describe('MessageAnswer', () => {
     expect(spy.mock.calls.length).toBe(calls);
     expect(el.querySelector('app-status-line .fig')!.textContent).toBe('5.0 s');
     spy.mockRestore();
+  });
+
+  it('CHAT-GENUI-10: Re-check price on a draft card reaches the chat as recheckOrder', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideFakeChart(),
+        { provide: ANNOUNCER, useValue: { announce: vi.fn() } },
+      ],
+    });
+    const f = TestBed.createComponent(MessageAnswer);
+    const m = newMessage({
+      key: 'r:9',
+      role: 'assistant',
+      id: 9,
+      streaming: false,
+      parts: [{ kind: 'tools', ids: ['call_o'] }],
+    });
+    const row = {
+      id: 'call_o',
+      name: 'draft_order',
+      args: '{}',
+      result: null,
+      meta: null,
+      startedAt: 0,
+      endedAt: 1,
+      widgets: [],
+      orderIds: ['drf_1'],
+    };
+    f.componentRef.setInput('message', m);
+    f.componentRef.setInput('tools', { call_o: row });
+    f.componentRef.setInput('orders', { drf_1: order({ status: 'needs_recheck' }) });
+    f.detectChanges();
+    const spy = vi.fn();
+    f.componentInstance.recheckOrder.subscribe(spy);
+    (f.nativeElement.querySelector('[data-recheck]') as HTMLButtonElement).click();
+    expect(spy).toHaveBeenCalledWith('drf_1');
   });
 });

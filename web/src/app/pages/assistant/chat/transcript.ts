@@ -120,6 +120,7 @@ export function stepMessage(current: number, count: number, key: string): number
               (act)="action(m, $event)"
               (feedback)="feedback(m, $event)"
               (discardOrder)="discardOrder.emit($event)"
+              (recheckOrder)="recheckOrder.emit($event)"
               (undo)="undo.emit($event)"
               (showStep)="showStep($event)"
             />
@@ -206,6 +207,7 @@ export class Transcript {
   /** The user message open for editing. */
   readonly editingId = model<number | null>(null);
   readonly discardOrder = output<string>();
+  readonly recheckOrder = output<string>();
   readonly undo = output<string>();
   /** An edit closed or was sent: focus goes back to the composer (CHAT-A11Y-4). */
   readonly focusComposer = output<void>();

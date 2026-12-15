@@ -546,6 +546,8 @@ class Services:
         services.schedule.bind(services)
         services.assistant_chat.app_getter = lambda: services.asgi_app
         services.order_drafts.on_change = services.assistant_chat.draft_changed
+        services.order_drafts.on_recheck = services.assistant_chat.draft_rechecked
+        services.assistant_chat.risk_check = services.order_drafts.risk_check
         # The base settings: the status answer never waits on the overrides.
         services.status_board = StatusBoardService(services, settings=lambda: context.base_settings)
         services.drain = DrainController(services)

@@ -110,10 +110,40 @@ describe('SuggestedOrderCard', () => {
     expect(el.querySelector('.expiry')!.textContent).toBe(before);
   });
 
-  it('CHAT-GENUI-8: an expired card says when it expired and keeps a way to Approvals', () => {
+  it('CHAT-GENUI-8: an expired card says when it expired', () => {
     const o = order({ status: 'expired' });
     const { el } = mount(o, o.expiresAt + 1);
     expect(el.querySelector('.expiry')?.textContent).toBe(COPY['C-ORD-4']('15:42'));
-    expect(el.querySelector('a')).toBeTruthy();
+  });
+
+  it('CHAT-GENUI-10: after expiry Review in Approvals turns into Re-check price', () => {
+    for (const status of ['pending', 'expired'] as const) {
+      const o = order({ status });
+      const { f, el } = mount(o, o.expiresAt + 1);
+      expect(el.querySelector('a.btn')).toBeNull();
+      const recheck = el.querySelector('[data-recheck]') as HTMLButtonElement;
+      expect(recheck.textContent?.trim()).toBe('Re-check price');
+      const spy = vi.fn();
+      f.componentInstance.recheck.subscribe(spy);
+      recheck.click();
+      expect(spy).toHaveBeenCalledWith('drf_1');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('CHAT-GENUI-10: a moved price offers Re-check price beside an equal Discard', () => {
+    const { el } = mount(order({ status: 'needs_recheck' }));
+    const [recheck, discard] = Array.from(el.querySelectorAll('.actions button'));
+    expect(recheck.textContent?.trim()).toBe('Re-check price');
+    expect(discard.textContent?.trim()).toBe(COPY['C-ORD-2-discard']);
+    expect(recheck.className).toBe(discard.className);
+    expect(el.querySelector('a.btn')).toBeNull();
+  });
+
+  it('CHAT-GENUI-10: a card checked again offers no action and points to the new card', () => {
+    const o = order({ status: 'expired', replacedBy: 'drf_2' });
+    const { el } = mount(o, o.expiresAt + 1);
+    expect(el.querySelector('[data-replaced]')).toBeTruthy();
+    expect(el.querySelector('.actions')).toBeNull();
   });
 });

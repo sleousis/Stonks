@@ -195,6 +195,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Review the new price and make a new draft."),
     _E("draft_voided", 409, "This order draft is no longer valid.",
        "Make a new draft."),
+    _E("draft_not_recheckable", 409, "Only an expired draft, or one whose price moved, can "
+       "be checked again.", "Review the draft in Approvals."),
     # ---- requests and jobs ------------------------------------------------------
     _E("idempotency_key_required", 400, "This write needs an Idempotency-Key header.",
        "Send a fresh key with the request."),
