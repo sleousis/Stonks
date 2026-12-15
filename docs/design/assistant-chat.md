@@ -60,6 +60,7 @@ new field is optional, so an older page keeps working.
 | `stonks.usage` | During a model call | Tokens, rate, `estimated`, `contextPct`, at most once a second |
 | `STEP_STARTED`, `STEP_FINISHED` | Each step of the turn | `step:<n>` |
 | `stonks.stop_ack` | Stop is pressed | `writeRunning` |
+| `stonks.grounding` | The answer is written | Each figure with its status and source, `asOf`, `stale`, `asKnownOn`, `notChecked`, `memoryClaims` |
 | `RUN_FINISHED`, `RUN_ERROR` | The turn ends | `usage` for the whole turn |
 
 Phases:
@@ -130,6 +131,48 @@ RUN_FINISHED, so the page never misses the end.
 5. A card (confirm) or a question (`ask_user`) ends the run as `paused`.
    The answer starts a resume turn.
 6. The end writes the message meta and an `outcome` event.
+
+## Grounding
+
+`assistant/chat_grounding.py` checks a finished answer. It is a pure
+function of the answer text and the tool rows the model saw in the turn
+(read back from the store, so the first half of a paused turn counts). It
+runs in a thread with an 8 s budget. A failure sends `state: timed_out` and
+the console marks every figure as not checked. The value is kept as
+`meta.grounding` on the answer and fills the turn's `unverified_share` and
+`grounding_outcome` for the admin metrics.
+
+| Status | When |
+|---|---|
+| `verified` | A tool value matches within rounding. The source names the tool, the key argument and the row's as-of time. |
+| `unverified` | No tool value matches, or it is the length of a cut or paged list. |
+| `not_from_stonks` | No match, and it is money or a return: a currency sign or a money word before it. |
+| `mixed_modes` | No match, and it equals a PAPER figure plus a LIVE figure. |
+| `mixed_currency` | It adds figures of two currencies, or it matches a figure of another currency than it is written with, or it names no currency while the turn's data mixes currencies. |
+| `data_quality` | It matches a figure of a ticker the turn shows with set-aside bars, or of a tool call whose preflight reported a warning or an error. It carries `reason` and `link`. |
+
+A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
+`position_value` or `position_size`). "Compute it" sends a message that asks
+for `compute_figure`, a meta tool the loop answers itself (`assistant/compute.py`).
+It refuses an input that no tool result of the turn or message of the
+person holds, so its result is a tool value the check can match.
+
+`cutoff` lists each backtest or lab window of the turn against the model's
+training cutoff. A window that starts before it opens the answer with a
+warning, one after it is stated under the answer. `start_research` called
+from the chat gets the chat's catalog model, so the research loop applies
+that model's cutoff.
+
+`brokerSync` is the oldest broker sync the data rests on. Trading modes and
+so every MCP `book` stamp carry `last_sync_at` and `last_sync_status`. A
+sync is stale when it failed or a US session closed after it (24 h when no
+calendar answers).
+
+Prices are stale when a ticker's newest bar is older than its exchange's
+last closed session, unless the call asked for history (`end`, `as_of`).
+A broker sync is stale when it failed or a session closed since. When the question
+names a past day, the turn passes it as `as_of` to every read tool that
+takes one. Numbers read in English and European forms (`1.234,56`).
 
 ## The live transcript
 
@@ -319,6 +362,17 @@ the oldest half with a summary in the prompt; the originals stay readable.
   `draft_voided`, a price that moved past the band answers 409
   `price_moved` with `moved_pct`.
 - A model host outside loopback or the LAN needs an admin's acceptance.
+- Price alerts, lab runs, sweeps, research sessions and watchlist changes
+  always wait on a confirm card. The server fills the card
+  (`app/assistant_previews.py`): the resolved instrument, level and the
+  channels a price alert goes to, or a job's trial budget and a duration
+  estimated from recent lab runs.
+- The chat never registers, promotes or retires a strategy. The refusal
+  gives the model a link to the lab run (`/lab/ledger/<run id>`) for the
+  person to open.
+- An open chat reads `GET /conversations/{id}/suggested-orders` every 3 s
+  while a card can still change, so a decision on another device or a fill
+  shows on the card within 5 s.
 
 ## Seams
 
