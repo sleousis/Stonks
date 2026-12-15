@@ -36,10 +36,12 @@ RULE_MODULE = "stonks.strategies.rule_based:"
 
 #: A job another machine may run: not one of a registered strategy (its
 #: artifact is on the server), nor of a rule strategy (its earlier checks are
-#: on the server, and the run adds one, REQ-FLOW-HONEST-14).
+#: on the server, and the run adds one, REQ-FLOW-HONEST-14). A Studio rule
+#: draft's lab run names no class, only ``kind = 'rule'`` and its spec.
 _PORTABLE_SQL = (
     "(json_extract(q.params_json, '$.strategy.strategy_id') IS NULL"
-    f" AND instr(q.params_json, '{RULE_MODULE}') = 0)"
+    f" AND instr(q.params_json, '{RULE_MODULE}') = 0"
+    " AND COALESCE(json_extract(q.params_json, '$.kind'), '') != 'rule')"
 )
 
 Outcome = Literal["succeeded", "failed", "cancelled"]
