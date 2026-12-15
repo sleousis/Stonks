@@ -9701,5 +9701,6 @@
   "A first idea to start from": "Μια πρώτη ιδέα για να ξεκινήσετε",
   "This is a private draft made from a template. Change any step, then see how it did. Nothing trades.": "Αυτό είναι ένα ιδιωτικό πρόχειρο από ένα πρότυπο. Αλλάξτε όποιο βήμα θέλετε και δείτε πώς τα πήγε. Τίποτα δεν αγοράζεται.",
   "Try another idea": "Δοκιμάστε άλλη ιδέα",
-  "Write at least {count} characters: what advantage it uses and who pays.": "Γράψτε τουλάχιστον {count} χαρακτήρες: ποιο πλεονέκτημα χρησιμοποιεί και ποιος πληρώνει."
+  "Write at least {count} characters: what advantage it uses and who pays.": "Γράψτε τουλάχιστον {count} χαρακτήρες: ποιο πλεονέκτημα χρησιμοποιεί και ποιος πληρώνει.",
+  "That change was not saved. Retry to send it again.": "Αυτή η αλλαγή δεν αποθηκεύτηκε. Πατήστε Δοκιμή ξανά για να σταλεί πάλι."
 }

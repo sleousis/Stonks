@@ -51,6 +51,8 @@ export class FlowEditor {
   readonly saving = signal(false);
   /** Why the last change was not saved, in words, with the problems the server named. */
   readonly refusal = signal<{ message: string; problems: FlowProblem[] } | null>(null);
+  /** A change that did not reach the server, or met a server fault: Retry sends it again. */
+  readonly retryable = signal<{ edits: FlowEdit[]; options: ApplyOptions } | null>(null);
   /** Said once after a change settles, for a screen reader (design section 15). */
   readonly announcement = signal('');
   /** The block a person last added or picked. */
@@ -120,6 +122,13 @@ export class FlowEditor {
     return run;
   }
 
+  /** Sends again the change that did not get through. */
+  retry(): Promise<boolean> {
+    const again = this.retryable();
+    if (!again) return Promise.resolve(true);
+    return this.apply(again.edits, again.options);
+  }
+
   /** Waits for every change sent so far. */
   settled(): Promise<unknown> {
     return this.queue;
@@ -163,10 +172,13 @@ export class FlowEditor {
       }
       this.flow.set(next);
       this.refusal.set(null);
+      this.retryable.set(null);
       this.announce(way, options.label ?? '');
       return true;
     } catch (err) {
       if (this.draftId() !== id) return false;
+      const fault = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
+      this.retryable.set(fault && way === 'do' ? { edits, options } : null);
       await this.refused(err, id);
       return false;
     } finally {

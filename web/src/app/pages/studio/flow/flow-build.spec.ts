@@ -264,4 +264,22 @@ describe('FlowBuild, the step list', () => {
     button('Use How hard it fell or rose.', form).click();
     expect(await sent()).toEqual([{ op: 'connect', to: 'hold', input: 'rank', from: 'rsi14' }]);
   });
+
+  it('keeps focus in the rule when a change swaps the control in use (REQ-FLOW-A11Y-1)', async () => {
+    await setup();
+    const form = await open('Buy when');
+    const turn = button('Turn into “is not”', form);
+    turn.focus();
+    turn.click();
+    const req = await nextRequest(controller, EDIT_URL, 'POST');
+    const flow = dipFlow();
+    const buy = flow.document.blocks!.find((b) => b.id === 'buy')!;
+    buy.set = { all: [{ not: ['rsi14', '<', 30] }, ['close', '>', 'sma50']] };
+    req.flush(saved(flow, []));
+    await settle();
+    await settle();
+    expect(form.textContent).toContain('This is not true:');
+    expect(form.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.textContent).toContain('Remove “is not”');
+  });
 });

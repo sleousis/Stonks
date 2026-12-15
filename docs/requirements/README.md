@@ -30,7 +30,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 105 | 18 | 25 | 0 |
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 138 | 9 | 23 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 154 | 20 | 18 | 0 |
-| [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 11 | 17 | 116 | 0 |
+| [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 19 | 21 | 104 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 143 | 9 | 5 | 0 |
 | [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 154 | 19 | 7 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 174 | 14 | 3 | 0 |
@@ -42,7 +42,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 115 | 30 | 11 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3136** | **2147** | **869** | **120** | **2072** | **257** | **324** | **483** |
+| **Total** | | **3136** | **2147** | **869** | **120** | **2080** | **261** | **312** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

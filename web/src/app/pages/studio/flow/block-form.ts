@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -48,6 +50,7 @@ import { FlowRows, type SideOption } from './flow-rows';
 export class BlockForm {
   protected readonly editor = inject(FlowEditor);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly blockId = input.required<string>();
   /** The block is gone: the parent moves focus on. */
@@ -121,7 +124,42 @@ export class BlockForm {
   }
 
   private apply(edits: FlowEdit[], what: string, join?: string): void {
-    void this.editor.apply(edits, { label: what, join });
+    const keep = this.focusKey();
+    void this.editor.apply(edits, { label: what, join }).then(() => this.restoreFocus(keep));
+  }
+
+  /** The row or field that has focus, by where it sits. */
+  private focusKey(): string | null {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || !this.host.nativeElement.contains(el)) return null;
+    return (
+      el.closest<HTMLElement>('[data-focus]')?.dataset['focus'] ?? (el.id ? `#${el.id}` : null)
+    );
+  }
+
+  /**
+   * A change can swap the control in use (a condition turned into "is not",
+   * a row removed). Focus then stays in the same row, or the nearest one
+   * left, never on the page body (REQ-FLOW-A11Y-1).
+   */
+  private restoreFocus(key: string | null): void {
+    if (!key) return;
+    afterNextRender(
+      () => {
+        const host = this.host.nativeElement;
+        const now = document.activeElement;
+        if (now && now !== document.body && host.contains(now)) return;
+        const focusable = 'button, select, input, textarea';
+        let target: HTMLElement | null = null;
+        if (key.startsWith('#')) target = host.querySelector<HTMLElement>(key);
+        for (let k = key; !target && k.includes('.'); k = k.slice(0, k.lastIndexOf('.'))) {
+          const row = host.querySelector<HTMLElement>(`[data-focus="${CSS.escape(k)}"]`);
+          target = row?.querySelector<HTMLElement>(focusable) ?? null;
+        }
+        (target ?? host.querySelector<HTMLElement>('.form-title'))?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   // ---- conditions ------------------------------------------------------------

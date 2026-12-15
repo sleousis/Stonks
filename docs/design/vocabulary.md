@@ -97,6 +97,14 @@ A strategy drawn in Build a strategy is made of blocks. The words of each block,
 | Names, Prices, Number, Yes or no, Score, Picks, Targets | See the catalogue | The seven things a connection carries. |
 | Off, Not used, Needs setup, Failed, Check this, Updating, Ready | Κλειστό, Δεν χρησιμοποιείται, Χρειάζεται ρύθμιση, Απέτυχε, Ελέγξτε το, Ενημερώνεται, Έτοιμο | What a block says about itself. The first that applies is shown. |
 | Chosen knowing what happened later | Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα | Names typed by hand. Shown with the block and beside every result. |
+| Steps | Βήματα | The step list: the blocks top to bottom in the order the strategy works. Never "graph" or "flow". |
+| Buy when, Sell when | Αγορά όταν, Πώληση όταν | A rule that feeds Hold's buy or sell. |
+| Never sells by its own rule | Δεν πουλά ποτέ με δικό της κανόνα | Said when a strategy has no sell rule and no stop. |
+| Undo, Redo | Αναίρεση, Επανάληψη | Takes back the last change to the steps, or does it again. |
+| Try another idea | Δοκιμάστε άλλη ιδέα | On the first visit, beside the template it opened. |
+| Buy the dip in strong stocks, Ride the trend, Buy a new high, Good companies at a fair price | See the templates | Starting ideas, titled by idea. Never by a past return. |
+
+The Studio never shows node, edge, port, graph, DAG, schema, lineage or hash, never calls a block value live and never uses Follow for picking a stock. `tests/unit/flow/test_studio_words.py` fails on them.
 
 ## Status words
 

@@ -13,7 +13,13 @@
 } @else {
   @if (editor.refusal(); as r) {
     <div class="callout refusal" data-tone="warn" role="alert">
-      <p class="callout-title">{{ 'That change was not saved. Change it and try again.' | t }}</p>
+      <p class="callout-title">
+        {{
+          editor.retryable()
+            ? ('That change was not saved. Retry to send it again.' | t)
+            : ('That change was not saved. Change it and try again.' | t)
+        }}
+      </p>
       @if (r.problems.length) {
         <ul>
           @for (p of r.problems; track $index) {
@@ -22,6 +28,16 @@
         </ul>
       } @else {
         <p>{{ r.message }}</p>
+      }
+      @if (editor.retryable()) {
+        <button
+          type="button"
+          class="btn btn-compact"
+          [disabled]="editor.saving()"
+          (click)="editor.retry()"
+        >
+          {{ 'Retry' | t }}
+        </button>
       }
     </div>
   }

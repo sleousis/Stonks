@@ -54,7 +54,12 @@ const SEARCH_MS = 250;
                 @for (b of g.blocks; track b.kind) {
                   <li>
                     <button type="button" class="choice" (click)="picked.emit(b)">
-                      <span class="choice-name">{{ say(b.name) }}</span>
+                      <span class="choice-name">
+                        {{ say(b.name) }}
+                        @if (say(b.trade_name) !== say(b.name)) {
+                          <span class="choice-trade">{{ say(b.trade_name) }}</span>
+                        }
+                      </span>
                       <span class="choice-sentence">{{ say(b.sentence) }}</span>
                     </button>
                   </li>

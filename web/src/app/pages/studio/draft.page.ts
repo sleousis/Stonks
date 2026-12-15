@@ -154,7 +154,7 @@ export class DraftPage {
     if (d.kind === 'code') {
       return this.source() !== this.savedSource() || this.paramsText() !== this.savedParams();
     }
-    return this.hypothesisTyped() !== null;
+    return this.hypothesisTyped() !== null || this.flow.retryable() !== null;
   });
 
   protected readonly saving = signal(false);
@@ -302,7 +302,7 @@ export class DraftPage {
     if (this.isRule()) {
       if (!(await this.sendHypothesis())) return false;
       await this.flow.settled();
-      return !!this.draft() && !!this.flow.flow();
+      return !!this.draft() && !!this.flow.flow() && this.flow.retryable() === null;
     }
     while (this.dirty()) {
       if (!(await this.save())) return false;

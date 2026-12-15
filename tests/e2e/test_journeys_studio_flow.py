@@ -1,9 +1,11 @@
 """Journeys around the Studio's edges (REQ-STRAT-STUDIO-14, REQ-STRAT-UI-8,
-REQ-STRAT-UI-11):
+REQ-STRAT-UI-11, REQ-FLOW-A11Y-1, REQ-FLOW-START-1, REQ-FLOW-PHONE-1):
 
-- an edit saves on its own; a save the server refuses keeps the edit, says
-  so and goes through on Retry,
-- the rule builder and the put-on-trial dialog work by keyboard alone,
+- an edit saves on its own; a save that meets a server fault keeps the edit,
+  says so and goes through on Retry,
+- a three-condition strategy is built, connected, tested and put on trial
+  in the step list by keyboard alone,
+- a first visit opens a template draft, and on a phone the test is one tap away,
 - a viewer reads strategies but meets no way into the Studio that would fail.
 """
 
@@ -20,9 +22,9 @@ from tests.e2e.test_journeys import enrol
 
 pytestmark = pytest.mark.e2e
 
-# Every control of the rule builder a person can use right now.
+# Every control of the step list a person can use right now.
 _CONTROLS = """() => [...document.querySelectorAll(
-    'app-rule-builder :is(a[href], button, input, select, textarea, summary)'
+    'app-flow-steps :is(a[href], button, input, select, textarea, summary)'
 )].filter(e => !e.disabled && e.tabIndex >= 0 && e.checkVisibility()
     && (e.type !== 'radio' || e.checked))"""
 
@@ -36,6 +38,7 @@ def _draft(v: Visit, name: str) -> str:
     draft_id = made.json()["id"]
     v.go(f"/studio/{draft_id}")
     expect(v.page.get_by_role("heading", level=1)).to_have_text(name)
+    expect(v.page.locator("app-flow-steps .step-main").first).to_be_visible()
     return draft_id
 
 
@@ -43,88 +46,167 @@ def test_edits_save_on_their_own_and_a_failed_save_keeps_them(browse, stack, vie
     v: Visit = browse(stack.trader)
     page = v.page
     draft_id = _draft(v, f"Autosave {viewport}")
-    url = re.compile(rf"/api/studio/drafts/{draft_id}$")
-    words = page.locator("#rb-description")
+    url = re.compile(rf"/api/studio/drafts/{draft_id}/flow/edits$")
+    words = page.locator("#flow-description")
 
-    with page.expect_response(lambda r: r.request.method == "PATCH" and r.ok):
+    with page.expect_response(lambda r: url.search(r.url) is not None and r.ok):
         words.fill("First words")
-    expect(page.get_by_role("button", name="Saved")).to_be_disabled()
+        words.press("Tab")
+    expect(page.locator(".save-state")).to_have_text("Saved")
 
     # The server fails: the words stay, with Retry.
     def refuse(route):
-        if route.request.method != "PATCH":
-            route.continue_()
-            return
         route.fulfill(
             status=500,
             content_type="application/problem+json",
             body='{"title": "Server error", "status": 500, "detail": "the disk is full"}',
         )
 
-    v.guard.expect_refusal(500, rf"/api/studio/drafts/{draft_id}$", "the save fails on purpose")
+    v.guard.expect_refusal(500, rf"/api/studio/drafts/{draft_id}/flow/edits$", "fails on purpose")
     page.route(url, refuse)
     words.fill("Second words")
-    bar = page.get_by_role("region", name="Changes not saved")
-    expect(bar.get_by_role("alert")).to_contain_text("still on this page")
+    words.press("Tab")
+    alert = page.locator("app-flow-build").get_by_role("alert")
+    expect(alert).to_contain_text("Retry to send it again")
     expect(words).to_have_value("Second words")
     v.check_page("studio-save-failed")
 
     page.unroute(url)
-    bar.get_by_role("button", name="Retry").click()
-    expect(bar).to_have_count(0)
-    expect(page.get_by_role("button", name="Saved")).to_be_disabled()
-    stored = v.api("GET", f"/api/studio/drafts/{draft_id}").json()
-    assert stored["spec"]["description"] == "Second words"
+    alert.get_by_role("button", name="Retry").click()
+    expect(alert).to_have_count(0)
+    expect(page.locator(".save-state")).to_have_text("Saved")
+    stored = v.api("GET", f"/api/studio/drafts/{draft_id}/flow").json()
+    assert stored["document"]["description"] == "Second words"
     v.guard.assert_clean()
 
 
-def test_the_rules_and_the_trial_dialog_work_by_keyboard(browse, stack, viewport):
+def test_a_three_condition_strategy_is_built_and_put_on_trial_by_keyboard(browse, stack, viewport):
+    """REQ-FLOW-A11Y-1: build, connect, test and put on trial with the keyboard alone."""
     v: Visit = browse(stack.trader)
     page = v.page
-    _draft(v, f"Keyboard {viewport}")
-    expect(page.locator("app-rule-builder app-condition-editor").first).to_be_visible()
+    draft_id = _draft(v, f"Keyboard {viewport}")
+    keys = page.keyboard
 
     # Tab from the first control reaches every other one, in order.
-    # Each is numbered first: on phones the ticker field opens a sheet with more.
     total = page.evaluate(
         f"() => {{ const c = ({_CONTROLS})(); c.forEach((e, i) => (e.dataset.e2eStop = i));"
-        " c[0].focus(); return c.length; }"
+        " c[0].focus(); return c.length; }}"
     )
-    assert total > 10
+    assert total > 8
     reached = {0}
     for _ in range(total + 10):
-        page.keyboard.press("Tab")
+        keys.press("Tab")
         at = page.evaluate("() => document.activeElement.dataset.e2eStop ?? null")
         if at is not None:
             reached.add(int(at))
     assert reached == set(range(total)), sorted(set(range(total)) - reached)
 
-    # An edit that swaps the control in use keeps the focus in the rule.
-    entry = page.locator("section[aria-labelledby='rb-entry']")
-    entry.get_by_role("button", name="Turn into “is not”").first.focus()
-    page.keyboard.press("Enter")
-    expect(entry.get_by_text("true when the condition below is false")).to_be_visible()
-    inside = "() => !!document.activeElement.closest(\"section[aria-labelledby='rb-entry']\")"
-    page.wait_for_function(inside)
+    # Open Buy when: focus moves to its settings.
+    page.locator("app-flow-steps .step-main", has_text="Buy when").focus()
+    keys.press("Enter")
+    form = page.locator("app-block-form")
+    expect(page.locator("app-block-form .form-title")).to_be_focused()
 
-    # The dialog: says what it means, holds Tab, and Escape changes nothing.
+    # Two more conditions, each set from the keyboard: three in all.
+    for n in (2, 3):
+        with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+            form.get_by_role("button", name="+ Add a condition").focus()
+            keys.press("Enter")
+        right = form.get_by_label(f"Number on the right of condition {n}")
+        right.focus()
+        with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+            keys.press("Control+A")
+            keys.type(str(-n))
+            keys.press("Tab")
+    flow = v.api("GET", f"/api/studio/drafts/{draft_id}/flow").json()
+    buy = next(b for b in flow["document"]["blocks"] if b["id"] == "buy")
+    assert len(buy["set"]["all"]) == 3, buy
+
+    # A change that swaps the control in use keeps the focus in the rule.
+    with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+        form.get_by_role("button", name="Turn into “is not”").last.focus()
+        keys.press("Enter")
+    expect(form.get_by_text("This is not true:")).to_be_visible()
+    page.wait_for_function("() => !!document.activeElement.closest('app-block-form')")
+    with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+        form.get_by_role("button", name="Remove “is not”").focus()
+        keys.press("Enter")
+
+    # Connect: Hold picks the best by another measure. Escape closes the
+    # settings, beside the list or in the sheet, and focus goes back to the step.
+    keys.press("Escape")
+    expect(page.locator("app-flow-steps .step-main", has_text="Buy when")).to_be_focused()
+    page.locator("app-flow-steps .step-main", has_text="Hold").focus()
+    keys.press("Enter")
+    best = page.locator("#in-rank")
+    best.focus()
+    with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+        best.select_option(index=1)
+    v.check_page("studio-steps-keyboard")
+    keys.press("Escape")
+
+    # Undo and redo from the keyboard, outside a text field.
+    page.locator("app-flow-steps .step-main").first.focus()
+    with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+        keys.press("Control+z")
+    with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+        keys.press("Control+Shift+z")
+
+    # Test it: the check on sample data, by keyboard.
+    check = page.locator(".try").get_by_role("button", name="Check on sample data")
+    check.focus()
+    keys.press("Enter")
+    expect(page.locator(".smoke")).to_contain_text("Runs")
+
+    # Put on trial: the dialog says what it means, holds Tab, and Escape changes nothing.
     page.get_by_role("tab", name=re.compile("Build")).focus()
-    page.keyboard.press("End")
+    keys.press("End")
     expect(page.get_by_role("tab", name=re.compile("Ship"))).to_be_focused()
     opener = page.locator("app-draft-ship").get_by_role("button", name="Put on trial")
     opener.focus()
-    page.keyboard.press("Enter")
+    keys.press("Enter")
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("Everyone on this install will see")
-    expect(dialog).to_contain_text("lab run with the Full tests")
     for _ in range(6):
-        page.keyboard.press("Tab")
+        keys.press("Tab")
         assert page.evaluate("() => !!document.activeElement.closest('dialog')")
     v.check_page("studio-trial-dialog")
-    page.keyboard.press("Escape")
+    keys.press("Escape")
     expect(dialog).to_have_count(0)
     expect(opener).to_be_focused()
-    expect(page.locator("app-draft-ship")).not_to_contain_text("It is on trial")
+    keys.press("Enter")
+    page.get_by_role("dialog").get_by_role("button", name="Put on trial").focus()
+    keys.press("Enter")
+    expect(page.locator("app-draft-ship")).to_contain_text("It is on trial")
+    v.guard.assert_clean()
+
+
+def test_a_first_visit_opens_a_template_and_the_test_is_one_tap_away(browse, stack, viewport):
+    """REQ-FLOW-START-1, and on a phone REQ-FLOW-PHONE-1: the steps, Undo in
+    the top bar and the test fixed at the bottom, with no sideways scroll."""
+    person = stack.add_person("trader", f"studio-first-{viewport}@e2e.test", "Fay First")
+    person.totp_secret = pyotp.random_base32()
+    enrol(stack, person)
+    v: Visit = browse(person)
+    page = v.go("/studio")
+    expect(page).to_have_url(re.compile(r"/studio/[^/?]+\?first=1$"))
+    expect(page.get_by_role("heading", level=1)).to_have_text("Buy the dip in strong stocks")
+    expect(page.get_by_role("link", name="Try another idea")).to_be_visible()
+    expect(page.locator("app-flow-steps .step-main", has_text="Buy when")).to_be_visible()
+    expect(page.locator(".undo-bar .undo")).to_be_visible()
+    v.check_page("studio-first-visit")
+    if v.phone:
+        bar = page.locator(".test-bar")
+        expect(bar).to_be_in_viewport()
+        bar.get_by_role("button", name="See how it did").click()
+        expect(page.get_by_role("tab", name=re.compile("Test"))).to_have_attribute(
+            "aria-selected", "true"
+        )
+    # A later visit opens the list.
+    v.go("/studio")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Build a strategy")
+    page.get_by_role("link", name="Buy the dip in strong stocks").click()
+    expect(page.get_by_role("link", name="Try another idea")).to_have_count(0)
     v.guard.assert_clean()
 
 

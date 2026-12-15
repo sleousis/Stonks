@@ -27,7 +27,7 @@ const NUMBER = '#';
   template: `
     <ol class="rows" [attr.aria-label]="label()">
       @for (part of parts(); track $index; let i = $index) {
-        <li class="part">
+        <li class="part" [attr.data-focus]="path() + '.' + i">
           @if (asRow(part); as row) {
             <div class="row" role="group" [attr.aria-label]="'Condition {n}' | t: { n: i + 1 }">
               <div class="side">
@@ -118,6 +118,7 @@ const NUMBER = '#';
                 [parts]="[inner]"
                 [sides]="sides()"
                 [depth]="depth() + 1"
+                [path]="path() + '.' + i"
                 [single]="true"
                 [label]="'Is not' | t"
                 (partsChange)="setNot(i, $event)"
@@ -143,6 +144,7 @@ const NUMBER = '#';
                 [parts]="g.rows"
                 [sides]="sides()"
                 [depth]="depth() + 1"
+                [path]="path() + '.' + i"
                 [label]="groupWords(g.form) | t"
                 (partsChange)="setGroup(i, g.form, $event)"
               />
@@ -173,6 +175,8 @@ export class FlowRows {
   /** A not holds one part: no Add buttons. */
   readonly single = input(false);
   readonly label = input('');
+  /** Where these rows sit, so focus can find its row again after a change. */
+  readonly path = input('rows');
   readonly partsChange = output<Part[]>();
 
   protected readonly ops = OPS;

@@ -152,4 +152,19 @@ describe('FlowEditor', () => {
     expect(editor.refusal()!.message).toContain('changed somewhere else');
     expect(editor.canUndo()).toBe(false);
   });
+
+  it('keeps a change that met a server fault, and Retry sends it again (REQ-STRAT-STUDIO-14)', async () => {
+    const done = editor.apply([SET], { label: 'length' });
+    (await nextRequest(controller, EDIT_URL, 'POST')).flush(
+      { title: 'Server error', status: 500, detail: 'the disk is full' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    expect(await done).toBe(false);
+    expect(editor.retryable()?.edits).toEqual([SET]);
+    const again = editor.retry();
+    expect((await answer([BACK])).edits).toEqual([SET]);
+    expect(await again).toBe(true);
+    expect(editor.retryable()).toBeNull();
+    expect(editor.undoLabel()).toBe('length');
+  });
 });
