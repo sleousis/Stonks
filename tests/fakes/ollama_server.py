@@ -67,7 +67,7 @@ def fixture(name: str) -> list[Any]:
 
 @dataclass
 class FakeOllama:
-    version: str = "0.12.6"
+    version: str = "0.40.21"
     models: dict[str, dict[str, Any]] = field(
         default_factory=lambda: {
             "qwen3.5:9b-q4_K_M": {

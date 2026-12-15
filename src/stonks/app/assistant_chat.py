@@ -187,6 +187,8 @@ def _not_found(conversation_id: str) -> ChatError:
 #: How long ``POST /warm`` waits for the load before it answers; the load
 #: itself goes on in the background.
 WARM_WAIT_SECONDS = 1.0
+#: The startup read of the model server's version gives up after this.
+STARTUP_VERSION_WAIT_SECONDS = 10.0
 
 
 def _now_ms() -> int:
@@ -256,9 +258,59 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
     @asynccontextmanager
     async def serve(self) -> AsyncIterator[AssistantChatService]:
-        """Run the turn runtime for the app's lifetime (the API lifespan)."""
-        async with self.runtime.serve(), self.accept_continues():
-            yield self
+        """Run the turn runtime for the app's lifetime (the API lifespan),
+        and check the model server's version beside it (CHAT-PERF-7): the
+        check never holds the start."""
+        async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
+            tg.start_soon(self.check_server_version)
+            try:
+                yield self
+            finally:
+                tg.cancel_scope.cancel()
+
+    async def check_server_version(self) -> str | None:
+        """Read the Ollama version once at startup and log a warning when it
+        is below ``min_ollama_version`` (CHAT-PERF-7). Returns the version
+        read, or None (no Ollama, no answer, or an OpenAI endpoint). Bounded
+        by ``STARTUP_VERSION_WAIT_SECONDS`` and never raises."""
+        cfg = self.config
+        if not cfg.enabled or self._custom_model_factory():
+            return None
+        version: str | None = None
+        try:
+            with anyio.move_on_after(STARTUP_VERSION_WAIT_SECONDS):
+                if await self._provider() == "ollama":
+                    version = await self._probe().version()
+        except Exception as exc:  # a startup check never stops the app
+            _log.warning("assistant.version_check_failed", error=type(exc).__name__)
+            return None
+        if version and version_tuple(version) < version_tuple(cfg.min_ollama_version):
+            _log.warning(
+                "assistant.ollama_version_old",
+                version=version,
+                minimum=cfg.min_ollama_version,
+                detail=f"Update Ollama to {cfg.min_ollama_version} or later: older "
+                "servers parse tool calls of Qwen3.5 and Gemma 4 badly",
+            )
+        return version
+
+    def side_config(self, conv: ConversationRow | None) -> AssistantConfig:
+        """The config for side work on a chat (its title, a summary): the
+        model the slot holds now when it is in the catalog, else the chat's
+        own model, never the default beside it. A side job never makes the
+        server load a second model or switch away (CHAT-PERF-8)."""
+        cfg = self.config_for(conv)
+        slot = self._managing_slot(cfg)
+        if slot is None:
+            return cfg
+        try:
+            loaded = slot.snapshot().get("loaded")
+        except Exception:  # never fail side work over the slot's state
+            return cfg
+        spec = self.config.find(loaded) if isinstance(loaded, str) and loaded else None
+        if spec is None or spec.model == cfg.model_name:
+            return cfg
+        return self.config.for_turn(spec.id)
 
     @asynccontextmanager
     async def _model_gate(
@@ -1517,13 +1569,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             if not self.store.user_active(principal.user_id):
                 raise SessionRevoked()
 
-        system_extra, skill = self.turn_context(principal.user_id, conv.skill_id)
+        system_extra, system_tail, skill = self.turn_context(principal.user_id, conv.skill_id)
         pinned: str | None = None
         if conv.portfolio_id:
             pin = self._portfolio_ref(conv.owner_id, conv.portfolio_id)
             if not pin.gone:  # CHAT-CONV-16: tools default to the pinned book
                 pinned = pin.id
-                system_extra += (
+                system_tail += (
                     f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
                     " Tools that take a portfolio id use it unless the person names another."
                 )
@@ -1625,6 +1677,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             session_check=session_check,
             offered=offered,
             system_extra=system_extra,
+            system_tail=system_tail,
             vision=vision,
             images_for=images_for,
             suggest=suggest,
@@ -2174,7 +2227,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         async def job() -> None:
             from stonks.assistant import summaries
 
-            model = await self._model(False)
+            model = await self._model(False, self.side_config(conv))
             result = await summaries.summarize(
                 self.store,
                 model,

@@ -346,8 +346,9 @@ class AssistantConfig(BaseModel):
     vision: Capability = "auto"
     tools: Capability = "auto"
     thinking: Capability = "auto"
-    #: Older Ollama servers parse tool calls of new models badly.
-    min_ollama_version: str = "0.12.6"
+    #: Older Ollama servers parse tool calls of new models badly (CHAT-PERF-7):
+    #: 0.32.1 carries the Qwen3.5 (0.17.6) and Gemma 4 tool-call fixes.
+    min_ollama_version: str = "0.32.1"
     #: Messages waiting per conversation.
     queue_cap: int = Field(default=10, ge=1, le=100)
     #: Event streams one person may hold open.
@@ -454,6 +455,11 @@ class AssistantConfig(BaseModel):
             return min(32768, self.max_tokens + self.reasoning_budget)
         return self.max_tokens
 
+    def reserve_tokens(self, thinking: bool) -> int:
+        """Context kept free for the model's reply (CHAT-MEM-2): the answer's
+        room plus, with thinking on, the reasoning budget (CHAT-PERF-5)."""
+        return self.max_tokens + (self.reasoning_budget if thinking else 0)
+
     def cutoff_for(self, model_id: str | None = None) -> date | None:
         """The training cutoff the research loop uses for a model.
         ``[assistant.research] model_cutoff``, when set, is the default
@@ -493,8 +499,10 @@ class AssistantConfig(BaseModel):
         return self.timeout_seconds or self.turn_deadline_seconds
 
     def profile(self, thinking: bool) -> SamplingProfile:
-        """Sampling for the configured model, thinking on or off."""
-        family = self.model.split(":", 1)[0]
+        """Sampling for the configured model, thinking on or off, by the
+        family of the name the server serves (a catalog id like ``qwen``
+        finds the ``qwen3.5`` profile too, CHAT-PERF-9)."""
+        family = self.model_name.split(":", 1)[0]
         prof = self.profiles.get(family)
         if prof is None:
             return SamplingProfile(temperature=self.temperature)

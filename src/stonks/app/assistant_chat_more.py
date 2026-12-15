@@ -352,23 +352,27 @@ class ChatExtrasMixin:
         self,
         owner_id: str,
         skill_id: str | None,
-    ) -> tuple[str, Skill | None]:
-        """The system prompt's per-turn part: date and time zone, the person's
-        instructions and the chat's skill, each marked as the person's words."""
+    ) -> tuple[str, str, Skill | None]:
+        """The system prompt's per-chat and per-turn parts: the person's
+        instructions and the chat's skill (each marked as the person's
+        words), then apart the date, time and time zone. The per-turn part
+        goes after everything stable, so two turns share the prompt prefix
+        (CHAT-PERF-13, CHAT-MEM-9)."""
         prefs = self._prefs_view(owner_id)
         zone = prefs.time_zone
         try:
             now = datetime.now(ZoneInfo(zone))
         except (ZoneInfoNotFoundError, ValueError):
             now = datetime.now(UTC)
-        lines = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        lines: list[str] = []
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
         skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        return "\n".join(lines), skill
+        tail = f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."
+        return "\n".join(lines), tail, skill
 
     # ---- titles ------------------------------------------------------------------------------
 
@@ -399,7 +403,7 @@ class ChatExtrasMixin:
             text = "\n".join(
                 f"{m.role}: {m.content[:500]}" for m in path if m.role in ("user", "assistant")
             )
-            model = await self._model(False)
+            model = await self._model(False, self.side_config(conv))
             parts: list[str] = []
             scheduler = self.runtime.scheduler
 
