@@ -5,6 +5,7 @@ import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 
 import { newMessage } from './chat-state';
 import { COPY } from './copy';
+import { COPY as SHELL_COPY } from '../shell/copy';
 import { UserMessage } from './user-message';
 
 function mount(opts: { running?: boolean; online?: ReturnType<typeof signal<boolean>> } = {}) {
@@ -26,8 +27,53 @@ function mount(opts: { running?: boolean; online?: ReturnType<typeof signal<bool
   return { f, el, start };
 }
 
+const PHOTO = { id: 'att_1', kind: 'image' as const, name: 'chart.png', sizeBytes: 2048 };
+const NOTES = { id: 'att_2', kind: 'text' as const, name: 'notes.csv', sizeBytes: 40 };
+
+function mountWith(earlier: boolean) {
+  const f = TestBed.createComponent(UserMessage);
+  f.componentRef.setInput(
+    'message',
+    newMessage({
+      key: 'c:1',
+      role: 'user',
+      id: 7,
+      text: 'look',
+      attachmentIds: [PHOTO.id, NOTES.id],
+      attachmentRefs: [PHOTO, NOTES],
+    }),
+  );
+  f.componentRef.setInput('earlier', earlier);
+  f.detectChanges();
+  const included: unknown[] = [];
+  f.componentInstance.includeAgain.subscribe((r) => included.push(r));
+  return { el: f.nativeElement as HTMLElement, included };
+}
+
 describe('UserMessage', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('CHAT-ATT-12: an image from an earlier turn says the model no longer sees it', () => {
+    const { el } = mountWith(true);
+    const rows = el.querySelectorAll('.unseen');
+    expect(rows.length).toBe(1); // text files are sent every turn, only images and frames drop
+    expect(rows[0].textContent).toContain('chart.png');
+    expect(rows[0].textContent).toContain(SHELL_COPY['C-ATT-12']);
+  });
+
+  it('CHAT-ATT-12: one tap on Include again hands the image back', () => {
+    const { el, included } = mountWith(true);
+    const btn = Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === SHELL_COPY['C-ATT-12-BUTTON'],
+    ) as HTMLButtonElement;
+    btn.click();
+    expect(included).toEqual([[PHOTO]]);
+  });
+
+  it('CHAT-ATT-12: in the latest message the image is still seen, so no note shows', () => {
+    const { el } = mountWith(false);
+    expect(el.querySelector('.unseen')).toBeNull();
+  });
 
   it('CHAT-A11Y-4: the bubble is not a tab stop; Tab goes straight to its Edit button', () => {
     const { el } = mount();

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from stonks.assistant.widgets._base import Shaped, markdown_table, rows_of
+from stonks.assistant.widgets._base import Shaped, markdown_table, open_in, rows_of, stamp_of
 
 KIND = "table"
 TOOLS: tuple[str, ...] = ()
@@ -42,14 +42,11 @@ def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shape
         )
         and any(r[n] is not None for r in table_rows)
     ]
-    mode = None
-    if isinstance(result, dict):
-        stamp = str(result.get("mode") or result.get("stamp") or "").upper()
-        mode = stamp if stamp in ("PAPER", "LIVE") else None
     return Shaped(
         data={"columns": columns, "rows": table_rows, "numeric": numeric},
         markdown=markdown_table(columns, table_rows),
         total_rows=len(items),
         shown_rows=len(shown),
-        mode=mode,
+        mode=stamp_of(result),
+        open_in=open_in(tool, arguments, result),
     )
