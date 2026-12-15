@@ -20,3 +20,18 @@ def test_one_case_and_an_unknown_case(monkeypatch):
     assert one.exit_code == 0 and "resolve_then_draft" not in one.output
     bad = CliRunner().invoke(app, ["assistant", "eval", "--case", "nope"])
     assert bad.exit_code != 0
+
+
+def test_the_matrix_runs_each_model_with_thinking_off_and_on(monkeypatch):
+    """CHAT-THINK-11."""
+    monkeypatch.setenv("COLUMNS", "300")
+    result = CliRunner().invoke(app, ["assistant", "eval", "--matrix", "--case", "prose_answer"])
+    assert result.exit_code == 0, result.output
+    rows = [line for line in result.output.splitlines() if "prose_answer" in line]
+    assert len(rows) == 4  # two catalog models, thinking off and on
+    assert sum(" on " in r for r in rows) == 2 and sum(" off " in r for r in rows) == 2
+
+
+def test_the_matrix_refuses_a_model_name(monkeypatch):
+    bad = CliRunner().invoke(app, ["assistant", "eval", "--matrix", "--model", "x"])
+    assert bad.exit_code != 0
