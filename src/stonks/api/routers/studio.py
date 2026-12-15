@@ -22,6 +22,7 @@ from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, Service
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.fair_tests import FlowChecksView
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page
 from stonks.app.strategies import StatusChangeRequest
@@ -35,10 +36,12 @@ from stonks.app.studio import (
     DraftLabRunRequest,
     DraftUpdate,
     DraftValidation,
+    PracticeEndUpdate,
     RuleTemplateView,
     SpecValidateRequest,
     StudioCapabilities,
     StudioService,
+    TrialCheckView,
     ValidateRequest,
     studio_service,
 )
@@ -150,6 +153,9 @@ def get_draft_jobs(
 def update_draft(
     draft_id: str, body: DraftUpdate, services: ServicesDep, principal: PrincipalDep
 ) -> Draft:
+    """Save a change. Send ``base_revision``, the ``revision`` of the draft you
+    started from: when the draft moved on since, nothing is saved and the
+    answer is a 409 with the code ``draft_moved``."""
     _guard_code(services, principal, draft_id)
     return _call(services, lambda s: s.update_draft(draft_id, body))
 
@@ -224,6 +230,50 @@ def list_draft_backtests(
         services,
         lambda s: s.backtests(draft_id, limit=page.limit, offset=page.offset, principal=principal),
     )
+
+
+@router.get(
+    "/drafts/{draft_id}/checks",
+    response_model=FlowChecksView,
+    operation_id="getDraftChecks",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def get_draft_checks(
+    draft_id: str, services: ServicesDep, principal: PrincipalDep
+) -> FlowChecksView:
+    """How often the draft's strategy was checked, with its copies, and the
+    last day its tests may read (422 for a code draft, which keeps no such
+    count)."""
+    return _call(services, lambda s: s.checks(draft_id, principal))
+
+
+@router.get(
+    "/drafts/{draft_id}/trial-check",
+    response_model=TrialCheckView,
+    operation_id="getDraftTrialCheck",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def get_draft_trial_check(
+    draft_id: str, services: ServicesDep, principal: PrincipalDep
+) -> TrialCheckView:
+    """How many of the draft's names the daily trading run does not trade, to
+    read before it goes on trial: those test well and then never trade."""
+    return _call(services, lambda s: s.trial_check(draft_id, principal))
+
+
+@router.post(
+    "/drafts/{draft_id}/practice-end",
+    response_model=FlowChecksView,
+    operation_id="moveDraftPracticeEnd",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def move_draft_practice_end(
+    draft_id: str, body: PracticeEndUpdate, services: ServicesDep, principal: PrincipalDep
+) -> FlowChecksView:
+    """Let the draft's tests read later months. The day only moves forward,
+    to the day before the lab's lockbox at most, and the move cannot be
+    undone: the months it releases count as seen."""
+    return _call(services, lambda s: s.move_practice_end(draft_id, body, principal))
 
 
 @router.post(
