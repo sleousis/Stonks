@@ -10,6 +10,8 @@ import { formatMoney } from '../../core/format/format';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
+import { ShareSheet } from './share-sheet';
+import { TradingScopeSheet } from './trading-scope-sheet';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -24,7 +26,8 @@ const NAME_MAX = 80;
 /**
  * Portfolio > Portfolios: your portfolios with their PAPER or LIVE stamp and
  * headline figures (value, day, return, cash, holdings, strategies followed),
- * Rename and the real-money settings in each row's detail, and a form that
+ * Rename, what it may trade, who may read its approvals and the real-money
+ * settings in each row's detail, and a form that
  * opens a new paper portfolio. The list is the portfolio context's
  * (the same one the picker shows), read again after each change.
  */
@@ -42,6 +45,8 @@ const NAME_MAX = 80;
     ModeStamp,
     PermissionNote,
     Sheet,
+    ShareSheet,
+    TradingScopeSheet,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -132,6 +137,24 @@ const NAME_MAX = 80;
                 >
                   {{ 'Rename' | t }}
                 </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
+                  [disabled]="!canManage()"
+                  [attr.aria-label]="'What it may trade: {name}' | t: { name: p.name }"
+                  (click)="scopeSheet.open(p)"
+                >
+                  {{ 'What it may trade' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
+                  [disabled]="!canManage()"
+                  [attr.aria-label]="'Share approvals of {name}' | t: { name: p.name }"
+                  (click)="shareSheet.open(p)"
+                >
+                  {{ 'Share approvals' | t }}
+                </button>
               </div>
             </ng-template>
           </app-data-table>
@@ -207,6 +230,8 @@ const NAME_MAX = 80;
       }
     </section>
 
+    <app-trading-scope-sheet #scopeSheet />
+    <app-share-sheet #shareSheet />
     <app-sheet
       [open]="!!renaming()"
       labelledBy="rename-title"

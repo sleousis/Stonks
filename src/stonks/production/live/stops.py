@@ -405,10 +405,16 @@ def stops_recorded(state: SqliteState) -> bool:
     return "protective" in ledger_columns(state, "orders")
 
 
-def load_ledger_fills(state: SqliteState, portfolio_id: str) -> list[LedgerFill]:
-    """The book's own fills (manual orders are the person's), oldest first."""
+def load_ledger_fills(
+    state: SqliteState, portfolio_id: str, *, by_hand: bool = False
+) -> list[LedgerFill]:
+    """The book's own fills (manual orders are the person's), oldest first.
+    ``by_hand``: the person's instead."""
     cols = ledger_columns(state, "orders")
-    manual = " AND o.origin <> 'manual'" if "origin" in cols else ""
+    if "origin" not in cols:
+        manual = " AND 1 = 0" if by_hand else ""
+    else:
+        manual = f" AND o.origin {'=' if by_hand else '<>'} 'manual'"
     rows = state.sql(
         "SELECT f.order_client_id, o.strategy_id, f.ticker, o.side, f.quantity, f.price"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"

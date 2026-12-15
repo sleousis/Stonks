@@ -23,4 +23,34 @@ describe('RunbooksPage (REQ-EXEC-OPS-6)', () => {
     expect(tree.fragment).toBe('drift');
     expect(tree.queryParams).toEqual({ notice: '7' });
   });
+
+  it('opens the order, run or stop the alert names from its section', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(RunbooksPage);
+    fixture.componentRef.setInput('halt', '12');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const open = (id: string) => el.querySelector(`section#${id} a.btn-primary`);
+    expect(open('stop-trading')?.getAttribute('href')).toBe('/ops/halts?halt=12');
+    expect(open('drift')?.getAttribute('href')).toBe('/ops/halts?halt=12');
+    expect(open('refused-order')).toBeNull();
+
+    fixture.componentRef.setInput('halt', undefined);
+    fixture.componentRef.setInput('order', 'c1:x');
+    fixture.detectChanges();
+    expect(open('refused-order')?.getAttribute('href')).toBe('/orders/c1%3Ax');
+    expect(open('stop-trading')).toBeNull();
+
+    fixture.componentRef.setInput('order', undefined);
+    fixture.componentRef.setInput('tick', 't9');
+    fixture.detectChanges();
+    expect(open('refused-order')?.getAttribute('href')).toBe('/orders?tick=t9&status=not_filled');
+  });
+
+  it('opens nothing extra when the alert names no item', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(RunbooksPage);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('a.btn-primary')).toBeNull();
+  });
 });

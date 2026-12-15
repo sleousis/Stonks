@@ -34,12 +34,15 @@ from stonks.execution.brokers.ibkr.contracts import (
     SqliteContractCache,
 )
 from stonks.execution.brokers.ibkr.efficiency import CountingIbClient, EfficiencyRecorder
+from stonks.execution.brokers.ibkr.flex import FlexClient
 from stonks.execution.brokers.ibkr.orders import HASH_PREFIX, broker_ref
 from stonks.execution.brokers.ibkr.settings import (
     IbkrBrokerConfig,
     IbkrGatewayConfig,
     IbkrOrderSettings,
 )
+from stonks.execution.brokers.ibkr.statements import statement_source
+from stonks.execution.drift import BrokerStatement
 from stonks.execution.fx_conversion import FxConversionSettings, FxFunding
 from stonks.options.live.gate import gate_lookup
 from stonks.store.state import SqliteState
@@ -258,6 +261,7 @@ def connect_ibkr(
     client_factory: ClientFactory = default_client_factory,
     borrow_fees: BorrowSource | None = None,
     option_event_reader: Callable[[], Sequence[IbOptionEvent]] | None = None,
+    statement_reader: Callable[[], Sequence[BrokerStatement]] | None = None,
 ) -> IbkrBroker:
     """``account_type`` defaults to the gateway's. A margin account may
     short: its broker checks each opening sell against IBKR's locate
@@ -268,7 +272,11 @@ def connect_ibkr(
     broker reads the portfolio's live options gate at each option order
     (``[production.options] live``, its stage and its approval level).
     Without them no option order may open. ``option_event_reader`` adds
-    the Flex statement's assignments, exercises and expiries."""
+    the Flex statement's assignments, exercises and expiries.
+
+    ``statement_reader`` reads the account's statements, for fills that
+    happened while Stonks was off for days. It defaults to the Flex query
+    when one is configured (``[brokers.ibkr.flex]``)."""
     gateway_name, gw = pick_gateway(config, gateway=gateway, portfolio_id=portfolio_id)
     kind: AccountType = account_type or gw.account_type
     served = portfolio_id or (gw.portfolios[0] if len(gw.portfolios) == 1 else None)
@@ -299,6 +307,9 @@ def connect_ibkr(
         clock=clock,
         max_age=timedelta(days=config.contract_max_age_days),
     )
+    if statement_reader is None and state is not None and not endpoint.readonly:
+        flex = FlexClient.from_env(config.flex)
+        statement_reader = statement_source(flex) if flex is not None else None
     broker = IbkrBroker(
         client,
         mode=gw.mode,
@@ -327,6 +338,7 @@ def connect_ibkr(
             gate_lookup(state, served) if state is not None and served is not None else None
         ),
         option_event_reader=option_event_reader,
+        statement_reader=statement_reader,
         on_auction_fallback=(
             auction_fallback_recorder(state, served)
             if state is not None and served is not None

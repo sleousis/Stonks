@@ -235,6 +235,16 @@ describe('LiveSettings', () => {
         read_error: null,
         capabilities: [],
       });
+      (await nextRequest(http, '/api/portfolios/pf_live/live/stops')).flush({
+        portfolio_id: 'pf_live',
+        mode: 'paper',
+        live: false,
+        real_money: false,
+        stops_on: false,
+        stops_required: false,
+        accepted_at: null,
+        unprotected: [],
+      });
       await tick();
       fixture.detectChanges();
       (await nextRequest(http, '/api/portfolios/pf_live/live/options')).flush(OPTIONS_OFF);

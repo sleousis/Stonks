@@ -85,6 +85,7 @@ from stonks.execution.brokers.ibkr.statements import (
     cached_statements,
     clear_statement_cache,
     option_event_source,
+    statement_source,
 )
 from stonks.logging import get_logger
 
@@ -380,6 +381,7 @@ class IbkrConnection(BrokerConnection):
             option_event_reader=(
                 option_event_source(self._flex) if self._flex is not None else None
             ),
+            statement_reader=statement_source(self._flex) if self._flex is not None else None,
         )
         broker.expected_account = account_id
         return broker

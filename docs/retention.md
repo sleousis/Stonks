@@ -27,7 +27,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | `audit_log` | `audit_log` (state) | yes | at least 10 years (`records_years`) | nothing. Append only, never pruned. It survives an account's erasure under the pseudonymous user id and is in every backup of the state file. |
 | `trade_and_tax_records` | `orders`, `fills`, `portfolio_cash_flows`, `tax_lot_picks`, `corporate_action_ledger` (state) | yes | at least 10 years (`records_years`) | nothing. Never pruned, kept under the pseudonymous user id after an erasure. |
-| `log_files` | `*.log` files in `log_dirs` (default: `logs/` and `engine/` next to the state file) | yes | 90 days (`log_days`) | the retention job. Container logs are rotated by Docker (10 MB, 5 files). |
+| `log_files` | `*.log` files in `log_dirs` (default: `logs/` and `engine/` next to the state file) | yes | 90 days (`log_days`) | the retention job. The app's own log file (`[logging] file`) drops old lines itself. Docker rotates container logs by size (50 MB, 10 files), and `deploy/scripts/prune-container-logs.sh` clears lines by age every day. |
 | `login_attempts` | `login_attempts` (state) | yes | 90 days (`sign_in_days`, at least 90) | the retention job |
 | `ended_sessions` | signed-out and expired `sessions` (state) | yes | 90 days after the sign-out or the expiry (`sign_in_days`) | the retention job |
 | `expired_api_tokens` | `api_tokens` past their expiry (state) | yes | 90 days after the expiry (`sign_in_days`) | the retention job. A revoked token that has not expired is kept, because its row revokes the token again after a restore from an older backup. |

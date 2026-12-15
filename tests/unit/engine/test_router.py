@@ -304,7 +304,7 @@ def test_the_owner_gets_one_alert_per_ticker_and_day_without_amounts(state):
     assert event.category == "order" and event.urgency == "high"
     assert event.dedupe_key == f"engine-rejected:{PF}:2026-09-28:A.US:buy"
     assert event.body == order.reason
-    assert event.deep_link == "/help/runbooks#refused-order"
+    assert event.deep_link == "/help/runbooks?order=c1#refused-order"
 
 
 def test_an_order_that_outlives_the_session_is_rejected_before_the_broker(state, clock):

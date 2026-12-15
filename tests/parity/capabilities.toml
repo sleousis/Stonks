@@ -960,6 +960,24 @@ console = ["createPortfolio", "renamePortfolio"]
 cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person opens a book, an assistant should not" }
 
+[[capability]]
+id = "portfolios.trading_scope"
+domain = "portfolio"
+title = "Choose the asset classes and markets a portfolio may open"
+routes = ["GET /api/portfolios/{portfolio_id}/trading-scope", "PUT /api/portfolios/{portfolio_id}/trading-scope"]
+console = ["getPortfolioTradingScope", "setPortfolioTradingScope"]
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person sets the limits of their book, an assistant should not" }
+
+[[capability]]
+id = "portfolios.shares"
+domain = "portfolio"
+title = "Let another person read a portfolio's order tickets"
+routes = ["GET /api/portfolios/{portfolio_id}/shares", "POST /api/portfolios/{portfolio_id}/shares", "DELETE /api/portfolios/{portfolio_id}/shares/{share_id}"]
+console = ["listPortfolioShares", "sharePortfolio", "unsharePortfolio"]
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "who may read a book is a person's choice, never an assistant's" }
+
 # ---- insights ----------------------------------------------------------------------
 
 [[capability]]
@@ -1257,6 +1275,15 @@ cli = "stonks reconcile run"
 mcp = { limited = "operator check through the gateway, run by the scheduler" }
 
 [[capability]]
+id = "reconcile.settle_stop"
+domain = "risk"
+title = "Say what happened to a protective stop the broker no longer reports after days off"
+routes = []
+console = { limited = "rare repair step from the drift runbook, done in the shell" }
+cli = "stonks reconcile settle-stop"
+mcp = { limited = "writes a fill a person read at the broker, never from the assistant" }
+
+[[capability]]
 id = "halts.drill"
 domain = "risk"
 title = "Kill switch drill, dry run on a scratch state"
@@ -1521,6 +1548,15 @@ mcp = { limited = "a console link only, no data behind it" }
 # ---- backups ---------------------------------------------------------------------------
 
 [[capability]]
+id = "key_locations"
+domain = "backups"
+title = "Where the keys are kept: record the place of each and confirm it once a year"
+routes = ["GET /api/key-locations", "POST /api/key-locations/confirm"]
+console = ["getKeyLocations", "confirmKeyLocations"]
+cli = { limited = "a yearly record an admin confirms in the console" }
+mcp = { limited = "where the keys are kept stays with people" }
+
+[[capability]]
 id = "backups.create"
 domain = "backups"
 title = "Back up now"
@@ -1584,6 +1620,24 @@ routes = ["GET /api/notifications", "POST /api/notifications/read", "POST /api/n
 console = ["listNotifications", "markNotificationsRead", "clearNotifications"]
 cli = { limited = "a personal feed lives in the console and MCP" }
 mcp = ["list_notifications", "mark_notifications_read"]
+
+[[capability]]
+id = "notifications.one"
+domain = "notifications"
+title = "One of your notifications, for the page its link opens (REQ-UX-XAREA-2)"
+routes = ["GET /api/notifications/{notification_id}"]
+console = ["getNotification"]
+cli = { limited = "a personal feed lives in the console and MCP" }
+mcp = { limited = "list_notifications gives the same rows" }
+
+[[capability]]
+id = "notifications.trigger"
+domain = "notifications"
+title = "What triggered an alert: its rule and the prices then and now (REQ-UX-XAREA-5)"
+routes = ["GET /api/alert-triggers/{ref}"]
+console = ["getAlertTrigger"]
+cli = { limited = "the page a notification link opens is in the console" }
+mcp = { limited = "list_price_alert_events and the signal tools give the same facts" }
 
 [[capability]]
 id = "notifications.test"
@@ -1856,7 +1910,7 @@ id = "audit.portfolio"
 domain = "accounts"
 title = "A portfolio's audit trail for its owner (REQ-ACCT-AUD-5)"
 routes = ["GET /api/audit/portfolios/{portfolio_id}"]
-console = { limited = "the per-portfolio history panel is REQ-UX-AUDIT-1" }
+console = ["listPortfolioAudit"]
 cli = { limited = "read over the API" }
 mcp = { limited = "the audit trail stays out of the assistant" }
 
@@ -2021,6 +2075,15 @@ routes = ["GET /api/auth/signups/pending", "POST /api/auth/users/{user_id}/appro
 console = ["countPendingSignups", "approveUser", "deleteUser"]
 cli = ["stonks users signups", "stonks users approve", "stonks users delete"]
 mcp = "list_signups"
+
+[[capability]]
+id = "users.access_requests"
+domain = "accounts"
+title = "Ask an admin for trader access, and the admin's list of who asked"
+routes = ["GET /api/access-requests", "POST /api/access-requests", "POST /api/access-requests/{request_id}/decline"]
+console = ["requestTraderAccess", "listAccessRequests", "declineAccessRequest"]
+cli = { limited = "a person asks from the console, and stonks users set-role grants it" }
+mcp = { limited = "who may trade is a person's decision, never an assistant's" }
 
 [[capability]]
 id = "users.export"
@@ -2996,6 +3059,15 @@ routes = ["GET /api/portfolios/{portfolio_id}/live/path"]
 console = ["getLivePath"]
 cli = ["stonks live stage path"]
 mcp = "get_live_path"
+
+[[capability]]
+id = "live.stops"
+domain = "trading"
+title = "Real-money positions with no stop at the broker, and the owner's choice of stops on or the risk accepted"
+routes = ["GET /api/portfolios/{portfolio_id}/live/stops", "PUT /api/portfolios/{portfolio_id}/live/stops"]
+console = ["getLiveStops", "chooseLiveStops"]
+cli = { limited = "the owner accepts the risk in writing in the console; stonks live stage report shows the choice" }
+mcp = { limited = "the choice needs a fresh second factor, done in the web app" }
 
 [[capability]]
 id = "live.stage.promote"

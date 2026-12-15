@@ -2,7 +2,8 @@
 release pointers (REQ-OPS-CD-10, CD-19, CD-54, CD-55).
 
 Nothing here kills a process. A drain that does not reach ``drained`` is
-lifted and the deploy deferred. Once the exit was asked for, the app is
+lifted and the deploy deferred. An exit is over when the port is free and
+the launcher says the process ended. Once the exit was asked for, the app is
 never undrained (it refuses that too): an app that is slow to exit is left
 to finish its own shutdown, and the launcher starts the release the
 pointer names (review finding 7).
@@ -78,6 +79,11 @@ class Pointers:
 
     def set_current(self, pointer: ReleasePointer) -> None:
         write_json(self.home / CURRENT_POINTER, pointer)
+
+    def clear(self) -> None:
+        """No release runs: the dev checkout serves again (CD-36)."""
+        (self.home / CURRENT_POINTER).unlink(missing_ok=True)
+        (self.home / PREVIOUS_POINTER).unlink(missing_ok=True)
 
 
 class Swapper:
@@ -163,6 +169,10 @@ class Swapper:
         while True:
             if status.state == "drained":
                 return DrainOutcome(True, status)
+            if status.state == "exiting":
+                # An earlier exit request it has not finished: it cannot be
+                # undrained any more, and waiting here changes nothing.
+                return DrainOutcome(False, status, "the app is still shutting down")
             if status.state in ("cancelled", "expired", "refused"):
                 return DrainOutcome(False, status, busy_text(status))
             if waited >= self.deadline_s + 60:
@@ -202,6 +212,24 @@ class Swapper:
             waited += 1
         return True
 
+    def process_gone(self) -> bool:
+        """The app's process ended: its port is free and its launcher, which
+        waits for the process, no longer says it runs. The port alone is free
+        while the app still closes its stores."""
+        if not self.port_free():
+            return False
+        launcher = self.launcher()
+        return launcher is None or launcher.phase not in ("db_init", "serving")
+
+    def _wait_gone(self, seconds: float) -> bool:
+        waited = 0.0
+        while not self.process_gone():
+            if waited >= seconds:
+                return False
+            self.clock.sleep(1)
+            waited += 1
+        return True
+
     def exit_and_wait(self) -> ExitOutcome:
         """The drained app exits by itself (code 75). ``hold`` goes on just
         before the request (finding 21), so the launcher waits for the new
@@ -217,7 +245,7 @@ class Swapper:
             return ExitOutcome(False, f"the app refused to exit: {exc}", requested)
         except AppUnavailable:
             pass  # it may already be on its way out
-        if self.wait_port_free(self.exit_wait_s):
+        if self._wait_gone(self.exit_wait_s):
             return ExitOutcome(True, None, requested)
         return ExitOutcome(
             False,

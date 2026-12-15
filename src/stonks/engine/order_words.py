@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
+from urllib.parse import quote
 
 from stonks.core.types import OrderSide
 from stonks.execution.brokers.base import OrderState
@@ -122,7 +123,8 @@ def notify_engine_reject(
             dedupe_key=(
                 f"engine-rejected:{portfolio_id}:{on.isoformat()}:{order.ticker}:{order.side}"
             ),
-            deep_link="/help/runbooks#refused-order",
+            # the runbook section, whose button opens this order
+            deep_link=f"/help/runbooks?order={quote(order.client_id, safe='')}#refused-order",
             portfolio_id=portfolio_id,
         )
         (publish or configured_router(state).publish)(event)

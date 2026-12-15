@@ -45,6 +45,34 @@ export type AcceptedView = {
 };
 
 /**
+ * AccessRequestView
+ *
+ * The last request for trader access.
+ */
+export type AccessRequestView = {
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Next At
+     */
+    next_at: string;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Sent At
+     */
+    sent_at: string;
+    /**
+     * Status
+     */
+    status: 'sent' | 'granted' | 'declined';
+};
+
+/**
  * AccountProfileBody
  */
 export type AccountProfileBody = {
@@ -287,6 +315,120 @@ export type AlertEmailUpdate = {
      * Address
      */
     address: string;
+};
+
+/**
+ * AlertTriggerView
+ *
+ * What triggered one alert, for the ticker page and the order ticket.
+ */
+export type AlertTriggerView = {
+    /**
+     * Condition
+     */
+    condition?: 'crosses_above' | 'crosses_below' | 'moves_pct' | null;
+    /**
+     * Currency
+     *
+     * The currency of ``level`` and both prices, as the lake quotes the ticker (``GBX`` for pence). Null when unknown.
+     */
+    currency?: string | null;
+    /**
+     * Detail
+     *
+     * The alert's text, as it was sent to you.
+     */
+    detail: string;
+    /**
+     * Fired At
+     */
+    fired_at: string;
+    /**
+     * Kind
+     */
+    kind: 'price' | 'screen' | 'signal';
+    /**
+     * Last Price
+     *
+     * The latest stored close; null when none.
+     */
+    last_price: number | null;
+    /**
+     * Last Price As Of
+     *
+     * The day of the latest close.
+     */
+    last_price_as_of: string | null;
+    /**
+     * Level
+     */
+    level?: number | null;
+    /**
+     * Matched
+     *
+     * How many names the screen matched.
+     */
+    matched?: number | null;
+    /**
+     * Pct
+     */
+    pct?: number | null;
+    /**
+     * Price
+     *
+     * The close the alert was decided at, as traded that day; null when unknown.
+     */
+    price: number | null;
+    /**
+     * Price As Of
+     *
+     * The day of that close.
+     */
+    price_as_of: string | null;
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Rule Name
+     *
+     * The name you gave the alert, the screen's name or the strategy's name.
+     */
+    rule_name: string | null;
+    /**
+     * Rule State
+     *
+     * Whether a price alert's rule is still the one that fired. The condition is only given while it is.
+     */
+    rule_state: 'same' | 'changed' | 'deleted';
+    /**
+     * Screen Id
+     */
+    screen_id?: string | null;
+    /**
+     * Strategy Id
+     */
+    strategy_id?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Tickers
+     *
+     * Every name a screen alert found, this one included.
+     */
+    tickers?: Array<string>;
+    /**
+     * Title
+     *
+     * The alert's title, as it was sent to you.
+     */
+    title: string;
+    /**
+     * Window Days
+     */
+    window_days?: number | null;
 };
 
 /**
@@ -1364,9 +1506,11 @@ export type BackfillStatusView = {
 };
 
 /**
- * BackfillTopupRequest
+ * BackfillTopupStart
+ *
+ * ``POST /api/ingest/backfill/topup``: what to top up, and why.
  */
-export type BackfillTopupRequest = {
+export type BackfillTopupStart = {
     /**
      * Exchanges
      */
@@ -1379,6 +1523,12 @@ export type BackfillTopupRequest = {
      * Phases
      */
     phases?: Array<string> | null;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log. Required when a person asks, 422 without it.
+     */
+    reason?: string | null;
 };
 
 /**
@@ -1591,6 +1741,20 @@ export type BackupResultView = {
      * Pruned
      */
     pruned: Array<string>;
+};
+
+/**
+ * BackupStart
+ *
+ * ``POST /api/backups``: why. A signed-in browser session has to say.
+ */
+export type BackupStart = {
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log. Required when a person asks, 422 without it.
+     */
+    reason?: string | null;
 };
 
 /**
@@ -2918,7 +3082,7 @@ export type CaptchaConfigView = {
     /**
      * Provider
      */
-    provider: 'none' | 'turnstile' | 'hcaptcha';
+    provider: 'none' | 'turnstile';
     /**
      * Site Key
      */
@@ -3594,6 +3758,15 @@ export type Concentration = {
      * Largest holding's share of gross holdings.
      */
     top_weight: number | null;
+};
+
+/**
+ * ConfirmKeyLocationsRequest
+ */
+export type ConfirmKeyLocationsRequest = {
+    backup_keys: KeyPlaceRequest;
+    bucket_access: KeyPlaceRequest;
+    secret_keys: KeyPlaceRequest;
 };
 
 /**
@@ -4858,6 +5031,16 @@ export type DayNoteView = {
      * Updated By
      */
     updated_by: string;
+};
+
+/**
+ * DeclineAccessRequest
+ */
+export type DeclineAccessRequest = {
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -8799,6 +8982,10 @@ export type HealthConfig = {
      */
     delivery_waiting_minutes?: number;
     /**
+     * Expect Power Backup
+     */
+    expect_power_backup?: boolean;
+    /**
      * Failed Signin Warn Per Day
      */
     failed_signin_warn_per_day?: number;
@@ -8806,6 +8993,10 @@ export type HealthConfig = {
      * Ingest Failure Lookback Hours
      */
     ingest_failure_lookback_hours?: number;
+    /**
+     * Key Location Confirm Days
+     */
+    key_location_confirm_days?: number;
     /**
      * Late Fire Lookback Hours
      */
@@ -9581,72 +9772,6 @@ export type IngestQualityView = {
 };
 
 /**
- * IngestRequest
- */
-export type IngestRequest = {
-    /**
-     * Chains
-     */
-    chains?: Array<string>;
-    /**
-     * Countries
-     */
-    countries?: Array<string>;
-    /**
-     * Exchange
-     */
-    exchange?: string | null;
-    /**
-     * Filers
-     */
-    filers?: Array<string>;
-    /**
-     * Indicators
-     */
-    indicators?: Array<string>;
-    /**
-     * Interval
-     */
-    interval?: string | null;
-    /**
-     * Intraday Since
-     */
-    intraday_since?: string | null;
-    /**
-     * Kind
-     */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'aggregate' | 'all_intervals' | 'statement_audit';
-    /**
-     * Markets
-     */
-    markets?: Array<string>;
-    /**
-     * Pairs
-     */
-    pairs?: Array<string>;
-    /**
-     * Since
-     */
-    since?: string | null;
-    /**
-     * Source
-     */
-    source?: 'eodhd' | 'yahoo' | 'defillama';
-    /**
-     * Target Interval
-     */
-    target_interval?: string | null;
-    /**
-     * Tickers
-     */
-    tickers?: Array<string>;
-    /**
-     * Until
-     */
-    until?: string | null;
-};
-
-/**
  * IngestResultView
  */
 export type IngestResultView = {
@@ -9718,6 +9843,80 @@ export type IngestRunView = {
      * Tickers Ok
      */
     tickers_ok: number | null;
+};
+
+/**
+ * IngestStart
+ *
+ * ``POST /api/ingest/runs``: what to load, and why.
+ */
+export type IngestStart = {
+    /**
+     * Chains
+     */
+    chains?: Array<string>;
+    /**
+     * Countries
+     */
+    countries?: Array<string>;
+    /**
+     * Exchange
+     */
+    exchange?: string | null;
+    /**
+     * Filers
+     */
+    filers?: Array<string>;
+    /**
+     * Indicators
+     */
+    indicators?: Array<string>;
+    /**
+     * Interval
+     */
+    interval?: string | null;
+    /**
+     * Intraday Since
+     */
+    intraday_since?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'aggregate' | 'all_intervals' | 'statement_audit';
+    /**
+     * Markets
+     */
+    markets?: Array<string>;
+    /**
+     * Pairs
+     */
+    pairs?: Array<string>;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log. Required when a person asks, 422 without it.
+     */
+    reason?: string | null;
+    /**
+     * Since
+     */
+    since?: string | null;
+    /**
+     * Source
+     */
+    source?: 'eodhd' | 'yahoo' | 'defillama';
+    /**
+     * Target Interval
+     */
+    target_interval?: string | null;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string>;
+    /**
+     * Until
+     */
+    until?: string | null;
 };
 
 /**
@@ -10989,6 +11188,74 @@ export type JournalTradeView = {
      * Trade Id
      */
     trade_id: number;
+};
+
+/**
+ * KeyLocationView
+ */
+export type KeyLocationView = {
+    /**
+     * Confirmed At
+     */
+    confirmed_at?: string | null;
+    /**
+     * Key
+     */
+    key: 'backup_keys' | 'secret_keys' | 'bucket_access';
+    /**
+     * Place
+     *
+     * Where it is kept, in words.
+     */
+    place?: string | null;
+    /**
+     * Who Else
+     *
+     * Who else can reach it.
+     */
+    who_else?: string | null;
+};
+
+/**
+ * KeyLocationsView
+ *
+ * Where the keys a restore needs are kept. Never a key value.
+ */
+export type KeyLocationsView = {
+    /**
+     * Confirm By
+     *
+     * When the next confirmation is due. Null while a place is missing.
+     */
+    confirm_by?: string | null;
+    /**
+     * Due
+     *
+     * A place is missing, or the confirmation is too old.
+     */
+    due: boolean;
+    /**
+     * Keys
+     */
+    keys: Array<KeyLocationView>;
+};
+
+/**
+ * KeyPlaceRequest
+ */
+export type KeyPlaceRequest = {
+    /**
+     * Place
+     *
+     * Where it is kept, in words. Never the key.
+     */
+    place: string;
+    /**
+     * Who Else
+     *
+     * Who else can reach it, or "nobody".
+     */
+    who_else: string;
 };
 
 /**
@@ -12499,6 +12766,56 @@ export type LiveStageView = {
 };
 
 /**
+ * LiveStopsView
+ */
+export type LiveStopsView = {
+    /**
+     * Accept Phrase
+     */
+    accept_phrase?: string;
+    /**
+     * Accept Statement
+     */
+    accept_statement?: string;
+    /**
+     * Accepted At
+     */
+    accepted_at: string | null;
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Real Money
+     */
+    real_money: boolean;
+    /**
+     * Stops On
+     */
+    stops_on: boolean;
+    /**
+     * Stops Required
+     */
+    stops_required: boolean;
+    /**
+     * Unprotected
+     */
+    unprotected: Array<UnprotectedPositionView>;
+};
+
+/**
  * LocalizedText
  *
  * The same text in every language of the console.
@@ -12598,6 +12915,10 @@ export type LoginView = {
      * Csrf Token
      */
     csrf_token: string;
+    /**
+     * Deletion Due At
+     */
+    deletion_due_at?: string | null;
     /**
      * Display Name
      */
@@ -13626,6 +13947,7 @@ export type MeUpdateRequest = {
  * MeView
  */
 export type MeView = {
+    access_request?: AccessRequestView | null;
     /**
      * Display Name
      */
@@ -16599,6 +16921,28 @@ export type PagePlaybookView = {
 };
 
 /**
+ * Page[PortfolioShareView]
+ */
+export type PagePortfolioShareView = {
+    /**
+     * Items
+     */
+    items: Array<PortfolioShareView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[PortfolioSummaryView]
  */
 export type PagePortfolioSummaryView = {
@@ -17420,6 +17764,28 @@ export type PageVersionEventView = {
      * Items
      */
     items: Array<VersionEventView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[WaitingRequestView]
+ */
+export type PageWaitingRequestView = {
+    /**
+     * Items
+     */
+    items: Array<WaitingRequestView>;
     /**
      * Limit
      */
@@ -19477,6 +19843,36 @@ export type PortfolioRename = {
      * Name
      */
     name: string;
+};
+
+/**
+ * PortfolioShareCreate
+ */
+export type PortfolioShareCreate = {
+    /**
+     * Email
+     *
+     * The email the person signs in with.
+     */
+    email: string;
+};
+
+/**
+ * PortfolioShareView
+ */
+export type PortfolioShareView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Id
+     */
+    id: string;
 };
 
 /**
@@ -22440,6 +22836,12 @@ export type RetentionRequest = {
      * Dry Run
      */
     dry_run?: boolean;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log. Required when a person asks, 422 without it.
+     */
+    reason?: string | null;
 };
 
 /**
@@ -23244,6 +23646,7 @@ export type RuleSettings = {
     stop_cooldown?: StopCooldownSettings;
     stop_guard?: StopGuardSettings;
     style_exposure?: StyleExposureSettings;
+    tradable_scope?: TradableScopeSettings;
 };
 
 /**
@@ -25161,6 +25564,10 @@ export type StageChangeView = {
      */
     actor: string;
     /**
+     * Actor Name
+     */
+    actor_name?: string | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -25828,6 +26235,20 @@ export type StepUpdate = {
      * State
      */
     state: 'done' | 'skipped' | 'todo';
+};
+
+/**
+ * StopChoiceBody
+ */
+export type StopChoiceBody = {
+    /**
+     * Choice
+     */
+    choice: 'stops_on' | 'accept_risk';
+    /**
+     * Confirm
+     */
+    confirm?: string;
 };
 
 /**
@@ -28616,6 +29037,12 @@ export type TicketView = {
      */
     decided_by: string | null;
     /**
+     * Decided With
+     *
+     * How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh second factor in the browser, ``typed`` with the typed phrase on the server. Null for a rejection, an automatic decision and one made before this was recorded.
+     */
+    decided_with?: 'code' | 'typed' | null;
+    /**
      * Decision Reason
      */
     decision_reason: string | null;
@@ -28709,6 +29136,18 @@ export type TicketView = {
     rules: Array<{
         [key: string]: unknown;
     }>;
+    /**
+     * Shared By
+     *
+     * Who shared the portfolio with you. Null on your own. Set: you only read it.
+     */
+    shared_by?: string | null;
+    /**
+     * Shared Currency
+     *
+     * The currency of a portfolio shared with you. Null on your own.
+     */
+    shared_currency?: string | null;
     /**
      * Side
      */
@@ -29095,6 +29534,20 @@ export type TraceStepView = {
 };
 
 /**
+ * TradableScopeSettings
+ */
+export type TradableScopeSettings = {
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     */
+    markets?: Array<string> | null;
+};
+
+/**
  * TradeDecisionView
  *
  * One ticker in one book on one tick: the step that kept it out or
@@ -29458,6 +29911,50 @@ export type TradingModeView = {
      * paper: simulated fills or a paper broker account. live: real money.
      */
     trading: 'paper' | 'live';
+};
+
+/**
+ * TradingScopeUpdate
+ *
+ * Replaces the scope. A null list is no limit.
+ */
+export type TradingScopeUpdate = {
+    /**
+     * Asset Classes
+     */
+    asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     */
+    markets?: Array<string> | null;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+};
+
+/**
+ * TradingScopeView
+ */
+export type TradingScopeView = {
+    /**
+     * Asset Classes
+     *
+     * The asset classes the portfolio may open. Null is every one.
+     */
+    asset_classes: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Markets
+     *
+     * The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one.
+     */
+    markets: Array<string> | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
 };
 
 /**
@@ -30138,6 +30635,56 @@ export type UnlockedView = {
 };
 
 /**
+ * UnprotectedPositionView
+ *
+ * One position, or a part of one, with no confirmed stop.
+ */
+export type UnprotectedPositionView = {
+    /**
+     * Covered
+     *
+     * How much of it a confirmed stop covers.
+     */
+    covered: number;
+    /**
+     * Detail
+     *
+     * The broker's words when it refused the stop.
+     */
+    detail: string | null;
+    /**
+     * Holder
+     */
+    holder: 'strategy' | 'by_hand' | 'outside';
+    /**
+     * Quantity
+     *
+     * The holder's whole position. A short is negative.
+     */
+    quantity: number;
+    /**
+     * Reason
+     */
+    reason: 'stops_off' | 'no_stop_asked' | 'not_placed' | 'unconfirmed' | 'refused' | 'ended' | 'partial' | 'paused' | 'option' | 'outside';
+    /**
+     * Share Of Portfolio
+     *
+     * The value with no stop over the portfolio's value (0.05 = 5%); null when there is no price or no exchange rate.
+     */
+    share_of_portfolio: number | null;
+    /**
+     * Since
+     *
+     * Since when it has no stop; null when unknown.
+     */
+    since: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * UsRegulatoryFees
  *
  * US regulatory transaction fees, passed through by IBKR on either plan.
@@ -30585,6 +31132,30 @@ export type VersionView = {
      * Version
      */
     version: string;
+};
+
+/**
+ * WaitingRequestView
+ *
+ * Someone waiting for an answer.
+ */
+export type WaitingRequestView = {
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Sent At
+     */
+    sent_at: string;
+    /**
+     * User Id
+     */
+    user_id: string;
 };
 
 /**
@@ -31628,6 +32199,157 @@ export type WebhookUpdateWritable = {
     url?: string | null;
 };
 
+export type ListAccessRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/access-requests';
+};
+
+export type ListAccessRequestsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAccessRequestsError = ListAccessRequestsErrors[keyof ListAccessRequestsErrors];
+
+export type ListAccessRequestsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageWaitingRequestView;
+};
+
+export type ListAccessRequestsResponse = ListAccessRequestsResponses[keyof ListAccessRequestsResponses];
+
+export type RequestTraderAccessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/access-requests';
+};
+
+export type RequestTraderAccessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestTraderAccessError = RequestTraderAccessErrors[keyof RequestTraderAccessErrors];
+
+export type RequestTraderAccessResponses = {
+    /**
+     * Successful Response
+     */
+    201: AccessRequestView;
+};
+
+export type RequestTraderAccessResponse = RequestTraderAccessResponses[keyof RequestTraderAccessResponses];
+
+export type DeclineAccessRequestData = {
+    body: DeclineAccessRequest;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: number;
+    };
+    query?: never;
+    url: '/api/access-requests/{request_id}/decline';
+};
+
+export type DeclineAccessRequestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeclineAccessRequestError = DeclineAccessRequestErrors[keyof DeclineAccessRequestErrors];
+
+export type DeclineAccessRequestResponses = {
+    /**
+     * Successful Response
+     */
+    200: AccessRequestView;
+};
+
+export type DeclineAccessRequestResponse = DeclineAccessRequestResponses[keyof DeclineAccessRequestResponses];
+
 export type DeleteMyAccountData = {
     body: DeleteAccountRequest;
     path?: never;
@@ -31939,6 +32661,61 @@ export type GetMyQuotasResponses = {
 };
 
 export type GetMyQuotasResponse = GetMyQuotasResponses[keyof GetMyQuotasResponses];
+
+export type GetAlertTriggerData = {
+    body?: never;
+    path: {
+        /**
+         * Ref
+         *
+         * price.<id>, screen.<id> or signal.<id>, as links carry
+         */
+        ref: string;
+    };
+    query?: {
+        /**
+         * Ticker
+         *
+         * one of the names a screen alert found
+         */
+        ticker?: string | null;
+    };
+    url: '/api/alert-triggers/{ref}';
+};
+
+export type GetAlertTriggerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAlertTriggerError = GetAlertTriggerErrors[keyof GetAlertTriggerErrors];
+
+export type GetAlertTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    200: AlertTriggerView;
+};
+
+export type GetAlertTriggerResponse = GetAlertTriggerResponses[keyof GetAlertTriggerResponses];
 
 export type ListAlertsData = {
     body?: never;
@@ -39025,7 +39802,10 @@ export type ListBackupsResponses = {
 export type ListBackupsResponse = ListBackupsResponses[keyof ListBackupsResponses];
 
 export type StartBackupData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: BackupStart | null;
     path?: never;
     query?: never;
     url: '/api/backups';
@@ -44149,7 +44929,7 @@ export type GetBackfillStatusResponses = {
 export type GetBackfillStatusResponse = GetBackfillStatusResponses[keyof GetBackfillStatusResponses];
 
 export type StartBackfillTopupData = {
-    body: BackfillTopupRequest;
+    body: BackfillTopupStart;
     path?: never;
     query?: never;
     url: '/api/ingest/backfill/topup';
@@ -44388,7 +45168,7 @@ export type ListIngestRunsResponses = {
 export type ListIngestRunsResponse = ListIngestRunsResponses[keyof ListIngestRunsResponses];
 
 export type StartIngestData = {
-    body: IngestRequest;
+    body: IngestStart;
     path?: never;
     query?: never;
     url: '/api/ingest/runs';
@@ -46176,6 +46956,88 @@ export type ListJournalReviewHistoryResponses = {
 };
 
 export type ListJournalReviewHistoryResponse = ListJournalReviewHistoryResponses[keyof ListJournalReviewHistoryResponses];
+
+export type GetKeyLocationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/key-locations';
+};
+
+export type GetKeyLocationsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetKeyLocationsError = GetKeyLocationsErrors[keyof GetKeyLocationsErrors];
+
+export type GetKeyLocationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyLocationsView;
+};
+
+export type GetKeyLocationsResponse = GetKeyLocationsResponses[keyof GetKeyLocationsResponses];
+
+export type ConfirmKeyLocationsData = {
+    body: ConfirmKeyLocationsRequest;
+    path?: never;
+    query?: never;
+    url: '/api/key-locations/confirm';
+};
+
+export type ConfirmKeyLocationsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmKeyLocationsError = ConfirmKeyLocationsErrors[keyof ConfirmKeyLocationsErrors];
+
+export type ConfirmKeyLocationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyLocationsView;
+};
+
+export type ConfirmKeyLocationsResponse = ConfirmKeyLocationsResponses[keyof ConfirmKeyLocationsResponses];
 
 export type StartBacktestData = {
     body: BacktestRequest;
@@ -48928,6 +49790,52 @@ export type RotateWebhookSecretResponses = {
 };
 
 export type RotateWebhookSecretResponse = RotateWebhookSecretResponses[keyof RotateWebhookSecretResponses];
+
+export type GetNotificationData = {
+    body?: never;
+    path: {
+        /**
+         * Notification Id
+         */
+        notification_id: number;
+    };
+    query?: never;
+    url: '/api/notifications/{notification_id}';
+};
+
+export type GetNotificationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetNotificationError = GetNotificationErrors[keyof GetNotificationErrors];
+
+export type GetNotificationResponses = {
+    /**
+     * Successful Response
+     */
+    200: FeedItemView;
+};
+
+export type GetNotificationResponse = GetNotificationResponses[keyof GetNotificationResponses];
 
 export type GetOnboardingData = {
     body?: never;
@@ -52611,6 +53519,343 @@ export type PromoteLiveStageResponses = {
 };
 
 export type PromoteLiveStageResponse = PromoteLiveStageResponses[keyof PromoteLiveStageResponses];
+
+export type GetLiveStopsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/stops';
+};
+
+export type GetLiveStopsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLiveStopsError = GetLiveStopsErrors[keyof GetLiveStopsErrors];
+
+export type GetLiveStopsResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveStopsView;
+};
+
+export type GetLiveStopsResponse = GetLiveStopsResponses[keyof GetLiveStopsResponses];
+
+export type ChooseLiveStopsData = {
+    body: StopChoiceBody;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/stops';
+};
+
+export type ChooseLiveStopsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChooseLiveStopsError = ChooseLiveStopsErrors[keyof ChooseLiveStopsErrors];
+
+export type ChooseLiveStopsResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveStopsView;
+};
+
+export type ChooseLiveStopsResponse = ChooseLiveStopsResponses[keyof ChooseLiveStopsResponses];
+
+export type ListPortfolioSharesData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/portfolios/{portfolio_id}/shares';
+};
+
+export type ListPortfolioSharesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListPortfolioSharesError = ListPortfolioSharesErrors[keyof ListPortfolioSharesErrors];
+
+export type ListPortfolioSharesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PagePortfolioShareView;
+};
+
+export type ListPortfolioSharesResponse = ListPortfolioSharesResponses[keyof ListPortfolioSharesResponses];
+
+export type SharePortfolioData = {
+    body: PortfolioShareCreate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/shares';
+};
+
+export type SharePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SharePortfolioError = SharePortfolioErrors[keyof SharePortfolioErrors];
+
+export type SharePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    201: PortfolioShareView;
+};
+
+export type SharePortfolioResponse = SharePortfolioResponses[keyof SharePortfolioResponses];
+
+export type UnsharePortfolioData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+        /**
+         * Share Id
+         */
+        share_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/shares/{share_id}';
+};
+
+export type UnsharePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UnsharePortfolioError = UnsharePortfolioErrors[keyof UnsharePortfolioErrors];
+
+export type UnsharePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UnsharePortfolioResponse = UnsharePortfolioResponses[keyof UnsharePortfolioResponses];
+
+export type GetPortfolioTradingScopeData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/trading-scope';
+};
+
+export type GetPortfolioTradingScopeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioTradingScopeError = GetPortfolioTradingScopeErrors[keyof GetPortfolioTradingScopeErrors];
+
+export type GetPortfolioTradingScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingScopeView;
+};
+
+export type GetPortfolioTradingScopeResponse = GetPortfolioTradingScopeResponses[keyof GetPortfolioTradingScopeResponses];
+
+export type SetPortfolioTradingScopeData = {
+    body: TradingScopeUpdate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/trading-scope';
+};
+
+export type SetPortfolioTradingScopeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPortfolioTradingScopeError = SetPortfolioTradingScopeErrors[keyof SetPortfolioTradingScopeErrors];
+
+export type SetPortfolioTradingScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: TradingScopeView;
+};
+
+export type SetPortfolioTradingScopeResponse = SetPortfolioTradingScopeResponses[keyof SetPortfolioTradingScopeResponses];
 
 export type ListPriceAlertsData = {
     body?: never;
@@ -59285,6 +60530,12 @@ export type ListTicketsData = {
          * Tick Id
          */
         tick_id?: string | null;
+        /**
+         * Shared
+         *
+         * Add the tickets of portfolios shared with you. You only read those.
+         */
+        shared?: boolean;
         /**
          * Limit
          *

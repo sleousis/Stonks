@@ -65,6 +65,20 @@ When Flex is set, the end-of-day check compares the statement's executions of St
 - `statement_quantity`: the same execution with a different size. Trust the statement.
 - `statement_commission`: only warns. The commission arrives late at times. It is fixed at the next check when the socket reports it.
 
+## A stop with no known outcome
+
+Stonks was off for more than a day, a protective stop is gone at IBKR, and the ledger still holds the position. The stop may have filled. The portfolio sends nothing until this is known, and the log says `reconcile.stops_unaccounted` with the stop's client id.
+
+- With Flex set up, wait for the next statement (about a day). Stonks books the fill from it and goes on by itself.
+- Without Flex, look at the trades of those days in IBKR's own app. Then say what you saw:
+
+  ```bash
+  uv run stonks reconcile settle-stop <client-id> --price 179.50 --on 2026-12-11 --reason "seen in the IBKR app"
+  uv run stonks reconcile settle-stop <client-id> --not-filled --reason "cancelled at IBKR, no trade"
+  ```
+
+A fill counts for the strategy that held the position. `--not-filled` ends the stop, and the next sync places a new one. Both are audited.
+
 ## If you cannot explain it
 
 Leave the halt on. The book stays safe while it is stopped. Compare the IBKR activity statement for the day with `stonks orders list --portfolio <id>` line by line. During the paper soak, every drift halt shows in `stonks live soak-report` and blocks gate 1 until the cause is known.

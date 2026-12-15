@@ -21,6 +21,7 @@ Listing ``[[scheduler.jobs]]`` replaces the default job list entirely.
 
 from __future__ import annotations
 
+import os
 import tomllib
 from collections.abc import Mapping
 from datetime import time
@@ -134,7 +135,9 @@ def default_jobs() -> list[JobConfig]:
     skips while none is open. ``live_submit_recheck`` (open minus 12) and
     ``live_submit_last_check`` (open minus 5) check the held ones again. ``live_stops`` (open plus 30 minutes) places
     the protective stops of the entries that just filled, and skips while no
-    live book turns stops on. ``options_live`` (close plus 55 minutes) and
+    live book turns stops on. ``stop_watch`` (every 5 minutes) alerts the
+    owner of a real-money entry with no confirmed stop an hour after its
+    fill, and skips while no portfolio trades real money. ``options_live`` (close plus 55 minutes) and
     ``options_expiry_watch`` (close minus 60 minutes) handle live options
     and skip while ``[production.options] live = false``.
     ``live_gate_days`` (close plus 75 minutes)
@@ -383,6 +386,15 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=30),
             catch_up="none",
         ),
+        # A filled real-money entry with no confirmed stop an hour after its
+        # fill alerts its owner once (REQ-EXEC-DOWN-4). Reads the ledger
+        # only. Skips while no portfolio trades real money.
+        JobConfig(
+            name="stop_watch",
+            action="stop_watch",
+            trigger=IntervalTriggerConfig(every_minutes=5),
+            catch_up="none",
+        ),
         # Live options (roadmap 17.8), both skip while [production.options]
         # live = false: after the tick, expiry closes and rolls as held
         # tickets; on expiry days an hour before the close, an alert for a
@@ -595,6 +607,13 @@ class SchedulerConfig(BaseModel):
     #: Single-instance lock file; default ``scheduler.lock`` next to the state DB.
     lock_path: Path | None = None
     ping_timeout_seconds: float = Field(default=5.0, gt=0)
+    #: The scheduler's own dead-man ping (REQ-OPS-HLT-10): while it runs it
+    #: calls this healthchecks.io-style URL every ``alive_ping_minutes``, so
+    #: an outside monitor notices a machine that is off, asleep or crashed.
+    #: The URL embeds a token: keep it in ``.env`` under ``alive_ping_url_env``.
+    alive_ping_url: SecretStr | None = None
+    alive_ping_url_env: str | None = "HC_PING_SCHEDULER"
+    alive_ping_minutes: float = Field(default=5.0, gt=0, le=30)
     #: Run the notification ``DeliveryWorker`` on its own thread next to
     #: the scheduler (standalone or inside ``stonks serve``).
     deliver_notifications: bool = True
@@ -623,6 +642,17 @@ API_TOKEN_ENV = "STONKS_API_TOKEN"
 
 def resolved_api_url(config: SchedulerConfig, env: Mapping[str, str]) -> str | None:
     return env.get(API_URL_ENV) or config.api_url
+
+
+def alive_ping_url(config: SchedulerConfig, env: Mapping[str, str] | None = None) -> str | None:
+    """Where the scheduler's own dead-man ping goes, or ``None`` when no
+    outside check is set up."""
+    if config.alive_ping_url is not None:
+        return config.alive_ping_url.get_secret_value().strip() or None
+    if not config.alive_ping_url_env:
+        return None
+    values = os.environ if env is None else env
+    return values.get(config.alive_ping_url_env, "").strip() or None
 
 
 def resolve_backend(config: SchedulerConfig, env: Mapping[str, str]) -> ResolvedBackend:

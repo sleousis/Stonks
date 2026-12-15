@@ -347,7 +347,8 @@ def test_every_high_urgency_execution_alert_links_to_its_runbook():
         calls = high_urgency_links((SRC / file).read_text(encoding="utf-8"))
         assert calls, file
         for links in calls:
-            runbooks = [x for x in links if x.startswith("/help/runbooks#")]
+            # ``/help/runbooks#drift``, or with the item it is about: ``?halt=x#drift``
+            runbooks = [x for x in links if re.match(r"/help/runbooks(\?[a-z]+=x)?#", x)]
             assert runbooks, (file, links)
             assert {x.partition("#")[2] for x in runbooks} <= sections, (file, links)
             others = set(links) - set(runbooks)

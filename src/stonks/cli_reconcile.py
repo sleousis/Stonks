@@ -198,3 +198,48 @@ def run_cmd(
         console.print(f"auto paused: {', '.join(report.paused)}")
     if report.status in ("drift", "outage", "fault"):
         raise typer.Exit(code=1)
+
+
+@app.command("settle-stop")
+def settle_stop_cmd(
+    client_id: str = typer.Argument(..., help="the stop's client id, as the alert or log names it"),
+    price: float | None = typer.Option(None, "--price", help="what it filled at, per share"),
+    on: str | None = typer.Option(None, "--on", help="the day it filled, YYYY-MM-DD"),
+    not_filled: bool = typer.Option(False, "--not-filled", help="it ended with no fill"),
+    reason: str = typer.Option(..., "--reason", help="where you read it, kept in the audit log"),
+) -> None:
+    """Say what happened to a protective stop the broker no longer reports
+    after a long time off. Read it in the broker's own app first. Its
+    portfolio sends nothing until this is known (docs/runbooks/reconcile-drift.md)."""
+    from datetime import UTC, date, datetime, time, timedelta
+
+    from stonks.cli_common import shell_actor
+    from stonks.production.live.lost_stops import SettleError, settle_stop
+
+    if not_filled == (price is not None):
+        raise typer.BadParameter("give either --price with --on, or --not-filled")
+    filled_at: datetime | None = None
+    if price is not None:
+        try:
+            day = date.fromisoformat(on or "")
+        except ValueError:
+            raise typer.BadParameter("a day as YYYY-MM-DD", param_hint="--on") from None
+        # the end of the day, so it follows an entry of the same day
+        now = datetime.now(UTC)
+        filled_at = datetime.combine(day, time(23, 0), UTC)
+        if day == now.date():
+            filled_at = min(filled_at, now - timedelta(seconds=1))
+    _, state = _state()
+    try:
+        done = settle_stop(
+            state, client_id, actor=shell_actor(), reason=reason, price=price, filled_at=filled_at
+        )
+    except SettleError as exc:
+        console.print(f"[red]error[/red]: {exc}")
+        raise typer.Exit(code=1) from None
+    finally:
+        state.close()
+    if done["outcome"] == "filled":
+        console.print(f"booked: {done['quantity']:g} {done['ticker']} at {done['price']:g}")
+    else:
+        console.print(f"{done['ticker']}: marked as ended with no fill")

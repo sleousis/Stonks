@@ -132,3 +132,49 @@ export const RUNBOOKS: readonly Runbook[] = [
     link: '/ops/halts',
   },
 ];
+
+/** The one item an alert names, opened from its runbook section. */
+export interface ItemLink {
+  /** The runbook sections that offer it. */
+  section: readonly string[];
+  label: string;
+  path: string;
+  query: Record<string, string> | null;
+}
+
+/**
+ * The page for the order, run or stop an alert links with (`?order=`,
+ * `?tick=`, `?halt=`), or null when it names none. Only these three pages
+ * are ever opened: the link never carries a path of its own.
+ */
+export function itemLink(names: {
+  order?: string;
+  tick?: string;
+  halt?: string;
+}): ItemLink | null {
+  if (names.order) {
+    return {
+      section: ['refused-order'],
+      label: msg('Open this order'),
+      path: `/orders/${encodeURIComponent(names.order)}`,
+      query: null,
+    };
+  }
+  if (names.tick) {
+    return {
+      section: ['refused-order'],
+      label: msg('Open the refused orders'),
+      path: '/orders',
+      query: { tick: names.tick, status: 'not_filled' },
+    };
+  }
+  if (names.halt) {
+    return {
+      section: ['drift', 'stop-trading'],
+      label: msg('Open this stop'),
+      path: '/ops/halts',
+      query: { halt: names.halt },
+    };
+  }
+  return null;
+}
