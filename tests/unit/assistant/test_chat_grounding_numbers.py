@@ -245,3 +245,10 @@ def test_a_return_in_percent_needs_no_currency_label():
         ],
     )
     assert _figure(_ground("The US book's return is 4.2%.", books), "4.2%")["status"] == "verified"
+
+
+def test_a_ticker_or_word_next_to_a_figure_is_not_a_currency_label():
+    quote = _tool("get_quote", {"ticker": "SPY.US", "currency": "USD", "close": 450.2, "ytd": 12.5})
+    g = _ground("SPY 450.2 at the close, YTD 12.5% so far.", quote)
+    assert _figure(g, "450.2")["status"] == "verified"
+    assert _figure(g, "12.5%")["status"] == "verified"

@@ -107,6 +107,15 @@ _COMPUTE_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _SIGNS = {"$": "USD", "€": "EUR", "£": "GBP"}
 _CODE_BEFORE = re.compile(r"\b([A-Z]{3})\s?$")
 _CODE_AFTER = re.compile(r"^\s?([A-Z]{3})\b")
+#: Currency codes read as a label even when the turn's data has none of them.
+#: Other three-letter words (a ticker such as SPY, YTD) are not labels.
+CURRENCY_CODES: frozenset[str] = frozenset(
+    {
+        "USD", "EUR", "GBP", "GBX", "CHF", "JPY", "CAD", "AUD", "NZD", "SEK", "NOK", "DKK",
+        "PLN", "CZK", "HUF", "HKD", "SGD", "CNY", "KRW", "INR", "ZAR", "BRL", "MXN", "ILS",
+        "TRY",
+    }
+)  # fmt: skip
 #: Arguments and result keys that bound a backtest's window (CHAT-GRND-19).
 _WINDOW_START = ("start", "test_start", "start_date")
 _WINDOW_END = ("end", "test_end", "end_date")
@@ -259,7 +268,7 @@ def build_grounding(
             figure["status"] = "verified"
             figure["source"] = _source(tools[point.tool], point)
             issue = _issue_of(point, walk.issues)
-            label = _currency_label(visible, mention)
+            label = _currency_label(visible, mention, currencies)
             if issue is not None:
                 figure.update(status="data_quality", reason=issue.reason, link=issue.link)
             elif point.currency and label and label != point.currency:
@@ -689,17 +698,20 @@ def _issue_of(point: _Point, issues: Sequence[_Issue]) -> _Issue | None:
     return None
 
 
-def _currency_label(text: str, mention: NumberMention) -> str | None:
-    """The currency a figure is written with: a sign, or a three-letter
-    code just before or after it (CHAT-GRND-18)."""
+def _currency_label(text: str, mention: NumberMention, seen: Sequence[str] = ()) -> str | None:
+    """The currency a figure is written with: a sign, or a currency code
+    just before or after it (CHAT-GRND-18). A code counts when it is a known
+    currency or one the turn's data uses, so a ticker is never a label."""
     for sign, code in _SIGNS.items():
         if sign in mention.text:
             return code
     before = _CODE_BEFORE.search(text[max(0, mention.start - 4) : mention.start])
     end = mention.start + len(mention.text)
     after = _CODE_AFTER.search(text[end : end + 4])
-    found = before or after
-    return found.group(1) if found else None
+    for found in (before, after):
+        if found and (found.group(1) in CURRENCY_CODES or found.group(1) in seen):
+            return found.group(1)
+    return None
 
 
 def _sums_currencies(by_currency: Mapping[str, Sequence[float]], mention: NumberMention) -> bool:
