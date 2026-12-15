@@ -77,8 +77,7 @@ class IdeaResult(BaseModel):
 def held_up(result: IdeaResult) -> bool:
     """Whether every test that judged the idea passed."""
     return survived(
-        SurvivalReport(t.test_id, t.passed, {}, not_needed=t.not_needed)
-        for t in result.tests
+        SurvivalReport(t.test_id, t.passed, {}, not_needed=t.not_needed) for t in result.tests
     )
 
 
