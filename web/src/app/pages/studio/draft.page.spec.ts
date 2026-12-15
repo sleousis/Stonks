@@ -282,18 +282,21 @@ describe('DraftPage', () => {
     });
 
     describe('the draft changed somewhere else (REQ-FLOW-VER-2)', () => {
+      // A rule draft changes through its blocks, whose edits name their own
+      // revision (flow-editor.spec.ts). A code draft saves with base_revision.
       const MOVED = {
         title: 'Conflict',
         status: 409,
         detail: 'The draft was changed somewhere else since you opened it.',
         code: 'draft_moved',
       };
+      const URL = '/api/studio/drafts/draft_code';
 
       async function refuse(): Promise<void> {
-        await answerValidation(VALID);
-        await editName('Mine');
+        await openCode();
+        type('Mine');
         const saving = page().save();
-        const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+        const req = await nextRequest(controller, URL, 'PATCH');
         expect((req.request.body as { base_revision: number }).base_revision).toBe(1);
         req.flush(MOVED, { status: 409, statusText: 'Conflict' });
         expect(await saving).toBe(false);
@@ -304,17 +307,13 @@ describe('DraftPage', () => {
           (b) => b.textContent?.trim() === text,
         )!;
 
-      afterEach(() => {
-        controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
-      });
-
       it('keeps the edits, saves nothing more and offers both choices', async () => {
         await refuse();
         expect(el.querySelector('.save-bar [role=alert]')!.textContent).toContain(
           'changed somewhere else',
         );
-        expect((el.querySelector('#rb-name') as HTMLInputElement).value).toBe('Mine');
-        await editName('Mine again');
+        expect((el.querySelector('#code-source') as HTMLTextAreaElement).value).toBe('Mine');
+        type('Mine again');
         await tick(AUTOSAVE_MS + 200);
         expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
         expect(choice('Keep mine as a copy')).toBeTruthy();
@@ -323,38 +322,43 @@ describe('DraftPage', () => {
       it('opens the newer one without them', async () => {
         await refuse();
         choice('Open the newer one').click();
-        const spec = { ...makeDraft().spec, name: 'Theirs' };
-        (await nextRequest(controller, '/api/studio/drafts/draft_abc123')).flush(
-          makeDraft({ spec, revision: 5 }),
+        (await nextRequest(controller, URL)).flush(
+          makeDraft({
+            id: 'draft_code',
+            kind: 'code',
+            source_code: 'Theirs',
+            spec: {},
+            revision: 5,
+          }),
         );
         await settle();
-        expect((el.querySelector('#rb-name') as HTMLInputElement).value).toBe('Theirs');
+        expect((el.querySelector('#code-source') as HTMLTextAreaElement).value).toBe('Theirs');
         expect(el.querySelector('.save-bar')).toBeNull();
-        await editName('On top');
+        type('On top');
         const saving = page().save();
-        const next = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+        const next = await nextRequest(controller, URL, 'PATCH');
         expect((next.request.body as { base_revision: number }).base_revision).toBe(5);
         next.flush(
           makeDraft({
-            spec: (next.request.body as { spec: Record<string, unknown> }).spec,
+            id: 'draft_code',
+            kind: 'code',
+            source_code: 'On top',
+            spec: {},
             revision: 6,
           }),
         );
         expect(await saving).toBe(true);
       });
 
-      it('keeps them as a copy that shares the count', async () => {
+      it('keeps them as a copy', async () => {
         const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         await refuse();
         choice('Keep mine as a copy').click();
         const req = await nextRequest(controller, '/api/studio/drafts', 'POST');
-        expect(req.request.body).toMatchObject({
-          name: 'RSI dip buyer (my copy)',
-          kind: 'rule',
-          copy_of: 'draft_abc123',
-          spec: { name: 'Mine' },
-        });
-        req.flush(makeDraft({ id: 'draft_copy', name: 'RSI dip buyer (my copy)' }));
+        expect(req.request.body).toMatchObject({ kind: 'code', source_code: 'Mine' });
+        expect((req.request.body as { name: string }).name).toContain('(my copy)');
+        expect(req.request.body).not.toHaveProperty('copy_of');
+        req.flush(makeDraft({ id: 'draft_copy', kind: 'code', source_code: 'Mine', spec: {} }));
         await settle();
         expect(go).toHaveBeenCalledWith(['/studio', 'draft_copy']);
         expect(page().dirty()).toBe(false);
@@ -362,10 +366,10 @@ describe('DraftPage', () => {
     });
 
     it('a rename waits for the save before it and starts from its revision', async () => {
-      await answerValidation(VALID);
-      await editName('Rules');
+      await openCode();
+      type('Rules');
       const saving = page().save();
-      const save = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      const save = await nextRequest(controller, '/api/studio/drafts/draft_code', 'PATCH');
       const p = fixture.componentInstance as unknown as {
         nameDraft: { set(v: string): void };
         rename(): Promise<void>;
@@ -374,14 +378,23 @@ describe('DraftPage', () => {
       const renaming = p.rename();
       await tick(5);
       expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
-      const spec = (save.request.body as { spec: Record<string, unknown> }).spec;
-      save.flush(makeDraft({ spec, revision: 2 }));
+      save.flush(
+        makeDraft({ id: 'draft_code', kind: 'code', source_code: 'Rules', spec: {}, revision: 2 }),
+      );
       await saving;
-      const rename = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      const rename = await nextRequest(controller, '/api/studio/drafts/draft_code', 'PATCH');
       expect(rename.request.body).toEqual({ name: 'New name', base_revision: 2 });
-      rename.flush(makeDraft({ spec, name: 'New name', revision: 3 }));
+      rename.flush(
+        makeDraft({
+          id: 'draft_code',
+          kind: 'code',
+          source_code: 'Rules',
+          spec: {},
+          name: 'New name',
+          revision: 3,
+        }),
+      );
       await renaming;
-      controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
     });
 
     it('two save() calls send one PATCH', async () => {
@@ -399,19 +412,15 @@ describe('DraftPage', () => {
   });
 
   it('shows no performance figure and no count while editing (REQ-FLOW-HONEST-1, -5)', async () => {
-    await answerValidation(VALID);
-    const period = el.querySelector('#rb-ind-period-0') as HTMLInputElement;
-    period.value = '9';
-    period.dispatchEvent(new Event('change'));
-    await settle();
+    // The strategy is open as blocks, ready to change.
+    expect(el.querySelector('app-flow-map .block, app-flow-steps .step-main')).not.toBeNull();
     for (const at of ['app-page-header', '#panel-build']) {
       const text = el.querySelector(at)!.textContent!;
       for (const word of ['Sharpe', 'Yearly return', 'Win rate', 'checked', 'can be tuned'])
         expect(text, `${at} ${word}`).not.toContain(word);
     }
-    // The only writes an edit makes are the save and the check of the rules.
-    const posts = controller.match((r) => r.method === 'POST');
-    expect(posts.every((r) => r.request.url.endsWith('/spec/validate'))).toBe(true);
+    // Opening and reading the blocks writes nothing.
+    expect(controller.match((r) => r.method === 'POST')).toEqual([]);
   });
 
   it('opens the Test tab from ?tab=test ("Test again", NB-09)', async () => {
