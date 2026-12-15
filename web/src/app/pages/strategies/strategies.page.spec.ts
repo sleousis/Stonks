@@ -370,7 +370,7 @@ describe('StrategiesPage', () => {
       (b) => b.textContent?.includes('Install the starters'),
     )!;
     install.click();
-    const req = await nextRequest(controller, '/api/starter/install');
+    const req = await nextRequest(controller, '/api/starter/install', 'POST');
     expect(req.request.method).toBe('POST');
     req.flush({ registered: ['starter_trend'], skipped: [], next_steps: [] });
     // The list is read again and shows the new strategy.
@@ -384,6 +384,11 @@ describe('StrategiesPage', () => {
 
   it('gives a viewer an empty registry without actions that would fail', async () => {
     canLab = false;
+    fixture.destroy();
+    controller.match(() => true);
+    fixture = TestBed.createComponent(StrategiesPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
     (await nextRequest(controller, '/api/strategies')).flush(page([]));
     await settle();
     expect(el.querySelector('app-empty-state a, app-empty-state button')).toBeNull();

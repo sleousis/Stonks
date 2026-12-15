@@ -658,6 +658,15 @@ cli = { limited = "an admin review done on the strategy's page in the console" }
 mcp = { limited = "an admin review done on the strategy's page in the console" }
 
 [[capability]]
+id = "strategies.report"
+domain = "strategies"
+title = "Report a shared strategy to the admins (Built by another member)"
+routes = ["POST /api/strategies/{strategy_id}/report"]
+console = "reportStrategy"
+cli = { limited = "a member reports what they see on the strategy's page in the console" }
+mcp = { limited = "a person reports a strategy in their own words on its page, never the assistant" }
+
+[[capability]]
 id = "strategies.files"
 domain = "strategies"
 title = "The strategy inventory (CSV) and one strategy's full history (CSV or JSON) as files"

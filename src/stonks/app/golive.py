@@ -17,7 +17,7 @@ from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Role
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.price_currency import model_book_currencies
-from stonks.app.serialize import FiniteFloat
+from stonks.app.serialize import FiniteFloat, UtcText
 from stonks.auth.principal import Principal
 from stonks.config import GoLivePolicy
 from stonks.fx.units import quote_units
@@ -100,7 +100,7 @@ class OpenHaltView(BaseModel):
     #: The portfolio's name when it is the caller's own. Null for a global
     #: halt, and for someone else's portfolio (only counted, API-AUTH-18).
     portfolio_name: str | None = None
-    tripped_at: str
+    tripped_at: UtcText
 
 
 class GoLiveReport(BaseModel):
