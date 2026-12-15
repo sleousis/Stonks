@@ -264,7 +264,7 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         f"{_SIGNUP}.captcha",
         "accounts",
         "Captcha",
-        "none, turnstile or hcaptcha. Its private key is set on the server, not here.",
+        "none or turnstile. Its private key is set on the server, not here.",
     ),
     EditableSetting(
         f"{_SIGNUP}.captcha_site_key", "accounts", "Captcha site key", "The provider's public key."

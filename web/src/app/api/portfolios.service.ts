@@ -2,8 +2,23 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
-import { createPortfolio, listPortfolios, renamePortfolio } from './generated/sdk.gen';
-import type { PortfolioCreate, PortfolioSummaryView } from './models';
+import {
+  createPortfolio,
+  getPortfolioTradingScope,
+  listPortfolioShares,
+  listPortfolios,
+  renamePortfolio,
+  setPortfolioTradingScope,
+  sharePortfolio,
+  unsharePortfolio,
+} from './generated/sdk.gen';
+import type {
+  PortfolioCreate,
+  PortfolioShareView,
+  PortfolioSummaryView,
+  TradingScopeUpdate,
+  TradingScopeView,
+} from './models';
 
 /**
  * One of the caller's portfolios (`GET /api/portfolios`): paper or live,
@@ -27,5 +42,31 @@ export class PortfoliosService {
   /** Rename one of the caller's portfolios (404 when it isn't theirs). */
   rename(id: string, name: string): Promise<PortfolioRef> {
     return unwrap(renamePortfolio({ path: { portfolio_id: id }, body: { name } }));
+  }
+
+  /** What a portfolio may open: asset classes and markets. Silent, the sheet shows a failure. */
+  scope(id: string): Promise<TradingScopeView> {
+    return unwrap(
+      getPortfolioTradingScope({ path: { portfolio_id: id }, headers: SILENT_HEADERS }),
+    );
+  }
+
+  setScope(id: string, body: TradingScopeUpdate): Promise<TradingScopeView> {
+    return unwrap(setPortfolioTradingScope({ path: { portfolio_id: id }, body }));
+  }
+
+  /** The people who may read a portfolio's order tickets. Silent, like `scope`. */
+  shares(id: string): Promise<PortfolioShareView[]> {
+    return allItems((query) =>
+      unwrap(listPortfolioShares({ path: { portfolio_id: id }, query, headers: SILENT_HEADERS })),
+    );
+  }
+
+  share(id: string, email: string): Promise<PortfolioShareView> {
+    return unwrap(sharePortfolio({ path: { portfolio_id: id }, body: { email } }));
+  }
+
+  async unshare(id: string, shareId: string): Promise<void> {
+    await unwrap(unsharePortfolio({ path: { portfolio_id: id, share_id: shareId } }));
   }
 }
