@@ -312,14 +312,17 @@ def quality(
                 _bps(g.model_gap_bps),
             )
         console.print(table)
+    from stonks.core.progress import counted
+
     if view.other_series_orders:
-        console.print(f"{view.other_series_orders} order(s) on the other side of the move to or "
-                      "from real money left out")  # fmt: skip
+        console.print(f"{counted(view.other_series_orders, 'order')} on the other side of the move"
+                      " to or from real money left out")  # fmt: skip
     if view.orders_without_decision:
-        console.print(f"{view.orders_without_decision} order(s) with no decision price left out")
+        n = counted(view.orders_without_decision, "order")
+        console.print(f"{n} with no decision price left out")
     if view.fx_missing:
         console.print(
-            f"{view.fx_missing_orders} order(s) left out, no exchange rate for"
+            f"{counted(view.fx_missing_orders, 'order')} left out, no exchange rate for"
             f" {', '.join(view.fx_missing)}"
         )
 
