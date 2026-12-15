@@ -12,7 +12,6 @@ import {
 import type { BlockCatalogue, CatalogueBlock } from '../../../api/models';
 import { StudioService } from '../../../api/studio.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { Sheet } from '../../../shared/ui/sheet';
 import { type Lane, say } from './flow-model';
 
 const SEARCH_MS = 250;
@@ -20,69 +19,70 @@ const SEARCH_MS = 250;
 /**
  * The Add list: the blocks of one lane grouped by the question each answers,
  * with a search in English or Greek that the server runs (REQ-FLOW-BLOCK-17).
+ * It opens in place, under the lane's Add button, never as a dialog.
  */
 @Component({
   selector: 'app-add-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, TranslatePipe],
+  imports: [TranslatePipe],
+  host: { '(keydown.escape)': 'onEscape($event)' },
   template: `
-    <app-sheet [open]="open()" labelledBy="add-title" [wide]="true" (dismiss)="cancelled.emit()">
-      <div class="sheet-form add">
-        <div class="add-head">
-          <h2 id="add-title">{{ title() }}</h2>
-          <button type="button" class="btn btn-ghost btn-compact" (click)="cancelled.emit()">
-            {{ 'Cancel' | t }}
-          </button>
-        </div>
-        <div class="field">
-          <label for="add-search">{{ 'Search' | t }}</label>
-          <input
-            id="add-search"
-            class="input"
-            type="search"
-            autocomplete="off"
-            [placeholder]="'For example: average, fell, profit' | t"
-            [value]="query()"
-            (input)="query.set($any($event.target).value)"
-          />
-        </div>
-        <div class="groups" aria-live="polite">
-          @for (g of groups(); track g.question) {
-            <section class="group" [attr.aria-labelledby]="'q-' + g.question">
-              <h3 class="question" [id]="'q-' + g.question">{{ g.text }}</h3>
-              <ul class="choices">
-                @for (b of g.blocks; track b.kind) {
-                  <li>
-                    <button type="button" class="choice" (click)="picked.emit(b)">
-                      <span class="choice-name">
-                        {{ say(b.name) }}
-                        @if (say(b.trade_name) !== say(b.name)) {
-                          <span class="choice-trade">{{ say(b.trade_name) }}</span>
-                        }
-                      </span>
-                      <span class="choice-sentence">{{ say(b.sentence) }}</span>
-                    </button>
-                  </li>
-                }
-              </ul>
-            </section>
-          } @empty {
-            @if (results.isLoading()) {
-              <p class="hint">{{ 'Looking…' | t }}</p>
-            } @else {
-              <p class="hint">{{ 'No block matches. Try another word.' | t }}</p>
-            }
-          }
-        </div>
+    <section class="add" [attr.aria-labelledby]="id() + '-title'">
+      <div class="add-head">
+        <h4 class="add-title" [id]="id() + '-title'">{{ title() }}</h4>
+        <button type="button" class="btn btn-ghost btn-compact" (click)="cancelled.emit()">
+          {{ 'Cancel' | t }}
+        </button>
       </div>
-    </app-sheet>
+      <div class="field">
+        <label [for]="id() + '-search'">{{ 'Search' | t }}</label>
+        <input
+          class="input"
+          type="search"
+          autocomplete="off"
+          [id]="id() + '-search'"
+          [placeholder]="'For example: average, fell, profit' | t"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+      </div>
+      <div class="groups" aria-live="polite">
+        @for (g of groups(); track g.question) {
+          <section class="group" [attr.aria-labelledby]="id() + '-q-' + g.question">
+            <h5 class="question" [id]="id() + '-q-' + g.question">{{ g.text }}</h5>
+            <ul class="choices">
+              @for (b of g.blocks; track b.kind) {
+                <li>
+                  <button type="button" class="choice" (click)="picked.emit(b)">
+                    <span class="choice-name">
+                      {{ say(b.name) }}
+                      @if (say(b.trade_name) !== say(b.name)) {
+                        <span class="choice-trade">{{ say(b.trade_name) }}</span>
+                      }
+                    </span>
+                    <span class="choice-sentence">{{ say(b.sentence) }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        } @empty {
+          @if (results.isLoading()) {
+            <p class="hint">{{ 'Looking…' | t }}</p>
+          } @else {
+            <p class="hint">{{ 'No block matches. Try another word.' | t }}</p>
+          }
+        }
+      </div>
+    </section>
   `,
   styleUrl: './add-block.scss',
 })
 export class AddBlock {
   private readonly studio = inject(StudioService);
 
-  readonly open = input(false);
+  /** Prefix of the ids inside, one per lane. */
+  readonly id = input('add');
   readonly lane = input.required<Lane>();
   /** The whole catalogue, for the list before any search. */
   readonly catalogue = input.required<BlockCatalogue | null>();
@@ -91,6 +91,11 @@ export class AddBlock {
   readonly cancelled = output<void>();
 
   protected readonly say = say;
+
+  protected onEscape(event: Event): void {
+    event.preventDefault();
+    this.cancelled.emit();
+  }
   protected readonly query = signal('');
 
   /** The server's search, a moment after typing stops. */

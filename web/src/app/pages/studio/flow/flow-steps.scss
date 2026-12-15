@@ -151,7 +151,7 @@
 
 .step.selected .step-main {
   border-color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--accent-soft);
 }
 
 // A block that does not reach Holdings, or is switched off, is greyed.

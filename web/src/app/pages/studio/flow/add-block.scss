@@ -1,7 +1,11 @@
-@use 'breakpoints' as bp;
-
+// The Add list opens in place, on a sunk ground under the lane's Add button.
 .add {
-  align-content: start;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--sunk);
 }
 
 .add-head {
@@ -11,27 +15,21 @@
   gap: var(--space-3);
 }
 
+.add-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
 .groups {
   display: grid;
-  gap: var(--space-5);
-
-  // On a phone the sheet is the whole screen and scrolls as one.
-  @include bp.from-tablet {
-    max-height: min(60dvh, 34rem);
-    overflow-y: auto;
-  }
-
-  // The focus ring of a choice shows in full while it scrolls.
-  padding: 2px;
+  gap: var(--space-4);
 }
 
 .question {
-  margin-bottom: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-xs);
+  margin-bottom: var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-overline);
-  text-transform: uppercase;
 }
 
 .choices {
@@ -54,6 +52,7 @@
   color: var(--ink);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
 
   &:hover {
     background: var(--hover);

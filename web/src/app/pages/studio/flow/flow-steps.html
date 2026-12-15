@@ -87,7 +87,16 @@
         </p>
       }
 
-      @if (!readonly()) {
+      @if (adding() === l.lane) {
+        <app-add-block
+          [id]="'add-' + l.lane"
+          [lane]="l.lane"
+          [catalogue]="catalogue()"
+          [title]="addTitle()"
+          (picked)="pick($event)"
+          (cancelled)="closeAdd()"
+        />
+      } @else if (!readonly()) {
         @let adds = addOptions(l.lane, l.offered);
         @if (adds.length) {
           <div class="lane-add">
@@ -103,14 +112,3 @@
     </li>
   }
 </ol>
-
-@if (adding(); as lane) {
-  <app-add-block
-    [open]="true"
-    [lane]="lane"
-    [catalogue]="catalogue()"
-    [title]="addTitle()"
-    (picked)="pick($event)"
-    (cancelled)="adding.set(null)"
-  />
-}

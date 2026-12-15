@@ -198,7 +198,27 @@ export class FlowSteps {
     if (offered.length === 1) {
       return [{ label: t(ADD_WORDS[lane]), run: () => this.add(offered[0]) }];
     }
-    return [{ label: t(ADD_WORDS[lane]), run: () => this.adding.set(lane) }];
+    return [{ label: t(ADD_WORDS[lane]), run: () => this.openAdd(lane) }];
+  }
+
+  protected openAdd(lane: Lane): void {
+    this.adding.set(lane);
+    afterNextRender(() => document.getElementById(`add-${lane}-search`)?.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  /** The Add list closes and focus goes back to the lane's Add button. */
+  protected closeAdd(): void {
+    const lane = this.adding();
+    this.adding.set(null);
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLElement>(`[data-lane="${lane}"] .add-btn`)
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected pick(kind: CatalogueBlock): void {
