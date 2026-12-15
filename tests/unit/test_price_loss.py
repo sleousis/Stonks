@@ -189,6 +189,9 @@ def test_it_never_closes_a_halt_someone_else_opened(state, lake):
 def test_health_halts_real_money_only_and_lifts_it(state, lake, monkeypatch, tmp_path):
     settings = Settings()
     settings.scheduler.enabled = False
+    # The freshness check counts missed sessions (REQ-DATA-FRESH-4) and halts
+    # buys everywhere on its own. Leave it room so only the vendor check acts.
+    settings.production.health.max_missed_sessions = 5
     monkeypatch.setattr(
         "stonks.production.live.real_money.real_money_portfolios", lambda *_: ["pf_live"]
     )
