@@ -216,6 +216,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  instrument_halted: {
+    status: 409,
+    meaning: 'The exchange halted trading in this instrument.',
+    action: 'Approve the draft again when trading resumes.',
+    refusal: false,
+    generic: false,
+  },
   internal_error: {
     status: 500,
     meaning: 'Something failed on the server. Nothing was changed.',
@@ -566,6 +573,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  session_closed: {
+    status: 409,
+    meaning: 'A market close passed since the draft was made.',
+    action: 'Check the price again, then approve or make a new draft.',
+    refusal: false,
+    generic: false,
+  },
   signup_closed: {
     status: 403,
     meaning: 'Sign-up is closed on this server.',
@@ -619,6 +633,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     status: 503,
     meaning: 'The answer is still being worked out and no earlier one is known.',
     action: 'Wait for the time in Retry-After and try again.',
+    refusal: false,
+    generic: false,
+  },
+  tick_running: {
+    status: 409,
+    meaning: "Today's trading run is writing the books now.",
+    action: 'Approve the draft again when the run ends.',
     refusal: false,
     generic: false,
   },
@@ -705,6 +726,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     action: 'Fix the fields listed in errors and send it again.',
     refusal: false,
     generic: true,
+  },
+  window_closed: {
+    status: 409,
+    meaning: "The live book's submit window is closed.",
+    action: 'Approve the draft again after the window opens at opens_at.',
+    refusal: false,
+    generic: false,
   },
   wrong_password: {
     status: 422,

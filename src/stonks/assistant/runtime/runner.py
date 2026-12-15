@@ -42,7 +42,7 @@ from stonks.assistant.errors import failure as failure_of
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ModelError, ToolCall
 from stonks.assistant.runtime.eventlog import EventLog
-from stonks.assistant.runtime.scheduler import ModelScheduler
+from stonks.assistant.runtime.scheduler import ModelScheduler, Priority
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.assistant.runner")
@@ -125,6 +125,9 @@ class AssistantRuntime:
         #: Set by the service when a model slot manages the server: held
         #: around every model call, given the owner and the run's emitter.
         self.gate: ModelGate | None = None
+        #: Set by the service: a turn's place in the model queue
+        #: (CHAT-MKT-7). None: every chat turn is ``interactive``.
+        self.priority_for: Callable[[TurnPlan], Priority] | None = None
         self._builder = builder
         self._finisher = finisher
         self.on_idle = on_idle
@@ -343,6 +346,15 @@ class AssistantRuntime:
             with anyio.move_on_after(wait_seconds):
                 await running.done.wait()
 
+    def _priority(self, plan: TurnPlan) -> Priority:
+        if self.priority_for is None:
+            return "interactive"
+        try:
+            return self.priority_for(plan)
+        except Exception as exc:  # a failed lookup never holds the turn
+            _log.warning("assistant.priority_failed", turn_id=plan.turn_id, error=str(exc))
+            return "interactive"
+
     async def _run(self, running: _Running) -> None:
         plan = running.plan
         emit = self.emit_for(plan.conversation_id)
@@ -365,7 +377,7 @@ class AssistantRuntime:
                 )
 
             async with self.scheduler.slot(
-                "interactive", on_position=position, owner=plan.owner_id
+                self._priority(plan), on_position=position, owner=plan.owner_id
             ):
                 if self.gate is None:
                     yield

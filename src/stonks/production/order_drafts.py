@@ -28,7 +28,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.fx.rates import load_fx_rates
@@ -415,3 +415,81 @@ def release_held_drafts(state: SqliteState, halt: Halt, *, now: datetime | None 
     if moved:
         _log.info("order_drafts.released", halt_id=halt.id, count=moved)
     return moved
+
+
+#: Why a corporate action voids a draft (CHAT-MKT-4): the card's words.
+VoidReason = Literal["split", "ex_dividend", "ticker_change"]
+
+
+def corporate_action(lake: DuckDBLake, ticker: str, since: date, until: date) -> VoidReason | None:
+    """A split, a dividend ex-date or a ticker change of ``ticker`` that
+    took effect after ``since`` and on or before ``until`` (CHAT-MKT-4).
+    A draft made before it was priced on the old terms."""
+    if until <= since:
+        return None
+    checks: tuple[tuple[VoidReason, str], ...] = (
+        ("split", "SELECT 1 FROM stock_splits WHERE ticker = ? AND date > ? AND date <= ? LIMIT 1"),
+        (
+            "ex_dividend",
+            "SELECT 1 FROM dividends WHERE ticker = ? AND ex_date > ? AND ex_date <= ? LIMIT 1",
+        ),
+        (
+            "ticker_change",
+            "SELECT 1 FROM symbol_changes WHERE old_symbol = ? AND valid_to >= ?"
+            " AND valid_to <= ? LIMIT 1",
+        ),
+    )
+    for reason, sql in checks:
+        if not lake.sql(sql, [ticker, since, until]).empty:
+            return reason
+    from stonks.universes.symbol_changes import US_SYMBOL_CHANGES
+
+    if any(old == ticker and since < day <= until for old, _, day in US_SYMBOL_CHANGES):
+        return "ticker_change"
+    return None
+
+
+def void_draft(
+    state: SqliteState, draft_id: str, reason: VoidReason, *, now: datetime | None = None
+) -> bool:
+    """Void an open draft for a corporate action. False when it was not open."""
+    now = now or datetime.now(UTC)
+    cur = state.execute(
+        "UPDATE order_drafts SET status = 'voided', void_reason = ?, decided_at = ?,"
+        " decision_note = ? WHERE id = ? AND status IN ('pending', 'needs_recheck')",
+        [reason, _iso(now), f"voided: {reason.replace('_', ' ')}", draft_id],
+    )
+    if cur.rowcount:
+        _log.info("order_draft.voided", draft_id=draft_id, reason=reason)
+    return bool(cur.rowcount)
+
+
+def mark_needs_recheck(state: SqliteState, draft_id: str) -> bool:
+    """A pending draft needs a fresh price before anyone approves it."""
+    cur = state.execute(
+        "UPDATE order_drafts SET status = 'needs_recheck' WHERE id = ? AND status = 'pending'",
+        [draft_id],
+    )
+    return bool(cur.rowcount)
+
+
+def set_moments(
+    state: SqliteState,
+    draft_id: str,
+    *,
+    first_execution_at: datetime | None,
+    halt_status: str,
+    session_note: str | None,
+) -> None:
+    """The trading moments seen when the draft was made (CHAT-MKT-1, 5, 6):
+    drafts trade in regular hours only, so ``extended_hours`` stays 0."""
+    state.execute(
+        "UPDATE order_drafts SET first_execution_at = ?, extended_hours = 0, halt_status = ?,"
+        " session_note = ? WHERE id = ?",
+        [
+            _iso(first_execution_at) if first_execution_at is not None else None,
+            halt_status,
+            session_note,
+            draft_id,
+        ],
+    )

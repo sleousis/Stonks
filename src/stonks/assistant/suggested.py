@@ -8,6 +8,7 @@ when the card is made, so Approvals can quote the request and open the chat.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -39,6 +40,27 @@ NOT_CHECKED: dict[str, Any] = {
         }
     ],
 }
+
+
+#: Session phases a card warns about (CHAT-MKT-6).
+SESSION_WARNINGS = ("opening_auction", "close")
+
+
+def _halt(value: str | None) -> str:
+    """The exchange halt status kept on the draft (CHAT-MKT-5): unknown
+    unless a halt feed answered."""
+    return value if value in ("halted", "none") else "unknown"
+
+
+def _first_execution(iso: str | None, ticker: str, user_zone: str | None) -> dict[str, Any] | None:
+    """When a draft made outside the session can first execute (CHAT-MKT-1)."""
+    if not iso:
+        return None
+    from stonks.production.trading_moments import describe_open
+    from stonks.scheduling.calendar import exchange_zone
+
+    opens = datetime.fromisoformat(iso)
+    return describe_open(opens, exchange_zone(ticker), user_zone).as_card()
 
 
 def _ms(iso: str | None) -> int | None:
@@ -74,10 +96,14 @@ def card(
     max_day_notional: float | None,
     risk: dict[str, Any] | None = None,
     sources: list[str] | None = None,
+    user_zone: str | None = None,
+    submit_window: Callable[[datetime], datetime | None] | None = None,
 ) -> dict[str, Any] | None:
     """The card of one stored draft. ``risk`` is the pre-trade check result
     (CHAT-GENUI-8): every rule run as a preview, nothing placed. Without it
-    the card says the checks have not run, never that they passed."""
+    the card says the checks have not run, never that they passed.
+    ``submit_window`` says when a live book's submit window opens next after
+    a moment (CHAT-MKT-9)."""
     rows = state.sql(
         "SELECT d.*, p.name AS portfolio_name, p.base_currency AS pf_currency,"
         " p.live_stage AS live_stage FROM order_drafts d"
@@ -99,13 +125,17 @@ def card(
         " LIMIT 1",
         [d["portfolio_id"], d["owner_id"]],
     )
+    running = state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1")
+    made = datetime.fromisoformat(d["created_at"])
+    mode = stamp(d["live_stage"])
+    opens_at = submit_window(made) if submit_window is not None and mode == "LIVE" else None
     limit = d["limit_price"]
     last = float(d["reference_price"])
     base = d["base_currency"] or d["pf_currency"] or "USD"
     return {
         "draftId": d["id"],
         "toolCallId": tool_call_id,
-        "stamp": stamp(d["live_stage"]),
+        "stamp": mode,
         "side": d["side"],
         "quantity": d["quantity"],
         "ticker": d["ticker"],
@@ -128,13 +158,13 @@ def card(
         "portfolioId": d["portfolio_id"],
         "portfolioName": d["portfolio_name"],
         "expiresAt": _ms(d["expires_at"]),
-        "firstExecution": None,
+        "firstExecution": _first_execution(d["first_execution_at"], d["ticker"], user_zone),
         # the full check runs again on approval; the card shows the draft-time result
         "risk": risk if risk is not None else NOT_CHECKED,
-        "haltStatus": "halted" if halted else "none",
-        "sessionWarning": None,
-        "waitingForTradingRun": False,
-        "submitWindowOpensAt": None,
+        "haltStatus": "halted" if halted else _halt(d["halt_status"]),
+        "sessionWarning": d["session_note"] if d["session_note"] in SESSION_WARNINGS else None,
+        "waitingForTradingRun": bool(running),
+        "submitWindowOpensAt": int(opens_at.timestamp() * 1000) if opens_at else None,
         "status": CARD_STATUS.get(d["status"], "pending"),
         **({"voidReason": d["void_reason"]} if d["void_reason"] else {}),
         "sources": list(sources) if sources else [tool_call_id],
