@@ -260,7 +260,10 @@ export function layoutFlowDown(
   hasAdd: (lane: Lane) => boolean = () => true,
 ): MapLayout {
   const lanes = stepLanes(doc, catalogue);
-  const w = Math.max(0, Math.min(DOWN_MAX_W, Math.floor(width) - GUTTER - DOWN_PAD));
+  const full = Math.max(0, Math.floor(width));
+  const w = Math.max(0, Math.min(DOWN_MAX_W, full - GUTTER - DOWN_PAD));
+  // The lanes and their rules take the whole width, the blocks up to their limit.
+  const across = Math.max(full, GUTTER + w + DOWN_PAD);
   const nodes: MapNode[] = [];
   const out: MapLane[] = [];
   let y = 0;
@@ -291,10 +294,10 @@ export function layoutFlowDown(
       at += DOWN_SELLS_H;
     }
     y = at + DOWN_FOOT;
-    out.push({ lane: l.lane, x: 0, w: GUTTER + w + DOWN_PAD, y: top, h: y - top, add, foot });
+    out.push({ lane: l.lane, x: 0, w: across, y: top, h: y - top, add, foot });
   }
   return {
-    width: GUTTER + w + DOWN_PAD,
+    width: across,
     height: y,
     lanes: out,
     nodes,
