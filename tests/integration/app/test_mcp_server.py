@@ -132,6 +132,7 @@ READ_TOOLS = {
     "list_drafts",
     "get_draft",
     "list_draft_backtests",
+    "get_draft_checks",
     "list_connections",
     "get_connection_accounts",
     "list_halts",

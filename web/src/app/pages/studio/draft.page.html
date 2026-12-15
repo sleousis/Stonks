@@ -42,7 +42,7 @@
       } @else {
         <app-status-pill status="draft" />
       }
-      @if (saveError()) {
+      @if (saveError() || moved()) {
         <app-status-pill status="pending" [label]="'Unsaved changes' | t" />
       }
     </div>
@@ -381,6 +381,8 @@
       }
       <app-draft-test
         [draft]="d"
+        [spec]="isCode() ? null : spec()"
+        (goTo)="goTo($event)"
         [specInterval]="spec()?.interval ?? '1d'"
         [specTickers]="spec()?.universe?.tickers ?? null"
         [assetClass]="spec()?.universe?.asset_classes?.[0] ?? 'equity'"
@@ -393,11 +395,38 @@
 
   <!-- Ship ------------------------------------------------------------------->
   <div role="tabpanel" id="panel-ship" aria-labelledby="tab-ship" [hidden]="activeTab() !== 'ship'">
-    <app-draft-ship [draft]="d" [ensureSaved]="ensureSaved" (changed)="onDraftChanged($event)" />
+    <app-draft-ship
+      [draft]="d"
+      [shown]="activeTab() === 'ship'"
+      [ensureSaved]="ensureSaved"
+      (changed)="onDraftChanged($event)"
+    />
   </div>
 
   <!-- Edits save on their own. This shows only when a save failed. -->
-  @if (saveError(); as why) {
+  @if (moved()) {
+    <div class="save-bar moved" role="region" [attr.aria-label]="'Changes not saved' | t">
+      <p role="alert">
+        <strong>{{ 'This draft was changed somewhere else since you opened it.' | t }}</strong>
+        {{
+          'Your changes are not saved. Keep them as a copy, or open the newer draft without them.'
+            | t
+        }}
+      </p>
+      <button type="button" class="btn" [disabled]="choosing()" (click)="openNewer()">
+        {{ 'Open the newer one' | t }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="choosing() || !canLab()"
+        [attr.aria-busy]="choosing()"
+        (click)="keepAsCopy()"
+      >
+        {{ 'Keep mine as a copy' | t }}
+      </button>
+    </div>
+  } @else if (saveError(); as why) {
     <div class="save-bar" role="region" [attr.aria-label]="'Changes not saved' | t">
       <p role="alert">
         <strong>{{ 'Your changes are not saved yet. They are still on this page.' | t }}</strong>

@@ -510,8 +510,10 @@ def _store(state: Any, draft_id: str, applied: Applied, *, document: bool) -> No
     version 1 rules stay the draft (REQ-FLOW-MIG-1)."""
     values = _columns(applied) if document else {"view_json": _view_json(applied)}
     values["updated_at"] = datetime.now(UTC).isoformat()
+    # Every saved change adds one revision, as a saved form does (REQ-FLOW-VER-2).
     state.execute(
-        f"UPDATE strategy_drafts SET {', '.join(f'{c} = ?' for c in values)} WHERE id = ?",
+        f"UPDATE strategy_drafts SET {', '.join(f'{c} = ?' for c in values)},"
+        " revision = revision + 1 WHERE id = ?",
         [*values.values(), draft_id],
     )
 
