@@ -135,6 +135,7 @@ const STANDFIRST: Record<JournalView, string> = {
       }
       @case ('none') {
         <app-no-book
+          importCsv
           [message]="'Your journal fills in once you have a portfolio and it has traded.' | t"
         />
       }
