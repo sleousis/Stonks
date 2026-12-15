@@ -8642,6 +8642,10 @@ export type GoLiveReport = {
     checks: Array<GoLiveCheckView>;
     costs?: CostComparisonView | null;
     /**
+     * Open Halts
+     */
+    open_halts?: Array<OpenHaltView>;
+    /**
      * Passed
      */
     passed: boolean;
@@ -14888,6 +14892,34 @@ export type OnboardingView = {
      * Steps
      */
     steps: Array<OnboardingStepView>;
+};
+
+/**
+ * OpenHaltView
+ *
+ * A halt in force that an approval leaves in place (REQ-STRAT-XA-4).
+ */
+export type OpenHaltView = {
+    /**
+     * Halt
+     */
+    halt: 'buys' | 'all';
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name?: string | null;
+    /**
+     * Scope
+     */
+    scope: 'global' | 'portfolio';
+    /**
+     * Tripped At
+     */
+    tripped_at: string;
 };
 
 /**
@@ -23021,13 +23053,20 @@ export type ReviewImageView = {
 /**
  * ReviewRequest
  *
- * Body of ``POST /api/strategies/{id}/review``.
+ * Body of ``POST /api/strategies/{id}/review``. ``notes`` is the
+ * reason. ``watch`` and ``retire`` need one (REQ-STRAT-MON-5).
  */
 export type ReviewRequest = {
     /**
      * Notes
      */
     notes?: string;
+    /**
+     * Outcome
+     *
+     * passed: it trades like its lab result. watch: keep it and look again soon. retire: stop it, which retires the strategy too.
+     */
+    outcome?: 'passed' | 'watch' | 'retire';
 };
 
 /**
@@ -26237,9 +26276,23 @@ export type StrategyDetail = {
      */
     class_path: string;
     /**
+     * Code Identity
+     *
+     * The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded.
+     */
+    code_identity?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Created By
+     *
+     * Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept.
+     */
+    created_by?: string | null;
     /**
      * Draft Id
      */
@@ -26483,6 +26536,10 @@ export type StrategyReviewView = {
      */
     every_days?: number | null;
     /**
+     * Last Outcome
+     */
+    last_outcome?: 'passed' | 'watch' | 'retire' | null;
+    /**
      * Last Reviewed At
      */
     last_reviewed_at?: string | null;
@@ -26609,9 +26666,23 @@ export type StrategySummary = {
      */
     class_path: string;
     /**
+     * Code Identity
+     *
+     * The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded.
+     */
+    code_identity?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Created By
+     *
+     * Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept.
+     */
+    created_by?: string | null;
     /**
      * Draft Id
      */
@@ -57002,6 +57073,12 @@ export type ListStrategiesData = {
          * case-insensitive substring of the id or class path
          */
         q?: string | null;
+        /**
+         * Created By
+         *
+         * only strategies this user id, or lab, studio, starter or system, made
+         */
+        created_by?: string | null;
         /**
          * Limit
          *

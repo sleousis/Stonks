@@ -15828,6 +15828,14 @@
               }
             ]
           },
+          "open_halts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OpenHaltView"
+            },
+            "title": "Open Halts",
+            "type": "array"
+          },
           "passed": {
             "title": "Passed",
             "type": "boolean"
@@ -27554,6 +27562,54 @@
           "show"
         ],
         "title": "OnboardingView",
+        "type": "object"
+      },
+      "OpenHaltView": {
+        "description": "A halt in force that an approval leaves in place (REQ-STRAT-XA-4).",
+        "properties": {
+          "halt": {
+            "enum": [
+              "buys",
+              "all"
+            ],
+            "title": "Halt",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Name"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "portfolio"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "tripped_at": {
+            "title": "Tripped At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "scope",
+          "halt",
+          "tripped_at"
+        ],
+        "title": "OpenHaltView",
         "type": "object"
       },
       "OperationalHaltSettings": {
@@ -41861,12 +41917,23 @@
       },
       "ReviewRequest": {
         "additionalProperties": false,
-        "description": "Body of ``POST /api/strategies/{id}/review``.",
+        "description": "Body of ``POST /api/strategies/{id}/review``. ``notes`` is the\nreason. ``watch`` and ``retire`` need one (REQ-STRAT-MON-5).",
         "properties": {
           "notes": {
             "default": "",
             "maxLength": 2000,
             "title": "Notes",
+            "type": "string"
+          },
+          "outcome": {
+            "default": "passed",
+            "description": "passed: it trades like its lab result. watch: keep it and look again soon. retire: stop it, which retires the strategy too.",
+            "enum": [
+              "passed",
+              "watch",
+              "retire"
+            ],
+            "title": "Outcome",
             "type": "string"
           }
         },
@@ -48079,9 +48146,34 @@
             "title": "Class Path",
             "type": "string"
           },
+          "code_identity": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded.",
+            "title": "Code Identity"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept.",
+            "title": "Created By"
           },
           "draft_id": {
             "anyOf": [
@@ -48504,6 +48596,22 @@
             ],
             "title": "Every Days"
           },
+          "last_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "watch",
+                  "retire"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Outcome"
+          },
           "last_reviewed_at": {
             "anyOf": [
               {
@@ -48719,9 +48827,34 @@
             "title": "Class Path",
             "type": "string"
           },
+          "code_identity": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded.",
+            "title": "Code Identity"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept.",
+            "title": "Created By"
           },
           "draft_id": {
             "anyOf": [
@@ -109479,6 +109612,25 @@
             }
           },
           {
+            "description": "only strategies this user id, or lab, studio, starter or system, made",
+            "in": "query",
+            "name": "created_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only strategies this user id, or lab, studio, starter or system, made",
+              "title": "Created By"
+            }
+          },
+          {
             "description": "page size",
             "in": "query",
             "name": "limit",
@@ -110470,7 +110622,7 @@
     },
     "/api/strategies/{strategy_id}/review": {
       "post": {
-        "description": "Record the periodic review of an approved strategy by its author or\nan admin (REQ-STRAT-MON-4): the next review is due after the days of its\nmateriality tier (``[registry] review_every_days*``), from today. 409\nfor a strategy that is not approved.",
+        "description": "Record the periodic review of an approved strategy by its author or\nan admin (REQ-STRAT-MON-4): the next review is due after the days of its\nmateriality tier (``[registry] review_every_days*``), from today. 409\nfor a strategy that is not approved. The ``outcome`` (passed, watch,\nretire) is logged as an intervention, and ``retire`` also retires it\n(REQ-STRAT-MON-5). 422 for watch or retire without a reason in ``notes``.",
         "operationId": "markStrategyReviewed",
         "parameters": [
           {

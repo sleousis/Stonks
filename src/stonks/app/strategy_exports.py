@@ -128,7 +128,7 @@ class StrategyExportService:
             changes = registry.status_history(strategy_id)
             versions = ModelVersionRegistry.on(registry).history(strategy_id)
             reviews = state.sql(
-                "SELECT reviewed_by, reviewed_at, notes FROM strategy_reviews"
+                "SELECT reviewed_by, reviewed_at, notes, outcome FROM strategy_reviews"
                 " WHERE strategy_id = ? ORDER BY id",
                 [strategy_id],
             )
@@ -145,10 +145,12 @@ class StrategyExportService:
                 check_passed=c.golive_passed,
                 check_report=c.golive_report,
             )
+            # a review's own row below carries it, outcome included
             for c in changes
+            if c.kind != "review"
         ]
         events += [
-            _event(r["reviewed_at"], "review", r["reviewed_by"], r["notes"]) for r in reviews
+            _event(r["reviewed_at"], "review", r["reviewed_by"], _review_reason(r)) for r in reviews
         ]
         events += [
             _event(
@@ -169,6 +171,14 @@ class StrategyExportService:
             event["actor_name"] = people.get(event["actor"])
         # a stable sort: rows of one second keep the order of their own log
         return sorted(events, key=lambda e: datetime.fromisoformat(e["at"]))
+
+
+def _review_reason(row: Any) -> str:
+    """A review's notes, after its outcome when it was not a pass."""
+    outcome = row["outcome"] or "passed"
+    if outcome == "passed":
+        return str(row["notes"])
+    return f"{outcome}: {row['notes']}" if row["notes"] else str(outcome)
 
 
 def _event(

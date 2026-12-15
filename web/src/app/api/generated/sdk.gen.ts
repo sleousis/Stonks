@@ -7053,7 +7053,9 @@ export const retireStrategy = <ThrowOnError extends boolean = false>(options: Op
  * Record the periodic review of an approved strategy by its author or
  * an admin (REQ-STRAT-MON-4): the next review is due after the days of its
  * materiality tier (``[registry] review_every_days*``), from today. 409
- * for a strategy that is not approved.
+ * for a strategy that is not approved. The ``outcome`` (passed, watch,
+ * retire) is logged as an intervention, and ``retire`` also retires it
+ * (REQ-STRAT-MON-5). 422 for watch or retire without a reason in ``notes``.
  */
 export const markStrategyReviewed = <ThrowOnError extends boolean = false>(options: Options<MarkStrategyReviewedData, ThrowOnError>): RequestResult<MarkStrategyReviewedResponses, MarkStrategyReviewedErrors, ThrowOnError> => (options.client ?? client).post<MarkStrategyReviewedResponses, MarkStrategyReviewedErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

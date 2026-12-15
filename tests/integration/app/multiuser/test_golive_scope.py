@@ -28,3 +28,48 @@ def test_be46_the_owner_sees_the_figures(client, seeded, people):
     report = _report(client, AUTH, seeded["active_id"])
     drawdown = next(c for c in report["checks"] if c["name"] == "max_drawdown")
     assert "hidden" not in drawdown["detail"]
+
+
+def test_xa4_the_approval_shows_open_halts_and_leaves_them_open(
+    app, client, seeded, people, settings
+):
+    """REQ-STRAT-XA-4: a global halt and a halt on a following portfolio
+    show in the go-live report. Approving does not lift either. Someone
+    else's portfolio is never named."""
+    from stonks.production.halts import list_halts, trip_halt
+    from stonks.store.state import SqliteState
+    from tests.integration.app.stepup import allow_step_up
+
+    sid = seeded["shadow_id"]
+    with SqliteState(settings.state.path) as state:
+        trip_halt(state, "kill", reason="market chaos", actor="user:ada", scope="global")
+        trip_halt(
+            state,
+            "drawdown",
+            reason="too deep",
+            actor="system",
+            scope="portfolio",
+            portfolio_id="pf_default",
+            halt="all",
+        )
+        before = {h.id for h in list_halts(state)}
+    owner = _report(client, AUTH, sid)["open_halts"]
+    assert [(h["scope"], h["kind"], h["halt"]) for h in owner] == [
+        ("global", "kill", "buys"),
+        ("portfolio", "drawdown", "all"),
+    ]
+    assert owner[0]["portfolio_name"] is None
+    assert owner[1]["portfolio_name"]
+    other = _report(client, people["alice"]["headers"], sid)["open_halts"]
+    assert [h["portfolio_name"] for h in other] == [None, None]
+
+    allow_step_up(app)
+    done = client.post(
+        f"/api/strategies/{sid}/promote",
+        json={"override": True, "reason": "I read the report and accept the risk"},
+        headers=people["alice"]["headers"],
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "active"
+    with SqliteState(settings.state.path) as state:
+        assert {h.id for h in list_halts(state)} == before

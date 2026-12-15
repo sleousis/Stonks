@@ -9844,5 +9844,8 @@
   "Open orders cancelled": "Ακυρώθηκαν οι ανοιχτές εντολές",
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
-  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα"
+  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
+  "Trading is stopped on every portfolio. Approving does not restart it.": "Οι συναλλαγές έχουν σταματήσει σε κάθε χαρτοφυλάκιο. Η έγκριση δεν τις ξεκινά ξανά.",
+  "Trading is stopped on a portfolio that follows it. Approving does not restart it.": "Οι συναλλαγές έχουν σταματήσει σε ένα χαρτοφυλάκιο που την ακολουθεί. Η έγκριση δεν τις ξεκινά ξανά.",
+  "Trading is stopped on {count} portfolios that follow it. Approving does not restart it.": "Οι συναλλαγές έχουν σταματήσει σε {count} χαρτοφυλάκια που την ακολουθούν. Η έγκριση δεν τις ξεκινά ξανά."
 }

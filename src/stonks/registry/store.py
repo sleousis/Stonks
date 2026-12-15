@@ -33,6 +33,7 @@ from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.registry.artifact import ArtifactBundle, trusted_bundle
 from stonks.registry.ids import check_name, generated_id
 from stonks.registry.integrity import bundle_sha256
+from stonks.registry.provenance import REFINABLE_SOURCES, code_identity, creator_for
 from stonks.store.state import SqliteState
 
 _ALLOWED_STATUSES = ("active", "shadow", "retired")
@@ -45,7 +46,7 @@ FITTED_SUBDIR = "_fitted"
 #: Minimum length (after trimming) of the reason for a promotion override.
 MIN_OVERRIDE_REASON_CHARS = 20
 
-InterventionKind = Literal["status", "risk_reset", "manual_order", "config"]
+InterventionKind = Literal["status", "risk_reset", "manual_order", "config", "review"]
 _INTERVENTION_KINDS: tuple[str, ...] = get_args(InterventionKind)
 
 
@@ -106,6 +107,12 @@ class StrategyHandle:
     updated_at: str
     #: The hash of the bundle when it was stored, ``None`` on older rows.
     artifact_sha256: str | None = None
+    #: Who made it: a user id, or ``lab``, ``studio``, ``starter``,
+    #: ``system`` (REQ-STRAT-REG-16). ``None`` when nobody is on record.
+    created_by: str | None = None
+    #: The code it was registered with (REQ-STRAT-REG-17), ``None`` on
+    #: rows registered before it was kept.
+    code_identity: dict[str, Any] | None = None
 
 
 class StrategyRegistry:
@@ -134,12 +141,15 @@ class StrategyRegistry:
         meta: Mapping[str, Any] | None = None,
         actor: str | None = None,
         reason: str | None = None,
+        created_by: str | None = None,
     ) -> str:
         """Write the artifact bundle, then the strategy (``shadow``) and its
         reports in one transaction. ``meta`` joins ``meta.json`` (lab
-        provenance). With a ``reason`` the registration is also logged in
-        ``status_changes`` (from none to ``shadow``, by ``actor``) in the same
-        transaction (REQ-LAB-XAREA-1). All or nothing (REQ-LAB-RUN-16): when
+        provenance). ``created_by`` is who made it (REQ-STRAT-REG-16), by
+        default the person behind ``actor``, ``lab`` or ``system``. The code
+        identity is recorded with it (REQ-STRAT-REG-17). With a ``reason``
+        the registration is also logged in ``status_changes`` (from none to
+        ``shadow``, by ``actor``) in the same transaction (REQ-LAB-XAREA-1). All or nothing (REQ-LAB-RUN-16): when
         any step fails, the rows roll back and a bundle folder this call
         created is removed."""
         # The id names a folder: check it before any file is written
@@ -160,6 +170,8 @@ class StrategyRegistry:
         # strategy's own keys.
         log_actor = _require_actor(actor or "system") if reason is not None else None
         log_reason = _require_reason(reason, what="registration") if reason is not None else None
+        creator = (created_by or "").strip() or creator_for(actor)
+        identity = code_identity(class_path, meta)
         created = not artifact_path.exists()
         try:
             self._write_bundle(strategy, artifact_path, class_path, params, reports, now, meta)
@@ -172,6 +184,8 @@ class StrategyRegistry:
                 log_actor,
                 log_reason,
                 artifact_sha256=bundle_sha256(artifact_path),
+                created_by=creator,
+                code_identity=identity,
             )
         except BaseException:
             if created:
@@ -259,14 +273,16 @@ class StrategyRegistry:
         reason: str | None,
         *,
         artifact_sha256: str | None,
+        created_by: str,
+        code_identity: Mapping[str, Any],
     ) -> None:
         with self._state.transaction():
             self._state.execute(
                 """
                 INSERT INTO strategies
                     (id, class_path, params_json, artifact_path, artifact_sha256, status,
-                     created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'shadow', ?, ?)
+                     created_at, updated_at, created_by, code_identity_json)
+                VALUES (?, ?, ?, ?, ?, 'shadow', ?, ?, ?, ?)
                 """,
                 # Relative to the artifacts folder (TO-09), so a restore
                 # into another data folder still finds the bundle.
@@ -278,6 +294,8 @@ class StrategyRegistry:
                     artifact_sha256,
                     now,
                     now,
+                    created_by,
+                    json.dumps(dict(code_identity), sort_keys=True, default=str),
                 ],
             )
             for r in reports:
@@ -378,23 +396,32 @@ class StrategyRegistry:
         strategy_id: str | None = None,
     ) -> StatusChange:
         """Log a non-status intervention (risk reset, manual order, config
-        change). Status changes go through :meth:`set_status` only."""
-        if kind == "status" or kind not in _INTERVENTION_KINDS:
-            allowed = [k for k in _INTERVENTION_KINDS if k != "status"]
-            raise GovernanceError(f"intervention kind must be one of {allowed}, got {kind!r}")
-        with self._state.transaction():
-            return self._log(
-                strategy_id=strategy_id,
-                kind=kind,
-                from_status=None,
-                to_status=None,
-                actor=_require_actor(actor),
-                reason=_require_reason(reason, what=kind),
-                override=False,
-                golive_passed=None,
-                golive_report=None,
-                created_at=self._now_iso(),
-            )
+        change, periodic review). Status changes go through
+        :meth:`set_status` only."""
+        return log_intervention(
+            self._state,
+            kind,
+            actor=actor,
+            reason=reason,
+            strategy_id=strategy_id,
+            created_at=self._now_iso(),
+        )
+
+    def set_creator(self, strategy_id: str, user_id: str) -> bool:
+        """Name the person behind a strategy a source registered (the owner
+        of the lab job or the Studio draft, REQ-STRAT-REG-16). A strategy a
+        person or the starter set made keeps its creator. Whether it
+        changed."""
+        person = (user_id or "").strip()
+        if not person:
+            return False
+        marks = ", ".join("?" for _ in REFINABLE_SOURCES)
+        cur = self._state.execute(
+            "UPDATE strategies SET created_by = ? WHERE id = ?"
+            f" AND (created_by IS NULL OR created_by IN ({marks}))",
+            [person, strategy_id, *REFINABLE_SOURCES],
+        )
+        return cur.rowcount == 1
 
     def record_missing_hashes(self) -> list[str]:
         """Record the hash of every bundle stored before hashes were kept,
@@ -441,15 +468,23 @@ class StrategyRegistry:
     def list_active(self) -> list[StrategyHandle]:
         return self._query("SELECT * FROM strategies WHERE status='active' ORDER BY created_at")
 
-    def list_all(self, status: str | None = None) -> list[StrategyHandle]:
-        if status is None:
-            return self._query("SELECT * FROM strategies ORDER BY created_at")
-        if status not in _ALLOWED_STATUSES:
-            raise ValueError(f"status must be one of {_ALLOWED_STATUSES}, got {status!r}")
-        return self._query(
-            "SELECT * FROM strategies WHERE status=? ORDER BY created_at",
-            [status],
-        )
+    def list_all(
+        self, status: str | None = None, *, created_by: str | None = None
+    ) -> list[StrategyHandle]:
+        """Every strategy, oldest first, of one ``status`` and one creator
+        (``created_by``: a user id or a source) when given."""
+        where: list[str] = []
+        params: list[Any] = []
+        if status is not None:
+            if status not in _ALLOWED_STATUSES:
+                raise ValueError(f"status must be one of {_ALLOWED_STATUSES}, got {status!r}")
+            where.append("status = ?")
+            params.append(status)
+        if created_by is not None:
+            where.append("created_by = ?")
+            params.append(created_by)
+        clause = f" WHERE {' AND '.join(where)}" if where else ""
+        return self._query(f"SELECT * FROM strategies{clause} ORDER BY created_at", params)
 
     def get_reports(self, strategy_id: str) -> list[SurvivalReport]:
         rows = self._state.sql(
@@ -477,29 +512,7 @@ class StrategyRegistry:
     # ---- internals ---------------------------------------------------------
 
     def _log(self, **fields: Any) -> StatusChange:
-        golive_passed = fields["golive_passed"]
-        cur = self._state.execute(
-            """
-            INSERT INTO status_changes
-                (strategy_id, kind, from_status, to_status, actor, reason, override,
-                 golive_passed, golive_report_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                fields["strategy_id"],
-                fields["kind"],
-                fields["from_status"],
-                fields["to_status"],
-                fields["actor"],
-                fields["reason"],
-                1 if fields["override"] else 0,
-                None if golive_passed is None else int(golive_passed),
-                fields["golive_report"],
-                fields["created_at"],
-            ],
-        )
-        (row,) = self._state.sql("SELECT * FROM status_changes WHERE id = ?", [cur.lastrowid])
-        return _change_from_row(row)
+        return _insert_change(self._state, **fields)
 
     def _get_handle(self, strategy_id: str) -> StrategyHandle:
         rows = self._query("SELECT * FROM strategies WHERE id=?", [strategy_id])
@@ -519,6 +532,8 @@ class StrategyRegistry:
                 updated_at=row["updated_at"],
                 # a state DB read before its migration has no such column
                 artifact_sha256=dict(row).get("artifact_sha256"),
+                created_by=dict(row).get("created_by"),
+                code_identity=_json_or_none(dict(row).get("code_identity_json")),
             )
             for row in self._state.sql(query, params or [])
         ]
@@ -560,6 +575,66 @@ class StrategyRegistry:
 
     def _generate_id(self, strategy: Strategy) -> str:
         return generated_id(getattr(strategy, "id", None), uuid.uuid4().hex[:8])
+
+
+def log_intervention(
+    state: SqliteState,
+    kind: InterventionKind,
+    *,
+    actor: str,
+    reason: str,
+    strategy_id: str | None = None,
+    created_at: str | None = None,
+) -> StatusChange:
+    """Log a non-status intervention in ``status_changes``. The writer of
+    :meth:`StrategyRegistry.record_intervention`, and of places that hold
+    only the state store (a console setting, REQ-STRAT-CODE-8). A
+    ``review`` names its strategy."""
+    if kind == "status" or kind not in _INTERVENTION_KINDS:
+        allowed = [k for k in _INTERVENTION_KINDS if k != "status"]
+        raise GovernanceError(f"intervention kind must be one of {allowed}, got {kind!r}")
+    if kind == "review" and not strategy_id:
+        raise GovernanceError("a review names the strategy it reviewed")
+    with state.transaction():
+        return _insert_change(
+            state,
+            strategy_id=strategy_id,
+            kind=kind,
+            from_status=None,
+            to_status=None,
+            actor=_require_actor(actor),
+            reason=_require_reason(reason, what=kind),
+            override=False,
+            golive_passed=None,
+            golive_report=None,
+            created_at=created_at or _iso_now(),
+        )
+
+
+def _insert_change(state: SqliteState, **fields: Any) -> StatusChange:
+    golive_passed = fields["golive_passed"]
+    cur = state.execute(
+        """
+        INSERT INTO status_changes
+            (strategy_id, kind, from_status, to_status, actor, reason, override,
+             golive_passed, golive_report_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            fields["strategy_id"],
+            fields["kind"],
+            fields["from_status"],
+            fields["to_status"],
+            fields["actor"],
+            fields["reason"],
+            1 if fields["override"] else 0,
+            None if golive_passed is None else int(golive_passed),
+            fields["golive_report"],
+            fields["created_at"],
+        ],
+    )
+    (row,) = state.sql("SELECT * FROM status_changes WHERE id = ?", [cur.lastrowid])
+    return _change_from_row(row)
 
 
 def _restore(class_path: str, params: dict[str, Any], folder: Callable[[], Path]) -> Strategy:
@@ -692,6 +767,16 @@ def _change_from_row(row: Any) -> StatusChange:
         golive_report=json.loads(report) if report else None,
         created_at=row["created_at"],
     )
+
+
+def _json_or_none(text: str | None) -> dict[str, Any] | None:
+    if not text:
+        return None
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _iso_now() -> str:

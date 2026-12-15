@@ -17,6 +17,7 @@ import {
   type PromotionSteps,
   demoteOptions,
   followerBooks,
+  haltLine,
   isGoLiveRefusal,
   promoteThroughGate,
 } from './governance';
@@ -298,6 +299,21 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(isHoldDialog(el)).toBe(false);
   });
 
+  it('says an open halt stays in force when approving (REQ-STRAT-XA-4)', async () => {
+    const halt = {
+      kind: 'kill',
+      scope: 'global' as const,
+      halt: 'buys' as const,
+      portfolio_name: null,
+      tripped_at: '2026-12-15T09:00:00+00:00',
+    };
+    const report = { ...goLiveReport('momentum_3fa9c21b', true), open_halts: [halt] };
+    const shown = await open(alpaca(true), { golive: () => Promise.resolve(report) });
+    expect(shown.form.textContent).toContain(
+      'Trading is stopped on every portfolio. Approving does not restart it.',
+    );
+  });
+
   it('asks for the override straight away for an admin override', async () => {
     const promote = vi.fn().mockResolvedValue('forced');
     const { result, form } = await open(alpaca(true), { overrideFirst: true, promote });
@@ -373,5 +389,36 @@ describe('followerBooks (STRAT-GATE-12)', () => {
     expect(out).toEqual([
       { name: 'One of your portfolios', mode: 'Paper', live: false, stage: null, readOnly: false },
     ]);
+  });
+});
+
+describe('haltLine (REQ-STRAT-XA-4)', () => {
+  const halt = (scope: 'global' | 'portfolio') => ({
+    kind: 'drawdown',
+    scope,
+    halt: 'all' as const,
+    portfolio_name: null,
+    tripped_at: '2026-12-15T09:00:00+00:00',
+  });
+  const report = (...halts: ReturnType<typeof halt>[]): GoLiveReport => ({
+    ...goLiveReport('s', true),
+    open_halts: halts,
+  });
+
+  it('is empty without a halt, or without a report', () => {
+    expect(haltLine(null)).toBe('');
+    expect(haltLine(report())).toBe('');
+  });
+
+  it('names every portfolio for a global halt, else counts the followers', () => {
+    expect(haltLine(report(halt('portfolio'), halt('global')))).toBe(
+      'Trading is stopped on every portfolio. Approving does not restart it.',
+    );
+    expect(haltLine(report(halt('portfolio')))).toBe(
+      'Trading is stopped on a portfolio that follows it. Approving does not restart it.',
+    );
+    expect(haltLine(report(halt('portfolio'), halt('portfolio')))).toBe(
+      'Trading is stopped on 2 portfolios that follow it. Approving does not restart it.',
+    );
   });
 });

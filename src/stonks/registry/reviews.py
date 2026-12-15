@@ -9,7 +9,9 @@ to ``active``. A passed date makes the strategy "Review due": its page and
 the review queue show it, and the admins get one alert per due date. A
 missed review never pauses trading.
 
-``strategy_reviews`` is append-only: an admin's review adds a row.
+``strategy_reviews`` is append-only: an admin's review adds a row with its
+outcome (REQ-STRAT-MON-5): ``passed``, ``watch`` (keep it, look again) or
+``retire``. The service logs each one as a ``review`` intervention too.
 """
 
 from __future__ import annotations
@@ -17,13 +19,15 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal, get_args
 
 from stonks.logging import get_logger
 from stonks.registry.materiality import MaterialityTier, materiality_tiers
 from stonks.store.state import SqliteState
 
 __all__ = [
+    "REVIEW_OUTCOMES",
+    "ReviewOutcome",
     "ReviewState",
     "record_review",
     "review_states",
@@ -31,6 +35,9 @@ __all__ = [
 ]
 
 _log = get_logger("stonks.registry.reviews")
+
+ReviewOutcome = Literal["passed", "watch", "retire"]
+REVIEW_OUTCOMES: tuple[str, ...] = get_args(ReviewOutcome)
 
 
 @dataclass(frozen=True)
@@ -47,6 +54,8 @@ class ReviewState:
     tier: MaterialityTier
     #: Days between reviews at this tier.
     every_days: int
+    #: What the last review found (REQ-STRAT-MON-5), ``None`` without one.
+    last_outcome: str | None = None
 
 
 def _day(value: str | None) -> date | None:
@@ -87,8 +96,7 @@ def review_states(
             [sid],
         )
         review = state.sql(
-            "SELECT reviewed_at, reviewed_by FROM strategy_reviews WHERE strategy_id = ?"
-            " ORDER BY id DESC LIMIT 1",
+            "SELECT * FROM strategy_reviews WHERE strategy_id = ? ORDER BY id DESC LIMIT 1",
             [sid],
         )
         approved_at = _day(approved[0]["created_at"]) if approved else None
@@ -106,6 +114,7 @@ def review_states(
                 due=next_on is not None and next_on <= today,
                 tier=tier,
                 every_days=every,
+                last_outcome=dict(review[0]).get("outcome", "passed") if review else None,
             )
         )
     return out
@@ -118,13 +127,16 @@ def record_review(
     actor: str,
     notes: str = "",
     now: datetime | None = None,
+    outcome: ReviewOutcome = "passed",
 ) -> None:
     """Add a review row (the caller checks the strategy and the admin)."""
+    if outcome not in REVIEW_OUTCOMES:
+        raise ValueError(f"a review outcome is one of {list(REVIEW_OUTCOMES)}, got {outcome!r}")
     stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
     state.execute(
-        "INSERT INTO strategy_reviews (strategy_id, reviewed_by, reviewed_at, notes)"
-        " VALUES (?, ?, ?, ?)",
-        [strategy_id, actor, stamp, notes],
+        "INSERT INTO strategy_reviews (strategy_id, reviewed_by, reviewed_at, notes, outcome)"
+        " VALUES (?, ?, ?, ?, ?)",
+        [strategy_id, actor, stamp, notes, outcome],
     )
 
 

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "Approving a strategy tells you when trading is stopped"
+el = "Η έγκριση στρατηγικής σας λέει όταν οι συναλλαγές έχουν σταματήσει"
+
+[body]
+en = "If trading is stopped on every portfolio, or on a portfolio that follows the strategy, the approval window now says so. Approving does not start trading again: it starts only when the stop is lifted."
+el = "Αν οι συναλλαγές έχουν σταματήσει σε όλα τα χαρτοφυλάκια, ή σε ένα χαρτοφυλάκιο που ακολουθεί τη στρατηγική, το παράθυρο έγκρισης το λέει πλέον. Η έγκριση δεν ξεκινά ξανά τις συναλλαγές: ξεκινούν μόνο όταν αρθεί η διακοπή."

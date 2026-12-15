@@ -42,13 +42,14 @@ from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
 from stonks.registry.materiality import MaterialityTier
-from stonks.registry.reviews import ReviewState, record_review, review_states
+from stonks.registry.reviews import ReviewOutcome, ReviewState, record_review, review_states
 from stonks.registry.store import (
     ArtifactChangedError,
     GovernanceError,
     PromotionRefused,
     StatusChange,
     StrategyHandle,
+    log_intervention,
 )
 from stonks.strategies.base import AlphaFamily, Premise, StrategyMetadata, strategy_metadata
 
@@ -183,6 +184,8 @@ class StrategyReviewView(BaseModel):
     tier: MaterialityTier = "research"
     #: Days between reviews at this tier (``[registry] review_every_days*``).
     every_days: int | None = None
+    #: What the last review found (REQ-STRAT-MON-5): passed, watch or retire.
+    last_outcome: ReviewOutcome | None = None
 
     @classmethod
     def of(cls, state: ReviewState) -> StrategyReviewView:
@@ -194,15 +197,24 @@ class StrategyReviewView(BaseModel):
             due=state.due,
             tier=state.tier,
             every_days=state.every_days,
+            last_outcome=state.last_outcome,  # type: ignore[arg-type]
         )
 
 
 class ReviewRequest(BaseModel):
-    """Body of ``POST /api/strategies/{id}/review``."""
+    """Body of ``POST /api/strategies/{id}/review``. ``notes`` is the
+    reason. ``watch`` and ``retire`` need one (REQ-STRAT-MON-5)."""
 
     model_config = ConfigDict(extra="forbid")
 
     notes: str = Field(default="", max_length=2_000)
+    outcome: ReviewOutcome = Field(
+        default="passed",
+        description=(
+            "passed: it trades like its lab result. watch: keep it and look again soon. "
+            "retire: stop it, which retires the strategy too."
+        ),
+    )
 
 
 class StrategySummary(BaseModel):
@@ -233,6 +245,20 @@ class StrategySummary(BaseModel):
     review: StrategyReviewView = Field(
         default_factory=StrategyReviewView,
         description="The periodic review: next date and whether it is due (approved only).",
+    )
+    created_by: str | None = Field(
+        default=None,
+        description=(
+            "Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system "
+            "when no person is on record. Null for a strategy registered before it was kept."
+        ),
+    )
+    code_identity: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha "
+            "and source_hash, or kind user_code with code_sha256. Null when not recorded."
+        ),
     )
 
 
@@ -285,14 +311,22 @@ class StrategyService:
         self._catalog = catalog
 
     def list(
-        self, *, status: str | None = None, q: str | None = None, limit: int, offset: int
+        self,
+        *,
+        status: str | None = None,
+        q: str | None = None,
+        created_by: str | None = None,
+        limit: int,
+        offset: int,
     ) -> Page[StrategySummary]:
         """``q`` keeps strategies whose id or class path contains it
-        (case-insensitive)."""
+        (case-insensitive). ``created_by`` keeps those one person or source
+        made (REQ-STRAT-REG-16)."""
         if status is not None and status not in _STATUSES:
             raise ValidationError(f"status must be one of {list(_STATUSES)}, got {status!r}")
+        creator = (created_by or "").strip() or None
         with self._ctx.registry() as registry:
-            handles = registry.list_all(status=status)
+            handles = registry.list_all(status=status, created_by=creator)
         needle = (q or "").strip().lower()
         if needle:
             handles = [
@@ -408,11 +442,20 @@ class StrategyService:
         *,
         actor: str,
         notes: str = "",
+        outcome: ReviewOutcome = "passed",
         principal: Principal | None = None,
     ) -> StrategyDetail:
         """Record the periodic review of an approved strategy by its author
         or an admin (REQ-STRAT-MON-4): the next review is due after
-        its tier's number of days. Only an approved strategy is reviewed."""
+        its tier's number of days. Only an approved strategy is reviewed.
+
+        The ``outcome`` (REQ-STRAT-MON-5) is logged with the review and as a
+        ``review`` intervention. ``watch`` and ``retire`` need a reason in
+        ``notes``. ``retire`` then retires the strategy through the one
+        status writer, with the same reason."""
+        text = notes.strip()
+        if outcome != "passed" and not text:
+            raise ValidationError(f"a review that ends in {outcome!r} needs a reason")
         if principal is not None:
             self.require_manager(principal, strategy_id)
         with self._ctx.state() as state:
@@ -422,10 +465,29 @@ class StrategyService:
             if rows[0]["status"] != "active":
                 raise ConflictError("only an approved strategy has a periodic review")
             with state.transaction():
-                record_review(state, strategy_id, actor=actor, notes=notes)
-                AuditLog(state).record(
-                    actor, "strategy.reviewed", "strategy", strategy_id, details={"notes": notes}
+                record_review(state, strategy_id, actor=actor, notes=notes, outcome=outcome)
+                log_intervention(
+                    state,
+                    "review",
+                    actor=actor,
+                    reason=_review_reason(outcome, text),
+                    strategy_id=strategy_id,
                 )
+                AuditLog(state).record(
+                    actor,
+                    "strategy.reviewed",
+                    "strategy",
+                    strategy_id,
+                    details={"notes": notes, "outcome": outcome},
+                )
+        if outcome == "retire":
+            change_status(
+                self._ctx,
+                strategy_id,
+                "retired",
+                actor=actor,
+                reason=_review_reason(outcome, text),
+            )
         return self.get(strategy_id, principal)
 
     def _reviews(self, state: Any, ids: list[str]) -> dict[str, StrategyReviewView]:
@@ -549,6 +611,8 @@ class StrategyService:
             if starter is not None
             else None,
             review=review or StrategyReviewView(),
+            created_by=h.created_by,
+            code_identity=h.code_identity,
         )
 
 
@@ -686,6 +750,12 @@ def _finite_or_none(value: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return number if math.isfinite(number) else None
+
+
+def _review_reason(outcome: str, text: str) -> str:
+    """The logged reason of a periodic review (REQ-STRAT-MON-5)."""
+    head = f"Periodic review: {outcome}"
+    return f"{head}. {text}" if text else head
 
 
 def _promotion_warnings(meta: StrategyMetadata | StrategyMetadataView) -> list[str]:
