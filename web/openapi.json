@@ -5786,9 +5786,11 @@
             "title": "Reverses Id"
           },
           "source": {
+            "description": "manual: typed by a person. broker: from the broker sync. plan: made by a regular investing plan on its date.",
             "enum": [
               "manual",
-              "broker"
+              "broker",
+              "plan"
             ],
             "title": "Source",
             "type": "string"

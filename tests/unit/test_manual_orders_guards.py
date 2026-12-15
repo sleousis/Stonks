@@ -75,3 +75,39 @@ def test_a_fractional_paper_book_takes_a_fraction(state, lake, tick, portfolio_i
         preview=True,
     )
     assert out.quantity == 2.5
+
+
+class _FractionBroker(WorkingBroker):
+    """A broker that answers per instrument (REQ-LEAD-BUY-7)."""
+
+    def __init__(self, answers) -> None:
+        super().__init__()
+        self.answers = answers
+
+    def lot_specs(self, tickers):
+        return {t: self.answers[t] for t in tickers if t in self.answers}
+
+
+def test_a_broker_that_takes_fractions_of_an_instrument_previews_a_fraction(
+    state, lake, tick, portfolio_id, owner
+):
+    from stonks.portfolio.lots import InstrumentLot
+
+    live = replace(tick, broker_kind="ibkr", broker_mode="paper")
+    book = _book(portfolio_id, owner, broker=_FractionBroker({"UP.US": InstrumentLot(True)}))
+    out = place_manual_order(
+        state, lake, _order(portfolio_id, owner, quantity=2.5), book, live, now=NOW, preview=True
+    )
+    assert out.status == "preview" and out.quantity == 2.5
+
+
+def test_an_instrument_the_broker_gives_no_answer_for_trades_whole(
+    state, lake, tick, portfolio_id, owner
+):
+    live = replace(tick, broker_kind="ibkr", broker_mode="paper")
+    book = _book(portfolio_id, owner, broker=_FractionBroker({}))
+    with pytest.raises(ManualOrderRefused, match="whole shares"):
+        place_manual_order(
+            state, lake, _order(portfolio_id, owner, quantity=2.5), book, live, now=NOW,
+            preview=True,
+        )  # fmt: skip
