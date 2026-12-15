@@ -9225,6 +9225,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirmation` | string | yes |  |
+| `keep_purged_chats` | boolean | no |  |
 | `reason` | string | yes | Why, kept in the audit log. |
 
 ### RestoreResultView
@@ -9237,6 +9238,8 @@ A research session: what to look for, on which universe, and budgets that may on
 | `halted_portfolios` | list[string] | no |  |
 | `lake_migrations_applied` | list[integer] | yes |  |
 | `next_steps` | list[string] | yes |  |
+| `purged_chats_back` | integer | no |  |
+| `purged_chats_kept` | boolean | no |  |
 | `sessions_ended` | integer | no |  |
 | `state_migrations_applied` | list[integer] | yes |  |
 | `tokens_revoked` | integer | no |  |

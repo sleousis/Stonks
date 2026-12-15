@@ -99,8 +99,13 @@ done. See
   removes it with its files. Delete forever now, in Recently deleted,
   removes it at once. Chats older than the retention (180 days, or
   your own setting) are purged too. Pinned chats are kept.
+- Backups keep a deleted chat until backup retention rotates that backup
+  out (`[backup.retention]`, 12 months at most by default). A restore
+  purges again every chat purged after the backup, unless the admin asks
+  to keep them (`stonks backup restore --keep-purged-chats`). The restore
+  report says how many there were.
 - Export gives one chat as Markdown or JSON, or everything as a zip.
-  Account-like numbers keep only their last four digits.
+  Account-like numbers and IBANs keep only their last four characters.
 - Chat text never reaches the logs.
 
 ## When the model runs elsewhere

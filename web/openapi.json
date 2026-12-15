@@ -41012,6 +41012,11 @@
             "title": "Confirmation",
             "type": "string"
           },
+          "keep_purged_chats": {
+            "default": false,
+            "title": "Keep Purged Chats",
+            "type": "boolean"
+          },
           "reason": {
             "description": "Why, kept in the audit log.",
             "maxLength": 500,
@@ -41062,6 +41067,16 @@
             },
             "title": "Next Steps",
             "type": "array"
+          },
+          "purged_chats_back": {
+            "default": 0,
+            "title": "Purged Chats Back",
+            "type": "integer"
+          },
+          "purged_chats_kept": {
+            "default": false,
+            "title": "Purged Chats Kept",
+            "type": "boolean"
           },
           "sessions_ended": {
             "default": 0,
