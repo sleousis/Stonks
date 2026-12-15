@@ -461,10 +461,13 @@ With `[scheduler] backend = "in_process"`, `stonks serve` starts the scheduler w
 
 A job that sends real-money orders (`tick`, `live_submit`, `live_stops`, `algo_slices`, `options_live`) while a portfolio trades real money needs a `reason` and the typed words `RUN LIVE JOB` in the body. `GET /api/schedule` names those portfolios in `live_portfolios`, and the audit row keeps the reason and the portfolio ids. Other jobs need neither.
 
+`GET /api/schedule/jobs/{job}/runs` lists one job's last 30 runs (`limit` up to 100) with the same fields. The console's Schedule page shows them under Run history, with a job picker (REQ-OPS-SCHED-23).
+
 `GET /api/schedule` also says:
 
 - `running`: a scheduler heartbeated in the last few minutes (hosted or on its own), or a scheduled run is in progress. The console's Schedule page warns when none runs, since jobs then only start by hand.
 - `origin` on each recent run: `schedule`, `run_now`, or `outside` for a trading run started from the console's Orders page, the API or the CLI. Those come from `tick_runs` without a scheduled run and are named after the trading run job, so its Last run counts them. They carry the status (`succeeded`, `partial`, `failed`), the day and the tick id, never order counts.
+- `actor`, `duration_seconds` and `error` on each run: who started it (`scheduler`, `admin` for Run now, `outside`), how long it took, and the plain sentence of a failed run. A run that waited on an app job takes that job's plain error. Admins also get `error_detail`, the raw error, and `actor_name`, the admin who pressed Run now. Nobody else does.
 - `off_reason` on each job whose feature is off: `engine_off` (`[engine] enabled = false`), `options_off` (`[production.options] live = false`) or `no_gateway` (no `[brokers.ibkr.gateways]`). The job still fires and skips; the console folds it away from Run now.
 
 ## Lab worker
@@ -585,7 +588,13 @@ Measured on a synthetic store of 70,000 bar files in 5,000 series on the owner's
 
 The time grows with the number of files. At 4.3 million files these figures come to about 70 minutes before and 8 minutes now with a spare. The full lake itself was not measured.
 
-Only one backup works in the folder at a time (`.backup.lock`). A second one waits for it. You can delete `bars.spare` by hand while no backup runs: the next backup then links everything again. It takes no room for data, only the folder entries of one backup. When the backups sit on another disk, or the bars are not in the Parquet store, no spare is kept.
+**One backup or restore at a time.** A backup and a restore both hold `.ops.lock` in the backups folder while they run, and write `.ops.running.json` with the backup id and the start time. A second backup or restore, from the console, the scheduler or a `stonks backup` command, is refused at once with the id of the one running, never queued behind it (REQ-OPS-BAK-22). In the app a second request gets HTTP 409. The operating system drops the lock when a process dies, so a crash never leaves the folder locked.
+
+**The backfill waits.** A backup or a restore the app runs stops the in-app backfill after its batch in flight and starts it again when it ends, whatever the outcome. A backfill that was paused by hand stays paused. The intraday engine is not stopped for a backup: the copies are consistent snapshots, and stopping a running engine could send an order late. A restore refuses to start while the engine runs (REQ-OPS-XC-14).
+
+**When each store was copied.** The state DB and the lake are copied one after the other. `manifest.json` records both moments under `copied_at`. A restore warns when they lie more than 5 minutes apart, because orders and runs in the state may then point at bars the lake does not have yet. The CLI prints the warning, and the console names the gap in minutes (REQ-OPS-BAK-24).
+
+The preparation of the next backup's bar links shares `.backup.lock` with the backup itself. A backup waits for a preparation that runs. You can delete `bars.spare` by hand while no backup runs: the next backup then links everything again. It takes no room for data, only the folder entries of one backup. When the backups sit on another disk, or the bars are not in the Parquet store, no spare is kept.
 
 Before a backup writes anything it checks the free space on its disk. It needs room for the state DB, the lake, their WAL files and the artifacts, plus the Parquet bars when they sit on another disk (on the same disk they are hard links), plus `[backup] space_margin_pct` (10). When the disk is too small the backup fails with a sentence that names the space it needs and the space that is free. Older backups are kept.
 
@@ -614,7 +623,7 @@ Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at le
 
 ### Backups off the machine
 
-A backup on the same disk is lost with the disk. With `[backup.offsite]` on, the `offsite_backup` job sends an encrypted copy of the newest backup to a bucket each night at 05:45 UTC, after the 05:00 backup. Any S3-compatible bucket works: Backblaze B2 or Cloudflare R2 cost cents a month at this size.
+A backup on the same disk is lost with the disk. With `[backup.offsite]` on, the `offsite_backup` job sends an encrypted copy of the newest backup to a bucket each night at 05:45 UTC, after the 05:00 backup. Any S3-compatible bucket works: Backblaze B2 or Cloudflare R2 cost cents a month at this size. An SFTP server (a NAS, a second PC, a rented storage box) or a mounted folder works too. Each kind is one store behind the same `ObjectStore` seam (`src/stonks/ops/offsite/stores/`), chosen with `store` (REQ-OPS-BAK-14). Restic stays in the Docker deploy scripts only.
 
 **Recovery targets.**
 
@@ -667,6 +676,19 @@ How it works:
 - To change the backup key, put the new one first in `STONKS_BACKUP_KEYS` and keep the old one after it until the old copies have aged out of the bucket.
 - On B2, set the bucket's lifecycle to keep only the last version of each file, or deleted copies keep costing space.
 - The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead.
+- The `sftp` store sends them to a server over SSH. Install its package first with `uv sync --extra sftp`. The password, or the passphrase of the key file, goes in `.env` as `STONKS_OFFSITE_SFTP_PASSWORD`, never in TOML. The server's host key must already be in `known_hosts` (connect once with `ssh` and check the fingerprint): an unknown or changed key is refused, never added. Each copy is written under a temporary name and renamed, so a dropped connection leaves nothing that looks like a backup.
+
+```toml
+[backup.offsite]
+enabled = true
+store = "sftp"
+sftp_host = "nas.local"
+sftp_user = "stonks"
+sftp_dir = "/volume1/stonks-backups"        # made when missing
+# sftp_port = 22
+# sftp_key_file = "C:/Users/me/.ssh/stonks_backup"   # sign in with a key instead of the password
+# sftp_known_hosts = "C:/Users/me/.ssh/known_hosts"  # default ~/.ssh/known_hosts
+```
 
 Full restore steps after a lost machine: [runbooks/restore.md](runbooks/restore.md#from-the-bucket-after-a-lost-machine).
 

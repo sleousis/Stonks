@@ -243,6 +243,57 @@
     }
   </section>
 
+  <!-- One job's history (REQ-OPS-SCHED-23) ------------------------------->
+  <section *appSection class="page-section" aria-labelledby="history-title">
+    <div class="section-head">
+      <h2 id="history-title">{{ 'Run history' | t }}</h2>
+    </div>
+    @if (allJobRows().length) {
+      <div class="field history-pick">
+        <label for="history-job">{{ 'Job' | t }}</label>
+        <select
+          id="history-job"
+          class="input"
+          [value]="historyJob()"
+          (change)="historyJob.set($any($event.target).value)"
+        >
+          @for (j of allJobRows(); track j.name) {
+            <option [value]="j.name" [selected]="j.name === historyJob()">
+              {{ jobName(j) }}
+            </option>
+          }
+        </select>
+      </div>
+      @if (history.error(); as err) {
+        <app-error-state
+          [title]="'Could not load the run history' | t"
+          [error]="err"
+          (retry)="history.reload()"
+        />
+      } @else if (!history.hasValue()) {
+        <app-loading-state [label]="'Loading the run history' | t" [rows]="4" />
+      } @else if (history.value().runs.length === 0) {
+        <app-empty-state
+          [title]="'No runs yet' | t"
+          [message]="'This job has not run yet. Its runs show here once it has.' | t"
+        />
+      } @else {
+        @let runs = history.value().runs;
+        <app-data-table
+          [caption]="'The last {n} runs of the {job}' | t: { n: runs.length, job: historyName() }"
+          [rows]="runs"
+          [columns]="runColumns"
+          [rowKey]="runKey"
+          [initialSort]="{ key: 'started_at', dir: 'desc' }"
+        />
+      }
+    } @else if (schedule.hasValue()) {
+      <p class="muted section-note">{{ 'No jobs are scheduled, so there is no history.' | t }}</p>
+    } @else {
+      <p class="muted section-note">{{ 'The run history shows once the schedule loads.' | t }}</p>
+    }
+  </section>
+
   <!-- Backups --------------------------------------------------------------->
   <section *appSection class="page-section backups" aria-labelledby="backups-title">
     <div class="section-head">
@@ -312,6 +363,14 @@
         <p>
           {{ 'Restored copy:' | t }} <code>{{ r.data_dir }}</code>
         </p>
+        @if (r.copy_gap_minutes) {
+          <p class="copy-gap" data-tone="warn">
+            {{
+              'The trading records and the price data in this backup were copied {n} minutes apart. After you switch, check that the latest orders have their prices.'
+                | t: { n: r.copy_gap_minutes }
+            }}
+          </p>
+        }
         @if (r.next_steps.length) {
           <p>{{ 'To switch to it:' | t }}</p>
           <ol>

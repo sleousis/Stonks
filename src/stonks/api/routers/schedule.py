@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from stonks.accounts import Role
@@ -14,7 +14,10 @@ from stonks.api.deps import OptionalPrincipalDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, problem
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.schedule import (
+    JOB_RUNS_DEFAULT,
+    JOB_RUNS_MAX,
     RECENT_RUNS_MAX,
+    JobRunsView,
     MarketSessionsView,
     ProbeView,
     RunNowRequest,
@@ -55,6 +58,22 @@ def get_schedule(
     error in a run's ``detail`` (``error_detail``) is for admins only."""
     admin = principal is not None and principal.role == Role.ADMIN
     return services.schedule.overview(limit=limit, admin=admin)
+
+
+@router.get("/jobs/{job}/runs", response_model=JobRunsView, operation_id="getScheduledJobRuns")
+def get_job_runs(
+    job: Annotated[str, Path(max_length=100)],
+    services: ServicesDep,
+    principal: OptionalPrincipalDep,
+    limit: Annotated[
+        int, Query(ge=1, le=JOB_RUNS_MAX, description="runs, newest first")
+    ] = JOB_RUNS_DEFAULT,
+) -> JobRunsView:
+    """One job's last runs (30 by default): state, start, duration, who
+    started it and the plain error. Admins also get the raw error
+    (``error_detail``) and the name of the admin who pressed Run now."""
+    admin = principal is not None and principal.role == Role.ADMIN
+    return services.schedule.job_runs(job, limit=limit, admin=admin)
 
 
 #: How long a browser or proxy may reuse the public market hours.

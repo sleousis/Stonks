@@ -765,3 +765,116 @@ def test_no_missed_run_before_any_scheduler_ever_ran(settings, seeded, fake_sour
         settings, fake_source, tmp_path, datetime(2026, 9, 25, 22, tzinfo=UTC)
     )
     assert schedule.overview().missed_trading_run is None
+
+
+# ---- REQ-OPS-SCHED-23: one job's last runs ------------------------------------------
+
+
+def _finished_row(
+    settings,
+    job: str,
+    n: int,
+    *,
+    status: str = "succeeded",
+    run_key: str | None = None,
+    detail: dict | None = None,
+    error: str | None = None,
+) -> str:
+    from datetime import UTC, datetime, timedelta
+
+    started = datetime(2026, 12, 1, 5, 0, tzinfo=UTC) + timedelta(hours=n)
+    finished = started + timedelta(seconds=90)
+    key = run_key or f"fire:{n}"
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO scheduled_runs (id, job_name, action, run_key, scheduled_for, as_of,"
+            " status, catch_up, instance_id, started_at, finished_at, detail_json, error)"
+            " VALUES (?, ?, ?, ?, ?, '2026-12-01', ?, 0, 'i1', ?, ?, ?, ?)",
+            [
+                f"srun_{job}_{n}",
+                job,
+                job,
+                key,
+                started.isoformat(),
+                status,
+                started.isoformat(),
+                finished.isoformat(),
+                json.dumps(detail) if detail is not None else None,
+                error,
+            ],
+        )
+    return key
+
+
+def test_a_jobs_history_lists_its_last_30_runs(client, settings):
+    for n in range(35):
+        _finished_row(settings, "health", n)
+    _finished_row(settings, "backup", 99)
+    resp = client.get("/api/schedule/jobs/health/runs", headers=AUTH)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["job"] == "health" and body["action"] == "health"
+    runs = body["runs"]
+    assert len(runs) == 30
+    assert {r["job_name"] for r in runs} == {"health"}
+    assert runs[0]["run_key"] == "fire:34"  # newest first
+    assert runs[0]["status"] == "succeeded"
+    assert runs[0]["duration_seconds"] == 90
+    assert runs[0]["actor"] == "scheduler"
+    assert client.get("/api/schedule/jobs/nope/runs", headers=AUTH).status_code == 404
+    assert client.get("/api/schedule/jobs/health/runs").status_code == 401
+
+
+def test_a_run_now_names_the_admin_to_admins_only(client, services, settings):
+    key = _finished_row(settings, "health", 1, run_key="manual:2026-12-01T06:00:00+00:00")
+    with SqliteState(settings.state.path) as state:
+        from stonks.accounts import AuditLog
+
+        AuditLog(state).record(
+            f"user:{DEFAULT_OWNER_ID}",
+            "schedule.run_now",
+            "scheduled_job",
+            "health",
+            details={"run_key": key, "reason": "by hand"},
+        )
+    [run] = client.get("/api/schedule/jobs/health/runs", headers=AUTH).json()["runs"]
+    assert run["actor"] == "admin" and run["origin"] == "run_now"
+    assert run["actor_name"]
+    [plain] = services.schedule.job_runs("health", admin=False).runs
+    assert plain.actor == "admin" and plain.actor_name is None
+
+
+def test_a_failed_run_gives_the_plain_sentence_and_the_raw_error_to_admins(services, settings):
+    store = services.runner.store
+    job = store.create("backup", {})
+    store.finish(
+        job.id,
+        "failed",
+        error="The backup could not finish. Ask an admin to look at the details.",
+        error_detail="OSError: [Errno 28] No space left on device: 'C:/data/backups'",
+    )
+    _finished_row(
+        settings,
+        "health",
+        1,
+        status="failed",
+        detail={"job_id": job.id, "error": "OSError: [Errno 28] No space left"},
+        error="OSError: [Errno 28] No space left on device: 'C:/data/backups'",
+    )
+    [plain] = services.schedule.job_runs("health", admin=False).runs
+    assert plain.error == "The backup could not finish. Ask an admin to look at the details."
+    assert plain.error_detail is None
+    [admin] = services.schedule.job_runs("health", admin=True).runs
+    assert admin.error == plain.error
+    assert "No space left on device" in (admin.error_detail or "")
+
+
+def test_the_recent_runs_hide_raw_errors_from_non_admins_too(services, settings):
+    store = services.runner.store
+    job = store.create("backup", {})
+    store.finish(job.id, "failed", error="The backup failed.", error_detail="Trace: secret path")
+    _finished_row(
+        settings, "health", 1, status="failed", detail={"job_id": job.id}, error="Trace: secret"
+    )
+    [run] = [r for r in services.schedule.overview(admin=False).recent if r.origin != "outside"]
+    assert run.error == "The backup failed." and run.error_detail is None

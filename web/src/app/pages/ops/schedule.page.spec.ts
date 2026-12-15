@@ -4,7 +4,16 @@ import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
-import type { BackupView, BrokerInfo, Job, MeView, Page, ScheduleView } from '../../api/models';
+import type {
+  BackupView,
+  BrokerInfo,
+  Job,
+  JobRunsView,
+  MeView,
+  Page,
+  ScheduleView,
+  ScheduledRunView,
+} from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
@@ -23,6 +32,7 @@ import {
   localWhen,
   nextTickDelay,
   schedulerState,
+  startedBy,
 } from './schedule.page';
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
@@ -88,6 +98,25 @@ const SCHEDULE: ScheduleView = {
       finished_at: '2026-09-24T20:45:30Z',
       detail: null,
       error: 'broker down',
+    },
+  ],
+};
+
+/** The trading run's history: one Run now by an admin that failed. */
+const TICK_HISTORY: JobRunsView = {
+  job: 'tick',
+  action: 'tick',
+  runs: [
+    {
+      ...SCHEDULE.recent[1],
+      id: 'h1',
+      run_key: 'manual:2026-09-24T20:45:00Z',
+      origin: 'run_now',
+      actor: 'admin',
+      actor_name: 'Ada Admin',
+      duration_seconds: 29,
+      error: 'The trading run could not reach the broker.',
+      error_detail: 'ConnectionError: gateway 127.0.0.1:4002 refused',
     },
   ],
 };
@@ -231,9 +260,21 @@ describe('SchedulePage', () => {
       list.flush(backupPage());
     }
     await settle();
+    if (schedule.jobs.length) {
+      (await nextRequest(http, `/api/schedule/jobs/${schedule.jobs[0].name}/runs`)).flush(
+        schedule.jobs[0].name === 'tick' ? TICK_HISTORY : { ...TICK_HISTORY, runs: [] },
+      );
+    }
+    await settle();
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // A schedule reload can ask for the picked job's history again.
+    for (const r of http.match((x) => x.url.startsWith('/api/schedule/jobs/'))) {
+      r.flush({ ...TICK_HISTORY, runs: [] });
+    }
+    http.verify();
+  });
 
   describe('as an admin', () => {
     beforeEach(() => setup(ADMIN));
@@ -283,6 +324,29 @@ describe('SchedulePage', () => {
       expect(runs.textContent).toContain('Done');
       expect(runs.textContent).toContain('Failed');
       expect(el.textContent).not.toMatch(/\bsucceeded\b/i);
+    });
+
+    it("lists one job's last runs with who started them and the admin details", async () => {
+      const history = el.querySelector('[aria-labelledby="history-title"]')!;
+      expect(history.querySelector('caption')?.textContent).toContain(
+        'The last 1 runs of the trading run',
+      );
+      expect(history.textContent).toContain('Run now by Ada Admin');
+      expect(history.textContent).toContain('Failed');
+      history.querySelector<HTMLButtonElement>('.row-toggle')?.click();
+      fixture.detectChanges();
+      expect(history.textContent).toContain('The trading run could not reach the broker.');
+      expect(history.textContent).toContain('gateway 127.0.0.1:4002 refused');
+
+      const picker = history.querySelector<HTMLSelectElement>('#history-job')!;
+      picker.value = 'health';
+      picker.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      const req = await nextRequest(http, '/api/schedule/jobs/health/runs');
+      expect(req.request.urlWithParams).toContain('limit=30');
+      req.flush({ job: 'health', action: 'health', runs: [] });
+      await settle();
+      expect(history.textContent).toContain('This job has not run yet.');
     });
 
     it('names a checked backup by when it was made, not by its id', async () => {
@@ -622,6 +686,24 @@ describe('SchedulePage', () => {
       expect(outcome.textContent).toContain('The data in use was not touched.');
       expect(outcome.querySelectorAll('ol li').length).toBe(2);
       expect(success).toHaveBeenCalledWith('Restored the backup into a new folder.');
+      expect(outcome.querySelector('.copy-gap')).toBeNull();
+    });
+
+    it('warns when the backup copied its two stores far apart', async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label^="Restore the backup from"]')!.click();
+      (await nextRequest(http, `/api/backups/${BACKUP.id}/restore`, 'POST')).flush(
+        backupJob({ id: 'job_r', kind: 'backup_restore', status: 'queued' }),
+      );
+      (await nextRequest(http, '/api/backups/restores/job_r/result')).flush({
+        backup_id: BACKUP.id,
+        data_dir: '/data/restores/r1',
+        next_steps: [],
+        lake_migrations_applied: [],
+        state_migrations_applied: [],
+        copy_gap_minutes: 12,
+      });
+      await settle();
+      expect(el.querySelector('.copy-gap')!.textContent).toContain('copied 12 minutes apart');
     });
 
     it('does nothing when the step-up is cancelled', async () => {
@@ -679,6 +761,21 @@ describe('nextTickDelay', () => {
 
   it('follows the soonest change across jobs', () => {
     expect(nextTickDelay([job(2 * 3_600_000 + 30_000), job(10_700)], NOW)).toBe(700);
+  });
+});
+
+describe('startedBy', () => {
+  const run = (over: Partial<ScheduledRunView>) =>
+    ({ origin: 'schedule', catch_up: false, actor: 'scheduler', ...over }) as ScheduledRunView;
+
+  it('names the schedule, a catch-up, an admin and a run from outside', () => {
+    expect(startedBy(run({}))).toBe('Schedule');
+    expect(startedBy(run({ catch_up: true }))).toBe('Schedule, caught up');
+    expect(startedBy(run({ origin: 'run_now', actor: 'admin' }))).toBe('Run now');
+    expect(startedBy(run({ origin: 'run_now', actor: 'admin', actor_name: 'Ada' }))).toBe(
+      'Run now by Ada',
+    );
+    expect(startedBy(run({ origin: 'outside', actor: 'outside' }))).toBe('By hand');
   });
 });
 

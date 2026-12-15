@@ -499,7 +499,7 @@ class Services:
             # before recover_interrupted() and the first request.
             studio=StudioService(context, lab, runner),
             alerts=AlertService(context),
-            backups=BackupService(context, runner),
+            backups=BackupService(context, runner, pause=[backfill]),
             connections=ConnectionsAppService(context),
             notifications=NotificationsAppService(context),
             schedule=ScheduleService(context),

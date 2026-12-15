@@ -188,3 +188,120 @@ def test_a_failed_verify_is_audited_as_failed(client, settings, people, backup_i
     [row] = _audit(settings, "backup.verify")
     assert row["details"]["outcome"] == "failed"
     assert row["details"]["problems"]
+
+
+# ---- one at a time (REQ-OPS-BAK-22) ----------------------------------------------------
+
+
+def test_a_second_backup_is_refused_with_the_running_one(app, client, settings, people, tmp_path):
+    from types import SimpleNamespace
+
+    settings.backup.dir = tmp_path / "backups"
+    services = app.state.services
+    running = SimpleNamespace(id="job-running-1", kind="backup", params={}, status="running")
+    services.backups.running = lambda queued=True: running
+    ada = people["ada"]["headers"]
+    second = client.post("/api/backups", headers=ada)
+    assert second.status_code == 409, second.text
+    assert "a backup is already running" in second.json()["detail"]
+    assert "job-running-1" in second.json()["detail"]
+
+
+def test_a_restore_is_refused_while_a_backup_runs(app, client, settings, people, backup_id):
+    from types import SimpleNamespace
+
+    services = app.state.services
+    running = SimpleNamespace(id="job-b", kind="backup", params={}, status="running")
+    services.backups.running = lambda queued=True: running
+    allow_step_up(app)
+    refused = client.post(
+        f"/api/backups/{backup_id}/restore",
+        json={"confirmation": f"RESTORE {backup_id}", "reason": "check the copy"},
+        headers=people["ada"]["headers"],
+    )
+    assert refused.status_code == 409, refused.text
+    assert "job-b" in refused.json()["detail"]
+
+
+def test_a_backup_from_another_process_is_named_in_the_refusal(app, settings, tmp_path):
+    from stonks.app.errors import ConflictError
+    from stonks.ops.one_at_a_time import exclusive
+
+    settings.backup.dir = tmp_path / "backups"
+    with (
+        exclusive(settings.backup.dir, "backup", "stonks-20261215T050000Z"),
+        pytest.raises(ConflictError, match="stonks-20261215T050000Z"),
+    ):
+        app.state.services.backups.run(actor="user:ada")
+    [row] = _audit(settings, "backup.create")
+    assert row["details"]["outcome"] == "failed"
+
+
+def test_the_deploy_backup_goes_on_behind_one_that_only_waits(app, settings, tmp_path):
+    from types import SimpleNamespace
+
+    settings.backup.dir = tmp_path / "backups"
+    services = app.state.services
+    waiting = SimpleNamespace(id="job-q", kind="backup", params={}, status="queued")
+    services.backups.running = lambda queued=True: waiting if queued else None
+    job = services.backups.submit(during_drain=True, actor="service:deployer")
+    assert job.id != "job-q"
+
+
+# ---- the backfill pauses for a backup or a restore (REQ-OPS-XC-14) ---------------------
+
+
+class _Pausable:
+    def __init__(self, running: bool = True) -> None:
+        self.running = running
+        self.calls: list[str] = []
+
+    def hold(self, holder: str) -> bool:
+        self.calls.append(f"hold {holder}")
+        return self.running
+
+    def release(self, holder: str) -> None:
+        self.calls.append(f"release {holder}")
+
+
+def test_a_backup_pauses_the_backfill_and_resumes_it_after(app, settings, tmp_path):
+    settings.backup.dir = tmp_path / "backups"
+    services = app.state.services
+    work = _Pausable()
+    services.backups._pause = [work]
+    services.backups.run(actor="user:ada")
+    assert work.calls == ["hold backup", "release backup"]
+
+
+def test_a_failed_backup_still_resumes_the_backfill(app, settings, tmp_path, monkeypatch):
+    from stonks.ops import disk
+
+    settings.backup.dir = tmp_path / "backups"
+    monkeypatch.setattr(disk, "disk_space", lambda p: disk.DiskSpace(total=10**12, free=10))
+    services = app.state.services
+    work, idle = _Pausable(), _Pausable(running=False)
+    services.backups._pause = [work, idle]
+    with pytest.raises(Exception, match="not enough free space"):
+        services.backups.run(actor="user:ada")
+    assert work.calls == ["hold backup", "release backup"]
+    assert idle.calls == ["hold backup"]  # it was not running: left alone
+
+
+def test_a_restore_pauses_the_backfill_and_warns_of_far_apart_copies(app, settings, backup_id):
+    import json
+
+    services = app.state.services
+    work = _Pausable()
+    services.backups._pause = [work]
+    manifest_path = Path(settings.backup.dir) / backup_id / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["copied_at"] = {
+        "state": "2026-12-15T05:00:00+00:00",
+        "lake": "2026-12-15T05:20:00+00:00",
+    }
+    manifest_path.write_text(json.dumps(manifest))
+    view = services.backups.restore(backup_id, actor="user:ada")
+    assert work.calls == ["hold restore", "release restore"]
+    [warning] = view.warnings
+    assert "20 minutes apart" in warning
+    assert view.copy_gap_minutes == 20

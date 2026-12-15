@@ -53,9 +53,11 @@ from stonks.ops.backup import (
     LAKE_FILE,
     STATE_FILE,
     DataPaths,
+    copy_gap,
     read_manifest,
     verify_backup,
 )
+from stonks.ops.one_at_a_time import OperationBusyError, exclusive
 from stonks.store import lake as lake_module
 from stonks.store import state as state_module
 from stonks.store.lake import DuckDBLake
@@ -78,6 +80,30 @@ class RestoreError(RuntimeError):
     unless the message says otherwise."""
 
 
+class RestoreBusyError(RestoreError, OperationBusyError):
+    """Another backup or restore runs in the backups folder
+    (REQ-OPS-BAK-22). ``running`` names it."""
+
+
+#: A restore warns when the state DB and the lake of a backup were copied
+#: further apart than this (REQ-OPS-BAK-24).
+COPY_GAP_WARN_SECONDS = 5 * 60
+
+
+def copy_gap_warning(manifest: dict[str, Any]) -> str | None:
+    """The warning a restore gives when the backup's two stores were
+    copied more than :data:`COPY_GAP_WARN_SECONDS` apart, else ``None``."""
+    gap = copy_gap(manifest)
+    if gap is None or gap <= COPY_GAP_WARN_SECONDS:
+        return None
+    minutes = gap / 60
+    return (
+        f"the state DB and the lake in this backup were copied {minutes:.0f} minutes apart, "
+        "so orders and runs in the state may point at bars the lake does not have yet. "
+        "Check the latest orders against their bars after the restore."
+    )
+
+
 @dataclass
 class RestoreResult:
     backup: Path
@@ -87,6 +113,8 @@ class RestoreResult:
     state_migrations_applied: list[int] = field(default_factory=list)
     #: Sessions ended, deletions replayed and books halted.
     secured: AfterRestore = field(default_factory=AfterRestore)
+    #: Things the person restoring should check (REQ-OPS-BAK-24).
+    warnings: list[str] = field(default_factory=list)
 
 
 def restore_backup(
@@ -99,6 +127,18 @@ def restore_backup(
     settings: Any | None = None,
 ) -> RestoreResult:
     backup = Path(backup)
+    with exclusive(backup.parent, "restore", backup.name, busy=RestoreBusyError, now=now):
+        return _restore(backup, target, force, now, deletions_from, settings)
+
+
+def _restore(
+    backup: Path,
+    target: DataPaths,
+    force: bool,
+    now: datetime | None,
+    deletions_from: Path | None,
+    settings: Any | None,
+) -> RestoreResult:
     _refuse_while_engine_runs(settings, target)
     report = verify_backup(backup)
     if not report.ok:
@@ -118,6 +158,10 @@ def restore_backup(
     stamp = stamped.strftime("%Y%m%dT%H%M%SZ")
     taken = _taken_at(manifest)
     result = RestoreResult(backup=backup, target=target)
+    warning = copy_gap_warning(manifest)
+    if warning:
+        result.warnings.append(warning)
+        _log.warning("restore.copy_gap", backup=str(backup), gap_seconds=copy_gap(manifest))
     moved: list[tuple[Path, Path]] = []
     try:
         for path in occupied:

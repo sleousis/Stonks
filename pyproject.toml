@@ -62,6 +62,8 @@ forecasters = ["stonks[chronos,timesfm,kronos]"]
 # Windows install builds its own small venv from
 # deploy/monitor/windows/requirements.txt; this extra is for a checkout.
 monitor = ["nvidia-ml-py>=13.620.70"]
+# The SFTP store for off-machine backups (REQ-OPS-BAK-14, docs/operations.md).
+sftp = ["paramiko>=3.5"]
 
 [project.scripts]
 stonks = "stonks.cli:main"

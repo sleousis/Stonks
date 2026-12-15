@@ -167,6 +167,15 @@ def _without_raw_errors(value: Any) -> Any:
     return value
 
 
+#: Who started a run: the scheduler, an admin's Run now, or someone outside
+#: the scheduler (a trading run from Orders, the API or the CLI).
+RunActor = Literal["scheduler", "admin", "outside"]
+
+#: How many runs of one job its history shows (REQ-OPS-SCHED-23).
+JOB_RUNS_DEFAULT = 30
+JOB_RUNS_MAX = 100
+
+
 class ScheduledRunView(BaseModel):
     id: str
     job_name: str
@@ -181,17 +190,93 @@ class ScheduledRunView(BaseModel):
     started_at: UtcDatetime
     finished_at: UtcDatetime | None
     detail: dict[str, Any] | None
+    #: The plain sentence of a failed run, for everyone.
     error: str | None
     origin: RunOrigin = "schedule"
+    #: Seconds from start to end (null while it runs).
+    duration_seconds: float | None = None
+    actor: RunActor = "scheduler"
+    #: The admin who pressed Run now. Admins only.
+    actor_name: str | None = None
+    #: The raw error behind ``error``. Admins only.
+    error_detail: str | None = None
 
     @classmethod
     def of(cls, r: RunRecord, *, admin: bool = False) -> ScheduledRunView:
         """``admin`` keeps the raw errors a job left in its detail."""
-        fields = {f: getattr(r, f) for f in cls.model_fields if f != "origin"}
+        fields = {f: getattr(r, f) for f in _RECORD_FIELDS}
+        raw = (r.detail or {}).get(RAW_ERROR_KEY) if isinstance(r.detail, dict) else None
         if not admin:
             fields["detail"] = _without_raw_errors(fields["detail"])
-        origin: RunOrigin = "run_now" if r.run_key.startswith(MANUAL_PREFIX) else "schedule"
-        return cls(**fields, origin=origin)
+        manual = r.run_key.startswith(MANUAL_PREFIX)
+        origin: RunOrigin = "run_now" if manual else "schedule"
+        duration = (
+            max(0.0, (r.finished_at - r.started_at).total_seconds()) if r.finished_at else None
+        )
+        return cls(
+            **fields,
+            origin=origin,
+            duration_seconds=duration,
+            actor="admin" if manual else "scheduler",
+            error_detail=str(raw) if admin and raw else None,
+        )
+
+
+_RECORD_FIELDS = tuple(
+    f
+    for f in ScheduledRunView.model_fields
+    if f not in ("origin", "duration_seconds", "actor", "actor_name", "error_detail")
+)
+
+
+class JobRunsView(BaseModel):
+    """One job's last runs, newest first (REQ-OPS-SCHED-23)."""
+
+    job: str
+    action: str
+    runs: list[ScheduledRunView]
+
+
+def people_words(state: Any, views: list[ScheduledRunView], *, admin: bool) -> None:
+    """Fill in who started each Run now and, for a run that waited on an
+    app job, that job's plain error sentence. Admins also get the raw error
+    (``error_detail``) and the admin's name. Changes ``views`` in place."""
+    job_ids = sorted(
+        {
+            str(v.detail["job_id"])
+            for v in views
+            if v.status == "failed" and isinstance(v.detail, dict) and v.detail.get("job_id")
+        }
+    )
+    if job_ids:
+        marks = ", ".join("?" * len(job_ids))
+        rows = state.sql(f"SELECT id, error, error_detail FROM jobs WHERE id IN ({marks})", job_ids)
+        errors = {r["id"]: (r["error"], r["error_detail"]) for r in rows}
+        for v in views:
+            job_id = v.detail.get("job_id") if isinstance(v.detail, dict) else None
+            if v.status != "failed" or job_id not in errors:
+                continue
+            plain, raw = errors[job_id]
+            if admin:
+                v.error_detail = raw or v.error_detail or (v.error if v.error != plain else None)
+            if plain:
+                v.error = plain
+    manual = sorted({v.run_key for v in views if v.origin == "run_now"})
+    if not manual:
+        return
+    marks = ", ".join("?" * len(manual))
+    rows = state.sql(
+        "SELECT a.actor, json_extract(a.details_json, '$.run_key') AS run_key,"
+        " u.display_name FROM audit_log a"
+        " LEFT JOIN users u ON a.actor = 'user:' || u.id"
+        " WHERE a.action = 'schedule.run_now'"
+        f" AND json_extract(a.details_json, '$.run_key') IN ({marks})",
+        manual,
+    )
+    names = {r["run_key"]: r["display_name"] or r["actor"] for r in rows}
+    for v in views:
+        if admin and v.run_key in names:
+            v.actor_name = str(names[v.run_key])
 
 
 #: ``tick_runs.status`` in the scheduled runs' words.
@@ -242,6 +327,12 @@ def outside_trading_runs(state: Any, *, job_name: str, limit: int) -> list[Sched
                 detail=detail,
                 error=summary.get("error"),
                 origin="outside",
+                actor="outside",
+                duration_seconds=(
+                    max(0.0, (_utc_datetime(row["finished_at"]) - started).total_seconds())
+                    if row["finished_at"]
+                    else None
+                ),
             )
         )
     return views
@@ -496,6 +587,7 @@ class ScheduleService:
         recent = sorted(
             recent + self._outside_runs(jobs, limit), key=lambda r: r.started_at, reverse=True
         )[:limit]
+        self._people_words(recent, admin=admin)
         return ScheduleView(
             backend=resolve_backend(self.config, os.environ),
             hosted=self.hosting(),
@@ -505,6 +597,37 @@ class ScheduleService:
             market=self.market_sessions(now),
             missed_trading_run=self._missed_trading_run(specs, jobs, store, now),
         )
+
+    def job_runs(
+        self, job: str, *, limit: int = JOB_RUNS_DEFAULT, admin: bool = False
+    ) -> JobRunsView:
+        """The last ``limit`` runs of ``job`` with their state, start,
+        duration, who started them and the plain error; admins also get
+        the raw error (REQ-OPS-SCHED-23)."""
+        spec = next((s for s in self._specs() if s.name == job), None)
+        if spec is None:
+            raise NotFoundError(f"no scheduled job {job!r}")
+        limit = max(1, min(limit, JOB_RUNS_MAX))
+        runs = [
+            ScheduledRunView.of(r, admin=admin)
+            for r in self._store().recent(job_name=job, limit=limit)
+        ]
+        if spec.action == "tick":
+            outside = self._outside_runs([], limit)
+            runs = [
+                *runs,
+                *(r.model_copy(update={"job_name": job}) for r in outside),
+            ]
+            runs = sorted(runs, key=lambda r: r.started_at, reverse=True)[:limit]
+        self._people_words(runs, admin=admin)
+        return JobRunsView(job=job, action=spec.action, runs=runs)
+
+    def _people_words(self, views: list[ScheduledRunView], *, admin: bool) -> None:
+        try:
+            with self._ctx.state() as state:
+                people_words(state, views, admin=admin)
+        except Exception as exc:  # the runs still show, with what they hold
+            _log.warning("schedule.people_words_failed", error_type=type(exc).__name__)
 
     def _missed_trading_run(
         self, specs: list[JobSpec], jobs: list[ScheduledJobView], store: RunStore, now: datetime
