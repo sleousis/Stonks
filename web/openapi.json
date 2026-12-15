@@ -15106,6 +15106,93 @@
         "title": "ForecastModelView",
         "type": "object"
       },
+      "ForecasterInfo": {
+        "description": "A forecasting model the lab can run (REQ-ADV-FCAST-12).",
+        "properties": {
+          "cutoff": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "inputs": {
+            "enum": [
+              "closes",
+              "ohlcv"
+            ],
+            "title": "Inputs",
+            "type": "string"
+          },
+          "install_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Install Hint"
+          },
+          "installed": {
+            "title": "Installed",
+            "type": "boolean"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pretrained": {
+            "title": "Pretrained",
+            "type": "boolean"
+          },
+          "weights_cached": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights Cached"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "licence",
+          "cutoff",
+          "inputs",
+          "pretrained",
+          "installed",
+          "install_hint",
+          "weights_cached"
+        ],
+        "title": "ForecasterInfo",
+        "type": "object"
+      },
       "FundCoverage": {
         "properties": {
           "age_days": {
@@ -88855,6 +88942,87 @@
           }
         ],
         "summary": "Get Lab Ensure Result",
+        "tags": [
+          "lab"
+        ]
+      }
+    },
+    "/api/lab/forecasters": {
+      "get": {
+        "description": "Every forecasting model a lab run can name in ``model``: licence,\ncutoff, inputs (closes or OHLCV), whether it is installed on this\nserver and whether its weights are in the local cache.",
+        "operationId": "listLabForecasters",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ForecasterInfo"
+                  },
+                  "title": "Response Listlabforecasters",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Lab Forecasters",
         "tags": [
           "lab"
         ]

@@ -523,6 +523,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/lab/backtests/{job_id}/result` | Get Backtest Result | sign-in |  | [BacktestResult](#backtestresult) |
 | GET | `/api/lab/cost-models` | List Cost Models | sign-in |  | list[[CostModelPreset](#costmodelpreset)] |
 | GET | `/api/lab/ensure/{job_id}/result` | Get Lab Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
+| GET | `/api/lab/forecasters` | List Lab Forecasters | sign-in |  | list[[ForecasterInfo](#forecasterinfo)] |
 | GET | `/api/lab/ledger` | List Ledger Runs | `lab.run` |  | [CursorPage_LedgerRunView_](#cursorpage_ledgerrunview_) |
 | GET | `/api/lab/ledger/{run_id}` | Get Ledger Run | `lab.run` |  | [LedgerRunDetail](#ledgerrundetail) |
 | GET | `/api/lab/lockbox` | Get Lockbox | `data.read` |  | [LockboxView](#lockboxview) |
@@ -4234,6 +4235,22 @@ A current report (8-K) a company filed (roadmap 23.13).
 |-------|------|----------|-------------|
 | `description` | string | yes |  |
 | `name` | string | yes |  |
+
+### ForecasterInfo
+
+A forecasting model the lab can run (REQ-ADV-FCAST-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cutoff` | date \| null | yes |  |
+| `description` | string | yes |  |
+| `inputs` | "closes" \| "ohlcv" | yes |  |
+| `install_hint` | string \| null | yes |  |
+| `installed` | boolean | yes |  |
+| `licence` | string \| null | yes |  |
+| `name` | string | yes |  |
+| `pretrained` | boolean | yes |  |
+| `weights_cached` | boolean \| null | yes |  |
 
 ### FundCoverage
 

@@ -4991,6 +4991,22 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Every forecasting model a lab run can name in model: licence, cutoff, inputs (closes or OHLCV), whether it is installed on this server and whether its weights are in the local cache.",
+      "input_schema": {
+        "properties": {},
+        "title": "toolArguments",
+        "type": "object"
+      },
+      "name": "list_forecasters",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Halts you can see, newest first: Stop trading, circuit-breaker\ntrips (month loss, week loss, latched drawdown) and the operational\nhalt. By default only those in force today.",
       "input_schema": {
         "properties": {

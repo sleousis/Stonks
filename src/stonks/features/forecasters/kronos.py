@@ -115,13 +115,17 @@ class _Kronos(PretrainedForecaster):
         if reason is not None:
             raise ModelUnavailableError(reason)
 
+    def weight_ids(self) -> tuple[str, ...]:
+        return (self.model_id, self.tokenizer_name)
+
     def _load(self) -> Any:
         root = _repo(self.repo_path)
         assert root is not None  # checked by _require
         package = _load_package(root)
-        kw = {"local_files_only": self.local_files_only}
-        tokenizer = package.KronosTokenizer.from_pretrained(self.tokenizer_name, **kw)
-        model = package.Kronos.from_pretrained(self.model_id, **kw)
+        tokenizer = package.KronosTokenizer.from_pretrained(
+            self.tokenizer_name, **self._hub_options(self.tokenizer_name)
+        )
+        model = package.Kronos.from_pretrained(self.model_id, **self._hub_options(self.model_id))
         return package.KronosPredictor(
             model, tokenizer, device=self.device, max_context=self.max_context
         )

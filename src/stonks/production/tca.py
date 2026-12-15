@@ -298,9 +298,12 @@ def annotate_orders(
     target_weights: Mapping[str, float] | None = None,
     volumes: Mapping[str, float] | None = None,
     asset_classes: Mapping[str, str] | None = None,
+    notes: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
 ) -> list[Order]:
     """``orders`` with their decision price, time, context and expected cost.
-    Orders that already carry a decision keep it."""
+    Orders that already carry a decision keep it. ``notes`` (``strategy_id
+    -> ticker -> extra context``, see :func:`strategy_decision_notes`) adds
+    what a strategy kept about its signal, such as the forecast behind it."""
     out: list[Order] = []
     for order in orders:
         if order.decision_price is not None:
@@ -309,6 +312,9 @@ def annotate_orders(
         price = prices.get(order.ticker)
         decision_price = float(price) if price is not None and price > 0 else None
         context = _context(order, signals, constructor, exit_only, target_weights)
+        extra = ((notes or {}).get(order.strategy_id or "") or {}).get(order.ticker)
+        if extra:
+            context.update({k: v for k, v in extra.items() if k not in context})
         expected = None
         if cost_model is not None and decision_price is not None:
             volume = (volumes or {}).get(order.ticker)
@@ -332,6 +338,28 @@ def annotate_orders(
                 expected_cost_bps=expected,
             )
         )
+    return out
+
+
+def strategy_decision_notes(
+    instances: Mapping[str, Any],
+) -> dict[str, dict[str, Mapping[str, Any]]]:
+    """``strategy_id -> ticker -> extra context`` from every strategy that
+    offers ``decision_notes()`` (a forecast strategy hands over the model,
+    its weights revision, the context end and when it forecast,
+    REQ-ADV-FCAST-19). A strategy whose notes fail adds none."""
+    out: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for sid, instance in instances.items():
+        hook = getattr(instance, "decision_notes", None)
+        if not callable(hook):
+            continue
+        try:
+            found = hook()
+        except Exception as exc:  # notes never block a decision
+            _log.warning("tca.decision_notes_failed", strategy_id=sid, error=str(exc))
+            continue
+        if isinstance(found, Mapping) and found:
+            out[sid] = {str(t): dict(v) for t, v in found.items() if isinstance(v, Mapping)}
     return out
 
 

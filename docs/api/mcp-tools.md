@@ -126,6 +126,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_execution_algos`](#list_execution_algos) | read | no |
 | [`list_factors`](#list_factors) | read | no |
 | [`list_fills`](#list_fills) | read | no |
+| [`list_forecasters`](#list_forecasters) | read | no |
 | [`list_halts`](#list_halts) | read | no |
 | [`list_indices`](#list_indices) | read | no |
 | [`list_ingest_runs`](#list_ingest_runs) | read | no |
@@ -1370,6 +1371,14 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `order_client_id` | string \| null | no | `null` |  |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
+
+### `list_forecasters`
+
+Every forecasting model a lab run can name in model: licence, cutoff, inputs (closes or OHLCV), whether it is installed on this server and whether its weights are in the local cache.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
 
 ### `list_halts`
 

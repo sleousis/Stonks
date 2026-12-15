@@ -125,3 +125,22 @@ def test_forecast_fan_refuses_unknown_and_pretrained_models(client, people):
     )
     assert pretrained.status_code == 422
     assert "lab" in json.dumps(pretrained.json())
+
+
+def test_the_lab_lists_every_forecaster_with_what_it_needs(client, people):
+    """REQ-ADV-FCAST-12: name, licence, cutoff, inputs and whether each is
+    installed on this server (looks only: nothing loads or downloads)."""
+    alice = people["alice"]["headers"]
+    resp = client.get("/api/lab/forecasters", headers=alice)
+    assert resp.status_code == 200, resp.text
+    rows = {r["name"]: r for r in resp.json()}
+    assert {"theta", "ets", "chronos_bolt", "kronos_small"} <= set(rows)
+    theta = rows["theta"]
+    assert theta["installed"] is True and theta["install_hint"] is None
+    assert (theta["licence"], theta["cutoff"], theta["weights_cached"]) == (None, None, None)
+    assert theta["inputs"] == "closes" and theta["pretrained"] is False
+    bolt = rows["chronos_bolt"]
+    assert (bolt["licence"], bolt["cutoff"]) == ("Apache-2.0", "2024-11-25")
+    assert bolt["pretrained"] is True and isinstance(bolt["weights_cached"], bool)
+    assert bolt["installed"] is (bolt["install_hint"] is None)
+    assert rows["kronos_small"]["inputs"] == "ohlcv"

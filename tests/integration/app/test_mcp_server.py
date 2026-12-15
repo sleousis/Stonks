@@ -176,6 +176,7 @@ READ_TOOLS = {
     "list_survival_presets",
     "list_lab_objectives",
     "list_lab_tuners",
+    "list_forecasters",
     "get_studio_capabilities",
     "get_chart",
     "compare_tickers",

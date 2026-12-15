@@ -41,6 +41,56 @@ class ForecastModelView(BaseModel):
     description: str
 
 
+class ForecasterInfo(BaseModel):
+    """A forecasting model the lab can run (REQ-ADV-FCAST-12)."""
+
+    name: str
+    description: str
+    #: SPDX id of the weights' licence; null for a baseline with no weights.
+    licence: str | None
+    #: The last day the model may have seen; null for baselines.
+    cutoff: date | None
+    #: ``closes`` for models that read one series, ``ohlcv`` for candles.
+    inputs: Literal["closes", "ohlcv"]
+    pretrained: bool
+    #: The model's packages are installed on this server.
+    installed: bool
+    #: Why it cannot run here, with the install command; null when it can.
+    install_hint: str | None
+    #: Its weights are in this server's model cache; null for baselines.
+    weights_cached: bool | None
+
+
+def forecaster_catalog() -> list[ForecasterInfo]:
+    """Every registered forecaster with what a person needs to pick one.
+    Looks only: no model import, no download."""
+    from stonks.features.forecasters._pretrained import PretrainedForecaster
+
+    out = []
+    for name, cls in forecaster_classes().items():
+        hint = cls.unavailable_reason()
+        cached: bool | None = None
+        if issubclass(cls, PretrainedForecaster):
+            try:
+                cached = cls(local_files_only=True).weights_reason() is None
+            except Exception:  # a model that cannot be described reads as not cached
+                cached = False
+        out.append(
+            ForecasterInfo(
+                name=name,
+                description=cls.description,
+                licence=cls.licence or None,
+                cutoff=cls.cutoff(),
+                inputs="ohlcv" if cls.reads_ohlcv else "closes",
+                pretrained=cls.pretrained,
+                installed=hint is None,
+                install_hint=hint,
+                weights_cached=cached,
+            )
+        )
+    return out
+
+
 class FanStepView(BaseModel):
     #: Bars after the last close (1 is the next bar).
     step: int

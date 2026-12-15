@@ -16,7 +16,9 @@ the same answer on today's data? It takes the stored manifest of a lab run
    shorting, fills, construction, benchmark, embargo), scores the trial's
    params with the run's objective on the train window with the seed the
    trial ran with (``lab_trials.seed``), and compares with the stored
-   score.
+   score. A forecast strategy reruns with the weights revision of each
+   model the manifest recorded (REQ-ADV-FCAST-16); when those weights are
+   not on this server it says so and does not score with other weights.
 
 The result has *moved* when the score changed by more than ``tolerance``.
 A changed fingerprint alone is reported, not judged: a restated bar that
@@ -34,6 +36,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from stonks.features.forecasters.runtime import pin_weights
 from stonks.lab.manifest import (
     changed_tables,
     code_identity_changed,
@@ -242,9 +245,15 @@ def verify(
     ran_on = manifest.get("lake_restore")
 
     current_score: float | None = None
-    if target.stored_score is not None and target.objective:
+    pins, missing = weights_pins(manifest)
+    if missing:
+        errors.append(
+            "the model weights it ran with are not on this server (" + ", ".join(missing) + ")"
+        )
+    if target.stored_score is not None and target.objective and not missing:
         try:
-            current_score = _rescore(target, lake, settings, objectives)
+            with pin_weights(pins):
+                current_score = _rescore(target, lake, settings, objectives)
         except Exception as exc:
             _log.warning("lab.verify.rescore_failed", target=target.target, error=str(exc))
             errors.append("it could not be scored again")
@@ -277,6 +286,35 @@ def verify(
         restated_tickers=len(restated),
     )
     return report
+
+
+def weights_pins(manifest: Mapping[str, Any]) -> tuple[dict[str, str], list[str]]:
+    """``(model -> revision to load, models whose recorded weights are not
+    here)`` from the manifest's ``forecasters`` block. A local weights
+    folder cannot be pinned: it must still hold the files it held."""
+    from stonks.features.forecasters._weights import cached_revision
+
+    pins: dict[str, str] = {}
+    missing: list[str] = []
+    models = manifest.get("forecasters")
+    if not isinstance(models, Mapping):
+        return pins, missing
+    for name, identity in models.items():
+        if not isinstance(identity, Mapping):
+            continue
+        model_id, revision = identity.get("model_id"), identity.get("revision")
+        if not model_id or not revision:
+            continue  # a baseline, or weights the run could not describe
+        model_id, revision = str(model_id), str(revision)
+        if revision.startswith("local-"):
+            if cached_revision(model_id) != revision:
+                missing.append(f"{name} {model_id}")
+            continue
+        if cached_revision(model_id, revision) is None:
+            missing.append(f"{name} {model_id}@{revision[:12]}")
+            continue
+        pins[str(name)] = revision
+    return pins, missing
 
 
 def _restored_since(manifest: Mapping[str, Any], lake: Any) -> str | None:

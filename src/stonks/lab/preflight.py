@@ -233,9 +233,11 @@ def forecast_unavailable_issues(
     strategy: Any, params: Mapping[str, Any] | None = None
 ) -> list[PreflightIssue]:
     """``forecast_unavailable`` errors for each model ``strategy`` may run
-    that is not installed on this machine (REQ-ADV-FCAST-8). Without this
-    the run would go on and score a strategy that never gets a forecast. An
-    unknown name is the cutoff check's to report."""
+    that is not installed on this machine (REQ-ADV-FCAST-8), or whose
+    weights are not in the local cache while downloads are off
+    (REQ-ADV-FCAST-9). Without this the run would go on and score a
+    strategy that never gets a forecast. An unknown name is the cutoff
+    check's to report."""
     if strategy is None:
         return []
     classes = forecaster_classes()
@@ -243,6 +245,8 @@ def forecast_unavailable_issues(
     for model in strategy_forecast_models(strategy, params):
         cls = classes.get(model)
         reason = cls.unavailable_reason() if cls is not None else None
+        if reason is None and cls is not None:
+            reason = _weights_reason(cls)
         if reason is not None:
             issues.append(
                 PreflightIssue(
@@ -253,6 +257,23 @@ def forecast_unavailable_issues(
                 )
             )
     return issues
+
+
+def _weights_reason(cls: Any) -> str | None:
+    """Why a pretrained model's weights cannot load here with downloads
+    off; ``None`` for baselines, with downloads on, or when they are here."""
+    from stonks.features.forecasters._pretrained import PretrainedForecaster
+    from stonks.features.forecasters.runtime import runtime_settings
+
+    if not (isinstance(cls, type) and issubclass(cls, PretrainedForecaster)):
+        return None
+    if runtime_settings().download_weights:
+        return None
+    try:
+        return cls(local_files_only=True).weights_reason()
+    except Exception as exc:  # a model that cannot be described: let the run say
+        _log.warning("lab.preflight.weights_check_failed", model=cls.name, error=str(exc))
+        return None
 
 
 def forecast_cutoff_issues(

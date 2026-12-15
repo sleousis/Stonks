@@ -216,7 +216,12 @@ from stonks.production.shadow import (
 from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
-from stonks.production.tca import annotate_orders, decision_values, tca_recorded
+from stonks.production.tca import (
+    annotate_orders,
+    decision_values,
+    strategy_decision_notes,
+    tca_recorded,
+)
 from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
 from stonks.production.tick_lock import tick_lock
 from stonks.production.tickets import (
@@ -1837,6 +1842,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         target_weights=pipeline.target_book.weights,
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
+        notes=strategy_decision_notes(signal_set.instances),
     )
     open_conflicts: list[dict[str, str]] = []
     if external:

@@ -528,6 +528,15 @@ cli = "stonks lab tuners"
 mcp = "list_lab_tuners"
 
 [[capability]]
+id = "lab.forecasters"
+domain = "lab"
+title = "Forecasting model catalog: licence, cutoff, inputs and what is installed here"
+routes = ["GET /api/lab/forecasters"]
+console = "listLabForecasters"
+cli = "stonks lab forecasters"
+mcp = "list_forecasters"
+
+[[capability]]
 id = "lab.survival_presets"
 domain = "lab"
 title = "Survival presets"

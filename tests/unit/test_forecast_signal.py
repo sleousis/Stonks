@@ -108,3 +108,48 @@ def test_runs_end_to_end_with_the_baseline(lake):
     assert np.isfinite(
         [s.extract_features(t, _last_day(lake), lake).values["forecast_return"] for t in TICKERS]
     ).all()
+
+
+# ---- the forecast behind a decision (REQ-ADV-FCAST-19, FCAST-17) ----------------------
+
+
+def test_each_forecast_is_kept_for_the_decision_it_feeds(lake, monkeypatch):
+    s = ForecastSignal({"horizon": 1, "context_bars": 32})
+    monkeypatch.setattr(s, "_model", ArForecaster(phi=0.5))
+    day = _last_day(lake)
+    for t in TICKERS:
+        s.estimate_return(t, day, lake)
+    notes = s.decision_notes()
+    assert set(notes) == set(TICKERS)
+    note = notes["F00"]["forecast"]
+    assert set(note) == {
+        "model",
+        "model_id",
+        "weights_revision",
+        "context_end",
+        "made_at",
+        "horizon",
+        "forecast_return",
+        "prob_up",
+    }
+    assert pd.Timestamp(note["context_end"]).date() <= day
+    assert note["horizon"] == 1 and note["made_at"]
+    # a later decision date starts afresh
+    earlier = pd.bdate_range("2023-01-02", periods=300)[200].date()
+    s.estimate_return("F01", earlier, lake)
+    assert set(s.decision_notes()) == {"F01"}
+
+
+def test_the_forecast_strategy_counts_its_batches_on_the_job(lake, monkeypatch):
+    from stonks.core.progress import ProgressTracker, tracking
+
+    s = ForecastSignal({"horizon": 1, "context_bars": 32})
+    monkeypatch.setattr(s, "_model", ArForecaster(phi=0.5))
+    tracker = ProgressTracker(label="Lab run")
+    tracker.start()
+    with tracking(tracker):
+        for t in TICKERS:
+            s.estimate_return(t, _last_day(lake), lake)
+    assert s._progress is not None and s._progress.batches == len(TICKERS)
+    assert "forecast batch 3 (F02)" in str(tracker.snapshot())
+    assert s.__getstate__()["_progress"] is None

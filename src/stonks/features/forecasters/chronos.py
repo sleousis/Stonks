@@ -43,7 +43,7 @@ class _Chronos(PretrainedForecaster):
         from chronos import BaseChronosPipeline  # pyright: ignore[reportMissingImports]
 
         return BaseChronosPipeline.from_pretrained(
-            self.model_id, device_map=self.device, local_files_only=self.local_files_only
+            self.model_id, device_map=self.device, **self._hub_options(self.model_id)
         )
 
     def predict_batch(

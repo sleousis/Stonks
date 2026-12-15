@@ -106,8 +106,14 @@ def _fake_torch():
     return torch
 
 
-def test_chronos_glue_maps_the_pipeline_output(monkeypatch):
+def test_chronos_glue_maps_the_pipeline_output(monkeypatch, tmp_path):
     calls = {}
+    # cache-only loading needs the weights on disk: a fake cache entry
+    repo = tmp_path / "models--amazon--chronos-bolt-small"
+    (repo / "snapshots" / ("a" * 40)).mkdir(parents=True)
+    (repo / "refs").mkdir()
+    (repo / "refs" / "main").write_text("a" * 40)
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
 
     class Pipeline:
         @classmethod

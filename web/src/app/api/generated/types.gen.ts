@@ -8218,6 +8218,50 @@ export type ForecastModelView = {
 };
 
 /**
+ * ForecasterInfo
+ *
+ * A forecasting model the lab can run (REQ-ADV-FCAST-12).
+ */
+export type ForecasterInfo = {
+    /**
+     * Cutoff
+     */
+    cutoff: string | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Inputs
+     */
+    inputs: 'closes' | 'ohlcv';
+    /**
+     * Install Hint
+     */
+    install_hint: string | null;
+    /**
+     * Installed
+     */
+    installed: boolean;
+    /**
+     * Licence
+     */
+    licence: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Pretrained
+     */
+    pretrained: boolean;
+    /**
+     * Weights Cached
+     */
+    weights_cached: boolean | null;
+};
+
+/**
  * FundCoverage
  */
 export type FundCoverage = {
@@ -47033,6 +47077,49 @@ export type GetLabEnsureResultResponses = {
 };
 
 export type GetLabEnsureResultResponse = GetLabEnsureResultResponses[keyof GetLabEnsureResultResponses];
+
+export type ListLabForecastersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/lab/forecasters';
+};
+
+export type ListLabForecastersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListLabForecastersError = ListLabForecastersErrors[keyof ListLabForecastersErrors];
+
+export type ListLabForecastersResponses = {
+    /**
+     * Response Listlabforecasters
+     *
+     * Successful Response
+     */
+    200: Array<ForecasterInfo>;
+};
+
+export type ListLabForecastersResponse = ListLabForecastersResponses[keyof ListLabForecastersResponses];
 
 export type ListLedgerRunsData = {
     body?: never;
