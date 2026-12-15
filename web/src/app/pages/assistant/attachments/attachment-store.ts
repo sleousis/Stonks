@@ -16,7 +16,7 @@ import {
   UploadRefused,
 } from '../../../api/assistant-attachments.service';
 import { ConnectivityService } from '../../../core/pwa/connectivity.service';
-import type { AttachmentChip, AttachmentsPort, ChipKind } from '../contracts';
+import type { AttachmentChip, AttachmentRef, AttachmentsPort, ChipKind } from '../contracts';
 import { type AttachmentLimits, DEFAULT_LIMITS } from '../shell/models';
 import { SNIFF_BYTES, type Sniffed, checkFile, sniff } from './limits';
 import {
@@ -164,23 +164,27 @@ export class AttachmentStore implements AttachmentsPort {
     return ready.map((e) => e.chip.attachmentId!);
   }
 
-  restore(key: string, attachmentIds: readonly string[]): void {
+  restore(key: string, attachmentIds: readonly string[], refs?: readonly AttachmentRef[]): void {
     const tray = this.tray(key);
     const have = new Set(tray().map((e) => e.chip.attachmentId));
+    const named = new Map((refs ?? []).map((r) => [r.id, r]));
     const back: Entry[] = attachmentIds
       .filter((id) => !have.has(id))
       .map((id) => {
         const seen = this.known.get(id);
+        const ref = named.get(id);
         const chip: AttachmentChip = seen
           ? { ...seen, state: 'ready', progress: undefined }
           : {
               id,
               attachmentId: id,
-              kind: 'text',
-              name: t('Attachment'),
-              sizeBytes: 0,
+              kind: ref?.kind ?? 'text',
+              name: ref?.name || t('Attachment'),
+              sizeBytes: ref?.sizeBytes ?? 0,
               state: 'ready',
               seenByModel: true,
+              // a stored file's thumbnail, served to its owner only (CHAT-ATT-7)
+              ...(ref?.kind === 'image' ? { thumbnailUrl: this.api.contentUrl(id, 'thumb') } : {}),
             };
         return { chip, file: null, ctrl: null };
       });
