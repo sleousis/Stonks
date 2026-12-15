@@ -1414,9 +1414,9 @@ mcp = { limited = "public page for people without an account; get_schedule carri
 [[capability]]
 id = "schedule.read"
 domain = "ops"
-title = "Schedule: jobs, next and last run, market session"
-routes = ["GET /api/schedule"]
-console = "getSchedule"
+title = "Schedule: jobs, next and last run, market session, and one job's run history"
+routes = ["GET /api/schedule", "GET /api/schedule/jobs/{job}/runs"]
+console = ["getSchedule", "getScheduledJobRuns"]
 cli = ["stonks schedule next", "stonks schedule runs"]
 mcp = "get_schedule"
 
