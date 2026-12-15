@@ -311,7 +311,7 @@ outside `shared/chart/lightweight-chart-engine.ts`.
 Series: `{ id, label, kind: 'line' | 'area', color: 'brass' | 'primary' | 'gain' | 'loss' | 'muted' | 'violet', pane?: 0 | 1, format?: 'money' | 'percent' | 'number', points: { time, value }[] }`.
 `time` is `YYYY-MM-DD` for daily data or an ISO timestamp. Equity is a
 `primary` line in pane 0 (`brass` only for a live portfolio); drawdown is a `loss` area in pane 1. Comparison lines (other strategies on the shadow chart) use `violet`, never amber or brass. Always pass a one or two
-sentence `summary` (the canvas is invisible to screen readers). Tests use
+sentence `summary` with the key figures (the canvas is invisible to screen readers). The input is required. Tests use
 `provideFakeChart()` from `src/testing/fake-chart.ts`.
 
 With a benchmark, the strategy and the benchmark share pane 0, both rebased
@@ -2280,11 +2280,14 @@ Use the mixins (`@use 'breakpoints' as bp;` then `@include bp.phone { … }`,
   so set a sensible `initialSort`.
 - **Charts** size to their container (plot height is 80% on phones); the legend
   shows values at the crosshair (tap and hold), and vertical swipes scroll the
-  page, not the chart.
+  page, not the chart. Under the plot, Earlier, Later, Zoom in, Zoom out and Show
+  all do what a drag or a pinch does (`shared/chart/chart-view.ts`).
 - **Touch:** every control is at least 44×44px on phones and coarse pointers
   (`.btn`, `.input`, `.check` do this already; custom controls use
   `--touch-min`). No hover-only information: anything in a hover state must
-  also be visible or reachable by tap and keyboard.
+  also be visible or reachable by tap and keyboard. `scripts/check-pointer.mjs`
+  in the lint lists every drag and hover with its other way, and fails a new
+  one that is not listed.
 - **Dialogs** (confirm) become full-screen sheets with the actions at the
   bottom. A sheet with one short question (`docked`, such as the reason for a
   reject) is a bottom sheet as tall as its content; the More sheet is a modal `<dialog>`. Content clears the bottom nav
@@ -2300,8 +2303,7 @@ Checked by hand in Chromium (Playwright) at 375×812, 390×844, 820×1000 and
 scroll) and every visible button and link at least 44px tall on phones:
 
 
-Repeat the check for every new page. Playwright smoke tests (WP 5.4) will
-automate it.
+The browser tests measure this on every page ([testing](testing.md)).
 
 ## Accessibility
 
