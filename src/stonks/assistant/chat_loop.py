@@ -204,6 +204,8 @@ class TurnState:
     usage: dict[str, Any] | None = None
     #: The prompt tokens of the last model call (context use).
     last_prompt_tokens: int = 0
+    #: Answers the claim check flagged in this run (CHAT-OBS-16).
+    claims_flagged: int = 0
 
     def carry(self) -> dict[str, Any]:
         """What the second half of a paused turn must still know, as plain
@@ -768,6 +770,7 @@ class ChatTurn:
         claim = honesty.unbacked_claim(s.text, ok, writes)
         if claim is None:
             return False
+        s.claims_flagged += 1
         _log.info(
             "assistant.unbacked_claim",
             turn_id=self.input.turn_id,

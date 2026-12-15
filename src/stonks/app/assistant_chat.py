@@ -1670,6 +1670,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         decision = body.decision
         if expired and decision in ("confirm", "accept"):
             self.store.answer_interrupt(card.id, "expired_released", None)
+            # the released card no longer holds the chat (CHAT-OBS-15): the
+            # next message runs, and its history answers the open call
+            if conv.queue_hold in ("card", "question") and not self.store.open_interrupts(conv.id):
+                self._principals[principal.user_id] = principal
+                self.store.set_hold(conv.id, None)
+                self.runtime.emit_queue(conv.id)
+                self._dispatch(principal.user_id)
             raise ChatError(
                 "This card expired. Ask again to get a fresh one.", code="card_expired", status=410
             )

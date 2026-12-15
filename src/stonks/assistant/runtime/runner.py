@@ -40,6 +40,7 @@ from stonks.assistant.chat_store import ChatStore, now_iso
 from stonks.assistant.errors import Failure, classify, detail
 from stonks.assistant.errors import failure as failure_of
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.grounding import turn_grounding
 from stonks.assistant.model import ModelError, ToolCall
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.scheduler import ModelScheduler
@@ -504,6 +505,8 @@ class AssistantRuntime:
                 "model_calls": state.model_calls,
                 "tool_ms": state.tool_ms,
                 "model_digest": state.model_digest,
+                "claims_flagged": state.claims_flagged,
+                **self._grounding(plan, state),
             },
             flags={
                 "stopped": ending == "stopped",
@@ -634,6 +637,25 @@ class AssistantRuntime:
             self.metrics["load"].append(load / 1000)
         for key in ("ttft", "tps", "load"):
             del self.metrics[key][:-1000]
+
+    def _grounding(self, plan: TurnPlan, state: TurnState) -> dict[str, Any]:
+        """The turn's grounding outcome and its share of unverified numbers
+        (CHAT-OBS-2): every figure of the answer against the turn's tool
+        results and the person's own words."""
+        try:
+            msg = (
+                self.store.message(plan.user_message_id)
+                if plan.user_message_id is not None
+                else None
+            )
+            return turn_grounding(
+                state.text,
+                [p.get("result") for p in state.tool_payloads if "result" in p],
+                [msg.content] if msg is not None else [],
+            )
+        except Exception as exc:  # a figure for the trace, never a failed turn
+            _log.warning("assistant.grounding_failed", error=type(exc).__name__)
+            return {}
 
     def _release(self, plan: TurnPlan, status: str, code: str) -> None:
         try:
