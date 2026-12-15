@@ -144,6 +144,19 @@ class TcaAlertSettings(BaseModel):
     band_bps: float = Field(default=5.0, ge=0.0)
 
 
+class StopAlertSettings(BaseModel):
+    """``[production.live.stop_alert]``: tell the owner when a filled
+    real-money entry still has no stop the broker confirmed
+    (REQ-EXEC-DOWN-4). Only with protective stops on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    #: Minutes from the fill to the alert. ``live_stops`` places the stops
+    #: 30 minutes after the open, so a shorter wait would alert each day.
+    after_minutes: int = Field(default=60, ge=5, le=1440)
+
+
 class LiveSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -178,3 +191,4 @@ class LiveSettings(BaseModel):
     resume: ResumeCheckSettings = Field(default_factory=ResumeCheckSettings)
     replay: ReplaySettings = Field(default_factory=ReplaySettings)
     tca_alert: TcaAlertSettings = Field(default_factory=TcaAlertSettings)
+    stop_alert: StopAlertSettings = Field(default_factory=StopAlertSettings)

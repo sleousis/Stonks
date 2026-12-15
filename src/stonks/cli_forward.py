@@ -23,6 +23,7 @@ import os
 from collections.abc import Callable
 from typing import Any, NoReturn
 
+import click
 import typer
 from rich.console import Console
 
@@ -125,9 +126,27 @@ class RunningApp:
         _stop(f"the lake is open in the running app, and {why}", ExitCode.BUSY)
 
 
-def through_app(step: Callable[..., None]) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+def _audit_local(action: str, command: Callable[..., Any], options: dict[str, Any]) -> None:
+    """The ``audit_log`` row of a data change this process made itself
+    (REQ-QUAL-LIFT-2): the OS user, the command, its options and the reason."""
+    from stonks import cli
+    from stonks.cli_common import audit_shell, shell_reason
+
+    details = {k: str(v)[:200] for k, v in options.items() if v is not None}
+    details["reason"] = shell_reason()
+    name = command.__name__
+    audit_shell(cli._settings().state.path, action, "command", name, details)
+
+
+def through_app(
+    step: Callable[..., None], *, audit: str | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Run ``step(app, **options)`` with the command's own options when the
     command finds the lake held by the running app.
+
+    ``audit``: the action of the ``audit_log`` row to write when the work ran
+    here. Work the app does has the app's own row. A command refused for its
+    options changed nothing and gets none.
 
     The command opens the lake before it writes anything, so nothing is
     done twice: either all of it runs here, or all of it runs in the app."""
@@ -138,9 +157,23 @@ def through_app(step: Callable[..., None]) -> Callable[[Callable[..., Any]], Cal
             from stonks.store.lake import LakeLocked
 
             try:
-                return command(*args, **options)
+                result = command(*args, **options)
             except LakeLocked:
                 pass
+            except typer.Exit as exc:
+                if audit and exc.exit_code not in (ExitCode.USAGE, ExitCode.BUSY):
+                    _audit_local(audit, command, options)
+                raise
+            except click.ClickException:
+                raise
+            except Exception:
+                if audit:
+                    _audit_local(audit, command, options)
+                raise
+            else:
+                if audit:
+                    _audit_local(audit, command, options)
+                return result
             from stonks import cli
 
             with RunningApp(cli._settings()) as app:
