@@ -1,5 +1,6 @@
 import type { NoTradesView } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
+import { strategyDisplayName } from '../strategy-names';
 
 /**
  * The sentence of each reason a backtest traded nothing, in the same
@@ -37,5 +38,12 @@ export const NO_TRADE_TEXTS: Readonly<Record<NoTradesView['code'], string>> = {
 /** Why a backtest traded nothing, in the console's language. */
 export function noTradesText(view: NoTradesView): string {
   const text = NO_TRADE_TEXTS[view.code] as string | undefined;
-  return text ? t(text, view.params) : view.message;
+  if (!text) return view.message;
+  const strategy = view.params?.['strategy'];
+  // The API names a strategy by its id (`rule_based`): say it in words.
+  const params =
+    typeof strategy === 'string'
+      ? { ...view.params, strategy: strategyDisplayName(strategy) }
+      : view.params;
+  return t(text, params);
 }

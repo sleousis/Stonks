@@ -2,17 +2,18 @@ import { ChangeDetectionStrategy, Component, inject, input, resource, signal } f
 
 import { TcaService } from '../../api/tca.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { DateTimePipe } from '../../shared/format.pipes';
 
 /**
  * The earlier texts of an order note (REQ-BOOKS-TCA-12): an edit adds a
  * version and the original stays readable. They load when opened, and again
- * after another edit.
+ * after another edit. Amounts in them are masked while money is hidden.
  */
 @Component({
   selector: 'app-note-history',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DateTimePipe],
+  imports: [TranslatePipe, DateTimePipe, PrivateTextPipe],
   template: `
     <details (toggle)="open.set($any($event.target).open)">
       <summary>{{ 'Earlier versions' | t }}</summary>
@@ -28,7 +29,7 @@ import { DateTimePipe } from '../../shared/format.pipes';
                 <strong>{{ 'Version {n}' | t: { n: v.version } }}</strong>
                 <span class="num">{{ v.saved_at | dateTime }}</span>
               </p>
-              <p class="text">{{ v.note }}</p>
+              <p class="text">{{ v.note | privateText }}</p>
             </li>
           }
         </ol>

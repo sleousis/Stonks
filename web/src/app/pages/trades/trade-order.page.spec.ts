@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import type { JournalNoteView, MeView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { moneyHidden } from '../../core/format/format';
 import { SessionService } from '../../core/auth/session.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { TRADER } from '../../../testing/auth-fixtures';
@@ -191,6 +192,44 @@ describe('TradeOrderPage', () => {
     expect(histories[0].textContent).toContain('Version 1');
     expect(histories[0].textContent).toContain('<b>First look.</b>');
     expect(histories[0].querySelector('b')).toBeNull();
+  });
+
+  it('masks an amount in an earlier version of a note while money is hidden', async () => {
+    // REQ-BOOKS-TCA-12 with REQ-BOOKS-X-10.
+    moneyHidden.set(true);
+    try {
+      setup(VIEWER);
+      await load([note({ versions: 2, note: 'Second look.' })]);
+      const history = el.querySelector<HTMLDetailsElement>('app-note-history details')!;
+      history.open = true;
+      history.dispatchEvent(new Event('toggle'));
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/tca/notes/3/history')).flush({
+        items: [
+          { version: 1, note: 'Paid $1,250.00 too much.', saved_by: 'user:usr_1', saved_at: '2026-09-26T09:00:00Z' },
+        ],
+        total: 1,
+        limit: 500,
+        offset: 0,
+      });
+      await settle();
+      expect(history.textContent).not.toContain('1,250');
+      expect(history.textContent).toContain('too much');
+    } finally {
+      moneyHidden.set(false);
+    }
+  });
+
+  it('masks an amount written in a note while money is hidden (REQ-BOOKS-X-10)', async () => {
+    moneyHidden.set(true);
+    try {
+      setup(VIEWER);
+      await load([{ ...note(), note: 'Paid $1,250.00 too much.' }]);
+      expect(el.textContent).not.toContain('1,250');
+      expect(el.textContent).toContain('too much');
+    } finally {
+      moneyHidden.set(false);
+    }
   });
 
   it('shows a viewer the notes but no Add note', async () => {

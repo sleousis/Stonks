@@ -235,7 +235,7 @@
                   </div>
                   <app-write-error [message]="editFailed()" />
                 } @else {
-                  <p class="note-text">{{ n.note }}</p>
+                  <p class="note-text">{{ n.note | privateText }}</p>
                   @if ((n.versions ?? 1) > 1) {
                     <app-note-history [noteId]="n.id" [versions]="n.versions ?? 1" />
                   }

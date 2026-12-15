@@ -34,6 +34,7 @@ import { formatBps, portfolioLive, portfolioName, triggerLabel } from './trades-
 import { ValueText } from '../../shared/ui/value-text';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 
 const NOTE_MAX = 4000;
 
@@ -55,6 +56,7 @@ interface CostLine {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    PrivateTextPipe,
     TranslatePipe,
     ValueText,
     RouterLink,
