@@ -63,6 +63,11 @@ jobs:
       # REQ-DATA-LOSS-1: the plan for losing EODHD was read again this year.
       - name: Vendor loss plan was reviewed
         run: python3 -m tools.vendor_loss_check --release
+      # REQ-API-MCP-16: is the MCP protocol revision we offer still the
+      # newest? It asks an outside site, so it warns and never stops a release.
+      - name: MCP protocol revision is current
+        continue-on-error: true
+        run: python3 -m tools.mcp_revision_check
 
   image:
     needs: verify

@@ -64,6 +64,22 @@ def step_up_refusal(action: str) -> ToolError:
     )
 
 
+# --- what a tool returns --------------------------------------------------------
+
+OUTPUT_ATTR = "__stonks_output__"
+
+
+def returns[F: Callable[..., Any]](**properties: dict[str, Any]) -> Callable[[F], F]:
+    """Name the fields a tool itself puts together, each with its JSON
+    schema, for the tool's output schema (:mod:`stonks.mcp.output_schema`)."""
+
+    def declare(fn: F) -> F:
+        setattr(fn, OUTPUT_ATTR, properties)
+        return fn
+
+    return declare
+
+
 # --- shared parameter types ------------------------------------------------------
 
 Limit = Annotated[int, Field(ge=1, le=500, description="page size")]

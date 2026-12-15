@@ -205,4 +205,7 @@ def test_a_release_checks_the_one_way_mark_before_it_builds():
     assert "tools.one_way_check --release" in _runs(jobs["verify"])
     assert "tools.asvs_check --release" in _runs(jobs["verify"])
     assert "tools.vendor_loss_check --release" in _runs(jobs["verify"])
+    # REQ-API-MCP-16: asks an outside site, so it warns and never blocks.
+    [step] = [s for s in jobs["verify"]["steps"] if "mcp_revision_check" in s.get("run", "")]
+    assert step["continue-on-error"] is True
     assert jobs["image"]["needs"] == "verify"
