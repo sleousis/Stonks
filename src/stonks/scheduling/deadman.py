@@ -5,6 +5,9 @@ scheduled jobs actually ran.
   Uptime Kuma, ...) when a job starts, succeeds or fails. The monitor
   alerts when pings stop arriving, which also covers the scheduler process
   itself dying, the one failure nothing inside it can report.
+  :class:`AlivePing` is the scheduler's own ping, every few minutes, so a
+  machine that is off, asleep or crashed alerts within the hour and not only
+  when the next job is due (REQ-OPS-HLT-10).
 - **Inside**: :class:`DeadlineWatchdog` checks, per job with a deadline,
   that the latest fire whose deadline has passed has a ``succeeded`` or
   ``skipped`` run, and alerts through the existing ``Notifier`` once per
@@ -15,14 +18,16 @@ Ping URLs embed a check token, so they are only ever logged redacted.
 
 from __future__ import annotations
 
+import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal, Protocol
 
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier, redact_url
+from stonks.scheduling.config import SchedulerConfig, alive_ping_url
 from stonks.scheduling.jobs import JobSpec
 from stonks.scheduling.runs import DONE_STATUSES, RunStore
 from stonks.scheduling.triggers import Fire
@@ -69,6 +74,16 @@ def ping_target(url: str, event: PingEvent) -> str:
     return {"start": f"{base}/start", "success": base, "fail": f"{base}/fail"}[event]
 
 
+def ping_rid(run_id: str) -> str:
+    """``run_id`` as the UUID healthchecks.io wants in ``rid``: it answers
+    400 to anything else and the ping is lost. ``srun_<hex>`` keeps its own
+    hex, any other id gets a stable one."""
+    try:
+        return str(uuid.UUID(run_id.rsplit("_", 1)[-1]))
+    except ValueError:
+        return str(uuid.uuid5(uuid.NAMESPACE_OID, run_id))
+
+
 class HttpPinger(Pinger):
     """POSTs to the healthchecks.io-style endpoint for the event, with the
     run id as ``rid`` so the monitor can pair start and finish."""
@@ -82,7 +97,7 @@ class HttpPinger(Pinger):
     def _send(self, url: str, event: PingEvent, *, run_id: str, body: str) -> None:
         resp = self._session.post(
             ping_target(url, event),
-            params={"rid": run_id},
+            params={"rid": ping_rid(run_id)} if run_id else {},
             data=body.encode("utf-8"),
             timeout=self._timeout,
         )
@@ -155,6 +170,34 @@ class WatchdogCheck(Protocol):
     dead-man, roadmap 21.3.4). It alerts on its own."""
 
     def check(self, now: datetime) -> object: ...
+
+
+class AlivePing:
+    """Tells the outside monitor that the scheduler lives. The watchdog runs
+    it right after the heartbeat was written, so it ends with the scheduler."""
+
+    def __init__(self, url: str, pinger: Pinger, *, every: timedelta) -> None:
+        self._url = url
+        self._pinger = pinger
+        self._every = every
+        self._last: datetime | None = None
+
+    def check(self, now: datetime) -> None:
+        if self._last is not None and now - self._last < self._every:
+            return
+        self._last = now
+        self._pinger.ping(self._url, "success", run_id="")
+
+
+def alive_pings(
+    config: SchedulerConfig, pinger: Pinger, env: Mapping[str, str] | None = None
+) -> list[WatchdogCheck]:
+    """The scheduler's own ping as a watchdog check, or nothing while no URL
+    is set."""
+    url = alive_ping_url(config, env)
+    if url is None:
+        return []
+    return [AlivePing(url, pinger, every=timedelta(minutes=config.alive_ping_minutes))]
 
 
 class DeadlineWatchdog:

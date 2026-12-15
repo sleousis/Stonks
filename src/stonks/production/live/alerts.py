@@ -48,12 +48,12 @@ STAGE_WORDS: dict[str, str] = {
 }
 
 
-def _name(state: SqliteState, portfolio_id: str) -> str:
+def portfolio_name(state: SqliteState, portfolio_id: str) -> str:
     rows = state.sql("SELECT name FROM portfolios WHERE id = ?", [portfolio_id])
     return str(rows[0]["name"]) if rows else portfolio_id
 
 
-def _send(state: SqliteState, publish: Publish | None, events: list[Any]) -> bool:
+def send_alerts(state: SqliteState, publish: Publish | None, events: list[Any]) -> bool:
     """Publish every event. ``False`` when one could not be sent."""
     from stonks.notify.router import configured_router
 
@@ -92,14 +92,14 @@ def notify_stage_change(
     events = [
         Event(
             **shared,
-            body=f"{_name(state, change.portfolio_id)} {moved}.",
+            body=f"{portfolio_name(state, change.portfolio_id)} {moved}.",
             audience=Audience.owner_of(change.portfolio_id),
             deep_link=f"/profile/live/{change.portfolio_id}",
         )
     ]
     if was or now:
         events.append(Event(**shared, body=f"A portfolio {moved}.", audience=Audience.admins()))
-    _send(state, publish, events)
+    send_alerts(state, publish, events)
 
 
 GapScope = Literal["portfolio", "strategy", "order_type"]
@@ -232,7 +232,7 @@ def check_tca_gap(
         mean_bps=mean,
         scopes=[f"{g.scope}:{g.key}" for g in due],
     )
-    name = _name(state, portfolio_id)
+    name = portfolio_name(state, portfolio_id)
     who = f"Orders of {name}" if first.scope == "portfolio" else f"Some orders of {name}"
     events = [
         Event(
@@ -249,7 +249,7 @@ def check_tca_gap(
             audience=Audience.admins(),
         ),
     ]
-    if _send(state, publish, events):
+    if send_alerts(state, publish, events):
         now = iso_now(clock)
         with state.transaction():
             for g in due:

@@ -200,8 +200,9 @@ export const FIRST_NOTES = 40;
 export class WhatsNewPage {
   private readonly api = inject(WhatsNewService);
   private readonly dot = inject(WhatsNewDot);
+  private readonly session = inject(SessionService);
   private readonly viewer = navViewer(
-    inject(SessionService),
+    this.session,
     inject(FeatureFlagsService),
     inject(StopTradingVisibility),
   );
@@ -223,6 +224,8 @@ export class WhatsNewPage {
   constructor() {
     effect(() => {
       if (!this.news.hasValue()) return;
+      // Someone who said no to new terms only reads: saving this would ask them again.
+      if (this.session.consentDeclined()) return;
       const fresh = this.news.value().notes.filter((n) => !n.seen);
       untracked(() => void this.dot.markSeen(fresh.map((n) => n.id)));
     });

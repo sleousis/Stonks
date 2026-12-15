@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import type { StreamStatusView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
 import { StreamService } from '../../api/stream.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
@@ -97,7 +98,7 @@ describe('LivePage', () => {
     const stream = { ...engine().stream!, last_error: 'The price feed had a problem.' };
     const el = await render(status({ engines: [engine({ stream })] }));
     expect(el.querySelector('.problem')!.textContent).toContain('The price feed had a problem.');
-    expect(el.querySelector('.raw-error')).toBeNull();
+    expect(el.querySelector('app-admin-detail details')).toBeNull();
   });
 
   it('keeps the raw stream error an admin gets behind a details line', async () => {
@@ -106,8 +107,9 @@ describe('LivePage', () => {
       last_error: 'The price feed had a problem.',
       last_error_detail: 'OSError: gone',
     };
+    vi.spyOn(TestBed.inject(SessionService), 'isAdmin').mockReturnValue(true);
     const el = await render(status({ engines: [engine({ stream })] }));
-    expect(el.querySelector('.raw-error code')!.textContent).toBe('OSError: gone');
+    expect(el.querySelector('app-admin-detail code')!.textContent).toBe('OSError: gone');
   });
 
   it('says when the stream sends only delayed prices', async () => {
