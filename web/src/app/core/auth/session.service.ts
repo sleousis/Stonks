@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 
 import { type ConsentItem, type LegalKind, dueConsents } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
-import type { MeView, MfaCodeRequest } from '../../api/models';
+import type { AccessRequestView, MeView, MfaCodeRequest } from '../../api/models';
 import { forgetKeptForm } from '../forms/kept-form';
 import { ApiError } from '../http/api-error';
 import { t } from '../i18n/translate';
@@ -57,6 +57,7 @@ export class SessionService {
   private readonly statusSignal = signal<SessionStatus>('unknown');
   private readonly stepSignal = signal<SecondFactorStep | null>(null);
   private readonly passkeyAtLogin = signal(false);
+  private readonly deletionDueSignal = signal<string | null>(null);
   private readonly csrf = signal<string | null>(null);
   /** The notices this account still has to accept; null until asked. */
   private readonly consentDueSignal = signal<ConsentItem[] | null>(null);
@@ -69,6 +70,11 @@ export class SessionService {
   readonly status = this.statusSignal.asReadonly();
   /** The second-factor step the last sign-in (or 401) asked for, when known. */
   readonly step = this.stepSignal.asReadonly();
+  /**
+   * When the account whose password was just accepted will be deleted,
+   * because its owner asked; else null. Finishing the sign-in keeps it.
+   */
+  readonly deletionDue = this.deletionDueSignal.asReadonly();
   /**
    * A passkey (or the phone's fingerprint or face) can finish this sign-in
    * or step-up: the account has one and this browser can use it.
@@ -83,6 +89,9 @@ export class SessionService {
    * the consent step comes before anything else (open sign-up, 5.8).
    */
   readonly consentDue = this.consentDueSignal.asReadonly();
+  private readonly consentDeclinedSignal = signal(false);
+  /** They said not now to the notices: they may read, and a change asks again. */
+  readonly consentDeclined = this.consentDeclinedSignal.asReadonly();
 
   readonly role = computed(() => this.meSignal()?.role ?? null);
   readonly isAdmin = computed(() => this.role() === 'admin');
@@ -172,6 +181,7 @@ export class SessionService {
     this.statusSignal.set('mfa-pending');
     this.stepSignal.set(view.next_step);
     this.passkeyAtLogin.set(!!view.passkey);
+    this.deletionDueSignal.set(view.deletion_due_at ?? null);
     return view.next_step;
   }
 
@@ -209,9 +219,15 @@ export class SessionService {
     return due;
   }
 
+  /** Read on without accepting. The server refuses every change meanwhile. */
+  declineConsents(): void {
+    this.consentDeclinedSignal.set(true);
+  }
+
   /** The API refused a write with `consent_required`: ask again before the next page. */
   markConsentDue(): void {
     this.consentDueSignal.set(null);
+    this.consentDeclinedSignal.set(false);
   }
 
   /** A new authenticator secret, while no second factor is set up. */
@@ -299,10 +315,15 @@ export class SessionService {
     this.hardNavigate(to);
   }
 
+  /** The request for trader access this person just sent (REQ-UX-ROLE-10). */
+  noteAccessRequest(request: AccessRequestView): void {
+    this.meSignal.update((me) => (me ? { ...me, access_request: request } : me));
+  }
+
   /** The API said the session is gone (expired, revoked). */
   markSignedOut(): void {
     this.meSignal.set(null);
-    this.consentDueSignal.set(null);
+    this.markConsentDue();
     this.stepSignal.set(null);
     this.statusSignal.set('signed-out');
   }
@@ -351,7 +372,7 @@ export class SessionService {
   private noticeUser(userId: string): void {
     const before = this.lastUserId;
     this.lastUserId = userId;
-    if (before !== userId) this.consentDueSignal.set(null);
+    if (before !== userId) this.markConsentDue();
     if (before !== null && before !== userId) this.hardNavigate(currentUrl());
   }
 }

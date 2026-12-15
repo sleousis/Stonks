@@ -184,6 +184,7 @@ describe('TradeOrderPage', () => {
       { status: 404, statusText: 'Not Found' },
     );
     await settle();
+    expect(el.textContent).toContain('No access');
     expect(el.textContent).toContain('We could not find this order');
     expect(el.querySelector('app-error-state')).toBeNull();
     expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/orders');

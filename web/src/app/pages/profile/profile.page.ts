@@ -27,6 +27,7 @@ import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { ProfileAccess } from './profile-access';
 import { ProfileDisplay } from './profile-display';
 import { ProfileMfaRecovery } from './profile-mfa-recovery';
 import { ProfilePasskeys } from './profile-passkeys';
@@ -128,6 +129,7 @@ const ROLE_LABELS: Record<string, string> = {
     LoadingState,
     EmptyState,
     ErrorState,
+    ProfileAccess,
     ProfileDisplay,
     ProfileSessions,
     ProfileSecurityHistory,
@@ -172,8 +174,14 @@ export class ProfilePage {
   });
 
   // Section list ----------------------------------------------------------------
+  /** A viewer, or someone who asked to trade (REQ-UX-ROLE-10). */
+  protected readonly showAccess = computed(() => {
+    const me = this.me();
+    return !!me && (me.role === 'viewer' || !!me.access_request);
+  });
   protected readonly sections = computed(() => [
     { id: 'account', label: msg('Account') },
+    ...(this.showAccess() ? [{ id: 'access', label: msg('Trader access') }] : []),
     ...(this.me() ? [{ id: 'security', label: msg('Security') }] : []),
     // Browser sessions only: a token cannot list or end them (REQ-UX-SEC-3).
     ...(this.me() && this.viaSession() ? [{ id: 'sessions', label: msg('Devices') }] : []),

@@ -90,7 +90,7 @@ Adds "New here? Create an account" below the form and a "Forgot your password?" 
 
 ### 5.3 Create account (`/signup`)
 
-One screen, so the person sees the whole cost up front. Fields: email, name (what others see in Stonks), password with a show toggle, a checkbox for the terms and privacy notice, a checkbox for the risk notice, the hidden honeypot field, and the captcha widget only when a provider is set. Both notices open in a sheet without leaving the form. The primary button is "Create account". The length rule shows as helper text under the password. The common-password check runs on submit and returns a field error. Field errors keep every value except the password. Rate limits and the closed mode show a form-level message. A success moves to 5.4 or 5.6 by the server's `status`, never by anything the email decides.
+One screen, so the person sees the whole cost up front. Fields: email, name (what others see in Stonks), password with a show toggle, one unchecked box for the terms, the privacy notice and the risk, links to read the three texts, the hidden honeypot field, and the captcha widget only when a provider is set. The texts open in a sheet without leaving the form, in letters as large and as dark as the form (REQ-ACCT-REG-6). The primary button is "Create account". The length rule shows as helper text under the password. The common-password check runs on submit and returns a field error. Field errors, rate limits and a sign-up that closes mid-form keep every typed value. Rate limits and the closed mode show a form-level message. A success moves to 5.4 or 5.6 by the server's `status`, never by anything the email decides.
 
 ### 5.4 Check your email (`/signup/sent`)
 
@@ -98,7 +98,7 @@ Exists because the person's next step happens in another app. It names the addre
 
 ### 5.5 Confirm email (`/signup/verify#t=...`)
 
-Opened from the email. Shows "Confirm my email" as the only action; the token is spent on that tap (POST). Answers: `verified` moves to a done state with "Sign in" (email prefilled when the browser still has it), `awaiting_approval` moves to 5.6, `link_used` says the link was used and offers Sign in, `link_invalid` (expired, unknown, or replaced by a newer link) offers a field to send a new link.
+Opened from the email. Shows "Confirm my email" as the only action; the token is spent on that tap (POST). Answers: `verified` moves straight to sign-in, which says the email is confirmed (one tap less), `awaiting_approval` moves to 5.6, `link_used` says the link was used and offers Sign in, or Go to Today for someone already signed in, `link_invalid` (expired, unknown, or replaced by a newer link) offers a field to send a new link.
 
 ### 5.6 Waiting for approval (`/signup/waiting`)
 
@@ -106,11 +106,11 @@ Reached from 5.3 (no email), 5.5 (mode `approval`) or the sign-in answer. Says a
 
 ### 5.7 First sign-in: second factor and codes
 
-Unchanged screens from `/login` (`enrol`, then `codes`). This is where "mandatory 2FA" is enforced for every human, before any session can do anything (`AuthService.login` opens only a pending session).
+The screens of `/login` (`enrol`, then `codes`), then Get set up (`/welcome`) while its steps are open. From there two more steps finish the journey: follow a strategy on a paper portfolio (one tap makes both) and turn on alerts. `tests/e2e/test_journeys_onboarding.py` counts the taps and the time: at most 15 taps and 10 minutes from Create account, at most 10 taps and 5 minutes from this sign-in (REQ-UX-HELP-10, REQ-UX-HELP-12). This is where "mandatory 2FA" is enforced for every human, before any session can do anything (`AuthService.login` opens only a pending session).
 
 ### 5.8 Consent screen (inside `/login`, step `consent`)
 
-Shown after the second factor when the account has not accepted the current version of the terms, privacy notice or risk notice. Lists only what changed, each with a link to read it and one checkbox. "Accept and continue" records the acceptance. "Sign out" is the way out. The server enforces it: while consent is due, unsafe requests other than consent, sign-out, export, deletion and whatever only closes a position or stops trading return 403 `consent_required`. Existing admin-made users see it once when terms version 1 ships.
+Shown after the second factor when the account has not accepted the current version of the terms, privacy notice or risk notice. Lists only what changed, each with a link to read it and one checkbox. "Accept and continue" records the acceptance. "Look around without accepting" opens the app to read, and the next change asks again. "Sign out" and "Delete my account" are there too (REQ-ACCT-REG-6). The server enforces it: while consent is due, unsafe requests other than consent, sign-out, export, deletion and whatever only closes a position or stops trading return 403 `consent_required`. Existing admin-made users see it once when terms version 1 ships.
 
 ### 5.9 Forgot and reset password (`/password/forgot`, `/password/reset#t=...`)
 
@@ -180,7 +180,7 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.signup.recovery_link_hours` | `24` | Link that confirms a lost second factor reset |
 | `accounts.signup.recovery_wait_hours` | `72` | Wait before that reset takes effect, cancellable when signed in |
 | `accounts.signup.unverified_days` | `7` | Then the account is purged. |
-| `accounts.signup.captcha` | `none` | `none`, `turnstile`, `hcaptcha`. Site key in settings, secret in `STONKS_CAPTCHA_SECRET`. |
+| `accounts.signup.captcha` | `none` | `none`, `turnstile`. Only a provider without puzzles (REQ-QUAL-A11Y-7). Site key in settings, secret in `STONKS_CAPTCHA_SECRET`. |
 | `accounts.signup.notify_admins` | `approval_only` | `approval_only` or `every_account`. |
 | `accounts.signup.contact_email` | unset | Shown on the public contact page. Set in the console, never in the repository (Owner QUAL9). |
 | `accounts.signup.terms_version`, `privacy_version`, `risk_version` | `1` | Bumping one makes everyone accept it again. |
@@ -214,7 +214,7 @@ Quota values: an integer limit, `0` means none allowed, empty means no limit. Da
 |---|---|---|
 | `PasswordScreen` (`signup/password_screen.py`) | `CommonPasswordList`: a bundled list of the most common breached passwords (gzip, package data), plus context words (the email's local part, the name, "stonks"). | `HibpRangeScreen` (online, off by default; tests use a fake). The build lane checks first whether a maintained library ships an offline list; if one does, it goes behind this seam instead of a bundled file. |
 | `EmailDomainPolicy` (`signup/email_policy.py`) | Syntax and normalization by `email-validator` with deliverability lookups off; disposable domains from the `disposable-email-domains` package; admin allow and block lists. | |
-| `CaptchaVerifier` (`signup/captcha.py`) | `NoCaptcha`, always passes. | `TurnstileVerifier`, `HCaptchaVerifier` over `httpx2`. When a provider is on, `api/csp.py` adds its origin to `script-src` and `frame-src`. |
+| `CaptchaVerifier` (`signup/captcha.py`) | `NoCaptcha`, always passes. | `TurnstileVerifier` over `httpx2`. When a provider is on, `api/csp.py` adds its origin to `script-src` and `frame-src`. |
 | `TransactionalMailer` (`signup/mailer.py`) | Sends account emails through the notify outbox (retries) on a new category `account`, which ignores notification preferences, quiet hours and dedupe, and goes to email only. | A fake for tests and e2e that records messages. |
 
 No vendor type leaves these modules.
@@ -371,8 +371,7 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | F3 | Email label / helper | Email / We send a link to confirm it. |
 | F4 | Name label / helper | Name / Shown to admins and in your portfolios. |
 | F5 | Password label / helper | Password / At least 12 characters. A short sentence works well. |
-| F6 | Terms checkbox | I accept the Terms and the Privacy notice. |
-| F7 | Risk checkbox | I understand trading can lose money and Stonks gives no financial advice. |
+| F6 | The one checkbox | I accept the Terms and the Privacy notice, and I understand trading can lose money and Stonks gives no financial advice. |
 | F8 | Button / busy | Create account / Creating account |
 | F9 | Below the button | You will set up an authenticator app when you first sign in. |
 | D1 | Check your email title | Check your email |
@@ -389,8 +388,9 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | D10 | Consent missing | Accept this to create an account. |
 | D11 | Captcha | We couldn't check that you are a person. Try the check again. |
 | D12 | Confirm page | Confirm your email / Confirm my email / Confirming |
-| D12a | Confirmed | Email confirmed. Sign in to set up your authenticator app. / Sign in |
+| D12a | Confirmed (on the sign-in page) | Email confirmed. Sign in to set up your authenticator app. |
 | D13 | Link used | This link was already used. If your email is confirmed, you can sign in. |
+| D13a | Link used, signed in | This link was already used. You are signed in. / Go to Today |
 | D14 | Link invalid | This link has expired or was replaced by a newer one. Enter your email and we'll send a new link. / Send new link |
 | D15 | Sign-in, not confirmed | Confirm your email first. Check your inbox for our link. / Send the link again |
 | D16 | Sign-in, waiting | Your account is waiting for an admin to approve it. |
@@ -404,11 +404,12 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | D22 | Last admin | You are the only admin. Make someone else an admin first. |
 | D23 | Quota | You've used {used} of {limit} {kind} today. It resets at {time}. Ask an admin for a higher limit. |
 | D24 | Admin empty | No new sign-ups. New accounts show here. |
-| C1 | Consent step | We updated {document}. Read it and accept to continue. / Accept and continue / Sign out |
+| C1 | Consent step | We updated {document}. Read it and accept to continue. / Accept and continue / Look around without accepting / Sign out / Delete my account |
 | P1 | Your data | Download my data / We'll ask for a code from your authenticator app. The file is ready for 7 days. |
 | P2 | Delete dialog title / button | Delete your account? / Delete account |
 | P3 | Delete dialog body | This signs you out everywhere, turns off your follows and cancels your working paper orders now. Sign in within 7 days to keep your account. After that we delete your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first. Type DELETE to confirm. |
 | P4 | After deletion (landing) | Your account will be deleted in 7 days. Sign in before then to keep it. |
+| P5 | Sign-in while a deletion waits | Keep your account? / Your account will be deleted on {date}. Keep it? / Keep my account / Delete it as planned |
 | A1 | People view | New sign-ups / Waiting for approval / Approve / Disable / Delete |
 | A2 | Admin notification | New account waits for approval: {name}. / Open New sign-ups |
 | A3 | Surge alert | More than {cap} accounts today. New ones wait for approval. |
@@ -444,7 +445,7 @@ Strings with `{...}` take data; D2, D21 and D23 grow most in translation. Legal 
 | REQ-ACCT-SIGNUP-19 | Terms, privacy and risk acceptance stored append only with kind, version, time and IP; a version bump makes consent due; unsafe requests get `consent_required` until accepted. | unit; integration |
 | REQ-ACCT-SIGNUP-20 | Rate limits per IP (hour and day), per address (hour and day) and a daily new-account cap that diverts to approval; 429 with `Retry-After`. | unit with fake clock |
 | REQ-ACCT-SIGNUP-21 | A filled honeypot returns the normal answer, creates nothing, sends nothing and writes `signup.blocked`. | integration |
-| REQ-ACCT-SIGNUP-22 | `CaptchaVerifier` seam, `none` by default; Turnstile and hCaptcha adapters; secret from the environment only; CSP allows the provider only when on. | unit with fake HTTP |
+| REQ-ACCT-SIGNUP-22 | `CaptchaVerifier` seam, `none` by default; a Turnstile adapter, which shows no puzzle; secret from the environment only; CSP allows the provider only when on. | unit with fake HTTP |
 | REQ-ACCT-SIGNUP-23 | Self-service password reset by email, enumeration safe; a reset revokes sessions, tokens and the Telegram link; without email the page says to ask an admin. | integration |
 | REQ-ACCT-SIGNUP-24 | Data export of the person's own data as a job, after step-up, at most `data_exports_per_day`, downloadable for 7 days, then deleted. | integration |
 | REQ-ACCT-SIGNUP-25 | Account deletion by the person (typed `DELETE` plus step-up) or an admin; refused for the last admin and for live portfolios above `broker_paper` or with open orders; scrubs personal data as in 8.4. | integration over every table listed |

@@ -63,6 +63,9 @@
           }}
         </p>
       }
+      @if (confirmed() && current() === 'password' && !notReady()) {
+        <p class="callout" data-tone="info" role="status">{{ copy.D12a.body | t }}</p>
+      }
       @if (error(); as err) {
         <p class="callout" data-tone="error" role="alert">{{ err }}</p>
       }
@@ -174,6 +177,25 @@
               </form>
             </details>
           }
+        }
+
+        @case ('keep') {
+          <p class="lead" data-testid="keep-account">{{ deletionLead() }}</p>
+          <p class="lead">{{ copy.P5.help | t }}</p>
+          <div class="choices">
+            <button
+              type="button"
+              class="btn btn-primary wide"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+              (click)="keepAccount()"
+            >
+              {{ copy.P5.keep | t }}
+            </button>
+            <button type="button" class="btn wide" [disabled]="busy()" (click)="signOut()">
+              {{ copy.P5.leave | t }}
+            </button>
+          </div>
         }
 
         @case ('enrol') {
@@ -405,7 +427,8 @@
           <button
             type="button"
             class="btn btn-primary wide"
-            [disabled]="!savedCodes()"
+            [disabled]="!savedCodes() || busy()"
+            [attr.aria-busy]="busy()"
             (click)="afterCodes()"
           >
             {{ 'Continue' | t }}
@@ -539,12 +562,19 @@
             </button>
           </form>
           <div class="links">
+            <button type="button" class="text-link" (click)="lookAround()">
+              {{ copy.C1.look | t }}
+            </button>
             <a class="text-link" routerLink="/orders">{{ copy.C1.orders | t }}</a>
             <a class="text-link" routerLink="/ops/halts">{{ copy.C1.stop | t }}</a>
             <button type="button" class="text-link quiet" (click)="signOut()">
               {{ copy.C1.signOut | t }}
             </button>
+            <button type="button" class="text-link quiet" (click)="lookAround('/profile#data')">
+              {{ copy.C1.remove | t }}
+            </button>
           </div>
+          <p class="muted">{{ copy.C1.lookHelp | t }}</p>
         }
 
         @case ('push') {

@@ -74,9 +74,10 @@ class SignupSettings(BaseModel):
     recovery_wait_hours: float = Field(default=72.0, ge=24, le=24 * 30)
     #: Accounts whose email was never confirmed are deleted after this.
     unverified_days: int = Field(default=7, ge=1, le=365)
-    #: ``none``, ``turnstile`` (Cloudflare) or ``hcaptcha``. The secret is
-    #: ``STONKS_CAPTCHA_SECRET`` in the environment.
-    captcha: Literal["none", "turnstile", "hcaptcha"] = "none"
+    #: ``none`` or ``turnstile`` (Cloudflare). The secret is
+    #: ``STONKS_CAPTCHA_SECRET`` in the environment. Only a provider that
+    #: never shows a puzzle belongs here (REQ-QUAL-A11Y-7, WCAG 3.3.8).
+    captcha: Literal["none", "turnstile"] = "none"
     #: The provider's public site key, shown to the browser.
     captcha_site_key: str = Field(default="", max_length=200)
     #: Tell admins about accounts waiting for approval only, or every new one.

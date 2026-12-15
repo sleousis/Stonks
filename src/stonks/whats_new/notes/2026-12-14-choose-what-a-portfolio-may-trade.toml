@@ -1,0 +1,10 @@
+kind = "new"
+link = "/portfolios"
+
+[title]
+en = "Choose what a portfolio may buy"
+el = "Επιλέξτε τι μπορεί να αγοράζει ένα χαρτοφυλάκιο"
+
+[body]
+en = "Open a portfolio in your list and pick What it may trade. You can limit it to shares, for example, or to certain markets. You can always sell what you already hold."
+el = "Ανοίξτε ένα χαρτοφυλάκιο στη λίστα σας και επιλέξτε Τι μπορεί να αγοράζει. Μπορείτε να το περιορίσετε, για παράδειγμα, σε μετοχές ή σε ορισμένες αγορές. Μπορείτε πάντα να πουλήσετε ό,τι έχετε ήδη."

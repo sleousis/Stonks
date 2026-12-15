@@ -20,6 +20,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { ConsentItem, LegalKind } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
 import type { EnrolStartView } from '../../api/models';
+import { OnboardingService } from '../../api/onboarding.service';
 import { safeNext } from '../../core/auth/auth.guards';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { WrongCodes } from '../../core/auth/clock-hint';
@@ -28,12 +29,14 @@ import { SessionService } from '../../core/auth/session.service';
 import { passkeyErrorText } from '../../core/auth/webauthn';
 import { FormKeeperService } from '../../core/forms/form-keeper.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
+import { formatDate } from '../../core/format/format';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
   NotificationPermissionService,
   type NotificationState,
+  OTHER_WAYS,
   type PushStatus,
 } from '../../core/pwa/notification-permission.service';
 import { BrandLockup, BrandMark } from '../../shared/ui/brand-mark';
@@ -45,6 +48,7 @@ import {
   COPY,
   LEGAL_NAMES,
   consentLead,
+  deletionDay,
   documentList,
   fieldCodes,
   fieldMessage,
@@ -56,19 +60,30 @@ import { QrCode } from './qr-code';
 /**
  * - `loading`: a reload mid sign-in, until the next step is known (UX-70).
  * - `password`: email and password (an API token sits under "For scripts").
+ * - `keep`: the owner asked to delete this account; signing in keeps it, so ask (REQ-UX-STATE-5).
  * - `enrol`: first login, set up the authenticator app from a QR code.
  * - `verify`: a code from the app, or a recovery code.
  * - `codes`: the ten recovery codes, shown once.
  * - `new-password`: replace the first password an admin set, before anything else opens.
- * - `push`: offer alerts on this device, once, after first login.
+ * - `push`: offer alerts on this device, once, to someone whose setup guide is done. A new
+ *   person goes to the guide instead, which asks after they follow a strategy.
  * - `consent`: accept the Terms, Privacy or Risk notice that changed (open sign-up, 5.8).
  */
 export type LoginStep =
-  'loading' | 'password' | 'enrol' | 'verify' | 'codes' | 'new-password' | 'push' | 'consent';
+  | 'loading'
+  | 'password'
+  | 'keep'
+  | 'enrol'
+  | 'verify'
+  | 'codes'
+  | 'new-password'
+  | 'push'
+  | 'consent';
 
 const HEADINGS: Record<LoginStep, string> = {
   loading: msg('Signing in'),
   password: msg('Sign in'),
+  keep: COPY.P5.title,
   enrol: msg('Set up your authenticator app'),
   verify: msg('Enter your code'),
   codes: msg('Save your recovery codes'),
@@ -81,6 +96,7 @@ const HEADINGS: Record<LoginStep, string> = {
 const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
   loading: null,
   password: 1,
+  keep: 2,
   enrol: 2,
   verify: 2,
   codes: 3,
@@ -117,6 +133,7 @@ export class LoginPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly authApi = inject(AuthService);
   private readonly signupState = inject(SignupState);
+  private readonly onboarding = inject(OnboardingService);
   private readonly tokens = inject(AuthTokenService);
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
@@ -132,6 +149,8 @@ export class LoginPage implements OnInit {
   readonly next = input<string>();
   /** `?idle=1`: the console signed out after the idle limit (REQ-UX-A11Y-9). */
   readonly idle = input<string>();
+  /** `?confirmed=1`: straight from Confirm my email. */
+  readonly confirmed = input<string>();
 
   protected readonly current = signal<LoginStep>('password');
   protected readonly heading = computed(() => t(HEADINGS[this.current()]));
@@ -143,6 +162,12 @@ export class LoginPage implements OnInit {
   protected readonly flowStep = computed(() => FLOW_STEP[this.current()]);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  /** "Your account will be deleted on 2026-12-21. Keep it?" */
+  protected readonly deletionLead = computed(() => {
+    const due = this.session.deletionDue();
+    return due ? deletionDay(formatDate(due)) : '';
+  });
 
   protected readonly enrolment = signal<EnrolStartView | null>(null);
   protected readonly recoveryCodes = signal<string[]>([]);
@@ -229,6 +254,11 @@ export class LoginPage implements OnInit {
     }
     const known = this.session.step();
     if (this.step() === 'code' || known) {
+      // The landing page took the password of an account its owner asked to delete.
+      if (known && this.session.deletionDue()) {
+        this.current.set('keep');
+        return;
+      }
       // Mid sign-in: show a short wait, not the password form, until the step is known.
       this.current.set('loading');
       void this.startSecondFactor(known);
@@ -247,7 +277,8 @@ export class LoginPage implements OnInit {
         const next = await this.session.login(email.trim(), password);
         this.failedTries = 0;
         this.passwordForm.controls.password.reset();
-        await this.startSecondFactor(next);
+        if (this.session.deletionDue()) this.go('keep');
+        else await this.startSecondFactor(next);
       } catch (err) {
         const code = problemCode(err);
         if (isNotReady(code)) {
@@ -276,7 +307,7 @@ export class LoginPage implements OnInit {
       this.codeForm.reset();
       this.recoveryCodes.set(codes);
       if (codes.length) this.go('codes');
-      else this.afterCodes();
+      else await this.continueAfterCodes();
     });
   }
 
@@ -339,11 +370,42 @@ export class LoginPage implements OnInit {
     this.error.set(null);
   }
 
-  protected afterCodes(): void {
+  /** Keep the account: finish the sign-in, which is what keeps it. */
+  protected async keepAccount(): Promise<void> {
+    await this.run(() => this.startSecondFactor(this.session.step()));
+  }
+
+  /**
+   * The codes are saved. The first password an admin set is replaced first.
+   * Then a new person goes straight to the setup guide: it has them follow a
+   * strategy, then asks about alerts, so the browser asks once there is
+   * something to send (REQ-UX-PHONE-13). Anyone else gets the offer here.
+   */
+  protected async afterCodes(): Promise<void> {
+    await this.run(() => this.continueAfterCodes());
+  }
+
+  /** {@link afterCodes} for a step already inside `run`, which would refuse a second one. */
+  private async continueAfterCodes(): Promise<void> {
     if (this.session.passwordChangeDue()) {
       this.go('new-password');
       return;
     }
+    if (await this.guideWaits()) await this.router.navigateByUrl('/welcome');
+    else this.offerPush();
+  }
+
+  /** The guide has steps left, and the person was not heading anywhere else. */
+  private async guideWaits(): Promise<boolean> {
+    if (safeNext(this.next()) !== '/') return false;
+    try {
+      return (await this.onboarding.get()).show;
+    } catch {
+      return false;
+    }
+  }
+
+  private offerPush(): void {
     const state = this.push.state();
     if (state === 'unsupported' || state === 'denied' || state === 'granted') {
       void this.finish();
@@ -429,7 +491,7 @@ export class LoginPage implements OnInit {
       }
       this.newPasswordForm.reset();
       // A first sign-in goes on to the alerts offer, a later one to the page.
-      if (this.recoveryCodes().length) this.afterCodes();
+      if (this.recoveryCodes().length) await this.continueAfterCodes();
       else await this.finish();
     });
   }
@@ -464,6 +526,12 @@ export class LoginPage implements OnInit {
   protected openNotice(kind: LegalKind, event: Event): void {
     event.preventDefault();
     this.reading.set(kind);
+  }
+
+  /** No to the notices: read only, with the way to delete the account (REQ-ACCT-REG-6). */
+  protected lookAround(to?: string): void {
+    this.session.declineConsents();
+    void this.router.navigateByUrl(to ?? safeNext(this.next()));
   }
 
   protected async acceptConsents(): Promise<void> {
@@ -551,7 +619,7 @@ const FORGOT = msg('Forgot your password? Use the link below to reset it.');
 /** Why alerts are still off after the trader asked for them, in one line. */
 function pushProblemText(state: NotificationState, push: PushStatus): string {
   if (state === 'denied')
-    return `${t('Alerts are blocked for this site in your browser.')} ${t(LATER)}`;
+    return `${t('Alerts are blocked for this site in your browser.')} ${t(OTHER_WAYS)}`;
   if (push === 'waiting-for-server') {
     return `${t('This server cannot send alerts yet. Ask your admin.')} ${t(LATER)}`;
   }

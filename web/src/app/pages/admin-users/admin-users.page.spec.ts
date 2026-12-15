@@ -49,7 +49,13 @@ describe('AdminUsersPage', () => {
     await loading;
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    // Who asks for trader access reads on its own; tested in access-requests.spec.ts.
+    for (const req of controller.match((r) => r.url.split('?')[0] === '/api/access-requests')) {
+      req.flush(page([]));
+    }
+    controller.verify();
+  });
 
   async function render(users: UserView[] = [ANN, ME], attention: AttentionView[] = []) {
     fixture = TestBed.createComponent(AdminUsersPage);

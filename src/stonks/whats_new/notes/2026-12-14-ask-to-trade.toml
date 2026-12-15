@@ -1,0 +1,10 @@
+kind = "new"
+link = "/profile"
+
+[title]
+en = "Ask for trader access in one press"
+el = "Ζητήστε πρόσβαση επενδυτή με ένα πάτημα"
+
+[body]
+en = "If your account can only look, a button next to what you cannot do yet lets you ask to become a trader. Your profile shows if the answer is still on its way, yes, or no with the reason."
+el = "Αν ο λογαριασμός σας μπορεί μόνο να βλέπει, ένα κουμπί δίπλα σε όσα δεν μπορείτε ακόμη να κάνετε σας αφήνει να ζητήσετε να γίνετε επενδυτής. Το προφίλ σας δείχνει αν η απάντηση εκκρεμεί, αν είναι ναι ή αν είναι όχι, μαζί με τον λόγο."

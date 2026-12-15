@@ -114,10 +114,15 @@ describe('auth guards', () => {
       expect(serialize(await run(guestGuard, fakeSession('signed-in', TRADER)))).toBe('/');
     });
 
-    it.each(['consent', 'new-password'])('lets a signed-in person do the %s step', async (step) => {
-      expect(await run(guestGuard, fakeSession('signed-in', TRADER), '/login', { step })).toBe(
-        true,
-      );
+    it('opens the consent step to signed-in people, or the two guards loop for ever', async () => {
+      const query = { step: 'consent', next: '/lab' };
+      const session = fakeSession('signed-in', TRADER);
+      expect(await run(guestGuard, session, '/login?step=consent&next=%2Flab', query)).toBe(true);
+    });
+
+    it('opens the new-password step to signed-in people', async () => {
+      const query = { step: 'new-password' };
+      expect(await run(guestGuard, fakeSession('signed-in', TRADER), '/login', query)).toBe(true);
     });
   });
 });

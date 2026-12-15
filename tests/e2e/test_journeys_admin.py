@@ -14,7 +14,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.conftest import Visit
+from tests.e2e.conftest import Visit, filter_long_table
 from tests.e2e.stack import Person
 from tests.e2e.test_journeys_account import (
     allow_step_up,
@@ -105,6 +105,8 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     page = admin.go("/admin/users")
     expect(page.get_by_role("heading", level=1)).to_have_text("People")
     admin.check_page("users")
+    # The table shows 50 people a page, and other tests add people too.
+    filter_long_table(page, f"pat-{viewport}@e2e.test")
 
     # Add a person: the form checks every field before it sends anything.
     page.get_by_role("button", name="Add person").click()
@@ -153,6 +155,7 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
 
     # Disable: they are signed out, and cannot sign in.
     page = admin.go("/admin/users")
+    filter_long_table(page, email)
     # Active needs no pill (and shows once above the table when everyone is).
     expect(_row(admin, email)).not_to_contain_text("No authenticator")
     _person_action(admin, name, "Disable")
@@ -373,6 +376,7 @@ def test_data_shows_price_freshness_and_updates_prices_from_the_canned_source(
     panel.get_by_role("button", name="Update data").click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("AAA.US")
+    dialog.get_by_label("Reason").fill("e2e update")
     dialog.get_by_role("button", name="Update data").click()
     expect(panel.locator("app-job-progress")).to_be_visible()
     expect(panel.locator(".job-result")).to_be_visible(timeout=120_000)
