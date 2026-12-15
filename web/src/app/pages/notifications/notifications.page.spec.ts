@@ -5,12 +5,14 @@ import { Router, provideRouter } from '@angular/router';
 
 import type { FeedItemView, FeedView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { allowed as allowedFor, denial } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import {
   NOTIFICATION_POLL_MS,
   NotificationFeedService,
 } from '../../core/notify/notification-feed.service';
+import { VIEWER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { componentCss, rulesFor } from '../../../testing/styles';
 import { FEED_PAGE, NotificationFeed, kindCategories } from './notification-feed';
@@ -46,10 +48,8 @@ const FEED: FeedView = { items: [FILL, RISK], unread_count: 1 };
 describe('NotificationsPage', () => {
   let fixture: ComponentFixture<NotificationsPage>;
   let http: HttpTestingController;
-  let allowed: boolean;
 
   beforeEach(() => {
-    allowed = true;
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -63,10 +63,8 @@ describe('NotificationsPage', () => {
     });
     http = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
-    vi.spyOn(session, 'can').mockImplementation(() => allowed);
-    vi.spyOn(session, 'whyNot').mockImplementation(() =>
-      allowed ? null : 'Traders and admins only.',
-    );
+    vi.spyOn(session, 'can').mockReturnValue(true);
+    vi.spyOn(session, 'whyNot').mockReturnValue(null);
   });
 
   afterEach(() => http.verify());
@@ -344,11 +342,22 @@ describe('NotificationsPage', () => {
     expect(radios[0].getAttribute('aria-checked')).toBe('true');
   });
 
-  it('locks mark-read for a user who may not manage notifications', async () => {
-    allowed = false;
+  it('lets a viewer mark their own notifications read (REQ-NOTIF-FEED-5)', async () => {
+    const session = TestBed.inject(SessionService);
+    vi.mocked(session.can).mockImplementation((p) => allowedFor(VIEWER, p));
+    vi.mocked(session.whyNot).mockImplementation((p) => denial(VIEWER, p));
     const { el } = await render();
-    expect(button(el, 'Mark all read')!.disabled).toBe(true);
-    expect(button(items(el)[0], 'Mark read')!.disabled).toBe(true);
-    expect(el.textContent).toContain('Traders and admins only.');
+    expect(el.querySelector('.permission-note')).toBeNull();
+    button(items(el)[0], 'Mark read')!.click();
+    const one = await nextRequest(http, '/api/notifications/read', 'POST');
+    one.flush({ marked: 1, unread_count: 1 });
+    await settle();
+    expect(items(el)[0].classList).not.toContain('unread');
+    button(el, 'Mark all read')!.click();
+    (await nextRequest(http, '/api/notifications/read', 'POST')).flush({
+      marked: 1,
+      unread_count: 0,
+    });
+    await settle();
   });
 });

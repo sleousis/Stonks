@@ -789,6 +789,18 @@ def list_notifications(
     return [_feed_item(r) for r in rows]
 
 
+def get_notification(state: SqliteState, scope: Scope, notification_id: int) -> FeedItem | None:
+    """One of the caller's own notifications, a cleared one too; None for
+    anyone else's."""
+    if notification_id > 2**63 - 1:  # larger than any SQLite id
+        return None
+    rows = state.sql(
+        "SELECT * FROM alerts WHERE id = ? AND user_id = ?",
+        [notification_id, _person(state, scope)],
+    )
+    return _feed_item(rows[0]) if rows else None
+
+
 def _feed_item(r) -> FeedItem:
     try:
         about = json.loads(r["context_json"] or "{}")

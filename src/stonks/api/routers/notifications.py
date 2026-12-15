@@ -18,6 +18,7 @@ from stonks.app.notifications import (
     DigestUpdate,
     DigestView,
     FailedDeliveryView,
+    FeedItemView,
     FeedView,
     MarkReadRequest,
     MarkReadView,
@@ -428,3 +429,13 @@ def send_test(services: ServicesDep, scope: ScopeDep) -> TestNotificationView:
     It skips quiet hours. Only ever reaches you, so viewers may do it too.
     One a minute: a second call in the same minute answers 429."""
     return services.notifications.send_test(scope)
+
+
+# Last, so the named paths above win.
+@router.get("/{notification_id}", response_model=FeedItemView, operation_id="getNotification")
+def get_notification(
+    notification_id: Annotated[int, Path(ge=1)], services: ServicesDep, scope: ScopeDep
+) -> FeedItemView:
+    """One of your notifications. The console shows its words on the page
+    its link opens. 404 for another person's."""
+    return services.notifications.get(scope, notification_id)

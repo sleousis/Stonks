@@ -96,6 +96,8 @@ class Deferred:
     sha: str | None = None
     #: The drain was tried and lifted (CD-56): admins are told what still runs.
     drain_tried: bool = False
+    #: The app was asked to exit and did not: admins are always told (CD-19).
+    exit_failed: bool = False
 
     @property
     def hard(self) -> bool:
@@ -255,7 +257,7 @@ class Pipeline:
             result=result,  # type: ignore[arg-type]
             reason=reason,
             backup_id=run.backup_id,
-            from_sha=run.old.sha if run.old else None,
+            from_sha=run.old.sha if run.old and run.old.sha != DEVCHECKOUT_SHA else None,
             kind=run.kind,
             **extra,
         )
@@ -644,6 +646,7 @@ class Pipeline:
                     exited.reason or "the app did not exit",
                     run.ref.sha,
                     drain_tried=True,
+                    exit_failed=True,
                 )
             exit_at = exited.requested_at or self.clock.now()
         else:
@@ -912,7 +915,11 @@ class Pipeline:
             return Done(self._record(run, "failed_down", reason, migrations_applied=True))
         previous = run.old if run.kind != "restart" else None
         if previous is not None and previous.sha == DEVCHECKOUT_SHA:
-            previous = None  # the dev checkout is never a rollback target (finding 5)
+            # Only a cutover comes from the dev checkout: it is the way back
+            # until the first release passed this gate, and never after (CD-36).
+            if self.swapper.runner.has_original():
+                return self._back_to_checkout(run, reason)
+            previous = None
         if previous is None or previous.sha == release.sha:
             self._step(run, "failed_down", reason=reason)
             self._notice(
@@ -951,6 +958,23 @@ class Pipeline:
         extra = f"The deployer tries the previous version again in {minutes} minutes."
         self._notice(run, "failed", text, extra=extra, critical=True)
         return Done(self._record(run, "failed_down", text))
+
+    def _back_to_checkout(self, run: _Run, reason: str) -> Done:
+        """The first release failed: the dev checkout's own task runs again
+        and the cutover can be tried again."""
+        self._phase("rolling_back", run)
+        self._step(run, "rollback", previous=DEVCHECKOUT_SHA)
+        back = self.rollback.to_checkout(run.deploy_id)
+        if not back.ok:
+            self._step(run, "rollback", "fail", reason=back.reason)
+            text = f"{reason}. The dev checkout did not start again either: {back.reason}"
+            extra = "On the PC: deploy\\pc\\uninstall.ps1 -RestoreAppTask, then start the task."
+            self._notice(run, "failed", text, extra=extra, critical=True)
+            return Done(self._record(run, "failed_down", text))
+        self._step(run, "rollback", "end")
+        text = f"{reason}; the dev checkout runs again"
+        self._notice(run, "rolled_back", reason, extra="The dev checkout runs again.")
+        return Done(self._record(run, "rolled_back", text))
 
     def _retry_wait(self, attempts: int) -> timedelta:
         return retry_wait(
@@ -1026,7 +1050,8 @@ class Pipeline:
         """Install the first release while the app is stopped: the dev
         checkout ran a version without the drain, so the owner stopped it
         by hand after pausing the backfill. Build, rehearse, an offline
-        backup, switch, start, gate. Refused while the app answers."""
+        backup, switch, start, gate. Refused while the app answers. Until
+        the gate passes the dev checkout is the way back (CD-36)."""
         if self.app.health() or not self.swapper.port_free():
             label = "The app still runs; pause the backfill and stop it first (docs/deploy.md)."
             return Deferred([Blocker(kind="app_unavailable", label=label, hard=True)], label, sha)
@@ -1090,7 +1115,20 @@ class Pipeline:
             new = release.model_copy(
                 update={"since": self.clock.now(), "await_release": run.deploy_id}
             )
-            self._step(run, "swap", "start", intent=new.model_dump(mode="json"), old=None)
+            # What the stores held before, so the gate knows whether this
+            # release changed them. Unreadable stores count as changed.
+            run.old = ReleasePointer(
+                sha=DEVCHECKOUT_SHA, path="", migrations=stored or Migrations()
+            )
+            launcher = self.swapper.launcher()  # left by an earlier try
+            baseline = launcher.start_count if launcher else None
+            self._step(
+                run,
+                "swap",
+                "start",
+                intent=new.model_dump(mode="json"),
+                old=run.old.model_dump(mode="json"),
+            )
             self.swapper.pointers.switch(new, None)
             write_app_env(self.home, self.s)
             self.swapper.stop_off()
@@ -1102,12 +1140,12 @@ class Pipeline:
                 release=new.model_dump(mode="json"),
                 backup_id=backup_id,
                 exit_at=exit_at.isoformat(),
-                baseline=None,
+                baseline=baseline,
             )
             self.swapper.hold_off()
             self.swapper.start_if_needed()
             run.exit_at = exit_at
-            return self._after_swap(run, release, _Switch(backup_id, exit_at, None))
+            return self._after_swap(run, release, _Switch(backup_id, exit_at, baseline))
 
         return self._locked(run, body)
 

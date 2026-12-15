@@ -102,6 +102,64 @@ describe('ChatListStore', () => {
     expect(store.chats().find((c) => c.id === 'b')?.archived).toBe(true);
   });
 
+  /** A server that reads its archive when asked and answers later, like the real one. */
+  function slowArchive(): { saved: Set<string>; save: () => void; answer: () => void } {
+    const saved = new Set<string>();
+    const saves: (() => void)[] = [];
+    const answers: (() => void)[] = [];
+    api['update'].mockImplementation(
+      (id: string, patch: object) =>
+        new Promise((done) =>
+          saves.push(() => {
+            saved.add(id);
+            done({ ...chat(id, '2026-12-06T08:00:00Z'), ...patch });
+          }),
+        ),
+    );
+    api['page'].mockImplementation((_offset: number, filter?: { archived?: boolean }) => {
+      if (!filter?.archived) {
+        return Promise.resolve({ items: [chat('b', '2026-12-05T08:00:00Z')], nextCursor: null });
+      }
+      const items = [...saved].map((id) => chat(id, '2026-12-06T08:00:00Z', { archived: true }));
+      return new Promise((done) => answers.push(() => done({ items, nextCursor: null })));
+    });
+    return {
+      saved,
+      save: () => saves.splice(0).forEach((run) => run()),
+      answer: () => answers.splice(0).forEach((run) => run()),
+    };
+  }
+
+  it('CHAT-LIST: Archived opened before the archive is saved still shows the chat', async () => {
+    const server = slowArchive();
+    await store.load();
+    const archiving = store.setArchived('b', true);
+    const loading = store.loadArchived();
+    await flush();
+    server.save();
+    await archiving;
+    await flush();
+    server.answer();
+    await loading;
+    expect(store.archivedState()).toBe('ready');
+    expect(store.archivedRows().map((c) => c.id)).toEqual(['b']);
+  });
+
+  it('CHAT-LIST: a chat archived while Archived loads is not lost', async () => {
+    const server = slowArchive();
+    await store.load();
+    const loading = store.loadArchived();
+    await flush();
+    const archiving = store.setArchived('b', true);
+    server.save();
+    await archiving;
+    server.answer();
+    await flush();
+    server.answer();
+    await loading;
+    expect(store.archivedRows().map((c) => c.id)).toEqual(['b']);
+  });
+
   it('CHAT-LIST-3: delete removes the row and shows Undo for 10 s; Undo restores it', async () => {
     await store.load();
     await store.remove(store.chats()[0]);

@@ -1,0 +1,11 @@
+kind = "new"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Find out when your computer goes silent"
+el = "Μάθετε πότε σιωπά ο υπολογιστής σας"
+
+[body]
+en = "If the computer that runs Stonks is off or asleep, it can't warn you itself. Stonks can now check in every few minutes with an outside service that sends you a message when it stops hearing from it. It is off until you set one up, and the Health page reminds you."
+el = "Αν ο υπολογιστής που τρέχει το Stonks είναι κλειστός ή σε αναστολή, δεν μπορεί να σας προειδοποιήσει ο ίδιος. Τώρα το Stonks μπορεί να δίνει σημείο ζωής κάθε λίγα λεπτά σε μια εξωτερική υπηρεσία, που σας στέλνει μήνυμα όταν πάψει να το λαμβάνει. Είναι ανενεργό μέχρι να το ρυθμίσετε, και η σελίδα «Υγεία» σας το θυμίζει."

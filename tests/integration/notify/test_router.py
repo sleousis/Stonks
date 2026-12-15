@@ -313,8 +313,7 @@ def test_notify_signal_is_minimal_and_idempotent_per_as_of(state, users, router)
     # the PAPER stamp (REQ-NOTIF-ROUTE-11): a follow with no book moves no money.
     assert row["title"] == "PAPER · Mom: buy AAPL.US"
     assert row["body"] == "Buy AAPL.US. From an approved strategy. Decided on 2026-01-05."
-    # The console has a page for it (there is no /signals page): the
-    # strategy, whose page shows its signals and test book.
+    # No stored signal behind it: the strategy's page.
     assert row["deep_link"] == "/strategies/mom"
     next_day = notify_signal(router, **{**kw, "as_of": "2026-01-06"})
     assert len(next_day.notification_ids) == 1

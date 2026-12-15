@@ -24,7 +24,6 @@ import { NotificationFeedService, appLink } from '../../core/notify/notification
 import { ToastService } from '../../core/notify/toast.service';
 import { levelPill } from '../../shared/ui/alerts-panel';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
-import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -95,7 +94,6 @@ export function categoryLabel(category: string | null): string {
     RouterLink,
     Segmented,
     StatusPill,
-    PermissionNote,
     LoadingState,
     EmptyState,
     ErrorState,
@@ -140,7 +138,7 @@ export function categoryLabel(category: string | null): string {
             <button
               type="button"
               class="btn"
-              [disabled]="busy() || unread() === 0 || !canManage()"
+              [disabled]="busy() || unread() === 0 || !canMark()"
               (click)="markAll()"
             >
               {{ 'Mark all read' | t }}
@@ -153,7 +151,6 @@ export function categoryLabel(category: string | null): string {
           </div>
         }
       </header>
-      <app-permission-note permission="notifications.manage" />
 
       @if (feed.error(); as err) {
         <div class="section-body">
@@ -234,7 +231,7 @@ export function categoryLabel(category: string | null): string {
                     <button
                       type="button"
                       class="btn btn-ghost btn-compact"
-                      [disabled]="busy() || !canManage()"
+                      [disabled]="busy() || !canMark()"
                       (click)="markOne(n)"
                     >
                       {{ 'Mark read' | t
@@ -439,7 +436,8 @@ export class NotificationFeed {
     () => this.feed.hasValue() && this.feed.value().items.length >= FEED_PAGE,
   );
   protected readonly unread = this.counter.unread;
-  protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+  /** Your own inbox: the API lets every role mark it (REQ-NOTIF-FEED-5). */
+  protected readonly canMark = computed(() => this.session.can('data.read'));
   /** The filter and Mark all read only once there is something to filter or mark. */
   protected readonly showTools = computed(
     () =>
@@ -551,7 +549,7 @@ export class NotificationFeed {
 
   /** Opening an unread item's link also marks it read, quietly. */
   protected opened(n: FeedItemView): void {
-    if (!n.read_at && this.canManage()) void this.mark([n.id]);
+    if (!n.read_at && this.canMark()) void this.mark([n.id]);
   }
 
   private async mark(ids?: number[]): Promise<boolean> {
