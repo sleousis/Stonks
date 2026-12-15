@@ -37,6 +37,8 @@ import { SystemService } from '../../api/system.service';
 import { UniversesService } from '../../api/universes.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import { errorMessage } from '../../core/http/api-error';
 import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
 import { formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
@@ -65,6 +67,8 @@ import { LabPartialResult, STOPPED_TITLE } from '../../shared/lab-results/lab-pa
 import { SweepResult } from '../../shared/lab-results/sweep-result';
 import { ColumnsPicker, visibleColumns } from '../../shared/ui/columns-picker';
 import { LabNav } from './lab-nav';
+import { type PreflightFix, preflightFix } from './preflight-fix';
+import { StarterRun } from './starter-run';
 import { type StrategyPreset, presetFromStrategy, presetTickers } from './strategy-preset';
 import { WatchlistsService } from '../../api/watchlists.service';
 import { jobErrorText } from '../../shared/lab-results/job-error';
@@ -192,6 +196,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
     LabNav,
     RouterLink,
     ResearchOnly,
+    StarterRun,
   ],
   templateUrl: './lab.page.html',
   styleUrl: './lab.page.scss',
@@ -203,6 +208,13 @@ export class LabPage {
   /** Starting and cancelling lab jobs needs `lab.run`. */
   protected readonly canRun = computed(() => this.session.can('lab.run'));
   protected readonly isAdmin = computed(() => this.session.isAdmin());
+  /**
+   * A halt stops trading, never research (REQ-LAB-XAREA-6): while one is
+   * on, the page says lab tests still run, so the shell's red rail is not
+   * read as stopping them.
+   */
+  private readonly haltState = inject(HaltStateService);
+  protected readonly tradingHalted = computed(() => this.haltState.active().some((h) => h.active));
   private readonly system = inject(SystemService);
   private readonly universesApi = inject(UniversesService);
   private readonly strategiesApi = inject(StrategiesService);
@@ -476,6 +488,24 @@ export class LabPage {
     const s = this.shown();
     return s?.kind === 'lab_run' ? nextStep(s.result) : null;
   });
+  /** A lab run the server refused before it started, with the fix its words name. */
+  private readonly refused = signal<{ fix: PreflightFix; request: LabRunRequest } | null>(null);
+  /**
+   * The fix a refused or failed lab run's data check names (REQ-LAB-UI-10):
+   * fetch the missing prices first, or pick a universe again.
+   */
+  protected readonly fix = computed<{ fix: PreflightFix; request: LabRunRequest } | null>(() => {
+    const refused = this.refused();
+    if (refused) return refused;
+    const f = this.followed();
+    if (f?.kind !== 'lab_run' || !f.params || f.handle.status() !== 'failed') return null;
+    const request = f.params as unknown as LabRunRequest;
+    const fix = preflightFix(f.handle.error());
+    // A run that already fetched first cannot be fixed by fetching again.
+    if (!fix || (fix === 'fetch' && request.ensure_data)) return null;
+    return { fix, request };
+  });
+
   /** A re-run can be prefilled only when the job's request is known. */
   protected readonly canRerun = computed(() => !!this.followed()?.params);
 
@@ -500,6 +530,20 @@ export class LabPage {
       this.nameOf(request.strategy.class_path),
       () => this.sendLabRun(request),
       msg('Started a test of {label}.'),
+      request,
+    );
+  }
+
+  /** "Fetch data first": the same lab run, fetching the prices it lacks before it starts. */
+  protected async fetchFirst(): Promise<void> {
+    const x = this.fix();
+    if (x?.fix !== 'fetch') return;
+    const request: LabRunRequest = { ...x.request, ensure_data: true };
+    await this.start(
+      'lab_run',
+      this.nameOf(request.strategy.class_path),
+      () => this.sendLabRun(request),
+      msg('Fetching the missing prices, then testing {label}.'),
       request,
     );
   }
@@ -714,11 +758,17 @@ export class LabPage {
     let job: Job;
     try {
       job = await call();
-    } catch {
-      return; // toasted by the error interceptor
+    } catch (err) {
+      // Toasted by the error interceptor. A refusal the data check can fix says how.
+      const run = request as LabRunRequest;
+      const fix = kind === 'lab_run' ? preflightFix(errorMessage(err)) : null;
+      const helps = fix && !(fix === 'fetch' && run.ensure_data);
+      this.refused.set(helps ? { fix, request: run } : null);
+      return;
     } finally {
       this.starting.set(false);
     }
+    this.refused.set(null);
     this.toasts.success(t(verb, { label }));
     if (kind === 'lab_run') rememberRun(request as LabRunRequest);
     this.history.reload();
@@ -751,6 +801,7 @@ export class LabPage {
     this.followed()?.handle.stop();
     const handle = this.jobs.track(jobId, this.destroyRef);
     this.followed.set({ jobId, kind, label, handle, params });
+    this.refused.set(null);
     this.shown.set(null);
     this.partial.set(null);
     this.fetched.set(null);

@@ -44,12 +44,14 @@ import {
   defaultLabRunForm,
   defaultLabWindow,
   labRunErrors,
+  parseTickers,
   strategyTitle,
   suiteTests,
   suitesFromPresets,
   withUnresolved,
 } from './lab-requests';
 import { LockboxNote } from './lockbox-note';
+import { longRunHint } from './long-run';
 import { SharedHistoryNote } from './shared-history-note';
 import { LabLockboxState } from './lockbox-state.service';
 import { StrategyPicker } from './strategy-picker';
@@ -257,6 +259,18 @@ export class LabRunFormView {
   });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly errorCount = computed(() => Object.keys(this.errors()).length);
+  /** A long run (Full tests, many settings or tickers) says so with a rough length (UI-8). */
+  protected readonly longRun = computed(() => {
+    const f = this.form();
+    const universe = f.universeId
+      ? (this.universes().find((u) => u.id === f.universeId)?.member_count ?? null)
+      : null;
+    return longRunHint({
+      suite: f.suite,
+      budget: f.budget,
+      tickers: f.universeId ? universe : parseTickers(f.tickers).length,
+    });
+  });
   protected readonly advancedErrorCount = computed(
     () => Object.keys(this.errors()).filter(isAdvancedField).length,
   );

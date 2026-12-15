@@ -883,6 +883,13 @@
   </details>
 
   <div class="form-actions">
+    @if (longRun(); as l) {
+      <p class="hint long-run" id="lr-long-run" role="status">
+        {{ 'A long run: {reasons}.' | t: { reasons: l.reasons.join(', ') } }}
+        {{ 'A rough guess is {estimate}.' | t: { estimate: l.estimate } }}
+        {{ 'You can leave the page while it runs.' | t }}
+      </p>
+    }
     @if (errorCount(); as n) {
       <p class="error summary" role="alert">
         {{

@@ -1,10 +1,11 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { nextRequest, tick } from '../../../testing/http';
-import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
+import { CATALOG, MOMENTUM, lockboxView } from '../../../testing/lab-fixtures';
+import { TRADER } from '../../../testing/auth-fixtures';
 import type { LedgerRunDetail, LedgerRunView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
@@ -128,6 +129,100 @@ describe('LedgerPage', () => {
 });
 
 /** Answer the objective labels the page asks for, then redraw. */
+describe('LedgerPage for a first-time trader (REQ-LAB-UI-9)', () => {
+  it('says what a lab run is and starts a first test in one tap, then follows it in the Lab', async () => {
+    TestBed.configureTestingModule({
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(SessionService).load();
+    (await nextRequest(http, '/api/auth/me')).flush(TRADER);
+    await loading;
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(LedgerPage);
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/catalog/strategies')).flush(CATALOG);
+    (await nextRequest(http, '/api/lab/ledger')).flush({
+      items: [],
+      total: 0,
+      limit: 25,
+      offset: 0,
+    });
+    await tick();
+    fixture.detectChanges();
+    http.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));
+    (await nextRequest(http, '/api/starter')).flush({
+      installed: true,
+      strategies: [],
+      universe: ['SPY.US', 'TLT.US'],
+    });
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+    await labelsFrom(http, fixture);
+    const empty = el.querySelector('app-empty-state')!;
+    expect(empty.textContent).toContain('No lab runs yet');
+    expect(empty.textContent).toContain('A lab run tests a strategy on past prices');
+    expect(empty.textContent).toContain('Buy and hold on SPY.US, TLT.US, with the Quick tests.');
+    expect(empty.querySelector('a[href="/lab"]')).not.toBeNull();
+
+    empty.querySelector<HTMLButtonElement>('app-starter-run button')!.click();
+    const post = await nextRequest(http, '/api/lab/runs', 'POST');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toMatchObject({
+      preset: 'quick',
+      universe: ['SPY.US', 'TLT.US'],
+      interval: '1d',
+    });
+    post.flush({
+      id: 'lr-9',
+      kind: 'lab_run',
+      status: 'queued',
+      progress: 0,
+      created_at: '2026-09-26T10:00:00Z',
+      params: {},
+    });
+    await tick();
+    expect(navigate).toHaveBeenCalledWith(['/lab'], { queryParams: { job: 'lr-9' } });
+    http.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));
+    http.verify();
+  });
+
+  it('offers no first test to a filtered empty list or to someone who cannot run one', async () => {
+    TestBed.configureTestingModule({
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(SessionService).load();
+    (await nextRequest(http, '/api/auth/me')).flush({
+      ...TRADER,
+      role: 'viewer',
+      scopes: ['read'],
+    });
+    await loading;
+    const fixture = TestBed.createComponent(LedgerPage);
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/catalog/strategies')).flush(CATALOG);
+    (await nextRequest(http, '/api/lab/ledger')).flush({
+      items: [],
+      total: 0,
+      limit: 25,
+      offset: 0,
+    });
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+    http.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));
+    await labelsFrom(http, fixture);
+    expect(fixture.nativeElement.querySelector('app-starter-run button')).toBeNull();
+    http.verify();
+  });
+});
+
 async function labelsFrom(
   http: HttpTestingController,
   fixture: ComponentFixture<unknown>,

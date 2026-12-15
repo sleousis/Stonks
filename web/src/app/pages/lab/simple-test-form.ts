@@ -38,6 +38,7 @@ import {
 } from './lab-memory';
 import { LockboxNote } from './lockbox-note';
 import { LabLockboxState } from './lockbox-state.service';
+import { SharedHistoryNote } from './shared-history-note';
 import { StrategyPicker } from './strategy-picker';
 import { WindowFields } from './window-fields';
 
@@ -110,7 +111,14 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
 @Component({
   selector: 'app-simple-test-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StrategyPicker, WindowFields, PermissionNote, LockboxNote, TranslatePipe],
+  imports: [
+    StrategyPicker,
+    WindowFields,
+    PermissionNote,
+    LockboxNote,
+    SharedHistoryNote,
+    TranslatePipe,
+  ],
   template: `
     <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
       <app-strategy-picker
@@ -124,6 +132,8 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
 
       <fieldset class="group">
         <legend>{{ 'Test it on' | t }}</legend>
+        <!-- The tickers and window go to the shared Lab history (REQ-LAB-ROLE-9). -->
+        <app-shared-history-note />
         @if (universes().length) {
           <div class="kinds" role="radiogroup" [attr.aria-label]="'Test it on' | t">
             <label class="kind">

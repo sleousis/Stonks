@@ -17,11 +17,20 @@ import {
   MOMENTUM,
   lockboxView,
 } from '../../../testing/lab-fixtures';
-import type { Job, LabRunPartial, LabRunView, MeView, Page, UniverseView } from '../../api/models';
+import type {
+  HaltView,
+  Job,
+  LabRunPartial,
+  LabRunView,
+  MeView,
+  Page,
+  UniverseView,
+} from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
 import type { LabRunTrialsView } from '../../api/lab.service';
 import type { JobProgressDoc } from '../../core/jobs/progress';
@@ -92,6 +101,10 @@ describe('LabPage', () => {
   /** What `GET /api/lab/lockbox` says, and whether `POST /api/lab/runs` refuses it. */
   let lockboxStart: string;
   let refuseLockbox: boolean;
+  /** POST /api/lab/runs refuses with this 422 detail when set. */
+  let refuseRun: string | null;
+  /** GET /api/jobs lists nothing: a first-time trader. */
+  let noHistory: boolean;
 
   async function create(me: MeView = TRADER, query: Record<string, string> = {}): Promise<void> {
     created = true;
@@ -113,6 +126,8 @@ describe('LabPage', () => {
     posted = [];
     lockboxStart = fallbackLockboxStart()!;
     refuseLockbox = false;
+    refuseRun = null;
+    noHistory = false;
     confirmed = [];
     confirmOptions = [];
     labRunView = LAB_RUN_VIEW;
@@ -167,6 +182,11 @@ describe('LabPage', () => {
           },
           { status: 422, statusText: 'Unprocessable Entity' },
         );
+      if (path === '/api/lab/runs' && refuseRun)
+        return req.flush(
+          { title: 'Unprocessable', status: 422, detail: refuseRun },
+          { status: 422, statusText: 'Unprocessable Entity' },
+        );
       if (path === '/api/lab/runs')
         return req.flush(job({ id: 'new-lr', kind: 'lab_run', status: 'queued', progress: 0 }));
       if (path === '/api/lab/runs/new-lr/register')
@@ -194,7 +214,7 @@ describe('LabPage', () => {
           { name: 'realistic', description: 'Retail fees.', settings: {} },
         ]);
       case '/api/jobs': {
-        const items = HISTORY[url.searchParams.get('kind') ?? ''] ?? [];
+        const items = noHistory ? [] : (HISTORY[url.searchParams.get('kind') ?? ''] ?? []);
         const page: Page<Job> = { items, total: items.length, limit: 20, offset: 0 };
         return req.flush(page);
       }
@@ -213,6 +233,12 @@ describe('LabPage', () => {
         return req.flush([]);
       case '/api/universes':
         return req.flush({ items: universes, total: universes.length, limit: 200, offset: 0 });
+      case '/api/starter':
+        return req.flush({
+          installed: false,
+          strategies: [],
+          universe: ['SPY.US', 'QQQ.US', 'IWM.US', 'TLT.US'],
+        });
       case '/api/watchlists':
         return req.flush({ items: [], total: 0, limit: 200, offset: 0 });
       case '/api/strategies':
@@ -1030,15 +1056,142 @@ describe('LabPage', () => {
     expect(el.querySelector('app-sweep-result')!.textContent).toContain('Not available');
   });
 
-  it('shows a note instead of Run to someone without lab access', async () => {
+  it('shows a viewer a short page with no form, saying lab runs need the trader role (REQ-LAB-ROLE-7)', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
     await settle();
-    expect(() => submitButton(el, '#lab-panel-backtest ')).toThrow('No submit button');
-    expect(el.querySelector('#lab-panel-backtest .permission-note')?.textContent).toContain(
+    expect(el.querySelector('#lab-viewer-title')!.textContent).toContain(
+      'Lab runs need the Trader role',
+    );
+    expect(el.querySelector('.viewer-panel .permission-note')?.textContent).toContain(
       'This needs the Trader role. Ask an admin to give it to you.',
     );
-    const rows = [...el.querySelectorAll('app-data-table tbody tr')];
-    expect(rows.some((r) => r.textContent!.includes('Cancel'))).toBe(false);
+    // No form controls: no form, field, tab or run button, and no job table to cancel from.
+    expect(el.querySelector('form, input, select, textarea, [role="tab"]')).toBeNull();
+    expect(el.querySelector('#lab-simple, #lab-advanced, app-data-table, app-lab-nav')).toBeNull();
+    expect(posted).toEqual([]);
+  });
+
+  it('says the tickers and window go to the shared Lab history before they are typed (REQ-LAB-ROLE-9)', async () => {
+    await settle();
+    const simple = el.querySelector('#lab-simple')!;
+    const note = simple.querySelector('app-shared-history-note')!;
+    expect(note.textContent).toContain('Every trader here can read this run in the Lab history');
+    const field = simple.querySelector('app-window-fields')!;
+    expect(note.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a run that failed on missing prices offers Fetch data first, the same run with ensure_data (REQ-LAB-UI-10)', async () => {
+    await settle();
+    const simple = el.querySelector('#lab-simple')!;
+    pickInSimple(simple, MOMENTUM.class_path);
+    setTickers(fixture, 'st-tickers', ['SPY.US']);
+    jobStatus['new-lr'] = job({
+      id: 'new-lr',
+      kind: 'lab_run',
+      status: 'failed',
+      error:
+        'lab preflight failed:\n- [no_data] no 1d bars for any of SPY.US between 2024-01-01 and 2025-01-01: ingest prices first (stonks ingest prices)',
+    });
+    submitButton(simple).click();
+    await settle(12);
+    const fix = el.querySelector('.preflight-fix')!;
+    expect(fix.textContent).toContain('Some prices this test needs are missing.');
+    const fetch = [...fix.querySelectorAll('button')].find((b) =>
+      b.textContent!.includes('Fetch data first'),
+    )!;
+    jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'queued', progress: 0 });
+    fetch.click();
+    await settle(3, (path) => path === '/api/jobs/new-lr');
+    expect(posted).toHaveLength(2);
+    expect(posted[1].body).toMatchObject({ universe: ['SPY.US'], ensure_data: true });
+    expect((posted[0].body as Record<string, unknown>)['ensure_data']).toBeUndefined();
+    expect(el.querySelector('.preflight-fix')).toBeNull();
+    // The fetched run failing the same way offers no second fetch.
+    jobStatus['new-lr'] = job({
+      id: 'new-lr',
+      kind: 'lab_run',
+      status: 'failed',
+      error: 'lab preflight failed:\n- [no_data] no 1d bars for any of SPY.US',
+    });
+    await settle(12);
+    expect(el.querySelector('.job-error')).not.toBeNull();
+    expect(el.querySelector('.preflight-fix')).toBeNull();
+  });
+
+  it('a run refused for prices the lake lacks offers Fetch data first too (REQ-LAB-UI-10)', async () => {
+    await settle();
+    const simple = el.querySelector('#lab-simple')!;
+    setTickers(fixture, 'st-tickers', ['SPY.US']);
+    refuseRun =
+      'the lake has no priced 1d bars for these tickers between 2024-01-01 and 2025-01-01: ingest prices for the window first, or turn on ensure_data to fetch them';
+    submitButton(simple).click();
+    await settle(4);
+    expect(el.querySelector('.preflight-fix button')!.textContent).toContain('Fetch data first');
+  });
+
+  it('a run whose universe is gone links to Universes (REQ-LAB-UI-10)', async () => {
+    await settle();
+    const simple = el.querySelector('#lab-simple')!;
+    setTickers(fixture, 'st-tickers', ['SPY.US']);
+    jobStatus['new-lr'] = job({
+      id: 'new-lr',
+      kind: 'lab_run',
+      status: 'failed',
+      error:
+        "lab preflight failed:\n- [unknown_universe] unknown universe 'gone': it has no universe_membership rows",
+    });
+    submitButton(simple).click();
+    await settle(12);
+    const fix = el.querySelector('.preflight-fix')!;
+    expect(fix.textContent).toContain('The universe this test uses is gone or has no members.');
+    expect(fix.querySelector('a[href="/universes"]')!.textContent).toContain('Open Universes');
+    expect(fix.querySelector('button')).toBeNull();
+  });
+
+  it('an empty history says what a lab run is and starts a first test in one tap (REQ-LAB-UI-9)', async () => {
+    noHistory = true;
+    await settle();
+    const empty = [...el.querySelectorAll('app-empty-state')].find((e) =>
+      e.textContent!.includes('No runs yet'),
+    )!;
+    expect(empty.textContent).toContain('A lab run tests a strategy on past prices');
+    expect(empty.textContent).toContain('Buy and hold on SPY.US, QQQ.US, IWM.US and 1 more');
+    jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'queued', progress: 0 });
+    empty.querySelector<HTMLButtonElement>('app-starter-run button')!.click();
+    await settle(3, (path) => path === '/api/jobs/new-lr');
+    expect(posted[0]).toMatchObject({
+      url: '/api/lab/runs',
+      body: {
+        preset: 'quick',
+        interval: '1d',
+        universe: ['SPY.US', 'QQQ.US', 'IWM.US', 'TLT.US'],
+        end: dayBefore(fallbackLockboxStart()!),
+      },
+    });
+    expect((posted[0].body as Record<string, unknown>)['register_if_passes']).toBeUndefined();
+    jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
+    await settle(12);
+  });
+
+  it('a halt never reads as stopping research: the page says lab tests still run (REQ-LAB-XAREA-6)', async () => {
+    await settle();
+    expect(el.querySelector('.halt-aside')).toBeNull();
+    TestBed.inject(HaltStateService).add({
+      id: 9,
+      kind: 'kill',
+      scope: 'global',
+      portfolio_id: null,
+      user_id: null,
+      halt: 'all',
+      active: true,
+    } as HaltView);
+    fixture.detectChanges();
+    expect(el.querySelector('.halt-aside')!.textContent).toContain(
+      'Trading is stopped, but research is not',
+    );
+    // The forms stay as they were: no halt note, and Test it still starts a run.
+    expect(el.querySelector('app-halt-note')).toBeNull();
+    expect(submitButton(el.querySelector('#lab-simple')!)).not.toBeNull();
   });
 
   it('knows which jobs can be cancelled and names their strategy', async () => {

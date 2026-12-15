@@ -212,3 +212,30 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+// The fix a data check names (REQ-LAB-UI-10): the words, then the one action.
+.preflight-fix {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  min-width: 0;
+
+  p {
+    margin: 0;
+  }
+}
+
+// A halt stops trading, never research (REQ-LAB-XAREA-6): a quiet line, not a
+// second halt strip (the shell's rail owns that).
+.halt-aside {
+  margin: 0 0 var(--space-5);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  max-width: 70ch;
+}
+
+// A viewer's short page (REQ-LAB-ROLE-7).
+.viewer-panel {
+  max-width: 48rem;
+}

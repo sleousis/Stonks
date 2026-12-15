@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "The Lab helps you start and says how to fix a test"
+el = "Το Εργαστήριο σας βοηθά να ξεκινήσετε και λέει πώς να διορθώσετε μια δοκιμή"
+
+[body]
+en = "With no tests yet, one tap runs a first test on a few well-known funds. Before a long test, the Lab says roughly how long it may take. If prices are missing, one button fetches them and runs the same test again."
+el = "Αν δεν έχετε κάνει καμία δοκιμή, με ένα πάτημα τρέχει μια πρώτη δοκιμή σε μερικά γνωστά ταμεία. Πριν από μια μεγάλη δοκιμή, το Εργαστήριο λέει περίπου πόση ώρα θα πάρει. Αν λείπουν τιμές, ένα κουμπί τις φέρνει και ξανατρέχει την ίδια δοκιμή."

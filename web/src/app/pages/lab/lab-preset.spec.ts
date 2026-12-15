@@ -8,11 +8,13 @@ import { provideRouter } from '@angular/router';
 
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { tickerChips } from '../../../testing/ticker-field';
-import { tick } from '../../../testing/http';
+import { nextRequest, tick } from '../../../testing/http';
+import { TRADER } from '../../../testing/auth-fixtures';
 import { QUIT_RULE, STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
 import { CATALOG, MOMENTUM, lockboxView } from '../../../testing/lab-fixtures';
 import type { StrategyDetail } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
 import { LabPage } from './lab.page';
 import { LAB_OBJECTIVES, LAB_TUNERS } from './lab-test-fixtures';
@@ -40,7 +42,7 @@ describe('LabPage with ?strategy=', () => {
   let el: HTMLElement;
   let strategies: Record<string, StrategyDetail>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     strategies = {
       'momentum-v3': registered('momentum-v3', MOMENTUM.class_path),
       'custom-v1': registered('custom-v1', 'user_strategies.custom:Custom'),
@@ -57,6 +59,10 @@ describe('LabPage with ?strategy=', () => {
       ],
     });
     controller = TestBed.inject(HttpTestingController);
+    // The forms are for someone who may run lab jobs (REQ-LAB-ROLE-7).
+    const loading = TestBed.inject(SessionService).load();
+    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    await loading;
     fixture = TestBed.createComponent(LabPage);
     el = fixture.nativeElement;
   });
@@ -70,6 +76,8 @@ describe('LabPage with ?strategy=', () => {
       return req.flush([{ code: '1d', is_intraday: false, seconds: 86400 }]);
     if (path === '/api/lab/cost-models') return req.flush([]);
     if (path === '/api/lab/lockbox') return req.flush(lockboxView());
+    if (path === '/api/starter')
+      return req.flush({ installed: false, strategies: [], universe: ['SPY.US'] });
     if (path === '/api/jobs') return req.flush({ items: [], total: 0, limit: 20, offset: 0 });
     if (path === '/api/lab/survival-tests') return req.flush([]);
     if (path === '/api/lab/survival-presets') return req.flush([]);
