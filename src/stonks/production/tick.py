@@ -2714,7 +2714,7 @@ def load_tick_plan(
         )
     ]
     stopped = stopped_follows(state)
-    global_construction = _construction_mapping(settings.construction)
+    global_construction = settings.construction.as_mapping()
     books: list[TickBook] = []
 
     def add(
@@ -3038,14 +3038,7 @@ def _book_construction(run: _TickRun, book: TickBook) -> dict[str, Any] | None:
         )
     except Exception:
         return None
-    return _construction_mapping(construction)
-
-
-def _construction_mapping(construction: ConstructionSettings) -> dict[str, Any]:
-    """The flat mapping :func:`stonks.accounts.book.merge_construction` merges."""
-    flat = construction.model_dump(exclude={"params"})
-    flat.update(construction.params)
-    return {k: v for k, v in flat.items() if v is not None}
+    return construction.as_mapping()
 
 
 def _notify_signals(run: _TickRun) -> list[NotifySignal]:
