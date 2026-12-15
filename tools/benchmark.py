@@ -19,6 +19,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
+    uv run python -m tools.benchmark books-tick [--count 50000 --ticks 4]
 
 Sections:
 
@@ -57,6 +58,9 @@ Sections:
   (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
+- ``books-tick``: the production tick alone and beside a journal read of a book
+  with N fills (REQ-BOOKS-PERF-4, ``tools/bench_books.py``). Over the 10%
+  bar prints a warning and still exits 0.
 
 ``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
 and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
@@ -1452,6 +1456,7 @@ SECTIONS = (
     "tick-full",
     "reads",
     "actions",
+    "books-tick",
 )
 
 
@@ -1487,7 +1492,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000)",
+        "imports: rows (20000); books: fills (5000); books-tick: fills (50000)",
     )
     return parser
 
@@ -1545,6 +1550,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
+    if "books-tick" in wanted:
+        from tools.bench_books import FILLS, bench_books_tick
+
+        report["books_tick"] = bench_books_tick(args.count or FILLS, ticks=args.ticks)
+        if report["books_tick"]["over_bar"]:
+            print(
+                f"warning: a books read slowed the tick by {report['books_tick']['slowdown']:.0%}, "
+                f"over the {report['books_tick']['bar']:.0%} bar",
+                file=sys.stderr,
+            )
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:

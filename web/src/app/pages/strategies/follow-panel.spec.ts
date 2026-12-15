@@ -4,8 +4,10 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { MODES } from '../../shared/governance-labels';
+import { RISK_POINTS } from '../../shared/risk-notice';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { sub } from '../../../testing/home-fixtures';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -87,6 +89,36 @@ describe('FollowPanel', () => {
   it('says when nobody is on record as the author', async () => {
     const el = await render([]);
     expect(el.querySelector('.author')!.textContent).toContain('Its author is not recorded.');
+  });
+
+  it('shows the risk notice again before the first follow (REQ-ACCT-REG-7)', async () => {
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    const el = await render([]);
+    button(el, 'Follow').click();
+    await tick();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    const options = confirm.mock.calls[0][0];
+    expect(options.points).toEqual([...RISK_POINTS]);
+    expect(options.link).toEqual({ label: 'Read the risk notice', href: '/legal/risk' });
+    controller.expectNone((r) => r.method === 'POST');
+
+    confirm.mockResolvedValue(true);
+    button(el, 'Follow').click();
+    (await nextRequest(controller, '/api/subscriptions', 'POST')).flush(
+      sub({ strategy_id: 'mom', mode: 'notify', portfolio_id: null }),
+    );
+    (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
+    await tick();
+  });
+
+  it('asks nothing when you already follow a strategy', async () => {
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm');
+    const el = await render();
+    button(el, 'Follow').click();
+    (await nextRequest(controller, '/api/subscriptions', 'POST')).flush(sub());
+    (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
+    await tick();
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('follows for alerts only', async () => {

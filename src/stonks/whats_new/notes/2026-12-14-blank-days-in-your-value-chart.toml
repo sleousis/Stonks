@@ -1,0 +1,10 @@
+kind = "better"
+link = "/"
+
+[title]
+en = "Your value chart shows missing days"
+el = "Το γράφημα αξίας δείχνει τις ημέρες που λείπουν"
+
+[body]
+en = "When no value was saved for a day, the line now stops and starts again. Before, it was drawn straight across, as if we knew the value."
+el = "Όταν δεν αποθηκεύτηκε αξία για μια ημέρα, η γραμμή τώρα σταματά και ξαναρχίζει. Πριν περνούσε ίσια από πάνω, σαν να ξέραμε την αξία."

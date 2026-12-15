@@ -126,7 +126,7 @@ let nextId = 0;
                 }
               </dl>
               @if (t.books?.length) {
-                <p class="ticket-books-head">{{ 'Your portfolios that will trade it' | t }}</p>
+                <p class="ticket-books-head">{{ 'Portfolios that will trade it' | t }}</p>
                 <ul class="ticket-books">
                   @for (b of t.books; track $index) {
                     <li>

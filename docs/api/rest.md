@@ -4366,6 +4366,7 @@ Limits a paper-trading period must meet before ``stonks golive check`` passes (`
 | `checklist` | [PromotionChecklistView](#promotionchecklistview) | no |  |
 | `checks` | list[[GoLiveCheckView](#golivecheckview)] | yes |  |
 | `costs` | [CostComparisonView](#costcomparisonview) \| null | no |  |
+| `other_follows` | list[[OtherFollowsView](#otherfollowsview)] | no |  |
 | `passed` | boolean | yes |  |
 | `policy` | [GoLivePolicy](#golivepolicy) | yes |  |
 | `real_money_books` | integer | no |  |
@@ -6911,6 +6912,16 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `trade_id` | integer | yes |  |
 | `updated_at` | string | yes |  |
 | `updated_by` | string | yes |  |
+
+### OtherFollowsView
+
+Other people's portfolios that will trade the strategy, counted by follow mode and stamp. Never whose they are.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `live` | boolean | yes |  |
+| `mode` | "paper" \| "approve" \| "auto" | yes |  |
+| `portfolios` | integer | yes |  |
 
 ### OutageView
 
@@ -12058,6 +12069,9 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `can_edit` | boolean | no |  |
+| `changed_at` | date-time \| null | no |  |
+| `changed_by` | string \| null | no |  |
 | `created_at` | date-time \| null | no |  |
 | `description` | string \| null | no |  |
 | `id` | string | yes |  |
@@ -12067,6 +12081,7 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | `name` | string \| null | no |  |
 | `open_to_all` | boolean | no |  |
 | `owner_id` | string \| null | no |  |
+| `owner_name` | string \| null | no |  |
 | `refresh_error` | string \| null | no |  |
 | `refresh_failed_at` | date-time \| null | no |  |
 | `refreshed_at` | date-time \| null | no |  |

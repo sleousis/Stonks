@@ -613,7 +613,9 @@ def change_status(
             ) from None
         except GovernanceError as exc:
             raise ValidationError(str(exc)) from None
-        if change is not None and status == "retired":
+        if change is not None and (
+            status == "retired" or (status == "shadow" and change.from_status == "active")
+        ):
             # REQ-STRAT-XA-2: each owner holding its positions decides
             from stonks.accounts.retirement import ask_retirement_choices
 

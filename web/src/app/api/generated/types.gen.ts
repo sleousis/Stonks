@@ -8614,6 +8614,10 @@ export type GoLiveReport = {
     checks: Array<GoLiveCheckView>;
     costs?: CostComparisonView | null;
     /**
+     * Other Follows
+     */
+    other_follows?: Array<OtherFollowsView>;
+    /**
      * Passed
      */
     passed: boolean;
@@ -16107,6 +16111,27 @@ export type OrphanedReviewView = {
      * Updated By
      */
     updated_by: string;
+};
+
+/**
+ * OtherFollowsView
+ *
+ * Other people's portfolios that will trade the strategy, counted by
+ * follow mode and stamp. Never whose they are.
+ */
+export type OtherFollowsView = {
+    /**
+     * Live
+     */
+    live: boolean;
+    /**
+     * Mode
+     */
+    mode: 'paper' | 'approve' | 'auto';
+    /**
+     * Portfolios
+     */
+    portfolios: number;
 };
 
 /**
@@ -30380,6 +30405,18 @@ export type UniverseUser = {
  */
 export type UniverseView = {
     /**
+     * Can Edit
+     */
+    can_edit?: boolean;
+    /**
+     * Changed At
+     */
+    changed_at?: string | null;
+    /**
+     * Changed By
+     */
+    changed_by?: string | null;
+    /**
      * Created At
      */
     created_at?: string | null;
@@ -30415,6 +30452,10 @@ export type UniverseView = {
      * Owner Id
      */
     owner_id?: string | null;
+    /**
+     * Owner Name
+     */
+    owner_name?: string | null;
     /**
      * Refresh Error
      */

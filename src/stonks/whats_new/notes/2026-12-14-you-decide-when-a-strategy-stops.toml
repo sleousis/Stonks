@@ -1,0 +1,10 @@
+kind = "better"
+link = "/"
+
+[title]
+en = "You decide when a strategy is stopped"
+el = "Εσείς αποφασίζετε όταν σταματά μια στρατηγική"
+
+[body]
+en = "When a strategy you follow goes back on trial, we now ask what to do with the shares it bought for you: sell them or keep them. They stay put until you answer. This works with real money too."
+el = "Όταν μια στρατηγική που ακολουθείτε επιστρέφει σε δοκιμή, σας ρωτάμε τώρα τι να γίνει με τις μετοχές που αγόρασε για εσάς: να πουληθούν ή να μείνουν. Δεν τις αγγίζουμε μέχρι να απαντήσετε. Ισχύει και για πραγματικά χρήματα."

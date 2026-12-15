@@ -286,6 +286,37 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(rows[1].querySelector('.stamp')!.textContent).toContain('real money');
   });
 
+  it("counts other people's portfolios by stamp and mode, without a name (STRAT-GATE-12)", async () => {
+    const report = {
+      ...goLiveReport('momentum_3fa9c21b', true),
+      real_money_books: 1,
+      other_follows: [
+        { mode: 'auto' as const, live: true, portfolios: 1 },
+        { mode: 'paper' as const, live: false, portfolios: 3 },
+      ],
+    };
+    const { form } = await open(alpaca(true), { golive: () => Promise.resolve(report) });
+    const rows = [...form.querySelectorAll('.ticket-books li')];
+    expect(rows.map((r) => r.querySelector('.book-name')!.textContent)).toEqual([
+      'Main book',
+      '1 portfolio of someone else',
+      '3 portfolios of other people',
+    ]);
+    expect(rows.map((r) => r.querySelector('.book-mode')!.textContent)).toEqual([
+      'Paper',
+      'Automatic',
+      'Paper',
+    ]);
+    expect(rows.map((r) => r.querySelector('.stamp')!.getAttribute('data-mode'))).toEqual([
+      'paper',
+      'live',
+      'paper',
+    ]);
+    expect(form.querySelector('.ticket-books-head')!.textContent).toBe(
+      'Portfolios that will trade it',
+    );
+  });
+
   it('stamps LIVE when a follower is at a real-money stage behind a paper broker', async () => {
     const report = { ...goLiveReport('momentum_3fa9c21b', true), real_money_books: 1 };
     const live = await open(alpaca(true), { golive: () => Promise.resolve(report) });

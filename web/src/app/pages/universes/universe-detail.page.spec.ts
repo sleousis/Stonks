@@ -439,6 +439,34 @@ describe('UniverseDetailPage', () => {
     expect(note).toContain('still those of the last good refresh');
   });
 
+  it('says who made it and who changed it last (REQ-UNIV-SET-17)', async () => {
+    await reloadAs({
+      owner_id: 'usr_1',
+      owner_name: 'Dora',
+      changed_by: 'Nikos',
+      changed_at: '2026-09-01T10:00:00Z',
+      can_edit: false,
+    });
+    const fact = (id: string) => el.querySelector(`[data-testid="${id}"] dd`)!.textContent!;
+    expect(fact('made-by')).toContain('Dora');
+    expect(fact('changed-by')).toContain('Nikos');
+    const off = ['Refresh', 'Edit', 'Delete'].map(
+      (word) =>
+        [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+          (b) => b.textContent!.trim() === word,
+        )!.disabled,
+    );
+    expect(off).toEqual([true, true, true]);
+  });
+
+  it('says so when nobody is on record', async () => {
+    await reloadAs({ owner_id: null, owner_name: null, changed_by: null, changed_at: null });
+    expect(el.querySelector('[data-testid="made-by"] dd')!.textContent).toContain('Not recorded');
+    expect(el.querySelector('[data-testid="changed-by"] dd')!.textContent).toContain(
+      'Not recorded',
+    );
+  });
+
   it('says so when everyone can read a private universe because it is in use', async () => {
     expect(el.querySelector('.open-note')).toBeNull();
     await reloadAs({ shared: false, open_to_all: true });

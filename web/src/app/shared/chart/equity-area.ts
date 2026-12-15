@@ -3,25 +3,82 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { wordsLocale } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
-/** The SVG path of a line through `values`, scaled to a `w` by `h` box. */
-export function linePath(values: readonly number[], w: number, h: number, pad = 2): string {
-  if (values.length < 2) return '';
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const step = w / (values.length - 1);
-  return values
-    .map((v, i) => {
-      const x = i * step;
-      const y = pad + (h - 2 * pad) * (1 - (v - min) / span);
-      return `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`;
-    })
-    .join(' ');
-}
-
 export interface EquityPoint {
   day: string;
   value: number;
+}
+
+/** A day on the axis. `null` is a weekday with no saved value. */
+export interface DaySlot {
+  day: string;
+  value: number | null;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The points with one empty slot per weekday that has no saved value between
+ * them (a trading run that did not happen, a halt, a holiday). A value is
+ * never made up for such a day (REQ-BOOKS-PNL-15). A quiet weekend adds
+ * nothing: the line goes from Friday to Monday.
+ */
+export function daySlots(points: readonly EquityPoint[]): DaySlot[] {
+  const out: DaySlot[] = [];
+  let last = NaN;
+  for (const p of points) {
+    const at = Date.parse(`${p.day.slice(0, 10)}T00:00:00Z`);
+    for (let d = last + DAY_MS; d < at; d += DAY_MS) {
+      const weekday = new Date(d).getUTCDay();
+      if (weekday !== 0 && weekday !== 6)
+        out.push({ day: new Date(d).toISOString().slice(0, 10), value: null });
+    }
+    out.push(p);
+    last = at;
+  }
+  return out;
+}
+
+export interface CurvePart {
+  line: string;
+  /** The same stretch closed down to the bottom of the box. */
+  area: string;
+}
+
+/**
+ * The curve in a `w` by `h` box, one part per stretch of days in a row with a
+ * value, so the line breaks where days are missing. A day on its own is a
+ * zero-length stroke, which round caps draw as a dot.
+ */
+export function curveParts(
+  slots: readonly DaySlot[],
+  w: number,
+  h: number,
+  pad: number,
+): CurvePart[] {
+  const values = slots.flatMap((s) => (s.value === null ? [] : [s.value]));
+  if (values.length < 2) return [];
+  const min = Math.min(...values);
+  const span = Math.max(...values) - min || 1;
+  const step = w / (slots.length - 1);
+  const parts: CurvePart[] = [];
+  let run: { x: string; y: string }[] = [];
+  const close = () => {
+    if (!run.length) return;
+    const points = run.length > 1 ? run : [run[0], run[0]];
+    const line = `M${points.map((p) => `${p.x} ${p.y}`).join(' L')}`;
+    parts.push({ line, area: `${line} L${points.at(-1)!.x} ${h} L${points[0].x} ${h} Z` });
+    run = [];
+  };
+  slots.forEach((s, i) => {
+    if (s.value === null) close();
+    else
+      run.push({
+        x: (i * step).toFixed(2),
+        y: (pad + (h - 2 * pad) * (1 - (s.value - min) / span)).toFixed(2),
+      });
+  });
+  close();
+  return parts;
 }
 
 const W = 1000;
@@ -51,7 +108,8 @@ export function tickIndexes(n: number, count = TICKS): number[] {
  * The portfolio's value as an area: a 1.75px line in the accent (brass for
  * a live portfolio) over a soft fill, dotted gridlines, a dot on the last
  * day and mono dates under it. No y axis line. The figure above already says
- * the value, and `summary` says the move for screen readers.
+ * the value, and `summary` says the move for screen readers. The line breaks
+ * on weekdays with no saved value, and a note under it says so.
  */
 @Component({
   selector: 'app-equity-area',
@@ -71,13 +129,9 @@ export function tickIndexes(n: number, count = TICKS): number[] {
           @for (y of grid; track y) {
             <line class="grid" x1="0" [attr.y1]="y" [attr.x2]="w" [attr.y2]="y" />
           }
-          @if (path(); as d) {
-            <path
-              class="fill"
-              [attr.d]="d + ' L' + w + ' ' + h + ' L0 ' + h + ' Z'"
-              [attr.fill]="'url(#' + fillId + ')'"
-            />
-            <path class="line" [attr.d]="d" vector-effect="non-scaling-stroke" />
+          @for (part of parts(); track $index) {
+            <path class="fill" [attr.d]="part.area" [attr.fill]="'url(#' + fillId + ')'" />
+            <path class="line" [attr.d]="part.line" vector-effect="non-scaling-stroke" />
           }
         </svg>
         @if (lastY() !== null) {
@@ -90,6 +144,9 @@ export function tickIndexes(n: number, count = TICKS): number[] {
         }
       </figcaption>
     </figure>
+    @if (parts().length > 1) {
+      <p class="gap-note">{{ 'Days with no saved value are left blank.' | t }}</p>
+    }
   `,
   styles: `
     :host {
@@ -133,6 +190,12 @@ export function tickIndexes(n: number, count = TICKS): number[] {
       stroke: var(--curve);
       stroke-width: 1.75;
       stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+    .gap-note {
+      margin: var(--space-1) 0 0;
+      color: var(--muted);
+      font-size: var(--text-xs);
     }
     .dot {
       position: absolute;
@@ -186,7 +249,8 @@ export class EquityArea {
   protected readonly grid = [PAD, H / 2, H - PAD];
 
   private readonly values = computed(() => this.points().map((p) => p.value));
-  protected readonly path = computed(() => linePath(this.values(), W, H, PAD));
+  private readonly slots = computed(() => daySlots(this.points()));
+  protected readonly parts = computed(() => curveParts(this.slots(), W, H, PAD));
 
   /** Where the last point sits, as a share of the height. */
   protected readonly lastY = computed(() => {
@@ -199,7 +263,7 @@ export class EquityArea {
   });
 
   protected readonly ticks = computed(() => {
-    const pts = this.points();
+    const pts = this.slots();
     const idx = tickIndexes(pts.length);
     return idx.map((i, n) => ({
       key: pts[i].day,
