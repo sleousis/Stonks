@@ -422,3 +422,26 @@ html {
     break-inside: avoid;
   }
 }
+
+// A message search opened this chat at a message: its match is marked
+// (CHAT-LIST-6, web/src/app/pages/assistant/chat/search-highlight.ts).
+::highlight(stonks-search-hit),
+mark.search-hit {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+mark.search-hit {
+  border-radius: 2px;
+}
+[data-search-hit] {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 4px;
+  border-radius: var(--r-sheet, 8px);
+}
+@media (forced-colors: active) {
+  ::highlight(stonks-search-hit),
+  mark.search-hit {
+    background: Mark;
+    color: MarkText;
+  }
+}

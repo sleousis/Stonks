@@ -110,4 +110,17 @@ describe('HeaderChips', () => {
     expect(name).toContain(visible);
     expect(name.startsWith('Model')).toBe(true);
   });
+
+  it('CHAT-LIST-11: a pinned portfolio deleted or archived since reads "No longer exists"', () => {
+    const { el } = render({
+      status: status(),
+      chat: chat('a', '2026-12-06T08:00:00Z', { portfolioName: 'Old', portfolioGone: true }),
+    });
+    const chip = [...el.querySelectorAll<HTMLButtonElement>('button.chip')].find((b) =>
+      b.textContent?.includes('Old'),
+    );
+    expect(chip?.textContent).toContain('No longer exists');
+    expect(chip?.getAttribute('aria-label')).toBe('Portfolio: Old, no longer exists');
+    expect(chip?.querySelector('app-mode-stamp')).toBeNull();
+  });
 });

@@ -16,6 +16,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -33,6 +34,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
     AssistantStatusView,
@@ -541,7 +543,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     def _view(self, conv: ConversationRow) -> ConversationView:
         running = self.store.running_in(conv.id) is not None
         waiting = bool(self.store.open_interrupts(conv.id))
-        return conversation_view(conv, running=running, waiting_card=waiting)
+        pending = self.store.pending_drafts(conv.id)  # the list marks it (CHAT-LIST-8)
+        return conversation_view(
+            conv, running=running, waiting_card=waiting, pending_orders=pending
+        )
 
     def list(
         self,
@@ -611,9 +616,16 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         base = self._view(conv)
         # running turn, its phase and lastSeq come from one read (CHAT-STREAM)
         fields = {**base.model_dump(by_alias=False), "last_seq": snap.last_seq}
+        # a chip whose thing was deleted or archived since reads "No longer exists"
+        gone = gone_refs(
+            self._ctx.state,
+            self._ctx.lake,
+            conv.owner_id,
+            ((str(r.get("kind", "")), str(r.get("id", ""))) for m in page for r in m.context_refs),
+        )
         return ConversationDetailView(
             **fields,
-            messages=[self._message_with_files(m, conv.owner_id) for m in page],
+            messages=[self._message_with_files(m, conv.owner_id, gone) for m in page],
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
@@ -649,7 +661,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         except Exception as exc:  # a closed log never fails the approval
             _log.warning("assistant_chat.order_status_failed", error=str(exc))
 
-    def _message_with_files(self, m: MessageRow, owner_id: str) -> MessageView:
+    def _message_with_files(
+        self, m: MessageRow, owner_id: str, gone: set[tuple[str, str]] | None = None
+    ) -> MessageView:
+        if gone and m.context_refs:
+            m = replace(m, context_refs=mark_gone(m.context_refs, gone))
         view = message_view(m)
         if m.attachments:
             from stonks.app.assistant_chat_more import attachment_view

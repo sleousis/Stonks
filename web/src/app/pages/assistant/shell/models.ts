@@ -66,6 +66,8 @@ export interface ChatSummary {
   portfolioId: string | null;
   portfolioName: string | null;
   portfolioLive: boolean;
+  /** The pinned portfolio was deleted or archived since (CHAT-LIST-11). */
+  portfolioGone?: boolean;
   /** A turn is running in this chat now (CHAT-LIST-8). */
   running: boolean;
   /** Suggested orders still waiting in Approvals (CHAT-LIST-8, CHAT-GENUI-22). */
@@ -93,6 +95,8 @@ export interface SearchHit {
   snippet: string;
   matchStart: number;
   matchEnd: number;
+  /** The words to mark in the opened message: the matched text, else the search (CHAT-LIST-6). */
+  query?: string;
 }
 
 export interface Starter {

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
 import { MODEL_PORT, OPEN_PHASES } from '../contracts';
+import { COPY as CHAT_COPY } from '../chat/copy';
 import { MODEL_COPY } from '../chat/model-copy';
 
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
@@ -103,15 +104,22 @@ export function envelopeText(
             <button
               type="button"
               class="chip"
+              [class.gone]="chat()?.portfolioGone"
               [attr.aria-label]="
-                chat()?.portfolioLive
-                  ? ('Portfolio: {name}, LIVE' | t: { name })
-                  : ('Portfolio: {name}, PAPER' | t: { name })
+                chat()?.portfolioGone
+                  ? ('Portfolio: {name}, no longer exists' | t: { name })
+                  : chat()?.portfolioLive
+                    ? ('Portfolio: {name}, LIVE' | t: { name })
+                    : ('Portfolio: {name}, PAPER' | t: { name })
               "
               (click)="opened.emit('portfolio')"
             >
               <span class="text">{{ name }}</span>
-              <app-mode-stamp [live]="!!chat()?.portfolioLive" />
+              @if (chat()?.portfolioGone) {
+                <span class="gone-note">{{ goneWords }}</span>
+              } @else {
+                <app-mode-stamp [live]="!!chat()?.portfolioLive" />
+              }
             </button>
           </li>
         }
@@ -219,6 +227,15 @@ export function envelopeText(
     .chip.unset {
       color: var(--ink-2);
     }
+    .chip.gone .text {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+    .gone-note {
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+      white-space: nowrap;
+    }
     .chip.env[data-tone='warn'] {
       border-color: var(--warn);
     }
@@ -273,6 +290,8 @@ export function envelopeText(
   `,
 })
 export class HeaderChips {
+  /** A pinned portfolio deleted or archived since (CHAT-LIST-11). */
+  protected readonly goneWords = CHAT_COPY['C-TOOL-14'];
   readonly status = input<AssistantStatus | null>(null);
   readonly chat = input<ChatSummary | null>(null);
   readonly researchOnly = input(true);
@@ -338,7 +357,8 @@ export class HeaderChips {
   private readonly summaryParts = computed(() => {
     const parts = [this.envText(), this.skillText()];
     const name = this.chat()?.portfolioName;
-    if (name) parts.push(`${name} ${this.chat()?.portfolioLive ? t('LIVE') : t('PAPER')}`);
+    if (name && this.chat()?.portfolioGone) parts.push(`${name} ${this.goneWords}`);
+    else if (name) parts.push(`${name} ${this.chat()?.portfolioLive ? t('LIVE') : t('PAPER')}`);
     return parts;
   });
 }

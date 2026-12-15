@@ -169,6 +169,7 @@ export const ANNOUNCER = new InjectionToken<SimpleAnnouncer>('ANNOUNCER', {
  *       [conversationId]="id | null"          // null = new chat, stored on first send
  *       [draftKey]="id ?? 'new'"
  *       [focusMessageId]="number | null"      // open at a message (search hit, Approvals link)
+ *       [focusQuery]="string | null"          // a search hit's words, marked in that message
  *       (conversationCreated)="onCreated($event: string)"
  *       (titleChanged)="...($event: string)">
  *     <ng-container stkEmptyState>...</ng-container>      // empty chat content
