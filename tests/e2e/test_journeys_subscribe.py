@@ -47,6 +47,10 @@ def test_a_trader_opens_a_portfolio_and_follows_a_strategy(browse, stack, viewpo
     follow.get_by_role("radio", name=re.compile("^Alerts only")).check()
     v.check_page("strategy-follow")
     follow.get_by_role("button", name="Follow").click()
+    # The first follow says the risk notice once more, and goes on after a yes.
+    first = page.get_by_role("dialog", name=re.compile("^Follow"))
+    expect(first).to_contain_text("This is the first strategy you follow.")
+    first.get_by_role("button", name="Follow").click()
     # Once followed, the same follow control as Today (M8).
     control = follow.locator("app-follow-control")
     expect(control).to_be_visible()
