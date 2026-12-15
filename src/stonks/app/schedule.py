@@ -127,6 +127,7 @@ _LIVE_ACTIONS = frozenset(
         "live_reconcile",
         "live_submit",
         "live_stops",
+        "stop_watch",
         "live_gate_days",
         "live_margin",
         "algo_slices",
