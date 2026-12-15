@@ -16,7 +16,6 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
-from tests.e2e.stack import ACTIVE_IDS
 from tests.e2e.test_journeys import enrol
 from tests.e2e.ticker_field import add_tickers, ticker_field
 
@@ -30,23 +29,19 @@ def test_a_new_trader_walks_the_first_run_guide(browse, stack, viewport):
     v: Visit = browse(person)
     page = v.page
 
-    # Today offers the guide until the steps that matter are done (FR-01).
-    # The full card; its one-line form (place="line") folds in once set up.
-    card = page.locator("app-setup-card:not([place='line'])")
-    expect(card).to_contain_text("Get set up")
-    expect(card).to_contain_text("1 of 3 done")
-    card.get_by_role("link", name="Continue setup").click()
+    # With nothing yet, Today is one next step that opens the guide
+    # (FR-01, REQ-UX-TODAY-10).
+    page.locator("app-first-use").get_by_role("link", name="Follow a strategy").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Get set up")
+    expect(page.locator(".standfirst").first).to_contain_text("1 of 3 done")
     step = page.locator(".step.open")
     # The no-broker path comes first: follow a strategy, then alerts.
     expect(step).to_contain_text("Follow a strategy")
     v.check_page("welcome")
 
     # Follow an approved strategy for signals.
-    sid = ACTIVE_IDS["AAA.US"]
-    step.get_by_label("Strategy").select_option(sid)
     step.get_by_label("Alerts only").check()
-    step.get_by_role("button", name="Follow", exact=True).click()
+    step.locator(".follow-list button").first.click()
     expect(page.locator(".step.open")).to_contain_text("Turn on alerts")
 
     # Skip alerts: the steps that matter are handled, the optional ones wait.

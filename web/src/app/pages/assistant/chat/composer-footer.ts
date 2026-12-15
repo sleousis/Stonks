@@ -161,6 +161,7 @@ export function nextMode(now: ChatMode, locks: ModeLocks): ChatMode | null {
       color: var(--accent);
     }
     .hint {
+      min-height: 24px;
       padding: 0;
       border: 0;
       background: transparent;
@@ -192,7 +193,7 @@ export function nextMode(now: ChatMode, locks: ModeLocks): ChatMode | null {
       position: absolute;
       right: 0;
       bottom: calc(100% + var(--space-1));
-      z-index: 6;
+      z-index: var(--z-float);
       min-width: 12rem;
       margin: 0;
       padding: var(--space-1) 0;
@@ -200,9 +201,7 @@ export function nextMode(now: ChatMode, locks: ModeLocks): ChatMode | null {
       border-radius: var(--r-sheet);
       background: var(--raise);
       list-style: none;
-      box-shadow:
-        0 1px 2px rgb(14 17 22 / 6%),
-        0 16px 40px -12px rgb(14 17 22 / 22%);
+      box-shadow: var(--shadow-overlay);
     }
     .item {
       display: block;

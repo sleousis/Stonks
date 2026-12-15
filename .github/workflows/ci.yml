@@ -220,12 +220,20 @@ jobs:
       # docs, nothing says Stonks is closed to strangers, every cited principle exists.
       - name: Words in the docs, pages and prompts
         run: uv run python -m tools.text_gate
+      # REQ-UX-COPY-1, COPY-4, COPY-6, REQ-UX-MONEY-5: CLI help, alerts,
+      # Telegram, the assistant, MCP and the traders' guides use the
+      # vocabulary's words. The console's own check runs in `npm run lint`.
+      - name: Trader words outside the console
+        run: uv run python -m tools.copy_check
       # REQ-OPS-CI-14: the changelog names each migration that cannot be undone.
       - name: One-way migrations are marked in the changelog
         run: uv run python -m tools.one_way_check
       # REQ-QUAL-SEC-1: every ASVS item has a row, and the files it names exist.
       - name: Security checklist is whole
         run: uv run python -m tools.asvs_check
+      # REQ-QUAL-THR-3: each threat names a real test or a listed gap.
+      - name: Threat model is whole
+        run: uv run python -m tools.threat_check
 
   # The whole suite (tests == all) over CI_SHARDS shards with coverage, or a
   # pull request's selection (tests == some) over as many shards as it
@@ -466,6 +474,13 @@ jobs:
             [ -n "$id" ] && ignores+=(--ignore-vuln "$id")
           done <<< "$accepted"
           uvx pip-audit --disable-pip --require-hashes -r requirements-audit.txt "${ignores[@]}"
+      # REQ-QUAL-SEC-14: the switches live in the repository settings, where no
+      # review sees them go off. Nightly only: a pull request cannot change them.
+      - name: Dependabot alerts are still on
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.dependabot_check --repo "$GITHUB_REPOSITORY"
 
   audit-npm:
     needs: changes

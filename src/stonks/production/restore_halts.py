@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from stonks.accounts.audit import AuditLog
+from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.production.halts import Halt, escalate_halt, halts_enabled, trip_halt
 from stonks.store.state import SqliteState
@@ -131,7 +132,7 @@ def restore_halt_blockers(state: SqliteState, halt: Halt) -> list[str]:
     waiting = _tickets_waiting(state, portfolio_id, since)
     if waiting:
         problems.append(
-            f"{portfolio_id} still has {len(waiting)} ticket(s) from before the restore"
+            f"{portfolio_id} still has {counted(len(waiting), 'ticket')} from before the restore"
             f" waiting to be sent ({', '.join(waiting[:5])}). Reject them first."
         )
     return problems

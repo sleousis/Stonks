@@ -64,9 +64,13 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
         <h2 id="chats-title">
           {{ 'Chats' | t }}
           @if (store.state() !== 'loading' || store.chats().length) {
-            <span class="count num" [attr.aria-label]="'{n} chats' | t: { n: store.count() }">{{
-              store.count()
-            }}</span>
+            <span
+              class="count num"
+              [attr.aria-label]="
+                store.count() === 1 ? ('1 chat' | t) : ('{n} chats' | t: { n: store.count() })
+              "
+              >{{ store.count() }}</span
+            >
           }
         </h2>
         <button type="button" class="btn" (click)="newChat.emit()">{{ copyNew }}</button>

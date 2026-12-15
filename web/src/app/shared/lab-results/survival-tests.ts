@@ -240,10 +240,12 @@ const NOTE_WORDS: readonly [RegExp, (m: RegExpExecArray) => string][] = [
   [
     /insufficient data: (\d+) validation returns < (\d+)/,
     (m) =>
-      t('Only {n} days of unseen data, it needs {need}. Try a longer window.', {
-        n: m[1],
-        need: m[2],
-      }),
+      m[1] === '1'
+        ? t('Only 1 day of unseen data, it needs {need}. Try a longer window.', { need: m[2] })
+        : t('Only {n} days of unseen data, it needs {need}. Try a longer window.', {
+            n: m[1],
+            need: m[2],
+          }),
   ],
   [/no trades in the validation window/, () => t('It made no trades on the unseen data.')],
   [/insufficient data/, () => t('There was not enough data for this test. Try a longer window.')],

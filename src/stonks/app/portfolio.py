@@ -717,7 +717,7 @@ class PortfolioService:
             )
             stamp = BookStamps(state, self._ctx.settings).get(portfolio_id).fields()
         if not rows:
-            cash = float(self._ctx.settings.production.initial_cash)
+            cash = self._starting_cash(portfolio_id)
             empty = PortfolioView(
                 taken_at=None,
                 tick_id=None,
@@ -734,7 +734,7 @@ class PortfolioService:
         options = [t for t in holdings if is_option_id(t)]
         stocks = [t for t in holdings if t not in set(options)]
         latest = self.latest_closes(stocks)
-        currencies = self._currencies(stocks)
+        currencies = self.ticker_currencies(stocks)
         multipliers: dict[str, float] = {}
         if options:
             marks, multipliers, option_ccy = self._option_marks(options)
@@ -778,6 +778,14 @@ class PortfolioService:
             **stamp,
         )
         return self._with_base(view, portfolio_id)
+
+    def _starting_cash(self, portfolio_id: str) -> float:
+        """The cash a portfolio starts with, as its first tick seeds it: its
+        own, else the install's default."""
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT initial_cash FROM portfolios WHERE id = ?", [portfolio_id])
+        own = rows[0]["initial_cash"] if rows else None
+        return float(self._ctx.settings.production.initial_cash if own is None else own)
 
     def base_currency(self, portfolio_id: str) -> str:
         """The portfolio's base (reporting) currency, USD when unknown."""
@@ -897,7 +905,7 @@ class PortfolioService:
             ],
         )
 
-    def _currencies(self, tickers: list[str]) -> dict[str, str]:
+    def ticker_currencies(self, tickers: list[str]) -> dict[str, str]:
         """Each ticker's currency in its major unit (``GBP`` for a London
         stock the lake quotes in pence), as :meth:`latest_closes` prices it."""
         from stonks.fx import normalize_currency

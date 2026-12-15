@@ -728,6 +728,7 @@ class EngineProcess:
         """The decision's orders the halts in force let through: trip the
         order burst halt first (the rate cap dropped an opening order), then
         read the halts again and gate."""
+        from stonks.production.demotions import demoted_in_portfolio
         from stonks.production.intraday_halts import (
             event_verdict,
             gate_event_orders,
@@ -760,6 +761,8 @@ class EngineProcess:
                 self._verdicts[book.id] = verdict
         orders = list(decision.orders)
         stopped = stopped_strategies(self.state, (book.portfolio_id,))
+        # REQ-EXEC-X-11: nor does one moved back to On trial, in a paper book
+        stopped |= demoted_in_portfolio(self.state, book.portfolio_id)
         if stopped and orders:
             # PORT5: a strategy stopped in this portfolio opens nothing
             orders, dropped = gate_stopped(orders, stopped)

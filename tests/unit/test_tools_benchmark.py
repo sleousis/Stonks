@@ -220,6 +220,7 @@ def test_the_parser_knows_the_throughput_sections():
         "tickets",
         "registry",
         "imports",
+        "books",
         "preview",
         "tick-full",
         "reads",
@@ -262,6 +263,24 @@ def test_the_imports_section_warns_over_budget_and_never_fails(monkeypatch, caps
     assert benchmark.main(["imports", "--count", "20"]) == 0
     err = capsys.readouterr().err
     assert "warning: preview took" in err and "warning: commit took" in err
+
+
+def test_the_books_section_times_every_read_of_the_books_pages(tmp_path):
+    """REQ-BOOKS-X-4. The full 5,000 fills are timed by hand, here the
+    section runs small and checks that each read saw the whole ledger."""
+    out = benchmark.bench_books(300, keep=tmp_path)
+    assert out["fills"] == out["orders_costed"] == 300
+    assert out["trades_closed"] > 0
+    assert {"journal_trades", "insights", "look_through", "behaviour", "tax_year"} <= set(
+        out["seconds"]
+    )
+
+
+def test_the_books_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
+    monkeypatch.setattr("stonks.logging.configure_logging", lambda **_: None)
+    monkeypatch.setattr(benchmark, "BOOKS_READ_BUDGET", 0.0)
+    assert benchmark.main(["books", "--count", "200"]) == 0
+    assert "warning: insights took" in capsys.readouterr().err
 
 
 # ---- the load target (REQ-OPS-PERF-11) and memory (REQ-QUAL-PERF-9) -----------------------

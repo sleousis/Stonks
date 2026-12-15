@@ -95,6 +95,8 @@ Every journey runs twice, on a desktop (1280 by 800) and on a phone (375 by 812)
 | Journey | What it proves |
 |---|---|
 | First sign-in | Password, TOTP enrolment from the key on screen, recovery codes shown once, sign out, then sign in with a code |
+| Sign-up to first alert | On a 360 px phone, Create account to a followed strategy with push or Telegram on, within 15 taps and 10 minutes, and 10 taps and 5 minutes from the first sign-in. The browser is asked about notifications only by the tap that needs it |
+| Password reset, export, deletion | Reset by email with a code, sign in with a recovery code, download your data, ask to delete the account and keep it |
 | Trader home | The home shows the trader's own portfolio value, a fresh signal and the strategies panel |
 | Notifications | A new item appears in the feed with the unread mark, Mark all read clears it on screen and on the server |
 | Universe from CSV | Create a list universe from a CSV file, refresh it and see its three members |
@@ -105,6 +107,7 @@ Every journey runs twice, on a desktop (1280 by 800) and on a phone (375 by 812)
 | Backup | Back up now finishes and shows in the backup list |
 | Tenant isolation | The trader gets 404 for the admin's book and sees only their own value and orders |
 | Data pages | An admin starts an update, reads the backfill and the universes with 44px controls, and finds a price the checks set aside. A trader reads which buy our data held back, why, and for which portfolio |
+| Phone rules | `test_phone_rules.py` opens every page at 360 and 430 px wide, and the money and research pages again with something on them: a waiting ticket, an order with errors, a halt, screen results, calendar tables, a payoff. None scrolls sideways, every control is at least 44 x 44 px, and nothing shows only on hover. The measurements are in `tests/e2e/phone_rules.py`, proven on planted faults |
 | Empty install | On its own stack with nothing loaded, the Data page and the setup guide say so and name the one step: an admin adds a key and loads prices, anyone else asks an admin |
 | No broker | On its own stack with no broker, no connection and a Telegram bot whose sends land in a file: a Studio draft is tested, put on trial, approved with the override and followed in Alerts only, Telegram is linked and kept for signals only, and after a trading run the signal is in the feed and in Telegram while no order or fill exists ([without-a-broker.md](without-a-broker.md)) |
 
@@ -113,9 +116,20 @@ Each journey also checks:
 - no console errors,
 - no failed request other than the refusals it expects,
 - no sideways scroll on the phone,
-- no axe-core violation on every page it visits.
+- no axe-core violation on every page it visits, WCAG 2.2 target size included.
 
-`test_accessibility.py` runs axe on every page of the console as the admin and the trader, on both viewports. On the phone it also fails a page that scrolls sideways. A new page goes into its `ADMIN_PAGES` or `TRADER_PAGES` list.
+`test_accessibility.py` runs the accessibility gates on every page of the console, signed out and as the admin, the trader and a viewer, on both viewports. The gates live in `tests/e2e/a11y.py`:
+
+| Gate | Fails when |
+|---|---|
+| `AXE_OPTIONS` | axe finds a WCAG 2.2 A or AA violation |
+| `small_targets` | a control's press area is under 44 x 44 px on the phone or 24 x 24 px on desktop. Links inside a sentence are exempt |
+| `sideways_scroll` | the page scrolls sideways, also at 320 px and at 200 % zoom |
+| `silent_charts` | a drawing has no figures in its name or its summary |
+| `colour_only` | a gain or loss has its colour but no sign and no word |
+| `keyboard_walk` | Tab misses a control, gets stuck, goes back, or lands on something hidden or without a focus ring |
+
+`test_accessibility_keyboard.py` runs the keyboard walk on the same pages. `test_accessibility_gates.py` plants one defect per gate on a small page, so a gate that stops looking fails. A new page goes into the `ADMIN_PAGES`, `TRADER_PAGES`, `VIEWER_PAGES` or `SIGNED_OUT_PAGES` list.
 
 ## When a test fails
 

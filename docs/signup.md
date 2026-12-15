@@ -49,6 +49,7 @@ A person sees what they still miss with `GET /api/auth/me/real-money`. An admin 
 Confirmation and password reset links go by email. Set:
 
 - `STONKS_SMTP_HOST`, `STONKS_SMTP_FROM` (and user, password, port as for notifications).
+- SPF, DKIM and DMARC records on the sender's domain, as your mail provider describes. Check them with `uv run python -m stonks.notify mail-check`. The Health page warns while one is missing. Put your provider's DKIM selector in `STONKS_SMTP_DKIM_SELECTOR`, else the common ones are tried.
 - `STONKS_NOTIFY_PUBLIC_BASE_URL`, the console's public address. Links are built from it, never from a request's host.
 - `STONKS_SECRET_KEYS`: queued emails are sealed because they hold a link.
 
@@ -93,12 +94,14 @@ The family install is reachable only over Tailscale, so the sign-up limits, the 
 - A second sign-up on an address that was never confirmed takes over that account's name and password and sends a new link (nobody proved the mailbox yet, so the newest sign-up wins).
 - Disposable email domains: allowed by default (`disposable_email = "allow"`); `"block"` refuses them. `blocked_domains` and `allowed_domains` add your own rules.
 - Passwords: 12 to 256 characters, any characters, checked against a bundled list of 100,000 leaked passwords, and refused when they are just your name, email or "stonks". `password_screen_online = true` (config file only) also asks Have I Been Pwned (only the first 5 characters of a hash leave the server).
-- An optional captcha (off by default): `captcha = "turnstile"` or `"hcaptcha"`, `captcha_site_key`, and the secret in `STONKS_CAPTCHA_SECRET`. Without the secret, sign-up is refused rather than unprotected.
+- An optional captcha (off by default): `captcha = "turnstile"` (Cloudflare, which shows no puzzle), `captcha_site_key`, and the secret in `STONKS_CAPTCHA_SECRET`. Without the secret, sign-up is refused rather than unprotected.
 - A hidden form field catches simple bots.
 
 ## Terms and notices
 
-New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). Raise one after changing the text: everyone accepts again at their next change. Until then, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work, and so does whatever only closes a position or stops trading: a sale, a cancel, rejecting a ticket, turning a follow off, disconnecting a broker and Stop trading. The Orders and Stop trading pages stay open in the console for that.
+New accounts accept the Terms, the Privacy notice and the risk notice. The texts are `config/legal/terms.md`, `privacy.md` and `risk.md` (drafts: have them reviewed before opening sign-up). Each has a version (`terms_version`, `privacy_version`, `risk_version`). `{contact}` in a text becomes the address in `accounts.signup.contact_email`. Raise the version after changing a text: everyone accepts again at their next change. Someone who does not want to accept can look around, sign out or delete the account. Until they accept, any change answers 403 `consent_required`. Reading, signing out, exporting data and deleting the account always work, and so does whatever only closes a position or stops trading: a sale, a cancel, rejecting a ticket, turning a follow off, disconnecting a broker and Stop trading. The Orders and Stop trading pages stay open in the console for that.
+
+The contact page (`/legal/contact`, `GET /api/auth/contact`) is public too. Set its address in System settings, Sign-up and quotas, Contact email (`accounts.signup.contact_email`). Never write it in `config/default.toml`: the repository is public. Until it is set, the page says that no address is set.
 
 ## Quotas and the vendor budget
 
@@ -109,17 +112,17 @@ The one shared limit is the vendor's daily allowance. Fetches a person starts (a
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `enabled` | `true` | Check the budget before an on-demand fetch. |
-| `reserve_fraction` | `0.1` | Part of the daily limit kept for the tick and the backfill. |
+| `reserve_fraction` | `0.1` | Part of the daily limit kept for the trading run and the backfill. |
 | `reserve_calls` | unset | A fixed reserve in vendor units; wins over the fraction. |
 | `daily_limit` | unset | The limit when the vendor does not name one. |
 
-The vendor's own count of today's calls is read first (free on EODHD), so the backfill's and the tick's calls count. An ensure names its cost (`estimated_calls` in its report) and is refused with a plain sentence (409) only when it does not fit. When the count cannot be read, nothing is refused.
+The vendor's own count of today's calls is read first (free on EODHD), so the backfill's and the trading run's calls count. An ensure names its cost (`estimated_calls` in its report) and is refused with a plain sentence (409) only when it does not fit. When the count cannot be read, nothing is refused.
 
 ## Your own account
 
 - **Reset your password** from the sign-in page with an emailed link. It signs you out everywhere and revokes your API tokens. Your second factor stays.
 - **Download your data** (`POST /api/account/exports`, fresh second factor): a zip of your rows as JSON and CSV, without secrets, with the universes you made. One a day. The link works for 24 hours, and a notice in your feed says when it is ready.
-- **Delete your account** (`DELETE /api/account`, type `DELETE` and your password, fresh second factor). At once: your follows go off, the working orders on your paper portfolios and your waiting tickets are cancelled, and every session, API token, push device and Telegram link is revoked. The dialog lists the positions that stay at your broker account. Sign in within 7 days to keep the account. Your follows stay off until you turn them on. After 7 days the `account_cleanup` job erases your personal data: email, name, password, second factor, sessions, broker connections, alerts, screens, watchlists, assistant history and the notes you wrote on your portfolios. Orders, fills, your alert feed and the audit log stay without your name, under a pseudonymous id, for the tax and journal history (decision ACCT5). Paper portfolios are archived as "Deleted portfolio". Refused while you are the only admin, or while a broker portfolio is live or has open orders. A restore keeps what you decided after the backup: a deletion asked for later still runs, and one you cancelled stays cancelled.
+- **Delete your account** (`DELETE /api/account`, type `DELETE` and your password, fresh second factor). At once: your follows go off, the working orders on your paper portfolios and your waiting tickets are cancelled, and every session, API token, push device and Telegram link is revoked. The dialog lists the positions that stay at your broker account. Sign in within 7 days to keep the account: after your password the sign-in page says the day and asks whether to keep it, and only a finished sign-in does. Your follows stay off until you turn them on. After 7 days the `account_cleanup` job erases your personal data: email, name, password, second factor, sessions, broker connections, alerts, screens, watchlists, assistant history and the notes you wrote on your portfolios. Orders, fills, your alert feed and the audit log stay without your name, under a pseudonymous id, for the tax and journal history (decision ACCT5). Paper portfolios are archived as "Deleted portfolio". Refused while you are the only admin, or while a broker portfolio trades real money or has open orders. A restore keeps what you decided after the backup: a deletion asked for later still runs, and one you cancelled stays cancelled.
 
 ## For admins
 

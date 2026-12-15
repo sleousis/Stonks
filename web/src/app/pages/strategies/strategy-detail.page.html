@@ -44,7 +44,11 @@
       testAgainLabel()
     }}</a>
   }
-  @if (actions().length && !canPromote()) {
+  @if (!canLab()) {
+    <span actions class="action-note"
+      ><app-permission-note permission="lab.run" [action]="testAction"
+    /></span>
+  } @else if (actions().length && !canPromote()) {
     <span actions class="action-note"><app-permission-note permission="strategy.go_live" /></span>
   } @else if (detail()?.status === 'retired' && !canManage()) {
     <span actions class="action-note quiet">{{ managersOnly | t }}</span>
@@ -58,11 +62,14 @@
 }
 @if (!detail() && strategy.error()) {
   <app-error-state
+    item
     [title]="'Could not load this strategy' | t"
     [error]="strategy.error()"
     (retry)="strategy.reload()"
   />
 } @else if (detail(); as s) {
+  <!-- The trial figures are simulated, also under a LIVE stamp (REQ-QUAL-COMP-2). -->
+  <app-disclaimer class="trial-note" kind="paper" />
   <section *appSection class="summary-strip" [attr.aria-label]="'Trial result' | t">
     <app-stat-tile
       [label]="'Trial return' | t"
@@ -369,6 +376,8 @@
                       [ghost]="true"
                     />
                   </span>
+                } @else {
+                  <app-permission-note permission="audit.read" [action]="historyAction" />
                 }
               </header>
               @if (historyShown() && history.error()) {
@@ -495,11 +504,19 @@
                     </div>
                     <div>
                       <dt>{{ 'Horizon' | t }} <app-help-tip term="label_horizon" /></dt>
-                      <dd>{{ '{n} periods' | t: { n: r.horizon } }}</dd>
+                      <dd>
+                        {{
+                          r.horizon === 1 ? ('1 period' | t) : ('{n} periods' | t: { n: r.horizon })
+                        }}
+                      </dd>
                     </div>
                     <div>
                       <dt>{{ 'History needed' | t }}</dt>
-                      <dd>{{ '{n} periods' | t: { n: r.history } }}</dd>
+                      <dd>
+                        {{
+                          r.history === 1 ? ('1 period' | t) : ('{n} periods' | t: { n: r.history })
+                        }}
+                      </dd>
                     </div>
                   </dl>
                 </div>
@@ -518,10 +535,10 @@
                     <dd>
                       @if (canLab()) {
                         <a class="text-link" [routerLink]="['/lab/ledger', p.lab_run_id]">{{
-                          p.lab_run_id
+                          'Open the lab run' | t
                         }}</a>
                       } @else {
-                        {{ p.lab_run_id }}
+                        {{ 'Recorded' | t }}
                       }
                     </dd>
                   </div>

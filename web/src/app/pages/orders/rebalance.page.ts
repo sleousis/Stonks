@@ -490,6 +490,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     /* The target editor: ticker, weight and remove on one line per row. */
     .targets {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-3);
       min-width: 0;
       margin: 0;
@@ -504,6 +505,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     }
     .target-rows {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-3);
       margin: 0;
       padding: 0;
@@ -514,6 +516,15 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       grid-template-columns: minmax(0, 1fr) 7.5rem auto;
       align-items: end;
       gap: var(--space-3);
+    }
+    /* At 320px (a zoomed page too) the ticker takes its own line. */
+    @media (max-width: 359.98px) {
+      .target-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .target-row > :first-child {
+        grid-column: 1 / -1;
+      }
     }
     .with-unit {
       display: flex;
@@ -536,6 +547,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       height: 12px;
     }
     .total {
+      white-space: normal;
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
@@ -864,7 +876,10 @@ export class RebalancePage {
       return;
     }
     const ok = await this.confirmer.confirm({
-      title: t('Write {n} order ticket(s)?', { n: this.trades().length }),
+      title:
+        this.trades().length === 1
+          ? t('Write 1 order ticket?')
+          : t('Write {n} order tickets?', { n: this.trades().length }),
       message: t('Each ticket waits on Approvals for your code. Nothing is sent before that.'),
       confirmLabel: t('Write tickets'),
       ticket: {
@@ -881,7 +896,9 @@ export class RebalancePage {
       const done = await this.api.confirm({ ...body, reason: this.reason.trim() });
       this.toasts.success(
         done.written
-          ? t('Wrote {n} ticket(s). Approve them on Approvals.', { n: done.written })
+          ? done.written === 1
+            ? t('Wrote 1 ticket. Approve it on Approvals.')
+            : t('Wrote {n} tickets. Approve them on Approvals.', { n: done.written })
           : t('These tickets were written before.'),
       );
     } catch (err) {

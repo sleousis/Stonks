@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
+
 import { allItems, unwrap } from './api-call';
 import {
   listBooksHistory,
@@ -22,14 +24,21 @@ export class CashFlowsService {
     );
   }
 
+  // The writes are silent: the page shows the message itself (REQ-BOOKS-ST-5).
   record(portfolioId: string, body: CashFlowCreate) {
-    return unwrap(recordCashFlow({ path: { portfolio_id: portfolioId }, body }));
+    return unwrap(
+      recordCashFlow({ path: { portfolio_id: portfolioId }, body, headers: SILENT_HEADERS }),
+    );
   }
 
   /** Correct a flow recorded by mistake: a linked entry of today takes it back. */
   reverse(portfolioId: string, flowId: number, note: string | null) {
     return unwrap(
-      reverseCashFlow({ path: { portfolio_id: portfolioId, flow_id: flowId }, body: { note } }),
+      reverseCashFlow({
+        path: { portfolio_id: portfolioId, flow_id: flowId },
+        body: { note },
+        headers: SILENT_HEADERS,
+      }),
     );
   }
 

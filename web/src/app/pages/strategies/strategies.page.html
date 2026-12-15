@@ -7,6 +7,8 @@
   }
   @if (canLab()) {
     <a actions class="btn" routerLink="/lab">{{ 'Test in the lab' | t }}</a>
+  } @else {
+    <span actions><app-permission-note permission="lab.run" [action]="buildAction" /></span>
   }
   @if (canExport()) {
     <app-export-button
@@ -15,6 +17,8 @@
       [label]="exportLabel"
       [title]="'Every strategy with its approval, reviews and model version' | t"
     />
+  } @else {
+    <span actions><app-permission-note permission="audit.read" [action]="exportAction" /></span>
   }
 </app-page-header>
 
@@ -26,6 +30,9 @@
   [selected]="shownView()"
   (selectedChange)="setView($event)"
 />
+
+<!-- Every view ranks or draws trial results (REQ-QUAL-COMP-2). -->
+<app-disclaimer class="trial-note" kind="paper" />
 
 @switch (shownView()) {
   @case ('ranked') {
@@ -126,7 +133,7 @@
         </div>
       </div>
 
-      <p class="count-line">
+      <div class="count-line">
         @if (countLabel(); as count) {
           <span class="num" aria-live="polite">{{ count }}</span>
         }
@@ -136,7 +143,7 @@
             'Trial results could not be loaded, so those columns are empty.' | t
           }}</span>
         }
-      </p>
+      </div>
 
       @if (refreshFailed()) {
         <app-refresh-note (retry)="retryAll()" />

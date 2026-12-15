@@ -146,6 +146,11 @@ describe('ScreenerPage', () => {
     const cells = [...root.querySelectorAll('td')].map((td) => td.textContent?.trim());
     expect(cells).toContain('3.1%');
     expect(cells).toContain('$62.50');
+    // REQ-UNIV-XC-7: a phone card keeps the sort metric beside the ticker.
+    const figures = [...root.querySelectorAll('td.cell-figure')];
+    expect(new Set(figures.map((td) => td.getAttribute('data-label')))).toEqual(
+      new Set(['Dividend yield']),
+    );
   });
 
   it('brings the matches into view after a run below desktop', async () => {
@@ -464,5 +469,20 @@ describe('ScreenerPage', () => {
       .toasts()
       .filter((t) => t.tone === 'error');
     expect(errors).toEqual([]);
+  });
+
+  it('opens the saved screen a link names', async () => {
+    const fixture = TestBed.createComponent(ScreenerPage);
+    fixture.componentRef.setInput('screen', SAVED.id);
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
+    (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
+    (await nextRequest(http, '/api/universes')).flush(page([]));
+    await settle(fixture);
+    (await nextRequest(http, `/api/screener/screens/${SAVED.id}`)).flush(SAVED);
+    (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
+    (await nextRequest(http, '/api/screener/alerts/events')).flush(page([]));
+    await settle(fixture);
+    expect(labelled(el(fixture), `Open ${SAVED.name}`).getAttribute('aria-pressed')).toBe('true');
   });
 });

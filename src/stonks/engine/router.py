@@ -76,6 +76,7 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
 )
 from stonks.execution.order_state import (
+    ReconciliationPendingError,
     current_state,
     mark_unknown,
     require_reconciled,
@@ -189,6 +190,9 @@ class IntradayRouter:
             self.broker, self.state, portfolio_id=self.portfolio_id, clock=self.clock
         )
         require_reconciled(self.state, self.portfolio_id)
+        if startup.unresolved:
+            # a protective stop may have filled while Stonks was off
+            raise ReconciliationPendingError(startup.unresolved)
         self.ready = True
         self.last_reconcile = startup.summary
         self._log.info("router.started", failed=len(startup.summary.failed_orders))

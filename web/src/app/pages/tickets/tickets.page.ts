@@ -35,19 +35,26 @@ import { autoRefresh } from '../../shared/auto-refresh';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { HaltNote } from '../../shared/ui/halt-note';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { Segmented } from '../../shared/ui/segmented';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { RejectSheet } from './reject-sheet';
+import { SharedTickets } from './shared-tickets';
 import { SuggestedOrders } from './suggested-orders';
 import { TicketActions, type TicketRun, ticketRuns, ticketsWhat } from './ticket-actions';
 import {
+  HISTORY_RANGES,
+  type HistoryRange,
+  confirmedWords,
   deciderWords,
   holdWords,
+  inRange,
   ruleLines,
   ticketStatusDetail,
   ticketStatusLook,
@@ -68,6 +75,8 @@ type Group = TicketRun;
  * the rules that touched it) with Approve and Reject; Approve all takes one
  * code for the whole run. Suggested orders are the assistant's proposals.
  * History lists both and what became of them. Brass means real money.
+ * Orders of portfolios shared with the reader are a section of their own,
+ * read only, and count nowhere as waiting (REQ-EXEC-TKT-18).
  * The old /tickets and Orders > Drafts addresses redirect here. The Orders
  * page draws the title and the freshness line.
  */
@@ -78,7 +87,9 @@ type Group = TicketRun;
     GuardedSection,
     TranslatePipe,
     PageTabs,
+    HaltNote,
     RouterLink,
+    Segmented,
     SideTag,
     ModeStamp,
     StatusPill,
@@ -90,6 +101,7 @@ type Group = TicketRun;
     ErrorState,
     LoadingState,
     RejectSheet,
+    SharedTickets,
     SuggestedOrders,
   ],
   template: `
@@ -117,6 +129,13 @@ type Group = TicketRun;
         />
       } @else if (!list.hasValue()) {
         <app-loading-state [label]="'Loading your tickets' | t" [rows]="3" />
+      } @else if (notFound()) {
+        <app-empty-state
+          [title]="'No access' | t"
+          [message]="'This is not there any more, or it belongs to someone else.' | t"
+        >
+          <a routerLink="/orders/approvals" class="btn">{{ 'See your approvals' | t }}</a>
+        </app-empty-state>
       } @else if (view() === 'waiting') {
         @if (waitingCount() === 0) {
           <app-empty-state
@@ -187,6 +206,7 @@ type Group = TicketRun;
                       </button>
                     }
                   </div>
+                  <app-halt-note [portfolioId]="group.portfolioId" approvals />
                   <div class="inbox-head" aria-hidden="true">
                     <span>{{ 'Order' | t }}</span>
                     <span class="end">{{ 'Price' | t }}</span>
@@ -355,12 +375,25 @@ type Group = TicketRun;
               "
             />
           } @else {
+            @if (!only()) {
+              <div class="history-range">
+                <app-segmented
+                  [label]="'Decided in the last' | t"
+                  [options]="ranges"
+                  [(value)]="historyRange"
+                />
+              </div>
+            }
             <div>
               <app-data-table
                 [caption]="'Your order tickets, newest first' | t"
                 [rows]="historyRows()"
                 [columns]="columns"
                 [rowKey]="key"
+                [empty]="{
+                  title: 'No tickets in this range' | t,
+                  message: 'Pick a longer range to see older ones.' | t,
+                }"
               >
                 <ng-template appCell="ticker" [appCellOf]="historyRows()" let-t>
                   <span class="order-cell"
@@ -393,6 +426,9 @@ type Group = TicketRun;
             <app-suggested-orders [drafts]="pastDrafts()" (changed)="drafts.reload()" />
           </section>
         }
+      }
+      @if (sharedRows().length) {
+        <app-shared-tickets *appSection [tickets]="sharedRows()" />
       }
     </div>
     <app-reject-sheet />
@@ -500,6 +536,9 @@ type Group = TicketRun;
     .tickets .ticket.linked {
       box-shadow: inset 3px 0 0 var(--accent);
       padding-left: var(--space-3);
+    }
+    .history-range {
+      padding: var(--space-3) 0;
     }
     .linked-note {
       display: flex;
@@ -735,7 +774,7 @@ export class TicketsPage {
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
   protected readonly busyGroup = signal<string | null>(null);
 
-  protected readonly list = resource({ loader: () => this.api.list() });
+  protected readonly list = resource({ loader: () => this.api.listWithShared() });
   /** Suggested orders (every status): pending ones wait here, the rest are history. */
   protected readonly drafts = resource({ loader: () => this.draftsApi.list() });
   protected readonly auto = autoRefresh(() => [this.list, this.drafts]);
@@ -749,7 +788,14 @@ export class TicketsPage {
     this.draftItems().filter((d) => d.status !== 'pending'),
   );
   /** The list as shown, updated in place from each decision's response. */
-  private readonly items = linkedSignal(() => (this.list.hasValue() ? this.list.value() : []));
+  private readonly all = linkedSignal(() => (this.list.hasValue() ? this.list.value() : []));
+  /** Your own tickets. The ones shared with you never count as waiting. */
+  private readonly items = computed(() => this.all().filter((t) => !t.shared_by));
+  /** Shared with you: the open ones beside what waits, the rest in History. */
+  protected readonly sharedRows = computed(() => {
+    const open = this.view() === 'waiting';
+    return this.all().filter((t) => !!t.shared_by && (t.status === 'awaiting_approval') === open);
+  });
 
   protected readonly waiting = computed(() =>
     this.items().filter((t) => t.status === 'awaiting_approval'),
@@ -759,7 +805,17 @@ export class TicketsPage {
   );
   protected readonly historyRows = computed(() => {
     const id = this.only();
-    return id ? this.history().filter((t) => t.id === id) : this.history();
+    if (id) return this.history().filter((t) => t.id === id);
+    const range = this.historyRange();
+    return this.history().filter((t) => inRange(t, range));
+  });
+  protected readonly ranges = HISTORY_RANGES;
+  /** Every ticket is kept, so the whole history shows until the trader narrows it (REQ-UX-AUDIT-3). */
+  protected readonly historyRange = signal<HistoryRange>('all');
+  /** The link names a ticket that is not among yours (REQ-UX-NAV-13). */
+  protected readonly notFound = computed(() => {
+    const id = this.linkedId();
+    return !!id && this.list.hasValue() && !this.items().some((t) => t.id === id);
   });
   /** Strategy tickets and suggested orders that wait, together (F9). */
   protected readonly waitingCount = computed(
@@ -807,7 +863,20 @@ export class TicketsPage {
       label: msg('Decided by'),
       value: (row) => deciderWords(row.decided_by),
     },
-    { key: 'as_of', label: msg('Decided'), format: 'date' },
+    // Your own decision: when, how it was confirmed, and why (REQ-UX-AUDIT-3).
+    { key: 'decided_at', label: msg('Decided'), format: 'datetime', mobile: 'inline' },
+    {
+      key: 'decided_with',
+      label: msg('Confirmed'),
+      value: (row) => confirmedWords(row) ?? '',
+    },
+    {
+      key: 'decision_reason',
+      label: msg('Your reason'),
+      value: (row) => row.decision_reason ?? '',
+      wrap: true,
+    },
+    { key: 'as_of', label: msg('Trading day'), format: 'date' },
   ];
   protected readonly key = (t: TicketView) => t.id;
   protected readonly look = ticketStatusLook;
@@ -896,7 +965,7 @@ export class TicketsPage {
 
   private replace(updated: readonly TicketView[]): void {
     const byId = new Map(updated.map((t) => [t.id, t]));
-    this.items.update((list) => list.map((t) => byId.get(t.id) ?? t));
+    this.all.update((list) => list.map((t) => byId.get(t.id) ?? t));
   }
 
   private mark(ids: readonly string[], on: boolean): void {

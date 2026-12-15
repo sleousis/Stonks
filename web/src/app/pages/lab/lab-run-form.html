@@ -163,6 +163,7 @@
 
   <fieldset class="group">
     <legend>{{ 'Why it should work' | t }}</legend>
+    <app-shared-history-note />
     <div class="field">
       <label for="lr-hypothesis">
         {{ 'Hypothesis' | t }} <app-help-tip term="hypothesis" />
@@ -259,7 +260,9 @@
       {{ 'Search settings and pass rules' | t }}
       @if (optionsFilled()) {
         <span class="legend-note">{{
-          '{n} test options changed' | t: { n: optionsFilled() }
+          optionsFilled() === 1
+            ? ('1 test option changed' | t)
+            : ('{n} test options changed' | t: { n: optionsFilled() })
         }}</span>
       }
       @if (advancedErrorCount(); as n) {
@@ -889,14 +892,12 @@
         }}
       </p>
     }
-    <button
-      type="submit"
-      class="btn btn-primary"
-      [disabled]="busy() || !canRun()"
-      [attr.aria-busy]="busy()"
-    >
-      {{ busy() ? ('Starting…' | t) : ('Start lab run' | t) }}
-    </button>
-    <app-permission-note permission="lab.run" />
+    @if (canRun()) {
+      <button type="submit" class="btn btn-primary" [disabled]="busy()" [attr.aria-busy]="busy()">
+        {{ busy() ? ('Starting…' | t) : ('Start lab run' | t) }}
+      </button>
+    } @else {
+      <app-permission-note permission="lab.run" instead />
+    }
   </div>
 </form>

@@ -28,6 +28,7 @@ from tests.e2e.conftest import RESULTS_DIR, WORKER_SUFFIX, Visit
 from tests.e2e.fake_telegram import LOG_ENV, read_sent
 from tests.e2e.stack import DEFAULT_DIST, Stack, build_stack, start_server, stop_server
 from tests.e2e.step_up import post_with_fresh_code
+from tests.e2e.test_accessibility import TRADER_PAGES
 from tests.e2e.test_journeys import fill_status_dialog
 from tests.e2e.ticker_field import add_tickers
 
@@ -92,6 +93,43 @@ def _telegram(stack: Stack, contains: str, timeout: float = 45.0) -> list[dict]:
             return sent
         time.sleep(0.25)
     raise AssertionError(f"no Telegram message with {contains!r}: {sent}")
+
+
+#: Every page a trader with no broker can open (REQ-UX-STATE-3).
+NO_BROKER_PAGES = (
+    *TRADER_PAGES,
+    "/connections",
+    "/data",
+    "/help",
+    "/insights/history",
+    "/insights/report",
+    "/notifications",
+    "/ops/halts",
+    "/options",
+    "/orders",
+    "/orders/fills",
+    "/orders/rebalance",
+    "/orders/ticks",
+    "/universes",
+)
+
+
+def test_every_page_works_with_no_broker(browse, stack, viewport):
+    """No page shows a broker error, or any error, to someone without one."""
+    v: Visit = browse(stack.trader)
+    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
+    trouble: dict[str, str] = {}
+    for path in NO_BROKER_PAGES:
+        page = v.go(path)
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        page.wait_for_load_state("load" if path.startswith("/assistant") else "networkidle")
+        failed = page.locator("main app-error-state, main app-partial-note [role=status]")
+        if failed.count():
+            trouble[path] = failed.first.inner_text()
+        elif "Could not load" in page.locator("main").inner_text():
+            trouble[path] = "says it could not load something"
+    assert not trouble, trouble
+    v.guard.assert_clean()
 
 
 def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, viewport):
@@ -204,20 +242,24 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
 
     # 6. The signal is in the feed...
     feed = v.api("GET", "/api/notifications").json()["items"]
-    # NB-10: the text is for the follower, so the strategy is found by its link.
-    signals = [
-        n for n in feed if n["category"] == "signal" and n["deep_link"] == f"/strategies/{sid}"
-    ]
+    # NB-10: the text is for the follower, so the strategy is found by its
+    # link: the ticker's page, with the signal that fired (REQ-UX-XAREA-5).
+    with _state(stack) as state:
+        links = {
+            f"/charts/{r['ticker']}?alert=signal.{r['id']}"
+            for r in state.sql("SELECT id, ticker FROM signal_events WHERE strategy_id = ?", [sid])
+        }
+    signals = [n for n in feed if n["category"] == "signal" and n["deep_link"] in links]
     assert signals, feed
     title = signals[0]["title"]
     v.go("/notifications")
     expect(page.locator("main")).to_contain_text(title)
     v.check_page("no-broker-feed")
 
-    # ...and reached Telegram, only Telegram, with a link to the strategy.
+    # ...and reached Telegram, only Telegram, with a link to the signal.
     sent = _telegram(stack, title)
     mine = [m for m in sent if m["chat_id"] == chat and title in m["text"]]
-    assert mine and f"/strategies/{sid}" in mine[0]["text"], sent
+    assert mine and signals[0]["deep_link"] in mine[0]["text"], sent
     with _state(stack) as state:
         rows = state.sql(
             "SELECT d.channel, d.status FROM notification_deliveries d"

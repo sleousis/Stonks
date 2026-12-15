@@ -217,6 +217,14 @@ describe('LabRunFormView', () => {
     expect(emitted[0]).not.toHaveProperty('universe');
   });
 
+  it('says who reads the reasons before anyone writes them (REQ-LAB-ROLE-9)', async () => {
+    await create();
+    const text = el.textContent!;
+    const note = text.indexOf('Every trader here can read this run in the Lab history');
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(text.indexOf('Hypothesis'));
+  });
+
   it('points to the Universes page when none is stored', async () => {
     await create();
     expect(el.querySelector('#lr-universe')).toBeNull();
@@ -378,10 +386,12 @@ describe('LabRunFormView', () => {
   it('shows a note instead of Start to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
     fillBasics();
-    const start = submitButton(el);
-    expect(start.disabled).toBe(true);
-    expect(el.querySelector('.permission-note')?.textContent).toContain('Traders and admins only.');
-    submit();
+    expect(() => submitButton(el)).toThrow('No submit button');
+    expect(el.querySelector('.permission-note')?.textContent).toContain(
+      'This needs the Trader role. Ask an admin to give it to you.',
+    );
+    // Enter in a field can still send the form: nothing goes out.
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
     expect(emitted).toEqual([]);
   });
 });

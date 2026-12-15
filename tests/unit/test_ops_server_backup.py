@@ -8,6 +8,7 @@ from another process must therefore ask the server."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import httpx2
@@ -22,15 +23,22 @@ from stonks.scheduling.api_client import SchedulerApiClient
 DEPLOY = Path(__file__).parents[2] / "deploy"
 
 
+#: What the last fake API was sent.
+client_bodies: list[dict] = []
+
+
 def _api(statuses: list[str], *, result: dict | None = None, error: str | None = None):
     """A fake API: ``POST /api/backups`` queues job j1, ``GET /api/jobs/j1``
     walks ``statuses``, the result route returns ``result``."""
     calls: list[tuple[str, str]] = []
     walk = iter(statuses)
+    bodies = client_bodies
+    bodies.clear()
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         calls.append((request.method, request.url.path))
         if request.method == "POST" and request.url.path == "/api/backups":
+            bodies.append(json.loads(request.content))
             assert request.headers["authorization"] == "Bearer tok"
             return httpx2.Response(202, json={"id": "j1", "status": "queued"})
         if request.url.path == "/api/jobs/j1":
@@ -95,6 +103,8 @@ def test_the_cli_asks_the_server_when_given_one(monkeypatch, tmp_path):
     assert "stonks-20261205T023000Z" in r.output
     assert seen == {"url": "http://127.0.0.1:8000", "token": "tok"}
     assert ("POST", "/api/backups") in calls
+    # REQ-QUAL-LIFT-2: a script never stops on a missing reason.
+    assert client_bodies == [{"reason": "none given (typed at the shell)"}]
 
 
 def test_the_cli_fails_when_the_server_backup_fails(monkeypatch):
@@ -147,8 +157,8 @@ def test_the_backup_job_hands_its_cancel_checkpoint_to_the_backup():
     service = BackupService.__new__(BackupService)
     seen: dict = {}
 
-    def run(*, cancel=None, actor=None, job_id=None):
-        seen.update(cancel=cancel, actor=actor, job_id=job_id)
+    def run(*, cancel=None, actor=None, job_id=None, reason=None):
+        seen.update(cancel=cancel, actor=actor, job_id=job_id, reason=reason)
         return "ok"
 
     service.run = run  # type: ignore[method-assign]
@@ -160,7 +170,7 @@ def test_the_backup_job_hands_its_cancel_checkpoint_to_the_backup():
             return None
 
     ctx = Ctx()
-    assert service._handle({"actor": "user:ada"}, ctx) == "ok"  # type: ignore[arg-type]
+    assert service._handle({"actor": "user:ada", "reason": "why"}, ctx) == "ok"  # type: ignore[arg-type]
     assert seen["cancel"] == ctx.check_cancelled
     # REQ-OPS-BAK-20: the audit rows name who asked and the job.
-    assert (seen["actor"], seen["job_id"]) == ("user:ada", "job-1")
+    assert (seen["actor"], seen["job_id"], seen["reason"]) == ("user:ada", "job-1", "why")

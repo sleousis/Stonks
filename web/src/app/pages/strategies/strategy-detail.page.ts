@@ -57,6 +57,7 @@ import {
   periodWords,
   quotable,
 } from '../../shared/strategy-figures';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLoaded } from '../../shared/ui/data-table/keep-latest';
@@ -219,7 +220,10 @@ export interface HistoryEntry {
 }
 
 /** Newest first, for the timeline. */
-export function historyEntries(items: readonly StatusChangeView[]): HistoryEntry[] {
+export function historyEntries(
+  items: readonly StatusChangeView[],
+  meId: string | null = null,
+): HistoryEntry[] {
   return [...items]
     .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
     .map((h) => ({
@@ -229,7 +233,7 @@ export function historyEntries(items: readonly StatusChangeView[]): HistoryEntry
       from: h.from_status,
       to: h.to_status,
       kind: h.kind,
-      actor: changeActor(h),
+      actor: meId !== null && h.actor === `user:${meId}` ? t('You') : changeActor(h),
       reason: h.reason,
       override: h.override,
       automatic: !!h.automatic,
@@ -346,6 +350,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     LoadingState,
     EmptyState,
     ErrorState,
+    Disclaimer,
   ],
   templateUrl: './strategy-detail.page.html',
   styleUrl: './strategy-detail.page.scss',
@@ -422,7 +427,9 @@ export class StrategyDetailPage {
   });
   /** The last answer stays when a refresh fails (REQ-STRAT-STATE-6). */
   protected readonly historyShown = keepLoaded(this.history, this.id);
-  protected readonly timeline = computed(() => historyEntries(this.historyShown() ?? []));
+  protected readonly timeline = computed(() =>
+    historyEntries(this.historyShown() ?? [], this.session.me()?.user_id ?? null),
+  );
 
   /**
    * Its trial record, whatever its status (F28): the test book's figures,
@@ -453,6 +460,8 @@ export class StrategyDetailPage {
       name: this.detail()?.name,
     }),
   );
+  protected readonly historyAction = msg('Full history as a file');
+  protected readonly testAction = msg('Test and approve');
   /** Testing again needs `lab.run`: a viewer gets no link to it (REQ-STRAT-UI-8). */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
   /** One verb (F53): back to the draft it came from, else into the lab. */

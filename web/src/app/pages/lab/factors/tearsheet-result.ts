@@ -13,6 +13,7 @@ import type { ChartSeries } from '../../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../../shared/chart/time-series-chart';
 import { numOrNa, pctOrNa } from '../../../shared/lab-results/result-figures';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
+import { ResearchOnly } from '../../../shared/ui/research-only';
 import { StatTile } from '../../../shared/ui/stat-tile';
 import { directionText, divergingColor, maxMagnitude } from './factor-requests';
 import { ValueText } from '../../../shared/ui/value-text';
@@ -68,9 +69,18 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
 @Component({
   selector: 'app-factor-tearsheet-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText, DataTable, TableCell, StatTile, TimeSeriesChart, TranslatePipe],
+  imports: [
+    ValueText,
+    DataTable,
+    TableCell,
+    StatTile,
+    TimeSeriesChart,
+    TranslatePipe,
+    ResearchOnly,
+  ],
   template: `
     @let r = result();
+    <app-research-only kind="simulated" />
     <div class="tiles tile-grid">
       <app-stat-tile
         [label]="'Mean IC' | t"
@@ -195,9 +205,10 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
           [height]="280"
         />
         <p class="muted small legend">
-          <span class="swatch gain"></span> {{ 'Top bucket' | t }} <span class="swatch loss"></span>
-          {{ 'Bottom bucket' | t }} <span class="swatch primary"></span>
-          {{ 'Top minus bottom' | t }} <span class="swatch muted"></span>
+          <span class="swatch gain"></span> {{ 'Top bucket' | t }}
+          <span class="swatch loss dashed"></span> {{ 'Bottom bucket' | t }}
+          <span class="swatch primary"></span> {{ 'Top minus bottom' | t }}
+          <span class="swatch muted"></span>
           {{ 'Buckets in between' | t }}
         </p>
       </section>
@@ -429,6 +440,9 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
       &.muted {
         background: var(--muted);
       }
+      &.dashed {
+        background: repeating-linear-gradient(90deg, var(--down) 0 4px, transparent 4px 6px);
+      }
     }
     .groups {
       display: grid;
@@ -530,6 +544,8 @@ export class FactorTearsheetResult {
       label: bucketLabel(i, n),
       kind: 'line',
       color: bucketColor(i, n),
+      // Dashed, so the bottom bucket is not told from the top one by colour alone.
+      dashed: n > 1 && i === 0,
       format: 'percent',
       points: points(values),
     }));
@@ -547,11 +563,18 @@ export class FactorTearsheetResult {
   });
 
   protected readonly curveSummary = computed(() => {
-    const spread = this.result().quantile_curves?.spread ?? [];
-    const last = spread.at(-1);
-    return last == null
-      ? t('Cumulative return of each bucket over the window.')
-      : t('Top minus bottom ended the window at {pct}.', { pct: pctOrNa(last, true) });
+    const curves = this.result().quantile_curves;
+    const end = (values?: readonly (number | null)[]) =>
+      pctOrNa(values?.filter((v) => v != null).at(-1) ?? null, true);
+    const buckets = curves?.series ?? [];
+    const ends = t('The top bucket ended the window at {top}, the bottom one at {bottom}.', {
+      top: end(buckets.at(-1)),
+      bottom: end(buckets[0]),
+    });
+    const spread = curves?.spread ?? [];
+    return spread.at(-1) == null
+      ? ends
+      : `${ends} ${t('Top minus bottom ended the window at {pct}.', { pct: end(spread) })}`;
   });
 
   protected readonly groups = computed(() =>

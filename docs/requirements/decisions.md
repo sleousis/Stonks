@@ -220,3 +220,24 @@ On 2026-12-14 the owner asked for visual strategy building in the Studio and ask
 | FLOW19 | A lab run of a strategy with one setting runs one trial, not 20 copies. Its luck bar uses the spread of its own earlier looks, and the two tests that compare many settings say "Not needed: one setting". | Copies have no spread, so the luck bar is zero today whatever the count. | 2026-12-14 | REQ-FLOW-HONEST-4, -17 |
 | FLOW20 | A strategy can be drawn on its own stored list only once the trading run scores it over that list. Until then it chooses from the daily list. | Otherwise it tests on one list and trades another. | 2026-12-14 | REQ-FLOW-BLOCK-19, -20, REQ-FLOW-TEST-10 |
 | FLOW21 | Groups, sleeves, mixed own-sized strategies, code blocks, options and intraday flows have no rows yet. | High cost, and no flow exists that needs them. | 2026-12-14 | [flow.md](flow.md#later-without-rows) |
+
+## Beyond the competitors: decided by Claude
+
+On 2026-12-14 the owner asked for the requirements that make Stonks better than QuantConnect, Composer, NautilusTrader, Freqtrade and Portfolio123. These are Claude's choices, not the owner's answers, and the owner can change any of them. The owner has not approved the plan yet. The reasons in full are in [beyond-competitors.md](../design/beyond-competitors.md). LEAD1 to LEAD8, LEAD23 and LEAD24 are the owner's questions in [open-questions.md](open-questions.md).
+
+| ID | Decision | Reason | Date | Changes |
+|---|---|---|---|---|
+| LEAD9 | All rows live in one area, LEAD, in the order of the owner's gaps, and cite the area they tighten. | One plan to read and approve, and no existing row is copied. | 2026-12-14 | [lead.md](lead.md) |
+| LEAD10 | Stonks aims to win on honesty, safety and fit for the EU. It does not chase the number of users, strategies, brokers, factors or machines. | Those counts cannot be won by a family install, and most add little for one person. | 2026-12-14 | REQ-LEAD-LIB-3, REQ-LEAD-BRK-5, REQ-LEAD-SPEED-3 |
+| LEAD11 | Stage 0 comes first: wrong numbers and history that cannot be recovered later. | Each day without stored estimates is lost for good. | 2026-12-14 | REQ-LEAD-HIST-5, REQ-LEAD-COIN-1, REQ-LEAD-LIVE-10, -11 |
+| LEAD12 | A record is declared before it starts, sealed after each session in a public and a private layer, and checked against the broker each month. An outside timestamp is a switch of the record's owner and sends only a hash. | Triggers can be dropped by whoever owns the PC, so they prove nothing to an outsider. A stranger can check the public layer only, so the page says the private figures stay unproven. | 2026-12-14 | REQ-LEAD-SEAL-1 to -8, REQ-LEAD-PUB-8 |
+| LEAD13 | Real result, model book and replayed test share one chart, one phrase and one rule everywhere. | Two charts with two rules would disagree. | 2026-12-14 | REQ-LEAD-GAP-1 to -4 |
+| LEAD14 | A plan is a small block of its own that only buys. It never moves money from a bank, and its money left over is carried. | A savings habit is not a trading edge, and Stonks is not a payment service. | 2026-12-14 | REQ-LEAD-PLAN-1, REQ-LEAD-CASH-1, REQ-LEAD-BUY-1, -4 |
+| LEAD15 | Fractions are a fact about a broker and an instrument, not a setting. Unknown means whole shares. | A wrong guess is a refused order. | 2026-12-14 | REQ-LEAD-BUY-7 to -10 |
+| LEAD16 | The library would show evidence levels, keep failures visible and rank strategies, never people. Built only after LEAD5. | A list sorted by return shows the luckiest entries first (P3). | 2026-12-14 | REQ-LEAD-LIB-1 to -5, REQ-LEAD-IDEA-2 |
+| LEAD17 | Every route passes one shared suite before it may take live orders, and a crypto key that can withdraw is refused. | A few proven routes are worth more than many untested ones. | 2026-12-14 | REQ-LEAD-BRK-1 to -5, REQ-LEAD-COIN-8 |
+| LEAD18 | No crypto perpetual futures, and options strategies only with a known worst loss. | EU rules for retail clients and P25. | 2026-12-14 | REQ-LEAD-COIN-23, REQ-LEAD-OPT-3 |
+| LEAD19 | Strategies decide on bars of one minute or longer. Ticks and market depth serve fills and cost estimates only. | A home line and 3 depth symbols cannot compete on speed, and the existing out-of-scope line stays. | 2026-12-14 | REQ-LEAD-TICK-1 to -5 |
+| LEAD20 | Stonks keeps its own engine and uses NautilusTrader and LEAN only to measure it, losses published. | One order pipeline keeps test and real trading the same (P21). | 2026-12-14 | REQ-LEAD-SPEED-1 to -5 |
+| LEAD21 | Grade old statements now, then load the SEC's free figures. Buy no data before the gap is measured. | Free data may be enough, and paid personal licences do not clearly allow a family. | 2026-12-14 | REQ-LEAD-HIST-1, -8, -15 |
+| LEAD22 | A ranking system behaves as a factor, and the tear sheet grows into the rank test. | One engine for the screener, the Studio and the lab (P44). | 2026-12-14 | REQ-LEAD-RANK-1, -2, -7 |

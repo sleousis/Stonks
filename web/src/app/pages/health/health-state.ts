@@ -63,7 +63,7 @@ function idle(check: HealthCheckView): boolean {
   if (check.name !== 'lab_queue' || !check.ok) return false;
   return (
     check.detail === 'no lab queue table' ||
-    /^0 queued, 0 running, 0 worker\(s\) alive$/.test(check.detail)
+    /^0 queued, 0 running, 0 workers? alive$/.test(check.detail)
   );
 }
 
@@ -286,6 +286,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Scheduled runs start on time. A late one usually means the computer slept or the app was down.',
     ),
   },
+  outside_watch: {
+    title: msg('Outside check'),
+    meaning: msg(
+      'Another service watches this computer from outside and tells you when it goes silent. Without it nobody notices when the computer is off.',
+    ),
+  },
   access_rates: {
     title: msg('Sign-ups and failed sign-ins'),
     meaning: msg(
@@ -298,10 +304,28 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Calls to the data vendor left today. At zero, data updates wait for midnight UTC.',
     ),
   },
+  key_locations: {
+    title: msg('Where the keys are kept'),
+    meaning: msg(
+      'Someone else must be able to find the keys a restore needs. Stonks asks once a year if the recorded places are still true.',
+    ),
+  },
   deploys: {
     title: msg('Automatic updates'),
     meaning: msg(
       'Whether automatic updates of the app work: none failed, waited too long or went silent.',
+    ),
+  },
+  mail_domain: {
+    title: msg('Mail address setup'),
+    meaning: msg(
+      'Whether the domain that account emails come from is set up so mail providers trust it (SPF, DKIM and DMARC).',
+    ),
+  },
+  power: {
+    title: msg('Power'),
+    meaning: msg(
+      'Whether the computer runs on mains power, and has a battery or UPS for a power cut.',
     ),
   },
   notification_backlog: {
@@ -349,6 +373,7 @@ export const CHECK_ACTIONS: Readonly<Record<string, { label: string; link: strin
   var_violations: { label: msg('Open risk'), link: '/insights/risk' },
   lab_queue: { label: msg('Open the lab'), link: '/lab' },
   risk_halts: { label: msg('Open halts'), link: '/ops/halts' },
+  key_locations: { label: msg('Open backups'), link: '/ops/schedule' },
 };
 
 /** One line on what the check watches, or null for a check we do not know. */
@@ -497,7 +522,7 @@ export function plainDetail(check: HealthCheckView): string {
       break;
     case 'lab_queue': {
       if (d === 'no lab queue table') return t('Lab workers are not in use.');
-      const q = /(\d+) queued, (\d+) running, (\d+) worker\(s\) alive/.exec(d);
+      const q = /(\d+) queued, (\d+) running, (\d+) workers? alive/.exec(d);
       const summary = q
         ? plural(
             Number(q[3]),
@@ -506,7 +531,7 @@ export function plainDetail(check: HealthCheckView): string {
             { waiting: q[1], running: q[2] },
           )
         : '';
-      if ((m = /^(\d+) running job\(s\) lost their worker/.exec(d))) {
+      if ((m = /^(\d+) running jobs? without a worker/.exec(d))) {
         const lost = plural(
           Number(m[1]),
           '{n} running job lost the worker.',
@@ -522,7 +547,7 @@ export function plainDetail(check: HealthCheckView): string {
       break;
     }
     case 'notification_backlog':
-      if ((m = /^(\d+) notification\(s\) waiting over (\d+) min$/.exec(d))) {
+      if ((m = /^(\d+) notifications? waiting over (\d+) min$/.exec(d))) {
         if (Number(m[1]) === 0) return t('None.');
         return plural(
           Number(m[1]),
@@ -693,7 +718,7 @@ const DEGRADED: Readonly<Record<DegradedBlock, { title: string; link: string | n
   backfill: { title: msg('Backfill'), link: '/data/backfill' },
   lab: { title: msg('Lab'), link: '/lab' },
   notifications: { title: msg('Notifications'), link: null },
-  streaming: { title: msg('Live engine'), link: null },
+  streaming: { title: msg('Intraday engine'), link: null },
 };
 
 /** A degraded block's name in plain words. */

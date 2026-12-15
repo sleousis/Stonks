@@ -14,9 +14,11 @@ describe('JournalScreenshots (REQ-BOOKS-LIM-4)', () => {
   let fixture: ComponentFixture<JournalScreenshots>;
   let http: HttpTestingController;
   let error: ReturnType<typeof vi.fn>;
+  let success: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     error = vi.fn();
+    success = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         ...provideApi(),
@@ -29,17 +31,24 @@ describe('JournalScreenshots (REQ-BOOKS-LIM-4)', () => {
           provide: SessionService,
           useValue: { can: () => true, whyNot: () => null, csrfToken: () => null },
         },
-        { provide: ToastService, useValue: { error } },
+        { provide: ToastService, useValue: { error, success } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(JournalScreenshots);
     fixture.componentRef.setInput('tradeId', 7);
     fixture.detectChanges();
+    // REQ-BOOKS-ST-1: the section holds its place while it loads.
+    expect(fixture.nativeElement.querySelector('app-loading-state')).not.toBeNull();
     (await nextRequest(http, '/api/journal/trades/7/images')).flush([]);
     await tick(5);
     fixture.detectChanges();
   });
+
+  function said(): string | undefined {
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('app-write-error [role=alert]')?.textContent;
+  }
 
   async function pick(file: File): Promise<void> {
     const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
@@ -56,13 +65,13 @@ describe('JournalScreenshots (REQ-BOOKS-LIM-4)', () => {
       type: 'image/png',
     });
     await pick(big);
-    expect(error).toHaveBeenCalledWith('A screenshot is at most 5 MB.', 'Not added');
+    expect(said()).toBe('A screenshot is at most 5 MB.');
     http.expectNone({ method: 'POST' });
   });
 
   it('never sends a file that only claims to be a PNG', async () => {
     await pick(new File(['<svg/>'], 'fake.png', { type: 'image/png' }));
-    expect(error).toHaveBeenCalledWith('Pick a PNG or JPEG image.', 'Not added');
+    expect(said()).toBe('Pick a PNG or JPEG image.');
     http.expectNone({ method: 'POST' });
   });
 
@@ -70,7 +79,15 @@ describe('JournalScreenshots (REQ-BOOKS-LIM-4)', () => {
     await pick(new File([new Uint8Array(PNG)], 'chart.png', { type: 'image/png' }));
     const req = await nextRequest(http, '/api/journal/trades/7/images', 'POST');
     expect(req.request.body).toEqual({ data: btoa(String.fromCharCode(...PNG)) });
+    req.flush(
+      { title: 'x', status: 422, detail: 'A trade holds at most 3 screenshots.' },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await tick(5);
+    // REQ-BOOKS-ST-5: the reason shows beside the button, once.
+    expect(said()).toBe('A trade holds at most 3 screenshots. Check the form and try again.');
     expect(error).not.toHaveBeenCalled();
+    expect(success).not.toHaveBeenCalled();
   });
 
   it('knows PNG and JPEG by their first bytes', async () => {

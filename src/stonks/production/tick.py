@@ -66,6 +66,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from time import perf_counter
 from typing import Any, Literal, cast, get_args
+from urllib.parse import quote
 
 from stonks.accounts.book import BookSpec
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
@@ -77,6 +78,7 @@ from stonks.backtest.simulated_broker import FinancingEvent, SimulatedBroker
 from stonks.config_overrides.fingerprint import settings_fingerprint
 from stonks.config_overrides.store import OverrideStore
 from stonks.core.interval import Interval
+from stonks.core.progress import counted
 from stonks.core.protocols import Broker, Strategy
 from stonks.core.types import Fill, Order, OrderStatus, Portfolio
 from stonks.execution.borrow import BorrowSource
@@ -146,6 +148,8 @@ from stonks.production.decay import DecaySettings
 from stonks.production.decisions import prune_decisions
 from stonks.production.decisions import record_decisions as _store_decisions
 from stonks.production.decisions_settings import DecisionSettings
+from stonks.production.demotions import GATE as STRATEGY_DEMOTED_GATE
+from stonks.production.demotions import demoted_strategies
 from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.financing import (
     broker_borrow_source,
@@ -627,7 +631,7 @@ def _run_tick(
             notifier,
             Notification(
                 level="error",
-                title="tick failed",
+                title="trading run failed",
                 message=f"{type(exc).__name__}: {exc}",
                 fields={"tick_id": tick_id, "as_of": as_of.isoformat(), "status": "error"},
             ),
@@ -706,7 +710,10 @@ def _partial_notification(result: TickResult, as_of: date) -> Notification:
     if raised:
         fields["broker_errors_in"] = raised
     return Notification(
-        level="warning", title="tick partially failed", message="; ".join(parts), fields=fields
+        level="warning",
+        title="trading run partially failed",
+        message="; ".join(parts),
+        fields=fields,
     )
 
 
@@ -1196,16 +1203,15 @@ def _expect_consumers(run: _TickRun) -> None:
             run.pool.expect(sid)
 
 
-def _gate_strategy_stops(
-    state: SqliteState,
-    portfolio_ids: tuple[str | None, ...],
+def _gate_stopped_strategies(
+    stopped: set[str],
+    gate: str,
     proposed: list[Order],
     decisions: Any,
     log: Any,
 ) -> tuple[list[Order], Any]:
-    """Drop the opening orders of strategies stopped in these portfolios
-    (PORT5) and mark their decisions as held by the ``strategy_stop`` gate."""
-    stopped = stopped_strategies(state, portfolio_ids)
+    """Drop the opening orders of ``stopped`` strategies, keep their exits,
+    and mark their decisions as held by ``gate``."""
     if not stopped or not proposed:
         return proposed, decisions
     before = {o.ticker for o in proposed}
@@ -1213,6 +1219,7 @@ def _gate_strategy_stops(
     if dropped:
         log.warning(
             "tick.strategy_stopped",
+            gate=gate,
             strategies=sorted(stopped),
             tickers=sorted({o.ticker for o in dropped}),
         )
@@ -1221,7 +1228,7 @@ def _gate_strategy_stops(
             decisions,
             before - {o.ticker for o in kept},
             "halt",
-            {"halt": "buys", "gate": STRATEGY_STOP_GATE},
+            {"halt": "buys", "gate": gate},
         )
     return kept, decisions
 
@@ -1327,7 +1334,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 Notification(
                     level="warning",
                     title="corporate actions deferred",
-                    message="no bar on or after the ex-date yet; applied once it is ingested",
+                    message="no bar on or after the ex-date yet; applied once it is stored",
                     fields={
                         "tick_id": tick_id,
                         "as_of": as_of.isoformat(),
@@ -1342,7 +1349,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 category="system",
                 title="Corporate actions deferred",
                 body=(
-                    "No bar on or after the ex-date yet, applied once it is ingested: "
+                    "No bar on or after the ex-date yet, applied once it is stored: "
                     + name_some(
                         f"{e.ticker} {event_as_dict(e)['kind']} {e.ex_date.isoformat()}"
                         for e in plan.deferred
@@ -1795,8 +1802,15 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             )
     # PORT5: a strategy its owner stopped in this portfolio (or in the broker
     # portfolio this paper account mirrors) opens nothing; its exits go on.
-    proposed, decisions = _gate_strategy_stops(
-        state, (portfolio_id, book.parent_id), proposed, decisions, log
+    stopped = stopped_strategies(state, (portfolio_id, book.parent_id))
+    proposed, decisions = _gate_stopped_strategies(
+        stopped, STRATEGY_STOP_GATE, proposed, decisions, log
+    )
+    # REQ-EXEC-X-11: a strategy moved back to On trial opens nothing in the
+    # paper books that followed it while it was approved; its exits go on.
+    demoted = demoted_strategies(state, book.subscription_ids.values()) if run.scoped else set()
+    proposed, decisions = _gate_stopped_strategies(
+        demoted, STRATEGY_DEMOTED_GATE, proposed, decisions, log
     )
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")
@@ -2104,7 +2118,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             Notification(
                 level="warning",
                 title="orders rejected",
-                message=f"{len(rejected)} order(s) rejected by the broker",
+                message=f"{counted(len(rejected), 'order')} rejected by the broker",
                 fields={"tick_id": tick_id, "as_of": as_of.isoformat(), "rejected": len(rejected)},
             ),
             log,
@@ -2115,10 +2129,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 portfolio_id,
                 category="order",
                 title="Orders rejected",
-                body=f"The broker rejected {len(rejected)} order(s): {name_some(rejected)}",
+                body=f"The broker rejected {counted(len(rejected), 'order')}: {name_some(rejected)}",
                 # the run, so a second batch on one day still notifies
                 key=f"rejected:{portfolio_id}:{tick_id}",
-                deep_link="/orders",
+                deep_link=f"/orders?tick={quote(str(tick_id), safe='')}&status=not_filled",
                 urgency="high",
             )
 
@@ -2275,7 +2289,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             level="warning",
             title="orders not reconciled",
             message=(
-                f"{len(unresolved)} order(s) in an unknown state at the broker;"
+                f"{counted(len(unresolved), 'order')} in an unknown state at the broker;"
                 " the book waits for reconciliation"
             ),
             fields={"tick_id": run.tick_id, "unknown_orders": len(unresolved)},
@@ -2289,7 +2303,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             category="order",
             title="Orders not reconciled",
             body=(
-                f"{len(unresolved)} order(s) are in an unknown state at the broker, so the"
+                f"{counted(len(unresolved), 'order')} in an unknown state at the broker, so the"
                 " book waits for reconciliation: " + name_some(_tickers_of(run.state, unresolved))
             ),
             key=(
@@ -2472,7 +2486,11 @@ def _notify_awaiting(run: _TickRun, portfolio_id: str, ticket_ids: Sequence[str]
                 body=f"{count} {noun} for approval in {name}",
                 audience=Audience.owner_of(portfolio_id),
                 dedupe_key=f"tickets:{portfolio_id}:{batch_key(ticket_ids)}",
-                deep_link="/orders/approvals",
+                deep_link=(
+                    f"/orders/approvals?ticket={quote(ticket_ids[0], safe='')}"
+                    if count == 1
+                    else "/orders/approvals"
+                ),
                 portfolio_id=portfolio_id,
             )
         )

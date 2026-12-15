@@ -76,7 +76,7 @@ from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, overload
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, Protocol, overload
 
 from stonks.backtest.costs import CostModel, Trade
 from stonks.core.discovery import import_once, register_into
@@ -129,10 +129,22 @@ class RiskAdjustment:
     reason: str
     #: The limit the rule enforced and the value it saw against it
     #: (REQ-EXEC-SAFE-15), in the rule's own unit (a weight, a notional, a
-    #: quantity, a count). ``None`` when the rule has no number to compare
-    #: (a halt, a missing price).
+    #: quantity, a count). A yes or no rule (a restricted ticker, a missing
+    #: price) that cuts an order measures the order itself: the quantity it
+    #: allows against the quantity asked for. ``None`` only on a note that
+    #: leaves the order's size alone.
     limit: float | None = None
     observed: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.limit is None and self.observed is None and self.cuts:
+            object.__setattr__(self, "limit", self.adjusted_quantity)
+            object.__setattr__(self, "observed", self.original_quantity)
+
+    @property
+    def cuts(self) -> bool:
+        """The rule refused or shrank the order (a note leaves it alone)."""
+        return self.adjusted_quantity < self.original_quantity
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -145,6 +157,15 @@ class RiskAdjustment:
             "limit": self.limit,
             "observed": self.observed,
         }
+
+
+class Breach(NamedTuple):
+    """Why a rule refuses an order: the reason, the limit it enforces and
+    the value it saw against it (REQ-EXEC-SAFE-15)."""
+
+    reason: str
+    limit: float | None = None
+    observed: float | None = None
 
 
 @dataclass(frozen=True)

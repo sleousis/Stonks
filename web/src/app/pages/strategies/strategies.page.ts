@@ -28,6 +28,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { STATUS_WORDS, modeLabel } from '../../shared/governance-labels';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -47,6 +48,7 @@ import { STATUS_FILTERS, asStatus, strategyDisplayName, strategyKindName } from 
 import { OnTrialView } from './views/on-trial-view';
 import { RankedView } from './views/ranked-view';
 import { ReviewView } from './views/review-view';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** Enough for any realistic registry; filters, search and paging then run in the browser. */
 const FETCH_LIMIT = 500;
@@ -224,6 +226,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
   selector: 'app-strategies-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     TranslatePipe,
     RouterLink,
     PageHeader,
@@ -245,6 +248,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
     LoadingState,
     EmptyState,
     ErrorState,
+    Disclaimer,
   ],
   templateUrl: './strategies.page.html',
   styleUrl: './strategies.page.scss',
@@ -255,6 +259,8 @@ export class StrategiesPage {
   private readonly subscriptionsApi = inject(SubscriptionsService);
   private readonly portfolioCtx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
+  protected readonly buildAction = msg('Build and test');
+  protected readonly exportAction = msg('The strategy list as a file');
   /** Building and testing strategies need `lab.run` (REQ-STRAT-UI-8). */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
   private readonly router = inject(Router);

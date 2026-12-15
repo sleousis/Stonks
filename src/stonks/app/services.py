@@ -57,6 +57,7 @@ from stonks.app.ownership import check_owner, owner_filter, owner_of, sees_all
 from stonks.app.pagination import CursorPage
 from stonks.app.planner import ExecutionService
 from stonks.app.portfolio import PortfolioService
+from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.real_money import RealMoneyService
@@ -237,18 +238,27 @@ class JobService:
         return self._runner.wait(job_id, timeout=timeout)
 
     def typed_result[M: BaseModel](
-        self, job_id: str, kind: str, model: type[M], principal: Principal | None = None
+        self,
+        job_id: str,
+        kind: str,
+        model: type[M],
+        principal: Principal | None = None,
+        *,
+        partial: bool = False,
     ) -> M:
         """The result of a succeeded ``kind`` job, validated as ``model``.
 
         ``NotFoundError`` when there is no such job of that kind;
         ``ConflictError`` while it has not succeeded (queued, running,
-        failed or cancelled jobs have no result).
+        failed or cancelled jobs have no result). With ``partial`` a job
+        that was cancelled or stopped part way answers with what it had
+        finished, when it kept that.
         """
         job = self.get(job_id, principal)
         if job.kind != kind:
             raise NotFoundError(f"no {kind} job with id {job_id!r}")
-        if job.status != "succeeded":
+        stopped = job.status in ("cancelled", "failed") and job.result is not None
+        if job.status != "succeeded" and not (partial and stopped):
             detail = f": {job.error}" if job.error else ""
             raise ConflictError(f"job {job_id} has no result; it is {job.status}{detail}")
         return model.model_validate(job.result)
@@ -279,6 +289,7 @@ class Services:
     jobs: JobService
     catalog: CatalogService
     portfolio: PortfolioService
+    portfolio_access: PortfolioAccessService
     strategies: StrategyService
     model_versions: ModelVersionService
     lab_verify: LabVerifyService
@@ -461,6 +472,7 @@ class Services:
             ),
             catalog=catalog,
             portfolio=portfolio,
+            portfolio_access=PortfolioAccessService(context),
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
             lab_verify=LabVerifyService(context, runner, objectives=lab_objectives()),

@@ -24,6 +24,7 @@ import { type PageTab, PageTabs } from '../page-tabs';
 import { Sheet } from '../sheet';
 import { EmptyState, ErrorState, LoadingState } from '../states';
 import { countLabel } from './ticker-parse';
+import { PermissionNote } from '../permission-note';
 
 export type SourceKind = 'lists' | 'index' | 'universe';
 
@@ -65,6 +66,7 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
   selector: 'app-ticker-source-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     Sheet,
     PageTabs,
     RouterLink,
@@ -251,9 +253,9 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
                   '{name} is not stored yet, and fetching it needs lab rights.'
                     | t: { name: c.name }
                 }}
-                {{ fetchDenial() || 'Traders and admins only.' | t }}
               }
             </p>
+            <app-permission-note permission="lab.run" />
           }
         }
         @if (failure(); as f) {
@@ -290,8 +292,6 @@ export class TickerSourcePicker {
   readonly idPrefix = input('tickers');
   /** May this person fetch an index that is not stored (`lab.run`)? */
   readonly canFetch = input(false);
-  /** Why not, in a few words. */
-  readonly fetchDenial = input<string | null>(null);
   readonly picked = output<PickedTickers>();
   readonly dismiss = output<void>();
 

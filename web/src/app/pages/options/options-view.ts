@@ -297,6 +297,10 @@ export function legText(leg: PayoffLegView, currency: string | null | undefined)
   const qty = Math.abs(leg.quantity);
   if (leg.kind === 'shares') {
     const values = { n: formatNumber(qty, { digits: 0 }), instrument: leg.instrument ?? '' };
+    if (qty === 1)
+      return leg.quantity >= 0
+        ? t('Hold 1 share of {instrument}', values)
+        : t('Short 1 share of {instrument}', values);
     return leg.quantity >= 0
       ? t('Hold {n} shares of {instrument}', values)
       : t('Short {n} shares of {instrument}', values);

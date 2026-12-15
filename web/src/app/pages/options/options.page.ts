@@ -231,10 +231,11 @@ export class OptionsPage {
             underlying: this.underlying(),
             price: this.spotText(c.spot),
           });
-    return `${head}. ${t('{n} strikes, expiry in {days} days. Nothing here trades.', {
-      n: c.rows.length,
-      days: c.days_to_expiry ?? '',
-    })}`;
+    const days = c.days_to_expiry;
+    const strikes = c.rows.length === 1 ? t('1 strike') : t('{n} strikes', { n: c.rows.length });
+    const expiry =
+      days === 1 ? t('expiry in 1 day') : t('expiry in {days} days', { days: days ?? '' });
+    return `${head}. ${strikes}, ${expiry}. ${t('Nothing here trades.')}`;
   });
 
   protected readonly payoffForm = signal<PayoffForm>({ structure: '', values: {} });

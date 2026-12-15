@@ -4,14 +4,16 @@ import { type WritableSignal, computed, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { ManualOrderResult } from '../../api/models';
+import type { ManualOrderResult, HaltView } from '../../api/models';
 import { CalendarsService } from '../../api/calendars.service';
 import { provideApi } from '../../api/provide-api';
+import { HaltStateService } from '../../core/halts/halt-state.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { trigger } from '../../../testing/alert-trigger-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -931,6 +933,105 @@ describe('ManualTicketPage', () => {
     expect(el.querySelector('app-earnings-warning')?.textContent).toContain(
       'Earnings before the next open.',
     );
+  });
+
+  describe('while trading is stopped (REQ-UX-STATE-4)', () => {
+    const halt = (stops: 'all' | 'buys') =>
+      ({
+        id: 1,
+        kind: 'kill',
+        scope: 'portfolio',
+        portfolio_id: 'pf_1',
+        user_id: null,
+        halt: stops,
+        active: true,
+        reason: 'Odd fills.',
+        tripped_by: 'system',
+        tripped_at: '2026-12-11T15:39:00Z',
+      }) as HaltView;
+    const review = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button.confirm')!;
+    const holds = async (quantity: number) => {
+      (await nextRequest(http, '/api/portfolio')).flush({
+        positions: [{ ticker: 'AAPL.US', quantity }],
+      });
+      await settle();
+    };
+
+    it('turns Review order off and says why', async () => {
+      setup();
+      TestBed.inject(HaltStateService).add(halt('all'));
+      const el = await render({ ticker: 'AAPL.US', side: 'sell' });
+      expect(review(el).disabled).toBe(true);
+      expect(el.querySelector('#ticket-stopped')?.textContent).toBe(
+        'Trading is stopped for Tess book.',
+      );
+      http.expectNone('/api/portfolio');
+    });
+
+    it('stops only buys when only buys are stopped', async () => {
+      setup();
+      TestBed.inject(HaltStateService).add(halt('buys'));
+      const el = await render({ ticker: 'AAPL.US', side: 'buy' });
+      await holds(5);
+      expect(review(el).disabled).toBe(true);
+      expect(el.querySelector('#ticket-stopped')?.textContent).toContain('New buys are stopped');
+    });
+
+    it('lets a buy close a short, which the halt never holds', async () => {
+      setup();
+      TestBed.inject(HaltStateService).add(halt('buys'));
+      const el = await render({ ticker: 'AAPL', side: 'buy' });
+      await holds(-5);
+      expect(review(el).disabled).toBe(false);
+    });
+
+    it('holds a ticket from an alert only when all orders are stopped', async () => {
+      setup();
+      TestBed.inject(HaltStateService).add(halt('buys'));
+      const el = await render({ ticker: 'UP.US', alert: 'price.12' });
+      (await nextRequest(http, '/api/alert-triggers/price.12')).flush(trigger());
+      await settle();
+      expect(review(el).disabled).toBe(false);
+      TestBed.inject(HaltStateService).add({ ...halt('all'), id: 2 });
+      await settle();
+      expect(review(el).disabled).toBe(true);
+    });
+
+    it('never holds a sell when only buys are stopped', async () => {
+      setup();
+      TestBed.inject(HaltStateService).add(halt('buys'));
+      const el = await render({ ticker: 'AAPL.US', side: 'sell' });
+      expect(review(el).disabled).toBe(false);
+    });
+  });
+
+  it('opens empty from an alert, with its price next to the last close (REQ-UX-XAREA-5)', async () => {
+    setup();
+    const el = await render({ ticker: 'up.us', alert: 'price.12' });
+    (await nextRequest(http, '/api/alert-triggers/price.12')).flush(trigger());
+    await settle();
+    expect(tickerChips(el, 'mo-ticker')).toEqual(['UP.US']);
+    expect(el.querySelector('.book')?.textContent).toContain('Tess book');
+    expect(el.querySelector('app-mode-stamp')).not.toBeNull();
+    // Side and quantity are the trader's to pick.
+    const sides = el.querySelectorAll('[role="radiogroup"][aria-label="Side"] [role="radio"]');
+    expect([...sides].map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('');
+    const note = el.querySelector('.from-alert')!.textContent!;
+    expect(note).toContain('251.5');
+    expect(note).toContain('260.25');
+
+    // Without a side nothing is checked or placed.
+    type(el, '#mo-qty', '10');
+    type(el, '#mo-reason', 'breakout held');
+    await fixture.componentInstance.place();
+    await settle();
+    expect(el.querySelector('[data-error="side"]')?.textContent).toContain('Pick buy or sell.');
+    http.expectNone('/api/orders/manual/preview');
+    pick(el, 'Side', 'Sell');
+    await settle();
+    expect(el.querySelector('[data-error="side"]')).toBeNull();
+    expect(el.textContent).toContain('You are selling');
   });
 });
 

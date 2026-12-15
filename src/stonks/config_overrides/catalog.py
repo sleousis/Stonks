@@ -264,7 +264,7 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         f"{_SIGNUP}.captcha",
         "accounts",
         "Captcha",
-        "none, turnstile or hcaptcha. Its private key is set on the server, not here.",
+        "none or turnstile. Its private key is set on the server, not here.",
     ),
     EditableSetting(
         f"{_SIGNUP}.captcha_site_key", "accounts", "Captcha site key", "The provider's public key."
@@ -274,6 +274,13 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         "accounts",
         "Tell admins about",
         "approval_only: accounts waiting for approval. every_account: every new one.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.contact_email",
+        "accounts",
+        "Contact email",
+        "Shown to everyone on the public contact page, for questions about Stonks or "
+        "personal data. Empty: the page says none is set.",
     ),
     EditableSetting(
         f"{_SIGNUP}.terms_version",
