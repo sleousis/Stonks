@@ -40,6 +40,8 @@ Checks:
 - ``backfill_stalled`` and ``data_job:<job>`` (with settings): a running
   backfill moves, and how old each scheduled data job's last success is
   (:mod:`stonks.production.data_checks`). Neither opens the halt.
+- ``fx_rates``: one warning when a holding's currency has no fresh exchange
+  rate into its portfolio's base currency (REQ-BOOKS-FX-6).
 
 - ``key_locations`` (with settings): the owner recorded where the keys are
   kept and confirmed it within ``key_location_confirm_days``
@@ -141,6 +143,7 @@ def check_health(
     if lake is not None:
         checks.extend(_guard("stuck_ingest_runs", lambda: [_stuck_ingest(lake, config, now)]))
         checks.extend(_guard("ingest_failures", lambda: [_ingest_failures(lake, config, now)]))
+        checks.extend(_guard("fx_rates", lambda: [data_checks.fx_rates_check(state, lake, now)]))
     checks.extend(_guard("var_violations", lambda: [_var_violations(state, now)]))
     checks.extend(_guard("lab_queue", lambda: [_lab_queue(state, config, now)]))
     checks.extend(_guard("broker", lambda: _broker_gateways(state)))

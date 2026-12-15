@@ -103,8 +103,8 @@ class PeriodReportView(BaseModel):
     fx_last_day: date | None = Field(description="The newest one.")
     fx_stale_day: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind the amounts that is more than 7 days "
-        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+        description="The oldest exchange rate day behind the amounts that is more than 5 business "
+        "days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
     fx_missing: list[str] = Field(default_factory=list)
     unpriced: list[str] = Field(

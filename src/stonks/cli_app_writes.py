@@ -122,7 +122,7 @@ def ingest_tvl(app: RunningApp, *, chains: str, since: str | None, source_id: st
     _ingest(app, body, what="TVL ingest")
 
 
-def ingest_fx(app: RunningApp, *, pairs: str, since: str | None, source_id: str) -> None:
+def ingest_fx(app: RunningApp, *, pairs: str | None, since: str | None, source_id: str) -> None:
     body = _given(kind="fx", source=source_id, pairs=split_csv(pairs), since=since)
     _ingest(app, body, what="FX ingest")
 

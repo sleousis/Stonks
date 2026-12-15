@@ -14,7 +14,9 @@ income tax, so they stay out of the estimate. A Cyprus tax-resident person
 who is domiciled there pays the Special Defence Contribution (SDC) on
 dividends, at the rate of the dividend's year (``[tax] sdc_rates``); a
 non-domiciled person pays none. Which exchanges count as recognised is for
-a Cypriot tax adviser to confirm.
+a Cypriot tax adviser to confirm. Crypto is not a listed security: gains on
+crypto sold from 2026 are taxed at a flat rate (``[tax] crypto_rates``) in a
+total of their own (REQ-BOOKS-TAX-18).
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ __all__ = [
     "Domicile",
     "LotMatching",
     "TaxRegime",
+    "crypto_rate",
     "dividend_contribution",
     "rate_for_year",
     "regime",
@@ -58,6 +61,9 @@ class TaxRegime:
     adviser_note: str | None = None
     #: Dividends of a domiciled person carry a contribution (Cyprus SDC).
     dividend_contribution: str | None = None
+    #: The rule that taxes crypto apart at a flat rate, in plain words, shown
+    #: on screen. The rate per start year is in ``[tax] crypto_rates``.
+    crypto_rule: str | None = None
     #: How a sale finds its cost: the lots it closes (``lot_method``), or UK
     #: share matching (:mod:`stonks.tax.uk_shares`).
     lot_matching: LotMatching = "lots"
@@ -128,7 +134,8 @@ register_regime(
         "cy",
         name="Cyprus",
         coverage=(
-            "Gains on listed securities are exempt. Dividends of a domiciled person carry "
+            "Gains on listed securities are exempt. Gains on crypto sold from 2026 are "
+            "taxed apart at a flat rate. Dividends of a domiciled person carry "
             "the Special Defence Contribution at the rate of the dividend's year."
         ),
         gains_exempt=True,
@@ -139,6 +146,10 @@ register_regime(
         adviser_note=(
             "A Cypriot tax adviser should confirm which exchanges count as recognised for "
             "the exemption."
+        ),
+        crypto_rule=(
+            "Cyprus taxes gains on crypto sold from 2026 at a flat rate. A crypto loss only "
+            "lowers the crypto gains of the same year."
         ),
         dividend_contribution=(
             "Special Defence Contribution on dividends of a Cyprus-domiciled person; "
@@ -159,6 +170,17 @@ def rate_for_year(table: Mapping[int, float], year: int) -> float:
         if start <= year:
             chosen = start
     return table[chosen]
+
+
+def crypto_rate(jurisdiction: str, year: int, crypto_rates: Mapping[int, float]) -> float | None:
+    """The flat rate on crypto gains of ``year`` (REQ-BOOKS-TAX-18), or
+    ``None`` where crypto is not taxed apart: another jurisdiction, or a
+    year before the rule started."""
+    if regime(jurisdiction).crypto_rule is None:
+        return None
+    if not any(start <= year for start in crypto_rates):
+        return None
+    return rate_for_year(crypto_rates, year)
 
 
 def dividend_contribution(

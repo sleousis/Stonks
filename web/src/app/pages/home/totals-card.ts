@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 
 import { PortfolioService } from '../../api/portfolio.service';
 import { formatDate, formatMoney, formatNumber } from '../../core/format/format';
+import { STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { ErrorState } from '../../shared/ui/states';
 import { t } from '../../core/i18n/translate';
@@ -16,7 +17,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-totals-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, StatTile, ErrorState],
+  imports: [TranslatePipe, StatTile, ErrorState, StaleNote],
   template: `
     @if (suppressed()) {
       <!-- Held back: Today stays quiet, Insights explains. -->
@@ -66,6 +67,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
               {{ 'Converted at the exchange rates known on {date}.' | t: { date: d } }}
             </p>
           }
+          @if (totals.value().fx_stale_day; as old) {
+            <app-stale-note [day]="old" [text]="staleRate | t" />
+          }
           @if (missing(); as m) {
             <p class="hint">
               {{ 'Left out until an exchange rate is loaded: {list}.' | t: { list: m } }}
@@ -96,6 +100,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 })
 export class TotalsCard {
   private readonly api = inject(PortfolioService);
+  protected readonly staleRate = STALE_RATE;
   protected readonly totals = resource({ loader: () => this.api.totals() });
   /** Too few live owners to sum without showing someone's money: the API sends zeros. */
   protected readonly suppressed = computed(

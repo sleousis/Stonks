@@ -330,12 +330,16 @@ class IngestPipeline:
         pairs: Sequence[tuple[str, str]],
         since: date | None = None,
         until: date | None = None,
+        *,
+        starts: Mapping[tuple[str, str], date | None] | None = None,
     ) -> IngestRunResult:
         """Pull daily FX rates per ``(base, quote)`` pair into ``fx_rates``
-        (roadmap 20.5). One pair is one unit of soft-fail accounting."""
+        (roadmap 20.5). One pair is one unit of soft-fail accounting.
+        ``starts`` gives a pair its own first day instead of ``since``."""
 
         def ingest(base: str, quote: str) -> dict[str, Any]:
-            rows = list(self._source.fetch_fx_rates(base, quote, since=since, until=until))
+            first = (starts or {}).get((base, quote), since)
+            rows = list(self._source.fetch_fx_rates(base, quote, since=first, until=until))
             self._lake.upsert_fx_rates(_rows_to_df(rows))
             return {"rows": len(rows)}
 

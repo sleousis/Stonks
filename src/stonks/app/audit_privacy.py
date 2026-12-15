@@ -29,6 +29,7 @@ PRIVATE_ACTIONS: tuple[str, ...] = (
     "statement.",
     "tax_lot_picks.",
     "tax_settings.",
+    "tax_year.",
     "ticket.",
 )
 

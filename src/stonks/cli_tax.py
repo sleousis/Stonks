@@ -71,11 +71,11 @@ def gains(
 ) -> None:
     """Realized gains per lot disposed in the year, as CSV."""
     context, service = _service()
-    _, pf = _target(context, user, portfolio)
+    scope, pf = _target(context, user, portfolio)
     if as_json:
         print_json(_call(lambda: service.gains_list(pf, year)))
         return
-    _emit(_call(lambda: service.gains_csv(pf, year)), out)
+    _emit(_call(lambda: service.gains_csv(pf, year, who=scope)), out)
 
 
 @app.command("dividends")
@@ -88,11 +88,11 @@ def dividends(
 ) -> None:
     """Dividends and withholding with an ex-date in the year, as CSV."""
     context, service = _service()
-    _, pf = _target(context, user, portfolio)
+    scope, pf = _target(context, user, portfolio)
     if as_json:
         print_json(_call(lambda: service.dividends_list(pf, year)))
         return
-    _emit(_call(lambda: service.dividends_csv(pf, year)), out)
+    _emit(_call(lambda: service.dividends_csv(pf, year, who=scope)), out)
 
 
 @app.command("lots")
@@ -113,11 +113,11 @@ def lots(
     except ValueError:
         raise typer.BadParameter("use YYYY-MM-DD", param_hint="--as-of") from None
     context, service = _service()
-    _, pf = _target(context, user, portfolio)
+    scope, pf = _target(context, user, portfolio)
     if as_json:
         print_json(_call(lambda: service.open_lots_list(pf, day)))
         return
-    _emit(_call(lambda: service.open_lots_csv(pf, day)), out)
+    _emit(_call(lambda: service.open_lots_csv(pf, day, who=scope)), out)
 
 
 @app.command("pack")
@@ -129,11 +129,59 @@ def pack(
 ) -> None:
     """The year's gains, dividends, open lots, fees and interest as one ZIP."""
     context, service = _service()
-    _, pf = _target(context, user, portfolio)
-    body = _call(lambda: service.pack(pf, year))
+    scope, pf = _target(context, user, portfolio)
+    body = _call(lambda: service.pack(pf, year, who=scope))
     target = out or Path(f"tax-pack-{pf}-{year}.zip")
     target.write_bytes(body)
     err_console.print(f"wrote {target}")
+
+
+@app.command("rebuild")
+def rebuild(
+    year: int = _YEAR,
+    portfolio: str | None = _PORTFOLIO,
+    user: str | None = _USER,
+) -> None:
+    """Make a closed year's files use today's exchange rates and corporate
+    actions. The earlier files stay (stonks tax files)."""
+    context, service = _service()
+    scope, pf = _target(context, user, portfolio)
+    late = _call(lambda: service.year_data(pf, year)).new_actions
+    _call(lambda: service.rebuild_year(scope, pf, year))
+    names = "; ".join(a.words() for a in late) or "none"
+    console.print(f"{pf}: {year} rebuilt. New corporate actions: {names}")
+
+
+@app.command("files")
+def files(
+    file_id: int | None = typer.Argument(None, help="print this file as it was made"),
+    year: int | None = typer.Option(None, "--year", min=1900, max=2200, help="calendar year"),
+    limit: int = typer.Option(50, "--limit", min=1, max=500, help="newest files to list"),
+    portfolio: str | None = _PORTFOLIO,
+    user: str | None = _USER,
+    out: Path | None = _OUT,
+    as_json: bool = JSON_FLAG,
+) -> None:
+    """The tax files made so far, or one of them byte for byte."""
+    context, service = _service()
+    _, pf = _target(context, user, portfolio)
+    if file_id is not None:
+        name, content = _call(lambda: service.file(pf, file_id))
+        if as_json:
+            print_json({"name": name, "content": content})
+            return
+        _emit(content, out)
+        return
+    page = _call(lambda: service.files(pf, year, limit=limit))
+    if as_json:
+        print_json(page)
+        return
+    for f in page.items:
+        typer.echo(
+            f"{f.id}  {f.name}  made {f.made_at:%Y-%m-%d %H:%M} UTC  {f.base_currency}, "
+            f"{f.jurisdiction}, lots {f.lot_method}, wash sales {'on' if f.wash_sales else 'off'}"
+        )
+    typer.echo(f"{len(page.items)} of {page.total} files")
 
 
 @app.command("settings")
@@ -150,6 +198,9 @@ def settings(
         None, "--domicile", help="cy only: domiciled | non_domiciled (SDC on dividends)"
     ),
     as_json: bool = JSON_FLAG,
+    preview: bool = typer.Option(
+        False, "--preview", help="only show the past sales the change computes anew"
+    ),
 ) -> None:
     """Show a portfolio's tax settings, or change the ones you pass."""
     from pydantic import ValidationError as PydanticError
@@ -170,6 +221,13 @@ def settings(
             body = TaxSettingsUpdate(**changes)  # type: ignore[arg-type]
         except PydanticError as exc:
             raise typer.BadParameter(str(exc)) from None
+        if preview:
+            change = _call(lambda: service.preview_settings(scope, pf, body))
+            if as_json:
+                print_json(change)
+            else:
+                _print_change(change)
+            return
         view = _call(lambda: service.update_settings(scope, pf, body))
     else:
         view = _call(lambda: service.settings(pf))
@@ -187,3 +245,21 @@ def settings(
         console.print(view.adviser_note)
     if view.matching_rule:
         console.print(view.matching_rule)
+
+
+def _print_change(change: Any) -> None:
+    def figure(gain: float | None, currency: str) -> str:
+        return "no rate" if gain is None else f"{gain:,.2f} {currency}"
+
+    for s in change.sales:
+        typer.echo(
+            f"{s.day}  {s.ticker}  {s.quantity:g}  gain "
+            f"{figure(s.before.gain, change.before_currency)} -> "
+            f"{figure(s.after.gain, change.after_currency)}"
+        )
+    for y in change.years:
+        typer.echo(
+            f"{y.year}: estimated tax {figure(y.before_tax, change.before_currency)} -> "
+            f"{figure(y.after_tax, change.after_currency)}"
+        )
+    typer.echo(f"{change.changed} past sales change. Nothing was saved.")

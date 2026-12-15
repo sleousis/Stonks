@@ -256,6 +256,12 @@ def no_fund_lists() -> JobOutcome:
     return JobOutcome("skipped", {"reason": "plan_has_no_fund_lists"})
 
 
+def fx_body(ctx: RunContext) -> dict[str, Any]:
+    """The ``ingest_fx`` job's ingest request (REQ-BOOKS-FX-6). It names no
+    pair: what the portfolios need is found where the ingest runs."""
+    return {"kind": "fx", "source": str(ctx.params.get("source", "eodhd"))}
+
+
 def options_snapshot_body(ctx: RunContext) -> dict[str, Any]:
     """The ``options_chain_snapshot`` job's ingest request: the session's
     chains (forward only, ADV2) of ``params.tickers``, or of every held and

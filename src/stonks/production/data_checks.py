@@ -4,9 +4,11 @@ Called by :func:`stonks.production.health.check_health`."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from stonks.core.progress import counted
+from stonks.notify.events import name_some
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -46,6 +48,35 @@ def backfill_stalled_check(settings: Any, config: HealthConfig, now: datetime) -
         ),
         # the minutes grow on every run: one stall alerts once
         alert_key=f"no progress since {pulse.moved_at.isoformat(timespec='seconds')}",
+    )
+
+
+def fx_rates_check(state: SqliteState, lake: Any, now: datetime) -> HealthCheck:
+    """``fx_rates`` (REQ-BOOKS-FX-6): every portfolio's holdings convert
+    into its base currency at a fresh rate. One warning names every pair
+    with no rate or only an old one, never a portfolio. It never opens the
+    operational halt."""
+    from stonks.fx.needs import missing_conversions, needed_conversions
+    from stonks.production.health import HealthCheck
+
+    name = "fx_rates"
+    today = now.astimezone(UTC).date()
+    needed = needed_conversions(state, lake, today=today)
+    if not needed:
+        return HealthCheck(name=name, ok=True, detail="no exchange rate needed")
+    missing = missing_conversions(lake, needed, today=today)
+    if not missing:
+        return HealthCheck(name=name, ok=True, detail=f"{counted(len(needed), 'pair')} up to date")
+    parts = [
+        f"{source} to {target} ({f'last {day.isoformat()}' if day else 'never loaded'})"
+        for source, target, day in missing
+    ]
+    return HealthCheck(
+        name=name,
+        ok=False,
+        warning=True,
+        detail=f"no fresh exchange rate for {name_some(parts)}",
+        alert_key="missing",
     )
 
 

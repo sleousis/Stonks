@@ -55,6 +55,8 @@ describe('TotalsCard', () => {
       fx_missing: ['CHF'],
 
       fx_date: '2026-12-11',
+
+      fx_stale_day: '2026-11-20',
     });
 
     await settle(fixture);
@@ -65,6 +67,9 @@ describe('TotalsCard', () => {
 
     // REQ-PORT-PNL-18: the sums name the day of the rates they used
     expect(text).toContain(`exchange rates known on ${formatDate('2026-12-11')}`);
+
+    // REQ-BOOKS-FX-9: an old rate is named with its day
+    expect(el.querySelector('app-stale-note')?.textContent).toContain(formatDate('2026-11-20'));
 
     expect(text).toMatch(/Real money\s*€200,000\.00/);
 

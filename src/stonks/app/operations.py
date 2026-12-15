@@ -24,6 +24,7 @@ from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
 from stonks.core.progress import counted
+from stonks.fx import stale_rate_day
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
 from stonks.insights.models import ReturnFigure
@@ -115,6 +116,9 @@ class PnlSeries(BaseModel):
     #: The oldest exchange rate day behind the latest of ``base_rows``;
     #: ``None`` when no rate was needed (REQ-BOOKS-X-12).
     fx_as_of: date | None = None
+    #: ``fx_as_of`` when that rate is more than 5 business days older than
+    #: the value's day; ``None`` when it is fresh (REQ-BOOKS-FX-9).
+    fx_stale_day: date | None = None
     #: The headline value and day change (real portfolios), the same one
     #: ``/api/insights`` carries.
     day_change: DayChangeView | None = None
@@ -445,6 +449,7 @@ class OperationsService:
             mwr_annualized=None if money_weighted is None else mwr_is_annualized(points),
             returns=[] if flow_missing else return_figures(points, flows),
             fx_as_of=fx_as_of,
+            fx_stale_day=(stale_rate_day([(fx_as_of, snapshots[-1].day)]) if snapshots else None),
             day_change=headline,
             as_of=headline.prices_from if headline else None,
             stale=headline is not None and headline.stale,

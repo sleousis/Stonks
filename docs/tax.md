@@ -19,8 +19,15 @@ The tax settings hold the jurisdiction and whether wash sales apply. The portfol
 Rates are in the lake table `fx_rates`. One row per pair and day: how many units of the quote currency one unit of the base currency buys at the close.
 
 ```bash
-uv run stonks ingest fx --pairs EURUSD,GBPUSD --since 2024-01-01
+uv run stonks ingest fx                                              # the pairs the portfolios need
+uv run stonks ingest fx --pairs EURUSD,GBPUSD --since 2024-01-01     # the pairs you name
 ```
+
+The `ingest_fx` job does the first one every day at 02:30 UTC. It takes the currency of every holding and of every ticker traded in the last 31 days, and loads one pair against USD for each currency and base currency. A new pair gets its whole history, a stored one the last 10 days. While every holding is in its portfolio's base currency the job skips. `stonks health` has one check, `fx_rates`: one warning names every pair with no rate or only an old one. It never halts trading.
+
+**Old rates.** A rate more than 5 business days older than the day it converts is stale. The figure then shows the day of the rate and says it is old. In the API that day is in `fx_stale_day`, and `GET /api/fx/rate` gives `rate_day` and `stale`. A tax file names the rate in the row's `stale_rate` cell.
+
+**Revised rates.** Every value a vendor sends is kept in `fx_rates_versions` with `known_at`, the time Stonks first saw it. Past values and P&L use the settled rate: the last value seen within 7 days of the rate's day, or else the first one seen. A revision months later changes no past figure. Tax files use the rates known when the year's first file was made (see "A closed year stays as it was made").
 
 EODHD serves them (`EURUSD.FOREX`). To convert on a day, Stonks takes the latest rate on or before that day. It uses the inverse pair when only that one is stored, and a cross through USD when needed. London prices in pence (`GBX`) count as GBP / 100. Orders, stops and the portfolio view show London prices in pounds, and a manual limit for a London stock is in pounds too.
 
@@ -36,6 +43,24 @@ A missing rate is never guessed. The amount stays unconverted, the base total is
 | `GET /api/tca/summary` | `groups_base` | each order at the rate of its decision day |
 
 Existing fields keep their meaning: they are not converted.
+
+## A closed year stays as it was made
+
+The first tax file you make after a year has ended fixes the year's data: the exchange rates and corporate actions (splits and dividends) known at that moment. Every later file of that year, the pack and the year's estimate use the same data. The file says so in a note.
+
+- **What came later** is left out. `GET /api/tax/year/data?year=2025` and the Tax page list the corporate actions that reached the portfolio since.
+- **Rebuild** takes the newest data: `POST /api/tax/year/rebuild?year=2025`, `stonks tax rebuild --year 2025` or the button on the Tax page. The next files name each corporate action the rebuild added. It is in the audit log.
+- A missing exchange rate that is loaded later also waits for a rebuild.
+- Your own changes show at once: tax settings, lot picks, and fills you import.
+- The year that still runs always uses the newest data.
+
+Each file is also kept as it was made, with the settings it used: `GET /api/tax/files`, `stonks tax files`, or **Files made before** on the Tax page. Download one and it is byte for byte the first one. A file that comes out the same is kept once.
+
+Code: `src/stonks/app/tax_files.py`, state migration `123` (`tax_year_data`, `tax_files`).
+
+## Before you change a setting
+
+`GET /api/tax/settings/preview?lot_method=specific` or `stonks tax settings --lot-method specific --preview` lists the past sales the change computes again, each with its gain before and after, and each year's estimated tax. Nothing is saved. The Tax page shows the list before it saves. Sales are compared per ticker and day. The list holds the newest 100 and counts the rest.
 
 ## Realized gains
 
@@ -93,6 +118,8 @@ The tests use HMRC's own examples (CG51560, CG51590, helpsheet HS284). Code: `sr
 
 Jurisdiction `cy`. Cyprus exempts gains on the disposal of listed securities from income tax, so they are not in the estimate: the year view and the trade preview show the gain, mark it exempt and name the rule. A Cypriot tax adviser should confirm which exchanges count as recognised.
 
+**Crypto** is not a listed security. Gains on crypto sold from 2026 are taxed at a flat 8% (`[tax] crypto_rates`, by start year) in a total of their own: `crypto_gain`, `crypto_tax` and `crypto_rate` in `GET /api/tax/year`, never in the other figures. A crypto loss only lowers the crypto gains of the same year. In the gains file those rows have `asset_class` `crypto`, and a note gives their total. Sales before 2026 stay as they were. Stonks knows crypto by the instrument's asset class or a `.CC` ticker.
+
 Dividends carry the Special Defence Contribution (SDC) when the owner is domiciled in Cyprus: 17% up to 2025, 5% from 2026 (`[tax] sdc_rates`, by start year). A non-domiciled owner pays none. Each portfolio records its owner's domicile (`domicile`, default `non_domiciled`); a change is audited and the dividend view follows at once. `GET /api/tax/dividends?year=2025` or `stonks tax settings --jurisdiction cy --domicile domiciled`.
 
 Cyprus is in the EU, so the account rules (key information documents, short disclosure) apply the EU rules.
@@ -104,6 +131,8 @@ Cyprus is in the EU, so the account rules (key information documents, short disc
 ## Dividends
 
 `GET /api/tax/exports/dividends?year=2025` or `stonks tax dividends --year 2025`. From the corporate action ledger: gross is the amount per share times the shares held, net is the cash credited, and withholding is the difference.
+
+`source_country` is the country that withheld the tax, and a note gives the total per country, so you can claim a treaty credit. It comes from the ISIN, or else from the country in the instrument's profile. The ISIN of a depositary receipt (ADR) names the bank's country, so there only the company's address counts. When nothing says, the cell is empty and the total says "country not known". `GET /api/tax/dividends` has the same totals in `countries`.
 
 Deposits and withdrawals are not income. They are recorded as cash flows and taken out of the returns (see "Returns and cash flows" in `operations.md`).
 
@@ -147,12 +176,14 @@ long_term = 0.15    # held longer
 
 ## What every tax file says first
 
-Each tax CSV, also inside the yearly pack, opens with four note rows. Each is one cell that starts with `#`.
+Each tax CSV, also inside the yearly pack, opens with at least four note rows. Each is one cell that starts with `#`.
 
 1. It is an estimate for you or your adviser. It is not a tax filing and not tax advice.
 2. The rules it used: jurisdiction, tax year or day, base currency, lot method or UK share matching, US wash sales, which FX day each amount uses, and what the jurisdiction's estimate leaves out.
 3. The jurisdictions Stonks supports: United States (us), European Union (eu), United Kingdom (uk) and Cyprus (cy). Any other is not supported.
 4. How many rows have a missing amount. A missing price or FX rate leaves the cell empty and the row's `gap` cell says what is missing. Nothing is guessed.
+
+Then, when they apply: how many rows use an old exchange rate, the crypto total (gains, Cyprus), the tax withheld per country (dividends), and which market data the file uses.
 
 The header row comes after the notes. A spreadsheet shows the notes as text. A script can skip rows whose first cell starts with `#`. Text cells that a spreadsheet would run as a formula start with `'`.
 
@@ -160,17 +191,17 @@ The tax views (`GET /api/tax/year`, `/dividends`, `/preview`, `/settings`) carry
 
 ## CSV columns
 
-Gains: `ticker, lot_kind, quantity, acquired, disposed, holding_period, currency, proceeds, cost_basis, wash_sale_disallowed, gain, base_currency, proceeds_base, cost_basis_base, wash_sale_disallowed_base, gain_base, open_fill_id, close_fill_id, matching, gap`.
+Gains: `ticker, lot_kind, quantity, acquired, disposed, holding_period, currency, proceeds, cost_basis, wash_sale_disallowed, gain, base_currency, proceeds_base, cost_basis_base, wash_sale_disallowed_base, gain_base, open_fill_id, close_fill_id, matching, gap, asset_class, stale_rate`.
 
-Open lots: `ticker, lot_kind, quantity, acquired, days_held, holding_period, long_term_on, currency, cost_per_share, cost_basis, wash_sale_adjustment, price, market_value, unrealized_gain, base_currency, cost_basis_base, market_value_base, unrealized_gain_base, open_fill_id, matching, gap`.
+Open lots: `ticker, lot_kind, quantity, acquired, days_held, holding_period, long_term_on, currency, cost_per_share, cost_basis, wash_sale_adjustment, price, market_value, unrealized_gain, base_currency, cost_basis_base, market_value_base, unrealized_gain_base, open_fill_id, matching, gap, stale_rate`.
 
-Dividends: `ticker, ex_date, quantity, per_share, currency, gross, withholding, net, base_currency, gross_base, withholding_base, net_base, gap`.
+Dividends: `ticker, ex_date, quantity, per_share, currency, gross, withholding, net, base_currency, gross_base, withholding_base, net_base, gap, source_country, stale_rate`.
 
 Files are sent with `Cache-Control: no-store`.
 
-Fees: `day, source, ticker, description, currency, amount, base_currency, amount_base, in_gains, gap`.
+Fees: `day, source, ticker, description, currency, amount, base_currency, amount_base, in_gains, gap, stale_rate`.
 
-Interest: `day, source, description, currency, amount, base_currency, amount_base, gap`.
+Interest: `day, source, description, currency, amount, base_currency, amount_base, gap, stale_rate`.
 
 Text that a spreadsheet would run as a formula is escaped in every file.
 

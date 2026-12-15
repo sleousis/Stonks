@@ -2807,8 +2807,8 @@ mcp = { limited = "an MCP client is already an assistant" }
 id = "tax.settings"
 domain = "portfolio"
 title = "A portfolio's base currency and tax settings"
-routes = ["GET /api/tax/settings", "PUT /api/tax/settings"]
-console = ["getTaxSettings", "updateTaxSettings"]
+routes = ["GET /api/tax/settings", "PUT /api/tax/settings", "GET /api/tax/settings/preview"]
+console = ["getTaxSettings", "updateTaxSettings", "previewTaxSettings"]
 cli = "stonks tax settings"
 mcp = "get_tax_settings"
 
@@ -2834,6 +2834,20 @@ routes = [
 console = ["exportTaxGains", "exportTaxDividends", "exportTaxLots", "exportTaxPack"]
 cli = ["stonks tax gains", "stonks tax dividends", "stonks tax lots", "stonks tax pack"]
 mcp = { limited = "CSV files are downloads for the console and the CLI" }
+
+[[capability]]
+id = "tax.files"
+domain = "portfolio"
+title = "Tax files kept as they were made, and the rebuild of a closed year"
+routes = [
+  "GET /api/tax/files",
+  "GET /api/tax/files/{file_id}",
+  "GET /api/tax/year/data",
+  "POST /api/tax/year/rebuild",
+]
+console = ["listTaxFiles", "downloadTaxFile", "getTaxYearData", "rebuildTaxYear"]
+cli = ["stonks tax files", "stonks tax rebuild"]
+mcp = { limited = "stored files are downloads, and a rebuild is the trader's own choice in the console or the CLI" }
 
 [[capability]]
 id = "tax.estimates"
