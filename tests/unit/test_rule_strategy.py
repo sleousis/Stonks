@@ -12,6 +12,7 @@ import pytest
 
 from stonks.core.protocols import Strategy
 from stonks.core.types import Portfolio
+from stonks.store.pit import PitSession
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
@@ -382,3 +383,42 @@ def test_a_split_is_not_read_as_a_crash_by_the_price_exits():
     # a real 10% fall after the split still stops out
     orders = s.decide([(score or 1.0, "H")], held, _prices(H=9.8), _ts(frame, 12))
     assert [(o.side, o.ticker) for o in orders] == [("sell", "H")]
+
+
+class _CountingLake(SampleLake):
+    """Knows its tickers' asset classes and counts how often it is asked."""
+
+    def __init__(self, frames, classes):
+        super().__init__(frames)
+        self.classes = classes
+        self.asked: list[str] = []
+
+    def get_asset_classes(self, tickers):
+        self.asked.extend(tickers)
+        return {t: self.classes[t] for t in tickers if t in self.classes}
+
+
+def test_the_asset_class_is_read_once_a_run():
+    """REQ-FLOW-SPEED-1: each decision has its own view, one run one session."""
+    frames = {"A": _frame([11.0] * 30), "B": _frame([12.0] * 30)}
+    lake = _CountingLake(frames, {"A": "equity", "B": "crypto"})
+    strategy = RuleStrategy({"spec": _spec()})
+    session = PitSession(lake)
+    for i in range(20, 30):
+        at = _ts(frames["A"], i)
+        assert strategy.estimate_return("A", at, session.at(at)) is not None
+        assert strategy.estimate_return("B", at, session.at(at)) is None  # equities only
+    assert sorted(lake.asked) == ["A", "B"]
+
+    # the next run reads again: an instrument's class can be set in between
+    lake.classes["B"] = "equity"
+    at = _ts(frames["A"], 29)
+    assert strategy.estimate_return("B", at, PitSession(lake).at(at)) is not None
+
+
+def test_two_lakes_never_share_an_asset_class():
+    frames = {"A": _frame([11.0] * 30)}
+    at = _ts(frames["A"], 29)
+    strategy = RuleStrategy({"spec": _spec()})
+    assert strategy.estimate_return("A", at, _CountingLake(frames, {"A": "equity"})) is not None
+    assert strategy.estimate_return("A", at, _CountingLake(frames, {"A": "crypto"})) is None

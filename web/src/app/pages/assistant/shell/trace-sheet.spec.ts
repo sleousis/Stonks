@@ -47,12 +47,12 @@ describe('TraceSheet', () => {
       skill_version: 3,
       prefs_version: 7,
       catalog_version: '2026-12-14.1',
-      grounding_outcome: 'ungrounded',
+      grounding_outcome: 'flagged',
       attachment_hashes: ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'],
     };
     expect(turnVersions(full)).toBe(
       'model build 0123456789ab, skill sk_brief version 3, your instructions version 7, ' +
-        'tools version 2026-12-14.1, some figures came from no tool, 2 files aaaaaaaaaaaa bbbbbbbbbbbb',
+        'tools version 2026-12-14.1, some figures did not match Stonks data, 2 files aaaaaaaaaaaa bbbbbbbbbbbb',
     );
     expect(turnVersions(TURN)).toBe('');
     const fixture = TestBed.createComponent(TraceSheet);

@@ -52,9 +52,9 @@ export function turnMeta(turn: TurnView): string {
 
 /** How a turn's figures held up against its tools (CHAT-OBS-2). */
 const GROUNDING_WORDS: Readonly<Record<string, string>> = {
-  grounded: msg('every figure came from a tool'),
-  ungrounded: msg('some figures came from no tool'),
-  no_figures: msg('no figures to check'),
+  ok: msg('every figure matched Stonks data'),
+  flagged: msg('some figures did not match Stonks data'),
+  timed_out: msg('the figure check did not finish'),
 };
 
 /**

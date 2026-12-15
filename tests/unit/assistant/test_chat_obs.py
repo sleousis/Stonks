@@ -9,7 +9,6 @@ import anyio
 from stonks.app.assistant_chat_admin import baseline_allows, eval_candidates, eval_status
 from stonks.assistant.evals import CASES, PORTFOLIOS, STALE_DAY, EvalRun
 from stonks.assistant.fake import FakeChatModel, Script, call
-from stonks.assistant.grounding import turn_grounding
 from stonks.assistant.loop import AssistantEvent
 from stonks.assistant.runtime.metrics import TurnMetrics
 from stonks.assistant.runtime.runner import TurnPlan
@@ -72,14 +71,14 @@ def test_a_turn_records_its_speed_versions_and_flags(tmp_path):
     )
     assert x["flags"]["regenerate"] is True and x["flags"]["edit"] is False
     assert x["flags"]["stopped"] is False
-    # 1000 came from the tool: grounded, nothing unverified
-    assert x["grounding_outcome"] == "grounded" and x["unverified_share"] == 0.0
+    # 1000 came from the tool: checked, nothing unverified
+    assert x["grounding_outcome"] == "ok" and x["unverified_share"] == 0.0
 
 
 def test_a_figure_no_tool_returned_is_recorded_as_ungrounded(tmp_path):
     h = harness(tmp_path, FakeChatModel([Script(text="It will be worth 4321.5 next year.")]))
     turn = _finished(h, h.conversation(), "Guess", kind="edit")
-    assert turn.extra["grounding_outcome"] == "ungrounded"
+    assert turn.extra["grounding_outcome"] == "flagged"
     assert turn.extra["unverified_share"] == 1.0
     assert turn.extra["flags"]["edit"] is True
 
@@ -96,19 +95,6 @@ def test_the_hashes_of_the_files_sent_are_recorded(tmp_path):
         )
     turn = _finished(h, cid, "Read this", attachments=["att_1", "att_gone"])
     assert turn.extra["flags"]["attachment_hashes"] == ["abc123"]
-
-
-def test_turn_grounding_outcomes():
-    assert turn_grounding("No numbers here.", []) == {
-        "grounding_outcome": "no_figures",
-        "unverified_share": None,
-    }
-    out = turn_grounding("Cash 1000 and 777.7 more.", [{"cash": 1000}])
-    assert out == {"grounding_outcome": "ungrounded", "unverified_share": 0.5}
-    # the person's own words count as a source
-    assert turn_grounding("You said 4242.", [], ["I have 4242"])["grounding_outcome"] == (
-        "grounded"
-    )
 
 
 # ---- CHAT-OBS-4: the /metrics families ---------------------------------------------------

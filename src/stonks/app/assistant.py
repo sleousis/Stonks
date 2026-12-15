@@ -44,6 +44,7 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
 from stonks.assistant import guard
 from stonks.assistant.errors import ModelUnavailable
+from stonks.assistant.gpu import gpu_used_mb
 from stonks.assistant.loop import ActionConflict, AgentLoop, AssistantEvent, EventKind
 from stonks.assistant.model import (
     ChatModel,
@@ -205,9 +206,7 @@ class TurnView(BaseModel):
         default=None, description="The version of your own instructions the turn used."
     )
     catalog_version: str | None = Field(default=None, description="The tool catalog's version.")
-    grounding_outcome: str | None = Field(
-        default=None, description="grounded, ungrounded or no_figures."
-    )
+    grounding_outcome: str | None = Field(default=None, description="ok, flagged or timed_out.")
     attachment_hashes: list[str] = Field(
         default_factory=list[str], description="SHA-256 of each file sent with the turn."
     )
@@ -472,7 +471,9 @@ async def slot_gate(
         if not ticket.done:
             raise ModelUnavailable("wait_timeout", "It did not get ready in time")
         if ticket.status != "granted":
-            raise ModelUnavailable(ticket.error_code, ticket.error)
+            raise ModelUnavailable(
+                ticket.error_code, ticket.error, retry_in_seconds=ticket.retry_in_seconds
+            )
         yield
     finally:
         if ticket.status == "granted":
@@ -537,6 +538,7 @@ class AssistantService:
             slot = ModelSlot(
                 lambda: self.config,
                 SwitchStore(context.state),
+                gpu_used=gpu_used_mb,
                 notify=_admin_notifier(context),
             )
         #: The one model slot; None with an injected model (tests, evals).

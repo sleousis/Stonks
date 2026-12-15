@@ -149,7 +149,12 @@ export class AssistantService {
 
   async starters(): Promise<readonly Starter[]> {
     const list = await unwrap(listAssistantStarters({ headers: SILENT_HEADERS }));
-    return list.map((s) => ({ id: s.id, text: s.text }));
+    return list.map((s) => ({
+      id: s.id,
+      text: s.text,
+      template: s.template || s.text,
+      params: s.params ?? {},
+    }));
   }
 
   async tools(conversationId: string | null): Promise<ToolCatalog> {

@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import anyio
 
+from stonks.app import assistant_previews
 from stonks.app.assistant_chat_admin import ChatAdminMixin, eval_status, load_baseline
 from stonks.app.assistant_chat_build import (
     conversation_view,
@@ -33,6 +34,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_starters import build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
     AssistantStatusView,
@@ -51,6 +53,7 @@ from stonks.app.assistant_views import (
     LimitsView,
     MessageSend,
     MessageView,
+    PortfolioRefView,
     PromptHistoryItem,
     QueueItemUpdate,
     QueueItemView,
@@ -62,6 +65,7 @@ from stonks.app.assistant_views import (
     SendResult,
     StarterView,
     StatusWarningView,
+    SuggestedOrderStatusView,
     ToolCatalogView,
     ToolCategoryView,
     ToolRefView,
@@ -72,12 +76,13 @@ from stonks.app.assistant_views import (
     TurnRefView,
     TurnStopView,
     TurnTraceView,
+    WhileAwayView,
     WriteRefView,
 )
 from stonks.app.context import AppContext
 from stonks.app.last_known import SLOW_READ_WAIT_SECONDS, AsyncSingleFlight
 from stonks.app.pagination import Page, PageWindow, page_of
-from stonks.assistant import catalog, guard, suggested
+from stonks.assistant import catalog, disclaimer, guard, suggested
 from stonks.assistant.agui import heartbeat_frame, sse_frame, to_agui
 from stonks.assistant.chat_loop import (
     PAUSED_UPDATE,
@@ -106,11 +111,12 @@ from stonks.assistant.ollama import (
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
-from stonks.assistant.settings import AssistantConfig
+from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mode
 from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.logging import get_logger
+from stonks.production.order_drafts import withdraw_for_conversation
 
 _log = get_logger("stonks.app.assistant_chat")
 
@@ -119,17 +125,29 @@ HEARTBEAT_SECONDS = 15.0
 QUEUE_EDIT_HOLD_SECONDS = 300
 #: CHAT-MEM-1: the chat needs at least this much context.
 CONTEXT_FLOOR = 32768
-CATALOG_VERSION = "2026-12-06.1"
+
+
+def catalog_version() -> str:
+    """The tool catalog version each turn records (CHAT-MCP-8, CHAT-OBS-2)."""
+    from stonks.assistant.tool_index import tool_index
+
+    try:
+        return tool_index().version
+    except Exception as exc:  # the version is a record, never a reason to fail a send
+        _log.warning("assistant.catalog_version_failed", error=type(exc).__name__)
+        return "unknown"
+
+
 #: Longest wait for a side answer (/btw), the model slot included.
 BTW_SECONDS = 60.0
 #: The newest sent prompts the history endpoint pages through.
 PROMPT_HISTORY_CAP = 1000
+#: The plain starters when the person's state cannot be read (CHAT-CONV-9):
+#: reads only, nothing about approvals, none proposes a trade.
 STARTERS: tuple[tuple[str, str, str], ...] = (
     ("portfolio", "How is my portfolio doing this month?", "portfolio"),
     ("halts", "Is trading stopped anywhere right now?", "portfolio"),
-    ("strategies", "Which of my strategies are on trial, and how are they doing?", "research"),
     ("coverage", "Which tickers in my watchlists have stale prices?", "data"),
-    ("learn", "Explain the approval checks in plain words.", "learn"),
 )
 
 
@@ -138,6 +156,35 @@ def _capable(setting: Any, name: str, reported: frozenset[str]) -> bool:
     if setting is True or setting is False:
         return bool(setting)
     return name in reported
+
+
+#: A chat is named by this many words of its first message until the model
+#: titles it, and when the model title fails (CHAT-FAIL-29).
+FALLBACK_TITLE_WORDS = 6
+
+
+def fallback_title(text: str) -> str:
+    """The first 6 words of the first message, "New chat" when it has none."""
+    return " ".join(text.split()[:FALLBACK_TITLE_WORDS])[:60] or "New chat"
+
+
+def _choice_not_installed(
+    chosen: str | None,
+    cfg: AssistantConfig,
+    default: AssistantConfig,
+    info: ModelInfo | None,
+) -> bool:
+    """The chat picked a model other than the default, and the model server
+    answered that it is not installed (an unreachable or slow server proves
+    nothing, CHAT-FAIL-24)."""
+    return (
+        bool(chosen)
+        and cfg.model_name != default.model_name
+        and info is not None
+        and info.reachable
+        and info.error is None
+        and not info.installed
+    )
 
 
 def _not_found(conversation_id: str) -> ChatError:
@@ -174,6 +221,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         self.runtime.gate = self._model_gate
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
+        #: Set by ``Services.create``: a draft's pre-trade risk result for its
+        #: card (CHAT-GENUI-8), or None when it cannot run now.
+        self.risk_check: Callable[[Principal, str], dict[str, Any] | None] | None = None
         self._principals: dict[str, Principal] = {}
         self._streams: dict[str, int] = {}
         #: Tests put a fake model server here (``httpx2.MockTransport``).
@@ -192,6 +242,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         return (
             cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model_name else cfg
         )
+
+    def _check_file_count(self, ids: Sequence[str]) -> None:
+        """``[assistant.attachments] max_files`` per message, on the server too (CHAT-ATT-5)."""
+        most = self.config.attachments.max_files
+        if len(ids) > most:
+            raise ChatError(f"Only {most} files per message.", code="invalid", status=422)
 
     def config_for(self, conv: ConversationRow | None) -> AssistantConfig:
         """The config for one chat: its picked model (CHAT-MODEL-9), else the
@@ -244,6 +300,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         ):
             return None
         return slot
+
+    def _placement(self, cfg: AssistantConfig) -> str | None:
+        """Where the chat's model runs now (``gpu``, ``partial``, ``cpu``),
+        or None when no slot knows (CHAT-FAIL-19)."""
+        slot = self._managing_slot(cfg)
+        if slot is None:
+            return None
+        try:
+            return loaded_placement(slot.snapshot(), cfg.model_name)
+        except Exception as exc:  # never fail a turn over slow mode
+            _log.warning("assistant.placement_failed", error=type(exc).__name__)
+            return None
 
     def _custom_model_factory(self) -> bool:
         from stonks.app.assistant import default_model
@@ -517,27 +585,46 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
+        """Three or four starters from the person's own state (CHAT-CONV-9)."""
         require(principal, Permission.READ)
-        return [StarterView(id=i, text=t, kind=k) for i, t, k in STARTERS]
+        # a viewer approves nothing, so no starter explains approvals; every
+        # starter is a read, so research-only chats get the same list
+        can_approve = principal.role.value != "viewer"
+        try:
+            with self._ctx.state() as state:
+                found = build_starters(state, principal.user_id, can_approve=can_approve)
+        except Exception as exc:  # the state is busy: the plain catalogue still answers
+            _log.warning("assistant_chat.starters_failed", error=str(exc))
+            return [StarterView(id=i, text=t, kind=k, template=t) for i, t, k in STARTERS]
+        return [
+            StarterView(id=s.id, text=s.text, kind=s.kind, template=s.template, params=s.params)
+            for s in found
+        ]
 
     async def tools(self, principal: Principal, conversation_id: str | None) -> ToolCatalogView:
         require(principal, Permission.READ)
-        enabled: set[str] = set()
+        stored: tuple[str, ...] = ()
         if conversation_id:
-            enabled = set(self._owned(principal, conversation_id).tool_categories)
-        bridge = self._bridge(principal)
+            stored = tuple(self._owned(principal, conversation_id).tool_categories)
+        order_tools = self.config.envelope.order_tools
+        enabled = set(catalog.effective_categories(stored, order_tools=order_tools))
+        # the shared, cached list (CHAT-MCP-6): no MCP server is built per request
+        from stonks.assistant.tool_index import tool_index
+
         try:
             import anyio
+            import anyio.to_thread
 
             with anyio.fail_after(10):
-                infos = await bridge.tools()
+                index = await anyio.to_thread.run_sync(tool_index)
+            infos = index.for_toolsets(principal.toolsets)
+            version = index.version
         except Exception as exc:
             _log.warning("assistant.tools_list_failed", error=type(exc).__name__)
-            infos = []
-        finally:
-            await bridge.aclose()
-        category_of = {t: c for c, (_a, tools) in catalog.CATEGORIES.items() for t in tools}
-        offered = catalog.offered(enabled, order_tools=self.config.envelope.order_tools)
+            infos, version = [], "unknown"
+        cats = catalog.categories()
+        category_of = {t: c for c, (_a, tools) in cats.items() for t in tools}
+        offered = catalog.offered(stored, order_tools=order_tools)
         views = [
             ToolView(
                 name=i.name,
@@ -556,10 +643,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             if i.name not in catalog.NEVER
         ]
         return ToolCatalogView(
-            catalog_version=CATALOG_VERSION,
+            catalog_version=version,
             categories=[
                 ToolCategoryView(name=c, about=about, enabled=c in enabled, tools=sorted(tools))
-                for c, (about, tools) in sorted(catalog.CATEGORIES.items())
+                for c, (about, tools) in sorted(cats.items())
             ],
             tools=sorted(views, key=lambda v: v.name),
             research_writes=[
@@ -572,7 +659,46 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     def _view(self, conv: ConversationRow) -> ConversationView:
         running = self.store.running_in(conv.id) is not None
         waiting = bool(self.store.open_interrupts(conv.id))
-        return conversation_view(conv, running=running, waiting_card=waiting)
+        view = conversation_view(conv, running=running, waiting_card=waiting)
+        if conv.portfolio_id:
+            view = view.model_copy(
+                update={"portfolio": self._portfolio_ref(conv.owner_id, conv.portfolio_id)}
+            )
+        return view
+
+    def _portfolio_ref(self, owner_id: str, portfolio_id: str) -> PortfolioRefView:
+        """The pinned portfolio with its PAPER or LIVE stamp (CHAT-CONV-16).
+        One that is gone or no longer the owner's shows as gone; a stamp that
+        cannot be read shows LIVE, so it never hides real money."""
+        from stonks.production.live.stamp import BookStamps
+
+        try:
+            with self._ctx.state() as state:
+                rows = state.sql(
+                    "SELECT name FROM portfolios WHERE id = ? AND owner_id = ?"
+                    " AND status != 'archived'",
+                    [portfolio_id, owner_id],
+                )
+                if not rows:
+                    return PortfolioRefView(
+                        id=portfolio_id, name=portfolio_id, stamp="PAPER", gone=True
+                    )
+                stamp = BookStamps(state, self._ctx.settings).get(portfolio_id).label
+                return PortfolioRefView(id=portfolio_id, name=str(rows[0]["name"]), stamp=stamp)
+        except Exception as exc:
+            _log.warning("assistant_chat.portfolio_ref_failed", error=str(exc))
+            return PortfolioRefView(id=portfolio_id, name=portfolio_id, stamp="LIVE")
+
+    def _check_portfolio(self, principal: Principal, portfolio_id: str) -> None:
+        """A chat pins only the person's own portfolio: anything else reads
+        as not found, so another person's book is never confirmed."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT 1 FROM portfolios WHERE id = ? AND owner_id = ? AND status != 'archived'",
+                [portfolio_id, principal.user_id],
+            )
+        if not rows:
+            raise ChatError("No such portfolio.", code="not_found", status=404)
 
     def list(
         self,
@@ -592,6 +718,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
     def create(self, principal: Principal, body: ConversationCreate) -> ConversationView:
         require(principal, Permission.READ)
+        if body.portfolio_id is not None:
+            self._check_portfolio(principal, body.portfolio_id)
         conv = self.store.create(
             principal.user_id,
             body.title,
@@ -649,6 +777,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
             pending_interrupt=interrupt_view(opened[-1], _now_ms()) if opened else None,
+            while_away=self._while_away(conv, path, all_messages) if before_id is None else None,
             queue=queue_view(self.runtime.queue_snapshot(conv.id)),
             running_turn=RunningTurnView(
                 id=running.id,
@@ -661,6 +790,39 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             if running
             else None,
         )
+
+    def away(self, principal: Principal, conversation_id: str) -> WhileAwayView | None:
+        """What happened since you last saw this chat (CHAT-FAIL-25): read
+        when a hidden tab is shown again, before it marks the chat seen."""
+        conv = self._owned(principal, conversation_id, live=False)
+        return self._while_away(
+            conv, self.store.path(conv.id, conv.active_leaf_id), self.store.all_messages(conv.id)
+        )
+
+    def _while_away(
+        self, conv: ConversationRow, path: list[MessageRow], all_messages: list[MessageRow]
+    ) -> WhileAwayView | None:
+        from stonks.app.assistant_away import while_away
+
+        return while_away(
+            self._ctx.state,
+            conversation_id=conv.id,
+            owner_id=conv.owner_id,
+            seen_seq=conv.seen_seq,
+            seen_at=self.store.seen_at(conv.id),
+            path=path,
+            all_messages=all_messages,
+        )
+
+    def suggested_statuses(
+        self, principal: Principal, conversation_id: str
+    ) -> list[SuggestedOrderStatusView]:
+        """Each suggested order of a chat with its card status now, read by
+        an open chat every few seconds (CHAT-GENUI-19)."""
+        conv = self._owned(principal, conversation_id)
+        with self._ctx.state() as state:
+            rows = suggested.live_statuses(state, principal.user_id, conv.id)
+        return [SuggestedOrderStatusView(draft_id=r["draftId"], status=r["status"]) for r in rows]
 
     def draft_changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
         """A suggested order was approved, rejected or voided: tell its chat
@@ -679,6 +841,54 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             self.events.append(cid, ChatEvent("order_status", value))
         except Exception as exc:  # a closed log never fails the approval
             _log.warning("assistant_chat.order_status_failed", error=str(exc))
+
+    def _risk(self, principal: Principal, draft_id: str) -> dict[str, Any] | None:
+        if self.risk_check is None:
+            return None
+        try:
+            return self.risk_check(principal, draft_id)
+        except Exception as exc:  # the card says the checks did not run
+            _log.warning("assistant_chat.risk_check_failed", draft=draft_id, error=str(exc))
+            return None
+
+    def draft_rechecked(self, principal: Principal, old_id: str, new_id: str) -> None:
+        """A suggestion checked again at a fresh quote (CHAT-GENUI-10): the
+        new card goes under the old one in its chat, and the old card
+        stops offering actions."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT conversation_id, message_id, status FROM order_drafts WHERE id = ?",
+                [old_id],
+            )
+        if not rows or not rows[0]["conversation_id"]:
+            return
+        cid, mid = rows[0]["conversation_id"], rows[0]["message_id"]
+        cards = self.store.cards(int(mid)) if mid is not None else []
+        old_card = next((c for c in cards if c.get("draftId") == old_id), None)
+        tool_call_id = str((old_card or {}).get("toolCallId") or old_id)
+        env = self.config.envelope
+        risk = self._risk(principal, new_id)
+        with self._ctx.state() as state:
+            card = suggested.card(
+                state,
+                new_id,
+                tool_call_id=tool_call_id,
+                max_order_notional=env.max_order_notional,
+                max_day_notional=env.max_day_notional,
+                risk=risk,
+                sources=list((old_card or {}).get("sources") or [tool_call_id]),
+            )
+        if card is None:
+            return
+        status = suggested.status_event(old_id, str(rows[0]["status"]))
+        status["replacedBy"] = new_id
+        if mid is not None:
+            self.store.add_card(int(mid), card, replaced=(old_id, status["status"], new_id))
+        try:
+            self.events.append(cid, ChatEvent("order_status", status))
+            self.events.append(cid, ChatEvent("suggested_order", card))
+        except Exception as exc:  # a closed log never fails the re-check
+            _log.warning("assistant_chat.recheck_event_failed", error=str(exc))
 
     def _message_with_files(self, m: MessageRow, owner_id: str) -> MessageView:
         view = message_view(m)
@@ -733,11 +943,15 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             if self.skill_store.get(principal.user_id, body.skill_id) is None:
                 raise ChatError("No such skill.", code="not_found", status=404)
             cols["skill_id"] = body.skill_id
+        switched_to: str | None = None
         if body.clear_portfolio:
             cols["portfolio_id"] = None
             change["portfolio"] = None
         elif body.portfolio_id is not None:
+            self._check_portfolio(principal, body.portfolio_id)
             cols["portfolio_id"] = body.portfolio_id
+            if body.portfolio_id != conv.portfolio_id:
+                switched_to = body.portfolio_id
         if body.thinking is not None:
             cols["thinking"] = int(body.thinking)
             change["thinking"] = body.thinking
@@ -758,20 +972,38 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             change["mode"] = mode
             change["askBeforeChange"] = mode == "ask"
         if body.tool_categories is not None:
-            unknown = [c for c in body.tool_categories if c not in catalog.CATEGORIES]
+            unknown = [c for c in body.tool_categories if c not in catalog.categories()]
             if unknown:
                 raise ChatError(
                     f"Unknown tool categories: {', '.join(unknown)}.", code="invalid", status=422
                 )
             import json
 
-            cols["tool_categories_json"] = json.dumps(sorted(set(body.tool_categories)))
+            # kept in the order given: the newest last wins the request budget (CHAT-MCP-2)
+            cols["tool_categories_json"] = json.dumps(list(dict.fromkeys(body.tool_categories)))
         if cols:
             cols["updated_at"] = now_iso()
             self.store.update(conv.id, **cols)
         if change:
             self.events.append(conv.id, ChatEvent("conversation", change))
+        if switched_to is not None:
+            self._portfolio_switched(conv, switched_to)
         return self._view(self.store.get(principal.user_id, conv.id))
+
+    def _portfolio_switched(self, conv: ConversationRow, portfolio_id: str) -> None:
+        """A switch mid-chat is written into the transcript (CHAT-CONV-16):
+        the notice is kept on the last answer, so it is there after a reload,
+        and sent live. A chat with no answer yet has nothing to note."""
+        leaf = self.store.message(conv.active_leaf_id) if conv.active_leaf_id else None
+        if leaf is None or leaf.role != "assistant":
+            return
+        ref = self._portfolio_ref(conv.owner_id, portfolio_id)
+        notice = {
+            "kind": "portfolio_changed",
+            "data": {"portfolio": ref.name, "stamp": ref.stamp},
+        }
+        self.store.update_message(leaf.id, meta={"notices": [notice]})
+        self.events.append(conv.id, ChatEvent("notice", {**notice, "messageId": leaf.id}))
 
     def modes_allowed(self, principal: Principal) -> tuple[str, ...]:
         """The chat modes this person may pick now (role, freeze, halt)."""
@@ -808,6 +1040,15 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             await self.runtime.stop(running.id)
         for item in self.store.queued(conv.id):
             self.store.set_queue_state(item.id, "dropped", reason="deleted")
+        if discard_orders:  # CHAT-GENUI-22: the person chose to discard its drafts too
+            with self._ctx.state() as state, state.transaction():
+                withdraw_for_conversation(
+                    state,
+                    principal.user_id,
+                    conv.id,
+                    actor=principal.actor,
+                    note="Withdrawn with its conversation",
+                )
         days = self.config.deleted_retention_days
         self.store.update(
             conv.id,
@@ -948,6 +1189,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
         async def frames() -> AsyncIterator[str]:
             try:
+                # server time at once, so expiries and timestamps use the
+                # server clock from the first frame on (CHAT-FAIL-23)
+                yield heartbeat_frame(_now_ms())
                 while True:
                     try:
                         body = await sub.next(wait_seconds=HEARTBEAT_SECONDS)
@@ -1002,6 +1246,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             return SendResult(message=None, queue_item=self._queue_item(conv.id, queued.id))
         if not body.text.strip() and not body.attachment_ids:
             raise ChatError("Write a message first.", code="empty", status=422)
+        self._check_file_count(body.attachment_ids)
         for att_id in body.attachment_ids:
             if self.attachments.get(owner, att_id) is None:
                 raise ChatError(
@@ -1016,7 +1261,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             parent_id = body.parent_id if body.parent_id is not None else conv.active_leaf_id
         #: a queued message chains on the leaf when it starts, unless it edits
         explicit_parent = body.edit_of is not None or body.parent_id is not None
-        refs = [r.model_dump() for r in body.context_refs]
+        refs = self.resolve_refs(principal, [r.model_dump() for r in body.context_refs])
         if not self.runtime.draining and self.store.paused_for_update(owner):
             self._dispatch(owner)  # the paused turn goes first, this one waits for it
         busy = (
@@ -1115,7 +1360,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             model=self.config_for(conv).model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
-            catalog_version=CATALOG_VERSION,
+            catalog_version=catalog_version(),
             **self._turn_versions(owner, conv),
         )
         mid = self.store.add_message(
@@ -1133,7 +1378,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 "UPDATE assistant_turns SET user_message_id = ? WHERE id = ?", [mid, turn_id]
             )
         if not conv.title:
-            title = " ".join(text.split())[:60] or "New chat"
+            title = fallback_title(text)
             self.store.update(conv.id, title=title, title_source="fallback")
             self.events.append(conv.id, ChatEvent("conversation", {"title": title}))
         message = self.store.message(mid)
@@ -1225,7 +1470,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
-                catalog_version=CATALOG_VERSION,
+                catalog_version=catalog_version(),
                 **self._turn_versions(principal.user_id, conv),
             )
         except TurnBusy:
@@ -1278,6 +1523,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         conv = self.store.conversation(plan.conversation_id)
         assert conv is not None
         cfg = self.config_for(conv)
+        cfg = slow_mode(cfg, self._placement(cfg))
         with self._ctx.state() as state:
             gate = guard.gate_for(
                 state,
@@ -1288,6 +1534,24 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             )
         bridge = self._bridge(principal)
         info = await self._model_info(cfg.model_name)
+        if _choice_not_installed(conv.model, cfg, self.config, info):
+            # the chat's model left the server: the default answers, and the
+            # transcript says so (CHAT-FAIL-24)
+            requested = cfg.default_spec.label
+            self.store.update(conv.id, model=None)
+            conv = self.store.conversation(plan.conversation_id) or conv
+            cfg = self.config_for(conv)
+            info = await self._model_info(cfg.model_name)
+            emit(
+                ChatEvent(
+                    "notice",
+                    {
+                        "kind": "model_fallback",
+                        "data": {"requested": requested, "used": cfg.default_spec.label},
+                    },
+                    run_id=plan.turn_id,
+                )
+            )
         spec = cfg.default_spec
         thinking = (
             bool(conv.thinking)
@@ -1305,21 +1569,27 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 raise SessionRevoked()
 
         system_extra, skill = self.turn_context(principal.user_id, conv.skill_id)
+        pinned: str | None = None
+        if conv.portfolio_id:
+            pin = self._portfolio_ref(conv.owner_id, conv.portfolio_id)
+            if not pin.gone:  # CHAT-CONV-16: tools default to the pinned book
+                pinned = pin.id
+                system_extra += (
+                    f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
+                    " Tools that take a portfolio id use it unless the person names another."
+                )
         allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
         vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
-            names = catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools)
-            research_only = gate.research_only or conv.research_only
-            out = {
-                n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)
-            }
-            if allowed is not None:  # a skill narrows the tools, never widens them
-                out = {n: i for n, i in out.items() if n in allowed}
-            if state.external_seen:  # CHAT-SAFE-5: after external text, reads only
-                out = {n: i for n, i in out.items() if i.read_only}
-            return out
+            return catalog.turn_offer(
+                infos,
+                names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
+                research_only=gate.research_only or conv.research_only,
+                allowed=allowed,
+                external_seen=state.external_seen,
+            )
 
         def conv_now() -> Any:
             return self.store.conversation(plan.conversation_id) or conv
@@ -1338,9 +1608,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             return attachments.for_model(plan.owner_id, list(message.attachments), vision=vision)
 
         def suggest(
-            draft_id: str, tool_call_id: str, message_id: int | None
+            draft_id: str, tool_call_id: str, message_id: int | None, sources: list[str]
         ) -> dict[str, Any] | None:
             env = cfg.envelope
+            risk = self._risk(principal, draft_id)
             with self._ctx.state() as state:
                 suggested.link(
                     state,
@@ -1356,7 +1627,22 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                     tool_call_id=tool_call_id,
                     max_order_notional=env.max_order_notional,
                     max_day_notional=env.max_day_notional,
+                    risk=risk,
+                    sources=sources,
                 )
+
+        def confirm_details(name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+            """The server's preview on a confirm card (CHAT-GENUI-15, 21)."""
+            with self._ctx.state() as state:
+                if name == "create_price_alert":  # a change keeps its own argument lines
+                    return assistant_previews.price_alert_preview(
+                        state, principal.user_id, arguments, lake=self._ctx.lake
+                    )
+                if name in catalog.HEAVY_JOBS:
+                    return assistant_previews.heavy_job_preview(
+                        state, name, arguments, research_max_trials=cfg.research.max_trials
+                    )
+            return None
 
         turn = ChatTurn(
             TurnInput(
@@ -1370,6 +1656,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 ask_before_change=conv.mode == "ask",
                 research_only=conv.research_only or conv.mode == "research",
                 allowed_tools=self.store.allowed_tools(conv.id),
+                portfolio_id=pinned,
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=tuple(plan.extra.get("notes", ())),
@@ -1390,6 +1677,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             images_for=images_for,
             suggest=suggest,
             write_check=write_check,
+            confirm_details=confirm_details,
         )
         return turn, bridge.aclose
 
@@ -1454,6 +1742,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             }
             meta["outcome"] = outcome
             emit(ChatEvent("outcome", outcome, run_id=plan.turn_id))
+        if disclaimer.needs_disclaimer(state.text, drafted=bool(state.draft_ids)):
+            # A draft or a buy or sell view repeats the first screen's line (CHAT-CONV-25).
+            notice = {"kind": disclaimer.NOTICE_KIND, "messageId": mid, "data": {}}
+            meta["notices"] = [notice]
+            emit(ChatEvent("notice", notice, run_id=plan.turn_id))
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
@@ -1823,6 +2116,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     ) -> QueueItemView:
         conv = self._owned(principal, conversation_id)
         self._owned_item(conv, item_id)
+        self._check_file_count(body.attachment_ids or ())
         for att_id in body.attachment_ids or ():
             if self.attachments.get(principal.user_id, att_id) is None:
                 raise ChatError(

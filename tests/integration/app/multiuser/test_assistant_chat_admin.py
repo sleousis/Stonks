@@ -134,9 +134,9 @@ def test_the_answer_carries_its_speed_and_the_trace_its_versions(app, client, pe
     assert turns.status_code == 200, turns.text
     row = turns.json()["items"][-1] if "items" in turns.json() else turns.json()[-1]
     assert row["catalog_version"] and row["prefs_version"] == 0
-    assert row["grounding_outcome"] == "no_figures"  # "3" is too small to check
+    assert row["grounding_outcome"] == "ok"  # checked, nothing flagged
     trace = client.get(f"{API}/turns/{row['id']}/trace", headers=alice).json()
-    assert trace["groundingOutcome"] == "no_figures" and trace["prefsVersion"] == 0
+    assert trace["groundingOutcome"] == "ok" and trace["prefsVersion"] == 0
     assert trace["regenerated"] is False and trace["attachmentHashes"] == []
 
 

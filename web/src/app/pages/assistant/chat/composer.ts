@@ -64,6 +64,7 @@ import { secretKind } from './secret-scan';
 import { MAX_QUEUE } from './queue-panel';
 import type { ContextRefChip } from './chat-state';
 import { MAX_CHARS, sendView } from './send-reason';
+import { withQuote } from './ask-about';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { jsonCodec, readStored, removeStored, writeStored } from '../../../core/storage/stored';
@@ -601,6 +602,20 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
     .send.stopping {
       cursor: progress;
     }
+    /* Forced colours drop the fill: a frame keeps the button, dashes and grey text its waiting state (CHAT-A11Y-17). */
+    @media (forced-colors: active) {
+      .send {
+        border: 1px solid ButtonText;
+      }
+      .send[aria-disabled='true'] {
+        border-color: GrayText;
+        color: GrayText;
+      }
+      .send.guard,
+      .send.stopping {
+        border-style: dashed;
+      }
+    }
     .send:focus-visible,
     .tool:focus-visible {
       outline: 2px solid var(--accent);
@@ -843,7 +858,11 @@ export class Composer {
       const r = this.session.returned();
       if (!r) return;
       untracked(() => {
-        this.text.set([r.text, this.text()].filter(Boolean).join('\n\n'));
+        this.text.set(
+          r.quote
+            ? withQuote(r.text, this.text())
+            : [r.text, this.text()].filter(Boolean).join('\n\n'),
+        );
         this.session.returned.set(null);
         this.persist();
         this.focus();
@@ -1276,9 +1295,13 @@ export class Composer {
 
   private onCommand(r: CommandRequest): boolean {
     switch (r.id) {
-      case 'think':
+      case 'think': {
+        // "off" or "on" sets it (the header chip's remove, CHAT-CONV-23); nothing toggles.
+        const want = r.arg.trim().toLowerCase();
+        if ((want === 'off' && !this.thinking()) || (want === 'on' && this.thinking())) return true;
         this.toggleThinking();
         return true;
+      }
       case 'mode': {
         const want = r.arg.trim().toLowerCase();
         if (want === 'ask' || want === 'auto' || want === 'research') void this.pickMode(want);

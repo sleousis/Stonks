@@ -449,6 +449,34 @@ def data_fingerprint(dataset: Any, tables: Iterable[str] = ()) -> dict[str, Any]
     )
 
 
+def backtest_fingerprint(
+    lake: Any, strategy: Any, request: Any, names: Iterable[str]
+) -> str | None:
+    """One hash of the data a backtest reads: the bars and corporate actions
+    of ``names`` and of the tickers the strategy reads, and the rows of the
+    tables it declares. Best effort, ``None`` when it cannot be read: it only
+    tells "the same test on changed data" apart (REQ-FLOW-HONEST-2)."""
+    from stonks.strategies.base import strategy_data_tickers
+
+    try:
+        universe = sorted(set(names))
+        references = sorted(set(strategy_data_tickers(strategy)) - set(universe))
+        tables = strategy_data_tables(strategy)
+        return _fingerprint(
+            lake,
+            universe,
+            references,
+            request.interval,
+            request.start,
+            request.end,
+            statements=bool(tables),
+            tables=sorted(tables),
+        )["hash"]
+    except Exception as exc:
+        _log.warning("lab.backtest_fingerprint_failed", error=str(exc))
+        return None
+
+
 def refingerprint(lake: Any, stored: dict[str, Any]) -> dict[str, Any]:
     """A stored :func:`data_fingerprint` recomputed on ``lake`` today: the
     same tickers, references, window, interval, warm-up and tables, so the
