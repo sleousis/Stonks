@@ -217,6 +217,14 @@ describe('LabRunFormView', () => {
     expect(emitted[0]).not.toHaveProperty('universe');
   });
 
+  it('says who reads the reasons before anyone writes them (REQ-LAB-ROLE-9)', async () => {
+    await create();
+    const text = el.textContent!;
+    const note = text.indexOf('Every trader here can read this run in the Lab history');
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(text.indexOf('Hypothesis'));
+  });
+
   it('points to the Universes page when none is stored', async () => {
     await create();
     expect(el.querySelector('#lr-universe')).toBeNull();

@@ -10,12 +10,6 @@ From [assistant-chat.md](assistant-chat.md).
 
 - CHAT6. On the shared GPU, should requests run strictly first in, first out (the default in CHAT-MODEL-25: fair, but two people on different models can make it switch on every turn), or be grouped by the loaded model (fewer switches, but one person can wait behind several turns)?
 
-## PORT: Portfolios (1)
-
-From [port.md](port.md) and [exec.md](exec.md).
-
-- PORT13. **May a paper follow of a strategy on trial keep opening paper orders?** REQ-PORT-CC-9 and REQ-EXEC-X-11 say a strategy moved to shadow (On trial) opens nothing in any book from the next run. Today a paper follow of a strategy on trial keeps trading on paper by design, because that is how a strategy earns its paper days and how the starter set works. Approve and auto books already stop. Recommendation: keep paper trading for strategies on trial and reword both rows to say "no opening orders in an approve or auto book", since paper moves no money and the paper days are the evidence a promotion needs.
-
 ## LEAD: Beyond the competitors (10)
 
 From [lead.md](lead.md) and [beyond-competitors.md](../design/beyond-competitors.md), most important first. LEAD23 and LEAD24 were added last and matter from stage 6. Stage 0 and stage 2a wait for none of them.

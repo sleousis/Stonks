@@ -143,6 +143,8 @@ _NO_REASON = {
     " system asked is the record: exit or keep",
     ("PUT", "/api/portfolios/{portfolio_id}/live/account-profile"): "describes the broker"
     " account, and is locked while it trades real money",
+    ("PUT", "/api/portfolios/{portfolio_id}/live/stops"): "the choice is the record: stops on,"
+    " or the statement the owner accepted by typing it, kept on the audit row",
 }
 
 
@@ -246,3 +248,29 @@ def test_a_status_change_is_in_the_audit_log_with_old_new_and_reason(client, set
         "reason": "drawdown",
         "override": False,
     }
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "action"),
+    [
+        ("/api/ingest/runs", {"kind": "prices", "tickers": ["UP.US"]}, "ingest.start"),
+        ("/api/ops/retention", {}, "data.retention_run"),
+    ],
+)
+def test_a_person_says_why_they_change_data(client, settings, people, path, body, action):
+    """REQ-QUAL-LIFT-2: no reason, no change. The reason is on the row."""
+    ada = people["ada"]
+    refused = client.post(path, json=body, headers=ada["headers"])
+    assert refused.status_code == 422 and "reason" in refused.text
+    assert _rows(settings, f"action = '{action}'") == []
+    done = client.post(path, json={**body, "reason": "a gap in May"}, headers=ada["headers"])
+    assert done.status_code in (200, 202), done.text
+    [row] = _rows(settings, f"action = '{action}'")
+    assert row["actor"] == f"user:{ada['id']}"
+    assert row["details"]["reason"] == "a gap in May"
+
+
+def test_counting_what_retention_would_remove_needs_no_reason(client, settings, people):
+    ada = people["ada"]["headers"]
+    assert client.post("/api/ops/retention", json={"dry_run": True}, headers=ada).status_code == 200
+    assert _rows(settings, "action = 'data.retention_run'") == []

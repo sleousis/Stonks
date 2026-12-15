@@ -76,7 +76,7 @@ describe('the trade chart (REQ-BOOKS-JRN-15)', () => {
 
   it('says what the chart shows in words', () => {
     expect(tradeChartSummary(detail())).toBe(
-      'Long AAPL.US from 2026-03-02 to 2026-03-05. First stop $95.00.',
+      'Long AAPL.US from 2026-03-02 to 2026-03-05. In at $100.00, out at $110.00. First stop $95.00.',
     );
   });
 });

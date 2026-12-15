@@ -152,9 +152,25 @@ Measured on the same PC, best of several runs.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
 - **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
 
+### Large ticks and API latency on the home PC
+
+Measured on the owner's home PC on 2026-12-14 with `python -m tools.benchmark reads`, `actions` and `tick-full`, one run each, while tests and other work ran on it. A quiet PC is faster.
+
+| Case | Result | Target |
+|------|--------|--------|
+| Tick, 20 strategies, 50 portfolios, 500 tickers | 66 s | under 5 min (REQ-QUAL-PERF-5) |
+| Reads by 20 signed-in people, p95 | 70 ms | under 150 ms (REQ-QUAL-PERF-1) |
+| Reads by 20 signed-in people, p99 | 111 ms | under 500 ms (REQ-QUAL-PERF-1) |
+| Kill switch, p95 | 0.08 s | under 1 s (REQ-QUAL-PERF-2) |
+| Approval of 50 tickets, p95 | 0.12 s | under 2 s (REQ-QUAL-PERF-2) |
+| Order preview, paper, p95 | 0.09 s | under 2 s (REQ-QUAL-PERF-2) |
+| Order preview, live, p95, a broker that takes 0.25 s an answer | 0.69 s | under 5 s (REQ-QUAL-PERF-2) |
+
+The seeded data is synthetic and the lake is small, so these are not numbers of the running app.
+
 ### Large ticks and API latency on the CI runner
 
-Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. These are not numbers of the owner PC, which still has to run `tick-full`, `reads` and `actions`.
+Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. These are not numbers of the home PC, which are above.
 
 | Case | Result | Target |
 |------|--------|--------|

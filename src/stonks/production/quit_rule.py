@@ -32,6 +32,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
+from urllib.parse import quote
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
@@ -308,7 +309,7 @@ def _alert(state: SqliteState, check: QuitCheck, publish: Callable[[Any], Any] |
         body=_reason(check),
         audience=Audience.admins(),
         dedupe_key=f"quit_rule:{check.strategy_id}",
-        deep_link="/strategies",
+        deep_link=f"/strategies/{quote(check.strategy_id, safe='')}",
         strategy_id=check.strategy_id,
     )
     try:
