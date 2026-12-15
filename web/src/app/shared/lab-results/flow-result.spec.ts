@@ -95,12 +95,10 @@ describe('FlowResult', () => {
     );
     const row = (name: string) =>
       [...el.querySelectorAll('.beside dl')].find((r) => words(r.querySelector('dt')) === name)!;
-    for (const name of ['Yearly return', 'Sharpe'])
-      expect([...row(name).querySelectorAll('dd > span:last-child')].map(words)).toEqual([
-        TOO_FEW,
-        TOO_FEW,
-        TOO_FEW,
-      ]);
+    // Said once per figure, not once per line of holding.
+    for (const name of ['Yearly return', 'Sharpe', 'Sortino', 'Calmar'])
+      expect([...row(name).querySelectorAll('dd')].map(words)).toEqual([TOO_FEW]);
+    expect([...row('Made').querySelectorAll('dd')]).toHaveLength(3);
     expect(words(part('figures'))).toContain('+10.00%');
   });
 

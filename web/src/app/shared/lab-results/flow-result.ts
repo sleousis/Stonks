@@ -167,7 +167,9 @@ const FIRST_TRADES = 5;
               <dt>{{ row.label | t }} <app-help-tip [term]="row.help" /></dt>
               @for (cell of row.cells; track cell.name) {
                 <dd>
-                  <span class="who">{{ cell.name }}</span>
+                  @if (cell.name) {
+                    <span class="who">{{ cell.name }}</span>
+                  }
                   <span [class.num]="cell.number">{{ cell.value }}</span>
                 </dd>
               }
@@ -211,6 +213,14 @@ const FIRST_TRADES = 5;
       grid-template-columns: minmax(0, 1fr);
       @include bp.from-tablet {
         grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      /* One column on a phone: the tile's strip padding (made for two
+         columns) would indent every other figure and double the gaps. */
+      @include bp.phone {
+        gap: var(--space-4);
+        > app-stat-tile {
+          padding: 0;
+        }
       }
     }
     h3 {
@@ -396,14 +406,17 @@ export class FlowResult {
     ) => ({
       label,
       help,
-      cells: [
-        { name: t('Your strategy'), value: judged ? text(own) : t(TOO_FEW), number: judged },
-        ...s.comparisons.map((c) => ({
-          name: holdingName(c),
-          value: judged ? text(c[key]) : t(TOO_FEW),
-          number: judged,
-        })),
-      ],
+      // Unjudged, the words stand once for the figure, not once per line.
+      cells: judged
+        ? [
+            { name: t('Your strategy'), value: text(own), number: true },
+            ...s.comparisons.map((c) => ({
+              name: holdingName(c),
+              value: text(c[key]),
+              number: true,
+            })),
+          ]
+        : [{ name: '', value: t(TOO_FEW), number: false }],
     });
     const signed = (v: number | null | undefined) => pctOrNa(v, true);
     const num = (v: number | null | undefined) => numOrNa(v);
