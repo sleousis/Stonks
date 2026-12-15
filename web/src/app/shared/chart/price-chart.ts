@@ -12,7 +12,13 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatNumber, formatPercent, formatPoint, formatPrice, moneyHidden } from '../../core/format/format';
+import {
+  formatNumber,
+  formatPercent,
+  formatPoint,
+  formatPrice,
+  moneyHidden,
+} from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
