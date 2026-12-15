@@ -20,6 +20,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
+    uv run python -m tools.benchmark engine [--count 500 --books 3 --closes 60]
 
 Sections:
 
@@ -60,6 +61,10 @@ Sections:
   (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
+- ``engine``: p50 and p95 seconds for every engine book's decision step at
+  one minute bar close, for N tickers (500) on two sessions of minute bars,
+  against the 5 s budget of ``[engine] decision_budget_seconds``
+  (REQ-ADV-ENGINE-13). Over budget prints a warning and still exits 0.
 
 ``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
 and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
@@ -970,6 +975,158 @@ def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
 
 
+# ---- the intraday engine's decision step (REQ-ADV-ENGINE-13) ---------------------------
+
+#: ``[engine] decision_budget_seconds``: every book's step for one bar close
+#: at the 95th percentile, on the reference PC.
+ENGINE_DECISION_BUDGET = 5.0
+#: Two regular NYSE sessions: the strategy reads the previous close.
+ENGINE_DAYS = (date(2026, 9, 24), date(2026, 9, 25))
+
+
+def _session_minutes(day: date) -> list[datetime]:
+    from stonks.scheduling.calendar import get_calendar
+
+    session = get_calendar("XNYS").session(day)
+    assert session is not None
+    n = int((session.close - session.open).total_seconds() // 60)
+    start = session.open.astimezone(UTC).replace(tzinfo=None)
+    return [start + timedelta(minutes=i) for i in range(n)]
+
+
+def seed_minute_lake(path: Path, names: Sequence[str]) -> list[datetime]:
+    """A migrated lake with random-walk minute bars of ``names`` on
+    :data:`ENGINE_DAYS`; returns the bar stamps in order."""
+    from stonks.core.interval import Interval
+    from stonks.store.lake import DuckDBLake
+
+    stamps = [s for day in ENGINE_DAYS for s in _session_minutes(day)]
+    rng = np.random.default_rng(11)
+    frames = []
+    for ticker in names:
+        close = 50.0 * np.exp(np.cumsum(rng.normal(0.0, 0.0015, len(stamps))))
+        opens = np.concatenate([[close[0]], close[:-1]])
+        frames.append(
+            pd.DataFrame(
+                {
+                    "ticker": ticker,
+                    "timestamp": stamps,
+                    "open": opens,
+                    "high": np.maximum(opens, close) * 1.0005,
+                    "low": np.minimum(opens, close) * 0.9995,
+                    "close": close,
+                    "adj_close": close,
+                    "volume": 5_000.0,
+                }
+            )
+        )
+    lake = DuckDBLake(path)
+    try:
+        lake.migrate()
+        lake.upsert_bars(pd.concat(frames, ignore_index=True), interval=Interval.MIN_1)
+        lake.con.executemany(
+            "INSERT INTO instruments (id, asset_class) VALUES (?, 'equity')",
+            [[t] for t in names],
+        )
+        lake.con.execute("CHECKPOINT")
+    finally:
+        lake.close()
+    return stamps
+
+
+def bench_engine(
+    n_tickers: int = 500, *, books: int = 3, closes: int = 60, keep: Path | None = None
+) -> dict[str, Any]:
+    """Seconds of every book's decision step for one minute bar close, over
+    the last ``closes`` closes of the second session (when the example
+    intraday momentum strategy enters and exits). The step reads the lake
+    afresh per close, as a live run does (REQ-ADV-ENGINE-13)."""
+    from stonks.core.interval import Interval
+    from stonks.core.stream import StreamBar
+    from stonks.core.types import Portfolio
+    from stonks.engine.driver import BarClose
+    from stonks.engine.step import DecisionStep, StepBook
+    from stonks.portfolio.settings import ConstructionSettings
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.examples.intraday_momentum import IntradayMomentum
+
+    names = tickers(n_tickers)
+    one = timedelta(minutes=1)
+    out: dict[str, Any] = {"tickers": n_tickers, "books": books, "closes": closes}
+    with workdir(keep) as root:
+        path = root / "engine-lake.duckdb"
+        stamps = seed_minute_lake(path, names)
+        lake = DuckDBLake(path, read_only=True)
+        try:
+            frame = lake.con.execute(
+                "SELECT ticker, timestamp, open, high, low, close, volume FROM bars "
+                "WHERE interval = '1m' AND timestamp >= ? ORDER BY timestamp, ticker",
+                [stamps[-closes]],
+            ).df()
+            step = DecisionStep(
+                {IntradayMomentum.id: IntradayMomentum({})},
+                [
+                    StepBook(
+                        id=f"book{i}",
+                        construction=ConstructionSettings(method="equal_weight_top_n"),
+                    )
+                    for i in range(books)
+                ],
+                lake,
+                universe=names,
+                portfolio=lambda _book: Portfolio(cash=100_000.0),
+                interval=Interval.MIN_1,
+                fresh_reads=True,
+            )
+            took: list[float] = []
+            decisions = orders = 0
+            for n, (stamp, rows) in enumerate(frame.groupby("timestamp", sort=True), start=1):
+                start = pd.Timestamp(stamp).to_pydatetime().replace(tzinfo=UTC)
+                event = BarClose(
+                    at=start + one,
+                    interval=Interval.MIN_1,
+                    bars=tuple(
+                        StreamBar(
+                            ticker=r.ticker,
+                            timestamp=start,
+                            interval=Interval.MIN_1,
+                            open=float(r.open),
+                            high=float(r.high),
+                            low=float(r.low),
+                            close=float(r.close),
+                            volume=int(r.volume),
+                        )
+                        for r in rows.itertuples(index=False)
+                    ),
+                    sequence=n,
+                )
+                began = time.perf_counter()
+                made = step.on_bar_close(event)
+                took.append(time.perf_counter() - began)
+                decisions += len(made)
+                orders += sum(len(d.orders) for d in made)
+        finally:
+            lake.close()
+    p95 = _quantile(took, 0.95)
+    out.update(
+        decisions=decisions,
+        orders=orders,
+        p50_seconds=round(_quantile(took, 0.5), 4),
+        p95_seconds=round(p95, 4),
+        max_seconds=round(max(took, default=0.0), 4),
+        budget_seconds=ENGINE_DECISION_BUDGET,
+        over_budget=(
+            [
+                f"the decision step p95 took {p95:.2f} s for {n_tickers} tickers and "
+                f"{books} books, over the {ENGINE_DECISION_BUDGET:.0f} s budget"
+            ]
+            if p95 > ENGINE_DECISION_BUDGET
+            else []
+        ),
+    )
+    return out
+
+
 # ---- statement imports -----------------------------------------------------------------
 
 #: The budgets of REQ-BOOKS-IMP-17, in seconds, on the reference PC.
@@ -1504,6 +1661,7 @@ SECTIONS = (
     "tick-full",
     "reads",
     "actions",
+    "engine",
 )
 
 
@@ -1534,12 +1692,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--broker-seconds", type=float, default=0.25, help="actions: time of one broker call"
     )
+    parser.add_argument("--books", type=int, default=3, help="engine: books")
+    parser.add_argument("--closes", type=int, default=60, help="engine: bar closes timed")
     parser.add_argument(
         "--count",
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules: tickers (10)",
+        "imports: rows (20000); books: fills (5000); rules: tickers (10); engine: tickers (500)",
     )
     return parser
 
@@ -1599,6 +1759,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
+    if "engine" in wanted:
+        report["engine"] = bench_engine(args.count or 500, books=args.books, closes=args.closes)
+        for warning in report["engine"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:

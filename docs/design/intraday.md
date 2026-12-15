@@ -227,7 +227,8 @@ flowchart LR
   - The report is `compute_report` over the same equity points, so Sharpe and the other metrics match too.
 - **Tests**: `tests/unit/engine/test_step.py` (the view stops at the closed bar, one scoring per bar for all books, client ids and decision fields, carried marks, opening edge, halts, flatten, the closing bar, exit owners from fills, a constructor book, shorts dropped, stale tickers) and `tests/unit/engine/test_intraday_backtest.py` (fills, equity curve and Sharpe equal to `Backtester` on the same minute bars for `single_winner` and `equal_weight_top_n`, one decision per bar close, no look-ahead, changing later bars leaves earlier fills alone, two runs and shuffled lake rows give the same fills, next-bar fills, session edges and flatten). The helper `tests/unit/engine/minute_lake.py` builds minute bars on real NYSE sessions and a toy minute momentum strategy.
 - No migration, no settings, no CLI.
-- Not yet: corporate actions, point-in-time membership, lagged market statistics for fills and short books in the intraday backtest (the bar backtester keeps them). The router of 21.2.3 replaces the fills handler in the engine process.
+- Corporate actions, point-in-time membership and short books work in the intraday backtest as in the bar backtester, with the same helpers (`backtest/corporate_actions.py`, `backtest/membership.py`). The bars stay raw across a split, as in the bar backtester at a minute interval.
+- Not yet: delisting settlement and lagged market statistics for fills in the intraday backtest (the bar backtester keeps them). The router of 21.2.3 replaces the fills handler in the engine process.
 
 ## 11. The intraday router (21.2.3)
 

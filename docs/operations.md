@@ -1916,6 +1916,14 @@ Live options at IBKR (roadmap 17.8) are built and off. Turn them on only after l
 
 Keep the level at or below what IBKR granted the account. A close never needs the three conditions: a book can always wind down.
 
+Once the add-on is bought, check it with the live contract test before you turn the switch on. It needs IB Gateway logged in to the paper account and US market hours. It reads a chain, quotes and Greeks, and IBKR's margin preview of one call spread. It never sends an order.
+
+```bash
+STONKS_RUN_LIVE_TESTS=1 STONKS_IBKR_OPTIONS_DATA=1 uv run pytest -m live tests/integration/live/test_ibkr_options_live.py
+```
+
+It uses the same `STONKS_IBKR_HOST`, `STONKS_IBKR_PORT` and `STONKS_IBKR_ACCOUNT` as the stock live tests. A failure names its cause, for example quotes that are still delayed.
+
 ```toml
 [production.options]
 live = false

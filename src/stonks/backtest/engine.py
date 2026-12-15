@@ -205,6 +205,12 @@ from stonks.backtest.fills import (
     lagged_market_stats,
     market_stats_from_row,
 )
+from stonks.backtest.membership import (
+    MemberSpans,
+    enforce_membership,
+    load_membership,
+    members_on,
+)
 from stonks.backtest.report import (
     BacktestReport,
     ExposurePoint,
@@ -219,7 +225,7 @@ from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.core.protocols import Strategy
 from stonks.core.timeutil import as_datetime, day_end, day_start
-from stonks.core.types import AssetClass, Order, Portfolio
+from stonks.core.types import AssetClass, Order
 from stonks.execution.orders import SideToken, classify, classify_all
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotResult, LotSettings, LotStats
@@ -381,7 +387,7 @@ class Backtester:
         self._attribution: dict[str, dict[str, float]] = {}
         self._fill_owner: dict[str, tuple[int, str]] = {}
         self._fill_seq = 0
-        self._membership: dict[str, list[tuple[date, date | None]]] | None = None
+        self._membership: MemberSpans | None = None
         self._raw_closes: dict[str, dict[date, float]] = {}
         # P14: each ticker's ``instruments.delisted_date`` and the tickers
         # already settled as delisted in this run
@@ -523,7 +529,7 @@ class Backtester:
             equity_curve.append(portfolio.total_value(marks))
             self._equity.append((as_of, equity_curve[-1]))
             if self._config.allow_short:
-                exposure.append(_exposure(as_of, portfolio, marks, equity_curve[-1]))
+                exposure.append(ExposurePoint.of(as_of, portfolio, marks, equity_curve[-1]))
             simulating.advance()
 
         if pending:
@@ -925,109 +931,33 @@ class Backtester:
 
     # ---- point-in-time membership (RS-05) -------------------------------------
 
-    def _load_membership(self) -> dict[str, list[tuple[date, date | None]]] | None:
+    def _load_membership(self) -> MemberSpans | None:
         """``ticker -> [(start, end)]`` spans of ``config.universe_id`` for
-        the universe tickers (``end`` is the first day out, ``None`` open);
-        ``None`` when no universe id is set."""
-        universe_id = self._config.universe_id
-        if universe_id is None:
-            return None
-        spans: dict[str, list[tuple[date, date | None]]] = {}
-        reader = getattr(self._lake, "get_universe_membership", None)
-        if not callable(reader):
-            _log.warning("universe_membership_unavailable", universe_id=universe_id)
-            return spans
-        frame = cast(pd.DataFrame, reader(universe_id, list(self._config.universe)))
-        row: Any
-        for row in frame.itertuples(index=False):
-            end = None if pd.isna(row.end_date) else _as_date(row.end_date)
-            spans.setdefault(str(row.ticker), []).append((_as_date(row.start_date), end))
-        if not spans:
-            _log.warning("universe_membership_empty", universe_id=universe_id)
-            return spans
-        # ``stonks.universes`` imports the ingest and so the config: lazily
-        from stonks.universes.member_series import find_reused, without_reused
-
-        reused = self._config.reused_members
-        if reused is None:
-            reused = tuple(
-                find_reused(self._lake, universe_id, sorted(spans), _as_date(self._config.end))
-            )
-        if reused:
-            _log.warning(
-                "universe_membership.reused_ticker",
-                universe_id=universe_id,
-                tickers=sorted({r.ticker for r in reused}),
-            )
-            spans = without_reused(spans, reused)
-        return spans
+        the universe tickers (``stonks.backtest.membership``); ``None`` when
+        no universe id is set."""
+        return load_membership(
+            self._lake,
+            self._config.universe_id,
+            self._config.universe,
+            self._config.end,
+            self._config.reused_members,
+        )
 
     def _members_on(self, as_of: datetime) -> set[str] | None:
-        if self._membership is None:
-            return None
-        day = as_of.date() if isinstance(as_of, datetime) else as_of
-        return {
-            ticker
-            for ticker, spans in self._membership.items()
-            if any(start <= day and (end is None or day < end) for start, end in spans)
-        }
+        return members_on(self._membership, as_of)
 
     def _enforce_membership(
         self, orders: list[Order], members: set[str], as_of: datetime
     ) -> list[Order]:
         """Drop buys of non-members and sell every holding that left (and
         cover every short that left, in a run that allows shorts)."""
-        if self._config.allow_short:
-            return self._enforce_membership_long_short(orders, members, as_of)
-        kept = [o for o in orders if o.side != "buy" or o.ticker in members]
-        selling: dict[str, float] = {}
-        for o in kept:
-            if o.side == "sell":
-                selling[o.ticker] = selling.get(o.ticker, 0.0) + o.quantity
-        portfolio = self._broker.fetch_portfolio()
-        for ticker, qty in sorted(portfolio.positions.items()):
-            rest = qty - selling.get(ticker, 0.0)
-            if ticker in members or rest <= 1e-12:
-                continue
-            kept.append(
-                Order(
-                    client_id=f"universe:{as_of.isoformat()}:{ticker}:sell",
-                    ticker=ticker,
-                    side="sell",
-                    quantity=rest,
-                    order_type="market",
-                    strategy_id="universe",
-                )
-            )
-        return kept
-
-    def _enforce_membership_long_short(
-        self, orders: list[Order], members: set[str], as_of: datetime
-    ) -> list[Order]:
-        portfolio = self._broker.fetch_portfolio()
-        legs = classify_all(orders, portfolio.positions)
-        kept = [o for o in legs if o.ticker in members or o.position_effect == "close"]
-        closing: dict[str, float] = {}
-        for o in kept:
-            if o.position_effect == "close":
-                closing[o.ticker] = closing.get(o.ticker, 0.0) + o.quantity
-        for ticker, qty in sorted(portfolio.positions.items()):
-            rest = abs(qty) - closing.get(ticker, 0.0)
-            if ticker in members or rest <= 1e-12:
-                continue
-            side, token = ("sell", "sell") if qty > 0 else ("buy", "cover")
-            kept.append(
-                Order(
-                    client_id=f"universe:{as_of.isoformat()}:{ticker}:{token}",
-                    ticker=ticker,
-                    side=side,
-                    quantity=rest,
-                    order_type="market",
-                    strategy_id="universe",
-                    position_effect="close",
-                )
-            )
-        return kept
+        return enforce_membership(
+            orders,
+            members,
+            as_of,
+            self._broker.fetch_portfolio().positions,
+            allow_short=self._config.allow_short,
+        )
 
     def _decide_per_strategy(
         self, as_of: datetime, prices: dict[str, float], tradable: Sequence[str]
@@ -1296,15 +1226,3 @@ def _as_date(value) -> date:
     if isinstance(value, date):
         return value
     return cast(date, pd.Timestamp(value).date())
-
-
-def _exposure(
-    as_of: datetime, portfolio: Portfolio, marks: Mapping[str, float], equity: float
-) -> ExposurePoint:
-    """Long and short value as fractions of ``equity`` (0 when it is not
-    positive)."""
-    if not equity > 0:
-        return ExposurePoint(as_of, 0.0, 0.0)
-    return ExposurePoint(
-        as_of, portfolio.long_value(marks) / equity, portfolio.short_value(marks) / equity
-    )
