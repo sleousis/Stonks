@@ -119,19 +119,27 @@ export class FlowEditor {
   /** Sends one change. Resolves true when it is saved. */
   apply(edits: FlowEdit[], options: ApplyOptions = {}): Promise<boolean> {
     if (!edits.length) return Promise.resolve(true);
-    // A change kept after a fault goes along with the next one, so it is never dropped.
-    const kept = this.retryable();
-    if (kept) {
-      this.retryable.set(null);
-      edits = [...kept.edits, ...edits];
-    }
     const id = this.nextPending++;
     this.pending.update((p) => [...p, { id, edits }]);
     const run = this.queue
-      .then(() => this.send(edits, options, 'do'))
+      .then(() => this.send(this.takeKept(id, edits), options, 'do'))
       .finally(() => this.pending.update((p) => p.filter((x) => x.id !== id)));
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * A change kept after a fault goes along with the next one sent, so it is
+   * never dropped, even when that one was already waiting when the fault came.
+   * It moves into the waiting change, so the page keeps showing it.
+   */
+  private takeKept(id: number, edits: FlowEdit[]): FlowEdit[] {
+    const kept = this.retryable();
+    if (!kept) return edits;
+    const all = [...kept.edits, ...edits];
+    this.retryable.set(null);
+    this.pending.update((p) => p.map((x) => (x.id === id ? { id, edits: all } : x)));
+    return all;
   }
 
   undo(): Promise<boolean> {
@@ -197,13 +205,13 @@ export class FlowEditor {
       }
       this.flow.set(next);
       this.refusal.set(null);
-      this.retryable.set(null);
       this.announce(way, options.label ?? '');
       return true;
     } catch (err) {
       if (this.draftId() !== id) return false;
       const fault = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
-      this.retryable.set(fault && way === 'do' ? { edits, options } : null);
+      // An undo or redo that fails leaves a kept change as it was.
+      if (way === 'do') this.retryable.set(fault ? { edits, options } : null);
       await this.refused(err, id);
       return false;
     } finally {

@@ -195,4 +195,34 @@ describe('FlowEditor', () => {
     expect((await answer([BACK])).edits).toEqual([SET, next]);
     expect(editor.retryable()).toBeNull();
   });
+
+  it('a change already waiting when the one before meets a fault takes it along', async () => {
+    const first = editor.apply([SET]);
+    const next: FlowEdit = { op: 'set_text', description: 'd' };
+    const second = editor.apply([next]);
+    (await nextRequest(controller, EDIT_URL, 'POST')).flush(
+      { title: 'Server error', status: 500, detail: 'down' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    expect(await first).toBe(false);
+    // The failed change stays on the page while the next one is on its way.
+    expect(editor.document()!.blocks!.find((b) => b.id === 'rsi14')!.set).toEqual({ period: 10 });
+    expect((await answer([BACK])).edits).toEqual([SET, next]);
+    expect(await second).toBe(true);
+    expect(editor.retryable()).toBeNull();
+  });
+
+  it('an undo keeps a change that met a fault for Retry', async () => {
+    void editor.apply([{ op: 'set_text', name: 'X' }], { label: 'name' });
+    await answer([{ op: 'set_text', name: 'Y' }]);
+    const failed = editor.apply([SET]);
+    (await nextRequest(controller, EDIT_URL, 'POST')).flush(
+      { title: 'Server error', status: 500, detail: 'down' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    await failed;
+    void editor.undo();
+    expect((await answer([])).edits).toEqual([{ op: 'set_text', name: 'Y' }]);
+    expect(editor.retryable()?.edits).toEqual([SET]);
+  });
 });
