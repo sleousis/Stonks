@@ -45,10 +45,12 @@ def test_a_job_behind_others_waits_in_the_queue(store):
         assert store.get(a.id).wait_reason == "queue"
         listed = {j.id: j.wait_reason for j in store.list(limit=10, offset=0).items}
         assert listed[b.id] == "queue"
+        hold.set()
+        assert runner.wait(b.id, timeout=10).status == "succeeded"
+        assert store.get(b.id).wait_reason is None
     finally:
         hold.set()
         runner.shutdown(wait=True)
-    assert store.get(b.id).wait_reason is None
 
 
 def test_a_job_the_fairness_cap_holds_waits_for_the_persons_own_jobs(store):

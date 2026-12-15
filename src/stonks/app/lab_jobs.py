@@ -86,11 +86,6 @@ def _verdict_words(job: Job) -> str:
     return "The strategy did not survive the robustness tests."
 
 
-def _link(job: Job) -> str:
-    page = "/lab" if job.kind in _LAB_PAGE_KINDS else "/ops/jobs"
-    return f"{page}?job={quote(job.id, safe='')}"
-
-
 def finish_event(job: Job, *, threshold_seconds: float) -> Event | None:
     """The notice for ``job``'s end, or ``None`` when it tells no one:
     another kind, no owner, a cancel, the notice turned off (0) or a run
@@ -111,6 +106,7 @@ def finish_event(job: Job, *, threshold_seconds: float) -> Event | None:
     else:
         reason = job.error or "It stopped before the end."
         title, level, body = f"Your {noun} stopped", "warning", reason
+    ref = quote(job.id, safe="")
     return Event(
         category="system",
         level=level,
@@ -118,7 +114,8 @@ def finish_event(job: Job, *, threshold_seconds: float) -> Event | None:
         body=body,
         audience=Audience.users(job.owner_id),
         dedupe_key=f"lab_finished:{job.id}",
-        deep_link=_link(job),
+        # Written out, so tests/unit/test_notify_deep_links.py reads both pages.
+        deep_link=f"/lab?job={ref}" if job.kind in _LAB_PAGE_KINDS else f"/ops/jobs?job={ref}",
     )
 
 
