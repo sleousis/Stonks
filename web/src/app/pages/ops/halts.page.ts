@@ -17,7 +17,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDateTime, parseInstant } from '../../core/format/format';
 import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
 import { HaltStateService } from '../../core/halts/halt-state.service';
-import { actorText, startedText } from '../../core/halts/halt-view';
+import { startedText } from '../../core/halts/halt-view';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { msg, t } from '../../core/i18n/translate';
@@ -37,18 +37,15 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { DataHoldsPanel } from '../data/data-holds-panel';
 import { HaltCancels } from './halt-cancels';
 import { HALT_KIND_LABEL, HALT_STOPS_LABEL, haltAction } from './halt-labels';
+import { endedText } from './halt-people';
+import { LinkedHalt } from './linked-halt';
 import { ResumeSheet } from './resume-sheet';
 import { ControlsReviewCard } from './controls-review-card';
 import { StrategyStopsPanel } from './strategy-stops-panel';
 
 type KillScope = KillSwitchRequest['scope'];
 
-/** "Automatic, 20 Sep 10:00" or "Expired, ...": who ended a halt and when. */
-export function endedText(h: HaltView, meId: string | null, names?: ReadonlyMap<string, string>) {
-  const expired = !h.cleared_by || (h.cleared_by === 'system' && h.clear_reason === 'expired');
-  const who = expired ? t('Expired') : actorText(h.cleared_by, meId, names);
-  return h.cleared_at ? `${who}, ${formatDateTime(h.cleared_at)}` : who;
-}
+export { endedText } from './halt-people';
 
 /** How long a past halt held, in milliseconds; null while it holds. */
 export function haltMs(h: Pick<HaltView, 'tripped_at' | 'cleared_at'>): number | null {
@@ -100,6 +97,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
   imports: [
     DataHoldsPanel,
     HaltCancels,
+    LinkedHalt,
     GuardedSection,
     ModeStamp,
     PageHeader,
@@ -134,6 +132,8 @@ export class HaltsPage {
    * is the same page for admins, named for every scope (F33).
    */
   readonly scope = input<string | undefined>();
+  /** `?halt=12`: the halt a notification links to. */
+  readonly halt = input<string | undefined>();
   private readonly allScopes = computed(() => this.scope() === 'all');
   /**
    * A first-time user with no portfolio (REQ-PORT-UX-14): what shows here
@@ -144,6 +144,7 @@ export class HaltsPage {
   );
   protected readonly title = computed(() => (this.allScopes() ? t('Halts') : t('Stop and resume')));
 
+  protected readonly stopAction = msg('Stop trading');
   /** Turning the kill switch on (one portfolio). */
   protected readonly canKill = computed(() => this.session.can('killswitch.user'));
   /** The caller's portfolios. */
@@ -220,7 +221,7 @@ export class HaltsPage {
     params: () => (this.session.isAdmin() ? true : undefined),
     loader: () => this.users.list(),
   });
-  private readonly names = computed(
+  protected readonly names = computed(
     () =>
       new Map(
         this.people.hasValue()

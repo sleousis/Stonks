@@ -593,7 +593,7 @@ class HaltService:
                 names = ", ".join(dict.fromkeys(c.name.replace("_", " ") for c in failed))
                 raise ConflictError(
                     f"trading was not resumed, because these checks failed: {names}."
-                    " Fix them and resume again, or tick Resume anyway"
+                    " Fix them and resume again, or check Resume anyway"
                 )
             extra = {
                 "checks": [c.model_dump() for c in checks],

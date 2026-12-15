@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import suppress
 from datetime import UTC, date, datetime
 
 import httpx2
@@ -280,6 +281,7 @@ def test_ingest_posts_the_lookback_window():
         "tickers": ["AAPL.US"],
         "since": "2026-09-22",
         "until": "2026-09-25",
+        "reason": "scheduled job ingest_prices",
     }
 
 
@@ -293,7 +295,12 @@ def test_ingest_metadata_posts_a_metadata_run():
     out = ex.execute(ctx)
     assert out.status == "succeeded" and out.detail["ingest_run_id"] == 8
     assert api.requests[0][:2] == ("POST", "/api/ingest/runs")
-    assert api.requests[0][2] == {"kind": "metadata", "source": "yahoo", "tickers": ["AAPL.US"]}
+    assert api.requests[0][2] == {
+        "kind": "metadata",
+        "source": "yahoo",
+        "tickers": ["AAPL.US"],
+        "reason": "scheduled job ingest_metadata",
+    }
 
 
 def test_ingest_borrow_posts_a_borrow_run_when_a_gateway_is_set():
@@ -309,7 +316,46 @@ def test_ingest_borrow_posts_a_borrow_run_when_a_gateway_is_set():
     out = ex.execute(ctx)
     assert out.status == "succeeded" and out.detail["ingest_run_id"] == 9
     assert api.requests[0][:2] == ("POST", "/api/ingest/runs")
-    assert api.requests[0][2] == {"kind": "borrow", "markets": ["usa"]}
+    assert api.requests[0][2] == {
+        "kind": "borrow",
+        "markets": ["usa"],
+        "reason": "scheduled job ingest_borrow",
+    }
+
+
+@pytest.mark.parametrize(
+    ("job", "path"),
+    [
+        ("ingest_prices", "/api/ingest/runs"),
+        ("ingest_metadata", "/api/ingest/runs"),
+        ("ingest_borrow", "/api/ingest/runs"),
+        ("backup", "/api/backups"),
+        ("retention", "/api/ops/retention"),
+        ("backfill_topup", "/api/ingest/backfill/topup"),
+    ],
+)
+def test_a_scheduled_data_change_says_why(monkeypatch, job, path):
+    """The scheduler may sign in with an admin's own token, and the API
+    refuses a person's data change without a reason (REQ-QUAL-LIFT-2)."""
+    ex, _ = _executor(FakeApi())
+    ctx, _ = _ctx(ex, job, FRIDAY)
+    if job == "ingest_borrow":
+        gateways = {"paper": {"host": "127.0.0.1", "port": 4002, "mode": "paper"}}
+        settings = Settings(brokers={"ibkr": {"gateways": gateways}})
+        ctx = RunContext(**{**ctx.__dict__, "settings": settings})
+    sent: dict[str, dict] = {}
+
+    class Sent(Exception):
+        pass
+
+    def post(to, body):
+        sent[to] = body
+        raise Sent
+
+    monkeypatch.setattr(ex.client, "post", post)
+    with suppress(Sent):
+        ex.execute(ctx)
+    assert sent[path]["reason"] == f"scheduled job {job}"
 
 
 def test_closed_day_makes_no_request():

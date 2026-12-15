@@ -58,6 +58,8 @@ flowchart LR
 
 ## When Stonks itself is down
 
+For a person with no technical knowledge, use the printed page [When the owner is away](owner-away.md).
+
 Use this when the console says "Can't reach Stonks" and trading must stop now. The console's Stop trading links here when a press cannot reach the server.
 
 1. **Cancel the working orders at the broker.** This needs nothing from Stonks. Do not close positions unless you mean to.

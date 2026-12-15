@@ -26,7 +26,12 @@ describe('KillSheet', () => {
         },
         {
           provide: SessionService,
-          useValue: { can: () => false, me: () => null, canRead: () => false },
+          useValue: {
+            can: () => false,
+            whyNot: () => 'Admins only.',
+            me: () => null,
+            canRead: () => false,
+          },
         },
       ],
     });
@@ -63,7 +68,10 @@ describe('KillSheet', () => {
             current: computed(() => options()[0] ?? null),
           },
         },
-        { provide: SessionService, useValue: { can: () => false, me: () => null } },
+        {
+          provide: SessionService,
+          useValue: { can: () => false, whyNot: () => 'Admins only.', me: () => null },
+        },
       ],
     });
     const fixture = TestBed.createComponent(KillSheet);
@@ -130,7 +138,11 @@ describe('KillSheet', () => {
           },
           {
             provide: SessionService,
-            useValue: { can: () => !!opts.admin, me: () => null },
+            useValue: {
+              can: () => !!opts.admin,
+              whyNot: () => (opts.admin ? null : 'Admins only.'),
+              me: () => null,
+            },
           },
         ],
       });

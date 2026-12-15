@@ -535,9 +535,11 @@ describe('HaltsPage', () => {
     });
 
     it('cannot resume a global kill switch but can clear its own breaker', () => {
-      const resume = button('Resume trading')!;
-      expect(resume.disabled).toBe(true);
-      expect(resume.parentElement!.textContent).toContain('Admins only.');
+      const global = [...el.querySelectorAll<HTMLElement>('.halt')].find((h) =>
+        h.textContent?.includes('Broker outage'),
+      )!;
+      expect(global.querySelector('button')).toBeNull();
+      expect(global.textContent).toContain('Admins only.');
       expect(button('Clear')!.disabled).toBe(false);
       expect(el.querySelector('[aria-labelledby="active-title"]')!.textContent).toContain(
         'Trading stopped',
@@ -588,11 +590,19 @@ describe('HaltsPage', () => {
   describe('as a viewer', () => {
     beforeEach(() => setup({ ...TRADER, role: 'viewer', scopes: ['read'] }));
 
-    it('sees why Stop trading and Clear are off', () => {
-      const engage = button('Stop trading…')!;
-      expect(engage.disabled).toBe(true);
-      expect(engage.parentElement!.textContent).toContain('Traders and admins only.');
-      expect(button('Clear')!.disabled).toBe(true);
+    it('reads the halts with no way to stop, resume or clear (REQ-PORT-UX-7)', () => {
+      expect(el.querySelectorAll('.halt')).toHaveLength(2);
+      expect(el.textContent).toContain('Broker outage');
+      for (const name of ['Stop trading…', 'Resume trading', 'Clear']) {
+        expect(button(name), name).toBeUndefined();
+      }
+      const notes = [...el.querySelectorAll('.permission-note')].map((n) =>
+        n.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+      // A global kill is the admins', a breaker and the stop are a trader's.
+      expect(notes).toHaveLength(3);
+      expect(notes.filter((n) => n?.startsWith('Admins only.'))).toHaveLength(1);
+      expect(notes.at(-1)).toContain('Stop trading: Traders and admins only.');
     });
   });
 });

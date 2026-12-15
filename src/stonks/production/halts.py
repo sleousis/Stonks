@@ -573,7 +573,7 @@ def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) 
         ),
         audience=audience,
         dedupe_key=f"halt:{halt.id}",
-        deep_link="/ops/halts",
+        deep_link=f"/ops/halts?halt={halt.id}",
         portfolio_id=halt.portfolio_id,
     )
     events = [event]
@@ -592,7 +592,7 @@ def notify_trip(state: SqliteState, halt: Halt, publish: Publish | None = None) 
                 audience=Audience.admins(),
                 # the owner's key: an admin who owns the book hears once
                 dedupe_key=f"halt:{halt.id}",
-                deep_link="/ops/halts",
+                deep_link=f"/ops/halts?halt={halt.id}",
             )
         )
     for item in events:
