@@ -87,6 +87,14 @@ def test_the_console_policy_allows_only_this_origin():
     assert "'unsafe-inline'" not in policy["script-src"]
 
 
+def test_video_previews_play_from_blob_urls_and_nothing_wider():
+    """CHAT-ATT-14: the chat reads a chosen video from a blob: URL to cut its
+    frames and show its preview. media-src allows that and nothing else."""
+    policy = _directives(console_policy())
+    assert policy["media-src"] == ["'self'", "blob:"]
+    assert "data:" not in policy["media-src"] and "*" not in policy["media-src"]
+
+
 def _hosts(policy: str) -> set[str]:
     """Every host a policy names as a source, in any directive."""
     return {

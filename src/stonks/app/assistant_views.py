@@ -192,8 +192,15 @@ class AssistantStatusView(Camel):
 
 class StarterView(Camel):
     id: str
-    text: str
+    text: str = Field(description="The starter in English, values filled in.")
     kind: str = Field(description="portfolio, research, data, learn, ...")
+    template: str = Field(
+        default="",
+        description="The English catalogue text with {named} values, for translation.",
+    )
+    params: dict[str, str] = Field(
+        default_factory=dict[str, str], description="The values the template takes."
+    )
 
 
 class ToolView(Camel):
@@ -417,12 +424,39 @@ class InterruptView(Camel):
     payload: dict[str, Any]
 
 
+AwayKind = Literal[
+    "answer_finished",
+    "answer_failed",
+    "draft_expired",
+    "draft_approved",
+    "draft_rejected",
+    "lab_finished",
+    "lab_failed",
+    "halt_opened",
+]
+
+
+class AwayItemView(Camel):
+    """One thing that happened in or for a chat while you were away (CHAT-FAIL-25)."""
+
+    kind: AwayKind
+    at: UtcDatetime
+    label: str | None = Field(
+        default=None, description="What it was about: a ticker, a strategy or a halt's scope."
+    )
+    ref: str | None = Field(default=None, description="The turn, draft, lab run or halt id.")
+
+
 class WhileAwayView(Camel):
-    since_seq: int
-    answers: int = 0
-    suggested_orders: int = 0
-    waiting: int = 0
-    failed: int = 0
+    """What happened since you last saw this chat (CHAT-FAIL-25), oldest first."""
+
+    since_seq: int = Field(description="The last event you saw.")
+    seen_at: UtcDatetime = Field(description="When you last saw the chat.")
+    after_message_id: int | None = Field(
+        default=None,
+        description="The last message you saw: the lines show after it. None: before the first.",
+    )
+    items: list[AwayItemView] = Field(default_factory=list[AwayItemView])
 
 
 class RunningTurnView(Camel):

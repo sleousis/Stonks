@@ -274,6 +274,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     stopping: signal(false),
     stopError: signal<string | null>(null),
     reopenEdit: signal<{ messageId: number; text: string } | null>(null),
+    away: signal<null>(null),
     quiet: signal(false),
     lastDeltaAt: signal(0),
     plan: computed(() => state().plan),
@@ -293,6 +294,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     removeQueueItem: vi.fn(async () => undefined),
     releaseQueue: vi.fn(async () => undefined),
     loadOlder: vi.fn(async () => undefined),
+    includeAgain: vi.fn(),
     branchImpact: vi.fn(
       async () =>
         ({ pendingOrders: [], approvedOrders: [], writes: [] }) as {

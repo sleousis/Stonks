@@ -203,6 +203,54 @@ describe('stk-chat-view', () => {
     expect(said).toContain(COPY['C-A11Y-4']);
   });
 
+  it('CHAT-A11Y-6: with an empty composer and nothing typed, focus moves to the new draft card and nothing is announced', async () => {
+    const { f, el, session, said } = setup();
+    // An earlier spec's draft may be restored into the box: empty it before the turn.
+    const box = el.querySelector('app-composer textarea') as HTMLTextAreaElement;
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    const tool = {
+      id: 'call_o',
+      name: 'suggest_order',
+      args: '{}',
+      result: null,
+      meta: null,
+      startedAt: 0,
+      endedAt: 1,
+      widgets: [],
+      orderIds: ['drf_1'],
+    };
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        newMessage({ key: 'c:1', role: 'user', id: 1, text: 'draft it' }),
+        newMessage({
+          key: 'r:r',
+          role: 'assistant',
+          runId: 'r',
+          streaming: true,
+          parts: [{ kind: 'tools', ids: ['call_o'] }],
+        }),
+      ],
+      run,
+    }));
+    f.detectChanges();
+    session.state.update((s) => ({ ...s, tools: { call_o: tool }, orders: { drf_1: order() } }));
+    f.detectChanges();
+    session.state.update((s) => ({
+      ...s,
+      run: null,
+      messages: s.messages.map((m) => (m.key === 'r:r' ? { ...m, id: 2, streaming: false } : m)),
+    }));
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.tagName).toBe('ARTICLE');
+    expect(focused.closest('app-suggested-order-card')).toBeTruthy();
+    expect(focused.getAttribute('aria-label')).toBe('PAPER buy 10 AAPL.US');
+    expect(said).not.toContain(COPY['C-A11Y-4']);
+  });
+
   it('F3, F10: the live line sits at the tail of the running answer and there is one Stop', () => {
     const { f, el, session } = setup();
     session.state.update((s) => ({

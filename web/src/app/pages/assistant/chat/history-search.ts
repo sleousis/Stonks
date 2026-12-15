@@ -17,7 +17,7 @@ import { isMac } from '../shell/shortcuts';
 import { LIST_STYLES } from './command-palette';
 import { chatChord, isComposing } from './composer-keys';
 import { type PromptEntry, searchHistory } from './prompt-history';
-import { personZone } from '../../../core/format/format';
+import { personZone, wordsLocale } from '../../../core/format/format';
 
 /** How many matches the list shows at most. */
 export const HISTORY_ROWS = 50;
@@ -278,7 +278,7 @@ export class HistorySearch {
 
   protected when(at: number): string {
     try {
-      return new Intl.DateTimeFormat('en-GB', {
+      return new Intl.DateTimeFormat(wordsLocale(), {
         day: '2-digit',
         month: 'short',
         hour: '2-digit',
