@@ -162,6 +162,15 @@ uv run python -m stonks.engine run [--session D] | replay PATH [--write-bars] | 
 - **What's new notes.** A change people can see or do something with adds one file, `src/stonks/whats_new/notes/<date>-<slug>.toml`, in English and Greek, for family members who trade, not programmers. Say what it means for "you" in one to three short everyday sentences, never promise profit, and say so when an admin must turn it on. Bad: "Added idempotent retry handling to the order submission endpoint." Good: "If your connection drops while you place an order, Stonks won't send it twice." Rules in `CONTRIBUTING.md`, check with `uv run python -m tools.whats_new`.
 - **Registries, not lists.** Survival tests, objectives, tuners, portfolio constructors, risk rules, tick hooks, strategies and factors are discovered from their packages. A new one is one new module; no central list is edited.
 
+## Design work (owner rule, 2026-12-15)
+
+The owner's words: "Use /impeccable for everything, even the strategy studio design, it must be really professional and top notch and cutting edge, we are doing innovation here". Every change people can see (anything under `web/`, generated reports, emails, notifications) goes through the Impeccable skill in `.claude/skills/impeccable`:
+
+- Before the first UI edit, run `.claude/skills/impeccable/scripts/impeccable context --target <file or route>` (on Windows without `sh`, `impeccable.cmd`) from your worktree, follow its directives, and read `.claude/skills/impeccable/reference/craft-floor.md`. Workflow agents without the Skill tool read `.claude/skills/impeccable/SKILL.md` and the reference it routes to.
+- A new surface or a new interaction model goes through `shape`, then the new-work playbook. The visual Strategy Studio is the signature surface of the product: design it as innovation inside DESIGN.md's world ("The Ticket and the Tape"), add its new components to DESIGN.md, and hold it to the bar of the best editors in any field.
+- Finish every console change with `audit` and `polish` on what changed, `harden` and `adapt` where states, errors, Greek or phones are touched, and verify by looking at the result with `impeccable shot` at 375, 768 and 1440 px, light and dark, English and Greek. Fix what you see before you call it done.
+- DESIGN.md and PRODUCT.md stay the authority. Never weaken the brass, cobalt, warning or mono figure rules.
+
 ## Architecture in one screen
 
 `docs/architecture.md` is the full map. These are the parts that take several files to see.
