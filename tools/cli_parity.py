@@ -145,7 +145,7 @@ SHELL_ONLY: dict[str, str] = {
     "backup offsite fetch": "It writes a backup to a folder on the server.",
     "halts drill": "It works on a scratch copy and a simulated broker, so nothing real stops.",
     "live reconcile": "The app does it by itself before it sends orders.",
-    "reconcile settle-stop": "An admin reads the broker's own app first. The app has no route for it yet.",
+    "reconcile settle-stop": "A rare repair from the drift runbook. A person types what they read at the broker.",
     "factors bench": "It only counts its trials in the ledger. The app has no bench job yet.",
     "assistant eval": "It is a developer check. `--record` writes a file of the source code.",
     "serve": "It is the app.",

@@ -122,7 +122,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
 | `stonks mcp` | It is a client of the app. |
-| `stonks reconcile settle-stop` | An admin reads the broker's own app first. The app has no route for it yet. |
+| `stonks reconcile settle-stop` | A rare repair from the drift runbook. A person types what they read at the broker. |
 | `stonks security rewrap` | It needs the old and the new master key, which only the server has. |
 | `stonks serve` | It is the app. |
 | `stonks telegram poll` | The app runs the bot itself. |
@@ -379,7 +379,6 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/statement-imports/preview` | - |
 | `POST /api/statement-imports/symbols` | `stonks imports map` |
 | `POST /api/statement-imports/{import_id}/undo` | `stonks imports undo` |
-| `POST /api/statements/flags/review` | - |
 | `POST /api/strategies/{strategy_id}/promote` | `stonks registry promote` |
 | `POST /api/strategies/{strategy_id}/retire` | `stonks registry retire` |
 | `POST /api/strategies/{strategy_id}/review` | - |
