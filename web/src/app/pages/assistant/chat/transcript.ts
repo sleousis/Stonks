@@ -17,13 +17,14 @@ import { Router } from '@angular/router';
 
 import type { Figure } from '../../../api/assistant-events';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
-import { ANNOUNCER, STATUS_PORT } from '../contracts';
+import { ANNOUNCER, type AttachmentRef, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
 import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
 import type { FeedbackChoice, MessageAction } from './message-actions';
 import { MessageAnswer } from './message-answer';
+import { ReturnLines } from './return-lines';
 import { StatusLine } from './status-line';
 import { UserMessage } from './user-message';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -41,6 +42,27 @@ export function stepMessage(current: number, count: number, key: string): number
   return null;
 }
 
+function isPlainEnter(e: KeyboardEvent): boolean {
+  return e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
+/**
+ * Where Enter on a focused message lands (CHAT-KEY-10): the first action of an
+ * answer (Copy), or a question's Edit (focusable even while an answer runs,
+ * where it says why it waits), else its first button. Null when the message
+ * has no action yet.
+ */
+export function messageActionEntry(message: HTMLElement): HTMLElement | null {
+  const copy = [
+    ...message.querySelectorAll<HTMLButtonElement>('app-message-actions [role="group"] button'),
+  ].find((b) => !b.disabled);
+  return (
+    copy ??
+    message.querySelector<HTMLElement>('button[data-action="edit"]') ??
+    message.querySelector<HTMLElement>('button:not([disabled])')
+  );
+}
+
 /**
  * The transcript (spec 9.3, CHAT-A11Y-1, CHAT-A11Y-13, CHAT-STATE-5): a
  * role="log" region with aria-live off (announcements go through the one
@@ -51,7 +73,7 @@ export function stepMessage(current: number, count: number, key: string): number
 @Component({
   selector: 'app-transcript',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, MessageAnswer, StatusLine, UserMessage],
+  imports: [TranslatePipe, MessageAnswer, ReturnLines, StatusLine, UserMessage],
   host: { '(keydown)': 'onKey($event)' },
   template: `
     <div
@@ -74,6 +96,9 @@ export function stepMessage(current: number, count: number, key: string): number
             </button>
           }
         </div>
+      }
+      @if (returnAtTop()) {
+        <app-return-lines [away]="session.away()" [timeZone]="timeZone()" />
       }
       @for (m of messages(); track m.key; let i = $index) {
         <article
@@ -99,6 +124,8 @@ export function stepMessage(current: number, count: number, key: string): number
               (retrySend)="retrySend(m)"
               (editFailed)="editFailed(m)"
               (cancelHeld)="cancelHeld(m)"
+              [earlier]="m.key !== latestUserKey()"
+              (includeAgain)="includeAgain($event)"
             />
           } @else {
             <app-message-answer
@@ -119,6 +146,7 @@ export function stepMessage(current: number, count: number, key: string): number
               (act)="action(m, $event)"
               (feedback)="feedback(m, $event)"
               (discardOrder)="discardOrder.emit($event)"
+              (recheckOrder)="recheckOrder.emit($event)"
               (undo)="undo.emit($event)"
               (showStep)="showStep($event)"
               (compute)="computeFigure($event)"
@@ -126,6 +154,9 @@ export function stepMessage(current: number, count: number, key: string): number
             />
           }
         </article>
+        @if (m.id !== null && m.id === returnAfter()) {
+          <app-return-lines [away]="session.away()" [timeZone]="timeZone()" />
+        }
       }
       @if (orphanLine()) {
         <!-- Sending, or a run whose answer has not started: the line still shows (CHAT-STREAM-4). -->
@@ -207,6 +238,7 @@ export class Transcript {
   /** The user message open for editing. */
   readonly editingId = model<number | null>(null);
   readonly discardOrder = output<string>();
+  readonly recheckOrder = output<string>();
   readonly undo = output<string>();
   /** An edit closed or was sent: focus goes back to the composer (CHAT-A11Y-4). */
   readonly focusComposer = output<void>();
@@ -225,12 +257,26 @@ export class Transcript {
     return s.messages.some((m) => m.key === key) ? key : null;
   });
   protected readonly watchedRunId = computed(() => this.state().watchedRunId);
+  /** The last message you saw: the return lines sit after it (CHAT-FAIL-25). */
+  protected readonly returnAfter = computed(() => {
+    const away = this.session.away();
+    const id = away?.afterMessageId ?? null;
+    return id !== null && this.messages().some((m) => m.id === id) ? id : null;
+  });
+  /** You left before the first message shown: the lines go first. */
+  protected readonly returnAtTop = computed(
+    () => !!this.session.away()?.items?.length && this.returnAfter() === null,
+  );
   /** Sending, or running with no answer yet: the line shows at the end of the log. */
   protected readonly orphanLine = computed(() => {
     const s = this.state();
     if (s.run) return this.liveKey() === null;
     return s.messages.some((m) => m.local === 'sending');
   });
+  /** Your newest message, sent or not: the only one whose images the model sees (CHAT-ATT-12). */
+  protected readonly latestUserKey = computed(
+    () => [...this.messages()].reverse().find((m) => m.role === 'user')?.key ?? null,
+  );
   private readonly lastUser = computed(
     () => [...this.messages()].reverse().find((m) => m.role === 'user' && m.id !== null) ?? null,
   );
@@ -271,6 +317,12 @@ export class Transcript {
     }
     this.editingId.set(m.id);
     this.announcer.announce(COPY['C-A11Y-17']);
+  }
+
+  /** Include again: the files go back in the composer for the next message (CHAT-ATT-12). */
+  includeAgain(refs: readonly AttachmentRef[]): void {
+    this.session.includeAgain(refs);
+    this.focusComposer.emit();
   }
 
   /** Up in an empty composer: edit your last message (CHAT-QUEUE-5). */
@@ -437,8 +489,20 @@ export class Transcript {
     el?.focus();
   }
 
-  /** Alt+Up / Alt+Down between messages (CHAT-KEY-10). */
+  /**
+   * Alt+Up / Alt+Down between messages, and Enter on a focused message opens
+   * its actions (CHAT-KEY-10).
+   */
   protected onKey(e: KeyboardEvent): void {
+    if (e.isComposing) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (isPlainEnter(e) && target?.matches('article.msg')) {
+      const entry = messageActionEntry(target);
+      if (!entry) return;
+      e.preventDefault();
+      entry.focus();
+      return;
+    }
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('article.msg'));
     const current = items.findIndex((el) => el.contains(document.activeElement));

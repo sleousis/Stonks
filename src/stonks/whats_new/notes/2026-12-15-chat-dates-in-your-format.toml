@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Chat dates in your own format"
+el = "Ημερομηνίες στη συνομιλία με τη δική σας μορφή"
+
+[body]
+en = "Dates and counts in the assistant chat now follow the display format you chose in your profile, for example 5 Dec or Dec 5. Code in an answer now reads clearly with a screen reader."
+el = "Οι ημερομηνίες και οι αριθμοί στη συνομιλία με τον βοηθό ακολουθούν πλέον τη μορφή εμφάνισης που επιλέξατε στο προφίλ σας, για παράδειγμα 5 Δεκ ή Δεκ 5. Ο κώδικας σε μια απάντηση διαβάζεται πλέον καθαρά με αναγνώστη οθόνης."

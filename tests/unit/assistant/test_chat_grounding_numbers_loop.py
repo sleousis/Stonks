@@ -54,6 +54,33 @@ def _turn(h, cid: str, text: str) -> None:
     run(go)
 
 
+def _confirm_research(h, cid: str) -> dict[str, Any]:
+    """A research session is a heavy job, so it waits on a confirm card
+    (CHAT-GENUI-21): confirm it as the app does, then return the arguments
+    the tool ran with."""
+    assert h.bridge.calls == []
+    [card] = h.store.open_interrupts(cid)
+    assert card.payload["tool"] == "start_research"
+    assert h.store.answer_interrupt(card.id, "answered", {"decision": "confirm", "answer": None})
+    resume = {
+        "kind": card.kind,
+        "toolCallId": card.tool_call_id,
+        "tool": card.payload["tool"],
+        "arguments": card.payload.get("arguments", {}),
+        "decision": "confirm",
+        "answer": None,
+    }
+
+    async def go():
+        async with h.runtime.serve():
+            tid, _ = h.start(cid, "", kind="resume", extra={"resume": resume})
+            await h.runtime.wait(tid)
+
+    run(go)
+    [(_, args)] = [c for c in h.bridge.calls if c[0] == "start_research"]
+    return args
+
+
 def _tool_result(h, cid: str, call_id: str) -> dict[str, Any]:
     [row] = [m for m in h.store.all_messages(cid) if m.tool_call_id == call_id]
     return json.loads(row.content)
@@ -106,7 +133,7 @@ def test_a_chat_started_research_run_uses_the_chats_model(tmp_path):
     h = harness(tmp_path, model, bridge=ResearchBridge())
     cid = h.conversation(categories=["lab"])
     _turn(h, cid, "research momentum")
-    [(_, args)] = [c for c in h.bridge.calls if c[0] == "start_research"]
+    args = _confirm_research(h, cid)
     assert args["model"] == "gemma"
 
 
@@ -116,5 +143,5 @@ def test_a_model_outside_the_catalog_leaves_the_research_default(tmp_path):
     h = harness(tmp_path, model, bridge=ResearchBridge())
     cid = h.conversation(categories=["lab"])
     _turn(h, cid, "research momentum")
-    [(_, args)] = [c for c in h.bridge.calls if c[0] == "start_research"]
+    args = _confirm_research(h, cid)
     assert "model" not in args

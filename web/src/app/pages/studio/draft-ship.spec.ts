@@ -54,7 +54,12 @@ describe('DraftShip', () => {
     el = fixture.nativeElement;
   }
 
-  afterEach(() => controller.verify());
+  const TRIAL_CHECK = '/api/studio/drafts/draft_abc123/trial-check';
+
+  afterEach(() => {
+    controller.match((r) => r.url === TRIAL_CHECK);
+    controller.verify();
+  });
 
   const registered = (status: 'shadow' | 'active') =>
     makeDraft({
@@ -91,6 +96,59 @@ describe('DraftShip', () => {
     req.flush(registered('shadow'));
     await tick();
     expect(emitted.at(-1)?.strategy_status).toBe('shadow');
+  });
+
+  it('names the stocks the daily run does not trade before the trial (REQ-FLOW-TEST-10)', async () => {
+    setup(makeDraft());
+    (await nextRequest(controller, TRIAL_CHECK)).flush({
+      n_names: 8,
+      n_untraded: 7,
+      untraded: ['A.US', 'B.US', 'C.US', 'D.US', 'E.US'],
+      n_traded_daily: 40,
+    });
+    await tick();
+    fixture.detectChanges();
+    const text = 'some of its stocks (7 of 8): A.US, B.US, C.US, D.US, E.US and 2 more.';
+    expect(el.querySelector('.untraded')?.textContent).toContain(text);
+    buttonNamed(LIFECYCLE.paper.label).click();
+    await tick();
+    expect(confirm.mock.calls[0][0].points[0]).toContain(text);
+    (await nextRequest(controller, '/api/studio/drafts/draft_abc123/register', 'POST')).flush(
+      registered('shadow'),
+    );
+    await tick();
+  });
+
+  it('says nothing when the daily run trades all of them, and asks only once shown', async () => {
+    setup(makeDraft());
+    (await nextRequest(controller, TRIAL_CHECK)).flush({
+      n_names: 2,
+      n_untraded: 0,
+      untraded: [],
+      n_traded_daily: 40,
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.untraded')).toBeNull();
+    fixture.componentRef.setInput('shown', false);
+    fixture.componentRef.setInput('draft', makeDraft({ updated_at: '2026-09-26T10:00:00Z' }));
+    fixture.detectChanges();
+    await tick(5);
+    controller.expectNone(TRIAL_CHECK);
+  });
+
+  it('on trial it says when the next run is, where signals show and how to get alerts (REQ-FLOW-TEST-9)', () => {
+    setup(registered('shadow'));
+    const lines = [...el.querySelectorAll('.after li')].map((n) => n.textContent ?? '');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('No trading run is scheduled yet.');
+    expect(lines[1]).toContain('under Results');
+    expect(lines[2]).toContain('Alerts only');
+    const links = [...el.querySelectorAll('.after a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual([
+      '/strategies/studio_rsi_dip_buyer?tab=results',
+      '/strategies/studio_rsi_dip_buyer#follow-title',
+    ]);
   });
 
   it('does nothing when the register confirmation is cancelled', async () => {

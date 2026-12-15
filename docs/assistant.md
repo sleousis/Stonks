@@ -57,6 +57,23 @@ flowchart LR
 - It reads option chains, payoffs and the engine's status. It cannot place an
   option order, change an approval level, or start or stop the engine.
 
+## Tools and categories
+
+- A chat starts with about twenty tools. The rest sit in categories the
+  model turns on when it needs them, or finds with its tool search. With many
+  categories on, one request keeps the newest ones and stays under 45 tool
+  schemas. An older category comes back when it is turned on again.
+- Read tools join a category from their MCP annotations and toolset: a tool
+  marked read only, and not destructive, in a toolset such as universes,
+  screener, factors or calendars is reachable with no list to edit. Writes
+  never join that way. Each write the chat offers is reviewed for what an
+  admin could reach with it, and every write outside the research writes asks
+  you first.
+- The tool list is built once per process and shared. Its version, a hash of
+  the tools and their annotations, is recorded with every turn.
+- `search_my_chats` searches your own earlier chats and gives a link to each
+  match, so an answer can point you to where you talked about something.
+
 ## Honest answers
 
 - An answer that says something was started, created or is running is
@@ -134,6 +151,38 @@ failed switch says why in plain words. A slow load is never cut off: on a
 busy disk a large model can take minutes, and the load goes on until it is
 done. See
 [operations.md](operations.md#model-switching) for every failure case.
+
+When a load runs out of memory while another program (a game, for example)
+holds GPU memory, the chat says "The GPU is busy with another program" and
+counts down to one more try. No other model loads into the full GPU before
+then. This needs `nvidia-smi` on the machine that runs the model server, and
+a model server on the same machine as Stonks. A chat whose model was removed
+from the server answers with the default model and says so.
+
+A busy data store during a tool call is tried once more after half a
+second. If it is still busy, the tool row says "Data store busy, try again"
+and the answer goes on.
+
+When you come back to a chat, one short line for each thing that happened
+since you last looked sits where you left: an answer that finished or
+failed, a suggested order that expired or was approved or rejected
+elsewhere, a lab run the chat started that ended, and a trading halt that
+covers you. The chat counts as seen while it is open in a visible tab.
+
+## Languages
+
+- The console, the chat included, is in English and Greek. Each person
+  picks one in Profile (owner decision QUAL10).
+- The model answers in the language you write in, whatever the console
+  language. Tickers, tool names and figures stay as they are.
+- An answer in another language than the console's carries a `lang`
+  attribute when the chat can tell the language, so a screen reader reads
+  it with the right voice. It tells only clear cases: Greek, Japanese,
+  Korean, Chinese, Thai, Hebrew, Armenian and Georgian by their script, and
+  English by its common words.
+- The chat's own words, cards and widget titles follow the console
+  language. Tool labels come from the server catalogue and stay in
+  English.
 
 ## Your data
 

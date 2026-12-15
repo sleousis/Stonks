@@ -6,7 +6,7 @@ import { COPY } from '../copy';
 import { dayMonth } from '../message-time';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { t } from '../../../../core/i18n/translate';
-import { personZone } from '../../../../core/format/format';
+import { activeFormat, personZone } from '../../../../core/format/format';
 
 export interface AnswerInfoView {
   lines: string[];
@@ -32,7 +32,8 @@ export function shapedBy(f: AnswerFacts | null): string[] {
   const speed: string[] = [];
   if (f.tokensPerSecond) speed.push(t('{n} tok/s', { n: Math.round(f.tokensPerSecond) }));
   if (f.firstTokenMs) speed.push(t('first token {s} s', { s: (f.firstTokenMs / 1000).toFixed(1) }));
-  if (f.totalTokens) speed.push(t('{n} tokens', { n: f.totalTokens.toLocaleString('en-GB') }));
+  if (f.totalTokens)
+    speed.push(t('{n} tokens', { n: f.totalTokens.toLocaleString(activeFormat().locale) }));
   if (speed.length) lines.push(speed.join(', '));
   return lines;
 }

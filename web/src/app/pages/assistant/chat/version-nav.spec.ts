@@ -31,6 +31,18 @@ describe('VersionNav', () => {
     expect(spy).toHaveBeenCalledWith(10);
   });
 
+  it('CHAT-A11Y-21: the arrows are shown without hover and are reached by Tab in reading order', () => {
+    const { el } = mount({ ...two, index: 1 });
+    const steps = Array.from(el.querySelectorAll<HTMLButtonElement>('button'));
+    expect(steps.map((b) => b.dataset['step'])).toEqual(['prev', 'next']);
+    for (const b of steps) expect(b.getAttribute('tabindex')).not.toBe('-1');
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n');
+    expect(css).not.toMatch(/:hover[^{]*\.nav\b/);
+    expect(css).not.toMatch(/\.nav[^{]*\{[^}]*(opacity:\s*0[;\s]|visibility:\s*hidden)/);
+  });
+
   it('CHAT-MSG-5: regenerated answers keep every version, named "Version 2 of 3"', () => {
     const { el } = mount({
       messageId: 21,
