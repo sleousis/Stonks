@@ -49,6 +49,26 @@ describe('HttpPushSubscriptionApi', () => {
     await done;
   });
 
+  it('names the subscription a new one replaces (REQ-NOTIF-PUSH-13)', async () => {
+    const done = api.save(
+      { endpoint: 'https://fcm.googleapis.com/new', keys: { p256dh: 'p', auth: 'a' } },
+      'Chrome',
+      'https://fcm.googleapis.com/old',
+    );
+    const req = await nextRequest(controller, '/api/push/subscriptions', 'POST');
+    expect(req.request.body.replaces_endpoint).toBe('https://fcm.googleapis.com/old');
+    req.flush({ id: 'psh_2', endpoint_host: 'fcm.googleapis.com', failure_count: 0 });
+    await done;
+  });
+
+  it('asks where this browser stands, with the endpoint in the body', async () => {
+    const standing = api.status('https://fcm.googleapis.com/x');
+    const req = await nextRequest(controller, '/api/push/subscriptions/status', 'POST');
+    expect(req.request.body).toEqual({ endpoint: 'https://fcm.googleapis.com/x' });
+    req.flush({ state: 'revoked', reason: 'gone', resubscribe: true });
+    expect(await standing).toEqual({ state: 'revoked', reason: 'gone', resubscribe: true });
+  });
+
   it('removes a subscription by endpoint', async () => {
     const done = api.remove('https://fcm.googleapis.com/x');
     const req = await nextRequest(controller, '/api/push/subscriptions', 'DELETE');

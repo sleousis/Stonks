@@ -220,6 +220,36 @@ def test_webhook_channel_posts_minimal_body():
     assert call["json"]["fields"] == {"category": "order", "deep_link": "/orders"}
 
 
+def test_webhook_body_is_the_documented_versioned_schema():
+    """REQ-NOTIF-MAIL-6: domain fields at the top, a schema name and version,
+    and nothing else but the one-line text chat tools read."""
+    from stonks.notify.webhook import WEBHOOK_SCHEMA, WEBHOOK_SCHEMA_VERSION
+
+    session = _Session()
+    WebhookChannel(session=session, resolver=PUBLIC).send(_message(), URL)
+    body = session.calls[0]["json"]
+    assert body["schema"] == WEBHOOK_SCHEMA == "stonks.notification"
+    assert body["schema_version"] == WEBHOOK_SCHEMA_VERSION == 1
+    assert body["category"] == "order"
+    assert body["level"] == _message().level
+    assert body["title"] == "Order rejected"
+    assert body["body"] == _message().body
+    assert body["deep_link"] == "/orders"
+    # Version 1 keeps the earlier names, so a receiver written for them still works.
+    assert body["message"] == body["body"]
+    assert body["fields"] == {"category": "order", "deep_link": "/orders"}
+    expected = {"schema", "schema_version", "category", "level", "title", "body", "deep_link"}
+    assert set(body) == expected | {"message", "fields", "text"}
+
+
+def test_the_webhook_schema_is_documented():
+    from pathlib import Path
+
+    doc = (Path(__file__).parents[2] / "docs" / "notifications-webhook.md").read_text("utf-8")
+    for name in ("schema", "schema_version", "category", "level", "title", "body", "deep_link"):
+        assert f"`{name}`" in doc
+
+
 @pytest.mark.parametrize(
     ("status", "outcome"), [(500, "retry"), (429, "retry"), (404, "dead"), (400, "dead")]
 )

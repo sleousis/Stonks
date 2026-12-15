@@ -316,6 +316,24 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Notifications given up'),
     meaning: msg('Alerts that could not be delivered in the last 24 hours, by channel.'),
   },
+  notification_channel_push: {
+    title: msg('Push notifications'),
+    meaning: msg('Whether this server can send alerts to browsers and installed apps.'),
+  },
+  notification_channel_email: {
+    title: msg('Alert email'),
+    meaning: msg('Whether this server can send alerts by email.'),
+  },
+  notification_channel_telegram: {
+    title: msg('Telegram'),
+    meaning: msg('Whether this server can send alerts to Telegram, and Telegram accepts its bot.'),
+  },
+  notification_push_old_key: {
+    title: msg('Devices on an old push key'),
+    meaning: msg(
+      'Devices that signed up for push before the server key changed. Each moves to the new key the next time it opens Stonks.',
+    ),
+  },
 };
 
 /** Human names for the run checks (kept for older callers). */
@@ -537,6 +555,21 @@ export function plainDetail(check: HealthCheckView): string {
       if (d === 'no delivery worker has run here yet') return t('It has not run here yet.');
       if ((m = /^a delivery worker last ran at (.*)$/.exec(d))) {
         return t('It last ran at {when}.', { when: m[1] });
+      }
+      break;
+    case 'notification_channel_push':
+    case 'notification_channel_email':
+    case 'notification_channel_telegram':
+      if (d === 'keys set' || d === 'mail server set' || d === 'bot token set') return t('Ready.');
+      break;
+    case 'notification_push_old_key':
+      if (d === 'none') return t('None.');
+      if ((m = /^(\d+) devices? on an old push key/.exec(d))) {
+        return plural(
+          Number(m[1]),
+          '{n} device moves to the new key on its next visit.',
+          '{n} devices move to the new key on their next visit.',
+        );
       }
       break;
     case 'notification_dead':

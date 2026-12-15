@@ -21119,6 +21119,32 @@ export type PushKeys = {
 };
 
 /**
+ * PushStatusView
+ *
+ * Where this browser's subscription stands (REQ-NOTIF-PUSH-11).
+ */
+export type PushStatusView = {
+    /**
+     * Reason
+     *
+     * Why it was turned off: user, gone, failures or replaced.
+     */
+    reason?: string | null;
+    /**
+     * Resubscribe
+     *
+     * The server turned it off (gone or failures), so offer a one-tap re-subscribe.
+     */
+    resubscribe: boolean;
+    /**
+     * State
+     *
+     * live: push reaches this browser. revoked: turned off. unknown: not on file for you.
+     */
+    state: 'live' | 'revoked' | 'unknown';
+};
+
+/**
  * PushSubscriptionRequest
  *
  * The browser's ``PushSubscription.toJSON()`` plus its user agent.
@@ -21133,6 +21159,12 @@ export type PushSubscriptionRequest = {
      */
     expirationTime?: number | null;
     keys: PushKeys;
+    /**
+     * Replaces Endpoint
+     *
+     * This browser's earlier subscription, made with an older server key. It is retired (REQ-NOTIF-PUSH-13).
+     */
+    replaces_endpoint?: string | null;
     /**
      * User Agent
      */
@@ -28021,6 +28053,12 @@ export type TelegramLinkView = {
      * The server answers commands ([telegram].enabled).
      */
     bot_enabled: boolean;
+    /**
+     * Bot Refused
+     *
+     * Telegram refused the server's bot token, so nothing is sent until an admin sets a working one (REQ-NOTIF-TG-14).
+     */
+    bot_refused?: boolean;
     /**
      * Bot Username
      */
@@ -52795,6 +52833,47 @@ export type CreatePushSubscriptionResponses = {
 };
 
 export type CreatePushSubscriptionResponse = CreatePushSubscriptionResponses[keyof CreatePushSubscriptionResponses];
+
+export type GetPushSubscriptionStatusData = {
+    body: PushUnsubscribeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/push/subscriptions/status';
+};
+
+export type GetPushSubscriptionStatusErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPushSubscriptionStatusError = GetPushSubscriptionStatusErrors[keyof GetPushSubscriptionStatusErrors];
+
+export type GetPushSubscriptionStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: PushStatusView;
+};
+
+export type GetPushSubscriptionStatusResponse = GetPushSubscriptionStatusResponses[keyof GetPushSubscriptionStatusResponses];
 
 export type DeletePushDeviceData = {
     body?: never;

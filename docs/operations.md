@@ -329,6 +329,8 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `notification_backlog` (Notifications waiting) | A notification has been due for more than N minutes. Rows held by quiet hours or a retry are not due yet. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_worker` (Notification sender) | No delivery worker ran for N minutes. A warning while nothing waits, and fine on a machine where none ever ran and nothing waits. It never opens a halt. | `delivery_waiting_minutes` (5) |
 | `notification_dead` (Notifications given up) | A delivery went dead in the last 24 hours, counted per channel. Always a warning. | none |
+| `notification_channel_push`, `notification_channel_email`, `notification_channel_telegram` (Push notifications, Alert email, Telegram) | The install cannot send on that channel: no VAPID keys (or keys that are not a pair), no SMTP host and sender, no bot token, or a bot token Telegram refused. Always a warning: an install may run on the in-app feed alone (REQ-NOTIF-OPS-6). | environment |
+| `notification_push_old_key` (Devices on an old push key) | Live push devices still subscribed with an older VAPID public key. Each moves to the new key without a prompt the next time it opens the console. Always a warning (REQ-NOTIF-PUSH-13). | none |
 | `lake_open` (Market data file) | DuckDB cannot open the lake file. The detail names the file and why: damaged, written by a newer DuckDB, or held by another process. It opens the operational halt, and while it fails no halt clears, since nobody can say the data is fresh. The checks that read the lake are left out until it opens. | none |
 | `backfill_stalled` (Backfill is moving) | A running backfill stored nothing for more than N minutes, waits on purpose (the budget reset) left out. It never opens the operational halt. See [backfill.md](backfill.md#when-it-stalls). | `stalled_backfill_minutes` (90) |
 | `data_job:<job>` (Scheduled update) | A scheduled data job (prices, metadata, universes, calendars, borrow) last succeeded more than N days ago, or its newest run failed. A warning: it never makes the report unhealthy. The watchdog sends the alert for a missed run. The Data page shows the same ages (`GET /api/data/jobs`). | `max_data_job_age_days` (4) |
@@ -779,7 +781,9 @@ uv run python -m stonks.notify test --user you@example.com
 uv run python -m stonks.notify deliver                  # one delivery pass
 ```
 
-Set `STONKS_VAPID_PUBLIC_KEY`, `STONKS_VAPID_PRIVATE_KEY` and `STONKS_VAPID_SUBJECT` (a `mailto:` or `https:` contact) as secrets. Email is optional (`STONKS_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_FROM`, `_SECURITY`). Rotating the VAPID pair makes every user re-enable push.
+Set `STONKS_VAPID_PUBLIC_KEY`, `STONKS_VAPID_PRIVATE_KEY` and `STONKS_VAPID_SUBJECT` (a `mailto:` or `https:` contact) as secrets. Email is optional (`STONKS_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_FROM`, `_SECURITY`). Rotating the VAPID pair needs no action from anyone: each subscription records the key it was made with, nothing is queued for a device on the old key, and the next time that device opens the console it moves to the new key without a prompt (the permission stands). The `notification_push_old_key` health check counts the devices still to move (REQ-NOTIF-PUSH-13).
+
+When the server turns a device off (the push service says it is gone, or deliveries kept failing), the console offers one tap to turn it on again on that device's next visit. When the browser blocks notifications, the console says how to unblock them in that browser and never asks by itself (REQ-NOTIF-PUSH-11, REQ-NOTIF-PUSH-12).
 
 The scheduler runs the delivery worker, and `stonks serve` runs it while no scheduler does (`[notify] deliver_in_serve`, see [the scheduler](#scheduler)). With `deliver_in_serve = "off"` and no scheduler, run `deliver` every minute from cron or a timer. The console's install and push opt-in are described in [ui.md](ui.md#install-and-notifications-pwa).
 
@@ -817,6 +821,8 @@ Hide money amounts in Telegram answers too is one switch per person in the alert
 The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
 
 ### Signed webhooks
+
+The request body is a documented, versioned schema: see [notifications-webhook.md](notifications-webhook.md).
 
 Setting your webhook makes a signing secret, shown once (Alert settings, More channels). New signing secret makes another and retires the old one. Each request carries `X-Stonks-Signature-256: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed by the secret. Check it on the raw bytes before parsing:
 
@@ -947,6 +953,10 @@ uv run stonks telegram poll [--once]    # run the bot in the foreground instead 
 Commands in a linked private chat: `/status` (halts, last tick, portfolio value), `/today` (orders, fills and P&L change today), `/positions [portfolio_id]`, `/signals` (latest signals of the strategies you follow), `/kill` (stops new orders on all your portfolios after you type `KILL ALL`), `/unlink` and `/help`. Resuming after the kill switch is only possible in the web app. Group chats are refused.
 
 Run only one poller per bot token. Do not run `stonks telegram poll` while `stonks serve` has the bot enabled.
+
+Linking says, in the chat and on the link screen, that bot chats are not end-to-end encrypted and that `/positions` and `/today` show holdings and P&L there (REQ-NOTIF-TG-10). A pending `/kill` lives in memory: after a restart, `KILL ALL` with nothing pending answers "Send /kill again" and stops nothing (REQ-NOTIF-TG-12).
+
+When Telegram answers 401, it refused the bot token itself. Stonks marks that token as refused (a hash, never the token), sends one system alert to admins, stops Telegram sends, shows "Telegram is unavailable" on the link screen and warns on the Health page. A new token clears it at once, after a restart (REQ-NOTIF-TG-14).
 
 Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks through linking it and keeping signal alerts on Telegram only. Without the token Alert settings does not offer Telegram, and a linked chat counts as alerts on in Get set up.
 

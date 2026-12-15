@@ -38449,6 +38449,44 @@
         "title": "PushKeys",
         "type": "object"
       },
+      "PushStatusView": {
+        "description": "Where this browser's subscription stands (REQ-NOTIF-PUSH-11).",
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was turned off: user, gone, failures or replaced.",
+            "title": "Reason"
+          },
+          "resubscribe": {
+            "description": "The server turned it off (gone or failures), so offer a one-tap re-subscribe.",
+            "title": "Resubscribe",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "live: push reaches this browser. revoked: turned off. unknown: not on file for you.",
+            "enum": [
+              "live",
+              "revoked",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "resubscribe"
+        ],
+        "title": "PushStatusView",
+        "type": "object"
+      },
       "PushSubscriptionRequest": {
         "description": "The browser's ``PushSubscription.toJSON()`` plus its user agent.",
         "properties": {
@@ -38471,6 +38509,19 @@
           },
           "keys": {
             "$ref": "#/components/schemas/PushKeys"
+          },
+          "replaces_endpoint": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This browser's earlier subscription, made with an older server key. It is retired (REQ-NOTIF-PUSH-13).",
+            "title": "Replaces Endpoint"
           },
           "user_agent": {
             "anyOf": [
@@ -51337,6 +51388,12 @@
           "bot_enabled": {
             "description": "The server answers commands ([telegram].enabled).",
             "title": "Bot Enabled",
+            "type": "boolean"
+          },
+          "bot_refused": {
+            "default": false,
+            "description": "Telegram refused the server's bot token, so nothing is sent until an admin sets a working one (REQ-NOTIF-TG-14).",
+            "title": "Bot Refused",
             "type": "boolean"
           },
           "bot_username": {
@@ -100982,6 +101039,94 @@
           "push"
         ],
         "x-permission": "notifications.self"
+      }
+    },
+    "/api/push/subscriptions/status": {
+      "post": {
+        "description": "Where this browser's subscription stands. The console asks on each\nvisit and offers a one-tap re-subscribe when the server turned the\ndevice off (REQ-NOTIF-PUSH-11). The endpoint goes in the body, never\nthe address, because it is a capability URL.",
+        "operationId": "getPushSubscriptionStatus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushUnsubscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushStatusView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Push Subscription Status",
+        "tags": [
+          "push"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/push/subscriptions/{device_id}": {

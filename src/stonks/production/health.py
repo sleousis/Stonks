@@ -152,6 +152,7 @@ def check_health(
         )
     checks.extend(_ops_checks(state, config, now, settings))
     checks.extend(_guard("notification_delivery", lambda: _deliveries(state, config, now)))
+    checks.extend(_guard("notification_channels", lambda: _notify_channels(state, settings)))
     if settings is not None:
         checks.extend(_guard("local_backup", lambda: [local_backup_check(settings, now, state)]))
     if settings is not None and settings.backup.offsite.enabled:
@@ -402,6 +403,18 @@ def _deliveries(state: SqliteState, config: HealthConfig, now: datetime) -> list
             warning=True,
         ),
     ]
+
+
+def _notify_channels(state: SqliteState, settings: Any | None) -> list[HealthCheck]:
+    """Which outside channels can send (REQ-NOTIF-OPS-6): ``settings.notify``
+    when it is set, else the environment, as the delivery worker reads it."""
+    from stonks.notify.settings import NotifySettings
+    from stonks.production.channel_checks import notify_channel_checks
+
+    notify = getattr(settings, "notify", None)
+    if not isinstance(notify, NotifySettings):
+        notify = NotifySettings.from_env()
+    return notify_channel_checks(state, notify)
 
 
 def _guard(name: str, fn: Callable[[], list[HealthCheck]]) -> list[HealthCheck]:

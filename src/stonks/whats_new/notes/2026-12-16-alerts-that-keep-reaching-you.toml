@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "Alerts that keep reaching you"
+el = "Ειδοποιήσεις που συνεχίζουν να σας βρίσκουν"
+
+[body]
+en = "If alerts stop reaching a phone or browser, Stonks now offers to turn them on again with one tap. If your browser blocks them, it shows how to allow them for that browser. The Telegram setup also reminds you that answers about your holdings appear in that chat."
+el = "Αν οι ειδοποιήσεις σταματήσουν να φτάνουν σε ένα κινητό ή φυλλομετρητή, το Stonks σας προτείνει πλέον να τις ενεργοποιήσετε ξανά με ένα πάτημα. Αν ο φυλλομετρητής σας τις μπλοκάρει, σας δείχνει πώς να τις επιτρέψετε σε αυτόν. Η ρύθμιση του Telegram σας θυμίζει επίσης ότι οι απαντήσεις για τις συμμετοχές σας εμφανίζονται σε εκείνη τη συνομιλία."

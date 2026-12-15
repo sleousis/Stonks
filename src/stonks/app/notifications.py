@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -52,6 +53,12 @@ class PushSubscriptionRequest(BaseModel):
     keys: PushKeys
     expirationTime: float | None = None  # the browser's field name
     user_agent: str | None = Field(default=None, max_length=USER_AGENT_MAX)
+    replaces_endpoint: str | None = Field(
+        default=None,
+        max_length=ENDPOINT_MAX,
+        description="This browser's earlier subscription, made with an older server key."
+        " It is retired (REQ-NOTIF-PUSH-13).",
+    )
 
 
 class PushUnsubscribeRequest(BaseModel):
@@ -152,6 +159,21 @@ class DigestUpdate(BaseModel):
 class VapidKeyView(BaseModel):
     #: base64url VAPID public key, or null when the server can't send Web Push.
     public_key: str | None
+
+
+class PushStatusView(BaseModel):
+    """Where this browser's subscription stands (REQ-NOTIF-PUSH-11)."""
+
+    state: Literal["live", "revoked", "unknown"] = Field(
+        description="live: push reaches this browser. revoked: turned off. unknown: not on"
+        " file for you."
+    )
+    reason: str | None = Field(
+        default=None, description="Why it was turned off: user, gone, failures or replaced."
+    )
+    resubscribe: bool = Field(
+        description="The server turned it off (gone or failures), so offer a one-tap re-subscribe."
+    )
 
 
 class PushDeviceView(BaseModel):
@@ -427,8 +449,15 @@ class NotificationsAppService:
                 auth=request.keys.auth,
                 user_agent=request.user_agent,
                 settings=self.settings.outbox,
+                vapid_key=vapid_public_key(self.settings),
+                replaces_endpoint=request.replaces_endpoint,
             )
         return _device(device)
+
+    def push_status(self, scope: Scope, endpoint: str) -> PushStatusView:
+        with self._state() as state:
+            found = notify.push_subscription_standing(state, scope, endpoint)
+        return PushStatusView(state=found.state, reason=found.reason, resubscribe=found.resubscribe)
 
     def unsubscribe(self, scope: Scope, endpoint: str) -> None:
         with self._state() as state:

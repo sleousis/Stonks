@@ -60,6 +60,7 @@ import { StatusPill } from './status-pill';
                   | t
               }}
             </p>
+            <p class="hint unblock">{{ svc.unblockHint() }}</p>
           }
           @default {
             @switch (svc.push()) {
@@ -86,16 +87,33 @@ import { StatusPill } from './status-pill';
                 </p>
               }
               @default {
-                <button
-                  type="button"
-                  class="btn btn-primary"
-                  [disabled]="svc.busy()"
-                  [attr.aria-busy]="svc.busy()"
-                  (click)="svc.enable()"
-                >
-                  {{ svc.busy() ? ('Asking…' | t) : ('Turn on notifications' | t) }}
-                </button>
-                <p class="hint">{{ 'Your browser will ask to confirm.' | t }}</p>
+                @if (svc.revoked()) {
+                  <p class="note warn">
+                    {{
+                      'Notifications stopped reaching this device. Turn them on again with one tap.'
+                        | t
+                    }}
+                  </p>
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    [disabled]="svc.busy()"
+                    (click)="svc.resubscribe()"
+                  >
+                    {{ 'Turn on again' | t }}
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    [disabled]="svc.busy()"
+                    [attr.aria-busy]="svc.busy()"
+                    (click)="svc.enable()"
+                  >
+                    {{ svc.busy() ? ('Asking…' | t) : ('Turn on notifications' | t) }}
+                  </button>
+                  <p class="hint">{{ 'Your browser will ask to confirm.' | t }}</p>
+                }
               }
             }
           }
@@ -147,6 +165,11 @@ import { StatusPill } from './status-pill';
       margin-top: calc(-1 * var(--space-2));
       font-size: var(--text-xs);
       color: var(--muted);
+    }
+    .hint.unblock {
+      max-width: 70ch;
+      font-size: var(--text-sm);
+      color: var(--ink-2);
     }
   `,
 })

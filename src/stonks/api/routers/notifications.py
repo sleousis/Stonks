@@ -24,6 +24,7 @@ from stonks.app.notifications import (
     PreferencesView,
     PrivacyUpdate,
     PushDeviceView,
+    PushStatusView,
     PushSubscriptionRequest,
     PushUnsubscribeRequest,
     QuietHoursUpdate,
@@ -87,6 +88,22 @@ def create_push_subscription(
     """Register this browser (``PushSubscription.toJSON()``). The endpoint
     must be a known push service; re-registering refreshes it in place."""
     return services.notifications.subscribe(scope, body)
+
+
+@push_router.post(
+    "/subscriptions/status",
+    response_model=PushStatusView,
+    operation_id="getPushSubscriptionStatus",
+    dependencies=needs(Permission.READ),
+)
+def push_subscription_status(
+    body: PushUnsubscribeRequest, services: ServicesDep, scope: ScopeDep
+) -> PushStatusView:
+    """Where this browser's subscription stands. The console asks on each
+    visit and offers a one-tap re-subscribe when the server turned the
+    device off (REQ-NOTIF-PUSH-11). The endpoint goes in the body, never
+    the address, because it is a capability URL."""
+    return services.notifications.push_status(scope, body.endpoint)
 
 
 @push_router.delete(

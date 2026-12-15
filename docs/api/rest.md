@@ -765,6 +765,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/push/subscriptions` | List Push Subscriptions | sign-in |  | [Page_PushDeviceView_](#page_pushdeviceview_) |
 | POST | `/api/push/subscriptions` | Create Push Subscription | `notifications.self` | [PushSubscriptionRequest](#pushsubscriptionrequest) | [PushDeviceView](#pushdeviceview) |
 | DELETE | `/api/push/subscriptions` | Delete Push Subscription | `notifications.self` | [PushUnsubscribeRequest](#pushunsubscriberequest) |  |
+| POST | `/api/push/subscriptions/status` | Push Subscription Status | `data.read` | [PushUnsubscribeRequest](#pushunsubscriberequest) | [PushStatusView](#pushstatusview) |
 | DELETE | `/api/push/subscriptions/{device_id}` | Delete Push Device | `notifications.self` |  |  |
 | GET | `/api/push/vapid-key` | Vapid Key | sign-in |  | [VapidKeyView](#vapidkeyview) |
 
@@ -8696,6 +8697,16 @@ A registered browser or installed app: no endpoint, no keys.
 | `auth` | string | yes |  |
 | `p256dh` | string | yes |  |
 
+### PushStatusView
+
+Where this browser's subscription stands (REQ-NOTIF-PUSH-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string \| null | no | Why it was turned off: user, gone, failures or replaced. |
+| `resubscribe` | boolean | yes | The server turned it off (gone or failures), so offer a one-tap re-subscribe. |
+| `state` | "live" \| "revoked" \| "unknown" | yes | live: push reaches this browser. revoked: turned off. unknown: not on file for you. |
+
 ### PushSubscriptionRequest
 
 The browser's ``PushSubscription.toJSON()`` plus its user agent.
@@ -8705,6 +8716,7 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | `endpoint` | string | yes |  |
 | `expirationTime` | number \| null | no |  |
 | `keys` | [PushKeys](#pushkeys) | yes |  |
+| `replaces_endpoint` | string \| null | no | This browser's earlier subscription, made with an older server key. It is retired (REQ-NOTIF-PUSH-13). |
 | `user_agent` | string \| null | no |  |
 
 ### PushUnsubscribeRequest
@@ -11205,6 +11217,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 |-------|------|----------|-------------|
 | `bot_configured` | boolean | yes | The server has a bot token, so it can send. |
 | `bot_enabled` | boolean | yes | The server answers commands ([telegram].enabled). |
+| `bot_refused` | boolean | no | Telegram refused the server's bot token, so nothing is sent until an admin sets a working one (REQ-NOTIF-TG-14). |
 | `bot_username` | string \| null | no |  |
 | `linked` | boolean | yes |  |
 | `linked_at` | date-time \| null | no |  |

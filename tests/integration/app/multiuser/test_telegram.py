@@ -396,3 +396,55 @@ def test_today_is_the_persons_day(client, people, app, books, settings):
     api.push(1, "/today")
     bot.poll_once(timeout=0)
     assert f"Today ({(now + offset).date().isoformat()})" in api.replies(1)[-1]
+
+
+def test_a_restart_drops_a_pending_kill_and_says_send_kill_again(client, people, app, settings):
+    """REQ-NOTIF-TG-12: the confirmation lives in memory, so after a restart
+    the typed phrase fails closed with a reason."""
+    bot, api = _bot(app)
+    api.push(1, f"/link {_code(client, people, 'alice')}")
+    api.push(1, "/kill")
+    bot.poll_once(timeout=0)
+    restarted, _ = _bot(app)
+    restarted._api = api
+    api.push(1, KILL_PHRASE)
+    restarted.poll_once(timeout=0)
+    assert "Send /kill again" in api.replies(1)[-1]
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT COUNT(*) FROM risk_halts")[0][0] == 0
+
+
+def test_linking_warns_that_bot_chats_are_not_end_to_end_encrypted(client, people, app):
+    """REQ-NOTIF-TG-10."""
+    bot, api = _bot(app)
+    api.push(2, f"/link {_code(client, people, 'alice')}")
+    bot.poll_once(timeout=0)
+    reply = api.replies(2)[-1]
+    assert "not end-to-end encrypted" in reply and "/positions" in reply
+
+
+def test_a_refused_token_shows_on_the_link_screen_and_blocks_codes(client, people, app, settings):
+    """REQ-NOTIF-TG-14: the hosted poll loop meets a 401 and marks the token."""
+    from stonks.telegram.api import TelegramApiError
+
+    context = app.state.services.context
+    api = FakeTelegramApi(poll_error=TelegramApiError("getUpdates: HTTP 401", status=401))
+    hosted = HostedTelegramBot(
+        context,
+        TelegramConfig(enabled=True, poll_timeout_seconds=0, error_backoff_seconds=0.01),
+        bot=TelegramBot(api, context, TelegramConfig(poll_timeout_seconds=0)),
+    )
+    assert hosted.start() is True
+    alice = people["alice"]["headers"]
+    import time
+
+    for _ in range(300):
+        if client.get("/api/telegram/link", headers=alice).json()["bot_refused"]:
+            break
+        time.sleep(0.01)
+    hosted.stop()
+    status = client.get("/api/telegram/link", headers=alice).json()
+    assert status["bot_refused"] is True and status["bot_configured"] is True
+    allow_step_up(client.app)
+    resp = client.post("/api/telegram/link-code", headers=alice)
+    assert resp.status_code == 503 and "refused" in resp.json()["detail"]

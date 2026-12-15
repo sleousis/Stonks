@@ -7,6 +7,12 @@ Stonks sees their types.
   ``python -m stonks.notify vapid-keygen``. The public key goes to the
   browser (``applicationServerKey``); the private key stays in the
   environment (``STONKS_VAPID_PRIVATE_KEY``) and is never logged.
+- **Rotation** (REQ-NOTIF-PUSH-13). Each subscription records the public
+  key it was made with. After a key change, a device on the old key gets
+  nothing queued; on its next visit the console sees the browser's key
+  differs, re-subscribes without a prompt (the permission stands) and the
+  new subscription retires the old one. Health counts the devices left on
+  an old key.
 - **Subscriptions.** One ``push_subscriptions`` row per browser or installed
   app. The endpoint is a capability URL (anyone holding it plus the keys can
   push to the device), so it's never logged or returned in full.
@@ -187,10 +193,13 @@ class WebPushChannel(Channel):
     # ---- targets -------------------------------------------------------------
 
     def targets(self, state: SqliteState, user_id: str) -> list[str]:
+        """Live devices on this server's key. One made with an older key
+        (REQ-NOTIF-PUSH-13) would be refused, so it waits until the console
+        moves it to the new key on its next visit. NULL: not known, tried."""
         rows = state.sql(
             "SELECT id FROM push_subscriptions WHERE user_id = ? AND revoked_at IS NULL"
-            " ORDER BY created_at, id",
-            [user_id],
+            " AND (vapid_key IS NULL OR vapid_key = ?) ORDER BY created_at, id",
+            [user_id, self.public_key],
         )
         return [r["id"] for r in rows]
 
