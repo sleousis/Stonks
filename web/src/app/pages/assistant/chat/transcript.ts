@@ -15,14 +15,16 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 
+import type { Figure } from '../../../api/assistant-events';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
-import { ANNOUNCER, STATUS_PORT } from '../contracts';
+import { ANNOUNCER, type AttachmentRef, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
 import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
 import type { FeedbackChoice, MessageAction } from './message-actions';
 import { MessageAnswer } from './message-answer';
+import { ReturnLines } from './return-lines';
 import { StatusLine } from './status-line';
 import { UserMessage } from './user-message';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -71,7 +73,7 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
 @Component({
   selector: 'app-transcript',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, MessageAnswer, StatusLine, UserMessage],
+  imports: [TranslatePipe, MessageAnswer, ReturnLines, StatusLine, UserMessage],
   host: { '(keydown)': 'onKey($event)' },
   template: `
     <div
@@ -94,6 +96,9 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
             </button>
           }
         </div>
+      }
+      @if (returnAtTop()) {
+        <app-return-lines [away]="session.away()" [timeZone]="timeZone()" />
       }
       @for (m of messages(); track m.key; let i = $index) {
         <article
@@ -119,6 +124,8 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
               (retrySend)="retrySend(m)"
               (editFailed)="editFailed(m)"
               (cancelHeld)="cancelHeld(m)"
+              [earlier]="m.key !== latestUserKey()"
+              (includeAgain)="includeAgain($event)"
             />
           } @else {
             <app-message-answer
@@ -139,11 +146,17 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
               (act)="action(m, $event)"
               (feedback)="feedback(m, $event)"
               (discardOrder)="discardOrder.emit($event)"
+              (recheckOrder)="recheckOrder.emit($event)"
               (undo)="undo.emit($event)"
               (showStep)="showStep($event)"
+              (compute)="computeFigure($event)"
+              (openLink)="openLink($event)"
             />
           }
         </article>
+        @if (m.id !== null && m.id === returnAfter()) {
+          <app-return-lines [away]="session.away()" [timeZone]="timeZone()" />
+        }
       }
       @if (orphanLine()) {
         <!-- Sending, or a run whose answer has not started: the line still shows (CHAT-STREAM-4). -->
@@ -225,6 +238,7 @@ export class Transcript {
   /** The user message open for editing. */
   readonly editingId = model<number | null>(null);
   readonly discardOrder = output<string>();
+  readonly recheckOrder = output<string>();
   readonly undo = output<string>();
   /** An edit closed or was sent: focus goes back to the composer (CHAT-A11Y-4). */
   readonly focusComposer = output<void>();
@@ -243,12 +257,26 @@ export class Transcript {
     return s.messages.some((m) => m.key === key) ? key : null;
   });
   protected readonly watchedRunId = computed(() => this.state().watchedRunId);
+  /** The last message you saw: the return lines sit after it (CHAT-FAIL-25). */
+  protected readonly returnAfter = computed(() => {
+    const away = this.session.away();
+    const id = away?.afterMessageId ?? null;
+    return id !== null && this.messages().some((m) => m.id === id) ? id : null;
+  });
+  /** You left before the first message shown: the lines go first. */
+  protected readonly returnAtTop = computed(
+    () => !!this.session.away()?.items?.length && this.returnAfter() === null,
+  );
   /** Sending, or running with no answer yet: the line shows at the end of the log. */
   protected readonly orphanLine = computed(() => {
     const s = this.state();
     if (s.run) return this.liveKey() === null;
     return s.messages.some((m) => m.local === 'sending');
   });
+  /** Your newest message, sent or not: the only one whose images the model sees (CHAT-ATT-12). */
+  protected readonly latestUserKey = computed(
+    () => [...this.messages()].reverse().find((m) => m.role === 'user')?.key ?? null,
+  );
   private readonly lastUser = computed(
     () => [...this.messages()].reverse().find((m) => m.role === 'user' && m.id !== null) ?? null,
   );
@@ -289,6 +317,12 @@ export class Transcript {
     }
     this.editingId.set(m.id);
     this.announcer.announce(COPY['C-A11Y-17']);
+  }
+
+  /** Include again: the files go back in the composer for the next message (CHAT-ATT-12). */
+  includeAgain(refs: readonly AttachmentRef[]): void {
+    this.session.includeAgain(refs);
+    this.focusComposer.emit();
   }
 
   /** Up in an empty composer: edit your last message (CHAT-QUEUE-5). */
@@ -431,6 +465,20 @@ export class Transcript {
 
   protected feedback(m: ChatMessage, f: FeedbackChoice): void {
     if (m.id !== null) void this.session.feedback(m.id, f.rating, f.note, f.share ?? false);
+  }
+
+  /** "Compute it": ask the assistant to work the figure out from Stonks data (CHAT-GRND-15). */
+  protected computeFigure(f: Figure): void {
+    void this.session.send({
+      text: COPY['C-GRND-18'](f.text),
+      attachmentIds: [],
+      contextRefs: [],
+    });
+  }
+
+  /** "See why" on a data-quality mark: the page that shows the reason (CHAT-GRND-17). */
+  protected openLink(link: string): void {
+    if (link.startsWith('/')) void this.router?.navigateByUrl(link);
   }
 
   protected showStep(toolCallId: string): void {

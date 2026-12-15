@@ -9,7 +9,7 @@ strategy; both sides only know the Protocol.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -167,6 +167,23 @@ class SurvivalReport:
     #: JSON-safe. ``SurvivalSuite`` fills it from the built test when the
     #: test leaves it empty.
     options: Mapping[str, Any] = field(default_factory=dict[str, Any])
+    #: The test has no question to answer for this strategy (overfitting odds
+    #: with one setting, REQ-FLOW-HONEST-17). Such a report neither passes nor
+    #: fails: :func:`survived` leaves it out, and every count of passed tests
+    #: does too. ``passed`` is True then, so it never reads as a failure.
+    not_needed: bool = False
+
+
+def needed(reports: Iterable[SurvivalReport]) -> list[SurvivalReport]:
+    """The reports that judged something: all but the "not needed" ones."""
+    return [r for r in reports if not r.not_needed]
+
+
+def survived(reports: Iterable[SurvivalReport]) -> bool:
+    """Whether the strategy passed every test that judged it. No such test
+    means nothing was shown, so it did not (RS-39)."""
+    judged = needed(reports)
+    return bool(judged) and all(r.passed for r in judged)
 
 
 @runtime_checkable
