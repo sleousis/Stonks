@@ -654,6 +654,12 @@ class ChatStore:
             raise TurnBusy(owner_id) from exc
         return tid
 
+    def update_turn_model(self, turn_id: str, model: str) -> None:
+        """The model that really answered, when a model asked for one turn
+        was not installed and the chat's own answered (CHAT-MSG-9)."""
+        with self._open() as state:
+            state.execute("UPDATE assistant_turns SET model = ? WHERE id = ?", [model, turn_id])
+
     def finish_turn(
         self,
         turn_id: str,

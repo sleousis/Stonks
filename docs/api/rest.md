@@ -9222,6 +9222,7 @@ Where one person stands on the way to real money.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clientMessageId` | string | yes |  |
+| `model` | string \| null | no |  |
 | `withdrawDraftIds` | list[string] | no |  |
 
 ### ReleaseRef

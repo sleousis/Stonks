@@ -219,6 +219,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         self.risk_check: Callable[[Principal, str], dict[str, Any] | None] | None = None
         self._principals: dict[str, Principal] = {}
         self._streams: dict[str, int] = {}
+        #: Chat id to (turn id, model) for a turn that asked for another
+        #: model (CHAT-MSG-9). One entry per chat at most.
+        self._turn_models: dict[str, tuple[str, str]] = {}
         #: Tests put a fake model server here (``httpx2.MockTransport``).
         self.transport: Any = None
         self._provider_cache: tuple[str, str, float] | None = None
@@ -242,12 +245,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         if len(ids) > most:
             raise ChatError(f"Only {most} files per message.", code="invalid", status=422)
 
-    def config_for(self, conv: ConversationRow | None) -> AssistantConfig:
-        """The config for one chat: its picked model (CHAT-MODEL-9), else the
+    def config_for(self, conv: ConversationRow | None, model: str | None = None) -> AssistantConfig:
+        """The config for one chat: ``model`` when one turn asked for another
+        (CHAT-MSG-9), else its picked model (CHAT-MODEL-9), else the
         default. A model gone from the catalog falls back to the default, and
         an admin lock wins (CHAT-MODEL-38)."""
         cfg = self.config
-        model = conv.model if conv is not None else None
+        model = model or (conv.model if conv is not None else None)
         if not model or cfg.find(model) is None:
             return cfg
         return cfg.for_turn(model)
@@ -271,7 +275,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         chat's model loads and sees each phase (CHAT-MODEL-3). Off for a test
         model or transport, or when no slot manages the server."""
         conv = self.store.conversation(conversation_id) if conversation_id else None
-        cfg = self.config_for(conv)
+        cfg = self.config_for(conv, self._turn_model(conversation_id))
         slot = self._managing_slot(cfg)
         if slot is None:
             yield
@@ -280,6 +284,20 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
         async with slot_gate(slot, cfg.default_spec.model, owner_id, emit):
             yield
+
+    def _turn_model(self, conversation_id: str | None) -> str | None:
+        """The model the running turn of this chat asked for, when it asked
+        for another one (CHAT-MSG-9). Only that turn uses it: a later turn
+        finds a different running id and gets the chat's own model."""
+        if not conversation_id:
+            return None
+        asked = self._turn_models.get(conversation_id)
+        if asked is None:
+            return None
+        running = self.store.running_in(conversation_id)
+        if running is None or running.id != asked[0]:
+            return None
+        return asked[1]
 
     def _managing_slot(self, cfg: AssistantConfig) -> Any:
         """The model slot when it manages this server's loads, else None
@@ -1406,7 +1424,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         parent_turn_id: str | None = None,
         **extra: Any,
     ) -> TurnAccepted:
-        """Start a follow-up run (retry, continue, resume, ...)."""
+        """Start a follow-up run (retry, continue, resume, ...). ``model`` in
+        ``extra`` runs this one turn on another model (CHAT-MSG-9)."""
         self._configured()
         self._running_runtime()
         try:
@@ -1415,7 +1434,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 principal.user_id,
                 kind=kind,
                 user_message_id=user_message_id,
-                model=self.config_for(conv).model_name,
+                model=self.config_for(conv, extra.get("model")).model_name,
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
@@ -1428,6 +1447,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 code="busy",
                 status=409,
             ) from None
+        if extra.get("model"):
+            self._turn_models[conv.id] = (turn_id, extra["model"])
+        else:
+            self._turn_models.pop(conv.id, None)
         self._launch(
             principal,
             conv.id,
@@ -1471,7 +1494,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         principal = self._current_principal(plan.extra["principal"])
         conv = self.store.conversation(plan.conversation_id)
         assert conv is not None
-        cfg = self.config_for(conv)
+        asked = plan.extra.get("model")
+        cfg = self.config_for(conv, asked)
         cfg = slow_mode(cfg, self._placement(cfg))
         with self._ctx.state() as state:
             gate = guard.gate_for(
@@ -1483,11 +1507,16 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             )
         bridge = self._bridge(principal)
         info = await self._model_info(cfg.model_name)
-        if _choice_not_installed(conv.model, cfg, self.config, info):
+        if _choice_not_installed(asked or conv.model, cfg, self.config, info):
             # the chat's model left the server: the default answers, and the
-            # transcript says so (CHAT-FAIL-24)
+            # transcript says so (CHAT-FAIL-24). A model asked for one answer
+            # only (CHAT-MSG-9) leaves the chat's own choice alone.
             requested = cfg.default_spec.label
-            self.store.update(conv.id, model=None)
+            if asked:
+                self._turn_models.pop(conv.id, None)
+                self.store.update_turn_model(plan.turn_id, self.config_for(conv).model_name)
+            else:
+                self.store.update(conv.id, model=None)
             conv = self.store.conversation(plan.conversation_id) or conv
             cfg = self.config_for(conv)
             info = await self._model_info(cfg.model_name)
@@ -1641,6 +1670,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         emit: Callable[[ChatEvent], None],
     ) -> None:
         """Keep the turn's ending and changes on its last assistant message."""
+        asked = self._turn_models.get(plan.conversation_id)
+        if asked is not None and asked[0] == plan.turn_id:
+            del self._turn_models[plan.conversation_id]  # CHAT-MSG-9: that one turn only
         if ending == PAUSED_UPDATE:
             return  # the second half, after the update, writes them once
         mid = state.text_message_id or state.step_message_id
@@ -1795,6 +1827,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             raise ChatError("No such answer.", code="not_found", status=404)
         conv = self._owned(principal, message.conversation_id)
         user_id = self._user_message_of(message)
+        model = self._regenerate_model(body.model)
         return self._begin(
             principal,
             conv,
@@ -1802,7 +1835,23 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             user_message_id=user_id,
             parent_id=user_id,
             parent_turn_id=message.turn_id,
+            model=model,
         )
+
+    def _regenerate_model(self, asked: str | None) -> str | None:
+        """Another model for one answer version (CHAT-MSG-9): a catalog id,
+        refused while an admin keeps every chat on the default (CHAT-MODEL-38)."""
+        if asked is None:
+            return None
+        model = self._catalog_id(asked)
+        cfg = self.config
+        if cfg.lock_to_default and model != cfg.default_spec.id:
+            raise ChatError(
+                f"Your admin set {cfg.default_spec.label} for all chats.",
+                code="locked",
+                status=409,
+            )
+        return model
 
     def _user_message_of(self, message: MessageRow) -> int | None:
         if message.turn_id:

@@ -174,3 +174,24 @@ def split_text(text: str) -> tuple[str, str, list[str]]:
     visible = "".join(p.text for p in pieces if p.kind == "text")
     reasoning = "".join(p.text for p in pieces if p.kind == "reasoning")
     return visible, reasoning, list(splitter.blocks)
+
+
+#: Longest a model-written title or label may be (CHAT-MSG-12).
+LABEL_MAX = 80
+
+_IMAGE_OR_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_TAG = re.compile(r"<[^>]*>")
+_MARKS = re.compile(r"[*_`#>~|\[\]\"]+")
+
+
+def plain_label(text: str, limit: int = LABEL_MAX) -> str:
+    """A model-written title or label as plain words (CHAT-MSG-12): links
+    and images keep only their text, HTML tags and markdown marks go,
+    space collapses, a closing dot goes, and the result is at most
+    ``limit`` characters. The console shows it as text either way: this
+    keeps the stored value clean for every other reader too."""
+    out = _IMAGE_OR_LINK.sub(r"\1", text)
+    out = _TAG.sub(" ", out)
+    out = _MARKS.sub(" ", out)
+    out = " ".join(out.split())[: min(limit, LABEL_MAX)]
+    return out.rstrip(" .")

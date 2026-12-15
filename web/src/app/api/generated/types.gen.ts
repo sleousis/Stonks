@@ -22473,6 +22473,10 @@ export type RegenerateRequest = {
      */
     clientMessageId: string;
     /**
+     * Model
+     */
+    model?: string | null;
+    /**
      * Withdrawdraftids
      */
     withdrawDraftIds?: Array<string>;

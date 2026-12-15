@@ -100,11 +100,17 @@ export class AssistantChatService {
     return unwrap(resumeAssistantTurn({ path: { turn_id: turnId }, body }));
   }
 
-  regenerate(messageId: number, clientMessageId: string, withdrawDraftIds: string[] = []) {
+  /** ``model``: another installed model for this one version (CHAT-MSG-9). */
+  regenerate(
+    messageId: number,
+    clientMessageId: string,
+    withdrawDraftIds: string[] = [],
+    model?: string,
+  ) {
     return unwrap(
       regenerateAssistantAnswer({
         path: { message_id: messageId },
-        body: { clientMessageId, withdrawDraftIds },
+        body: { clientMessageId, withdrawDraftIds, ...(model ? { model } : {}) },
       }),
     );
   }

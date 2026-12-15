@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
@@ -12,7 +13,8 @@ import {
 import type { ChatMessage, VersionInfo } from './chat-state';
 import { COPY } from './copy';
 import { COPY as SHELL_COPY } from '../shell/copy';
-import type { AttachmentRef } from '../contracts';
+import { ANNOUNCER, type AttachmentRef } from '../contracts';
+import { copyText } from '../../../shared/ui/copy-button';
 import { MODEL_COPY } from './model-copy';
 import { EditInPlace } from './edit-in-place';
 import { MessageTime, shortTime } from './message-time';
@@ -46,9 +48,9 @@ export function localLine(m: ChatMessage): string | null {
 
 /**
  * One of your messages (CHAT-MSG-7, CHAT-QUEUE-6): text as written, time,
- * version arrows after an edit, and Edit. Clicking the message edits it in
- * place with a mouse; while a turn runs editing waits and says so beside the
- * message (C-EDIT-3, CHAT-QUEUE-15).
+ * version arrows after an edit, Edit, and Copy link (CHAT-MSG-15). Clicking
+ * the message edits it in place with a mouse; while a turn runs editing
+ * waits and says so beside the message (C-EDIT-3, CHAT-QUEUE-15).
  */
 @Component({
   selector: 'app-user-message',
@@ -135,6 +137,12 @@ export function localLine(m: ChatMessage): string | null {
             (click)="onEdit()"
           >
             {{ 'Edit' | t }}
+          </button>
+        }
+        @if (link(); as href) {
+          <!-- A link that opens the chat at this message (CHAT-MSG-15). -->
+          <button type="button" class="ghost" data-action="link" (click)="copyLink(href)">
+            {{ 'Copy link' | t }}
           </button>
         }
         <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
@@ -262,6 +270,8 @@ export class UserMessage {
   readonly editText = input<string | null>(null);
   /** A later message exists: this one's images and frames are no longer sent (CHAT-ATT-12). */
   readonly earlier = input(false);
+  /** A link that opens the chat at this message (CHAT-MSG-15). */
+  readonly link = input<string | null>(null);
 
   readonly startEdit = output<void>();
   readonly cancelEdit = output<void>();
@@ -313,6 +323,13 @@ export class UserMessage {
     if (this.message().id === null) return;
     if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
     this.onEdit();
+  }
+
+  private readonly announcer = inject(ANNOUNCER);
+
+  protected async copyLink(href: string): Promise<void> {
+    const ok = await copyText(href);
+    this.announcer.announce(ok ? t('Link copied') : t('Cannot copy. Select the text instead.'));
   }
 
   protected onEdit(): void {

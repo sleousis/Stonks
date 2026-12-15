@@ -24,7 +24,12 @@ import {
   openingLines,
   quietLines,
 } from './grounding/figure-marks';
-import { type FeedbackChoice, type MessageAction, MessageActions } from './message-actions';
+import {
+  type FeedbackChoice,
+  type MessageAction,
+  MessageActions,
+  type OtherModel,
+} from './message-actions';
 import { MessageTime, shortTime } from './message-time';
 import { NoticeLine } from './notice-line';
 import { OutcomeLine } from './outcome-line';
@@ -171,7 +176,12 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
               [markdown]="markdown()"
               [rating]="m.feedback"
               [canRegenerate]="!running()"
+              [otherModels]="otherModels()"
+              [readKey]="m.key"
+              [lang]="voiceLang(markdown())"
+              [link]="link()"
               (act)="act.emit($event)"
+              (regenerateWith)="regenerateWith.emit($event)"
               (feedback)="feedback.emit($event)"
             />
           }
@@ -278,9 +288,15 @@ export class MessageAnswer {
   readonly fetchFull = input<((id: string) => Promise<string | null>) | null>(null);
   /** Earlier answers to the same question (CHAT-MSG-5): "< 1/2 >" in the foot. */
   readonly versions = input<VersionInfo | null>(null);
+  /** Installed models other than the chat's own, for Answer again with (CHAT-MSG-9). */
+  readonly otherModels = input<readonly OtherModel[]>([]);
+  /** A link that opens the chat at this answer (CHAT-MSG-15). */
+  readonly link = input<string | null>(null);
 
   readonly endingAct = output<Exclude<EndingAction, null>>();
   readonly act = output<MessageAction>();
+  /** Answer again with another model, for this one version (CHAT-MSG-9). */
+  readonly regenerateWith = output<string>();
   readonly feedback = output<FeedbackChoice>();
   readonly discardOrder = output<string>();
   /** Re-check price on an expired or moved draft (CHAT-GENUI-10). */
@@ -365,6 +381,11 @@ export class MessageAnswer {
 
   /** Detected languages of this answer's finished texts, so a check runs once per text. */
   private readonly langs = new Map<string, string | null>();
+
+  /** The voice for Read aloud: the answer's own language, else the console's (CHAT-MSG-11). */
+  protected voiceLang(text: string): string {
+    return this.langOf(text) ?? activeLanguage();
+  }
 
   /** The text's language when it differs from the console's (CHAT-A11Y-20). */
   protected langOf(text: string): string | null {

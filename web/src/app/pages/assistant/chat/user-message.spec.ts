@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { newMessage } from './chat-state';
 import { COPY } from './copy';
 import { COPY as SHELL_COPY } from '../shell/copy';
+import { ANNOUNCER } from '../contracts';
 import { UserMessage } from './user-message';
 
 function mount(opts: { running?: boolean } = {}) {
@@ -115,5 +116,29 @@ describe('UserMessage', () => {
     f.componentRef.setInput('editText', 'edited but failed');
     f.detectChanges();
     expect(el.querySelector('app-edit-in-place')).not.toBeNull();
+  });
+});
+
+describe('UserMessage link (CHAT-MSG-15)', () => {
+  it('Copy link copies a link that opens the chat at this message, and says so', async () => {
+    const writes: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => void writes.push(t) },
+    });
+    const said: string[] = [];
+    TestBed.configureTestingModule({
+      providers: [{ provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } }],
+    });
+    const { f, el } = mount();
+    expect(el.querySelector('button[data-action="link"]')).toBeNull();
+    f.componentRef.setInput('link', 'https://stonks.example/assistant/c1?m=7');
+    f.detectChanges();
+    const btn = el.querySelector<HTMLButtonElement>('button[data-action="link"]')!;
+    expect(btn.textContent?.trim()).toBe('Copy link');
+    btn.click();
+    await f.whenStable();
+    expect(writes).toEqual(['https://stonks.example/assistant/c1?m=7']);
+    expect(said).toEqual(['Link copied']);
   });
 });
