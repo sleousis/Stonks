@@ -112,7 +112,19 @@ HEARTBEAT_SECONDS = 15.0
 QUEUE_EDIT_HOLD_SECONDS = 300
 #: CHAT-MEM-1: the chat needs at least this much context.
 CONTEXT_FLOOR = 32768
-CATALOG_VERSION = "2026-12-06.1"
+
+
+def catalog_version() -> str:
+    """The tool catalog version each turn records (CHAT-MCP-8, CHAT-OBS-2)."""
+    from stonks.assistant.tool_index import tool_index
+
+    try:
+        return tool_index().version
+    except Exception as exc:  # the version is a record, never a reason to fail a send
+        _log.warning("assistant.catalog_version_failed", error=type(exc).__name__)
+        return "unknown"
+
+
 #: Longest wait for a side answer (/btw), the model slot included.
 BTW_SECONDS = 60.0
 #: The newest sent prompts the history endpoint pages through.
@@ -491,22 +503,28 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
     async def tools(self, principal: Principal, conversation_id: str | None) -> ToolCatalogView:
         require(principal, Permission.READ)
-        enabled: set[str] = set()
+        stored: tuple[str, ...] = ()
         if conversation_id:
-            enabled = set(self._owned(principal, conversation_id).tool_categories)
-        bridge = self._bridge(principal)
+            stored = tuple(self._owned(principal, conversation_id).tool_categories)
+        order_tools = self.config.envelope.order_tools
+        enabled = set(catalog.effective_categories(stored, order_tools=order_tools))
+        # the shared, cached list (CHAT-MCP-6): no MCP server is built per request
+        from stonks.assistant.tool_index import tool_index
+
         try:
             import anyio
+            import anyio.to_thread
 
             with anyio.fail_after(10):
-                infos = await bridge.tools()
+                index = await anyio.to_thread.run_sync(tool_index)
+            infos = index.for_toolsets(principal.toolsets)
+            version = index.version
         except Exception as exc:
             _log.warning("assistant.tools_list_failed", error=type(exc).__name__)
-            infos = []
-        finally:
-            await bridge.aclose()
-        category_of = {t: c for c, (_a, tools) in catalog.CATEGORIES.items() for t in tools}
-        offered = catalog.offered(enabled, order_tools=self.config.envelope.order_tools)
+            infos, version = [], "unknown"
+        cats = catalog.categories()
+        category_of = {t: c for c, (_a, tools) in cats.items() for t in tools}
+        offered = catalog.offered(stored, order_tools=order_tools)
         views = [
             ToolView(
                 name=i.name,
@@ -525,10 +543,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             if i.name not in catalog.NEVER
         ]
         return ToolCatalogView(
-            catalog_version=CATALOG_VERSION,
+            catalog_version=version,
             categories=[
                 ToolCategoryView(name=c, about=about, enabled=c in enabled, tools=sorted(tools))
-                for c, (about, tools) in sorted(catalog.CATEGORIES.items())
+                for c, (about, tools) in sorted(cats.items())
             ],
             tools=sorted(views, key=lambda v: v.name),
             research_writes=[
@@ -727,14 +745,15 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             change["mode"] = mode
             change["askBeforeChange"] = mode == "ask"
         if body.tool_categories is not None:
-            unknown = [c for c in body.tool_categories if c not in catalog.CATEGORIES]
+            unknown = [c for c in body.tool_categories if c not in catalog.categories()]
             if unknown:
                 raise ChatError(
                     f"Unknown tool categories: {', '.join(unknown)}.", code="invalid", status=422
                 )
             import json
 
-            cols["tool_categories_json"] = json.dumps(sorted(set(body.tool_categories)))
+            # kept in the order given: the newest last wins the request budget (CHAT-MCP-2)
+            cols["tool_categories_json"] = json.dumps(list(dict.fromkeys(body.tool_categories)))
         if cols:
             cols["updated_at"] = now_iso()
             self.store.update(conv.id, **cols)
@@ -1085,7 +1104,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
             skill_id=conv.skill_id,
-            catalog_version=CATALOG_VERSION,
+            catalog_version=catalog_version(),
         )
         mid = self.store.add_message(
             conv.id,
@@ -1175,7 +1194,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
                 skill_id=conv.skill_id,
-                catalog_version=CATALOG_VERSION,
+                catalog_version=catalog_version(),
             )
         except TurnBusy:
             raise ChatError(

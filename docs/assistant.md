@@ -57,6 +57,23 @@ flowchart LR
 - It reads option chains, payoffs and the engine's status. It cannot place an
   option order, change an approval level, or start or stop the engine.
 
+## Tools and categories
+
+- A chat starts with about twenty tools. The rest sit in categories the
+  model turns on when it needs them, or finds with its tool search. With many
+  categories on, one request keeps the newest ones and stays under 45 tool
+  schemas. An older category comes back when it is turned on again.
+- Read tools join a category from their MCP annotations and toolset: a tool
+  marked read only, and not destructive, in a toolset such as universes,
+  screener, factors or calendars is reachable with no list to edit. Writes
+  never join that way. Each write the chat offers is reviewed for what an
+  admin could reach with it, and every write outside the research writes asks
+  you first.
+- The tool list is built once per process and shared. Its version, a hash of
+  the tools and their annotations, is recorded with every turn.
+- `search_my_chats` searches your own earlier chats and gives a link to each
+  match, so an answer can point you to where you talked about something.
+
 ## Honest answers
 
 - An answer that says something was started, created or is running is
