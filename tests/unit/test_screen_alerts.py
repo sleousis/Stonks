@@ -4,6 +4,7 @@ schedule and notifies its owner about names that newly match."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -241,3 +242,89 @@ def test_the_default_budget_fits_between_the_job_and_the_tick():
 
 
 SLOT = ("screen_alerts", "tick")
+
+
+# ---- holidays, failures, roles (REQ-NOTIF-SCREEN-6, -9, REQ-UNIV-SALRT-9, -10) -----------
+
+#: 2026-11-26 is Thanksgiving, a Thursday the NYSE is closed.
+THANKSGIVING = date(2026, 11, 26)
+
+
+def _xnys(day: date) -> bool:
+    from stonks.scheduling.calendar import get_calendar
+
+    return get_calendar("XNYS").is_trading_day(day)
+
+
+def test_a_weekly_alert_on_a_holiday_runs_on_the_next_trading_day_of_that_week(state, owner):
+    _screen(state, owner, cadence="weekly", weekday=THANKSGIVING.weekday())
+    [rule] = load_alerts(state)
+    friday = date(2026, 11, 27)
+    assert is_due(rule, friday, is_session=_xnys)
+    # Without a calendar the old rule holds: the weekday only.
+    assert not is_due(rule, friday)
+    # A normal week: the day after the weekday is not a catch-up day.
+    assert not is_due(rule, date(2026, 11, 20), is_session=_xnys)
+    # Once it ran in that week, it does not run again.
+    ran = replace(rule, last_as_of=friday)
+    assert not is_due(ran, date(2026, 11, 28), is_session=_xnys)
+    runner = Runner([["AAA.US"]])
+    out = run_screen_alerts(
+        state, as_of=friday, run=runner, publish=lambda e: None, now=NOW, is_session=_xnys
+    )
+    assert out.ran == 1 and runner.calls == [friday]
+
+
+def test_three_failures_in_a_row_tell_the_owner_once(state, owner):
+    _screen(state, owner, name="Broken")
+    days = [date(2026, 9, 21 + i) for i in range(5)]
+    runner = Runner([ValueError("the universe was deleted")] * 5)
+    sent: list[Event] = []
+    for day in days:
+        run_screen_alerts(state, as_of=day, run=runner, publish=sent.append, now=NOW)
+    assert len(sent) == 1
+    event = sent[0]
+    assert event.category == "screen_alert" and event.audience.user_ids == (owner,)
+    assert "Broken" in event.title
+    assert "the universe was deleted" in event.body
+    row = state.sql("SELECT failures, last_run_at, last_error FROM screen_alerts")[0]
+    assert row["failures"] == 5 and row["last_run_at"] == NOW.isoformat(timespec="seconds")
+    # A run that works starts the count again.
+    ok = Runner([["AAA.US"]])
+    run_screen_alerts(state, as_of=date(2026, 9, 28), run=ok, publish=sent.append, now=NOW)
+    row = state.sql("SELECT failures, last_error FROM screen_alerts")[0]
+    assert row["failures"] == 0 and row["last_error"] is None
+
+
+def test_an_alert_the_run_had_no_time_for_is_not_a_failure(state, owner):
+    _screen(state, owner)
+    for _ in range(4):
+        run_screen_alerts(
+            state,
+            as_of=MONDAY,
+            run=Runner([]),
+            publish=lambda e: None,
+            now=NOW,
+            run_seconds=1,
+            monotonic=_Ticking(),
+        )
+    row = state.sql("SELECT failures, last_run_at FROM screen_alerts")[0]
+    assert row["failures"] == 0 and row["last_run_at"] is None
+
+
+class _Ticking:
+    """Each call is 10 s later, so the budget is spent before the first screen."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        self.now += 10.0
+        return self.now
+
+
+def test_alerts_of_a_person_whose_role_cannot_manage_alerts_stop(state, owner):
+    _screen(state, owner)
+    assert len(load_alerts(state)) == 1
+    state.execute("UPDATE users SET role = 'viewer' WHERE id = ?", [owner])
+    assert load_alerts(state) == []

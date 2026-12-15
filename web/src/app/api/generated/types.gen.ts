@@ -2530,6 +2530,10 @@ export type BriefingRunView = {
      */
     as_of: string;
     /**
+     * Closed
+     */
+    closed?: number;
+    /**
      * Failed
      */
     failed?: number;
@@ -23979,6 +23983,10 @@ export type ScreenAlertView = {
      */
     enabled: boolean;
     /**
+     * Failures
+     */
+    failures?: number;
+    /**
      * Last As Of
      */
     last_as_of: string | null;
@@ -23987,9 +23995,17 @@ export type ScreenAlertView = {
      */
     last_error: string | null;
     /**
+     * Last Run At
+     */
+    last_run_at?: string | null;
+    /**
      * Matched
      */
     matched: number;
+    /**
+     * Paused
+     */
+    paused?: string | null;
     /**
      * Screen Id
      */

@@ -209,5 +209,66 @@ def test_a_model_lost_during_the_run_stops_it(world, settings):
     view = anyio.run(svc.briefings.run, app, "pre_open", DAY)
     assert (view.sent, view.failed) == (0, 2)
     assert len(model.requests) == 1, "the second person was not tried"
-    [event] = sent
+    note, event = sent
+    # the person who was tried has a note (REQ-NOTIF-BRIEF-8), the admins hear why
+    assert note.audience.user_ids in ((alice,), (bob,))
+    assert note.dedupe_key.startswith("briefing_failed:")
     assert event.audience.kind == "admins"
+
+
+# ---- closed markets, time budget, a note instead of nothing (REQ-NOTIF-BRIEF-6, -8) ----
+
+
+def test_nobody_is_briefed_on_a_day_their_markets_are_closed(world, settings):
+    """Good Friday 2026 (April 3): the US market is closed, London too."""
+    svc, app, model, sent, alice, bob = world
+    with SqliteState(settings.state.path) as state:
+        for uid in (alice, bob):
+            briefings.set_prefs(state, uid, BriefingPrefs(pre_open=True))
+    view = anyio.run(svc.briefings.run, app, "pre_open", date(2026, 4, 3))
+    assert (view.people, view.sent, view.closed) == (0, 0, 2)
+    assert sent == [] and model.requests == []
+
+
+def test_markets_are_the_persons_own(world, settings):
+    from stonks.app.briefings import markets_open
+
+    _, _, _, _, alice, _ = world
+    with SqliteState(settings.state.path) as state:
+        # Nothing followed: the US market. 2026-11-26 is Thanksgiving.
+        assert not markets_open(state, alice, date(2026, 11, 26))
+        state.execute(
+            "INSERT INTO watchlists (id, owner_id, name, tickers_json, created_at, updated_at)"
+            """ VALUES ('wl_1', ?, 'W', '["VOD.LSE"]', '2026-01-01', '2026-01-01')""",
+            [alice],
+        )
+        # London trades on Thanksgiving, so a person who watches it is briefed.
+        assert markets_open(state, alice, date(2026, 11, 26))
+
+
+def test_a_briefing_that_runs_out_of_time_leaves_one_note(world, settings):
+    svc, app, _, sent, alice, _ = world
+    settings.assistant.briefings.person_seconds = 0.2
+    with SqliteState(settings.state.path) as state:
+        briefings.set_prefs(state, alice, BriefingPrefs(pre_open=True))
+
+    async def slow(*_a, **_k):
+        await anyio.sleep(5)
+
+    svc.briefings._brief = slow
+    view = anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    assert (view.sent, view.failed) == (0, 1)
+    [note] = sent
+    assert note.audience.user_ids == (alice,) and note.category == "briefing"
+    assert "could not be written" in note.body
+    assert note.dedupe_key == "briefing_failed:pre_open:2026-03-20"
+
+
+def test_a_failed_briefing_leaves_one_note(world, settings):
+    svc, app, model, sent, alice, _ = world
+    with SqliteState(settings.state.path) as state:
+        briefings.set_prefs(state, alice, BriefingPrefs(pre_open=True))
+    model.turns = [Script(error="the model broke")]
+    view = anyio.run(svc.briefings.run, app, "pre_open", DAY)
+    assert view.failed == 1
+    assert [e.dedupe_key for e in sent] == ["briefing_failed:pre_open:2026-03-20"]

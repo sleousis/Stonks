@@ -113,6 +113,8 @@ export class ScreenerPage {
   private readonly coverage = inject(DataCoverageService);
 
   private readonly sheet = viewChild.required(SaveUniverseSheet);
+  // The alerts panel knows which saved screens alert (REQ-UNIV-SCR-26).
+  private readonly alertsPanel = viewChild(ScreenAlerts);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly assetClasses = ASSET_CLASSES;
@@ -433,7 +435,11 @@ export class ScreenerPage {
   async remove(s: SavedScreenView): Promise<void> {
     const ok = await this.confirm.confirm({
       title: t('Delete {name}?', { name: s.name }),
-      message: t('The screen goes. Universes made from it stay.'),
+      message: this.alertsPanel()?.hasAlert(s.id)
+        ? t(
+            'The screen and its alert go, with the names the alert found. Universes made from it stay.',
+          )
+        : t('The screen goes. Universes made from it stay.'),
       confirmLabel: t('Delete screen'),
       tone: 'danger',
     });

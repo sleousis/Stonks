@@ -865,10 +865,12 @@ uv run stonks price-alerts run [--as-of YYYY-MM-DD]    # what the job does, for 
 
 A saved screen can alert its owner when names start to match it (roadmap 23.17). Notify only: nothing trades.
 
-- The `screen_alerts` job runs after the price update. A `daily` alert runs on every run, a `weekly` one on its weekday. Each alert runs at most once a day, so a rerun sends nothing twice.
+- The `screen_alerts` job runs after the price update. A `daily` alert runs on every run, a `weekly` one on its weekday. When that weekday is a market holiday on the job's calendar, the alert runs on the next trading day of the same week. Each alert runs at most once a day, so a rerun sends nothing twice.
 - The first run stores the matches and sends nothing. Later runs send the names that were not in the last run's matches. Names that stop matching drop out, so they alert again if they come back.
 - Alerts go to the owner through the notification router in the `screen_alert` category, with its own switch per channel in Settings.
-- A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run.
+- A screen that fails (over the candidate cap, a deleted universe) records the error on the alert, and the other alerts still run. The third failure in a row tells the owner once in the feed, with the error. The alert shows its last run time and last error.
+- Alerts of a disabled person, or of a person whose role can no longer manage alerts, stop and say so on the alert.
+- Deleting a saved screen deletes its alert, its matches and the names it found. The console asks first and says so.
 - One screen is cut off after `[screener] alert_seconds` (30) and its alert records why. The whole run stops after `alert_run_seconds` (120), before the tick starts. Alerts it did not reach say so and go first in the next run.
 - A person holds at most `max_alerts` (20) alerts, switched off ones included. Turning on one more is a 409.
 - The message says it is a research match, not a signal to trade.
@@ -1146,6 +1148,12 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 - The briefing names each of your portfolios with its PAPER or LIVE stamp.
 - When the model does not answer, nobody gets a briefing and admins get one
   alert that day.
+- A person whose markets are all closed that day gets none. Their markets
+  are the exchanges of what they hold or watch, or the US market when they
+  follow nothing.
+- Each briefing may take `[assistant.briefings] person_seconds` (120 by
+  default). One that runs out of time or fails leaves that person one note
+  in the feed instead of nothing.
 
 ### Why did or didn't we trade
 

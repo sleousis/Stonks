@@ -8,7 +8,13 @@ the notification router sends a one-line teaser that opens it: the feed,
 Web Push, email and Telegram never carry an amount (REQ-NOTIF-BRIEF-5).
 
 When the model server does not answer, nobody gets a briefing and the
-admins hear it once that day (REQ-NOTIF-BRIEF-9)."""
+admins hear it once that day (REQ-NOTIF-BRIEF-9).
+
+A person whose markets are all closed that day gets none (REQ-NOTIF-BRIEF-6):
+their markets are the exchanges of what they hold or watch, or the US market
+when they follow nothing. Each briefing has ``person_seconds`` (120 s by
+default). One that runs out of time or fails leaves that person one feed note
+instead of nothing (REQ-NOTIF-BRIEF-8)."""
 
 from __future__ import annotations
 
@@ -71,6 +77,8 @@ class BriefingRunView(BaseModel):
     people: int = 0
     sent: int = 0
     failed: int = 0
+    #: People skipped because all their markets are closed that day.
+    closed: int = 0
 
 
 class BriefingService:
@@ -119,23 +127,30 @@ class BriefingService:
         if not self._ctx.settings.assistant.enabled:
             return view.model_copy(update={"skipped": "no assistant endpoint"})
         with self._ctx.state() as state:
-            people = briefings.subscribers(state, kind)
+            wanted = briefings.subscribers(state, kind)
+            people = [uid for uid in wanted if markets_open(state, uid, day)]
             users = {uid: UserRepository(state).get(uid) for uid in people}
+        closed = len(wanted) - len(people)
+        view = view.model_copy(update={"closed": closed})
         if people and not await self._model_up():
             self._tell_admins(day)
             return view.model_copy(update={"people": len(people), "skipped": MODEL_DOWN})
         sent = failed = 0
+        seconds = self._ctx.settings.assistant.briefings.person_seconds
         for uid, user in users.items():
             try:
-                conversation_id = await self._brief(app, user, kind, day)
+                with anyio.fail_after(seconds):
+                    conversation_id = await self._brief(app, user, kind, day)
                 if conversation_id:
                     self._deliver(uid, kind, day, conversation_id)
                     sent += 1
                     continue
                 failed += 1
+                self._tell_person(uid, kind, day)
             except Exception as exc:  # one person's failure never stops the others
                 failed += 1
                 _log.warning("briefing.failed", user_id=uid, kind=kind, error=type(exc).__name__)
+                self._tell_person(uid, kind, day)
             if not await self._model_up():  # it went away during the run
                 self._tell_admins(day)
                 failed = len(people) - sent
@@ -168,6 +183,24 @@ class BriefingService:
                 deep_link="/health",
             )
         )
+
+    def _tell_person(self, user_id: str, kind: BriefingKind, day: date) -> None:
+        """One feed note for a briefing that failed or ran out of time
+        (REQ-NOTIF-BRIEF-8). It never stops the run."""
+        try:
+            self._send(
+                Event(
+                    category="briefing",
+                    title=f"{briefings.TITLES[kind]}: no briefing this time",
+                    body="Your briefing could not be written this time. The next one comes as usual.",
+                    audience=Audience.users(user_id),
+                    urgency="low",
+                    dedupe_key=f"briefing_failed:{kind}:{day.isoformat()}",
+                    deep_link="/assistant",
+                )
+            )
+        except Exception as exc:  # the note is a side channel
+            _log.warning("briefing.note_failed", user_id=user_id, error=type(exc).__name__)
 
     def _books(self, user: Any) -> list[BriefingBook]:
         """The person's portfolios with their PAPER or LIVE stamp."""
@@ -241,3 +274,29 @@ class BriefingService:
 
         with self._ctx.state() as state:
             configured_router(state).publish(event)
+
+
+def markets_open(state: Any, user_id: str, day: date) -> bool:
+    """Whether any of the person's markets has a session on ``day``
+    (REQ-NOTIF-BRIEF-6). Their markets are the exchanges of what they hold
+    or watch, or the US market when none is known."""
+    from stonks.calendars.tracking import tracked_tickers
+    from stonks.scheduling.calendar import US_CALENDAR, calendar_for_ticker, get_calendar
+
+    calendars: dict[int, Any] = {}  # by instance: calendars are cached
+    for ticker in tracked_tickers(state, user_id):
+        try:
+            cal = calendar_for_ticker(ticker)
+        except Exception:  # an unknown exchange says nothing about the day
+            continue
+        calendars[id(cal)] = cal
+    if not calendars:
+        us = get_calendar(US_CALENDAR)
+        calendars[id(us)] = us
+    for cal in calendars.values():
+        try:
+            if cal.is_trading_day(day):
+                return True
+        except Exception:  # outside the calendar's range: do not hold the briefing back
+            return True
+    return False

@@ -42,7 +42,12 @@ from stonks.auth.principal import Principal
 from stonks.core.timebox import TimeLimitExceeded, time_limit
 from stonks.notify.events import Event
 from stonks.screener import ScreenSpec, run_screen
-from stonks.screener.alerts import ScreenAlertRule, ScreenAlertRunSummary, run_screen_alerts
+from stonks.screener.alerts import (
+    ScreenAlertRule,
+    ScreenAlertRunSummary,
+    may_alert,
+    run_screen_alerts,
+)
 from stonks.screener.settings import ScreenerSettings
 from stonks.store.state import SqliteState
 
@@ -62,8 +67,15 @@ class ScreenAlertView(BaseModel):
     #: The last day the alert ran on (``None``: not yet, the first run sets
     #: the baseline and sends nothing).
     last_as_of: date | None
+    #: When the alert last ran, whether it worked or failed.
+    last_run_at: UtcDatetime | None = None
     #: Why the last run failed, if it did.
     last_error: str | None
+    #: Runs in a row that failed. The third tells you once in the feed.
+    failures: int = 0
+    #: Why the alert does not run now (your account or your role), else null
+    #: (REQ-UNIV-SALRT-9).
+    paused: str | None = None
     #: Names the screen matched on its last run.
     matched: int
     created_at: UtcDatetime
@@ -112,8 +124,23 @@ class ScreenAlertRunView(BaseModel):
     failed: int
 
 
+#: Said on the alert of a person whose role cannot manage alerts.
+PAUSED_ROLE = "This alert does not run, because your role can no longer manage alerts."
+#: Said on the alert of a disabled person.
+PAUSED_ACCOUNT = "This alert does not run, because the account is disabled."
+
+
+def _paused(r: dict[str, Any]) -> str | None:
+    if r.get("owner_status") not in (None, "active"):
+        return PAUSED_ACCOUNT
+    if not may_alert(r.get("owner_role")):
+        return PAUSED_ROLE
+    return None
+
+
 def _view(row: sqlite3.Row) -> ScreenAlertView:
     r = dict(row)
+    run_at = r.get("last_run_at")
     return ScreenAlertView(
         screen_id=r["screen_id"],
         screen_name=r["screen_name"],
@@ -121,7 +148,10 @@ def _view(row: sqlite3.Row) -> ScreenAlertView:
         cadence=r["cadence"],
         weekday=r["weekday"],
         last_as_of=date.fromisoformat(r["last_as_of"]) if r["last_as_of"] else None,
+        last_run_at=datetime.fromisoformat(run_at) if run_at else None,
         last_error=r["last_error"],
+        failures=int(r.get("failures") or 0),
+        paused=_paused(r),
         matched=int(r["matched"]),
         created_at=datetime.fromisoformat(r["created_at"]),
         updated_at=datetime.fromisoformat(r["updated_at"]),
@@ -129,9 +159,10 @@ def _view(row: sqlite3.Row) -> ScreenAlertView:
 
 
 _SELECT = (
-    "SELECT a.*, s.name AS screen_name,"
+    "SELECT a.*, s.name AS screen_name, u.role AS owner_role, u.status AS owner_status,"
     " (SELECT COUNT(*) FROM screen_alert_matches m WHERE m.screen_id = a.screen_id) AS matched"
     " FROM screen_alerts a JOIN screens s ON s.id = a.screen_id"
+    " JOIN users u ON u.id = a.owner_id"
 )
 
 
@@ -305,7 +336,20 @@ class ScreenAlertService:
                     allowed=self._may_read,
                     run_seconds=settings.alert_run_seconds,
                     monotonic=self._monotonic,
+                    is_session=self._is_session(),
                 )
+
+    def _is_session(self) -> Callable[[date], bool]:
+        """Trading days of the calendar the ``screen_alerts`` job runs on
+        (REQ-NOTIF-SCREEN-6): a weekly alert moves off a holiday."""
+        from stonks.scheduling.calendar import US_CALENDAR, get_calendar
+
+        name = US_CALENDAR
+        scheduler = getattr(self._ctx.settings, "scheduler", None)
+        for job in getattr(scheduler, "jobs", None) or []:
+            if job.name == "screen_alerts" and getattr(job.trigger, "calendar", None):
+                name = job.trigger.calendar
+        return get_calendar(name).is_trading_day
 
     def _may_read(self, rule: ScreenAlertRule) -> None:
         """The screen's owner must still be able to read the universe it

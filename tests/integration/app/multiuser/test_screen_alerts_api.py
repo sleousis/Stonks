@@ -178,3 +178,52 @@ def test_only_operators_read_a_run(client, people):
     path = "/api/screener/alerts/runs/nope/result"
     assert client.get(path, headers=people["alice"]["headers"]).status_code == 403
     assert client.get(path, headers=people["ada"]["headers"]).status_code == 404
+
+
+def test_an_alert_shows_its_last_run_and_says_when_it_is_paused(client, people, settings):
+    """REQ-UNIV-SALRT-9 and -10: the last run time and error on the alert,
+    and an alert of a person who may no longer manage alerts stops and says so."""
+    from stonks.store.state import SqliteState
+
+    alice, ada = people["alice"], people["ada"]
+    sid = _screen(client, alice)
+    client.put(f"/api/screener/screens/{sid}/alert", json={}, headers=alice["headers"])
+    path = f"/api/screener/screens/{sid}/alert"
+    before = client.get(path, headers=alice["headers"]).json()
+    assert before["last_run_at"] is None and before["paused"] is None
+    _evaluate(client, ada, "2024-02-01")
+    ran = client.get(path, headers=alice["headers"]).json()
+    assert ran["last_run_at"] is not None and ran["failures"] == 0
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE users SET role = 'viewer' WHERE id = ?", [alice["id"]])
+    out = _evaluate(client, ada, "2024-12-31")
+    assert out["ran"] == 0 and out["alerts"] == 0
+    paused = client.get(path, headers=alice["headers"]).json()
+    assert "role" in paused["paused"] and paused["last_as_of"] == "2024-02-01"
+
+
+def test_deleting_a_screen_deletes_its_alert_and_nobody_elses(client, people):
+    """REQ-UNIV-SCR-26: the alert, its matches and its history go with the
+    screen. Another person cannot delete it, and their alerts stay."""
+    from stonks.store.state import SqliteState
+
+    alice, bob, ada = people["alice"], people["bob"], people["ada"]
+    mine = _screen(client, alice)
+    theirs = _screen(client, bob)
+    for who, sid in ((alice, mine), (bob, theirs)):
+        client.put(f"/api/screener/screens/{sid}/alert", json={}, headers=who["headers"])
+    _evaluate(client, ada, "2024-02-01")
+    _evaluate(client, ada, "2024-12-31")
+    assert client.delete(f"/api/screener/screens/{mine}", headers=bob["headers"]).status_code == 404
+    assert client.delete(f"/api/screener/screens/{mine}", headers=alice["headers"]).status_code in (
+        200,
+        204,
+    )
+    assert client.get("/api/screener/alerts", headers=alice["headers"]).json()["total"] == 0
+    assert client.get("/api/screener/alerts/events", headers=alice["headers"]).json()["total"] == 0
+    assert client.get("/api/screener/alerts", headers=bob["headers"]).json()["total"] == 1
+    assert client.get("/api/screener/alerts/events", headers=bob["headers"]).json()["total"] == 1
+    path = client.app.state.services.context.settings.state.path
+    with SqliteState(path) as state:
+        left = state.sql("SELECT COUNT(*) FROM screen_alert_matches WHERE screen_id = ?", [mine])
+    assert left[0][0] == 0

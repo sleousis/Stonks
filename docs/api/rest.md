@@ -2120,6 +2120,7 @@ One value of an entry.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `closed` | integer | no |  |
 | `failed` | integer | no |  |
 | `kind` | "pre_open" \| "post_close" | yes |  |
 | `people` | integer | no |  |
@@ -9816,9 +9817,12 @@ Turn an alert on for one of your saved screens, or change it.
 | `cadence` | "daily" \| "weekly" | yes |  |
 | `created_at` | date-time | yes |  |
 | `enabled` | boolean | yes |  |
+| `failures` | integer | no |  |
 | `last_as_of` | date \| null | yes |  |
 | `last_error` | string \| null | yes |  |
+| `last_run_at` | date-time \| null | no |  |
 | `matched` | integer | yes |  |
+| `paused` | string \| null | no |  |
 | `screen_id` | string | yes |  |
 | `screen_name` | string | yes |  |
 | `updated_at` | date-time | yes |  |

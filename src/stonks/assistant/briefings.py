@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.store.state import SqliteState
 
@@ -88,6 +88,9 @@ class BriefingSettings(BaseModel):
 
     #: The install sends briefings at all. Each person also turns them on.
     enabled: bool = False
+    #: The longest one person's briefing may take. Past it that person gets
+    #: one feed note instead (REQ-NOTIF-BRIEF-8).
+    person_seconds: float = Field(default=120.0, gt=0)
 
 
 @dataclass(frozen=True)

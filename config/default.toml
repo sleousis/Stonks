@@ -1255,6 +1255,9 @@ ignore_years = true
 # 23.8), through the notification router and Telegram. Each person also
 # turns them on. Read tools only, never a write.
 enabled = false
+# The longest one person's briefing may take. Past it, or when it fails,
+# that person gets one short note in the feed instead.
+person_seconds = 120.0
 
 [platform]
 # The console's Platform tab (admins, platform.read) reads the native platform
