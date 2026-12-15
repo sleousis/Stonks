@@ -370,9 +370,7 @@ def _cut(lake: DuckDBLake, as_of: datetime, interval: Interval) -> None:
             _log.warning("lookahead.cut_skipped", table=table, column=column, error=str(exc))
 
 
-def _cut_later_versions(
-    lake: DuckDBLake, table: str, key: Sequence[str], bound: datetime
-) -> None:
+def _cut_later_versions(lake: DuckDBLake, table: str, key: Sequence[str], bound: datetime) -> None:
     """Drop the versions of ``table`` seen after ``bound``, except each
     figure's first version (the view shows it at every decision)."""
     partition = ", ".join(f'"{c}"' for c in key)
