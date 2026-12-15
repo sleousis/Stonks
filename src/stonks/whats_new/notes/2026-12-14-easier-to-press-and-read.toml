@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Easier to press, zoom and use by keyboard"
+el = "Πιο εύκολο στο πάτημα, στη μεγέθυνση και με το πληκτρολόγιο"
+
+[body]
+en = "Charts now have buttons to zoom and to move back and forward in time, so you no longer have to drag. Small buttons and links are bigger on phones, and pages fit narrow screens better. On price charts, each bar also shows its rise or fall as a number, not only as a colour."
+el = "Τα γραφήματα έχουν πλέον κουμπιά για μεγέθυνση και για μετακίνηση πίσω και μπροστά στον χρόνο, οπότε δεν χρειάζεται να σύρετε. Τα μικρά κουμπιά και οι σύνδεσμοι είναι μεγαλύτερα στο κινητό και οι σελίδες χωρούν καλύτερα σε στενές οθόνες. Στα γραφήματα τιμών, κάθε μπάρα δείχνει την άνοδο ή την πτώση της και με αριθμό, όχι μόνο με χρώμα."

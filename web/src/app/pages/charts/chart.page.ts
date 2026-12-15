@@ -35,9 +35,9 @@ import { NoBook } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState, PartialNote } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
+import { AlertCallout } from './alert-callout';
 import { ForecastFan } from './forecast-fan';
 import { InstrumentFacts } from './instrument-facts';
-import { TickerAlerts } from './ticker-alerts';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ValueText } from '../../shared/ui/value-text';
 import {
@@ -81,6 +81,7 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
   selector: 'app-chart-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AlertCallout,
     GuardedSection,
     RouterLink,
     PageHeader,
@@ -99,7 +100,6 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
     HelpTip,
     ValueText,
     InstrumentFacts,
-    TickerAlerts,
     ForecastFan,
     TranslatePipe,
   ],
@@ -111,7 +111,7 @@ export class ChartPage {
   readonly ticker = input<string>();
   /** Query param `?vs=MSFT.US,SPY.US`: tickers compared with this one. */
   readonly vs = input<string>();
-  /** Query param `?alert=<id>`: the price alert a notification opened this page for. */
+  /** Query param `?alert=price.12`: the alert whose notification opened this page. */
   readonly alert = input<string>();
 
   private readonly api = inject(ChartsService);

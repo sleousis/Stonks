@@ -17,7 +17,6 @@ from stonks.price_alerts import AlertRule, Observation, check, run_price_alerts
 from stonks.price_alerts.evaluate import (
     DEFAULT_REARM_PCT,
     NO_PRICE_FLAG_RUNS,
-    firing_event,
     rearmed,
     run_price_alerts_from,
 )
@@ -131,15 +130,6 @@ def test_a_rule_band_of_zero_fires_on_every_crossing(state, lake):
     _bars(lake, "UP.US", [("2026-04-02", 100.1)])
     fired.append(_run(state, lake, "2026-04-02", sent).fired)
     assert fired == [0, 1, 0, 1]
-
-
-# ---- REQ-NOTIF-PRICE-10: the deep link ------------------------------------------------
-
-
-def test_a_firing_opens_the_tickers_page_with_the_rule():
-    fired = check(_rule("crosses_above", level=100.0), _obs(101.0), previous_price=99.0)
-    event = firing_event(fired)
-    assert event.deep_link == "/charts/UP.US?alert=pal_1#price-alerts"
 
 
 # ---- REQ-NOTIF-PRICE-15: the currency in the text -------------------------------------

@@ -229,6 +229,13 @@ def _members(ex: ApiExecutor) -> MembersResolver:
     return members
 
 
+def _with_reason(ctx: RunContext, body: dict[str, Any]) -> dict[str, Any]:
+    """``body`` with the reason its audit row keeps. This process may sign in
+    with an admin's own token, and the API refuses a person's data change
+    without one (REQ-QUAL-LIFT-2)."""
+    return {**body, "reason": f"scheduled job {ctx.spec.name}"}
+
+
 def _run_job(
     ex: ApiExecutor, start_path: str, body: dict[str, Any], result_path: str
 ) -> tuple[str, str, str | None, dict[str, Any] | None]:
@@ -260,7 +267,7 @@ def api_ingest_prices(ctx: RunContext) -> JobOutcome:
         "until": until,
     }
     job_id, status, error, result = _run_job(
-        ex, "/api/ingest/runs", body, "/api/ingest/jobs/{job_id}/result"
+        ex, "/api/ingest/runs", _with_reason(ctx, body), "/api/ingest/jobs/{job_id}/result"
     )
     return ingest_job_outcome(status, error, result, job_id)
 
@@ -280,7 +287,7 @@ def api_ingest_metadata(ctx: RunContext) -> JobOutcome:
         "tickers": universe,
     }
     job_id, status, error, result = _run_job(
-        ex, "/api/ingest/runs", body, "/api/ingest/jobs/{job_id}/result"
+        ex, "/api/ingest/runs", _with_reason(ctx, body), "/api/ingest/jobs/{job_id}/result"
     )
     return ingest_job_outcome(status, error, result, job_id)
 
@@ -295,7 +302,7 @@ def api_ingest_borrow(ctx: RunContext) -> JobOutcome:
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/runs",
-        {"kind": "borrow", "markets": markets},
+        _with_reason(ctx, {"kind": "borrow", "markets": markets}),
         "/api/ingest/jobs/{job_id}/result",
     )
     return ingest_job_outcome(status, error, result, job_id)
@@ -311,7 +318,7 @@ def api_ingest_funds(ctx: RunContext) -> JobOutcome:
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/runs",
-        body,
+        _with_reason(ctx, body),
         "/api/ingest/jobs/{job_id}/result",
     )
     return ingest_job_outcome(status, error, result, job_id)
@@ -324,7 +331,7 @@ def api_options_chain_snapshot(ctx: RunContext) -> JobOutcome:
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/runs",
-        options_snapshot_body(ctx),
+        _with_reason(ctx, options_snapshot_body(ctx)),
         "/api/ingest/jobs/{job_id}/result",
     )
     return ingest_job_outcome(status, error, result, job_id)
@@ -387,7 +394,7 @@ def api_report(ctx: RunContext) -> JobOutcome:
 def api_backup(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it takes the backup (``POST /api/backups``)."""
     job_id, status, error, result = _run_job(
-        _executor(ctx), "/api/backups", {}, "/api/backups/jobs/{job_id}/result"
+        _executor(ctx), "/api/backups", _with_reason(ctx, {}), "/api/backups/jobs/{job_id}/result"
     )
     return backup_job_outcome(status, error, result, job_id)
 
@@ -425,7 +432,7 @@ def api_retention(ctx: RunContext) -> JobOutcome:
     (``POST /api/ops/retention``)."""
     if not ctx.settings.retention.enabled:
         return JobOutcome("skipped", {"reason": "[retention] enabled = false"})
-    view = _executor(ctx).client.post("/api/ops/retention", {"dry_run": False})
+    view = _executor(ctx).client.post("/api/ops/retention", _with_reason(ctx, {"dry_run": False}))
     return retention_outcome(view)
 
 
@@ -714,7 +721,7 @@ def api_backfill_topup(ctx: RunContext) -> JobOutcome:
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/backfill/topup",
-        backfill_topup_body(ctx),
+        _with_reason(ctx, backfill_topup_body(ctx)),
         "/api/ingest/backfill/topup/{job_id}/result",
     )
     return backfill_topup_outcome(status, error, result, job_id)
@@ -735,6 +742,15 @@ def api_options_live(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import options_live_action
 
     return options_live_action(ctx)
+
+
+@API_ACTIONS.register("stop_watch")
+def api_stop_watch(ctx: RunContext) -> JobOutcome:
+    """The check for entries with no stop reads the state DB only, so every
+    backend runs it the same way (REQ-EXEC-DOWN-4)."""
+    from stonks.scheduling.local import stop_watch_action
+
+    return stop_watch_action(ctx)
 
 
 @API_ACTIONS.register("halt_cancels")

@@ -7,6 +7,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
+import { trigger } from '../../../testing/alert-trigger-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -116,13 +117,12 @@ describe('ChartPage', () => {
     await loading;
   });
 
-  // The instrument facts, the forecast fan and your price alerts load on
-  // their own; their panels have their own specs.
+  // The instrument facts and the forecast fan load on their own; their
+  // panels have their own specs.
   afterEach(() => {
     http.match(
       (r) =>
         r.url.startsWith('/api/market/instruments/') ||
-        r.url.split('?')[0] === '/api/price-alerts' ||
         r.url.split('?')[0].endsWith('/forecast') ||
         r.url === '/api/charts/forecast-models',
     );
@@ -351,5 +351,21 @@ describe('ChartPage', () => {
     // A trader cannot update data: no dead end on a page they may not use.
     expect(el.querySelector('a[href="/data"]')).toBeNull();
     expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/watchlists');
+  });
+
+  it('shows the alert that opened the page, only for a link that names one', async () => {
+    const fixture = await render('up.us');
+    fixture.componentRef.setInput('alert', 'price.12');
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/charts/UP.US')).flush(view(30));
+    (await nextRequest(http, '/api/alert-triggers/price.12')).flush(trigger());
+    await tick(5);
+    http.match((r) => r.url.startsWith('/api/charts/compare'));
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-alert-callout')?.textContent).toContain('Rises above $250.00');
+    fixture.componentRef.setInput('alert', undefined);
+    fixture.detectChanges();
+    expect(el.querySelector('app-alert-callout')).toBeNull();
   });
 });

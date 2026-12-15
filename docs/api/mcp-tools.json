@@ -8578,6 +8578,19 @@
             "description": "for fx: currency pairs, e.g. EURUSD",
             "title": "Pairs"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "why, kept in the audit log; a person has to give one",
+            "title": "Reason"
+          },
           "since": {
             "anyOf": [
               {

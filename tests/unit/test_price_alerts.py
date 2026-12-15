@@ -74,11 +74,10 @@ def test_moves_pct_needs_enough_history():
 
 def test_firing_event_goes_to_the_owner_only_with_a_dedupe_key():
     fired = check(_rule("crosses_above", level=100.0), _obs(101.0), previous_price=99.0)
-    event = firing_event(fired)
+    event = firing_event(fired, 7)
     assert event.audience.user_ids == ("usr_a",)
     assert event.dedupe_key == "price:pal_1:UP.US:2026-04-01"
-    assert event.category == "price_alert"
-    assert event.deep_link == "/charts/UP.US?alert=pal_1#price-alerts"
+    assert event.category == "price_alert" and event.deep_link == "/charts/UP.US?alert=price.7"
 
 
 # ---- one run ----------------------------------------------------------------------------

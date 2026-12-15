@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.default_book import ensure_default_subscription
+from stonks.app.actors import actor_names
 from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -328,7 +329,7 @@ class StrategyService:
             review = self._reviews(state, [strategy_id]).get(strategy_id)
             quit_view = self._quit_view(state, strategy_id, reports)
             can_manage = manages(state, principal, strategy_id)
-            people = _people(state, [c.actor for c in history])
+            names = actor_names(state, (c.actor for c in history))
             n_trials = strategy_trials(state, strategy_id, handle.class_path)
         return StrategyDetail(
             **self._summary(handle, draft, review).model_dump(),
@@ -344,7 +345,7 @@ class StrategyService:
                 )
                 for r in reports
             ],
-            status_history=[_change_view(c, people) for c in history],
+            status_history=[_change_view(c, names) for c in history],
             quit_rule=quit_view,
             provenance=load_provenance(handle.artifact_path),
             can_manage=can_manage,
@@ -696,31 +697,19 @@ def _promotion_warnings(meta: StrategyMetadata | StrategyMetadataView) -> list[s
     return warnings
 
 
-def _people(state: Any, actors: list[str]) -> dict[str, str]:
-    """Display name per ``user:<id>`` actor."""
-    ids = sorted({a.removeprefix("user:") for a in actors if a.startswith("user:")})
-    if not ids:
-        return {}
-    marks = ",".join("?" * len(ids))
-    return {
-        f"user:{r['id']}": str(r["display_name"])
-        for r in state.sql(f"SELECT id, display_name FROM users WHERE id IN ({marks})", ids)
-    }
-
-
 def _is_automatic(actor: str) -> bool:
     """Stonks itself, not a person. ``service:cli`` is someone at the shell."""
     return actor == "system" or (actor.startswith("service:") and actor != "service:cli")
 
 
-def _change_view(c: StatusChange, people: dict[str, str]) -> StatusChangeView:
+def _change_view(c: StatusChange, names: dict[str, str]) -> StatusChangeView:
     return StatusChangeView(
         id=c.id,
         kind=c.kind,
         from_status=c.from_status,
         to_status=c.to_status,
         actor=c.actor,
-        actor_name=people.get(c.actor),
+        actor_name=names.get(c.actor),
         automatic=_is_automatic(c.actor),
         reason=c.reason,
         override=c.override,

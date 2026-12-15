@@ -1,11 +1,18 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { SessionService } from '../../core/auth/session.service';
 import { CheckList, type CheckListItem } from './check-list';
 
 describe('CheckList', () => {
   function render(items: CheckListItem[]) {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: SessionService, useValue: { isAdmin: signal(true) } },
+      ],
+    });
     const fixture = TestBed.createComponent(CheckList);
     fixture.componentRef.setInput('items', items);
     fixture.componentRef.setInput('label', 'System checks');
