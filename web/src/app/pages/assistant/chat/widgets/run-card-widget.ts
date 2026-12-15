@@ -3,18 +3,21 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { Widget } from '../../../../api/assistant-events';
 import { JobsApiService } from '../../../../api/jobs-api.service';
+import { LabService } from '../../../../api/lab.service';
 import { formatNumber } from '../../../../core/format/format';
 import { JobsService, type LiveJobHandle } from '../../../../core/jobs/jobs.service';
 import { elapsed } from '../status-line';
-import { asRunCard, type RunCardData } from './widget-data';
+import { asRunCard, labFacts, type RunCardData } from './widget-data';
 import { WIDGET_STYLES } from './widget-styles';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { msg, t } from '../../../../core/i18n/translate';
@@ -170,13 +173,21 @@ export class RunCardWidget {
   readonly widget = input.required<Widget>();
   private readonly jobs = inject(JobsService, { optional: true });
   private readonly jobsApi = inject(JobsApiService, { optional: true });
+  private readonly lab = inject(LabService, { optional: true });
+  /** The verdict facts loaded once a lab run finished after the card was made. */
+  private readonly loaded = signal<Partial<RunCardData> | null>(null);
+  private asked = false;
   private readonly destroyRef = inject(DestroyRef);
   private handle: LiveJobHandle | null = null;
   private readonly live = signal<LiveJobHandle | null>(null);
 
   protected readonly cancelling = signal(false);
   protected readonly cancelError = signal(false);
-  protected readonly data = computed(() => asRunCard(this.widget().data));
+  protected readonly data = computed(() => {
+    const d = asRunCard(this.widget().data);
+    const more = this.loaded();
+    return d && more ? { ...d, ...more } : d;
+  });
   protected readonly jobId = computed(() => this.data()?.jobId ?? null);
   protected readonly status = computed(
     () => this.live()?.status() ?? this.data()?.status ?? 'queued',
@@ -234,6 +245,25 @@ export class RunCardWidget {
 
   constructor() {
     queueMicrotask(() => this.follow());
+    // A lab run that finished after the card was made (or while the person
+    // was away): load its verdict, so the card never ends on a bare
+    // "Finished" (CHAT-GENUI-13).
+    effect(() => {
+      const d = this.data();
+      if (this.status() !== 'succeeded' || !d?.jobId || d.verdict) return;
+      if (d.kind !== 'lab_run') return;
+      untracked(() => void this.loadVerdict(d.jobId as string));
+    });
+  }
+
+  private async loadVerdict(jobId: string): Promise<void> {
+    if (this.asked || !this.lab) return;
+    this.asked = true;
+    try {
+      this.loaded.set(labFacts(await this.lab.labRunResult(jobId)));
+    } catch {
+      // The card keeps "Survival tests not run" style facts it has; Open in Lab still works.
+    }
   }
 
   private follow(): void {

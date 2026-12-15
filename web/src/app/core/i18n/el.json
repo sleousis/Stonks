@@ -9568,5 +9568,13 @@
   "1 portfolio": "1 χαρτοφυλάκιο",
   "{n} portfolios": "{n} χαρτοφυλάκια",
   "Open the lab run": "Άνοιγμα της εκτέλεσης στο εργαστήριο",
-  "Recorded": "Καταγεγραμμένη"
+  "Recorded": "Καταγεγραμμένη",
+  "Checked again at a fresh price. Review the new card.": "Ελέγχθηκε ξανά με νέα τιμή. Δείτε τη νέα κάρτα.",
+  "Cannot check it again: {reason}": "Δεν μπορεί να ελεγχθεί ξανά: {reason}",
+  "Cannot check it again right now. Try again.": "Δεν μπορεί να ελεγχθεί ξανά αυτή τη στιγμή. Δοκιμάστε ξανά.",
+  "The price moved since this suggestion.": "Η τιμή άλλαξε από τότε που έγινε αυτή η πρόταση.",
+  "This suggestion expired. Re-check it for a fresh price.": "Αυτή η πρόταση έληξε. Ελέγξτε την ξανά για νέα τιμή.",
+  "Checked again at a fresh price: see the new card below.": "Ελέγχθηκε ξανά με νέα τιμή: δείτε τη νέα κάρτα παρακάτω.",
+  "Market value": "Αγοραία αξία",
+  "Unrealized P&L": "Μη πραγματοποιημένο κέρδος ή ζημιά"
 }

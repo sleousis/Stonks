@@ -19128,6 +19128,10 @@ export type PnlSeries = {
      */
     fx_missing?: Array<string>;
     /**
+     * Live
+     */
+    live?: boolean | null;
+    /**
      * Mwr
      */
     mwr?: number | null;
@@ -49907,6 +49911,52 @@ export type ApproveOrderDraftResponses = {
 };
 
 export type ApproveOrderDraftResponse = ApproveOrderDraftResponses[keyof ApproveOrderDraftResponses];
+
+export type RecheckOrderDraftData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/orders/drafts/{draft_id}/recheck';
+};
+
+export type RecheckOrderDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RecheckOrderDraftError = RecheckOrderDraftErrors[keyof RecheckOrderDraftErrors];
+
+export type RecheckOrderDraftResponses = {
+    /**
+     * Successful Response
+     */
+    201: OrderDraftView;
+};
+
+export type RecheckOrderDraftResponse = RecheckOrderDraftResponses[keyof RecheckOrderDraftResponses];
 
 export type RejectOrderDraftData = {
     body: OrderDraftDecision;

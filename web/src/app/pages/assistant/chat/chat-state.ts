@@ -729,6 +729,7 @@ function reduceCustom(
             ...existing,
             status: v.status,
             replacedByVersion: v.replacedByVersion ?? existing.replacedByVersion,
+            replacedBy: v.replacedBy ?? existing.replacedBy,
           },
         },
       };

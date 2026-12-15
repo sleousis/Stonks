@@ -150,16 +150,34 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         <p class="note">{{ replaced() }}</p>
       }
       <p class="expiry num">{{ expiry() }}</p>
-      @if (actionable()) {
+      @if (o.replacedBy) {
+        <p class="note" data-replaced>{{ replacedNote }}</p>
+      } @else if (stale()) {
+        <p class="note">{{ o.status === 'needs_recheck' ? movedNote : expiredNote }}</p>
+        <div class="actions">
+          <button
+            type="button"
+            class="btn"
+            [class.span]="o.status !== 'needs_recheck'"
+            [disabled]="busy()"
+            (click)="recheck.emit(o.draftId)"
+            data-recheck
+          >
+            {{ recheckWord }}
+          </button>
+          @if (o.status === 'needs_recheck') {
+            <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit(o.draftId)">
+              {{ discardWord }}
+            </button>
+          }
+        </div>
+      } @else if (actionable()) {
         <div class="actions">
           <a class="btn" [routerLink]="link().path" [queryParams]="link().query">{{ review }}</a>
           <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit(o.draftId)">
             {{ discardWord }}
           </button>
         </div>
-        @if (o.status === 'needs_recheck') {
-          <p class="note">{{ recheckNote }}</p>
-        }
       } @else {
         <a class="ghost" [routerLink]="link().path" [queryParams]="link().query">{{
           'Open in Approvals' | t
@@ -287,6 +305,9 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
     .btn:hover:not(:disabled) {
       border-color: var(--rule-control);
     }
+    .btn.span {
+      grid-column: 1 / -1;
+    }
     .btn:disabled {
       opacity: 0.5;
       border-style: dashed;
@@ -328,11 +349,16 @@ export class SuggestedOrderCard {
   readonly discard = output<string>();
   /** Show the tool step a figure came from (CHAT-GENUI-9). */
   readonly source = output<string>();
+  /** Draft it again at a fresh quote (CHAT-GENUI-10). */
+  readonly recheck = output<string>();
 
   protected readonly head = COPY['C-ORD-head'];
   protected readonly review = COPY['C-ORD-2-review'];
   protected readonly discardWord = COPY['C-ORD-2-discard'];
-  protected readonly recheckNote = t('The price moved. Re-check it in Approvals.');
+  protected readonly recheckWord = t('Re-check price');
+  protected readonly movedNote = t('The price moved since this suggestion.');
+  protected readonly expiredNote = t('This suggestion expired. Re-check it for a fresh price.');
+  protected readonly replacedNote = t('Checked again at a fresh price: see the new card below.');
   protected readonly halted = COPY['C-ORD-20-halted'];
   protected readonly haltUnknown = COPY['C-ORD-20-unknown'];
   protected readonly spreads = COPY['C-ORD-21'];
@@ -346,10 +372,13 @@ export class SuggestedOrderCard {
       this.order().status === 'expired' || (this.now() > 0 && this.now() > this.order().expiresAt),
   );
   protected readonly actionable = computed(
-    () =>
-      LIVE_STATES.includes(this.order().status) ||
-      (this.expired() && this.order().status === 'expired'),
+    () => LIVE_STATES.includes(this.order().status) && !this.expired(),
   );
+  /** Past its expiry or its price band: the primary action is Re-check price (CHAT-GENUI-10). */
+  protected readonly stale = computed(() => {
+    const s = this.order().status;
+    return s === 'needs_recheck' || (this.expired() && (s === 'pending' || s === 'expired'));
+  });
   protected readonly statusText = computed(() =>
     t(
       this.expired()

@@ -34,6 +34,7 @@ import { SwitchStrip } from './switch-strip';
 import { ConfirmCard } from './tools/confirm-card';
 import { type QuestionAnswer, QuestionCard } from './tools/question-card';
 import { Transcript } from './transcript';
+import { ApiError } from '../../../core/http/api-error';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
@@ -105,6 +106,7 @@ export function recallScroll(key: string): number | null {
           [timeZone]="timeZone()"
           [(editingId)]="editingId"
           (discardOrder)="discard($event)"
+          (recheckOrder)="recheck($event)"
           (focusComposer)="composer()?.focus()"
         />
         @if (session.pendingInterrupt(); as it) {
@@ -564,6 +566,26 @@ export class ChatView {
     for (let i = ms.length - 1; i >= 0; i--)
       if (ms[i].role === 'assistant' && ms[i].runId) return ms[i].runId;
     return null;
+  }
+
+  /**
+   * Re-check price (CHAT-GENUI-10): the server drafts it again at a fresh
+   * quote, and the new card arrives on the chat's event stream under the old
+   * one. A refusal (the price left the band, a cap) is said, not hidden.
+   */
+  protected async recheck(draftId: string): Promise<void> {
+    if (!this.drafts) return;
+    try {
+      await this.drafts.recheck(draftId);
+      this.announcer.announce(t('Checked again at a fresh price. Review the new card.'));
+    } catch (err) {
+      const detail = err instanceof ApiError && err.status === 409 ? err.message : '';
+      this.announcer.announce(
+        detail
+          ? t('Cannot check it again: {reason}', { reason: detail })
+          : t('Cannot check it again right now. Try again.'),
+      );
+    }
   }
 
   protected async discard(draftId: string): Promise<void> {

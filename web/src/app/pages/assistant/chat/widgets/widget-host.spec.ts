@@ -7,6 +7,7 @@ import { COPY } from '../copy';
 import { widget } from '../testing';
 import { WidgetHost, widgetCaption } from './widget-host';
 import { WIDGETS, widgetEntry } from './widget-registry';
+import { PortfolioContextService } from '../../../../core/portfolio/portfolio-context.service';
 
 function mount(w: Widget) {
   TestBed.configureTestingModule({ providers: [provideRouter([]), provideFakeChart()] });
@@ -52,6 +53,23 @@ describe('WidgetHost', () => {
     expect(pnl.querySelector('app-table-widget')?.textContent).toContain('Today');
   });
 
+  it('CHAT-GENUI-2: a positions table names its columns in words and shows weight as a percent', () => {
+    const el = mount(
+      widget({
+        kind: 'positions',
+        mode: 'LIVE',
+        data: {
+          columns: ['ticker', 'quantity', 'market_value', 'weight'],
+          rows: [['AAPL.US', 10, 1905, 0.5]],
+        },
+      }),
+    );
+    const heads = Array.from(el.querySelectorAll('th')).map((h) => h.textContent?.trim());
+    expect(heads).toEqual(expect.arrayContaining(['Ticker', 'Quantity', 'Market value', 'Weight']));
+    expect(el.textContent).toContain('50.00%');
+    expect(el.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+  });
+
   it('CHAT-GENUI-3: an unknown kind or data that does not fit falls back to markdown, never blank', () => {
     const el = mount(widget({ kind: 'sparkle_cloud', data: { x: 1 } }));
     expect(el.querySelector('app-markdown')?.textContent).toContain('AAPL.US');
@@ -85,6 +103,31 @@ describe('WidgetHost', () => {
     TestBed.resetTestingModule();
     const bad = mount(widget({ kind: 'table', openInStonks: { path: 'https://evil.example' } }));
     expect(bad.querySelector('a.open')).toBeNull();
+  });
+
+  it('CHAT-GENUI-6: a book widget picks its portfolio before the page opens', async () => {
+    const select = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        provideFakeChart(),
+        { provide: PortfolioContextService, useValue: { select } },
+      ],
+    });
+    const f = TestBed.createComponent(WidgetHost);
+    f.componentRef.setInput(
+      'widget',
+      widget({
+        kind: 'positions',
+        openInStonks: { path: '/insights', query: {}, portfolio: 'pf_core' },
+      }),
+    );
+    f.detectChanges();
+    const link = f.nativeElement.querySelector('a.open') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/insights');
+    link.click();
+    expect(select).toHaveBeenCalledWith('pf_core');
+    await f.whenStable();
   });
 
   it('CHAT-GRND-11: forecast and backtest widgets carry their label; long results say how many show', () => {

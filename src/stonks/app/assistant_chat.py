@@ -167,6 +167,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         self.runtime.gate = self._model_gate
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
+        #: Set by ``Services.create``: a draft's pre-trade risk result for its
+        #: card (CHAT-GENUI-8), or None when it cannot run now.
+        self.risk_check: Callable[[Principal, str], dict[str, Any] | None] | None = None
         self._principals: dict[str, Principal] = {}
         self._streams: dict[str, int] = {}
         #: Tests put a fake model server here (``httpx2.MockTransport``).
@@ -648,6 +651,54 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             self.events.append(cid, ChatEvent("order_status", value))
         except Exception as exc:  # a closed log never fails the approval
             _log.warning("assistant_chat.order_status_failed", error=str(exc))
+
+    def _risk(self, principal: Principal, draft_id: str) -> dict[str, Any] | None:
+        if self.risk_check is None:
+            return None
+        try:
+            return self.risk_check(principal, draft_id)
+        except Exception as exc:  # the card says the checks did not run
+            _log.warning("assistant_chat.risk_check_failed", draft=draft_id, error=str(exc))
+            return None
+
+    def draft_rechecked(self, principal: Principal, old_id: str, new_id: str) -> None:
+        """A suggestion checked again at a fresh quote (CHAT-GENUI-10): the
+        new card goes under the old one in its chat, and the old card
+        stops offering actions."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT conversation_id, message_id, status FROM order_drafts WHERE id = ?",
+                [old_id],
+            )
+        if not rows or not rows[0]["conversation_id"]:
+            return
+        cid, mid = rows[0]["conversation_id"], rows[0]["message_id"]
+        cards = self.store.cards(int(mid)) if mid is not None else []
+        old_card = next((c for c in cards if c.get("draftId") == old_id), None)
+        tool_call_id = str((old_card or {}).get("toolCallId") or old_id)
+        env = self.config.envelope
+        risk = self._risk(principal, new_id)
+        with self._ctx.state() as state:
+            card = suggested.card(
+                state,
+                new_id,
+                tool_call_id=tool_call_id,
+                max_order_notional=env.max_order_notional,
+                max_day_notional=env.max_day_notional,
+                risk=risk,
+                sources=list((old_card or {}).get("sources") or [tool_call_id]),
+            )
+        if card is None:
+            return
+        status = suggested.status_event(old_id, str(rows[0]["status"]))
+        status["replacedBy"] = new_id
+        if mid is not None:
+            self.store.add_card(int(mid), card, replaced=(old_id, status["status"], new_id))
+        try:
+            self.events.append(cid, ChatEvent("order_status", status))
+            self.events.append(cid, ChatEvent("suggested_order", card))
+        except Exception as exc:  # a closed log never fails the re-check
+            _log.warning("assistant_chat.recheck_event_failed", error=str(exc))
 
     def _message_with_files(self, m: MessageRow, owner_id: str) -> MessageView:
         view = message_view(m)
@@ -1287,9 +1338,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             return attachments.for_model(plan.owner_id, list(message.attachments), vision=vision)
 
         def suggest(
-            draft_id: str, tool_call_id: str, message_id: int | None
+            draft_id: str, tool_call_id: str, message_id: int | None, sources: list[str]
         ) -> dict[str, Any] | None:
             env = cfg.envelope
+            risk = self._risk(principal, draft_id)
             with self._ctx.state() as state:
                 suggested.link(
                     state,
@@ -1305,6 +1357,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                     tool_call_id=tool_call_id,
                     max_order_notional=env.max_order_notional,
                     max_day_notional=env.max_day_notional,
+                    risk=risk,
+                    sources=sources,
                 )
 
         turn = ChatTurn(

@@ -128,6 +128,19 @@ class TurnDeadline(RuntimeError):
     """The turn passed its deadline."""
 
 
+def _partial_hint(widget: dict[str, Any] | None) -> str | None:
+    """Tell the model the person sees only part of a long list (CHAT-GENUI-5)."""
+    if widget is None:
+        return None
+    shown, total = widget.get("shownRows"), widget.get("totalRows")
+    if not isinstance(shown, int) or not isinstance(total, int) or total <= shown:
+        return None
+    return (
+        f"The person sees this list as a table showing {shown} of {total} rows, so the list"
+        " on screen is partial. Say so when you refer to it, and do not say they can see every row."
+    )
+
+
 @dataclass
 class TurnInput:
     conversation_id: str
@@ -258,7 +271,7 @@ class ChatTurn:
         context_tokens: int | None = None,
         vision: bool = False,
         images_for: Callable[[MessageRow], tuple[list[str], tuple[bytes, ...]]] | None = None,
-        suggest: Callable[[str, str, int | None], dict[str, Any] | None] | None = None,
+        suggest: Callable[[str, str, int | None, list[str]], dict[str, Any] | None] | None = None,
         write_check: WriteCheck | None = None,
         model_loaded: ModelLoaded | None = None,
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
@@ -1229,9 +1242,12 @@ class ChatTurn:
         writes: bool = False,
     ) -> None:
         summary: str | None = None
+        widget: dict[str, Any] | None = None
         if outcome.ok:
             payload: dict[str, Any] = {"ok": True, "result": outcome.content}
-            hint = catalog.result_hint(call.name, outcome.content)
+            widget = self._shape(call, outcome.content)
+            hints = [catalog.result_hint(call.name, outcome.content), _partial_hint(widget)]
+            hint = " ".join(h for h in hints if h)
             if hint:
                 payload["hint"] = hint
             status = "done"
@@ -1268,8 +1284,8 @@ class ChatTurn:
             change=change,
             result_summary=summary,
         )
-        if outcome.ok:
-            self._widget(call, outcome.content)
+        if widget is not None:
+            self._widget(call, widget)
         if call.name == "draft_order" and outcome.ok and isinstance(outcome.content, dict):
             self._suggested(call, str(outcome.content.get("id") or ""))
 
@@ -1278,20 +1294,41 @@ class ChatTurn:
         if not draft_id or self._suggest is None:
             return
         holder = self._call_parent.get(call.id) or self._caller_of(call.id)
-        card = self._suggest(draft_id, call.id, holder)
+        card = self._suggest(draft_id, call.id, holder, self._sources(call))
         if card is None:
             return
         self.emit("suggested_order", card)
         if holder is not None:
             self._store.update_message(holder, meta={"suggestedOrders": [card]})
 
-    def _widget(self, call: ToolCall, content: Any) -> None:
+    def _sources(self, call: ToolCall, *, most: int = 4) -> list[str]:
+        """The earlier steps of this turn whose results name the drafted
+        ticker (a quote, a chart, a holding), then the draft itself: the
+        card links each one (CHAT-GENUI-9)."""
+        ticker = str(call.arguments.get("ticker") or "").strip().upper()
+        # the ticker as a whole JSON value, so "A" never matches every result
+        needle = json.dumps(ticker)
+        found: list[str] = []
+        if ticker:
+            for p in self.state.tool_payloads:
+                cid = str(p.get("toolCallId") or "")
+                if not cid or cid == call.id or cid in found:
+                    continue
+                try:
+                    text = json.dumps(p.get("result"), default=str).upper()
+                except (TypeError, ValueError):
+                    continue
+                if needle in text:
+                    found.append(cid)
+        return [*found[-most:], call.id]
+
+    def _shape(self, call: ToolCall, content: Any) -> dict[str, Any] | None:
         """A widget for the result, when a shaper knows it (D15)."""
-        widget = widgets.shape(
+        return widgets.shape(
             call.name, call.arguments, content, tool_call_id=call.id, rows=self._cfg.widget_rows
         )
-        if widget is None:
-            return
+
+    def _widget(self, call: ToolCall, widget: dict[str, Any]) -> None:
         self.emit("widget", widget)
         holder = self._call_parent.get(call.id) or self._caller_of(call.id)
         if holder is not None:

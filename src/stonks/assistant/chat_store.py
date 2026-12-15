@@ -1389,6 +1389,40 @@ class ChatStore:
                 ],
             )
 
+    def cards(self, message_id: int) -> list[dict[str, Any]]:
+        """The suggested-order cards kept on a message."""
+        with self._open() as state:
+            row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
+        if not row:
+            return []
+        cards = json.loads(row[0]["meta_json"] or "{}").get("suggestedOrders")
+        return [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
+
+    def add_card(
+        self, message_id: int, card: dict[str, Any], *, replaced: tuple[str, str, str]
+    ) -> None:
+        """Keep a re-checked draft's new card on the message, after the old
+        one, which keeps its status and names its replacement (CHAT-GENUI-10)."""
+        old_id, old_status, new_id = replaced
+        with self._open() as state, state.transaction():
+            row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
+            if not row:
+                return
+            meta = dict(json.loads(row[0]["meta_json"] or "{}"))
+            cards = meta.get("suggestedOrders")
+            kept = [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
+            kept = [
+                {**c, "status": old_status, "replacedBy": new_id}
+                if c.get("draftId") == old_id
+                else c
+                for c in kept
+                if c.get("draftId") != card.get("draftId")
+            ]
+            meta["suggestedOrders"] = [*kept, card]
+            state.execute(
+                "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
+            )
+
     def set_card_status(self, message_id: int, draft_id: str, status: str) -> None:
         """The new status of one suggested-order card kept on a message."""
         with self._open() as state, state.transaction():
