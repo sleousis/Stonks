@@ -69,7 +69,8 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
     <div class="answer" [attr.aria-busy]="m.streaming">
       @for (p of m.parts; track $index) {
         @if (p.kind === 'text') {
-          <app-markdown class="text" [markdown]="p.text" [streaming]="p.streaming" />
+          <!-- dir="auto": a right-to-left answer reads right to left; code stays ltr (CHAT-A11Y-11). -->
+          <app-markdown class="text" dir="auto" [markdown]="p.text" [streaming]="p.streaming" />
         } @else if (p.kind === 'thinking') {
           <app-thinking-block [part]="p" [streaming]="m.streaming" />
         } @else {

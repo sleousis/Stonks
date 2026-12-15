@@ -62,6 +62,28 @@ describe('MessageAnswer', () => {
     expect(done.querySelector('.answer')?.getAttribute('aria-busy')).toBe('false');
   });
 
+  it('CHAT-A11Y-11: answer text takes its direction from its words, code blocks stay ltr, long words wrap', () => {
+    const { el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      parts: [
+        {
+          kind: 'text',
+          messageId: 2,
+          text: 'مرحبا https://example.com/' + 'a'.repeat(120) + '\n\n```\nx = 1\n```',
+          streaming: false,
+        },
+      ],
+    });
+    expect(el.querySelector('app-markdown.text')?.getAttribute('dir')).toBe('auto');
+    expect(el.querySelector('pre')?.getAttribute('dir')).toBe('ltr');
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n');
+    expect(css).toMatch(/app-message-answer \.answer\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+
   it('CHAT-QUEUE-4: a stopped answer keeps its partial text with Stopped and Retry', () => {
     const { el } = mount({
       ...streaming,

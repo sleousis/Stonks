@@ -8,6 +8,7 @@ import {
   formatPercent,
   formatQuantity,
   personZone,
+  wordsLocale,
 } from '../../../../core/format/format';
 import { ModeStamp } from '../../../../shared/ui/mode-stamp';
 import { SideTag } from '../../../../shared/ui/side-tag';
@@ -368,7 +369,7 @@ export class SuggestedOrderCard {
       : ` (${t('limit {pct}', { pct: formatPercent(d / 100, { signed: true }) })})`;
   });
   protected readonly quoteAge = computed(() =>
-    dayMonth(this.order().quoteAsOf, this.timeZone(), 'en-GB', true),
+    dayMonth(this.order().quoteAsOf, this.timeZone(), wordsLocale(), true),
   );
   protected readonly notional = computed(() => {
     const o = this.order();
@@ -413,7 +414,7 @@ export class SuggestedOrderCard {
     if (this.expired()) return COPY['C-ORD-4'](hhmm);
     if (o.submitWindowOpensAt)
       return COPY['C-ORD-22'](
-        dayMonth(o.submitWindowOpensAt, this.timeZone(), 'en-GB', true),
+        dayMonth(o.submitWindowOpensAt, this.timeZone(), wordsLocale(), true),
         hhmm,
       );
     return COPY['C-ORD-17'](hhmm);

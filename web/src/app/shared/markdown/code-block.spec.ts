@@ -11,7 +11,7 @@ describe('CodeBlock', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const fixture = TestBed.createComponent(CodeBlock);
     fixture.componentRef.setInput('text', text);
-    fixture.componentRef.setInput('lang', lang);
+    fixture.componentRef.setInput('language', lang);
     fixture.componentRef.setInput('closed', closed);
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -61,11 +61,11 @@ describe('CodeBlock', () => {
     expect(el.querySelector('code .hljs-keyword')?.textContent).toBe('const');
   });
 
-  it('CHAT-A11Y-9, CHAT-PHONE-2, CHAT-A11Y-11: the body is a focusable, named, ltr region that scrolls itself', () => {
+  it('CHAT-A11Y-9, CHAT-PHONE-2, CHAT-A11Y-11: the body is a focusable, named, ltr group that scrolls itself', () => {
     const { el } = render('x', 'bash', true);
     const pre = el.querySelector('pre')!;
     expect(pre.getAttribute('tabindex')).toBe('0');
-    expect(pre.getAttribute('role')).toBe('region');
+    expect(pre.getAttribute('role')).toBe('group');
     expect(pre.getAttribute('aria-label')).toBe('Code, bash');
     expect(pre.getAttribute('dir')).toBe('ltr');
   });

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { activeFormat, browserFormat } from '../../../../core/format/format';
 import { provideRouter } from '@angular/router';
 
 import type { Widget } from '../../../../api/assistant-events';
@@ -17,6 +18,12 @@ function mount(w: Widget) {
 }
 
 describe('WidgetHost', () => {
+  // A person whose display format is English (UK): "5 Dec" (CHAT-A11Y-12).
+  beforeEach(() =>
+    activeFormat.set({ locale: 'en-GB', timeZone: 'Europe/Berlin', dateStyle: 'iso' }),
+  );
+  afterEach(() => activeFormat.set(browserFormat()));
+
   it('CHAT-GENUI-2: the catalog renders a price chart, positions, P&L, a run card and tables', () => {
     expect(Object.keys(WIDGETS)).toEqual(
       expect.arrayContaining(['price_chart', 'positions', 'pnl', 'run_card', 'table', 'empty']),

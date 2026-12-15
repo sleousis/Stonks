@@ -5,6 +5,7 @@
  */
 
 import { msg, t } from '../../../core/i18n/translate';
+import { activeFormat } from '../../../core/format/format';
 
 const rules = new Intl.PluralRules('en-GB');
 
@@ -13,7 +14,7 @@ const rules = new Intl.PluralRules('en-GB');
  * catalogue texts with an {n} for the count (REQ-QUAL-I18N-9).
  */
 export function plural(n: number, one: string, other: string): string {
-  return t(rules.select(n) === 'one' ? one : other, { n: n.toLocaleString('en-GB') });
+  return t(rules.select(n) === 'one' ? one : other, { n: n.toLocaleString(activeFormat().locale) });
 }
 
 const EN = {
@@ -177,9 +178,11 @@ const EN = {
   'C-TOOL-11': (thing: string, subject: string) =>
     subject ? t('No {thing} for {subject}.', { thing, subject }) : t('No {thing}.', { thing }),
   'C-TOOL-12': (n: number) =>
-    t('Trimmed: the model saw the first {n} characters.', { n: n.toLocaleString('en-GB') }),
+    t('Trimmed: the model saw the first {n} characters.', {
+      n: n.toLocaleString(activeFormat().locale),
+    }),
   'C-TOOL-13': (shown: number, n: number) =>
-    t('Showing {shown} of {n}', { shown, n: n.toLocaleString('en-GB') }),
+    t('Showing {shown} of {n}', { shown, n: n.toLocaleString(activeFormat().locale) }),
   'C-TOOL-14': msg('No longer exists'),
   'C-TOOL-15': msg('Changes in this turn'),
   'C-TOOL-16': msg('Done.'),
@@ -239,7 +242,7 @@ const EN = {
         })
       : t('Uses about {calls}. {left} left today.', {
           calls: plural(n, msg('{n} EODHD call'), msg('{n} EODHD calls')),
-          left: m.toLocaleString('en-GB'),
+          left: m.toLocaleString(activeFormat().locale),
         }),
   'C-CONF-4': (n: number, duration: string) =>
     t(

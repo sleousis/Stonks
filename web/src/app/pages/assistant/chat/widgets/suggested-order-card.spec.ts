@@ -96,6 +96,20 @@ describe('SuggestedOrderCard', () => {
     expect(orderName(order())).toBe('PAPER buy 10 AAPL.US');
   });
 
+  it('CHAT-A11Y-15: the expiry is a fixed clock time outside every live region and does not change as time passes', () => {
+    const o = order();
+    const { f, el } = mount(o, o.expiresAt - 120_000);
+    const expiry = el.querySelector('.expiry')!;
+    const before = expiry.textContent;
+    expect(
+      expiry.closest('[aria-live], [role="status"], [role="alert"], [role="timer"]'),
+    ).toBeNull();
+    expect(el.querySelector('[aria-live], [role="status"], [role="timer"]')).toBeNull();
+    f.componentRef.setInput('now', o.expiresAt - 60_000);
+    f.detectChanges();
+    expect(el.querySelector('.expiry')!.textContent).toBe(before);
+  });
+
   it('CHAT-GENUI-8: an expired card says when it expired and keeps a way to Approvals', () => {
     const o = order({ status: 'expired' });
     const { el } = mount(o, o.expiresAt + 1);
