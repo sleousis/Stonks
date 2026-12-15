@@ -427,6 +427,7 @@ class FakeApp:
     def drain_exit(self) -> None:
         self._need_up("exit")
         self.events.append("exit requested")
+        self.exit_asked_at = self.clock.now()
         if self.exits_on_request:
             self.up = False
             if self.exit_lag:
@@ -467,6 +468,7 @@ class FakeApp:
     def banner(self, eta_seconds: int, text: str | None = None) -> None:
         self._need_up("banner")
         self.events.append(f"banner {eta_seconds}")
+        self.banner_at = self.clock.now()
 
     def roster(self) -> Roster:
         self._need_up("roster")

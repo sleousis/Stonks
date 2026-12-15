@@ -7,6 +7,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { RELOAD_PAGE } from '../core/pwa/app-update.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
 import { OutagesService } from '../core/status/outages.service';
+import { UpdateBannerService } from '../core/status/update-banner.service';
 
 /** What each outage means for the person reading, by component key. */
 const MEANING: Readonly<Record<string, string>> = {
@@ -38,6 +39,9 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
  *   on the page are (REQ-QUAL-RES-12). It stays in view while scrolling.
  * - Stonks is back, but the page was left alone because someone was typing:
  *   its figures may still be old, with Reload.
+ * - Stonks is about to update (REQ-OPS-CD-30): the deployer says so about a
+ *   minute ahead. While it is away for that update the lost line says it is
+ *   updating and comes back on its own; the console reconnects by itself.
  * - A part behind Stonks is down, and since when (REQ-UX-RESIL-8). The rest
  *   of the console works, so this is one quiet line.
  *
@@ -62,6 +66,11 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
           <button type="button" class="btn btn-compact" (click)="reload()">
             {{ 'Reload the page' | t }}
           </button>
+        </p>
+      } @else if (connectivity.online() && update.banner()) {
+        <p class="notice" data-notice="update">
+          <strong>{{ 'Stonks is updating.' | t }}</strong>
+          {{ 'It goes away for about a minute and comes back on its own. Your work is kept.' | t }}
         </p>
       } @else if (connectivity.online() && outages.outages().length) {
         <div class="notice" data-notice="outage">
@@ -108,6 +117,7 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
 export class ShellNotices {
   protected readonly connectivity = inject(ConnectivityService);
   protected readonly outages = inject(OutagesService);
+  protected readonly update = inject(UpdateBannerService);
   protected readonly reload = inject(RELOAD_PAGE);
   /** Stonks came back while someone was typing: the page was not read again. */
   readonly stale = input(false);
@@ -117,6 +127,12 @@ export class ShellNotices {
     const api = this.connectivity.api();
     if (api === 'ok' || !this.connectivity.online()) return null;
     const at = this.connectivity.lostAt();
+    if (this.update.recentlyAnnounced()) {
+      return {
+        title: t('Stonks is updating.'),
+        text: t('It comes back on its own in a minute or two, and this page reconnects by itself.'),
+      };
+    }
     const time = at === null ? t('now') : sinceText(at);
     return {
       title: api === 'busy' ? t('Stonks is too busy to answer.') : t('Stonks cannot be reached.'),

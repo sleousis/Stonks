@@ -53,9 +53,11 @@ from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.startup import StartupGate, StartupGateMiddleware
 from stonks.api.static import mount_spa
 from stonks.app.context import AppContext, SourceFactory
+from stonks.app.drain import exit_hook_set
 from stonks.app.error_codes import catalog as error_catalog
 from stonks.app.idempotency import IdempotencyStore
 from stonks.app.services import Services
+from stonks.app.session_end import install_session_end
 from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
 from stonks.logging import REQUEST_ID_HEADER, get_logger
@@ -154,6 +156,9 @@ def create_app(
         gate.begin(start_up)
         # A stop signal (docker stop) drains through this port (REQ-OPS-DEP-32).
         set_drain_port(app_drain_port(svc))
+        if exit_hook_set():
+            # Windows shutdown, restart or sign-out: a fast drain (CD-61).
+            install_session_end(svc.drain, svc.context.settings)
         _log.info("api.started", host=cfg.host, port=cfg.port)
         if cfg.token is not None:
             # REQ-ACCT-TOK-10: the shared token is accepted only with this

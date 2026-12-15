@@ -1794,9 +1794,19 @@ export type BannerRequest = {
 /**
  * BannerView
  *
- * A short notice for every signed-in user, until ``until``.
+ * A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30).
+ * The console words it itself from ``eta_seconds``; ``text`` is the
+ * deployer's English sentence for other readers.
  */
 export type BannerView = {
+    /**
+     * Eta Seconds
+     */
+    eta_seconds: number;
+    /**
+     * Since
+     */
+    since: string;
     /**
      * Text
      */

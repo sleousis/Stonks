@@ -1,0 +1,10 @@
+kind = "better"
+audience = "admins"
+
+[title]
+en = "See when running work should end"
+el = "Δείτε πότε τελειώνει η δουλειά που τρέχει"
+
+[body]
+en = "While Stonks gets ready to restart, the Deploys page now shows about when each running task should finish, so you know how long the wait is."
+el = "Όσο το Stonks ετοιμάζεται για επανεκκίνηση, η σελίδα Εγκαταστάσεις εκδόσεων δείχνει πλέον περίπου πότε θα τελειώσει κάθε εργασία που τρέχει, ώστε να ξέρετε πόση είναι η αναμονή."

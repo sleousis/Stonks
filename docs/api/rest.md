@@ -1869,10 +1869,12 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 
 ### BannerView
 
-A short notice for every signed-in user, until ``until``.
+A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30). The console words it itself from ``eta_seconds``; ``text`` is the deployer's English sentence for other readers.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `eta_seconds` | integer | yes |  |
+| `since` | date-time | yes |  |
 | `text` | string | yes |  |
 | `until` | date-time | yes |  |
 

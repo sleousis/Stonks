@@ -927,6 +927,8 @@ flowchart LR
 
 **Which release runs.** When the auto deployer is set up ([design/auto-deploy.md](design/auto-deploy.md)), the service runs its launcher, `%LOCALAPPDATA%\StonksDeploy\bin\run-app.ps1`, which starts the release `current.json` names and starts it again after each deploy. Without it, the service runs the start script of section 2.
 
+**Tell the deployer.** Set `runner = "service"` in the deployer's `deploy.toml` (`service_name = "StonksApp"` by default). The deployer then starts the app through the service, and an admin's Force ends the service's process, which Windows starts again. The account the deployer runs as needs the right to start the service and end its process, so install the service to run as that same account. The default, `runner = "task"`, keeps the scheduled task (REQ-OPS-CD-41).
+
 **Install it once.** This is the one step that needs an admin prompt. Open PowerShell as administrator, signed in as the Windows account Stonks runs as:
 
 ```powershell

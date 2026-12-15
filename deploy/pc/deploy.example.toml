@@ -24,6 +24,10 @@ host = "127.0.0.1"
 port = 8001
 rehearsal_port = 8011
 task_name = "Stonks app"
+# What starts the app: "task" (the hidden scheduled task above) or "service"
+# (the Windows service from deploy/pc/winsw/install-service.ps1).
+runner = "task"
+service_name = "StonksApp"
 
 # What the new release needs once the old one exited. The old app's own
 # memory counts toward it, less memory_margin_gb. The build runs beside the

@@ -187,6 +187,25 @@ def test_deploy_now_skips_the_quiet_period(tmp_path: Path) -> None:
     assert h.parts.inbox.outcome(command.id).outcome == "done"
 
 
+def test_deploy_now_tells_the_admins_at_once_inside_the_6_hour_limit(tmp_path: Path) -> None:
+    """REQ-OPS-CD-11: an automatic deferral is told once per 6 hours; a
+    Deploy now that is put off is told at once, and still drained first."""
+    h = make_harness(tmp_path, quiet_seconds=0)
+    agent = h.agent()
+    h.app.drain_mode = "busy"
+    h.remote.value = NEW
+    h.checks.green(NEW)
+    _ticks(agent, h, 1)
+    deferred = [n for n in h.app.notices if n.kind == "deferred"]
+    assert len(deferred) == 1
+    h.clock.advance(600)  # past the drain retry wait, well inside 6 hours
+    h.parts.inbox.submit(new_command("deploy_now", "ana", "hotfix", h.clock.now()))
+    agent.tick()
+    assert len([n for n in h.app.notices if n.kind == "deferred"]) == 2
+    assert len([e for e in h.app.events if e.startswith("drain deploy")]) == 2
+    assert h.runner.force_stops == []
+
+
 def test_manual_action_during_a_deploy_is_refused(tmp_path: Path) -> None:
     """REQ-OPS-CD-32."""
     h = make_harness(tmp_path)

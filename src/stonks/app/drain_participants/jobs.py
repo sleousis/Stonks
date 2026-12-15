@@ -4,7 +4,7 @@ backtests, ticks) run to their end while the drain waits."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from stonks.app.drain_participants._base import BaseParticipant
@@ -13,6 +13,16 @@ from stonks.autodeploy.contract import DrainItem, DrainStatus
 
 def _label(kind: str) -> str:
     return kind.replace("_", " ")
+
+
+def _eta(job: Any) -> datetime | None:
+    """When a running job should end, from its progress (CD-59): the time
+    left counted from its last move. ``None`` when it gives no estimate."""
+    seconds = getattr(job, "eta_seconds", None)
+    if seconds is None:
+        return None
+    moved = getattr(job, "updated_at", None) or datetime.now(UTC)
+    return moved + timedelta(seconds=float(seconds))
 
 
 class JobsParticipant(BaseParticipant):
@@ -39,6 +49,7 @@ class JobsParticipant(BaseParticipant):
                     owner=job.owner_id,
                     job_id=job.id,
                     since=job.started_at,
+                    eta=_eta(job),
                 )
             )
         since = drain.started_at.isoformat(timespec="microseconds")

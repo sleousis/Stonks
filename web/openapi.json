@@ -3168,8 +3168,17 @@
         "type": "object"
       },
       "BannerView": {
-        "description": "A short notice for every signed-in user, until ``until``.",
+        "description": "A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30).\nThe console words it itself from ``eta_seconds``; ``text`` is the\ndeployer's English sentence for other readers.",
         "properties": {
+          "eta_seconds": {
+            "title": "Eta Seconds",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -3182,6 +3191,8 @@
         },
         "required": [
           "text",
+          "since",
+          "eta_seconds",
           "until"
         ],
         "title": "BannerView",
@@ -77186,7 +77197,7 @@
     },
     "/api/console/events": {
       "get": {
-        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 15 s while nothing moves. ``end`` (reason\n``timeout``) after ``api.console_stream_seconds`` (a minute): open a new\nstream and compare its ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls every 30 s instead.",
+        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the\n\"Stonks is updating\" banner) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 15 s while nothing moves. ``end`` (reason\n``timeout``) after ``api.console_stream_seconds`` (a minute): open a new\nstream and compare its ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls every 30 s instead.",
         "operationId": "streamConsoleEvents",
         "responses": {
           "200": {

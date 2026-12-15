@@ -80,6 +80,15 @@ def test_lab_run_defers_auto_but_deploy_now_drains_and_waits(tmp_path: Path) -> 
     assert "drain deploy long_jobs=checkpoint" in h.app.events
 
 
+def test_the_update_banner_shows_a_minute_before_the_swap(tmp_path: Path) -> None:
+    """REQ-OPS-CD-30: a quick drain still leaves signed-in people about 60 s
+    of warning before the app goes away."""
+    h = make_harness(tmp_path, banner_seconds=60)
+    _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert "banner 60" in h.app.events
+    assert (h.app.exit_asked_at - h.app.banner_at).total_seconds() >= 60
+
+
 def test_drain_past_deadline_defers_and_kills_nothing(tmp_path: Path) -> None:
     """REQ-OPS-CD-10, CD-56: the drain is lifted, nothing stopped, the old release serves."""
     h = make_harness(tmp_path)

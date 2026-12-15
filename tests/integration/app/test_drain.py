@@ -832,3 +832,65 @@ def test_every_drain_participant_module_builds(settings, seeded):
         assert len(participant_names()) >= len(names)
     finally:
         svc.shutdown()
+
+
+# ---- Windows ends the session (REQ-OPS-CD-61) ------------------------------------------
+
+
+def test_a_session_end_parks_what_it_can_and_records_the_pc_not_a_crash(settings, seeded):
+    from stonks.app.session_end import CTRL_SHUTDOWN_EVENT, INTERRUPTED_BY_PC, SessionEnd
+
+    svc = _fresh(settings, FakeDataSource())
+    started = threading.Event()
+    release = threading.Event()
+
+    def lab_like(params, ctx):
+        started.set()
+        while True:
+            ctx.check_cancelled()
+            threading.Event().wait(0.02)
+
+    def plain(params, ctx):
+        started.set()
+        assert release.wait(WAIT)
+        return {"done": True}
+
+    svc.runner.register("test_lab", lab_like, cancellable=True, restart="wait")
+    svc.runner.register("test_plain", plain, restart="wait")
+    exits: list[bool] = []
+    svc.drain.exit_hook = lambda: exits.append(True)
+    try:
+        parked_job = svc.runner.submit("test_lab", {})
+        assert started.wait(WAIT)
+        started.clear()
+        busy_job = svc.runner.submit("test_plain", {})
+        assert started.wait(WAIT)
+        end = SessionEnd(svc.drain, settings, budget_s=3.0, poll_s=0.05)
+        assert end.handle(CTRL_SHUTDOWN_EVENT) is True
+        assert exits == [True]
+        parked = svc.runner.store.get(parked_job.id)
+        assert parked.status == "queued" and parked.parked
+        busy = svc.runner.store.get(busy_job.id)
+        assert busy.status == "interrupted" and busy.error == INTERRUPTED_BY_PC
+        with SqliteState(settings.state.path) as state:
+            [row] = state.sql("SELECT origin, reason, state FROM app_drain")
+        assert (row["origin"], row["reason"], row["state"]) == (
+            "windows",
+            INTERRUPTED_BY_PC,
+            "exiting",
+        )
+    finally:
+        release.set()
+        svc.shutdown(wait=True)
+    fresh = _fresh(settings, FakeDataSource())
+    fresh.runner.register("test_lab", lambda params, ctx: {"done": True}, cancellable=True)
+    fresh.runner.register("test_plain", plain, restart="wait")
+    try:
+        fresh.drain.resume_after_start(background=False)
+        report = fresh.drain.resume_report()
+        assert report is not None and report.drain_id is not None
+        assert [i.paused_as for i in report.items] == ["parked"]
+        # the busy job keeps the PC's words, never the crash sentence
+        assert fresh.runner.store.get(busy_job.id).error == INTERRUPTED_BY_PC
+    finally:
+        fresh.shutdown()

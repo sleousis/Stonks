@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Know when Stonks is updating"
+el = "Μάθετε πότε ενημερώνεται το Stonks"
+
+[body]
+en = "About a minute before a new version goes in, a line at the top of every page tells you. Stonks is away for a moment, keeps your work and comes back on its own."
+el = "Περίπου ένα λεπτό πριν μπει μια νέα έκδοση, μια γραμμή στην κορυφή κάθε σελίδας σας ενημερώνει. Το Stonks λείπει για λίγο, κρατά τη δουλειά σας και επιστρέφει μόνο του."

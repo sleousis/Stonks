@@ -6,6 +6,7 @@ import {
   cancelDrain,
   forceDrain,
   getAppVersion,
+  getDeployBanner,
   getDeploys,
   getDrain,
   getDrainResumeReport,
@@ -13,7 +14,7 @@ import {
   sendDeployCommand,
   startDrain,
 } from './generated/sdk.gen';
-import type { DeployCommandBody, DrainStatus, ResumeReport } from './models';
+import type { BannerView, DeployCommandBody, DrainStatus, ResumeReport } from './models';
 
 /** The console's actions on automatic deploys: one of these plus a reason. */
 export type DeployAction = DeployCommandBody['action'];
@@ -66,6 +67,13 @@ export class DeploysService {
   /** Restart without waiting for long jobs. The server checks the phrase. */
   forceRestart(reason: string, confirmation: string) {
     return unwrap(forceDrain({ body: { reason, confirmation } }));
+  }
+
+  /** "Stonks is updating" while an update is about to restart the app, else
+   * `null` (REQ-OPS-CD-30). Silent: the shell asks in the background. */
+  async banner(): Promise<BannerView | null> {
+    const banner = await unwrap(getDeployBanner({ headers: SILENT_HEADERS }));
+    return banner && 'until' in banner ? banner : null;
   }
 
   /** What this server runs. Silent: the footer never toasts an error. */

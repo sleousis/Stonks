@@ -504,6 +504,19 @@ class JobStore:
             raise JobAlreadyFinished(job_id, job.status)
         return job
 
+    def interrupt_running(self, why: str) -> int:
+        """End every job this process still runs as ``interrupted`` with
+        ``why`` (Windows ending the session, REQ-OPS-CD-61), so the next
+        start does not take it for a crash. Worker jobs are left alone."""
+        now = _now()
+        with self._state() as s:
+            cur = s.execute(
+                "UPDATE jobs SET status='failed', finished_at=?, interrupted_at=?, error=? "
+                "WHERE status = 'running' AND executor = 'local'",
+                [now, now, why],
+            )
+            return cur.rowcount
+
     def recover_interrupted(self, keep_queued: Callable[[str], bool] | None = None) -> int:
         """Mark jobs left ``running`` by a dead process as ``interrupted`` (a
         real crash). Worker jobs are left alone: a lab worker owns them (it fails

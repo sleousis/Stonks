@@ -8,7 +8,9 @@ watches a small *version* per topic and sends an event when one moves:
 - ``halts``: risk halts and strategy stops (opened, escalated, resumed,
   cleared);
 - ``tickets``: order tickets (written, approved, rejected, sent, settled);
-- ``drafts``: order drafts (proposed, approved, rejected, expired).
+- ``drafts``: order drafts (proposed, approved, rejected, expired);
+- ``update``: the "Stonks is updating" banner was shown or went
+  (REQ-OPS-CD-30). It lives in the app's memory, not the state database.
 
 An event names the topic only, never a row: each console then reads the
 topic again through its own permissions, so the stream reveals nothing a
@@ -30,7 +32,7 @@ from pydantic import BaseModel, Field
 
 from stonks.store.state import SqliteState
 
-ConsoleTopic = Literal["halts", "tickets", "drafts"]
+ConsoleTopic = Literal["halts", "tickets", "drafts", "update"]
 TOPICS: tuple[ConsoleTopic, ...] = get_args(ConsoleTopic)
 
 #: One aggregate query per table; a topic's version joins its tables'.
@@ -84,8 +86,9 @@ class ConsoleEvent(BaseModel):
     poll_seconds: float | None = Field(default=None, description="Set on ready.")
 
 
-def read_versions(state: SqliteState) -> dict[ConsoleTopic, str]:
-    """The current version of every topic."""
+def read_versions(state: SqliteState, *, update: str = "") -> dict[ConsoleTopic, str]:
+    """The current version of every topic. ``update`` is the banner's
+    version (``DeployService.banner_version``)."""
     tables = {r["name"] for r in state.sql("SELECT name FROM sqlite_master WHERE type = 'table'")}
     out: dict[ConsoleTopic, str] = {}
     for topic, queries in _TOPIC_QUERIES.items():
@@ -97,6 +100,7 @@ def read_versions(state: SqliteState) -> dict[ConsoleTopic, str]:
             row = state.sql(sql)[0]
             parts.append(f"{row['n']}:{row['last']}:{row['changed']}")
         out[topic] = "|".join(parts)
+    out["update"] = update
     return out
 
 

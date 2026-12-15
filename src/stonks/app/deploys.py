@@ -215,9 +215,15 @@ class RollbackBody(BaseModel):
 
 
 class BannerView(BaseModel):
-    """A short notice for every signed-in user, until ``until``."""
+    """A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30).
+    The console words it itself from ``eta_seconds``; ``text`` is the
+    deployer's English sentence for other readers."""
 
     text: str
+    #: When the deployer asked for it.
+    since: UtcDatetime
+    #: About how long until the app goes away for the swap.
+    eta_seconds: int
     until: UtcDatetime
 
 
@@ -979,8 +985,9 @@ class DeployService:
         (REQ-OPS-CD-30): shown until the swap is over."""
         require(principal, Permission.APP_RESTART)
         text = body.text or "Stonks is updating. It will be back in a minute or two."
-        until = self._now() + timedelta(seconds=body.eta_seconds + 300)
-        self._banner = BannerView(text=text, until=until)
+        now = self._now()
+        until = now + timedelta(seconds=body.eta_seconds + 300)
+        self._banner = BannerView(text=text, since=now, eta_seconds=body.eta_seconds, until=until)
         return self._banner
 
     def banner(self) -> BannerView | None:
@@ -988,6 +995,16 @@ class DeployService:
         if banner is None or banner.until <= self._now():
             return None
         return banner
+
+    def clear_banner(self) -> None:
+        """The update was put off (its drain lifted): the banner goes."""
+        self._banner = None
+
+    def banner_version(self) -> str:
+        """The console event version of the banner: it moves when one is
+        shown or goes, so open consoles read it within seconds."""
+        banner = self.banner()
+        return "" if banner is None else banner.since.isoformat()
 
     def roster(self, principal: Principal) -> Roster:
         """Active admins' linked Telegram chats, minus anyone who turned
