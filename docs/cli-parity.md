@@ -84,6 +84,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks settings reset` | `POST /api/settings/system/{key}/reset` |
 | `stonks settings set` | `PUT /api/settings/system/{key}` |
 | `stonks starter install` | `POST /api/starter/install` |
+| `stonks tax rebuild` | `POST /api/tax/year/rebuild` |
 | `stonks tax settings` | `PUT /api/tax/settings` |
 | `stonks tca edit-note` | `PUT /api/tca/notes/{note_id}` |
 | `stonks tca note` | `POST /api/tca/orders/{client_id}/notes` |
@@ -122,7 +123,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
 | `stonks mcp` | It is a client of the app. |
-| `stonks reconcile settle-stop` | An admin reads the broker's own app first. The app has no route for it yet. |
+| `stonks reconcile settle-stop` | A rare repair from the drift runbook. A person types what they read at the broker. |
 | `stonks security rewrap` | It needs the old and the new master key, which only the server has. |
 | `stonks serve` | It is the app. |
 | `stonks telegram poll` | The app runs the bot itself. |
@@ -320,6 +321,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/options/payoff` | - |
 | `POST /api/orders/drafts` | - |
 | `POST /api/orders/drafts/{draft_id}/approve` | - |
+| `POST /api/orders/drafts/{draft_id}/recheck` | - |
 | `POST /api/orders/drafts/{draft_id}/reject` | - |
 | `POST /api/orders/manual` | `stonks orders place` |
 | `POST /api/orders/manual/overrides` | - |
@@ -404,6 +406,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/symbol-changes` | - |
 | `PUT /api/tax/lots/picks` | - |
 | `PUT /api/tax/settings` | `stonks tax settings` |
+| `POST /api/tax/year/rebuild` | `stonks tax rebuild` |
 | `PUT /api/tca/notes/{note_id}` | `stonks tca edit-note` |
 | `POST /api/tca/orders/{client_id}/notes` | `stonks tca note` |
 | `DELETE /api/telegram/link` | `stonks telegram unlink` |

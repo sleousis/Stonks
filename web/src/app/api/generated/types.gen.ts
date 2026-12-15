@@ -2484,7 +2484,7 @@ export type BreakdownView = {
     /**
      * Fx Stale Day
      *
-     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     * The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**
@@ -4523,6 +4523,40 @@ export type CostModelSettings = {
 };
 
 /**
+ * CountryWithholdingView
+ *
+ * The year's dividends from one source country, in the base currency.
+ */
+export type CountryWithholdingView = {
+    /**
+     * Country
+     *
+     * ISO code; null when the country is not known.
+     */
+    country: string | null;
+    /**
+     * Dividends
+     */
+    dividends: number;
+    /**
+     * Gross
+     */
+    gross: number;
+    /**
+     * Unconverted
+     *
+     * Dividends left out for want of an FX rate.
+     */
+    unconverted: number;
+    /**
+     * Withholding
+     *
+     * Tax withheld there. A treaty may give a credit.
+     */
+    withholding: number;
+};
+
+/**
  * CoverageRow
  */
 export type CoverageRow = {
@@ -5706,6 +5740,12 @@ export type DividendLineView = {
      */
     net: number;
     /**
+     * Source Country
+     *
+     * ISO code of the country that withheld the tax; null when it is not known.
+     */
+    source_country?: string | null;
+    /**
      * Ticker
      */
     ticker: string;
@@ -5739,6 +5779,18 @@ export type DividendYearView = {
      */
     contribution_rate: number;
     /**
+     * Countries
+     *
+     * The tax withheld per source country, the unknown country last.
+     */
+    countries?: Array<CountryWithholdingView>;
+    /**
+     * Data Known At
+     *
+     * A closed year uses the exchange rates and corporate actions known then, like its files. Null: the newest.
+     */
+    data_known_at?: string | null;
+    /**
      * Dividends
      */
     dividends: Array<DividendLineView>;
@@ -5761,7 +5813,7 @@ export type DividendYearView = {
     /**
      * Fx Stale Day
      *
-     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     * The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**
@@ -8343,6 +8395,14 @@ export type FxRateView = {
      * Rate
      */
     rate: number | null;
+    /**
+     * Rate Day
+     */
+    rate_day?: string | null;
+    /**
+     * Stale
+     */
+    stale?: boolean;
 };
 
 /**
@@ -9934,6 +9994,10 @@ export type InsightsTotalsView = {
      * Fx Missing
      */
     fx_missing?: Array<string>;
+    /**
+     * Fx Stale Day
+     */
+    fx_stale_day?: string | null;
     live?: TotalsSplitView;
     /**
      * Owners
@@ -10009,7 +10073,7 @@ export type InsightsView = {
     /**
      * Fx Stale Day
      *
-     * fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).
+     * fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**
@@ -17573,6 +17637,28 @@ export type PageSymbolChangeView = {
 };
 
 /**
+ * Page[TaxFileView]
+ */
+export type PageTaxFileView = {
+    /**
+     * Items
+     */
+    items: Array<TaxFileView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[TickRun]
  */
 export type PageTickRun = {
@@ -18571,7 +18657,7 @@ export type PeriodReportView = {
     /**
      * Fx Stale Day
      *
-     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     * The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**
@@ -19470,7 +19556,7 @@ export type PnlCalendarView = {
     /**
      * Fx Stale Day
      *
-     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     * The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**
@@ -19644,6 +19730,10 @@ export type PnlSeries = {
      * Fx Missing
      */
     fx_missing?: Array<string>;
+    /**
+     * Fx Stale Day
+     */
+    fx_stale_day?: string | null;
     /**
      * Live
      */
@@ -20096,6 +20186,12 @@ export type PortfolioTotalsView = {
      */
     fx_missing?: Array<string>;
     /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the sums that is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-FX-9).
+     */
+    fx_stale_day?: string | null;
+    /**
      * The latest finished trading run's order and fill counts across every book (null before the first run). Traders see only their own books' counts on the runs list; this is the one place with the whole run.
      */
     last_run?: LastRunTotalsView | null;
@@ -20165,6 +20261,12 @@ export type PortfolioView = {
      * Held currencies with no stored FX rate to the base currency.
      */
     fx_missing?: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the base amounts that is more than 5 business days older than the price it converts; null when every rate is fresh (REQ-BOOKS-FX-9).
+     */
+    fx_stale_day?: string | null;
     /**
      * Live
      *
@@ -28189,6 +28291,98 @@ export type SystemSettingsView = {
 };
 
 /**
+ * TaxActionView
+ *
+ * A corporate action a year's files leave out, or took in on a rebuild.
+ */
+export type TaxActionView = {
+    /**
+     * Applied At
+     *
+     * When it reached the portfolio.
+     */
+    applied_at: string;
+    /**
+     * Ex Date
+     */
+    ex_date: string;
+    /**
+     * Kind
+     */
+    kind: 'split' | 'dividend';
+    /**
+     * Per Share
+     *
+     * New shares per old share for a split, cash per share in the instrument's currency for a dividend.
+     */
+    per_share: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * TaxFileView
+ *
+ * A tax file as it was made.
+ */
+export type TaxFileView = {
+    /**
+     * Base Currency
+     */
+    base_currency: string;
+    /**
+     * Data Known At
+     */
+    data_known_at: string;
+    /**
+     * Domicile
+     */
+    domicile: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Jurisdiction
+     */
+    jurisdiction: string;
+    /**
+     * Kind
+     */
+    kind: 'gains' | 'dividends' | 'open_lots' | 'fees' | 'interest';
+    /**
+     * Lot Method
+     */
+    lot_method: string;
+    /**
+     * Made At
+     */
+    made_at: string;
+    /**
+     * Name
+     *
+     * For example gains-2025.csv.
+     */
+    name: string;
+    /**
+     * Sha256
+     *
+     * SHA-256 of the file.
+     */
+    sha256: string;
+    /**
+     * Wash Sales
+     */
+    wash_sales: boolean;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
  * TaxPreviewView
  *
  * What a trade would realise now, before it is placed. An estimate at
@@ -28317,6 +28511,95 @@ export type TaxRatesView = {
 };
 
 /**
+ * TaxSaleChangeView
+ */
+export type TaxSaleChangeView = {
+    after: TaxSaleFigures;
+    before: TaxSaleFigures;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * TaxSaleFigures
+ *
+ * One ticker's sales of a day under one set of settings.
+ */
+export type TaxSaleFigures = {
+    /**
+     * Currency
+     *
+     * The base currency of these figures.
+     */
+    currency: string;
+    /**
+     * Gain
+     *
+     * In the base currency; null when no FX rate is stored.
+     */
+    gain: number | null;
+    /**
+     * Long Term Gain
+     */
+    long_term_gain: number | null;
+    /**
+     * Wash Sale Disallowed
+     */
+    wash_sale_disallowed: number | null;
+};
+
+/**
+ * TaxSettingsChangeView
+ *
+ * What a change of the tax settings does to past sales, before it is
+ * saved. Nothing is written.
+ */
+export type TaxSettingsChangeView = {
+    /**
+     * After Currency
+     */
+    after_currency: string;
+    /**
+     * Before Currency
+     *
+     * The base currency of every before figure.
+     */
+    before_currency: string;
+    /**
+     * Changed
+     *
+     * Past sales computed anew, one per ticker and day.
+     */
+    changed: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Sales
+     *
+     * The newest 100 of them, newest first.
+     */
+    sales: Array<TaxSaleChangeView>;
+    /**
+     * Years
+     *
+     * Each year with sales whose sales or estimated tax change, newest first.
+     */
+    years: Array<TaxYearChangeView>;
+};
+
+/**
  * TaxSettingsUpdate
  */
 export type TaxSettingsUpdate = {
@@ -28429,6 +28712,66 @@ export type TaxSettingsView = {
 };
 
 /**
+ * TaxYearChangeView
+ */
+export type TaxYearChangeView = {
+    /**
+     * After Tax
+     */
+    after_tax: number;
+    /**
+     * Before Tax
+     *
+     * The year's estimated tax as set now, crypto included.
+     */
+    before_tax: number;
+    /**
+     * Sales
+     *
+     * How many of the year's sales the change computes anew.
+     */
+    sales: number;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
+ * TaxYearDataView
+ *
+ * Which market data a year's tax files use.
+ */
+export type TaxYearDataView = {
+    /**
+     * Closed
+     *
+     * The year is over, so its files stay as they were made.
+     */
+    closed: boolean;
+    /**
+     * Data Known At
+     *
+     * The exchange rates and corporate actions used are those known then. Null until the first file of a closed year, and while the year runs: then the newest.
+     */
+    data_known_at?: string | null;
+    /**
+     * New Actions
+     *
+     * Corporate actions that came later and are left out until you rebuild: the year's dividends, and splits up to its end.
+     */
+    new_actions?: Array<TaxActionView>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
  * TaxYearView
  *
  * Gains realised this year and the estimated tax on them, in the base
@@ -28443,6 +28786,40 @@ export type TaxYearView = {
      * Base Currency
      */
     base_currency: string;
+    /**
+     * Crypto Disposals
+     */
+    crypto_disposals?: number;
+    /**
+     * Crypto Gain
+     *
+     * Gains less losses on crypto sold this year. In none of the figures above, 0 while crypto_rate is null.
+     */
+    crypto_gain?: number;
+    /**
+     * Crypto Rate
+     *
+     * The flat rate on gains from crypto sold this year, where the jurisdiction taxes crypto apart (cy from 2026). Null where it does not.
+     */
+    crypto_rate?: number | null;
+    /**
+     * Crypto Rule
+     *
+     * The rule behind crypto_rate.
+     */
+    crypto_rule?: string | null;
+    /**
+     * Crypto Tax
+     *
+     * The estimated tax on crypto_gain, apart from estimated_tax.
+     */
+    crypto_tax?: number;
+    /**
+     * Data Known At
+     *
+     * A closed year uses the exchange rates and corporate actions known then, like its files. Null: the newest.
+     */
+    data_known_at?: string | null;
     /**
      * Disposals
      */
@@ -28478,7 +28855,7 @@ export type TaxYearView = {
     /**
      * Fx Stale Day
      *
-     * The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
+     * The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**
@@ -32276,7 +32653,7 @@ export type InsightsViewWritable = {
     /**
      * Fx Stale Day
      *
-     * fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).
+     * fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**
@@ -32414,6 +32791,12 @@ export type PortfolioViewWritable = {
      * Held currencies with no stored FX rate to the base currency.
      */
     fx_missing?: Array<string>;
+    /**
+     * Fx Stale Day
+     *
+     * The oldest exchange rate day behind the base amounts that is more than 5 business days older than the price it converts; null when every rate is fresh (REQ-BOOKS-FX-9).
+     */
+    fx_stale_day?: string | null;
     /**
      * Live
      *
@@ -60214,6 +60597,121 @@ export type ExportTaxPackResponses = {
 
 export type ExportTaxPackResponse = ExportTaxPackResponses[keyof ExportTaxPackResponses];
 
+export type ListTaxFilesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Year
+         */
+        year?: number | null;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/tax/files';
+};
+
+export type ListTaxFilesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListTaxFilesError = ListTaxFilesErrors[keyof ListTaxFilesErrors];
+
+export type ListTaxFilesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageTaxFileView;
+};
+
+export type ListTaxFilesResponse = ListTaxFilesResponses[keyof ListTaxFilesResponses];
+
+export type DownloadTaxFileData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: {
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/tax/files/{file_id}';
+};
+
+export type DownloadTaxFileErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DownloadTaxFileError = DownloadTaxFileErrors[keyof DownloadTaxFileErrors];
+
+export type DownloadTaxFileResponses = {
+    /**
+     * A CSV file with a header row
+     */
+    200: Blob | File;
+};
+
+export type DownloadTaxFileResponse = DownloadTaxFileResponses[keyof DownloadTaxFileResponses];
+
 export type ListTaxLotPicksData = {
     body?: never;
     path?: never;
@@ -60488,6 +60986,74 @@ export type UpdateTaxSettingsResponses = {
 
 export type UpdateTaxSettingsResponse = UpdateTaxSettingsResponses[keyof UpdateTaxSettingsResponses];
 
+export type PreviewTaxSettingsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Base Currency
+         */
+        base_currency?: string | null;
+        /**
+         * Jurisdiction
+         */
+        jurisdiction?: 'us' | 'eu' | 'uk' | 'cy' | null;
+        /**
+         * Lot Method
+         */
+        lot_method?: 'fifo' | 'specific' | null;
+        /**
+         * Wash Sales
+         */
+        wash_sales?: boolean | null;
+        /**
+         * Domicile
+         */
+        domicile?: 'domiciled' | 'non_domiciled' | null;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/tax/settings/preview';
+};
+
+export type PreviewTaxSettingsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PreviewTaxSettingsError = PreviewTaxSettingsErrors[keyof PreviewTaxSettingsErrors];
+
+export type PreviewTaxSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaxSettingsChangeView;
+};
+
+export type PreviewTaxSettingsResponse = PreviewTaxSettingsResponses[keyof PreviewTaxSettingsResponses];
+
 export type GetTaxYearData = {
     body?: never;
     path?: never;
@@ -60541,6 +61107,114 @@ export type GetTaxYearResponses = {
 };
 
 export type GetTaxYearResponse = GetTaxYearResponses[keyof GetTaxYearResponses];
+
+export type GetTaxYearDataData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Year
+         *
+         * Calendar year, e.g. 2025
+         */
+        year: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/tax/year/data';
+};
+
+export type GetTaxYearDataErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetTaxYearDataError = GetTaxYearDataErrors[keyof GetTaxYearDataErrors];
+
+export type GetTaxYearDataResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaxYearDataView;
+};
+
+export type GetTaxYearDataResponse = GetTaxYearDataResponses[keyof GetTaxYearDataResponses];
+
+export type RebuildTaxYearData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Year
+         *
+         * Calendar year, e.g. 2025
+         */
+        year: number;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/tax/year/rebuild';
+};
+
+export type RebuildTaxYearErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RebuildTaxYearError = RebuildTaxYearErrors[keyof RebuildTaxYearErrors];
+
+export type RebuildTaxYearResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaxYearDataView;
+};
+
+export type RebuildTaxYearResponse = RebuildTaxYearResponses[keyof RebuildTaxYearResponses];
 
 export type ListJournalData = {
     body?: never;

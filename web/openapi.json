@@ -4474,7 +4474,7 @@
                 "type": "null"
               }
             ],
-            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "description": "The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
             "title": "Fx Stale Day"
           },
           "groups": {
@@ -8393,6 +8393,50 @@
         "title": "CostModelSettings",
         "type": "object"
       },
+      "CountryWithholdingView": {
+        "description": "The year's dividends from one source country, in the base currency.",
+        "properties": {
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO code; null when the country is not known.",
+            "title": "Country"
+          },
+          "dividends": {
+            "title": "Dividends",
+            "type": "integer"
+          },
+          "gross": {
+            "title": "Gross",
+            "type": "number"
+          },
+          "unconverted": {
+            "description": "Dividends left out for want of an FX rate.",
+            "title": "Unconverted",
+            "type": "integer"
+          },
+          "withholding": {
+            "description": "Tax withheld there. A treaty may give a credit.",
+            "title": "Withholding",
+            "type": "number"
+          }
+        },
+        "required": [
+          "country",
+          "gross",
+          "withholding",
+          "dividends",
+          "unconverted"
+        ],
+        "title": "CountryWithholdingView",
+        "type": "object"
+      },
       "CoverageRow": {
         "properties": {
           "first_bar": {
@@ -10606,6 +10650,18 @@
             "title": "Net",
             "type": "number"
           },
+          "source_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO code of the country that withheld the tax; null when it is not known.",
+            "title": "Source Country"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
@@ -10643,6 +10699,27 @@
             "description": "The SDC rate of this year (0 when none).",
             "title": "Contribution Rate",
             "type": "number"
+          },
+          "countries": {
+            "description": "The tax withheld per source country, the unknown country last.",
+            "items": {
+              "$ref": "#/components/schemas/CountryWithholdingView"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "data_known_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A closed year uses the exchange rates and corporate actions known then, like its files. Null: the newest.",
+            "title": "Data Known At"
           },
           "dividends": {
             "items": {
@@ -10695,7 +10772,7 @@
                 "type": "null"
               }
             ],
-            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "description": "The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
             "title": "Fx Stale Day"
           },
           "gross": {
@@ -15306,6 +15383,23 @@
               }
             ],
             "title": "Rate"
+          },
+          "rate_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Day"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18275,6 +18369,18 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Stale Day"
+          },
           "live": {
             "$ref": "#/components/schemas/TotalsSplitView"
           },
@@ -18407,7 +18513,7 @@
                 "type": "null"
               }
             ],
-            "description": "fx_as_of when that rate is more than 7 days old; null when it is fresh (REQ-BOOKS-ST-3).",
+            "description": "fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).",
             "title": "Fx Stale Day"
           },
           "monthly_returns": {
@@ -31966,6 +32072,37 @@
         "title": "Page[SymbolChangeView]",
         "type": "object"
       },
+      "Page_TaxFileView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaxFileView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[TaxFileView]",
+        "type": "object"
+      },
       "Page_TickRun_": {
         "properties": {
           "items": {
@@ -33612,7 +33749,7 @@
                 "type": "null"
               }
             ],
-            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "description": "The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
             "title": "Fx Stale Day"
           },
           "kind": {
@@ -35414,7 +35551,7 @@
                 "type": "null"
               }
             ],
-            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "description": "The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
             "title": "Fx Stale Day"
           },
           "months": {
@@ -35759,6 +35896,18 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Stale Day"
           },
           "live": {
             "anyOf": [
@@ -36494,6 +36643,19 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the sums that is more than 5 business days old; null when every rate is fresh (REQ-BOOKS-FX-9).",
+            "title": "Fx Stale Day"
+          },
           "last_run": {
             "anyOf": [
               {
@@ -36588,6 +36750,19 @@
             },
             "title": "Fx Missing",
             "type": "array"
+          },
+          "fx_stale_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest exchange rate day behind the base amounts that is more than 5 business days older than the price it converts; null when every rate is fresh (REQ-BOOKS-FX-9).",
+            "title": "Fx Stale Day"
           },
           "live": {
             "description": "The book trades real money (LIVE). False: paper money (PAPER).",
@@ -51686,6 +51861,128 @@
         "title": "SystemSettingsView",
         "type": "object"
       },
+      "TaxActionView": {
+        "description": "A corporate action a year's files leave out, or took in on a rebuild.",
+        "properties": {
+          "applied_at": {
+            "description": "When it reached the portfolio.",
+            "format": "date-time",
+            "title": "Applied At",
+            "type": "string"
+          },
+          "ex_date": {
+            "format": "date",
+            "title": "Ex Date",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "split",
+              "dividend"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "per_share": {
+            "description": "New shares per old share for a split, cash per share in the instrument's currency for a dividend.",
+            "title": "Per Share",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "kind",
+          "ex_date",
+          "per_share",
+          "applied_at"
+        ],
+        "title": "TaxActionView",
+        "type": "object"
+      },
+      "TaxFileView": {
+        "description": "A tax file as it was made.",
+        "properties": {
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "data_known_at": {
+            "format": "date-time",
+            "title": "Data Known At",
+            "type": "string"
+          },
+          "domicile": {
+            "title": "Domicile",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "jurisdiction": {
+            "title": "Jurisdiction",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "gains",
+              "dividends",
+              "open_lots",
+              "fees",
+              "interest"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lot_method": {
+            "title": "Lot Method",
+            "type": "string"
+          },
+          "made_at": {
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "name": {
+            "description": "For example gains-2025.csv.",
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA-256 of the file.",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "wash_sales": {
+            "title": "Wash Sales",
+            "type": "boolean"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "year",
+          "made_at",
+          "data_known_at",
+          "base_currency",
+          "jurisdiction",
+          "lot_method",
+          "wash_sales",
+          "domicile",
+          "sha256"
+        ],
+        "title": "TaxFileView",
+        "type": "object"
+      },
       "TaxPreviewView": {
         "description": "What a trade would realise now, before it is placed. An estimate at\nyour configured rates, not tax advice.",
         "properties": {
@@ -51860,6 +52157,139 @@
           "long_term"
         ],
         "title": "TaxRatesView",
+        "type": "object"
+      },
+      "TaxSaleChangeView": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/TaxSaleFigures"
+          },
+          "before": {
+            "$ref": "#/components/schemas/TaxSaleFigures"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "day",
+          "quantity",
+          "before",
+          "after"
+        ],
+        "title": "TaxSaleChangeView",
+        "type": "object"
+      },
+      "TaxSaleFigures": {
+        "description": "One ticker's sales of a day under one set of settings.",
+        "properties": {
+          "currency": {
+            "description": "The base currency of these figures.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In the base currency; null when no FX rate is stored.",
+            "title": "Gain"
+          },
+          "long_term_gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Long Term Gain"
+          },
+          "wash_sale_disallowed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wash Sale Disallowed"
+          }
+        },
+        "required": [
+          "currency",
+          "gain",
+          "long_term_gain",
+          "wash_sale_disallowed"
+        ],
+        "title": "TaxSaleFigures",
+        "type": "object"
+      },
+      "TaxSettingsChangeView": {
+        "description": "What a change of the tax settings does to past sales, before it is\nsaved. Nothing is written.",
+        "properties": {
+          "after_currency": {
+            "title": "After Currency",
+            "type": "string"
+          },
+          "before_currency": {
+            "description": "The base currency of every before figure.",
+            "title": "Before Currency",
+            "type": "string"
+          },
+          "changed": {
+            "description": "Past sales computed anew, one per ticker and day.",
+            "title": "Changed",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "sales": {
+            "description": "The newest 100 of them, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/TaxSaleChangeView"
+            },
+            "title": "Sales",
+            "type": "array"
+          },
+          "years": {
+            "description": "Each year with sales whose sales or estimated tax change, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/TaxYearChangeView"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "before_currency",
+          "after_currency",
+          "changed",
+          "sales",
+          "years"
+        ],
+        "title": "TaxSettingsChangeView",
         "type": "object"
       },
       "TaxSettingsUpdate": {
@@ -52067,6 +52497,82 @@
         "title": "TaxSettingsView",
         "type": "object"
       },
+      "TaxYearChangeView": {
+        "properties": {
+          "after_tax": {
+            "title": "After Tax",
+            "type": "number"
+          },
+          "before_tax": {
+            "description": "The year's estimated tax as set now, crypto included.",
+            "title": "Before Tax",
+            "type": "number"
+          },
+          "sales": {
+            "description": "How many of the year's sales the change computes anew.",
+            "title": "Sales",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "before_tax",
+          "after_tax",
+          "sales"
+        ],
+        "title": "TaxYearChangeView",
+        "type": "object"
+      },
+      "TaxYearDataView": {
+        "description": "Which market data a year's tax files use.",
+        "properties": {
+          "closed": {
+            "description": "The year is over, so its files stay as they were made.",
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "data_known_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The exchange rates and corporate actions used are those known then. Null until the first file of a closed year, and while the year runs: then the newest.",
+            "title": "Data Known At"
+          },
+          "new_actions": {
+            "description": "Corporate actions that came later and are left out until you rebuild: the year's dividends, and splits up to its end.",
+            "items": {
+              "$ref": "#/components/schemas/TaxActionView"
+            },
+            "title": "New Actions",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "year",
+          "closed"
+        ],
+        "title": "TaxYearDataView",
+        "type": "object"
+      },
       "TaxYearView": {
         "description": "Gains realised this year and the estimated tax on them, in the base\ncurrency. Short and long term losses offset gains first.",
         "properties": {
@@ -52084,6 +52590,60 @@
           "base_currency": {
             "title": "Base Currency",
             "type": "string"
+          },
+          "crypto_disposals": {
+            "default": 0,
+            "title": "Crypto Disposals",
+            "type": "integer"
+          },
+          "crypto_gain": {
+            "default": 0.0,
+            "description": "Gains less losses on crypto sold this year. In none of the figures above, 0 while crypto_rate is null.",
+            "title": "Crypto Gain",
+            "type": "number"
+          },
+          "crypto_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The flat rate on gains from crypto sold this year, where the jurisdiction taxes crypto apart (cy from 2026). Null where it does not.",
+            "title": "Crypto Rate"
+          },
+          "crypto_rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule behind crypto_rate.",
+            "title": "Crypto Rule"
+          },
+          "crypto_tax": {
+            "default": 0.0,
+            "description": "The estimated tax on crypto_gain, apart from estimated_tax.",
+            "title": "Crypto Tax",
+            "type": "number"
+          },
+          "data_known_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A closed year uses the exchange rates and corporate actions known then, like its files. Null: the newest.",
+            "title": "Data Known At"
           },
           "disposals": {
             "title": "Disposals",
@@ -52147,7 +52707,7 @@
                 "type": "null"
               }
             ],
-            "description": "The oldest exchange rate day behind the amounts that is more than 7 days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+            "description": "The oldest exchange rate day behind the amounts that is more than 5 business days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
             "title": "Fx Stale Day"
           },
           "jurisdiction": {
@@ -115298,7 +115858,7 @@
     },
     "/api/tax/dividends": {
       "get": {
-        "description": "The year's dividends in the base currency: gross, withholding, net,\nand under cy the Special Defence Contribution a domiciled owner pays at\nthat year's rate (none when non-domiciled). An estimate.",
+        "description": "The year's dividends in the base currency: gross, withholding (also\nper source country), net, and under cy the Special Defence Contribution a domiciled owner pays at\nthat year's rate (none when non-domiciled). An estimate.",
         "operationId": "getTaxDividendYear",
         "parameters": [
           {
@@ -115863,6 +116423,260 @@
           }
         ],
         "summary": "The year's tax pack as a ZIP",
+        "tags": [
+          "tax"
+        ]
+      }
+    },
+    "/api/tax/files": {
+      "get": {
+        "description": "Every tax file made so far with the settings it used, newest first. A\nfile that came out the same again is listed once.",
+        "operationId": "listTaxFiles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2200,
+                  "minimum": 1900,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TaxFileView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tax Files",
+        "tags": [
+          "tax"
+        ]
+      }
+    },
+    "/api/tax/files/{file_id}": {
+      "get": {
+        "description": "The file exactly as it was first made.",
+        "operationId": "downloadTaxFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A CSV file with a header row"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "An earlier tax file as CSV",
         "tags": [
           "tax"
         ]
@@ -116479,6 +117293,200 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/tax/settings/preview": {
+      "get": {
+        "description": "Before you save a change of the tax settings: the past sales it\ncomputes anew, each with its gain before and after, and what it does to\neach year's estimated tax. Nothing is saved.",
+        "operationId": "previewTaxSettings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "base_currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "jurisdiction",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "us",
+                    "eu",
+                    "uk",
+                    "cy"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jurisdiction"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lot_method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "fifo",
+                    "specific"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Method"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wash_sales",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wash Sales"
+            }
+          },
+          {
+            "in": "query",
+            "name": "domicile",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "domiciled",
+                    "non_domiciled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domicile"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettingsChangeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Tax Settings",
+        "tags": [
+          "tax"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
     "/api/tax/year": {
       "get": {
         "description": "Gains realised this year so far and the estimated tax owed on them,\nin the base currency. An estimate at the configured rates.",
@@ -116595,6 +117603,229 @@
         "tags": [
           "tax"
         ]
+      }
+    },
+    "/api/tax/year/data": {
+      "get": {
+        "description": "Which exchange rates and corporate actions the year's tax files use:\na closed year keeps those known when its first file was made. Corporate\nactions that came later are listed and left out until you rebuild.",
+        "operationId": "getTaxYearData",
+        "parameters": [
+          {
+            "description": "Calendar year, e.g. 2025",
+            "in": "query",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "description": "Calendar year, e.g. 2025",
+              "maximum": 2200,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxYearDataView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Tax Year Data",
+        "tags": [
+          "tax"
+        ]
+      }
+    },
+    "/api/tax/year/rebuild": {
+      "post": {
+        "description": "Make a closed year's files use today's exchange rates and corporate\nactions. The files then name the corporate actions that are new, and\nthe earlier files stay available. Audited.",
+        "operationId": "rebuildTaxYear",
+        "parameters": [
+          {
+            "description": "Calendar year, e.g. 2025",
+            "in": "query",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "description": "Calendar year, e.g. 2025",
+              "maximum": 2200,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of your portfolios (404 otherwise). Default: your own book.",
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One of your portfolios (404 otherwise). Default: your own book.",
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxYearDataView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rebuild Tax Year",
+        "tags": [
+          "tax"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/tca/journal": {
