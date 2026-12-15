@@ -51,7 +51,7 @@ import { ContextMeter } from './shell/context-meter';
 import { COPY, copy } from './shell/copy';
 import { EmptyChat } from './shell/empty-chat';
 import { EnvelopeSheet, haltScope } from './shell/envelope-sheet';
-import { type ChipSheet, HeaderChips } from './shell/header-chips';
+import { type ChipRemoval, type ChipSheet, HeaderChips } from './shell/header-chips';
 import { KeyboardViewport } from './shell/keyboard-viewport';
 import type { ChatSummary, Prefs, SearchHit, Starter } from './shell/models';
 import { NotSetUp } from './shell/not-set-up';
@@ -415,6 +415,13 @@ export class AssistantPage {
     }
     if (which === 'portfolio') void this.portfolios.load();
     this.sheet.set(which);
+  }
+
+  /** A header chip's remove button, one tap (CHAT-CONV-23). */
+  protected removeChip(which: ChipRemoval): void {
+    if (which === 'skill') void this.removeSkill();
+    else if (which === 'portfolio') void this.setPortfolio(null);
+    else this.bus.run({ id: 'think', arg: 'off' });
   }
 
   protected closeSheet(): void {

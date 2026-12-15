@@ -54,6 +54,7 @@ import {
 import { COPY } from './copy';
 import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
+import { quoteBlock } from './ask-about';
 import { t } from '../../../core/i18n/translate';
 import { jsonCodec, writeStored } from '../../../core/storage/stored';
 
@@ -132,6 +133,8 @@ export interface Outgoing {
 export interface Returned {
   text: string;
   attachmentIds: string[];
+  /** A quoted block from "Ask about this" (CHAT-CONV-18): it goes above what you typed. */
+  quote?: boolean;
 }
 
 interface Pending {
@@ -960,6 +963,18 @@ export class ChatSession {
       this.draftKey,
       refs.map((r) => r.id),
       refs,
+    );
+  }
+
+  /** "Ask about this" (CHAT-CONV-18): the selection as a quote in the composer, never sent. */
+  quote(selection: string): void {
+    const q = quoteBlock(selection);
+    if (!q) return;
+    const prev = this.returned();
+    this.returned.set(
+      prev
+        ? { ...prev, text: [q, prev.text].filter(Boolean).join('\n\n') }
+        : { text: q, attachmentIds: [], quote: true },
     );
   }
 

@@ -9819,5 +9819,9 @@
   "Open orders cancelled": "Ακυρώθηκαν οι ανοιχτές εντολές",
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
-  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα"
+  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
+  "Ask about this": "Ρωτήστε γι' αυτό",
+  "Remove skill {name}": "Αφαίρεση της δεξιότητας {name}",
+  "Unpin portfolio {name}": "Ξεκαρφίτσωμα του χαρτοφυλακίου {name}",
+  "Turn Thinking off": "Απενεργοποίηση της Σκέψης"
 }

@@ -79,7 +79,7 @@ from stonks.app.assistant_views import (
 from stonks.app.context import AppContext
 from stonks.app.last_known import SLOW_READ_WAIT_SECONDS, AsyncSingleFlight
 from stonks.app.pagination import Page, PageWindow, page_of
-from stonks.assistant import catalog, guard, suggested
+from stonks.assistant import catalog, disclaimer, guard, suggested
 from stonks.assistant.agui import heartbeat_frame, sse_frame, to_agui
 from stonks.assistant.chat_loop import (
     PAUSED_UPDATE,
@@ -1630,6 +1630,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             }
             meta["outcome"] = outcome
             emit(ChatEvent("outcome", outcome, run_id=plan.turn_id))
+        if disclaimer.needs_disclaimer(state.text, drafted=bool(state.draft_ids)):
+            # A draft or a buy or sell view repeats the first screen's line (CHAT-CONV-25).
+            notice = {"kind": disclaimer.NOTICE_KIND, "messageId": mid, "data": {}}
+            meta["notices"] = [notice]
+            emit(ChatEvent("notice", notice, run_id=plan.turn_id))
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)

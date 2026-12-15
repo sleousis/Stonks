@@ -7,6 +7,7 @@ import { ANNOUNCER, ATTACHMENTS_PORT, SKILL_PORT, STATUS_PORT } from '../contrac
 import { ChatSession } from './chat-session';
 import { newMessage } from './chat-state';
 import { Composer, PASTE_TO_FILE_CHARS, STOP_GUARD_MS } from './composer';
+import { ChatCommandBus } from './commands';
 import { COPY } from './copy';
 import { UserMessage } from './user-message';
 import { fakeAttachments, fakeSession, fakeStatus } from './testing';
@@ -623,5 +624,25 @@ describe('Composer', () => {
     ) as HTMLButtonElement;
     btn.click();
     expect(session.setThinking).toHaveBeenCalledWith(true);
+  });
+
+  it('CHAT-CONV-18: a quote from "Ask about this" goes above what you typed, unsent', () => {
+    const { f, box, type, session } = setup();
+    type('why?');
+    session.returned.set({ text: '> Drawdown was 8%.', attachmentIds: [], quote: true });
+    f.detectChanges();
+    f.detectChanges();
+    expect(box.value).toBe('> Drawdown was 8%.\n\nwhy?');
+    expect(session.send).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-CONV-23: "think off" from the header chip turns Thinking off and never on', () => {
+    const { session } = setup();
+    const bus = TestBed.inject(ChatCommandBus);
+    bus.run({ id: 'think', arg: 'off' });
+    expect(session.setThinking).not.toHaveBeenCalled();
+    session.state.update((s) => ({ ...s, conversation: { ...s.conversation, thinking: true } }));
+    bus.run({ id: 'think', arg: 'off' });
+    expect(session.setThinking).toHaveBeenCalledWith(false);
   });
 });
