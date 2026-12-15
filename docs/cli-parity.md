@@ -379,6 +379,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/statement-imports/preview` | - |
 | `POST /api/statement-imports/symbols` | `stonks imports map` |
 | `POST /api/statement-imports/{import_id}/undo` | `stonks imports undo` |
+| `POST /api/statements/flags/review` | - |
 | `POST /api/strategies/{strategy_id}/promote` | `stonks registry promote` |
 | `POST /api/strategies/{strategy_id}/retire` | `stonks registry retire` |
 | `POST /api/strategies/{strategy_id}/review` | - |
