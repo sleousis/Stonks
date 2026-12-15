@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from stonks.production.order_drafts import expire_drafts
 from stonks.store.state import SqliteState
 
 #: Draft statuses as the card names them.
@@ -119,6 +120,37 @@ def card(
         **({"voidReason": d["void_reason"]} if d["void_reason"] else {}),
         "sources": [tool_call_id],
     }
+
+
+#: An order's status as the card names it once the draft was placed.
+ORDER_STATUS = {
+    "pending": "submitted",
+    "partially_filled": "working",
+    "filled": "filled",
+    "cancelled": "cancelled",
+    "rejected": "rejected",
+}
+
+
+def live_statuses(state: SqliteState, owner_id: str, conversation_id: str) -> list[dict[str, Any]]:
+    """Every suggested order of one chat with the status its card shows now:
+    the draft's, or once placed its order's (CHAT-GENUI-19). Expiry is
+    applied first, so a draft past its time reads expired without anyone
+    acting on it."""
+    expire_drafts(state)
+    rows = state.sql(
+        "SELECT d.id, d.status, d.client_id, o.status AS order_status FROM order_drafts d"
+        " LEFT JOIN orders o ON o.client_id = d.client_id"
+        " WHERE d.owner_id = ? AND d.conversation_id = ? ORDER BY d.created_at",
+        [owner_id, conversation_id],
+    )
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        status = CARD_STATUS.get(r["status"], r["status"])
+        if r["status"] == "placed" and r["order_status"]:
+            status = ORDER_STATUS.get(r["order_status"], status)
+        out.append({"draftId": r["id"], "status": status})
+    return out
 
 
 def status_event(draft_id: str, status: str, *, reason: str | None = None) -> dict[str, Any]:

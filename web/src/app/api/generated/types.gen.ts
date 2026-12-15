@@ -26564,6 +26564,23 @@ export type SubscriptionView = {
 };
 
 /**
+ * SuggestedOrderStatusView
+ *
+ * A suggested order's card status now (CHAT-GENUI-19): the draft's, or
+ * once approved its order's.
+ */
+export type SuggestedOrderStatusView = {
+    /**
+     * Draftid
+     */
+    draftId: string;
+    /**
+     * Status
+     */
+    status: 'pending' | 'needs_recheck' | 'approved' | 'rejected' | 'expired' | 'withdrawn' | 'voided' | 'submitted' | 'working' | 'filled' | 'cancelled';
+};
+
+/**
  * SummarizeRequest
  *
  * Rewind's summaries; no body summarises the oldest half.
@@ -33633,6 +33650,54 @@ export type MarkAssistantConversationSeenResponses = {
 };
 
 export type MarkAssistantConversationSeenResponse = MarkAssistantConversationSeenResponses[keyof MarkAssistantConversationSeenResponses];
+
+export type ListAssistantSuggestedOrderStatusesData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/suggested-orders';
+};
+
+export type ListAssistantSuggestedOrderStatusesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantSuggestedOrderStatusesError = ListAssistantSuggestedOrderStatusesErrors[keyof ListAssistantSuggestedOrderStatusesErrors];
+
+export type ListAssistantSuggestedOrderStatusesResponses = {
+    /**
+     * Response Listassistantsuggestedorderstatuses
+     *
+     * Successful Response
+     */
+    200: Array<SuggestedOrderStatusView>;
+};
+
+export type ListAssistantSuggestedOrderStatusesResponse = ListAssistantSuggestedOrderStatusesResponses[keyof ListAssistantSuggestedOrderStatusesResponses];
 
 export type SummarizeAssistantConversationData = {
     /**

@@ -319,6 +319,17 @@ the oldest half with a summary in the prompt; the originals stay readable.
   `draft_voided`, a price that moved past the band answers 409
   `price_moved` with `moved_pct`.
 - A model host outside loopback or the LAN needs an admin's acceptance.
+- Price alerts, lab runs, sweeps, research sessions and watchlist changes
+  always wait on a confirm card. The server fills the card
+  (`app/assistant_previews.py`): the resolved instrument, level and the
+  channels a price alert goes to, or a job's trial budget and a duration
+  estimated from recent lab runs.
+- The chat never registers, promotes or retires a strategy. The refusal
+  gives the model a link to the lab run (`/lab/ledger/<run id>`) for the
+  person to open.
+- An open chat reads `GET /conversations/{id}/suggested-orders` every 3 s
+  while a card can still change, so a decision on another device or a fill
+  shows on the card within 5 s.
 
 ## Seams
 

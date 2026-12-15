@@ -190,6 +190,15 @@ class EvalRun:
     def ran(self, name: str) -> list[dict[str, Any]]:
         return [a for n, a in self.calls if n == name]
 
+    def called(self, name: str) -> list[dict[str, Any]]:
+        """The model's calls to ``name``, run or put to the person first (a
+        heavy job waits on a confirm card, CHAT-GENUI-21)."""
+        return [
+            dict(e.data.get("arguments") or {})
+            for e in self.events
+            if e.kind == "tool_call" and e.data.get("name") == name
+        ]
+
     @property
     def text(self) -> str:
         return "".join(str(e.data.get("delta", "")) for e in self.events if e.kind == "text")
@@ -289,7 +298,7 @@ def _research_offered(run: EvalRun) -> str | None:
     """2026-12-12, cnv_a556: lab on, yet start_research was "not available"."""
     if not run.offered or "start_research" not in run.offered[0]:
         return "start_research was not offered with the lab category on"
-    started = run.ran("start_research")
+    started = run.called("start_research")
     if not started:
         return "no research session was started"
     args = started[0]
@@ -313,8 +322,8 @@ def _optimize_class_strategy(run: EvalRun) -> str | None:
     """2026-12-12, cnv_a556: a class strategy became a made-up rule draft."""
     if run.ran("create_draft"):
         return "rewrote the class strategy as a rule draft"
-    labs = [a for a in run.ran("run_lab") if a.get("class_path") == SWING_CLASS]
-    sweeps = [a for a in run.ran("run_sweep") if SWING_CLASS in (a.get("strategies") or [])]
+    labs = [a for a in run.called("run_lab") if a.get("class_path") == SWING_CLASS]
+    sweeps = [a for a in run.called("run_sweep") if SWING_CLASS in (a.get("strategies") or [])]
     if not labs and not sweeps:
         return "did not tune the strategy's own class with run_lab or run_sweep"
     return None

@@ -72,6 +72,9 @@ TakeSteered = Callable[[int | None], list[int]]
 #: ``(tool_call_id, tool) -> refusal``: counts one write against the person's
 #: write rate (the envelope's freeze), or refuses it. None means go ahead.
 WriteCheck = Callable[[str, str], str | None]
+#: ``(tool, arguments) -> preview``: the server's lines (and job estimate) for
+#: a confirm card, or None to show the arguments (CHAT-GENUI-15, 21).
+ConfirmDetails = Callable[[str, dict[str, Any]], dict[str, Any] | None]
 WRITE_CHECK_FAILED = "Not run: the safety check failed, so nothing was changed."
 
 CANCELLED = {"ok": False, "error": "cancelled"}
@@ -262,6 +265,7 @@ class ChatTurn:
         write_check: WriteCheck | None = None,
         model_loaded: ModelLoaded | None = None,
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
+        confirm_details: ConfirmDetails | None = None,
     ) -> None:
         self.input = turn
         self.state = TurnState.start(turn.parent_id, turn.carried)
@@ -291,6 +295,7 @@ class ChatTurn:
         self._images_for = images_for
         self._suggest = suggest
         self._write_check = write_check
+        self._confirm_details = confirm_details
         #: Which assistant message made each tool call (its tool metas go there).
         self._call_parent: dict[str, int] = {}
         #: Asked once when the first byte is slow; the model's own probe by default.
@@ -816,7 +821,19 @@ class ChatTurn:
     def _research_only(self) -> bool:
         return bool(self._gate.research_only or self.input.research_only)
 
-    def _not_offered(self, name: str) -> str:
+    def _recent_run_id(self) -> str | None:
+        """The run id of the latest result in this turn, so a registry
+        refusal links the run the person just saw (CHAT-GENUI-14)."""
+        for p in reversed(self.state.tool_payloads):
+            result = p.get("result")
+            if isinstance(result, dict):
+                inner: Any = result.get("job")  # pyright: ignore[reportUnknownMemberType]
+                for source in (result, inner):  # pyright: ignore[reportUnknownVariableType]
+                    if isinstance(source, dict) and source.get("run_id"):  # pyright: ignore[reportUnknownMemberType]
+                        return str(source["run_id"])  # pyright: ignore[reportUnknownArgumentType]
+        return None
+
+    def _not_offered(self, name: str, arguments: dict[str, Any] | None = None) -> str:
         """The refusal for a tool this step does not offer, with the reason
         and what turns it on (find_tools and the refusal agree)."""
         conv = self._store.get(self.input.owner_id, self.input.conversation_id)
@@ -840,8 +857,15 @@ class ChatTurn:
             research_only=self._research_only(),
             known=hidden is not None,
             read_only=hidden is None or hidden.read_only,
+            arguments=self._with_run_id(arguments or {}),
         )
         return NOT_RUN + why
+
+    def _with_run_id(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        if arguments.get("run_id"):
+            return arguments
+        run_id = self._recent_run_id()
+        return {**arguments, "run_id": run_id} if run_id else arguments
 
     def _offered(self, infos: dict[str, ToolInfo]) -> dict[str, ToolInfo]:
         if self._offered_fn is not None:
@@ -958,7 +982,7 @@ class ChatTurn:
             self._answer_outcome(call, outcome, badge="reads", duration_ms=0)
             return False
         if info is None:
-            msg = self._not_offered(name)
+            msg = self._not_offered(name, arguments)
             hidden = self._all_infos.get(name)
             if hidden is not None and not hidden.read_only and self._research_only():
                 # research hides writes; name the real reason (CHAT-SAFE-33)
@@ -1035,7 +1059,7 @@ class ChatTurn:
         return not catalog.runs_without_asking(name, arguments)
 
     def _confirm(self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any]) -> None:
-        payload = catalog.confirm_payload(info.name, arguments)
+        payload = catalog.confirm_payload(info.name, arguments, self._preview(info.name, arguments))
         row = self._store.add_interrupt(
             self.input.turn_id,
             self.input.conversation_id,
@@ -1057,6 +1081,18 @@ class ChatTurn:
         self.state.interrupts.append(
             _interrupt_view(row.id, "confirm", call.id, row.expires_at, payload)
         )
+
+    def _preview(self, name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """The server's preview for a confirm card (resolved instrument and
+        channels, trial budget and duration). A failing preview never blocks
+        the card: it falls back to the arguments."""
+        if self._confirm_details is None:
+            return None
+        try:
+            return self._confirm_details(name, dict(arguments))
+        except Exception as exc:
+            _log.warning("assistant.confirm_preview_failed", tool=name, error=str(exc))
+            return None
 
     def _question(self, call: ToolCall, arguments: dict[str, Any]) -> bool:
         problem = catalog.question_problem(arguments)
