@@ -1,4 +1,5 @@
 import {
+  MONEY_MASK,
   activeFormat,
   formatMoney,
   formatNumber,
@@ -104,4 +105,11 @@ export function flatRange(
   if (hi - lo > Math.max(scale * 1e-3, 1e-9)) return null;
   const pad = scale === 0 ? 0.01 : scale * 0.01;
   return { minValue: mid - pad, maxValue: mid + pad };
+}
+
+/** The price axis of a candle chart: two decimals, or the mask while money is hidden. */
+export function priceAxisFormat(hidden: boolean) {
+  return hidden
+    ? { type: 'custom' as const, formatter: () => MONEY_MASK, minMove: 0.01 }
+    : { type: 'price' as const, precision: 2, minMove: 0.01 };
 }

@@ -40,6 +40,7 @@ from stonks.app.strategy_names import StrategyNamed
 from stonks.app.strategy_trials import strategy_trials
 from stonks.auth.principal import Principal
 from stonks.backtest import metrics
+from stonks.core.protocols import needed
 from stonks.insights.models import MonthlyReturn
 from stonks.logging import get_logger
 from stonks.production.pnl import PnlRow, load_pnl
@@ -360,7 +361,8 @@ def _row(
     try:
         tried = strategy_trials(state, handle.id, handle.class_path)
         reports = registry.get_reports(handle.id)
-        passed, total = sum(1 for r in reports if r.passed), len(reports)
+        judged = needed(reports)
+        passed, total = sum(1 for r in judged if r.passed), len(judged)
         live_since = _live_since(handle.status, registry.status_history(handle.id))
         pnl = load_pnl(state, strategy_id=handle.id)
         figures = reader.read(handle, reports, pnl)

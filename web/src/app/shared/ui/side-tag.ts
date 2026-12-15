@@ -5,14 +5,19 @@ import { t } from '../../core/i18n/translate';
 /**
  * The order side as an 18px tag: a solid green "B" for a buy, an outlined
  * red "S" for a sell. Fill versus outline and the letter carry the meaning,
- * never colour alone; screen readers hear "Buy" or "Sell".
+ * never colour alone; screen readers hear "Buy" or "Sell". With `even` both
+ * sides look the same apart from the letter.
  *
  *   <app-side-tag [side]="order.side" />
  */
 @Component({
   selector: 'app-side-tag',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span class="tag" [attr.data-side]="kind()" [attr.title]="word()"
+  template: `<span
+    class="tag"
+    [attr.data-side]="kind()"
+    [attr.data-even]="even() ? '' : null"
+    [attr.title]="word()"
     ><span aria-hidden="true">{{ letter() }}</span
     ><span class="visually-hidden">{{ word() }}</span></span
   >`,
@@ -45,6 +50,13 @@ import { t } from '../../core/i18n/translate';
       background: transparent;
       color: var(--down);
     }
+    /* Even: buy and sell carry the same weight, told apart by the letter and the
+       word only, where a stronger buy would nudge (the chat's draft card). */
+    .tag[data-even] {
+      border-color: var(--rule-control);
+      background: transparent;
+      color: var(--ink);
+    }
     .tag[data-side='other'] {
       border: 1px dashed var(--rule-control);
       color: var(--ink-2);
@@ -54,6 +66,8 @@ import { t } from '../../core/i18n/translate';
 export class SideTag {
   /** `buy` / `sell` (any case); anything else shows its first letter. */
   readonly side = input.required<string | null | undefined>();
+  /** Same outline and ink for buy and sell (CHAT-GENUI-18). */
+  readonly even = input(false);
 
   protected readonly kind = computed(() => {
     const s = (this.side() ?? '').toLowerCase();
