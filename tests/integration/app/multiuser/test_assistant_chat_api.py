@@ -116,6 +116,9 @@ def test_a_second_message_queues_then_starts_by_itself(app, client, people, mode
     assert queued.status_code == 202
     q = queued.json()
     assert q["message"] is None and q["queueItem"]["state"] == "queued"
+    # CHAT-FAIL-7: a retried POST with the same id finds the same queued row
+    again = _send(client, alice["headers"], cid, "two", "c-00000002").json()
+    assert again["queueItem"]["id"] == q["queueItem"]["id"]
     answer.set()
     _wait(app, first["turn"]["id"])
     _idle(app, alice["id"])

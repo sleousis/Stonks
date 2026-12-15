@@ -12,7 +12,13 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatMoney, formatNumber, formatPercent, formatPoint } from '../../core/format/format';
+import {
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  formatPoint,
+  moneyHidden,
+} from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -262,6 +268,7 @@ export class TimeSeriesChart {
       });
 
     afterRenderEffect(() => {
+      moneyHidden(); // the money axis masks its labels while money is hidden
       this.handle()?.setSeries(this.series());
     });
     afterRenderEffect(() => {

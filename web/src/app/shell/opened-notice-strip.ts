@@ -36,9 +36,8 @@ import { DateTimePipe } from '../shared/format.pipes';
       justify-content: space-between;
       gap: var(--space-3);
       padding: var(--space-3) var(--gutter);
-      border-bottom: 1px solid var(--rule);
+      border-bottom: 1px solid var(--accent);
       background: var(--raise);
-      box-shadow: inset 3px 0 0 var(--accent);
       font-size: var(--text-md);
     }
     .text {
