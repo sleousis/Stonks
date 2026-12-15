@@ -105,7 +105,9 @@ def test_the_card_quote_and_status_push(app, client, people, setup, settings):
     assert ok.status_code == 200, ok.text
     detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
     caller = next(m for m in detail["messages"] if m.get("toolCalls"))
-    assert caller["meta"]["suggestedOrders"][0]["status"] == "approved"
+    # the simulated broker books the fill at once, so the card says filled
+    # (CHAT-MKT-11: only a booked fill reads filled, an unfilled order working)
+    assert caller["meta"]["suggestedOrders"][0]["status"] == "filled"
     with SqliteState(settings.state.path) as state:
         payloads = [
             r["payload_json"]
@@ -169,3 +171,35 @@ def test_a_new_message_never_discards_a_pending_draft(app, client, people, setup
     detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
     caller = next(m for m in detail["messages"] if m.get("toolCalls"))
     assert caller["meta"]["suggestedOrders"][0]["status"] == "pending"  # keeps Discard
+
+
+def test_mkt_10_the_card_waits_only_while_the_trading_run_writes(
+    app, client, people, setup, settings
+):
+    model, _draft_id, _pid = setup
+    alice = people["alice"]["headers"]
+    model.turns = [
+        Script(
+            calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
+        ),
+        Script(text="I drafted it for your approval."),
+    ]
+    cid = _chat(client, alice)
+    tid = _send(client, alice, cid, "Buy five UP", "c-00000010").json()["turn"]["id"]
+    _wait(app, tid)
+
+    def waiting() -> bool:
+        detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
+        caller = next(m for m in detail["messages"] if m.get("toolCalls"))
+        return caller["meta"]["suggestedOrders"][0]["waitingForTradingRun"]
+
+    assert waiting() is False
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, status) VALUES ('t-run', ?, 'running')",
+            [NOW.isoformat()],
+        )
+    assert waiting() is True
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE tick_runs SET status = 'ok' WHERE id = 't-run'")
+    assert waiting() is False  # the line goes once the run ends

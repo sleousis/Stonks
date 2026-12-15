@@ -119652,6 +119652,14 @@
       "status": 409
     },
     {
+      "action": "Approve the draft again when trading resumes.",
+      "code": "instrument_halted",
+      "generic": false,
+      "meaning": "The exchange halted trading in this instrument.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Try again. If it keeps happening, tell your admin.",
       "code": "internal_error",
       "generic": true,
@@ -120052,6 +120060,14 @@
       "status": 401
     },
     {
+      "action": "Check the price again, then approve or make a new draft.",
+      "code": "session_closed",
+      "generic": false,
+      "meaning": "A market close passed since the draft was made.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Ask the admin for an account.",
       "code": "signup_closed",
       "generic": false,
@@ -120114,6 +120130,14 @@
       "meaning": "The answer is still being worked out and no earlier one is known.",
       "refusal": false,
       "status": 503
+    },
+    {
+      "action": "Approve the draft again when the run ends.",
+      "code": "tick_running",
+      "generic": false,
+      "meaning": "Today's trading run is writing the books now.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Reload in a moment to see whether it went through before you try again.",
@@ -120210,6 +120234,14 @@
       "meaning": "The request does not match its schema.",
       "refusal": false,
       "status": 422
+    },
+    {
+      "action": "Approve the draft again after the window opens at opens_at.",
+      "code": "window_closed",
+      "generic": false,
+      "meaning": "The live book's submit window is closed.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Type your current password again.",

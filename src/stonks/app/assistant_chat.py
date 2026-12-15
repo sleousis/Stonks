@@ -25,6 +25,7 @@ from stonks.app.assistant_chat_admin import ChatAdminMixin
 from stonks.app.assistant_chat_build import (
     conversation_view,
     interrupt_view,
+    live_cards,
     message_view,
     queue_item_view,
     queue_view,
@@ -99,6 +100,7 @@ from stonks.assistant.ollama import ModelInfo, OllamaChatModel, OllamaProbe, ver
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
+from stonks.assistant.runtime.scheduler import Priority
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
@@ -165,6 +167,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             pause_data=self.pause_data,
         )
         self.runtime.gate = self._model_gate
+        self.runtime.priority_for = self._turn_priority
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
         self._principals: dict[str, Principal] = {}
@@ -613,7 +616,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         fields = {**base.model_dump(by_alias=False), "last_seq": snap.last_seq}
         return ConversationDetailView(
             **fields,
-            messages=[self._message_with_files(m, conv.owner_id) for m in page],
+            messages=self._live_cards([self._message_with_files(m, conv.owner_id) for m in page]),
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
@@ -630,6 +633,25 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             if running
             else None,
         )
+
+    def _turn_priority(self, plan: TurnPlan) -> Priority:
+        """CHAT-MKT-7: a turn in a chat pinned to a LIVE portfolio goes
+        ahead of other chat turns during the pre-open rush."""
+        from stonks.production.trading_moments import in_pre_open_rush
+        from stonks.scheduling.calendar import get_calendar
+
+        conv = self.store.conversation(plan.conversation_id)
+        if conv is None or not conv.portfolio_id:
+            return "interactive"
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT live_stage FROM portfolios WHERE id = ?", [conv.portfolio_id])
+        if not rows or suggested.stamp(rows[0]["live_stage"]) != "LIVE":
+            return "interactive"
+        submit = self._ctx.settings.production.live.submit
+        rush = in_pre_open_rush(
+            get_calendar(submit.calendar), datetime.now(UTC), submit.window_minutes
+        )
+        return "live_rush" if rush else "interactive"
 
     def draft_changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
         """A suggested order was approved, rejected or voided: tell its chat
@@ -658,6 +680,19 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 attachment_view(a) for a in self.attachments.many(owner_id, list(m.attachments))
             ]
         return view
+
+    def _live_cards(self, views: list[MessageView]) -> list[MessageView]:
+        """CHAT-MKT-10: suggested-order cards say they wait for today's
+        trading run only while one writes (one read per page)."""
+        if not any("suggestedOrders" in v.meta for v in views):
+            return views
+        from stonks.app.order_drafts import tick_running
+
+        with self._ctx.state() as state:
+            running = tick_running(state)
+        for v in views:
+            v.meta = live_cards(v.meta, running=running)
+        return views
 
     def _wrote_by_message(
         self, conversation_id: str, messages: list[MessageRow]
@@ -1289,6 +1324,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         def suggest(
             draft_id: str, tool_call_id: str, message_id: int | None
         ) -> dict[str, Any] | None:
+            from stonks.app.order_drafts import submit_window_opens
+
             env = cfg.envelope
             with self._ctx.state() as state:
                 suggested.link(
@@ -1305,6 +1342,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                     tool_call_id=tool_call_id,
                     max_order_notional=env.max_order_notional,
                     max_day_notional=env.max_day_notional,
+                    user_zone=self._prefs_view(plan.owner_id).time_zone,
+                    submit_window=lambda at: submit_window_opens(self._ctx.settings, at),
                 )
 
         turn = ChatTurn(

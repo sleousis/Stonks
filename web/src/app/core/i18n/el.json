@@ -9791,5 +9791,11 @@
   "Open orders cancelled": "Ακυρώθηκαν οι ανοιχτές εντολές",
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
-  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα"
+  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
+  "Prices may have changed since this was suggested. Re-check it in Approvals.": "Οι τιμές μπορεί να άλλαξαν από τότε που προτάθηκε. Ελέγξτε την ξανά στις Εγκρίσεις.",
+  "A market close passed since this was suggested. Check the price again.": "Η αγορά έκλεισε από τότε που προτάθηκε. Ελέγξτε ξανά την τιμή.",
+  "Trading in this instrument is halted. Approve it when trading resumes.": "Οι συναλλαγές σε αυτόν τον τίτλο έχουν ανασταλεί. Εγκρίνετέ την όταν ξαναρχίσουν.",
+  "Waiting for today's trading run to finish. Approve it when the run ends.": "Αναμονή να ολοκληρωθεί ο σημερινός κύκλος συναλλαγών. Εγκρίνετέ την όταν ολοκληρωθεί.",
+  "The submit window opens {when}. The suggestion waits until then.": "Το παράθυρο υποβολής ανοίγει {when}. Η πρόταση περιμένει ως τότε.",
+  "The submit window is closed. The suggestion waits until it opens.": "Το παράθυρο υποβολής είναι κλειστό. Η πρόταση περιμένει να ανοίξει."
 }

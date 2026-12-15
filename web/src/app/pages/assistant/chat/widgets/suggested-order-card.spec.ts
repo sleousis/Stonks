@@ -102,4 +102,44 @@ describe('SuggestedOrderCard', () => {
     expect(el.querySelector('.expiry')?.textContent).toBe(COPY['C-ORD-4']('15:42'));
     expect(el.querySelector('a')).toBeTruthy();
   });
+
+  it('CHAT-MKT-1, 5, 6, 9 and 10: the card states the trading moments the server sends', () => {
+    const { el } = mount(
+      order({
+        firstExecution: {
+          exchangeTime: '2026-04-06T09:30',
+          localTime: '15:30 Europe/Berlin',
+          extendedHours: false,
+        },
+        haltStatus: 'unknown',
+        sessionWarning: 'opening_auction',
+        waitingForTradingRun: true,
+      }),
+    );
+    const t = el.textContent ?? '';
+    expect(t).toContain(COPY['C-ORD-3']('2026-04-06', '09:30', '15:30 Europe/Berlin', false));
+    expect(t).toContain('Regular hours only');
+    expect(t).toContain(COPY['C-ORD-20-unknown']);
+    // an unknown halt status is a note, only a halt is a warning
+    expect(el.querySelector('[data-halt]')?.classList.contains('warn')).toBe(false);
+    expect(t).toContain(COPY['C-ORD-21']);
+    expect(t).toContain(COPY['C-ORD-15']);
+    TestBed.resetTestingModule();
+    const halted = mount(order({ haltStatus: 'halted' })).el;
+    expect(halted.querySelector('[data-halt]')?.classList.contains('warn')).toBe(true);
+    expect(halted.textContent).toContain(COPY['C-ORD-20-halted']);
+  });
+
+  it('CHAT-MKT-3: a draft that needs a recheck offers Re-check price in Approvals', () => {
+    const { el } = mount(order({ status: 'needs_recheck' }));
+    const link = el.querySelector('a.btn') as HTMLAnchorElement;
+    expect(link.textContent?.trim()).toBe(COPY['C-ORD-4-button']);
+    expect(link.getAttribute('href')).toBe('/approvals?draft=drf_1');
+    expect(el.textContent).toContain('Prices may have changed since this was suggested.');
+  });
+
+  it('CHAT-MKT-11: a sent order with no fill reads Working, never Filled', () => {
+    const { el } = mount(order({ status: 'working' }));
+    expect(el.querySelector('.status')?.textContent?.trim()).toBe('Working at the broker');
+  });
 });

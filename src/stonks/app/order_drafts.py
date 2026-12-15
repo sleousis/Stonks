@@ -25,7 +25,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,6 +48,7 @@ from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
+from stonks.production import trading_moments as moments
 from stonks.production.live.stamp import BookStamps
 from stonks.production.order_drafts import (
     Draft,
@@ -56,14 +57,22 @@ from stonks.production.order_drafts import (
     DraftRequest,
     DraftSource,
     Envelope,
+    VoidReason,
     claim_draft,
+    corporate_action,
     create_draft,
     get_draft,
     holding_halts,
     list_drafts,
+    mark_needs_recheck,
     mark_placed,
+    set_moments,
+    void_draft,
 )
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.engine.halt_feed import HaltFeed
 
 _KEY = r"^[A-Za-z0-9_.:\-]{1,120}$"
 _TICKER = r"^[A-Za-z0-9][A-Za-z0-9._\-^=]{0,31}$"
@@ -74,6 +83,16 @@ _log = get_logger("stonks.app.order_drafts")
 HELD_PREFIX = "held:"
 #: How a held draft's reason starts.
 HELD_REASON = "Held during an update: "
+
+#: How a refusal names a corporate action (CHAT-MKT-4).
+VOID_WORDS: dict[str, str] = {
+    "split": "a stock split",
+    "ex_dividend": "an ex-dividend date",
+    "ticker_change": "a ticker change",
+}
+
+#: A decision the chat hears about once the state connection is closed.
+Note = tuple[str, str, str | None]
 
 #: The refusal of a chat draft for a LIVE portfolio during the soak period.
 SOAK_REFUSAL = (
@@ -248,9 +267,42 @@ def _source(principal: Principal) -> DraftSource:
     return "console"
 
 
+def tick_running(state: Any) -> bool:
+    """Today's trading run is writing the books now (CHAT-MKT-10)."""
+    return bool(state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"))
+
+
+def submit_window_opens(settings: Any, at: datetime) -> datetime | None:
+    """When a live book's submit window opens next, None while it or the
+    session is open (CHAT-MKT-9)."""
+    from stonks.scheduling.calendar import UnknownCalendarError, get_calendar
+
+    submit = settings.production.live.submit
+    try:
+        cal = get_calendar(submit.calendar)
+    except UnknownCalendarError:
+        return None
+    return moments.submit_window_opens(cal, at, submit.window_minutes)
+
+
+def order_progress(status: str, filled_quantity: float) -> str:
+    """What a placed suggestion's card says about its order (CHAT-MKT-11):
+    ``filled`` only once a fill is booked, ``working`` while the order is
+    sent but not (fully) filled, else the order's own end."""
+    if status == "filled" and filled_quantity > 0:
+        return "filled"
+    if status in ("pending", "partially_filled", "filled"):
+        return "working"
+    return status
+
+
 class DraftConflict(ConflictError):
     """An approval refused with its own code: ``price_moved`` (with
-    ``moved_pct``) or ``draft_voided`` (with ``voided_reason``)."""
+    ``moved_pct``), ``draft_voided`` (with ``voided_reason``),
+    ``session_closed`` (a market close passed since the draft),
+    ``tick_running`` (today's trading run is writing the books),
+    ``instrument_halted`` (the exchange halts the instrument) or
+    ``window_closed`` (a live book's submit window opens at ``opens_at``)."""
 
     def __init__(self, message: str, *, code: str, **extensions: Any) -> None:
         super().__init__(message)
@@ -274,6 +326,9 @@ class OrderDraftService:
         self._clock = clock or (lambda: datetime.now(UTC))
         #: Told when a draft is decided (the chat pushes the new status).
         self.on_change: Callable[[str, str, str | None], None] | None = None
+        #: Where exchange halts come from (CHAT-MKT-5). None: nothing can
+        #: show a halt, so the card says the halt status is unknown.
+        self.halt_feed: HaltFeed | None = None
         manual_orders.hold_draft = self.hold
 
     def _changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
@@ -284,12 +339,15 @@ class OrderDraftService:
         except Exception as exc:  # the decision stands whatever the chat does
             _log.warning("order_drafts.notify_failed", draft=draft_id, error=str(exc))
 
-    def _recheck(self, state: Any, owner_id: str, draft_id: str) -> None:
-        """Refuse a voided draft, or one whose price moved past the band
-        since it was drafted (it then needs a fresh look)."""
+    def _recheck(self, state: Any, owner_id: str, draft_id: str, notes: list[Note]) -> None:
+        """Refuse a voided draft, or one the market moved past since it was
+        drafted: a corporate action voids it (CHAT-MKT-4), a running trading
+        run or an exchange halt makes it wait (CHAT-MKT-10, 5), a session
+        close or a price outside the band needs a fresh look (CHAT-MKT-3,
+        2), and a live book waits for its submit window (CHAT-MKT-9)."""
         rows = state.sql(
-            "SELECT ticker, status, void_reason, reference_price, source, retry_key"
-            " FROM order_drafts"
+            "SELECT ticker, status, void_reason, reference_price, source, retry_key,"
+            " order_type, limit_price, created_at, portfolio_id FROM order_drafts"
             " WHERE id = ? AND owner_id = ?",
             [draft_id, owner_id],
         )
@@ -299,13 +357,18 @@ class OrderDraftService:
         if row["status"] == "voided":
             reason = row["void_reason"] or "a corporate action"
             raise DraftConflict(
-                f"This suggestion was voided by {reason}. Ask again for a new one.",
+                f"This suggestion was voided by {VOID_WORDS.get(reason, reason)}."
+                " Ask again for a new one.",
                 code="draft_voided",
                 voided_reason=reason,
             )
         held = str(row["retry_key"] or "").startswith(HELD_PREFIX)
         if row["status"] != "pending" or (row["source"] != "assistant" and not held):
             return
+        now = self._clock()
+        chat = row["source"] == "assistant"
+        if chat:
+            self._market_check(state, row, draft_id, now, notes)
         from stonks.production.prices import load_prices
 
         with self._ctx.lake() as lake:
@@ -313,23 +376,102 @@ class OrderDraftService:
                 lake,
                 [row["ticker"]],
                 [],
-                self._clock().date(),
+                now.date(),
                 max_staleness_days=self._ctx.settings.production.max_price_staleness_days,
             )
         latest = priced.prices.get(row["ticker"])
         reference = float(row["reference_price"])
         if latest is None or reference <= 0:
             return
+        band = self._ctx.settings.assistant.envelope.price_band
         moved = latest / reference - 1.0
-        if abs(moved) > self._ctx.settings.assistant.envelope.price_band:
-            state.execute(
-                "UPDATE order_drafts SET status = 'needs_recheck' WHERE id = ?", [draft_id]
-            )
+        limit = row["limit_price"]
+        off_limit = (
+            row["order_type"] == "limit" and limit is not None and abs(limit / latest - 1.0) > band
+        )
+        if abs(moved) > band or off_limit:
+            mark_needs_recheck(state, draft_id)
+            notes.append((draft_id, "needs_recheck", "price_moved"))
             raise DraftConflict(
                 f"The price moved {moved:+.1%} since the suggestion. Check it again.",
                 code="price_moved",
                 moved_pct=round(moved * 100, 2),
             )
+        if chat:
+            self._window_check(state, row["portfolio_id"], now)
+
+    def _market_check(
+        self, state: Any, row: Any, draft_id: str, now: datetime, notes: list[Note]
+    ) -> None:
+        ticker = str(row["ticker"])
+        made = datetime.fromisoformat(row["created_at"])
+        reason = self._corporate_action(ticker, made, now)
+        if reason is not None and void_draft(state, draft_id, reason, now=now):
+            notes.append((draft_id, "voided", reason))
+            raise DraftConflict(
+                f"This suggestion was voided by {VOID_WORDS[reason]}. Ask again for a new one.",
+                code="draft_voided",
+                voided_reason=reason,
+            )
+        if tick_running(state):
+            raise DraftConflict(
+                "Waiting for today's trading run to finish. Approve it when the run ends.",
+                code="tick_running",
+            )
+        if self.halt_status(ticker) == "halted":
+            raise DraftConflict(
+                f"Trading in {ticker} is halted. Approve it when trading resumes.",
+                code="instrument_halted",
+            )
+        cal = moments.ticker_calendar(ticker)
+        crossed = moments.close_between(cal, made, now) if cal is not None else None
+        if crossed is not None and mark_needs_recheck(state, draft_id):
+            notes.append((draft_id, "needs_recheck", "session_closed"))
+            raise DraftConflict(
+                "A market close passed since the suggestion. Check the price again.",
+                code="session_closed",
+                closed_at=crossed.isoformat(timespec="seconds"),
+            )
+
+    def _window_check(self, state: Any, portfolio_id: str, now: datetime) -> None:
+        """CHAT-MKT-9: a LIVE book's suggestion waits for its submit window."""
+        rows = state.sql("SELECT live_stage FROM portfolios WHERE id = ?", [portfolio_id])
+        if not rows or stamp(rows[0]["live_stage"]) != "LIVE":
+            return
+        opens = submit_window_opens(self._ctx.settings, now)
+        if opens is not None:
+            raise DraftConflict(
+                f"The submit window opens {opens.isoformat(timespec='minutes')}."
+                " The suggestion waits until then.",
+                code="window_closed",
+                opens_at=opens.isoformat(timespec="seconds"),
+            )
+
+    def _corporate_action(self, ticker: str, made: datetime, now: datetime) -> VoidReason | None:
+        try:
+            with self._ctx.lake() as lake:
+                return corporate_action(lake, ticker, made.date(), now.date())
+        except Exception as exc:  # a busy lake never blocks the other checks
+            _log.warning("order_drafts.corporate_actions_unread", ticker=ticker, error=str(exc))
+            return None
+
+    def halt_status(self, ticker: str) -> Literal["halted", "none", "unknown"]:
+        """What the halt feed says about ``ticker`` now (CHAT-MKT-5)."""
+        feed = self.halt_feed
+        if feed is None:
+            return "unknown"
+        try:
+            status = feed.statuses([ticker]).get(ticker)
+        except Exception as exc:  # a failing feed shows unknown, never blocks alone
+            _log.warning("order_drafts.halt_feed_failed", ticker=ticker, error=str(exc))
+            return "unknown"
+        if status is None or status.halted is None:
+            return "unknown"
+        return "halted" if status.halted else "none"
+
+    def _notify(self, notes: list[Note]) -> None:
+        for draft_id, status, reason in notes:
+            self._changed(draft_id, status, reason)
 
     def create(
         self, principal: Principal, body: OrderDraftCreate, *, conversation_id: str | None = None
@@ -352,7 +494,7 @@ class OrderDraftService:
                 self._paper_until_soak(state, pid)
             with self._ctx.lake() as lake, state.transaction():
                 try:
-                    draft, _ = create_draft(
+                    draft, created = create_draft(
                         state,
                         lake,
                         DraftRequest(
@@ -373,7 +515,27 @@ class OrderDraftService:
                     )
                 except DraftRefused as exc:
                     raise ConflictError(str(exc)) from None
+            if created:
+                self._record_moments(state, draft, now)
+                draft = get_draft(state, principal.user_id, draft.id)
         return self._view(draft)
+
+    def _record_moments(self, state: Any, draft: Draft, now: datetime) -> None:
+        """When the draft can first execute, the session phase and the halt
+        status as the draft is made (CHAT-MKT-1, 5, 6, 8). Never fails the draft."""
+        try:
+            cal = moments.ticker_calendar(draft.ticker)
+            first = moments.first_execution(cal, now, None) if cal is not None else None
+            phase = moments.session_phase(cal, now) if cal is not None else None
+            set_moments(
+                state,
+                draft.id,
+                first_execution_at=first.opens_at if first is not None else None,
+                halt_status=self.halt_status(draft.ticker),
+                session_note=phase,
+            )
+        except Exception as exc:
+            _log.warning("order_drafts.moments_failed", draft=draft.id, error=str(exc))
 
     def hold(self, principal: Principal, order: ManualOrderRequest) -> str | None:
         """Keep a manual order that arrived while the app drains as a draft
@@ -402,14 +564,41 @@ class OrderDraftService:
     def list(self, principal: Principal, *, status: str | None = None) -> list[OrderDraftView]:
         require(principal, Permission.READ)
         now = self._clock()
+        notes: list[Note] = []
         with self._ctx.state() as state:
             drafts = list_drafts(state, principal.user_id, status=status, now=now)
+            if self._sweep(state, drafts, now, notes):
+                drafts = list_drafts(state, principal.user_id, status=status, now=now)
             held = holding_halts(state, (d.portfolio_id for d in drafts), now=now)
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
             views = [draft_view(d, costs, held.get(d.portfolio_id), stamps=stamps) for d in drafts]
             price_views(self._ctx, views)
-            return _with_chat(state, views)
+            out = _with_chat(state, views)
+        self._notify(notes)
+        return out
+
+    def _sweep(self, state: Any, drafts: list[Draft], now: datetime, notes: list[Note]) -> bool:
+        """Pending chat drafts the market moved past since they were made:
+        a corporate action voids one (CHAT-MKT-4), a session close makes
+        one need a price recheck (CHAT-MKT-3). True when any changed."""
+        changed = False
+        for d in drafts:
+            if d.status != "pending" or d.source != "assistant":
+                continue
+            made = datetime.fromisoformat(d.created_at)
+            reason = self._corporate_action(d.ticker, made, now)
+            if reason is not None and void_draft(state, d.id, reason, now=now):
+                notes.append((d.id, "voided", reason))
+                changed = True
+                continue
+            cal = moments.ticker_calendar(d.ticker)
+            if cal is None or moments.close_between(cal, made, now) is None:
+                continue
+            if mark_needs_recheck(state, d.id):
+                notes.append((d.id, "needs_recheck", "session_closed"))
+                changed = True
+        return changed
 
     def approve(self, principal: Principal, draft_id: str) -> OrderDraftApproval:
         """Place a pending draft as a manual order (a fresh second factor)."""
@@ -417,18 +606,22 @@ class OrderDraftService:
         # The app prepares to restart: the draft keeps waiting (CD-51).
         self._manual.order_gate.check_open(APPROVAL_HELD_MESSAGE)
         now = self._clock()
-        with self._ctx.state() as state:
-            if principal.consent_due:
-                self._ask_consent(state, principal, draft_id)
-            self._recheck(state, principal.user_id, draft_id)
-            try:
-                draft = claim_draft(
-                    state, principal.user_id, draft_id, "placed", actor=principal.actor, now=now
-                )
-            except DraftNotFound as exc:
-                raise NotFoundError(str(exc)) from None
-            except DraftRefused as exc:
-                raise ConflictError(str(exc)) from None
+        notes: list[Note] = []
+        try:
+            with self._ctx.state() as state:
+                if principal.consent_due:
+                    self._ask_consent(state, principal, draft_id)
+                self._recheck(state, principal.user_id, draft_id, notes)
+                try:
+                    draft = claim_draft(
+                        state, principal.user_id, draft_id, "placed", actor=principal.actor, now=now
+                    )
+                except DraftNotFound as exc:
+                    raise NotFoundError(str(exc)) from None
+                except DraftRefused as exc:
+                    raise ConflictError(str(exc)) from None
+        finally:
+            self._notify(notes)
         request = ManualOrderRequest(
             portfolio_id=draft.portfolio_id,
             ticker=draft.ticker,
@@ -459,7 +652,12 @@ class OrderDraftService:
                     [f"order rejected: {order.reason or 'no reason given'}"[:500], draft.id],
                 )
             placed = get_draft(state, principal.user_id, draft.id)
-        self._changed(placed.id, placed.status, placed.decision_note)
+        shown = (
+            order_progress(order.status, order.filled_quantity)
+            if placed.status == "placed"
+            else None
+        )
+        self._changed(placed.id, shown or placed.status, placed.decision_note)
         return OrderDraftApproval(draft=self._view(placed), order=order)
 
     def _ask_consent(self, state: SqliteState, principal: Principal, draft_id: str) -> None:

@@ -1140,6 +1140,7 @@ it leaves a `request.refused` row in the audit log.
 | `idempotency_key_required` | 400 | This write needs an Idempotency-Key header. | Send a fresh key with the request. |
 | `idempotency_key_reused` | 422 | The Idempotency-Key was used for a different request. | Send a fresh key. |
 | `instructions_conflict` | 409 | Your instructions changed since you opened them. | Reload and make your change again. |
+| `instrument_halted` | 409 | The exchange halted trading in this instrument. | Approve the draft again when trading resumes. |
 | `internal_error` | 500 | Something failed on the server. Nothing was changed. | Try again. If it keeps happening, tell your admin. |
 | `invalid` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
 | `invalid_credentials` | 401 | The email, password or code did not match. | Check them and try again. |
@@ -1190,6 +1191,7 @@ it leaves a `request.refused` row in the audit log.
 | `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
 | `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
 | `second_factor_required` | 401 | This account also needs a code to reset the password. | Enter a code from your authenticator app or a recovery code. |
+| `session_closed` | 409 | A market close passed since the draft was made. | Check the price again, then approve or make a new draft. |
 | `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |
 | `skill_conflict` | 409 | The skill changed since you opened it. | Reload and make your change again. |
 | `skill_exists` | 409 | A skill with this name already exists. | Pick another name. |
@@ -1198,6 +1200,7 @@ it leaves a `request.refused` row in the audit log.
 | `state_busy` | 503 | The database is busy with another write. | Wait for the time in Retry-After and try again. |
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
 | `still_reading` | 503 | The answer is still being worked out and no earlier one is known. | Wait for the time in Retry-After and try again. |
+| `tick_running` | 409 | Today's trading run is writing the books now. | Approve the draft again when the run ends. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
 | `timezone_unknown` | 422 | The time zone is not one Stonks knows. | Pick a time zone from the list. |
 | `too_large` | 413 | The request body or file is over the size limit. | Send a smaller file or split the request. |
@@ -1210,6 +1213,7 @@ it leaves a `request.refused` row in the audit log.
 | `upstream_failed` | 502 | A broker or data vendor answered with an error. | Try again later. If it keeps happening, check the provider's status. |
 | `upstream_unavailable` | 503 | A broker or data vendor did not answer in time. | Try again in a minute. The provider field names who did not answer. |
 | `validation_failed` | 422 | The request does not match its schema. | Fix the fields listed in errors and send it again. |
+| `window_closed` | 409 | The live book's submit window is closed. | Approve the draft again after the window opens at opens_at. |
 | `wrong_password` | 422 | Your password is wrong. | Type your current password again. |
 
 ## Schemas

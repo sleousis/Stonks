@@ -159,3 +159,53 @@ def unbacked_claim(
 
 def note_for(claim: Claim) -> str:
     return PROMISE_NOTE if claim.promise else ACTION_NOTE
+
+
+#: The visible note when an answer says an order filled with no fill behind it.
+FILL_NOTE = (
+    "No fill is confirmed in this answer's data. An order sent to the broker"
+    " and not filled yet is still working. Check Orders for its status."
+)
+#: "was filled", "has been executed", "it filled at", "you bought".
+_FILL = re.compile(
+    r"\b(?:was|were|has been|have been|got|is|are|been)\s+(?:now\s+)?"
+    r"(?:fully\s+|partly\s+|partially\s+)?(?:filled|executed)\b"
+    r"|\b(?:it|order|orders|trade|trades|buy|sell)\s+(?:filled|executed)\b"
+    r"|\b(?:you|i|we)\s+(?:just\s+)?(?:bought|sold)\b",
+    re.IGNORECASE,
+)
+#: Keys of a fill row (``list_fills``) or an order's booked fill.
+_FILL_KEYS = ("order_client_id", "fill_price", "broker_exec_id")
+
+
+def _shows_fill(value: object, depth: int = 0) -> bool:
+    """A tool result holds a booked fill: a filled order with a filled
+    quantity, or a fill row."""
+    if depth > 6:
+        return False
+    if isinstance(value, dict):
+        row: dict[str, object] = {str(k): v for k, v in value.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        filled = row.get("status") == "filled" or row.get("state") == "filled"
+        qty = row.get("filled_quantity")
+        if filled and (qty is None or (isinstance(qty, (int, float)) and qty > 0)):
+            return True
+        if "price" in row and any(row.get(k) is not None for k in _FILL_KEYS):
+            return True
+        return any(_shows_fill(v, depth + 1) for v in row.values())
+    if isinstance(value, list | tuple):
+        return any(_shows_fill(v, depth + 1) for v in value)  # pyright: ignore[reportUnknownVariableType]
+    return False
+
+
+def unconfirmed_fill(text: str, results: Collection[object]) -> Claim | None:
+    """The first sentence of ``text`` that says an order filled when no
+    tool result of the turn shows a booked fill (CHAT-MKT-11), or None.
+    Questions, offers and negations ("has not filled") are not claims."""
+    if any(_shows_fill(r) for r in results):
+        return None
+    for sentence in _sentences(text):
+        if sentence.endswith("?") or _OFFER.search(sentence) or _NEGATION.search(sentence):
+            continue
+        if _FILL.search(sentence):
+            return Claim(sentence)
+    return None

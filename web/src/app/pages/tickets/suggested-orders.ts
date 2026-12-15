@@ -117,6 +117,13 @@ export function assistantSourceLine(d: OrderDraftView): string {
   });
 }
 
+/** The corporate actions that void a suggestion (CHAT-MKT-4), in words. */
+const VOIDED_BY: Record<string, string> = {
+  split: msg('a stock split'),
+  ex_dividend: msg('an ex-dividend date'),
+  ticker_change: msg('a ticker change'),
+};
+
 /**
  * The refusals special to a suggestion: the price moved since it was
  * suggested (C-ORD-13) or a corporate action voided it (C-ORD-14). Null for
@@ -135,11 +142,39 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
     };
   }
   if (err.code === 'draft_voided') {
-    const why =
-      typeof err.problem['voided_reason'] === 'string'
-        ? err.problem['voided_reason']
-        : t('a corporate action');
+    const raw = err.problem['voided_reason'];
+    const why = typeof raw === 'string' ? t(VOIDED_BY[raw] ?? raw) : t('a corporate action');
     return { text: t('Voided: {why} since this was suggested.', { why }), recheck: false };
+  }
+  if (err.code === 'session_closed') {
+    return {
+      text: t('A market close passed since this was suggested. Check the price again.'),
+      recheck: true,
+    };
+  }
+  if (err.code === 'instrument_halted') {
+    return {
+      text: t('Trading in this instrument is halted. Approve it when trading resumes.'),
+      recheck: false,
+    };
+  }
+  if (err.code === 'tick_running') {
+    return {
+      text: t("Waiting for today's trading run to finish. Approve it when the run ends."),
+      recheck: false,
+    };
+  }
+  if (err.code === 'window_closed') {
+    const at = err.problem['opens_at'];
+    return {
+      text:
+        typeof at === 'string'
+          ? t('The submit window opens {when}. The suggestion waits until then.', {
+              when: formatDateTime(at),
+            })
+          : t('The submit window is closed. The suggestion waits until it opens.'),
+      recheck: false,
+    };
   }
   return null;
 }

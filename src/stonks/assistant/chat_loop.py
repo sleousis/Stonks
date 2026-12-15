@@ -767,6 +767,11 @@ class ChatTurn:
         writes = {t for t in ok if (i := self._all_infos.get(t)) is not None and not i.read_only}
         claim = honesty.unbacked_claim(s.text, ok, writes)
         if claim is None:
+            # CHAT-MKT-11: a fill only a booked fill in this turn's data backs
+            results = [p.get("result") for p in s.tool_payloads]
+            if honesty.unconfirmed_fill(s.text, results) is not None:
+                _log.info("assistant.unconfirmed_fill", turn_id=self.input.turn_id)
+                self._text(f"\n\n> {honesty.FILL_NOTE}")
             return False
         _log.info(
             "assistant.unbacked_claim",

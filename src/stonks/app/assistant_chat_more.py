@@ -362,6 +362,7 @@ class ChatExtrasMixin:
         except (ZoneInfoNotFoundError, ValueError):
             now = datetime.now(UTC)
         lines = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        lines.extend(self.market_lines(owner_id, now, zone))
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
@@ -369,6 +370,46 @@ class ChatExtrasMixin:
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
         return "\n".join(lines), skill
+
+    #: At most this many markets in the turn context.
+    MAX_MARKETS = 3
+
+    def market_lines(self, owner_id: str, now: datetime, zone: str) -> list[str]:
+        """The market's state today by its calendar, one line per market
+        (CHAT-MEM-9, CHAT-MKT-6, CHAT-MKT-8): the live books' submit
+        calendar, then the markets of the person's open suggestions. A
+        calendar that fails is left out, never the turn."""
+        from stonks.production import trading_moments as moments
+        from stonks.scheduling.calendar import UnknownCalendarError, get_calendar
+
+        calendars: dict[str, Any] = {}
+        try:
+            cal = get_calendar(self._ctx.settings.production.live.submit.calendar)
+            calendars[cal.name] = cal
+        except UnknownCalendarError:
+            pass
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT DISTINCT ticker FROM order_drafts WHERE owner_id = ?"
+                " AND status IN ('pending', 'needs_recheck') ORDER BY ticker LIMIT 20",
+                [owner_id],
+            )
+        for r in rows:
+            cal = moments.ticker_calendar(str(r["ticker"]))
+            if cal is not None:
+                calendars.setdefault(cal.name, cal)
+        lines: list[str] = []
+        for cal in list(calendars.values())[: self.MAX_MARKETS]:
+            try:
+                lines.append(moments.market_line(cal, now, zone))
+            except Exception as exc:
+                _log.warning("assistant_chat.market_line_failed", calendar=cal.name, error=str(exc))
+        if lines:
+            lines.append(
+                'Answer questions about "today" and the next session from these lines,'
+                " never from the weekday alone."
+            )
+        return lines
 
     # ---- titles ------------------------------------------------------------------------------
 

@@ -135,7 +135,13 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         <p class="note">{{ firstExec() }}</p>
       }
       @if (o.haltStatus !== 'none') {
-        <p class="warn">{{ o.haltStatus === 'halted' ? halted : haltUnknown }}</p>
+        <p
+          [class.warn]="o.haltStatus === 'halted'"
+          [class.note]="o.haltStatus !== 'halted'"
+          data-halt
+        >
+          {{ o.haltStatus === 'halted' ? halted : haltUnknown }}
+        </p>
       }
       @if (o.sessionWarning) {
         <p class="note">{{ spreads }}</p>
@@ -152,7 +158,9 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
       <p class="expiry num">{{ expiry() }}</p>
       @if (actionable()) {
         <div class="actions">
-          <a class="btn" [routerLink]="link().path" [queryParams]="link().query">{{ review }}</a>
+          <a class="btn" [routerLink]="link().path" [queryParams]="link().query">{{
+            o.status === 'needs_recheck' ? recheckWord : review
+          }}</a>
           <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit(o.draftId)">
             {{ discardWord }}
           </button>
@@ -332,7 +340,10 @@ export class SuggestedOrderCard {
   protected readonly head = COPY['C-ORD-head'];
   protected readonly review = COPY['C-ORD-2-review'];
   protected readonly discardWord = COPY['C-ORD-2-discard'];
-  protected readonly recheckNote = t('The price moved. Re-check it in Approvals.');
+  protected readonly recheckWord = COPY['C-ORD-4-button'];
+  protected readonly recheckNote = t(
+    'Prices may have changed since this was suggested. Re-check it in Approvals.',
+  );
   protected readonly halted = COPY['C-ORD-20-halted'];
   protected readonly haltUnknown = COPY['C-ORD-20-unknown'];
   protected readonly spreads = COPY['C-ORD-21'];
