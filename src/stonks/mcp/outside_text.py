@@ -92,7 +92,9 @@ SOURCES: tuple[OutsideSource, ...] = (
     ),
     OutsideSource("/api/tickets", "typed reasons", ("reason", "strategy_name")),
     OutsideSource("/api/portfolios/{}/cash-flows", "notes, typed or imported", ("note",)),
-    OutsideSource("/api/portfolios/{}/live/stage", "reasons people typed", ("reason",)),
+    OutsideSource(
+        "/api/portfolios/{}/live/stage", "names and reasons people typed", ("actor_name", "reason")
+    ),
     OutsideSource("/api/connections", "broker names and messages", ("label", "name", "last_error")),
     OutsideSource("/api/notifications", "alert text", ("title", "message")),
     OutsideSource("/api/alerts", "alert text", ("title", "message")),
