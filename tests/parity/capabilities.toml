@@ -970,6 +970,24 @@ cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person sets the limits of their book, an assistant should not" }
 
 [[capability]]
+id = "portfolios.status"
+domain = "portfolio"
+title = "Pause, resume or archive a portfolio, with a reason"
+routes = ["PUT /api/portfolios/{portfolio_id}/status"]
+console = "setPortfolioStatus"
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "pausing a book is a person's choice, never an assistant's" }
+
+[[capability]]
+id = "portfolios.risk_limits"
+domain = "portfolio"
+title = "Set a portfolio's own risk limits, which only tighten, with a reason"
+routes = ["GET /api/portfolios/{portfolio_id}/risk-limits", "PUT /api/portfolios/{portfolio_id}/risk-limits"]
+console = { limited = "API only for now: the console sets the owner's limits for every book (REQ-ACCT-PF-6 notes the missing form)" }
+cli = { limited = "traders manage their own portfolios in the console" }
+mcp = { limited = "a person sets the limits of their book, an assistant should not" }
+
+[[capability]]
 id = "portfolios.shares"
 domain = "portfolio"
 title = "Let another person read a portfolio's order tickets"
