@@ -46,10 +46,18 @@ def _seed(settings) -> None:
     with SqliteState(settings.state.path) as state:
         for i, d in enumerate(shown[::5]):
             day = d.date().isoformat()
+            at = f"{day}T20:00:00+00:00"
+            side = "buy" if i % 2 == 0 else "sell"
+            state.execute(
+                "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+                " created_at, updated_at, portfolio_id, origin) VALUES (?, ?, ?, 10, 'market',"
+                " 'filled', ?, ?, 'pf_default', 'manual')",
+                [f"speed-{i}", TICKERS[0], side, at, at],
+            )
             state.execute(
                 "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
-                " portfolio_id) VALUES (?, ?, ?, ?, 0, ?, 'pf_default')",
-                [f"speed-{i}", TICKERS[0], 10 if i % 2 == 0 else -10, 100.0, f"{day}T20:00:00"],
+                " portfolio_id) VALUES (?, ?, ?, 100.0, 0, ?, 'pf_default')",
+                [f"speed-{i}", TICKERS[0], 10 if side == "buy" else -10, at],
             )
             state.execute(
                 "INSERT OR REPLACE INTO signal_events (as_of, strategy_id, ticker, kind, tick_id,"

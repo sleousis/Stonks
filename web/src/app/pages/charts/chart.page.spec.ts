@@ -442,9 +442,10 @@ describe('ChartPage', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     expect(el.textContent).toContain('No prices yet');
-    // A trader cannot update data: no dead end on a page they may not use.
+    // A trader cannot update data on the Data page: no dead end there, but
+    // Fetch data right here (REQ-UNIV-MKT-10).
     expect(el.querySelector('a[href="/data"]')).toBeNull();
-    expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/watchlists');
+    expect(el.querySelector('app-empty-state button')?.textContent?.trim()).toBe('Fetch data');
   });
 
   it('shows the alert that opened the page, only for a link that names one', async () => {
