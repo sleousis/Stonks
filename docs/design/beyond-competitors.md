@@ -4,6 +4,8 @@ Status: plan, not built. Written 2026-12-14. The requirements are [LEAD](../requ
 
 Competitor facts were read on their official pages on 2026-12-14. "Excerpt" means only a search excerpt was seen. The links are in the [source list](../requirements/lead.md#sources). Nothing here is legal, tax or investment advice.
 
+Which open source rival code to adopt, port or rebuild, with licences: [open-source-adopt-or-build.md](open-source-adopt-or-build.md).
+
 ## 1. The short version
 
 Stonks cannot beat these products on size. It can beat each of them on something a person can check.
