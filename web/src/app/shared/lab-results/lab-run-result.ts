@@ -533,11 +533,14 @@ export class LabRunResultView {
   );
 
   protected readonly params = computed(() =>
-    Object.entries(this.result().best_params).map(([name, value]) => ({
-      name,
-      label: humanize(name),
-      value: paramText(value),
-    })),
+    Object.entries(this.result().best_params)
+      // A rule strategy's spec is the strategy itself, never a tuned value.
+      .filter(([name, value]) => !(name === 'spec' && value !== null && typeof value === 'object'))
+      .map(([name, value]) => ({
+        name,
+        label: humanize(name),
+        value: paramText(value),
+      })),
   );
 
   protected readonly bench = computed(() => {
