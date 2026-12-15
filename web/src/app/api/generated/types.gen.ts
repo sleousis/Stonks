@@ -10138,7 +10138,7 @@ export type IngestStart = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'aggregate' | 'all_intervals' | 'statement_audit';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit';
     /**
      * Markets
      */

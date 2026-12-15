@@ -223,6 +223,15 @@ cli = "stonks audit statements"
 mcp = { limited = "runs after every fundamentals ingest" }
 
 [[capability]]
+id = "filed_facts.check"
+domain = "data"
+title = "Check the statement figures stored as filed against the SEC's own data sets"
+routes = []
+console = { limited = "an operator load check against a downloaded SEC data set" }
+cli = "stonks audit filed-facts"
+mcp = { limited = "an operator load check against a downloaded SEC data set" }
+
+[[capability]]
 id = "statements.flags"
 domain = "data"
 title = "Statement audit flags"

@@ -130,3 +130,45 @@ def test_an_ingest_typed_at_the_shell_leaves_an_audit_row(runner, cli_env, flags
     details = json.loads(row["details_json"])
     assert row["actor"] == shell_actor_name()
     assert details["reason"] == reason and "GOOD.US" in details["tickers"]
+
+
+def test_audit_filed_facts_compares_with_the_sec_data_set(tmp_path, monkeypatch):
+    """`stonks audit filed-facts` (REQ-LEAD-HIST-10): the stored figures
+    against the SEC's data set, read only, misses written to a CSV."""
+    import zipfile
+
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.ingest.sources.edgar import EdgarDataSource
+    from tests.unit.test_filed_facts_check import NUM, SUB
+    from tests.unit.test_sec_company_facts import AGENT, _Session
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("STONKS_DATA_DIR", raising=False)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "default.toml").write_text(CONFIG)
+    (tmp_path / "data").mkdir()
+    lake = DuckDBLake(tmp_path / "data" / "lake.duckdb")
+    lake.migrate()
+    source = EdgarDataSource(user_agent=AGENT, session=_Session(), sleep=lambda s: None)
+    IngestPipeline(source, lake).run_filed_facts(["AAPL.US"])
+    lake.close()
+    data_set = tmp_path / "2026q3.zip"
+    with zipfile.ZipFile(data_set, "w") as archive:
+        archive.writestr("sub.txt", SUB)
+        archive.writestr("num.txt", NUM)
+    misses = tmp_path / "misses.csv"
+
+    out = CliRunner().invoke(
+        app,
+        ["audit", "filed-facts", "--data-set", str(data_set), "--misses-csv", str(misses)],
+    )
+    # the fixture's EPS (1.57) differs from the data set (1.50): under 99%
+    assert out.exit_code == 1, out.output
+    assert "2 of 3" in out.output
+    assert "EarningsPerShareDiluted" in misses.read_text()
+
+    passing = CliRunner().invoke(
+        app,
+        ["audit", "filed-facts", "--data-set", str(data_set), "--min-match-rate", "0.6"],
+    )
+    assert passing.exit_code == 0, passing.output
