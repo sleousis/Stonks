@@ -29,7 +29,7 @@
   "Latest price {date}, {n} trading days missing.": "Τελευταία τιμή {date}, λείπουν {n} ημέρες συναλλαγών.",
   "Loading the price checks": "Φόρτωση των ελέγχων τιμών",
   "Mark this flag as reviewed?": "Να σημειωθεί η επισήμανση ως ελεγμένη;",
-  "Mark {check} of {ticker} as reviewed": "Σήμανση ως ελεγμένου: {check} του {ticker}",
+  "Mark reviewed: {check} of {ticker}": "Σήμανση ως αξιολογημένη: {check} του {ticker}",
   "Marked as reviewed.": "Σημειώθηκε ως ελεγμένη.",
   "No company report we hold needs a look.": "Καμία εταιρική έκθεση που έχουμε δεν χρειάζεται έλεγχο.",
   "No engine runs.": "Καμία μηχανή δεν τρέχει.",

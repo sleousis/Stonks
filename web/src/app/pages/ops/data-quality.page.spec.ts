@@ -159,7 +159,7 @@ describe('DataQualityPage', () => {
     const mark = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
       (b) => b.textContent?.trim() === 'Mark reviewed',
     )!;
-    expect(mark.getAttribute('aria-label')).toBe('Mark Balance identity of AAPL.US as reviewed');
+    expect(mark.getAttribute('aria-label')).toBe('Mark reviewed: Balance identity of AAPL.US');
     mark.click();
     const post = await nextRequest(http, '/api/statements/flags/review', 'POST');
     expect(ask).toHaveBeenCalled();

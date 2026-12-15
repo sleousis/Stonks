@@ -190,7 +190,7 @@ type SeverityFilter = '' | StatementFlagView['severity'];
                   class="btn btn-compact"
                   [disabled]="busy()"
                   [attr.aria-label]="
-                    'Mark {check} of {ticker} as reviewed'
+                    'Mark reviewed: {check} of {ticker}'
                       | t: { check: checkName(f), ticker: f.ticker }
                   "
                   (click)="review(f)"

@@ -128,13 +128,17 @@ def test_an_admin_marks_a_flag_as_reviewed(browse, stack, viewport):
     page = v.go("/ops/data-quality")
     flags = page.locator("section", has=page.get_by_role("heading", name="Statement flags"))
     reviewed = flags.get_by_label("Also show reviewed flags")
-    if flags.get_by_role("button", name="Mark Balance identity").count():
-        flags.get_by_role("button", name="Mark Balance identity").click()
+    mark = flags.get_by_role("button", name="Mark reviewed: Balance identity")
+    show = flags.get_by_role("button", name="Show reviewed flags")
+    # The other viewport may have reviewed it already: wait for either.
+    expect(mark.or_(show)).to_be_visible()
+    if mark.count():
+        mark.click()
         dialog = page.get_by_role("dialog")
         dialog.get_by_label("Reason").fill("Checked by hand")
         dialog.get_by_role("button", name="Mark reviewed").click()
         expect(flags).not_to_contain_text("CCC.US")
-        flags.get_by_role("button", name="Show reviewed flags").click()
+    show.click()
     expect(reviewed).to_be_checked()
     expect(flags).to_contain_text("CCC.US")
     v.check_page("data-quality-reviewed")
