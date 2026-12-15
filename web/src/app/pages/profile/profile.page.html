@@ -103,6 +103,16 @@
       }
     </section>
 
+    <!-- Trader access: ask for it, and the answer (REQ-UX-ROLE-10). ----------->
+    @if (showAccess()) {
+      <section *appSection id="access" class="page-section" aria-labelledby="access-title">
+        <div class="section-head">
+          <h2 id="access-title">{{ 'Trader access' | t }}</h2>
+        </div>
+        <app-profile-access />
+      </section>
+    }
+
     <!-- Security ---------------------------------------------------------------->
     @if (me(); as m) {
       <section *appSection id="security" class="page-section" aria-labelledby="security-title">

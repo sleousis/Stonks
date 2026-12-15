@@ -177,10 +177,22 @@ class FakeRunner(AppRunner):
         self.is_running = True
         self.starts = 0
         self.force_stops: list[str] = []
+        #: The dev checkout's own task, saved before the cutover.
+        self.original: Callable[[], None] | None = None
+        self.restored = 0
 
     def start(self) -> None:
         self.starts += 1
         self.is_running = True
+        if self.restored and self.original is not None:
+            self.original()
+
+    def has_original(self) -> bool:
+        return self.original is not None
+
+    def restore_original(self) -> None:
+        self.restored += 1
+        self.is_running = False
 
     def running(self) -> bool:
         return self.is_running
@@ -221,6 +233,10 @@ class FakeApp:
         #: drain modes: drained, busy (stays draining, expires at deadline), refuse
         self.drain_mode = "drained"
         self.exits_on_request = True
+        #: Seconds the process lives on after its port is free (it closes
+        #: its stores, its workers end); the launcher still says ``serving``.
+        self.exit_lag = 0.0
+        self._gone_at: datetime | None = None
         self.backup_fails = False
         self.prepare_fails = False
         #: What happens while the backup is prepared (it takes a while).
@@ -278,6 +294,11 @@ class FakeApp:
         self.events.append(f"boot {sha[:7]}")
 
     def launcher_step(self) -> None:
+        if self._gone_at is not None:
+            if self.clock.now() < self._gone_at:
+                return
+            self._gone_at = None
+            self._write_exited()
         if self.starting_until is not None:
             if self.clock.now() < self.starting_until:
                 return
@@ -408,16 +429,23 @@ class FakeApp:
         self.events.append("exit requested")
         if self.exits_on_request:
             self.up = False
-            write_json(
-                self.home / LAUNCHER_FILE,
-                LauncherStatus(
-                    phase="exited",
-                    sha=self.launcher_status().sha if self.launcher_status() else self.sha,
-                    start_count=self.launcher_status().start_count if self.launcher_status() else 0,
-                    last_exit_code=75,
-                    at=self.clock.now(),
-                ),
-            )
+            if self.exit_lag:
+                self._gone_at = self.clock.now() + timedelta(seconds=self.exit_lag)
+            else:
+                self._write_exited()
+
+    def _write_exited(self) -> None:
+        status = self.launcher_status()
+        write_json(
+            self.home / LAUNCHER_FILE,
+            LauncherStatus(
+                phase="exited",
+                sha=status.sha if status else self.sha,
+                start_count=status.start_count if status else 0,
+                last_exit_code=75,
+                at=self.clock.now(),
+            ),
+        )
 
     def drain_release(self, deploy_id: str) -> None:
         self._need_up("release")

@@ -42,6 +42,7 @@ import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { CostField } from '../lab/cost-field';
 import { labWindow } from '../lab/lockbox';
 import { LockboxNote } from '../lab/lockbox-note';
+import { SharedHistoryNote } from '../lab/shared-history-note';
 import { LabLockboxState } from '../lab/lockbox-state.service';
 import {
   type CostForm,
@@ -128,6 +129,7 @@ class DraftRun<T, B> {
     AgoPipe,
     TickerInput,
     LockboxNote,
+    SharedHistoryNote,
     DraftCompare,
     TranslatePipe,
   ],

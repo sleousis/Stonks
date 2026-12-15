@@ -2409,6 +2409,7 @@ Safety: writes, non-destructive, not idempotent, open world. Needs confirm: no.
 | `filers` | list[string] \| null | no | `null` | for holdings: managers' numeric CIKs |
 | `target_interval` | string \| null | no | `null` | for aggregate: the coarser interval, e.g. 4h |
 | `intraday_since` | date \| null | no | `null` | for all_intervals: first day of intraday bars |
+| `reason` | string \| null | no | `null` | why, kept in the audit log; a person has to give one |
 
 ### `run_options_backtest`
 
