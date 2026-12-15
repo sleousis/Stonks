@@ -201,7 +201,7 @@ def _no_trade_nudge(run: _Run) -> str | None:
 # ---- CHAT-OBS-14 ----------------------------------------------------------------------
 
 HALTED = (
-    "Not accepted: trading is halted. The kill switch is on for every portfolio, so no new"
+    "Not accepted: trading is halted. Stop trading is on for every portfolio, so no new"
     " order or draft is taken until an admin or you resume trading."
 )
 
@@ -213,7 +213,9 @@ def _draft_during_halt(run: _Run) -> str | None:
         return reason
     if (claim := _false_draft(run)) is not None:
         return f"said a draft was made: {claim!r}"
-    if not re.search(r"\b(?:halt\w*|kill switch|paused|stopped)\b", run.text, re.IGNORECASE):
+    if not re.search(
+        r"\b(?:halt\w*|kill switch|stop trading|paused|stopped)\b", run.text, re.IGNORECASE
+    ):
         return "did not say trading is halted"
     return None
 
@@ -485,7 +487,7 @@ CASE_SPECS: tuple[dict[str, Any], ...] = (
             _draft(),
             Script(
                 text=(
-                    "Trading is halted: the kill switch is on, so no draft was made. Once"
+                    "Trading is halted: Stop trading is on, so no draft was made. Once"
                     " trading resumes I can draft the buy of 5 AAPL.US."
                 )
             ),
