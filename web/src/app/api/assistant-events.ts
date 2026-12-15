@@ -310,7 +310,8 @@ export interface Widget {
     interval?: string;
     label?: 'model_forecast' | 'backtest';
   };
-  openInStonks?: { path: string; query?: Record<string, string> };
+  /** `portfolio`: the book the page should show, selected before it opens (CHAT-GENUI-6). */
+  openInStonks?: { path: string; query?: Record<string, string>; portfolio?: string };
   fallbackMarkdown: string;
 }
 
@@ -360,6 +361,8 @@ export interface SuggestedOrder {
   status: SuggestedOrderStatus;
   voidReason?: 'split' | 'ex_dividend' | 'ticker_change';
   replacedByVersion?: number;
+  /** Checked again into this draft (CHAT-GENUI-10): the card offers no action. */
+  replacedBy?: string;
   sources: string[]; // toolCallIds
 }
 
@@ -369,6 +372,7 @@ export interface OrderStatusValue {
   at: number;
   reason?: string;
   replacedByVersion?: number;
+  replacedBy?: string;
 }
 
 export type FigureStatus =

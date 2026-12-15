@@ -1,6 +1,7 @@
 import type { Figure, Grounding } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
 import { dayMonth } from '../message-time';
+import { wordsLocale } from '../../../../core/format/format';
 import { t } from '../../../../core/i18n/translate';
 
 /** Grounding that has not arrived this long after the text ends marks every figure Unverified (CHAT-GRND, C-GRND-2). */
@@ -15,7 +16,7 @@ export function figureLabel(f: Figure, timeZone: string): string {
     case 'verified': {
       const s = f.source;
       if (!s) return t('Checked against Stonks data');
-      const at = s.asOf ? dayMonth(s.asOf, timeZone, 'en-GB', true) : t('now');
+      const at = s.asOf ? dayMonth(s.asOf, timeZone, wordsLocale(), true) : t('now');
       return COPY['C-GRND-3'](s.tool, s.key, at);
     }
     case 'pending':
@@ -51,7 +52,7 @@ export function groundingNote(
 /** Remove earlier marks so marking is idempotent across re-renders. */
 export function clearMarks(root: HTMLElement): void {
   for (const el of Array.from(root.querySelectorAll(`[${MARK_ATTR}]`))) {
-    if (el.tagName === 'BUTTON') {
+    if (el.tagName === 'BUTTON' || el.getAttribute(MARK_ATTR) === 'note') {
       el.remove();
       continue;
     }
@@ -111,20 +112,22 @@ export function markFigures(
           span.title = label;
           range.parentNode!.insertBefore(span, range);
           span.appendChild(range);
-          if (f.status === 'verified') {
+          if (f.status !== 'pending') {
+            // A button named by its words, with a text glyph as well as colour
+            // (CHAT-A11Y-14). A tap shows the words, so touch needs no hover.
+            const verified = f.status === 'verified';
             const b = doc.createElement('button');
             b.type = 'button';
-            b.className = 'fig-src';
-            b.setAttribute(MARK_ATTR, 'src');
+            b.className = verified ? 'fig-src' : 'fig-flag';
+            b.setAttribute(MARK_ATTR, verified ? 'src' : 'flag');
             b.setAttribute('aria-label', label);
-            b.textContent = '•';
-            span.after(b);
-            if (onSource) b.addEventListener('click', () => onSource(f, b));
-          } else if (f.status !== 'pending') {
-            const hidden = doc.createElement('span');
-            hidden.className = 'visually-hidden';
-            hidden.textContent = ` (${label})`;
-            span.appendChild(hidden);
+            b.setAttribute('aria-expanded', 'false');
+            b.textContent = verified ? '•' : '?';
+            if (verified) span.after(b);
+            else span.appendChild(b);
+            b.addEventListener('click', () =>
+              onSource ? onSource(f, b) : toggleNote(span, b, label),
+            );
           }
           marked++;
           done = true;
@@ -139,6 +142,24 @@ export function markFigures(
   return marked;
 }
 
+/** Show or hide a mark's words as visible text after it (CHAT-A11Y-14). */
+function toggleNote(mark: HTMLElement, button: HTMLButtonElement, label: string): void {
+  // The flag sits inside the mark, the source marker after it: the note follows both.
+  const after = button.parentElement === mark ? mark : button;
+  const existing = after.nextElementSibling;
+  if (existing?.getAttribute(MARK_ATTR) === 'note') {
+    existing.remove();
+    button.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  const note = mark.ownerDocument.createElement('span');
+  note.className = 'fig-note';
+  note.setAttribute(MARK_ATTR, 'note');
+  note.textContent = ` (${label})`;
+  after.after(note);
+  button.setAttribute('aria-expanded', 'true');
+}
+
 /** Styles for marks drawn inside rendered markdown (global, the nodes are not in a template). */
 export const FIGURE_STYLES = `
   .fig-unverified, .fig-not_from_stonks, .fig-data_quality, .fig-mixed_modes, .fig-mixed_currency {
@@ -147,6 +168,8 @@ export const FIGURE_STYLES = `
   }
   .fig-data_quality, .fig-mixed_modes, .fig-mixed_currency {
     text-decoration-color: var(--down);
+    /* A wavy line as well as red: forced colours keep the difference (CHAT-A11Y-17). */
+    text-decoration-style: wavy;
   }
   .fig-src {
     display: inline-grid;
@@ -164,12 +187,33 @@ export const FIGURE_STYLES = `
     vertical-align: super;
     cursor: pointer;
   }
-  .fig-src:focus-visible {
+  .fig-flag {
+    /* inline-block: the mark's dotted underline does not run under the glyph. */
+    display: inline-block;
+    min-width: 0;
+    margin-left: 1px;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    vertical-align: super;
+    cursor: pointer;
+  }
+  .fig-note {
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+  .fig-src:focus-visible,
+  .fig-flag:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
   @media (pointer: coarse) {
-    .fig-src {
+    .fig-src,
+    .fig-flag {
       min-width: 24px;
       height: 24px;
     }

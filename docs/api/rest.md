@@ -68,6 +68,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/conversations/{conversation_id}/actions/{action_id}` | Decide Action | `data.read` | [ActionDecision](#actiondecision) | SSE of [AssistantEventView](#assistanteventview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/active-version` | Set Active Version | `data.read` | [ActiveVersionSet](#activeversionset) | [ConversationDetailView](#conversationdetailview) |
 | POST | `/api/assistant/conversations/{conversation_id}/answer-now` | Answer Now | `data.read` |  |  |
+| GET | `/api/assistant/conversations/{conversation_id}/away` | While Away | sign-in |  | [WhileAwayView](#whileawayview) \| null |
 | GET | `/api/assistant/conversations/{conversation_id}/branch-impact` | Branch Impact | sign-in |  | [BranchImpactView](#branchimpactview) |
 | POST | `/api/assistant/conversations/{conversation_id}/btw` | Side Question | `data.read` | [BtwRequest](#btwrequest) | [BtwView](#btwview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/choice` | Set Choice | `data.read` | [ConversationChoice](#conversationchoice) | [ConversationChoiceView](#conversationchoiceview) |
@@ -689,6 +690,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/orders/drafts` | List Order Drafts | sign-in |  | [Page_OrderDraftView_](#page_orderdraftview_) |
 | POST | `/api/orders/drafts` | Create Order Draft | `portfolio.trade` | [OrderDraftCreate](#orderdraftcreate) | [OrderDraftView](#orderdraftview) |
 | POST | `/api/orders/drafts/{draft_id}/approve` | Approve Order Draft | `orders.approve` |  | [OrderDraftApproval](#orderdraftapproval) |
+| POST | `/api/orders/drafts/{draft_id}/recheck` | Recheck Order Draft | `portfolio.trade` |  | [OrderDraftView](#orderdraftview) |
 | POST | `/api/orders/drafts/{draft_id}/reject` | Reject Order Draft | `portfolio.trade` | [OrderDraftDecision](#orderdraftdecision) | [OrderDraftView](#orderdraftview) |
 | GET | `/api/orders/fills` | List Fills | sign-in |  | [CursorPage_FillView_](#cursorpage_fillview_) |
 | POST | `/api/orders/manual` | Place Manual Order | `portfolio.trade` | [ManualOrderRequest](#manualorderrequest) | [ManualOrderResult](#manualorderresult) |
@@ -1128,6 +1130,7 @@ it leaves a `request.refused` row in the audit log.
 | `consent_required` | 403 | You have not accepted the current terms. | Read and accept the terms, then try again. Audited. |
 | `csrf_failed` | 403 | The session check failed. | Reload the page and try again. |
 | `disk_low` | 507 | The server is low on disk, so uploads are paused. | Ask your admin to free some space. |
+| `draft_not_recheckable` | 409 | Only an expired draft, or one whose price moved, can be checked again. | Review the draft in Approvals. |
 | `draft_voided` | 409 | This order draft is no longer valid. | Make a new draft. |
 | `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
 | `email_unverified` | 403 | Your email address is not confirmed yet. | Use the link in the email we sent you. |
@@ -1650,6 +1653,17 @@ A person with something to fix.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `authenticated` | true | no |  |
+
+### AwayItemView
+
+One thing that happened in or for a chat while you were away (CHAT-FAIL-25).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time | yes |  |
+| `kind` | "answer_finished" \| "answer_failed" \| "draft_expired" \| "draft_approved" \| "draft_rejected" \| "lab_finished" \| "lab_failed" \| "halt_opened" | yes |  |
+| `label` | string \| null | no | What it was about: a ticker, a strategy or a halt's scope. |
+| `ref` | string \| null | no | The turn, draft, lab run or halt id. |
 
 ### BackfillDayView
 
@@ -8179,6 +8193,7 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `day_change` | [DayChangeView](#daychangeview) \| null | no |  |
 | `fx_as_of` | date \| null | no |  |
 | `fx_missing` | list[string] | no |  |
+| `live` | boolean \| null | no |  |
 | `mwr` | number \| null | no |  |
 | `mwr_annualized` | boolean \| null | no |  |
 | `net_flows` | number | no |  |
@@ -12401,13 +12416,14 @@ Your own webhook (a public ``https`` URL). Write-only: responses show its scheme
 
 ### WhileAwayView
 
+What happened since you last saw this chat (CHAT-FAIL-25), oldest first.
+
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `answers` | integer | no |  |
-| `failed` | integer | no |  |
-| `sinceSeq` | integer | yes |  |
-| `suggestedOrders` | integer | no |  |
-| `waiting` | integer | no |  |
+| `afterMessageId` | integer \| null | no | The last message you saw: the lines show after it. None: before the first. |
+| `items` | list[[AwayItemView](#awayitemview)] | no |  |
+| `seenAt` | date-time | yes | When you last saw the chat. |
+| `sinceSeq` | integer | yes | The last event you saw. |
 
 ### WorkerConfig
 
@@ -12483,7 +12499,9 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 |-------|------|----------|-------------|
 | `id` | string | yes |  |
 | `kind` | string | yes | portfolio, research, data, learn, ... |
-| `text` | string | yes |  |
+| `params` | dict[str, string] | no | The values the template takes. |
+| `template` | string | no | The English catalogue text with {named} values, for translation. |
+| `text` | string | yes | The starter in English, values filled in. |
 
 ### stonks__app__backups__VerifyView
 
