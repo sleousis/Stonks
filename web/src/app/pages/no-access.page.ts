@@ -13,7 +13,6 @@ const ROLE_WORDS: Record<string, string> = {
   viewer: msg('viewers'),
   trader: msg('traders'),
   admin: msg('admins'),
-  deputy: msg('deputies'),
 };
 
 const ROLE_NAME: Record<string, string> = {
@@ -31,7 +30,10 @@ const ROLE_NAME: Record<string, string> = {
  */
 export function whoMayOpen(needs: unknown): string {
   const rule = typeof needs === 'string' ? POLICY[needs as Permission] : undefined;
-  const roles = (rule ? rule.roles.map((r) => ROLE_WORDS[r] ?? r) : ['admins']).map((r) => t(r));
+  // A deputy has one page of their own and never opens another, so the
+  // deputy is not named here (REQ-OPS-ABS-2).
+  const who = rule ? rule.roles.filter((r) => r !== 'deputy') : [];
+  const roles = (who.length ? who.map((r) => ROLE_WORDS[r] ?? r) : ['admins']).map((r) => t(r));
   return roles.length > 1
     ? t('{some} and {last}', { some: roles.slice(0, -1).join(', '), last: roles.at(-1) ?? '' })
     : (roles[0] ?? t('admins'));
