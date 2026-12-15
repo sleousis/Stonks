@@ -246,6 +246,19 @@ def test_markets_are_the_persons_own(world, settings):
         assert markets_open(state, alice, date(2026, 11, 26))
 
 
+def test_markets_that_cannot_be_read_never_hold_a_briefing_back(world, settings, monkeypatch):
+    from stonks.app.briefings import markets_open
+    from stonks.calendars import tracking
+
+    def broken(*_a, **_k):
+        raise RuntimeError("the watchlist table is locked")
+
+    monkeypatch.setattr(tracking, "tracked_tickers", broken)
+    _, _, _, _, alice, _ = world
+    with SqliteState(settings.state.path) as state:
+        assert markets_open(state, alice, date(2026, 11, 26))
+
+
 def test_a_briefing_that_runs_out_of_time_leaves_one_note(world, settings):
     svc, app, _, sent, alice, _ = world
     settings.assistant.briefings.person_seconds = 0.2
