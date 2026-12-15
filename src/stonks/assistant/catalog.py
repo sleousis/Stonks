@@ -936,7 +936,7 @@ def why_not_offered(
     if name in REGISTRY_CHANGES:
         link = registry_link(arguments or {})
         return (
-            f"the tool {name!r} is never offered in the chat: the person registers, promotes"
+            f"the tool {name!r} is never offered in the chat: the person registers, approves"
             f" and retires strategies themselves. Offer them this link: [Open in Stonks]({link})"
         )
     if name in NEVER:
