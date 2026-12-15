@@ -292,6 +292,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     removeQueueItem: vi.fn(async () => undefined),
     releaseQueue: vi.fn(async () => undefined),
     loadOlder: vi.fn(async () => undefined),
+    includeAgain: vi.fn(),
     branchImpact: vi.fn(
       async () =>
         ({ pendingOrders: [], approvedOrders: [], writes: [] }) as {

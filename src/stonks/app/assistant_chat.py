@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -187,6 +187,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         return (
             cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model_name else cfg
         )
+
+    def _check_file_count(self, ids: Sequence[str]) -> None:
+        """``[assistant.attachments] max_files`` per message, on the server too (CHAT-ATT-5)."""
+        most = self.config.attachments.max_files
+        if len(ids) > most:
+            raise ChatError(f"Only {most} files per message.", code="invalid", status=422)
 
     def config_for(self, conv: ConversationRow | None) -> AssistantConfig:
         """The config for one chat: its picked model (CHAT-MODEL-9), else the
@@ -1060,6 +1066,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             return SendResult(message=None, queue_item=self._queue_item(conv.id, queued.id))
         if not body.text.strip() and not body.attachment_ids:
             raise ChatError("Write a message first.", code="empty", status=422)
+        self._check_file_count(body.attachment_ids)
         for att_id in body.attachment_ids:
             if self.attachments.get(owner, att_id) is None:
                 raise ChatError(
@@ -1855,6 +1862,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     ) -> QueueItemView:
         conv = self._owned(principal, conversation_id)
         self._owned_item(conv, item_id)
+        self._check_file_count(body.attachment_ids or ())
         for att_id in body.attachment_ids or ():
             if self.attachments.get(principal.user_id, att_id) is None:
                 raise ChatError(

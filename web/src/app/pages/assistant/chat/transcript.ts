@@ -16,7 +16,7 @@ import {
 import { Router } from '@angular/router';
 
 import { ConfirmService } from '../../../core/confirm/confirm.service';
-import { ANNOUNCER, STATUS_PORT } from '../contracts';
+import { ANNOUNCER, type AttachmentRef, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
 import { COPY } from './copy';
@@ -98,6 +98,8 @@ export function stepMessage(current: number, count: number, key: string): number
               (retrySend)="retrySend(m)"
               (editFailed)="editFailed(m)"
               (cancelHeld)="cancelHeld(m)"
+              [earlier]="m.key !== latestUserKey()"
+              (includeAgain)="includeAgain($event)"
             />
           } @else {
             <app-message-answer
@@ -228,6 +230,10 @@ export class Transcript {
     if (s.run) return this.liveKey() === null;
     return s.messages.some((m) => m.local === 'sending');
   });
+  /** Your newest message, sent or not: the only one whose images the model sees (CHAT-ATT-12). */
+  protected readonly latestUserKey = computed(
+    () => [...this.messages()].reverse().find((m) => m.role === 'user')?.key ?? null,
+  );
   private readonly lastUser = computed(
     () => [...this.messages()].reverse().find((m) => m.role === 'user' && m.id !== null) ?? null,
   );
@@ -268,6 +274,12 @@ export class Transcript {
     }
     this.editingId.set(m.id);
     this.announcer.announce(COPY['C-A11Y-17']);
+  }
+
+  /** Include again: the files go back in the composer for the next message (CHAT-ATT-12). */
+  includeAgain(refs: readonly AttachmentRef[]): void {
+    this.session.includeAgain(refs);
+    this.focusComposer.emit();
   }
 
   /** Up in an empty composer: edit your last message (CHAT-QUEUE-5). */
