@@ -1,0 +1,10 @@
+kind = "new"
+link = "/portfolios"
+
+[title]
+en = "See what changed, and why"
+el = "Δείτε τι άλλαξε και γιατί"
+
+[body]
+en = "Each portfolio now lists its changes, newest first, with who made them, when and why. Your past approvals also show when you decided and your reason, as far back as you like."
+el = "Κάθε χαρτοφυλάκιο δείχνει πλέον τις αλλαγές του, με τις πιο πρόσφατες πρώτες, μαζί με το ποιος τις έκανε, πότε και γιατί. Οι παλιές εγκρίσεις σας δείχνουν επίσης πότε αποφασίσατε και τον λόγο σας, όσο πίσω θέλετε."

@@ -165,3 +165,20 @@ def test_without_a_token_it_says_which_one(fake, monkeypatch):
     result = runner.invoke(app, ["ops", "status"])
     assert result.exit_code == 2
     assert "STONKS_CLI_TOKEN" in result.output
+
+
+@pytest.mark.parametrize("command", ["drain", "restart"])
+def test_an_override_reason_goes_to_the_app(fake, command):
+    """REQ-OPS-DEP-17: past an approved ticket or the engine only with a
+    reason, which the app puts in the audit log."""
+    fake.states = [_view("drained" if command == "drain" else "exited")]
+    args = ["ops", command, "--reason", "deploy v2", "--override-reason", "broker is down anyway"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert fake.seen[0][2]["override_reason"] == "broker is down anyway"
+
+
+def test_no_override_is_sent_unless_asked(fake):
+    fake.states = [_view("drained")]
+    assert runner.invoke(app, ["ops", "drain", "--reason", "x"]).exit_code == 0
+    assert "override_reason" not in fake.seen[0][2]

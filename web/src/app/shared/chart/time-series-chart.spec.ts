@@ -47,6 +47,24 @@ describe('TimeSeriesChart', () => {
     expect(el.querySelector('.failed')).toBeNull();
   });
 
+  it('moves the view by buttons, with no drag (REQ-UX-A11Y-7)', async () => {
+    const engine = new FakeChartEngine();
+    TestBed.configureTestingModule({ providers: [provideFakeChart(engine)] });
+    const fixture = TestBed.createComponent(TimeSeriesChart);
+    fixture.componentRef.setInput('series', SERIES);
+    fixture.componentRef.setInput('ariaLabel', 'Two strategies');
+    fixture.componentRef.setInput('summary', null);
+    await tick();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-chart-view-buttons button')).toBeNull();
+    engine.tellView({ canZoomIn: true, canZoomOut: true, canGoEarlier: true, canGoLater: false });
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Earlier"]')!.click();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!.click();
+    expect(engine.moves).toEqual(['earlier', 'in']);
+  });
+
   it('engine load failure shows the summary and a reload hint', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     TestBed.configureTestingModule({
