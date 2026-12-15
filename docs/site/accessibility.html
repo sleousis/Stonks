@@ -11,22 +11,18 @@
 <nav class="top" aria-label="Docs"><a href="./">Docs home</a></nav>
 <main id="main">
   <h1>Accessibility statement</h1>
-  <p class="muted">Last reviewed on 13 December 2026.</p>
+  <p class="muted">Last reviewed on 14 December 2026.</p>
   <p>We want everyone to be able to use Stonks. This statement covers the Stonks web console and this docs site.</p>
 
   <h2>How well Stonks conforms</h2>
   <p>The target is the Web Content Accessibility Guidelines (WCAG) 2.2, level AA. Stonks <strong>partially conforms</strong>: most of it meets the target, and the known gaps are below.</p>
-  <p>This is our own assessment. It rests on automatic checks with axe-core, on a desktop and a phone screen size, which run with the browser tests. Automatic checks find only part of all problems. No outside expert has audited Stonks, and we have not yet tested it fully with screen readers.</p>
+  <p>This is our own assessment. It rests on automatic checks with axe-core, on a desktop and a phone screen size, which run with the browser tests. The same tests also move through the pages by keyboard alone, measure the size of buttons and links, and look for the key numbers of each chart in text. Automatic checks find only part of all problems. No outside expert has audited Stonks, and we have not yet tested it fully with screen readers.</p>
 
   <h2>Known gaps in the console</h2>
   <ul>
-    <li>No test walks every page by keyboard alone, so focus order or hidden focus may be wrong in places.</li>
-    <li>Some charts have no text version of their key numbers.</li>
     <li>Not every live update, such as a fill or job progress, is announced to screen readers.</li>
-    <li>Some drag actions may have no other way to do the same thing.</li>
-    <li>Some touch targets may be smaller than 44 by 44 pixels.</li>
-    <li>Pages are checked at phone width but not at 200% zoom.</li>
-    <li>If the admin turns on the optional hCaptcha check for sign-up, it can show a puzzle.</li>
+    <li>At 200% zoom and at 320 pixels wide we check that no page scrolls sideways, but not that every text still shows in full.</li>
+    <li>The automatic checks open each page as it first loads. Some results and dialogs that appear later are not measured for target size.</li>
   </ul>
 
   <h2>Known gaps in the docs site</h2>

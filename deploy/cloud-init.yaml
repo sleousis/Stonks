@@ -128,6 +128,10 @@ write_files:
       fi
       ufw --force enable
 
+      # Container log lines are kept 90 days at most. Root, because Docker's
+      # log files are root's.
+      echo '10 4 * * * root [ -x /opt/stonks/deploy/scripts/prune-container-logs.sh ] && /opt/stonks/deploy/scripts/prune-container-logs.sh >/dev/null' > /etc/cron.d/stonks-log-prune
+
       systemctl enable --now fail2ban unattended-upgrades cron
       systemctl restart ssh
 

@@ -470,4 +470,19 @@ describe('ScreenerPage', () => {
       .filter((t) => t.tone === 'error');
     expect(errors).toEqual([]);
   });
+
+  it('opens the saved screen a link names', async () => {
+    const fixture = TestBed.createComponent(ScreenerPage);
+    fixture.componentRef.setInput('screen', SAVED.id);
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
+    (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
+    (await nextRequest(http, '/api/universes')).flush(page([]));
+    await settle(fixture);
+    (await nextRequest(http, `/api/screener/screens/${SAVED.id}`)).flush(SAVED);
+    (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
+    (await nextRequest(http, '/api/screener/alerts/events')).flush(page([]));
+    await settle(fixture);
+    expect(labelled(el(fixture), `Open ${SAVED.name}`).getAttribute('aria-pressed')).toBe('true');
+  });
 });

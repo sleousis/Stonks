@@ -679,9 +679,10 @@ async def test_lab_options_need_their_test(mcp):
 
 @pytest.mark.anyio
 async def test_ingest_job(mcp):
-    job = await call(
-        mcp, "run_ingest", {"kind": "prices", "source": "eodhd", "tickers": ["NEW.US"]}
-    )
+    args = {"kind": "prices", "source": "eodhd", "tickers": ["NEW.US"]}
+    # A person says why they load data (REQ-QUAL-LIFT-2).
+    assert "say why" in await call_error(mcp, "run_ingest", args)
+    job = await call(mcp, "run_ingest", {**args, "reason": "new listing"})
     done = await call(mcp, "wait_for_job", {"job_id": job["id"], "poll_seconds": 0.05})
     assert done["job"]["status"] == "succeeded", done["job"]["error"]
     assert done["result"]["kind"] == "prices" and done["result"]["tickers_ok"] == 1

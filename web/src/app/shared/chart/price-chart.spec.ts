@@ -32,6 +32,8 @@ describe('PriceChart', () => {
         setData: () => undefined,
         setTheme: () => undefined,
         onCrosshair: (l: (r: PriceReadout) => void) => (emit = l),
+        move: () => undefined,
+        onView: () => undefined,
         destroy: () => undefined,
       }),
     } as ChartEngine;
@@ -44,6 +46,7 @@ describe('PriceChart', () => {
     const fixture = TestBed.createComponent(PriceChart);
     fixture.componentRef.setInput('data', DATA);
     fixture.componentRef.setInput('ariaLabel', 'AAA.US daily candles');
+    fixture.componentRef.setInput('summary', 'AAA.US closed at $12.00.');
     fixture.detectChanges();
     await tick();
     fixture.detectChanges();
@@ -77,7 +80,8 @@ describe('PriceChart', () => {
     expect(text).toContain('O $10.00');
     expect(text).toContain('H $12.00');
     expect(text).toContain('L $9.00');
-    expect(text).toContain('C $11.00');
+    // Signed, so a rise is never told by colour alone (REQ-QUAL-A11Y-4).
+    expect(text).toContain('C $11.00 +10.00%');
     expect(text).toContain('V 1.2M');
     expect(box.style.left).toBe('56px');
     // The legend follows the pointer too, for screen readers and phones.

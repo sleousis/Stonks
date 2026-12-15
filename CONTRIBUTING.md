@@ -170,6 +170,7 @@ Before the tag, work through this checklist:
   ```
 
 - [ ] The MCP server offers the newest protocol revision: `uv run python -m tools.mcp_revision_check`. When a newer one is out, upgrade the `mcp` package and set `PROTOCOL_REVISION` in `src/stonks/mcp/protocol.py`, or note why it waits. The release workflow runs the same check and only warns.
+- [ ] Dependabot alerts and security updates are on: `uv run python -m tools.dependabot_check --strict`, signed in to `gh` as an admin of the repository. The nightly CI run checks the alerts too.
 - [ ] The [accessibility statement](docs/site/accessibility.html) still lists the right gaps, with a new review date.
 
 Versions follow [Semantic Versioning](https://semver.org): breaking change = major, feature = minor, fix = patch.
