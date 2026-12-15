@@ -12,23 +12,27 @@ import {
 import { actionFeedbackInterceptor } from '../core/feedback/action-feedback.service';
 import { contactInterceptor } from '../core/http/contact';
 import { loadWatchInterceptor } from '../core/http/load-watch';
+import { retryInterceptor } from '../core/http/retry';
+import { serverClockInterceptor } from '../core/http/server-clock';
 import { slowReadInterceptor } from '../core/http/slow-read';
 import { writeOutcomeInterceptor } from '../core/http/write-outcome';
 import { provideHeyApiClient } from './generated/client/client.gen';
 import { client } from './generated/client.gen';
 
 /**
- * HTTP stack (token, idempotency key, error, load deadline, slow read, write
- * outcome and session interceptors) and the generated client bound to Angular's
- * HttpClient. The load and write interceptors sit inside the error
- * interceptor, so it toasts what they found. The session interceptor comes last
- * so it sees failures before the error interceptor toasts them (a step-up
- * that succeeds is retried, never toasted), but for the contact interceptor,
- * which tells the connection watch whether Stonks answered, and the first
- * screen interceptor, innermost, which answers Today's first reads from their
- * one stream. The action feedback interceptor comes first: it marks the tapped button.
- * The form errors interceptor marks the fields a refused write names. Tests use it too, followed by
- * provideHttpClientTesting().
+ * HTTP stack (token, idempotency key, error, load deadline, slow read, retry,
+ * write outcome and session interceptors) and the generated client bound to
+ * Angular's HttpClient. The load, retry and write interceptors sit inside the
+ * error interceptor, so it toasts what they found, and only once retries ran
+ * out. The session interceptor comes last so it sees failures before the error
+ * interceptor toasts them (a step-up that succeeds is retried, never toasted),
+ * but for the server clock interceptor, which reads the server's time off every
+ * answer (REQ-UX-RESIL-10), the contact interceptor, which tells the connection
+ * watch whether Stonks answered, and the first screen interceptor, innermost,
+ * which answers Today's first reads from their one stream. The action feedback
+ * interceptor comes first: it marks the tapped button. The form errors
+ * interceptor marks the fields a refused write names. Tests use it too,
+ * followed by provideHttpClientTesting().
  */
 export function provideApi(): (Provider | EnvironmentProviders)[] {
   return [
@@ -42,8 +46,10 @@ export function provideApi(): (Provider | EnvironmentProviders)[] {
         errorInterceptor,
         loadWatchInterceptor,
         slowReadInterceptor,
+        retryInterceptor,
         writeOutcomeInterceptor,
         sessionInterceptor,
+        serverClockInterceptor,
         contactInterceptor,
         firstScreenInterceptor,
       ]),

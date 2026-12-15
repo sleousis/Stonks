@@ -121,8 +121,11 @@ interface FollowControl {
 }
 
 const MAX_POLL_FAILURES = 3;
-/** Longest wait between polls while the server cannot be reached. */
-const MAX_LOST_WAIT_MS = 5000;
+/**
+ * Longest wait between polls, also while the server cannot be reached: a
+ * dropped stream shows the final state within 5 s (REQ-API-MOB-5).
+ */
+export const JOB_POLL_MAX_MS = 5000;
 
 /** A failure that may pass: no answer, or a gateway or server error. */
 function isTransient(err: unknown): boolean {
@@ -337,7 +340,7 @@ export class JobsService {
     let failures = 0;
     let transient = 0;
     while (!signal.aborted) {
-      let wait = this.pollMs;
+      let wait = Math.min(this.pollMs, JOB_POLL_MAX_MS);
       try {
         const job = await this.api.get(jobId, true);
         failures = 0;
@@ -362,7 +365,7 @@ export class JobsService {
         if (isTransient(err)) {
           // The server cannot be reached: keep trying, more slowly, and say so.
           if (++transient >= MAX_POLL_FAILURES) control?.contact(true);
-          wait = Math.min(this.pollMs * transient, MAX_LOST_WAIT_MS);
+          wait = Math.min(this.pollMs * transient, JOB_POLL_MAX_MS);
         } else if (++failures >= MAX_POLL_FAILURES) {
           throw err;
         }

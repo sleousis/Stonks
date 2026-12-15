@@ -83623,7 +83623,7 @@
     },
     "/api/jobs/{job_id}/events": {
       "get": {
-        "description": "Server-sent events with the job's status/progress until it finishes.\n\nEvents: ``status`` on every change (with the progress tree), ``beat``\nwhen only the heartbeat moved (``alive_at``, no tree), then ``done``\nwhen the job reaches a terminal status, or ``end`` (with ``reason``)\nwhen the stream gives up first: after ``api.sse_max_stream_seconds``,\nor when no worker in this process tracks the job any more. The stream\nalso ends when the client disconnects; the store is polled off the\nevent loop.",
+        "description": "Server-sent events with the job's status/progress until it finishes.\n\nEvents: ``status`` on every change (with the progress tree), ``beat``\nwhen only the heartbeat moved (``alive_at``, no tree), then ``done``\nwhen the job reaches a terminal status, or ``end`` (with ``reason``)\nwhen the stream gives up first: after ``api.sse_max_stream_seconds``,\nor when no worker in this process tracks the job any more. The stream\nalso ends when the client disconnects; the store is polled off the\nevent loop.\n\nA client that reconnects with ``Last-Event-ID`` (REQ-API-JOBS-5) gets\nids that carry on after that one, and its first event is always the\njob's state now (``done`` when it finished meanwhile): every event\nholds the whole state, so nothing between the two streams is missed.",
         "operationId": "streamJobEvents",
         "parameters": [
           {

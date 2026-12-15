@@ -1,0 +1,86 @@
+import { HttpErrorResponse, type HttpInterceptorFn, type HttpRequest } from '@angular/common/http';
+import { retry, throwError, timer } from 'rxjs';
+
+import { LOAD_TIMEOUT_CODE } from './api-error';
+import { BACKGROUND_CALL, IDEMPOTENCY_HEADER } from './interceptors';
+
+/** How often a failed request is sent again before the page hears of it. */
+export const RETRIES = 3;
+/** The first wait. It doubles: 0.5 s, 1 s, 2 s. */
+export const RETRY_BASE_MS = 500;
+/** The longest wait, also for a longer `Retry-After`. */
+export const RETRY_MAX_MS = 5_000;
+
+const READS = new Set(['GET', 'HEAD']);
+
+/** Failures a read may pass: no answer, or a gateway or busy server. */
+const PASSING_STATUS = new Set([0, 502, 503, 504]);
+
+/**
+ * Answers that will not change by asking again soon. `still_reading` has its
+ * own wait (slow-read.ts), and a load past its deadline already waited a minute.
+ */
+const FINAL_CODES = new Set([LOAD_TIMEOUT_CODE, 'still_reading', 'not_configured', 'start_failed']);
+
+/**
+ * A write is sent again only when it carries an `Idempotency-Key` and the
+ * server said it did nothing yet and to come back (a `Retry-After`): the
+ * store or the app was busy or still starting, or the same key still runs.
+ * Then the repeat either runs once or gets the first answer back.
+ */
+const WRITE_RETRY_CODES = new Set([
+  'lake_busy',
+  'state_busy',
+  'starting',
+  'idempotency_key_in_flight',
+]);
+
+function codeOf(err: HttpErrorResponse): string | null {
+  const code = (err.error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : null;
+}
+
+/** The wait before attempt `attempt + 1`, or null when the failure is final. */
+export function retryWait(
+  req: HttpRequest<unknown>,
+  err: unknown,
+  attempt: number,
+): number | null {
+  if (!(err instanceof HttpErrorResponse)) return null;
+  const code = codeOf(err);
+  if (code !== null && FINAL_CODES.has(code)) return null;
+  if (READS.has(req.method)) {
+    if (!PASSING_STATUS.has(err.status)) return null;
+  } else {
+    // A write that lost its connection is never sent again (REQ-UX-RESIL-9):
+    // write-outcome.ts asks Stonks what became of it instead.
+    if (!req.headers.has(IDEMPOTENCY_HEADER)) return null;
+    if (code === null || !WRITE_RETRY_CODES.has(code)) return null;
+    if (err.headers?.get('Retry-After') === null) return null;
+  }
+  const after = Number(err.headers?.get('Retry-After'));
+  const backoff = RETRY_BASE_MS * 2 ** (attempt - 1);
+  return Math.min(after > 0 ? after * 1000 : backoff, RETRY_MAX_MS);
+}
+
+/**
+ * Shared retry rule (REQ-API-MOB-4). A read that fails because Stonks could
+ * not be reached, a gateway failed or the server was busy is sent again up to
+ * `RETRIES` times, waiting 0.5, 1 and 2 s (or the server's `Retry-After`, at
+ * most 5 s), so a phone that drops off the network for a moment never sees an
+ * error. Writes follow `retryWait`: only with an idempotency key, and never
+ * after a lost connection. Registered inside the error interceptor, so only
+ * the last failure is toasted.
+ */
+export const retryInterceptor: HttpInterceptorFn = (req, next) => {
+  if (req.context.get(BACKGROUND_CALL)) return next(req);
+  return next(req).pipe(
+    retry({
+      count: RETRIES,
+      delay: (err: unknown, attempt: number) => {
+        const wait = retryWait(req, err, attempt);
+        return wait === null ? throwError(() => err) : timer(wait);
+      },
+    }),
+  );
+};
