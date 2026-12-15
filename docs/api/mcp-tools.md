@@ -2541,6 +2541,7 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `max_trials` | integer \| null | no | `null` | tuning trials, at most the setting |
 | `max_proposals` | integer \| null | no | `null` | proposals, at most the setting |
 | `max_cpu_seconds` | number \| null | no | `null` | compute seconds, at most the setting |
+| `model` | string \| null | no | `null` | the assistant model id that proposes; it needs a training cutoff. Default: the default model |
 
 ### `update_draft`
 

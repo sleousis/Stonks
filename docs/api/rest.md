@@ -86,6 +86,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Release Queue Item | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/restore` | Restore Conversation | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/seen` | Mark Seen | `data.read` | [SeenSet](#seenset) |  |
+| GET | `/api/assistant/conversations/{conversation_id}/suggested-orders` | Suggested Order Statuses | `data.read` |  | list[[SuggestedOrderStatusView](#suggestedorderstatusview)] |
 | POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` | [SummarizeRequest](#summarizerequest) \| null |  |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
@@ -11076,6 +11077,15 @@ What this server lets the Studio do.
 | `updated_at` | date-time | yes |  |
 | `weight` | number | yes |  |
 
+### SuggestedOrderStatusView
+
+A suggested order's card status now (CHAT-GENUI-19): the draft's, or once approved its order's.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draftId` | string | yes |  |
+| `status` | "pending" \| "needs_recheck" \| "approved" \| "rejected" \| "expired" \| "withdrawn" \| "voided" \| "submitted" \| "working" \| "filled" \| "cancelled" | yes |  |
+
 ### SummarizeRequest
 
 Rewind's summaries; no body summarises the oldest half.
@@ -11991,6 +12001,8 @@ Whether a portfolio trades paper or live money, and through what.
 | `broker` | "simulated" \| "alpaca" \| "ibkr" \| "connection" | yes | simulated (the Stonks ledger), alpaca (the configured account, default portfolio only), ibkr (the IB Gateway that serves the default portfolio) or connection (a linked broker account, synced read-only). |
 | `detail` | string | yes |  |
 | `is_default` | boolean | no | The portfolio reads use when no portfolio_id is sent. |
+| `last_sync_at` | string \| null | no | When its broker connection last synced. Null: no connection. |
+| `last_sync_status` | "ok" \| "partial" \| "error" \| null | no | How that sync ended. Null: no connection or no sync yet. |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
