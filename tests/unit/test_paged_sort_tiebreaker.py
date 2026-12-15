@@ -131,6 +131,8 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     "journal.review_history": ("journal/store.py", "ORDER BY version DESC"),
     "journal.orphaned_reviews": ("app/journal.py", "key=lambda a: (a.updated_at, a.trade_id)"),
     "journal.playbooks": ("journal/store.py", "ORDER BY name, id"),
+    # One note per read: the version is unique in it (journal_note_versions).
+    "tca.note_history": ("production/tca.py", "ORDER BY version DESC"),
     # One strategy per read: the version is unique in it.
     "services.model_versions.list": ("registry/versions.py", "ORDER BY version"),
     "services.model_versions.history": ("registry/versions.py", "ORDER BY id"),
