@@ -77,7 +77,7 @@ def test_the_owner_hears_who_cleared_it_why_and_paper_or_live(state, trader, boo
     assert row["body"] == (
         f"New buys can go out again for Tess {book}. Ended by Olive. Checked the trades."
     )
-    assert row["deep_link"] == "/ops/halts"
+    assert row["deep_link"] == f"/ops/halts?halt={halt.id}"
 
 
 def test_a_resume_of_your_own_stop_says_you(state, trader):
@@ -210,4 +210,4 @@ def test_a_trip_names_scope_kind_and_reason_and_no_amount(
         assert kind.replace("_", " ") in row["title"]
     assert "Tess live" in row["body"] and keeps in text
     assert hides not in text
-    assert row["deep_link"] == "/ops/halts"
+    assert row["deep_link"] == f"/ops/halts?halt={halt.id}"

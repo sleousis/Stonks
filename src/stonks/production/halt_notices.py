@@ -108,7 +108,7 @@ def _cleared_events(state: SqliteState, halt: Halt) -> list[Event]:
             body=f"{first} Ended by {_who(state, halt)}. {sentence(halt.clear_reason or '')}",
             audience=audience,
             dedupe_key=cleared_key(halt),
-            deep_link="/ops/halts",
+            deep_link=f"/ops/halts?halt={halt.id}",
             portfolio_id=halt.portfolio_id,
             live=live,
         )
@@ -123,7 +123,7 @@ def _cleared_events(state: SqliteState, halt: Halt) -> list[Event]:
                 body="The halt on a portfolio whose run tried to send too many orders has ended.",
                 audience=Audience.admins(),
                 dedupe_key=cleared_key(halt),
-                deep_link="/ops/halts",
+                deep_link=f"/ops/halts?halt={halt.id}",
                 live=live,
             )
         )
@@ -160,7 +160,7 @@ def _owner_events(state: SqliteState, halt: Halt) -> list[Event]:
                 body=f"Stonks had paused new buys because {_cause(halt)}. The checks pass again. {tail}",
                 audience=Audience.users(owner),
                 dedupe_key=cleared_key(halt),
-                deep_link="/ops/halts",
+                deep_link=f"/ops/halts?halt={halt.id}",
                 live=_real_money(state, portfolios),
             )
         )
