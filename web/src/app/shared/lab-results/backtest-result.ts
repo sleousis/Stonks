@@ -135,6 +135,17 @@ export function chartTime(timestamp: string, interval: string): string {
         </p>
       }
     </section>
+
+    @if (r.equal_weight; as ew) {
+      <!-- REQ-STRAT-STUDIO-24: the universe bought equally on day one and held. -->
+      <section aria-labelledby="bt-ew-title">
+        <h3 id="bt-ew-title">{{ 'Against the equal-weight universe' | t }}</h3>
+        <p class="muted bench-name">
+          {{ ewLabel() }} · <span class="num">{{ ew.n_obs }}</span> {{ 'bars compared' | t }}
+        </p>
+        <app-figure-grid [label]="'Equal-weight figures' | t" [figures]="ewFigures()" />
+      </section>
+    }
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -224,6 +235,15 @@ export class BacktestResultView {
   });
   protected readonly bench = computed(() => {
     const b = this.result().benchmark;
+    return b ? benchmarkFigures(b) : [];
+  });
+
+  protected readonly ewLabel = computed(() => {
+    const b = this.result().equal_weight;
+    return b ? benchmarkName(b) : t('Equal-weight universe');
+  });
+  protected readonly ewFigures = computed(() => {
+    const b = this.result().equal_weight;
     return b ? benchmarkFigures(b) : [];
   });
 

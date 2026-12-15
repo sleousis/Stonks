@@ -4,17 +4,21 @@ import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   createDraft,
+  createDraftFromStrategy,
   deleteDraft,
   disableDraft,
+  duplicateDraft,
   enableDraft,
   getDraft,
   getDraftJobs,
   getStudioCapabilities,
   getRuleSpecSchema,
   listDraftBacktests,
+  listDraftRevisions,
   listDrafts,
   listStudioTemplates,
   registerDraft,
+  restoreDraftRevision,
   startDraftBacktest,
   startDraftLabRun,
   updateDraft,
@@ -27,6 +31,7 @@ import type {
   DraftLabRunRequest,
   DraftUpdate,
   ListDraftBacktestsData,
+  ListDraftRevisionsData,
   ListDraftsData,
   SpecValidateRequest,
   StatusChangeRequest,
@@ -62,6 +67,26 @@ export class StudioService {
         headers: silent ? SILENT_HEADERS : undefined,
       }),
     );
+  }
+
+  /** A copy of one of your drafts, named "Copy of ...". */
+  duplicate(draftId: string) {
+    return unwrap(duplicateDraft({ path: { draft_id: draftId } }));
+  }
+
+  /** A new draft from a registered rule strategy's rules. */
+  fromStrategy(strategyId: string) {
+    return unwrap(createDraftFromStrategy({ path: { strategy_id: strategyId } }));
+  }
+
+  /** The draft's saved revisions, newest first. */
+  revisions(draftId: string, query?: ListDraftRevisionsData['query']) {
+    return unwrap(listDraftRevisions({ path: { draft_id: draftId }, query }));
+  }
+
+  /** Put an earlier revision back; the restore is a new revision. */
+  restoreRevision(draftId: string, revision: number) {
+    return unwrap(restoreDraftRevision({ path: { draft_id: draftId, number: revision } }));
   }
 
   delete(draftId: string) {

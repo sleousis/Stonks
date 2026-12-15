@@ -53,12 +53,13 @@ import threading
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
@@ -101,6 +102,13 @@ USER_MODULE_PREFIX = "stonks_user_strategies"
 
 DraftKind = Literal["rule", "code"]
 DraftStatus = Literal["draft", "registered"]
+RevisionChange = Literal["created", "edited", "renamed", "restored", "duplicated"]
+
+#: Edits by one person within this time join one revision (the console
+#: saves as you type).
+REVISION_JOIN = timedelta(minutes=10)
+#: Who an audit row names when the caller is not a signed-in person.
+_STUDIO_ACTOR = "studio"
 
 _MAX_SOURCE_CHARS = 200_000
 _SAMPLE_TICKERS = ("SAMPLE_A", "SAMPLE_B")
@@ -205,6 +213,32 @@ class Draft(BaseModel):
     updated_at: UtcText
     #: Who made it. Only the owner and admins see or change a draft.
     owner_id: str | None = None
+
+
+class DraftRevision(BaseModel):
+    """One saved state of a draft (REQ-STRAT-STUDIO-18)."""
+
+    number: int = Field(description="1 for the draft as created, then 2, ...")
+    change: RevisionChange = Field(
+        description="What made it: created, edited, renamed, restored or duplicated."
+    )
+    name: str
+    spec: dict[str, Any]
+    #: ``None`` for rule drafts, and for code drafts while code strategies
+    #: are disabled.
+    source_code: str | None
+    #: The revision a restore copied, for ``restored``.
+    restored_from: int | None = None
+    created_at: UtcText
+    #: Later than ``created_at`` when edits joined this revision.
+    updated_at: UtcText
+
+
+class DraftRevisions(Page[DraftRevision]):
+    """A draft's revisions, newest first. ``current`` is the number of the
+    revision the draft holds now."""
+
+    current: int | None = None
 
 
 class ValidationIssue(BaseModel):
@@ -381,11 +415,21 @@ class StudioService:
             check_owner(row["owner_id"], principal, f"no draft with id {draft_id!r}")
             return self._view(state, row)
 
-    def create_draft(self, body: DraftCreate, *, owner_id: str | None = None) -> Draft:
+    def create_draft(
+        self,
+        body: DraftCreate,
+        *,
+        owner_id: str | None = None,
+        actor: str | None = None,
+        copied_from: str | None = None,
+    ) -> Draft:
+        """A new draft. Its first revision and one ``audit_log`` row (kind
+        and id, never the rules) are written with it (REQ-STRAT-AUD-1)."""
         self._guard(body.kind)
         draft_id = f"draft_{uuid.uuid4().hex[:12]}"
         now = _now()
-        with self._ctx.state() as state:
+        who = _actor(actor, owner_id)
+        with self._ctx.state() as state, state.transaction():
             state.execute(
                 "INSERT INTO strategy_drafts (id, name, kind, spec_json, source_code, status, "
                 "created_at, updated_at, owner_id) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)",
@@ -400,12 +444,67 @@ class StudioService:
                     owner_id,
                 ],
             )
+            change: RevisionChange = "duplicated" if copied_from else "created"
+            self._revise(state, draft_id, change, actor=who)
+            details: dict[str, Any] = {"kind": body.kind}
+            if copied_from:
+                details["copied_from"] = copied_from
+            if body.kind == "code":
+                details["code_sha256"] = _code_digest(body.source_code)
+            _audit(state, who, "studio.draft.created", draft_id, details)
         _log.info("studio.draft_created", draft_id=draft_id, kind=body.kind)
         return self.get_draft(draft_id)
 
-    def update_draft(self, draft_id: str, body: DraftUpdate) -> Draft:
+    def duplicate_draft(
+        self,
+        draft_id: str,
+        *,
+        principal: Principal | None = None,
+        owner_id: str | None = None,
+        actor: str | None = None,
+    ) -> Draft:
+        """A copy of one of your drafts, named "Copy of ..."
+        (REQ-STRAT-STUDIO-19). The copy is a fresh draft: not registered,
+        no tries yet, its own history."""
+        source = self.get_draft(draft_id, principal)
+        body = DraftCreate(
+            name=_copy_name(source.name),
+            kind=source.kind,
+            spec=source.spec,
+            source_code=source.source_code if source.kind == "code" else None,
+        )
+        return self.create_draft(body, owner_id=owner_id, actor=actor, copied_from=draft_id)
+
+    def draft_from_strategy(
+        self, strategy_id: str, *, owner_id: str | None = None, actor: str | None = None
+    ) -> Draft:
+        """A new draft from a registered rule strategy's rules, named "Copy
+        of ..." (REQ-STRAT-STUDIO-19). Every strategy is readable by every
+        person, so anyone who may build may start from one."""
         with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT class_path, params_json FROM strategies WHERE id = ?", [strategy_id]
+            )
+        if not rows:
+            raise NotFoundError(f"no strategy with id {strategy_id!r}")
+        if rows[0]["class_path"] != RULE_STRATEGY_CLASS_PATH:
+            raise ValidationError(
+                "only a strategy built from Studio rules can start a draft; this one is code"
+            )
+        spec = json.loads(rows[0]["params_json"] or "{}").get("spec") or {}
+        label = str(spec.get("name") or "").strip() or strategy_id
+        body = DraftCreate(name=_copy_name(label), kind="rule", spec=spec)
+        return self.create_draft(
+            body, owner_id=owner_id, actor=actor, copied_from=f"strategy:{strategy_id}"
+        )
+
+    def update_draft(self, draft_id: str, body: DraftUpdate, *, actor: str | None = None) -> Draft:
+        """Save the draft's name, rules or code. A change is kept as a
+        revision, and a rename or a code save writes an ``audit_log`` row
+        (REQ-STRAT-AUD-1)."""
+        with self._ctx.state() as state, state.transaction():
             row = self._row(state, draft_id)
+            who = _actor(actor, row["owner_id"])
             if body.source_code is not None and row["kind"] != "code":
                 raise ValidationError("source_code is only allowed on code drafts")
             sets: list[str] = []
@@ -428,15 +527,155 @@ class StudioService:
             state.execute(
                 f"UPDATE strategy_drafts SET {', '.join(sets)} WHERE id = ?", [*params, draft_id]
             )
+            renamed = body.name is not None and body.name.strip() != row["name"]
+            code_saved = body.source_code is not None and body.source_code != (
+                row["source_code"] or ""
+            )
+            content = code_saved or (
+                body.spec is not None
+                and json.dumps(to_jsonable(body.spec), sort_keys=True) != row["spec_json"]
+            )
+            if renamed or content:
+                self._revise(state, draft_id, "edited" if content else "renamed", actor=who)
+            if renamed:
+                _audit(state, who, "studio.draft.renamed", draft_id, {"kind": row["kind"]})
+            if code_saved:
+                details = {"kind": "code", "code_sha256": _code_digest(body.source_code)}
+                _audit(state, who, "studio.draft.code_saved", draft_id, details)
         return self.get_draft(draft_id)
 
-    def delete_draft(self, draft_id: str) -> Draft:
-        """Delete the draft; a strategy registered from it stays registered."""
+    def delete_draft(self, draft_id: str, *, actor: str | None = None) -> Draft:
+        """Delete the draft and its history. A strategy registered from it
+        stays registered. One ``audit_log`` row (REQ-STRAT-AUD-1)."""
         draft = self.get_draft(draft_id)
-        with self._ctx.state() as state:
+        who = _actor(actor, draft.owner_id)
+        with self._ctx.state() as state, state.transaction():
             state.execute("DELETE FROM strategy_drafts WHERE id = ?", [draft_id])
+            _audit(state, who, "studio.draft.deleted", draft_id, {"kind": draft.kind})
         _log.info("studio.draft_deleted", draft_id=draft_id)
         return draft
+
+    # ---- revisions (REQ-STRAT-STUDIO-18) -----------------------------------
+
+    def revisions(
+        self, draft_id: str, *, limit: int, offset: int, principal: Principal | None = None
+    ) -> DraftRevisions:
+        """The draft's revisions, newest first."""
+        self.get_draft(draft_id, principal)
+        show_source = self._ctx.settings.api.allow_code_strategies
+        with self._ctx.state() as state:
+            total = int(
+                state.sql("SELECT COUNT(*) FROM draft_revisions WHERE draft_id = ?", [draft_id])[0][
+                    0
+                ]
+            )
+            rows = state.sql(
+                "SELECT * FROM draft_revisions WHERE draft_id = ? ORDER BY number DESC"
+                " LIMIT ? OFFSET ?",
+                [draft_id, limit, offset],
+            )
+            newest = state.sql(
+                "SELECT MAX(number) FROM draft_revisions WHERE draft_id = ?", [draft_id]
+            )[0][0]
+        return DraftRevisions(
+            items=[_revision(r, show_source) for r in rows],
+            total=total,
+            limit=limit,
+            offset=offset,
+            current=newest,
+        )
+
+    def restore_revision(
+        self,
+        draft_id: str,
+        number: int,
+        *,
+        principal: Principal | None = None,
+        actor: str | None = None,
+    ) -> Draft:
+        """Put an earlier revision back into the draft. The restore is a new
+        revision, so the state before it stays in the history too."""
+        draft = self.get_draft(draft_id, principal)
+        who = _actor(actor, draft.owner_id)
+        with self._ctx.state() as state, state.transaction():
+            rows = state.sql(
+                "SELECT * FROM draft_revisions WHERE draft_id = ? AND number = ?",
+                [draft_id, number],
+            )
+            if not rows:
+                raise NotFoundError(f"draft {draft_id} has no revision {number}")
+            old = rows[0]
+            state.execute(
+                "UPDATE strategy_drafts SET name = ?, spec_json = ?, source_code = ?,"
+                " updated_at = ? WHERE id = ?",
+                [old["name"], old["spec_json"], old["source_code"], _now(), draft_id],
+            )
+            self._revise(state, draft_id, "restored", actor=who, restored_from=number)
+            details: dict[str, Any] = {"kind": draft.kind, "revision": number}
+            if draft.kind == "code":
+                details["code_sha256"] = _code_digest(old["source_code"])
+            _audit(state, who, "studio.draft.restored", draft_id, details)
+        return self.get_draft(draft_id)
+
+    def _revise(
+        self,
+        state: Any,
+        draft_id: str,
+        change: RevisionChange,
+        *,
+        actor: str,
+        restored_from: int | None = None,
+    ) -> None:
+        """Keep the draft's content as it is now as a revision. An edit or a
+        rename joins the newest revision when that one is an edit or a
+        rename by the same person less than :data:`REVISION_JOIN` ago."""
+        row = state.sql(
+            "SELECT name, spec_json, source_code FROM strategy_drafts WHERE id = ?", [draft_id]
+        )[0]
+        last = state.sql(
+            "SELECT * FROM draft_revisions WHERE draft_id = ? ORDER BY number DESC LIMIT 1",
+            [draft_id],
+        )
+        now = _now()
+        if last and change in ("edited", "renamed"):
+            newest = last[0]
+            same = (newest["name"], newest["spec_json"], newest["source_code"]) == (
+                row["name"],
+                row["spec_json"],
+                row["source_code"],
+            )
+            if same:
+                return
+            recent = (
+                datetime.fromisoformat(now) - datetime.fromisoformat(newest["updated_at"])
+                < REVISION_JOIN
+            )
+            if newest["change"] in ("edited", "renamed") and newest["actor"] == actor and recent:
+                joined = "edited" if "edited" in (change, newest["change"]) else "renamed"
+                state.execute(
+                    "UPDATE draft_revisions SET name = ?, spec_json = ?, source_code = ?,"
+                    " change = ?, updated_at = ? WHERE id = ?",
+                    [row["name"], row["spec_json"], row["source_code"], joined, now, newest["id"]],
+                )
+                return
+        number = (last[0]["number"] if last else 0) + 1
+        state.execute(
+            "INSERT INTO draft_revisions (draft_id, number, change, name, spec_json, source_code,"
+            " restored_from, actor, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                draft_id,
+                number,
+                change,
+                row["name"],
+                row["spec_json"],
+                row["source_code"],
+                restored_from,
+                actor,
+                now,
+                now,
+            ],
+        )
 
     # ---- validate ----------------------------------------------------------
 
@@ -628,7 +867,7 @@ class StudioService:
 
     # ---- registration + lifecycle -----------------------------------------
 
-    def register_draft(self, draft_id: str) -> Draft:
+    def register_draft(self, draft_id: str, *, actor: str | None = None) -> Draft:
         """Register the draft's strategy (no survival reports) in ``shadow``
         — the same registry path a lab run with ``register_strategy`` takes."""
         draft = self.get_draft(draft_id)
@@ -640,7 +879,7 @@ class StudioService:
             strategy: Any = RuleStrategy({"spec": _valid_spec(draft.spec)})
         else:
             strategy = self._checked_code(draft).cls(dict(draft.spec))
-        self._register(draft.id, draft.name, strategy, [])
+        self._register(draft.id, draft.name, strategy, [], actor=actor)
         return self.get_draft(draft_id)
 
     def enable(
@@ -769,6 +1008,7 @@ class StudioService:
         *,
         meta: Mapping[str, Any] | None = None,
         reason: str | None = None,
+        actor: str | None = None,
     ) -> str:
         """Claim the draft and register its strategy. A lab run passes its
         provenance (``meta``) and a ``reason`` naming the run, logged as the
@@ -797,7 +1037,16 @@ class StudioService:
                         actor=LAB_ACTOR if reason is not None else None,
                         reason=reason,
                     )
-                    record_author(registry, sid, owner[0]["owner_id"] if owner else None)
+                    owner_id = owner[0]["owner_id"] if owner else None
+                    record_author(registry, sid, owner_id)
+                    # REQ-STRAT-AUD-1: putting the draft on trial
+                    _audit(
+                        state,
+                        _actor(actor, owner_id),
+                        "studio.draft.trial",
+                        draft_id,
+                        {"strategy_id": sid},
+                    )
             except BaseException:
                 state.execute(
                     "UPDATE strategy_drafts SET status = 'draft', registered_strategy_id = NULL "
@@ -1065,6 +1314,41 @@ def _backtest_row(row: Any) -> DraftBacktestRow:
         max_drawdown=row["max_drawdown"],
         trade_count=row["trade_count"],
     )
+
+
+def _revision(row: Any, show_source: bool) -> DraftRevision:
+    return DraftRevision(
+        number=row["number"],
+        change=row["change"],
+        name=row["name"],
+        spec=json.loads(row["spec_json"] or "{}"),
+        source_code=row["source_code"] if show_source else None,
+        restored_from=row["restored_from"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _actor(actor: str | None, owner_id: str | None) -> str:
+    """Who an audit row names: the caller, else the draft's owner."""
+    if actor and actor.strip():
+        return actor
+    return f"user:{owner_id}" if owner_id else _STUDIO_ACTOR
+
+
+def _audit(state: Any, actor: str, action: str, draft_id: str, details: dict[str, Any]) -> None:
+    """One ``audit_log`` row for a draft action, in the caller's
+    transaction. It names the draft and what happened, never the rules or
+    the code (only a code fingerprint), and never the draft's name."""
+    AuditLog(state).record(actor, action, "strategy_draft", draft_id, details=details)
+
+
+def _code_digest(source: str | None) -> str:
+    return hashlib.sha256((source or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _copy_name(name: str) -> str:
+    return f"Copy of {name}"[:100].rstrip()
 
 
 def _issues(exc: RuleSpecError) -> list[ValidationIssue]:

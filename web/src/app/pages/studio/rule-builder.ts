@@ -34,6 +34,21 @@ import {
   renameIndicator,
 } from './rule-spec';
 import { assetClassWords } from '../lab/lab-requests';
+import {
+  DEFAULT_TREND,
+  DEFAULT_VIX_LEVEL,
+  MAX_TUNABLES,
+  dropIndicatorTunables,
+  pruneTunables,
+  setTrend,
+  setTuneRange,
+  setVix,
+  trendOf,
+  tunableFor,
+  tunablesOf,
+  tuneIndicator,
+  vixOf,
+} from './rule-extras';
 
 const MAX_INDICATORS = 32;
 
@@ -144,7 +159,12 @@ export class RuleBuilder {
   }
 
   protected removeIndicator(index: number): void {
-    this.update((d) => ({ ...d, indicators: d.indicators.filter((_, i) => i !== index) }));
+    this.update((d) =>
+      dropIndicatorTunables(
+        { ...d, indicators: d.indicators.filter((_, i) => i !== index) },
+        index,
+      ),
+    );
     // The button is gone: keyboard focus moves to the indicator that took its place.
     const near = Math.min(index, this.spec().indicators.length - 1);
     afterNextRender(
@@ -158,12 +178,77 @@ export class RuleBuilder {
   }
 
   protected setKind(index: number, kindName: string): void {
-    this.update((d) => ({
-      ...d,
-      indicators: d.indicators.map((ind, i) =>
-        i === index ? changeKind(ind, kindName, this.kinds()) : ind,
-      ),
-    }));
+    this.update((d) =>
+      pruneTunables({
+        ...d,
+        indicators: d.indicators.map((ind, i) =>
+          i === index ? changeKind(ind, kindName, this.kinds()) : ind,
+        ),
+      }),
+    );
+  }
+
+  // ---- tunable periods (REQ-STRAT-STUDIO-20) -------------------------------
+
+  protected readonly maxTunables = MAX_TUNABLES;
+  /** Problems the API found with the tunables, wherever they point. */
+  protected readonly tunableErrors = computed(() => this.errorsUnder('tunables'));
+  protected readonly regimeErrors = computed(() => this.errorsUnder('regime'));
+
+  private errorsUnder(prefix: string): string[] {
+    return Object.entries(this.issues())
+      .filter(
+        ([path]) =>
+          path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`),
+      )
+      .flatMap(([, messages]) => [...messages]);
+  }
+  protected readonly tunedCount = computed(() => tunablesOf(this.spec()).length);
+  protected tuned(index: number) {
+    return tunableFor(this.spec(), index);
+  }
+
+  protected setTuned(index: number, on: boolean): void {
+    this.update((d) => tuneIndicator(d, index, on, this.kinds()));
+  }
+
+  protected setTuneBound(index: number, key: 'low' | 'high', raw: string): void {
+    const value = Number(raw);
+    if (raw.trim() === '' || !Number.isFinite(value)) return;
+    this.update((d) => setTuneRange(d, index, key, Math.round(value)));
+  }
+
+  // ---- market filter (REQ-STRAT-STUDIO-21) ---------------------------------
+
+  protected readonly trend = computed(() => trendOf(this.spec()));
+  protected readonly vix = computed(() => vixOf(this.spec()));
+
+  protected toggleTrend(on: boolean): void {
+    this.update((d) => setTrend(d, on ? { ...DEFAULT_TREND } : null));
+  }
+
+  protected setTrendTicker(raw: string): void {
+    const current = this.trend();
+    const ticker = raw.trim().toUpperCase();
+    if (!current || !ticker) return;
+    this.update((d) => setTrend(d, { ...current, ticker }));
+  }
+
+  protected setTrendDays(raw: string): void {
+    const current = this.trend();
+    const days = Math.round(Number(raw));
+    if (!current || raw.trim() === '' || !Number.isFinite(days)) return;
+    this.update((d) => setTrend(d, { ...current, sma: days }));
+  }
+
+  protected toggleVix(on: boolean): void {
+    this.update((d) => setVix(d, on ? DEFAULT_VIX_LEVEL : null));
+  }
+
+  protected setVixLevel(raw: string): void {
+    const level = Number(raw);
+    if (this.vix() === null || raw.trim() === '' || !Number.isFinite(level)) return;
+    this.update((d) => setVix(d, level));
   }
 
   protected setPeriod(index: number, raw: string): void {

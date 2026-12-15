@@ -12,7 +12,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import type { Draft, DraftValidation } from '../../api/models';
 import { StudioService } from '../../api/studio.service';
@@ -29,6 +29,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { DraftHistory } from './draft-history';
 import { DraftShip } from './draft-ship';
 import { DraftTest } from './draft-test';
 import { RuleBuilder } from './rule-builder';
@@ -82,6 +83,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     SpecJson,
     DraftTest,
     DraftShip,
+    DraftHistory,
     AgoPipe,
     TranslatePipe,
   ],
@@ -96,6 +98,7 @@ export class DraftPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly session = inject(SessionService);
+  private readonly router = inject(Router);
 
   /** Saving, renaming, checking and testing need `lab.run`. */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
@@ -272,6 +275,31 @@ export class DraftPage {
 
   protected onDraftChanged(next: Draft): void {
     this.draft.set(next);
+  }
+
+  /** Went back to an earlier version: the page shows its rules and name. */
+  protected onRestored(next: Draft): void {
+    this.draftRes.set(next);
+  }
+
+  // ---- duplicate (REQ-STRAT-STUDIO-19) -----------------------------------------
+  protected readonly duplicating = signal(false);
+
+  /** Save what is pending, copy the draft and open the copy. */
+  async duplicate(): Promise<void> {
+    const d = this.draft();
+    if (!d || !this.canLab() || this.duplicating()) return;
+    this.duplicating.set(true);
+    try {
+      if (!(await this.saveAll())) return;
+      const copy = await this.studio.duplicate(d.id);
+      this.toasts.success(t('Made {name}.', { name: copy.name }));
+      await this.router.navigate(['/studio', copy.id]);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.duplicating.set(false);
+    }
   }
 
   // ---- tabs ------------------------------------------------------------------

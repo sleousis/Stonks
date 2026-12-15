@@ -59,6 +59,16 @@
     <button
       actions
       type="button"
+      class="btn"
+      [disabled]="!canLab() || duplicating()"
+      [attr.aria-busy]="duplicating()"
+      (click)="duplicate()"
+    >
+      {{ duplicating() ? ('Copying…' | t) : ('Duplicate' | t) }}
+    </button>
+    <button
+      actions
+      type="button"
       class="btn save-btn"
       [class.btn-primary]="dirty()"
       [disabled]="!dirty() || saving() || !canLab()"
@@ -198,6 +208,12 @@
             </div>
           </div>
         </section>
+        <app-draft-history
+          [draft]="d"
+          [canEdit]="canLab()"
+          [ensureSaved]="ensureSaved"
+          (restored)="onRestored($event)"
+        />
       }
     } @else if (spec(); as s) {
       <div class="build-grid">
@@ -326,6 +342,13 @@
               }
             </div>
           </section>
+
+          <app-draft-history
+            [draft]="d"
+            [canEdit]="canLab()"
+            [ensureSaved]="ensureSaved"
+            (restored)="onRestored($event)"
+          />
 
           @if (canSeeJson()) {
             <details class="json">

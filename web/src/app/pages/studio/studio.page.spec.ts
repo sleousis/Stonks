@@ -108,6 +108,41 @@ describe('StudioPage', () => {
     expect(el.textContent).toContain('No drafts yet');
   });
 
+  it('offers the Studio templates as starting points when there are no drafts (REQ-STRAT-STATE-3)', async () => {
+    const three: RuleTemplateView[] = [
+      'rsi_mean_reversion',
+      'sma_trend_following',
+      'donchian_breakout',
+    ].map((id) => ({
+      id,
+      title: `Template ${id}`,
+      description: 'A start.',
+      spec: RSI_TEMPLATE_SPEC,
+    }));
+    (await nextRequest(controller, '/api/studio/drafts')).flush(page([]));
+    (await nextRequest(controller, '/api/studio/templates')).flush(three);
+    (await nextRequest(controller, '/api/studio/capabilities')).flush({ code_strategies: false });
+    await settle();
+    const starters = [...el.querySelectorAll('.starters .starter-title')].map((x) =>
+      x.textContent?.trim(),
+    );
+    expect(starters).toEqual([
+      'Blank rules',
+      'Template rsi_mean_reversion',
+      'Template sma_trend_following',
+      'Template donchian_breakout',
+    ]);
+  });
+
+  it('duplicates a draft and opens the copy (REQ-STRAT-STUDIO-19)', async () => {
+    await load([makeDraft()]);
+    buttonNamed('Duplicate').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/duplicate', 'POST');
+    req.flush(makeDraft({ id: 'draft_copy', name: 'Copy of RSI dip buyer' }));
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/studio', 'draft_copy']);
+  });
+
   it('creates a draft from a template with the template spec and the chosen name', async () => {
     await load([]);
     buttonNamed('New draft', el.querySelector('app-page-header') as HTMLElement).click();

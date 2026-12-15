@@ -290,6 +290,24 @@ export class StudioPage {
     }
   }
 
+  // ---- duplicate (REQ-STRAT-STUDIO-19) -----------------------------------------
+  protected readonly copyingId = signal<string | null>(null);
+
+  /** Copy a draft as "Copy of ..." and open the copy. */
+  async duplicate(d: Draft): Promise<void> {
+    if (!this.canLab() || this.copyingId()) return;
+    this.copyingId.set(d.id);
+    try {
+      const copy = await this.studio.duplicate(d.id);
+      this.toasts.success(t('Made {name}.', { name: copy.name }));
+      await this.router.navigate(['/studio', copy.id]);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.copyingId.set(null);
+    }
+  }
+
   protected readonly deletingId = signal<string | null>(null);
 
   async remove(d: Draft): Promise<void> {

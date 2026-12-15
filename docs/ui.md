@@ -1028,6 +1028,24 @@ flowchart LR
   also when it was switched off while the go-live check loaded.
 - **No trades.** A backtest whose buy rule was never true says so in one
   line and what to try: more tickers, a longer window or a looser rule.
+- **Versions.** Each save of a draft is kept as a version, and edits by one
+  person within 10 minutes join one version (Versions, under Check on the
+  Build tab). Go back puts an earlier version's name and rules into the
+  draft as a new version, so nothing is lost
+  (`GET /api/studio/drafts/{id}/revisions`).
+- **Copies.** Duplicate copies a draft as "Copy of ...", on the list and on
+  the draft. A strategy built from Studio rules offers Copy into a new draft
+  on its page.
+- **Tunable periods.** An indicator's period can be marked "Let the lab try
+  other periods", with a range, for at most 3 values per draft (STRAT6). A
+  lab run of the draft tunes them and counts every try (P2). Numbers in a
+  rule and the risk exits can be marked in the JSON (`RuleSpec.tunables`).
+- **Market filter.** Buy only while the market (`SPY.US` by default) is
+  above its average, or while the VIX is at or below a level. The filter
+  holds back new buys and never sells (`RuleSpec.regime`, conditions from
+  `features/regime_conditions.py`). A sign without data keeps it open.
+- **Two yardsticks.** A backtest against a ticker benchmark also shows the
+  equal-weight universe, bought on the first day and held (P15).
 - **Ship.** The owner of a draft puts it on trial (`strategy.trial`, paper
   only), after a confirm that says three things: later edits do not change the
   strategy, everyone on this install will see its name, rules and results, and

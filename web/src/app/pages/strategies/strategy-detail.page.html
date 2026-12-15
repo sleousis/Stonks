@@ -44,6 +44,18 @@
       testAgainLabel()
     }}</a>
   }
+  @if (canLab() && isRules()) {
+    <button
+      actions
+      type="button"
+      class="btn"
+      [disabled]="copying()"
+      [attr.aria-busy]="copying()"
+      (click)="startDraft()"
+    >
+      {{ copying() ? ('Copying…' | t) : ('Copy into a new draft' | t) }}
+    </button>
+  }
   @if (!canLab()) {
     <span actions class="action-note"
       ><app-permission-note permission="lab.run" [action]="testAction"

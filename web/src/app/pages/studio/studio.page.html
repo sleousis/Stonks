@@ -215,6 +215,16 @@
               </button>
               <button
                 type="button"
+                class="btn btn-ghost btn-compact"
+                [disabled]="copyingId() !== null || !canLab()"
+                [attr.aria-busy]="copyingId() === d.id"
+                [attr.aria-label]="'Duplicate {name}' | t: { name: d.name }"
+                (click)="duplicate(d)"
+              >
+                {{ copyingId() === d.id ? ('Copying…' | t) : ('Duplicate' | t) }}
+              </button>
+              <button
+                type="button"
                 class="btn btn-ghost btn-compact danger"
                 [disabled]="deletingId() === d.id || !canLab()"
                 (click)="remove(d)"

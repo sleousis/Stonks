@@ -27,6 +27,7 @@ import type {
 } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
 import { StrategiesService } from '../../api/strategies.service';
+import { StudioService } from '../../api/studio.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { ModelVersionsService } from '../../api/model-versions.service';
 import { SystemService } from '../../api/system.service';
@@ -357,6 +358,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
 })
 export class StrategyDetailPage {
   private readonly strategiesApi = inject(StrategiesService);
+  private readonly studioApi = inject(StudioService);
   private readonly versionsApi = inject(ModelVersionsService);
   private readonly ordersApi = inject(OrdersService);
   private readonly systemApi = inject(SystemService);
@@ -468,6 +470,27 @@ export class StrategyDetailPage {
   protected readonly testAgainLabel = computed(() =>
     this.detail()?.draft_id ? t('Test the draft') : t('Test in the lab'),
   );
+  /** Rules built in the Studio can start a new draft of yours (REQ-STRAT-STUDIO-19). */
+  protected readonly isRules = computed(
+    () => this.detail()?.class_path === 'stonks.strategies.rule_based:RuleStrategy',
+  );
+  protected readonly copying = signal(false);
+
+  /** A new draft from this strategy's rules, named "Copy of ...", opened. */
+  async startDraft(): Promise<void> {
+    if (!this.canLab() || this.copying()) return;
+    this.copying.set(true);
+    try {
+      const draft = await this.studioApi.fromStrategy(this.id());
+      this.toasts.success(t('Made {name}.', { name: draft.name }));
+      await this.router.navigate(['/studio', draft.id]);
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.copying.set(false);
+    }
+  }
+
   /** "Test again": the Studio draft it came from, else the Lab (NB-09). */
   protected readonly testAgain = computed(() => {
     const draft = this.detail()?.draft_id;

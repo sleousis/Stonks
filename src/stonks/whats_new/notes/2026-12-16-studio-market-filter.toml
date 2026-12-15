@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Hold back buying when the market looks rough"
+el = "Συγκρατήστε τις αγορές όταν η αγορά δυσκολεύει"
+
+[body]
+en = "A market filter in the Studio can pause new buys while the market is below its average or fear is high. Sells still go through. The lab can also try up to 3 periods for you, and each test now shows how simply buying every stock in your list would have done."
+el = "Ένα φίλτρο αγοράς στο Studio μπορεί να σταματά τις νέες αγορές όσο η αγορά είναι κάτω από τον μέσο όρο της ή ο φόβος είναι υψηλός. Οι πωλήσεις περνούν κανονικά. Το εργαστήριο δοκιμάζει έως 3 περιόδους για εσάς και κάθε δοκιμή δείχνει πώς θα πήγαινε η απλή αγορά όλων των μετοχών της λίστας σας."

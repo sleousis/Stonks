@@ -55,6 +55,7 @@ from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec, Params, ParamSpace
 from stonks.core.types import AssetClass, Order, Portfolio
+from stonks.features.regime_conditions import ConditionContext, build_condition
 from stonks.features.volatility import periods_per_year
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.strategies._common import LakeBarCaches, as_datetime, iso
@@ -71,7 +72,7 @@ from stonks.strategies.rules.interpreter import (
     stop_width,
     window_size,
 )
-from stonks.strategies.rules.spec import RuleSpec, validate_spec
+from stonks.strategies.rules.spec import RuleSpec, apply_tunables, read_path, validate_spec
 from stonks.strategies.rules.templates import SMA_TREND_FOLLOWING
 
 RULE_STRATEGY_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
@@ -81,6 +82,9 @@ _ALL_ASSET_CLASSES: tuple[AssetClass, ...] = ("equity", "crypto", "commodity", "
 #: Bars replayed to rebuild a held position's entry and trailing stop.
 REPLAY_BARS = 252
 
+#: Regime conditions that read prices; any other kind reads macro data.
+_PRICE_REGIME_KINDS = frozenset({"price_trend", "realized_vol", "higher_timeframe"})
+
 
 @dataclass(frozen=True)
 class _Evaluation:
@@ -88,6 +92,31 @@ class _Evaluation:
     exit: bool
     #: Trailing-stop distance below the high-water mark on this bar.
     stop_width: float | None = None
+
+
+def _tunable_params(spec: Any) -> list[ParameterSpec]:
+    """The lab parameters of a spec's tunables (none for an invalid spec)."""
+    try:
+        parsed = validate_spec(spec)
+    except ValueError:
+        return []
+    data = parsed.model_dump(mode="json")
+    out: list[ParameterSpec] = []
+    for tunable in parsed.tunables:
+        value = read_path(data, tunable.path)
+        whole = isinstance(value, int)
+        out.append(
+            ParameterSpec(
+                name=tunable.param_name,
+                kind="int" if whole else "float",
+                default=value,
+                bounds=(int(tunable.low), int(tunable.high))
+                if whole
+                else (float(tunable.low), float(tunable.high)),
+                description=f"Tuned value of {tunable.path} in the rules.",
+            )
+        )
+    return out
 
 
 def _rank_score(value: float, order: str) -> float:
@@ -113,20 +142,33 @@ class RuleStrategy(BaseStrategy):
 
     @classmethod
     def parameter_spec(cls) -> ParamSpace:
+        default = json.loads(json.dumps(cls.default_spec))
         return [
             ParameterSpec(
                 name="spec",
                 kind="categorical",
-                default=json.loads(json.dumps(cls.default_spec)),
+                default=default,
                 bounds=None,
                 tunable=False,
                 description="Rule spec (JSON object, version 1): indicators, entry / exit "
                 "conditions, ranking, sizing and risk exits.",
-            )
+            ),
+            *_tunable_params(default),
         ]
 
     def __init__(self, params: Params) -> None:
+        # REQ-STRAT-STUDIO-20: a value the lab tuned is written into the spec,
+        # so the instance (and the registry, which saves ``spec``) holds the
+        # tuned rules and a plain RuleStrategy reloads them unchanged.
+        params = dict(params)
+        raw = params.get("spec")
+        names = {p.name for p in _tunable_params(raw if raw is not None else self.default_spec)}
+        tuned = {name: params.pop(name) for name in list(params) if name in names}
+        if tuned:
+            params["spec"] = apply_tunables(raw if raw is not None else self.default_spec, tuned)
         super().__init__(params)
+        for name in names:
+            self.params.pop(name, None)
         self.spec: RuleSpec = validate_spec(self.params["spec"])
         self.params["spec"] = self.spec.model_dump(mode="json")
         self.hypothesis = self.spec.hypothesis.strip()  # type: ignore[misc]
@@ -149,6 +191,15 @@ class RuleStrategy(BaseStrategy):
         self._ref_days: dict[str, date] = {}
         #: The last lake ``estimate_return`` read (``decide`` gets none).
         self._last_lake: weakref.ref | None = None
+        #: REQ-STRAT-STUDIO-21: the regime gate's signs, from the registry
+        #: the regime wrappers use.
+        self._regime = (
+            [build_condition(c) for c in self.spec.regime.conditions] if self.spec.regime else []
+        )
+        self._regime_ctx: weakref.WeakKeyDictionary[Any, ConditionContext] = (
+            weakref.WeakKeyDictionary()
+        )
+        self._regime_days: dict[tuple[int, str], bool] = {}
 
     @classmethod
     def bind(cls, spec: Any) -> type[RuleStrategy]:
@@ -167,9 +218,52 @@ class RuleStrategy(BaseStrategy):
 
     @classmethod
     def data_tables_for(cls, params: Mapping[str, Any]) -> tuple[str, ...]:
-        """The statement tables when the spec reads company figures."""
+        """The statement tables when the spec reads company figures, and
+        the macro table when its regime gate reads macro data."""
         spec = validate_spec(params.get("spec") or cls.default_spec)
-        return FUNDAMENTAL_TABLES if spec.uses_fundamentals else ()
+        tables = FUNDAMENTAL_TABLES if spec.uses_fundamentals else ()
+        if spec.regime and any(
+            c.get("kind") not in _PRICE_REGIME_KINDS for c in spec.regime.conditions
+        ):
+            tables = (*tables, "macro_indicators")
+        return tables
+
+    def data_tickers(self) -> tuple[str, ...]:
+        """Tickers the regime gate reads (any field ending in ``ticker``)."""
+        return tuple(
+            dict.fromkeys(
+                value
+                for cond in self._regime
+                for name, value in cond.spec().items()
+                if name.endswith("ticker") and isinstance(value, str) and value
+            )
+        )
+
+    def regime_shut(self, as_of: Any) -> bool:
+        """True when the regime gate holds back new buys on ``as_of``: at
+        least ``k`` of its signs triggered. A sign that cannot be judged (no
+        data, too little history) does not count, so the gate stays open."""
+        if not self._regime or self.spec.regime is None:
+            return False
+        lake = self._last_lake() if self._last_lake is not None else None
+        if lake is None:
+            return False
+        key = (id(lake), self._key(as_of))
+        if key in self._regime_days:
+            return self._regime_days[key]
+        try:
+            ctx = self._regime_ctx.get(lake)
+            if ctx is None:
+                ctx = ConditionContext(lake, bars=self._bar_caches.for_lake(lake))
+                self._regime_ctx[lake] = ctx
+        except TypeError:
+            ctx = ConditionContext(lake, bars=self._bar_caches.for_lake(lake))
+        hits = sum(bool(cond.triggered(as_of, ctx)) for cond in self._regime)
+        shut = hits >= self.spec.regime.k
+        if len(self._regime_days) > 4096:
+            self._regime_days.clear()
+        self._regime_days[key] = shut
+        return shut
 
     @classmethod
     def _class_path(cls) -> str:
@@ -241,6 +335,8 @@ class RuleStrategy(BaseStrategy):
         sizing = self.spec.sizing
         remaining = len(held) - len(orders)
         slots = max(0, sizing.max_positions - remaining)
+        if self.regime_shut(as_of):
+            slots = 0  # the regime gate holds back new buys, sells pass
         if sizing.top_k is not None:
             slots = min(slots, sizing.top_k)
         equity = portfolio.cash + sum(q * float(prices.get(t) or 0.0) for t, q in held.items())

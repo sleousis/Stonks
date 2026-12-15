@@ -46,7 +46,12 @@ from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportVi
 from stonks.app.strategy_access import record_job_author
 from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
-from stonks.backtest.benchmark import BenchmarkResult, benchmark_curve, with_benchmark
+from stonks.backtest.benchmark import (
+    EQUAL_WEIGHT,
+    BenchmarkResult,
+    benchmark_curve,
+    with_benchmark,
+)
 from stonks.backtest.costs import CostModel, CostModelSettings
 from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
@@ -471,6 +476,11 @@ class BacktestResult(BaseModel):
     #: The benchmark's buy-and-hold value on the strategy's equity
     #: timestamps, starting at the same capital.
     benchmark_equity: list[EquityPoint] = Field(default_factory=list)
+    #: The equal-weight universe, bought on the first day and held, when
+    #: ``benchmark`` is a single ticker (REQ-STRAT-STUDIO-24).
+    equal_weight: BenchmarkStatsView | None = None
+    #: Its value on the strategy's equity timestamps.
+    equal_weight_equity: list[EquityPoint] = Field(default_factory=list)
     #: Lot rounding and the minimum capital (roadmap 23.1).
     lots: LotView | None = None
     #: Why nothing filled, when nothing did (REQ-LAB-RUN-20). ``None`` once
@@ -1343,7 +1353,19 @@ def backtest_report(
         interval=interval,
         initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
     )
-    return with_benchmark(report, curve), interval
+    # REQ-STRAT-STUDIO-24: next to a single-ticker benchmark, the
+    # equal-weight universe too, bought on the first day and held (P15).
+    equal_weight = None
+    if curve is not None and curve.name != EQUAL_WEIGHT:
+        equal_weight = benchmark_curve(
+            lake,
+            EQUAL_WEIGHT,
+            report.equity_dates,
+            universe=config.universe,
+            interval=interval,
+            initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
+        )
+    return with_benchmark(report, curve, equal_weight), interval
 
 
 def _as_day(value: date | datetime) -> date:
@@ -1365,6 +1387,7 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
     stamps = [_as_datetime(ts) for ts in report.equity_dates]
     stats = report.trade_stats
     bench: BenchmarkResult | None = getattr(report, "benchmark", None)
+    ew: BenchmarkResult | None = getattr(report, "equal_weight", None)
     return BacktestResult(
         strategy_id=report.strategy_id,
         interval=interval.code,
@@ -1437,6 +1460,15 @@ def backtest_result(report: BacktestReport, interval: Interval, request: Any) ->
                 for ts, v in zip(stamps, bench.curve.values, strict=True)
             ]
             if bench is not None
+            else []
+        ),
+        equal_weight=BenchmarkStatsView.of(ew) if ew is not None else None,
+        equal_weight_equity=(
+            [
+                EquityPoint(timestamp=ts, value=float(v))
+                for ts, v in zip(stamps, ew.curve.values, strict=True)
+            ]
+            if ew is not None
             else []
         ),
     )

@@ -33,6 +33,7 @@ from stonks.app.studio import (
     DraftCreate,
     DraftJobs,
     DraftLabRunRequest,
+    DraftRevisions,
     DraftUpdate,
     DraftValidation,
     RuleTemplateView,
@@ -123,7 +124,30 @@ def list_drafts(
 def create_draft(body: DraftCreate, services: ServicesDep, principal: PrincipalDep) -> Draft:
     if body.kind == "code":
         require(principal, Permission.CODE_STRATEGIES)
-    return _call(services, lambda s: s.create_draft(body, owner_id=principal.user_id))
+    return _call(
+        services,
+        lambda s: s.create_draft(body, owner_id=principal.user_id, actor=principal.actor),
+    )
+
+
+@router.post(
+    "/drafts/from-strategy/{strategy_id}",
+    response_model=Draft,
+    status_code=201,
+    operation_id="createDraftFromStrategy",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def create_draft_from_strategy(
+    strategy_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Draft:
+    """A new draft of yours from a registered rule strategy's rules, named
+    "Copy of ...". A code strategy is a 422."""
+    return _call(
+        services,
+        lambda s: s.draft_from_strategy(
+            strategy_id, owner_id=principal.user_id, actor=principal.actor
+        ),
+    )
 
 
 @router.get("/drafts/{draft_id}", response_model=Draft, operation_id="getDraft")
@@ -151,7 +175,60 @@ def update_draft(
     draft_id: str, body: DraftUpdate, services: ServicesDep, principal: PrincipalDep
 ) -> Draft:
     _guard_code(services, principal, draft_id)
-    return _call(services, lambda s: s.update_draft(draft_id, body))
+    return _call(services, lambda s: s.update_draft(draft_id, body, actor=principal.actor))
+
+
+@router.post(
+    "/drafts/{draft_id}/duplicate",
+    response_model=Draft,
+    status_code=201,
+    operation_id="duplicateDraft",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def duplicate_draft(draft_id: str, services: ServicesDep, principal: PrincipalDep) -> Draft:
+    """A copy of one of your drafts, named "Copy of ...", with its own
+    history and no tries yet."""
+    _guard_code(services, principal, draft_id)
+    return _call(
+        services,
+        lambda s: s.duplicate_draft(
+            draft_id, principal=principal, owner_id=principal.user_id, actor=principal.actor
+        ),
+    )
+
+
+@router.get(
+    "/drafts/{draft_id}/revisions",
+    response_model=DraftRevisions,
+    operation_id="listDraftRevisions",
+)
+def list_draft_revisions(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep, page: PageDep
+) -> DraftRevisions:
+    """The draft's saved revisions, newest first. Edits within 10 minutes
+    join one revision."""
+    return _call(
+        services,
+        lambda s: s.revisions(draft_id, limit=page.limit, offset=page.offset, principal=principal),
+    )
+
+
+@router.post(
+    "/drafts/{draft_id}/revisions/{number}/restore",
+    response_model=Draft,
+    operation_id="restoreDraftRevision",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def restore_draft_revision(
+    draft_id: str, number: int, services: ServicesDep, principal: PrincipalDep
+) -> Draft:
+    """Put an earlier revision back into the draft. The restore is saved as
+    a new revision, so nothing is lost."""
+    _guard_code(services, principal, draft_id)
+    return _call(
+        services,
+        lambda s: s.restore_revision(draft_id, number, principal=principal, actor=principal.actor),
+    )
 
 
 @router.delete(
@@ -163,7 +240,7 @@ def update_draft(
 def delete_draft(draft_id: str, services: ServicesDep, principal: PrincipalDep) -> Draft:
     """Delete a draft (returns it); a strategy registered from it stays."""
     _guard_code(services, principal, draft_id)
-    return _call(services, lambda s: s.delete_draft(draft_id))
+    return _call(services, lambda s: s.delete_draft(draft_id, actor=principal.actor))
 
 
 @router.post(
@@ -261,7 +338,7 @@ def register_draft(draft_id: str, services: ServicesDep, principal: PrincipalDep
     """Put the draft's strategy On trial (``shadow``). Only the draft's owner
     (or an admin) may: another user's draft is a 404."""
     _guard_code(services, principal, draft_id)
-    return _call(services, lambda s: s.register_draft(draft_id))
+    return _call(services, lambda s: s.register_draft(draft_id, actor=principal.actor))
 
 
 @router.post(

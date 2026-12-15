@@ -13,7 +13,8 @@ path (``entry.conditions[1].left.id``) so a UI can point at the field.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+import re
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
@@ -34,6 +35,10 @@ SPEC_VERSION = 1
 MAX_PERIOD = 1000
 MAX_DEPTH = 16
 MAX_NODES = 256
+#: Values a person may mark tunable in one draft (owner decision STRAT6).
+MAX_TUNABLES = 3
+#: Market signs one regime gate may combine.
+MAX_REGIME_CONDITIONS = 4
 
 IndicatorId = Annotated[
     str,
@@ -314,6 +319,46 @@ class RiskExits(_Strict):
         )
 
 
+#: What a tunable may point at: an indicator's period (or KAMA's fast and
+#: slow spans), a constant in an entry or exit comparison, or a risk exit.
+TUNABLE_PATH = (
+    r"^(?:indicators\[\d{1,2}\]\.(?:period|fast|slow)"
+    r"|(?:entry|exit)(?:\.conditions\[\d{1,2}\]|\.condition){0,16}\.(?:left|right)\.value"
+    r"|risk\.(?:stop_loss_pct|take_profit_pct|trailing_stop_vol_multiple"
+    r"|trailing_stop_atr_multiple|trailing_stop_period))$"
+)
+_PATH_PART = r"([A-Za-z_]+)|\[(\d+)\]"
+
+
+class Tunable(_Strict):
+    """One value the lab run may tune between ``low`` and ``high``
+    (REQ-STRAT-STUDIO-20). ``path`` names it the way validation issues do,
+    ``indicators[0].period`` or ``entry.conditions[1].right.value``. The
+    value in the spec is the default and must sit inside the range."""
+
+    path: str = Field(max_length=200)
+    low: float = Field(allow_inf_nan=False)
+    high: float = Field(allow_inf_nan=False)
+
+    @property
+    def param_name(self) -> str:
+        """The lab parameter name: the path in letters, digits and ``_``."""
+        return "tune_" + re.sub(r"[^A-Za-z0-9]+", "_", self.path).strip("_")
+
+
+class RegimeGate(_Strict):
+    """Hold back new buys while the market is risk off (REQ-STRAT-STUDIO-21).
+
+    ``conditions`` are regime conditions from the registry the regime
+    wrappers use (:mod:`stonks.features.regime_conditions`), such as
+    ``{"kind": "price_trend", "ticker": "SPY.US", "sma": 200}`` or a VIX
+    level through the macro condition. Risk off when at least ``k`` of them
+    trigger. Sells always pass: the gate only holds back buys."""
+
+    conditions: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_REGIME_CONDITIONS)
+    k: int = Field(default=1, ge=1, le=MAX_REGIME_CONDITIONS)
+
+
 class RuleSpec(_Strict):
     version: Literal[1]
     name: str = Field(default="", max_length=100)
@@ -331,6 +376,12 @@ class RuleSpec(_Strict):
     rank: RankSpec
     sizing: Sizing = Field(default_factory=Sizing)
     risk: RiskExits = Field(default_factory=RiskExits)
+    #: Up to three values the lab run tunes (left out of the JSON when none).
+    tunables: list[Tunable] = Field(
+        default_factory=list, max_length=MAX_TUNABLES, exclude_if=lambda v: not v
+    )
+    #: A market regime gate on new buys (left out of the JSON when none).
+    regime: RegimeGate | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @field_validator("interval")
     @classmethod
@@ -449,6 +500,110 @@ def _semantic_issues(spec: RuleSpec) -> Iterator[SpecIssue]:
             yield SpecIssue(name, f"condition has too many nodes ({nodes} > {MAX_NODES})")
             continue
         yield from _condition_issues(cond, name, known)
+    yield from _tunable_issues(spec)
+    yield from _regime_issues(spec)
+
+
+def _tunable_issues(spec: RuleSpec) -> Iterator[SpecIssue]:
+    if not spec.tunables:
+        return
+    data = spec.model_dump(mode="json")
+    seen: set[str] = set()
+    for i, tunable in enumerate(spec.tunables):
+        where = f"tunables[{i}]"
+        if not re.fullmatch(TUNABLE_PATH, tunable.path):
+            yield SpecIssue(
+                f"{where}.path",
+                "only an indicator period, a number in a rule or a risk exit can be tuned",
+            )
+            continue
+        if tunable.path in seen:
+            yield SpecIssue(f"{where}.path", f"{tunable.path} is marked tunable twice")
+            continue
+        seen.add(tunable.path)
+        try:
+            value = read_path(data, tunable.path)
+        except (KeyError, IndexError, TypeError):
+            yield SpecIssue(f"{where}.path", f"{tunable.path} is not in the rules")
+            continue
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            yield SpecIssue(f"{where}.path", f"{tunable.path} is not a number in the rules")
+            continue
+        if tunable.low >= tunable.high:
+            yield SpecIssue(where, "the lowest value must be below the highest")
+            continue
+        if isinstance(value, int) and not (
+            float(tunable.low).is_integer() and float(tunable.high).is_integer()
+        ):
+            yield SpecIssue(where, f"{tunable.path} is a whole number: use whole numbers")
+            continue
+        if not tunable.low <= value <= tunable.high:
+            yield SpecIssue(
+                where,
+                f"{tunable.path} is {value:g}, outside {tunable.low:g} to {tunable.high:g}",
+            )
+
+
+def _regime_issues(spec: RuleSpec) -> Iterator[SpecIssue]:
+    gate = spec.regime
+    if gate is None:
+        return
+    from stonks.features.regime_conditions import build_condition
+
+    for i, condition in enumerate(gate.conditions):
+        try:
+            build_condition(condition)
+        except ValueError as exc:
+            yield SpecIssue(f"regime.conditions[{i}]", str(exc))
+    if gate.k > len(gate.conditions):
+        yield SpecIssue("regime.k", f"k is {gate.k} but the gate has {len(gate.conditions)} signs")
+
+
+def _path_parts(path: str) -> list[str | int]:
+    return [name if name else int(index) for name, index in re.findall(_PATH_PART, path)]
+
+
+def read_path(data: Any, path: str) -> Any:
+    """The value at ``path`` (``entry.conditions[0].right.value``) in a
+    spec's JSON; ``KeyError``, ``IndexError`` or ``TypeError`` when absent."""
+    return _walk(data, _path_parts(path))
+
+
+def _walk(data: Any, parts: list[str | int]) -> Any:
+    node = data
+    for part in parts:
+        node = node[part]
+    return node
+
+
+def apply_tunables(spec: Any, values: Mapping[str, Any]) -> dict[str, Any]:
+    """The spec's JSON with each tunable named in ``values`` (by
+    :attr:`Tunable.param_name`) set to its value. Raises ``ValueError`` for
+    a value outside its range, a fraction for a whole number, or rules that
+    no longer hold together (a KAMA fast span above its slow one)."""
+    parsed = validate_spec(spec)
+    data = parsed.model_dump(mode="json")
+    for tunable in parsed.tunables:
+        if tunable.param_name not in values:
+            continue
+        value = values[tunable.param_name]
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError(f"{tunable.param_name}: expected a number, got {value!r}")
+        if not tunable.low <= value <= tunable.high:
+            raise ValueError(
+                f"{tunable.param_name}: {value!r} is outside {tunable.low:g} to {tunable.high:g}"
+            )
+        parts = _path_parts(tunable.path)
+        parent = _walk(data, parts[:-1])
+        old = parent[parts[-1]]
+        if isinstance(old, int):
+            if not float(value).is_integer():
+                raise ValueError(f"{tunable.param_name}: {value!r} is not a whole number")
+            value = int(value)
+        else:
+            value = float(value)
+        parent[parts[-1]] = value
+    return validate_spec(data).model_dump(mode="json")
 
 
 def _shape(cond: Any) -> tuple[int, int]:

@@ -101,6 +101,9 @@
   @for (m of err('indicators'); track $index) {
     <p class="error" data-path="indicators">{{ m }}</p>
   }
+  @for (m of tunableErrors(); track $index) {
+    <p class="error" data-path="tunables">{{ m }}</p>
+  }
   <ul class="indicators">
     @for (ind of s.indicators; track $index; let i = $index) {
       @let k = kindOf(ind);
@@ -194,6 +197,62 @@
             <path d="m4.5 4.5 7 7m0-7-7 7" />
           </svg>
         </button>
+        @if (k?.period && ind.period !== undefined && ind.period !== null) {
+          @let tune = tuned(i);
+          <div class="field tune" [attr.data-path]="'tunables'">
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="!!tune"
+                [disabled]="!tune && tunedCount() >= maxTunables"
+                [attr.aria-describedby]="'rb-tune-hint-' + i"
+                (change)="setTuned(i, $any($event.target).checked)"
+              />
+              {{ 'Let the lab try other periods' | t }}
+            </label>
+            @if (tune) {
+              <div class="tune-range">
+                <label class="visually-hidden" [for]="'rb-tune-low-' + i">{{
+                  'Shortest period to try' | t
+                }}</label>
+                <input
+                  class="input num"
+                  type="number"
+                  inputmode="numeric"
+                  step="1"
+                  [id]="'rb-tune-low-' + i"
+                  [min]="k!.period!.min"
+                  [max]="k!.period!.max"
+                  [value]="tune.low"
+                  (change)="setTuneBound(i, 'low', $any($event.target).value)"
+                />
+                <span aria-hidden="true">{{ 'to' | t }}</span>
+                <label class="visually-hidden" [for]="'rb-tune-high-' + i">{{
+                  'Longest period to try' | t
+                }}</label>
+                <input
+                  class="input num"
+                  type="number"
+                  inputmode="numeric"
+                  step="1"
+                  [id]="'rb-tune-high-' + i"
+                  [min]="k!.period!.min"
+                  [max]="k!.period!.max"
+                  [value]="tune.high"
+                  (change)="setTuneBound(i, 'high', $any($event.target).value)"
+                />
+              </div>
+            }
+            <p class="hint" [id]="'rb-tune-hint-' + i">
+              {{
+                !tune && tunedCount() >= maxTunables
+                  ? ('Up to {n} values per draft. Turn one off to pick this.'
+                    | t: { n: maxTunables })
+                  : ('A lab run tries periods in this range and counts every try.' | t)
+              }}
+            </p>
+          </div>
+        }
         @if (k) {
           <p class="hint describe">
             <strong>{{ indicatorLabels()[ind.id] }}.</strong> {{ k.description | t }}
@@ -378,6 +437,88 @@
 </section>
 
 <!-- Risk -------------------------------------------------------------------->
+<!-- Market filter (REQ-STRAT-STUDIO-21) ----------------------------------->
+<section *appSection class="block" aria-labelledby="rb-market">
+  <h3 id="rb-market">{{ 'Market filter' | t }}</h3>
+  <p class="hint">
+    {{ 'Holds back new buys while the market looks risky. Sells always go through.' | t }}
+  </p>
+  <div class="form-grid form-grid-2 wide" data-path="regime">
+    <div class="field">
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="trend() !== null"
+          (change)="toggleTrend($any($event.target).checked)"
+        />
+        {{ 'Buy only while the market is above its average' | t }}
+      </label>
+      @if (trend(); as tr) {
+        <div class="market-row">
+          <div class="field">
+            <label for="rb-trend-ticker">{{ 'Market ticker' | t }}</label>
+            <input
+              id="rb-trend-ticker"
+              class="input mono"
+              spellcheck="false"
+              autocapitalize="characters"
+              maxlength="32"
+              [value]="tr.ticker"
+              (change)="setTrendTicker($any($event.target).value)"
+            />
+          </div>
+          <div class="field">
+            <label for="rb-trend-days">{{ 'Average over (days)' | t }}</label>
+            <input
+              id="rb-trend-days"
+              class="input num"
+              type="number"
+              inputmode="numeric"
+              min="2"
+              max="1000"
+              step="1"
+              [value]="tr.sma"
+              (change)="setTrendDays($any($event.target).value)"
+            />
+          </div>
+        </div>
+      }
+    </div>
+    <div class="field">
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="vix() !== null"
+          (change)="toggleVix($any($event.target).checked)"
+        />
+        {{ 'Buy only while the VIX fear index is calm' | t }}
+      </label>
+      @if (vix(); as level) {
+        <div class="field">
+          <label for="rb-vix">{{ 'Highest VIX level' | t }}</label>
+          <input
+            id="rb-vix"
+            class="input num"
+            type="number"
+            inputmode="decimal"
+            min="5"
+            max="100"
+            step="any"
+            [value]="level"
+            (change)="setVixLevel($any($event.target).value)"
+          />
+          <p class="hint">
+            {{ 'Needs the VIX series in the data. Without it the filter stays open.' | t }}
+          </p>
+        </div>
+      }
+    </div>
+  </div>
+  @for (m of regimeErrors(); track $index) {
+    <p class="error">{{ m }}</p>
+  }
+</section>
+
 <section *appSection class="block" aria-labelledby="rb-risk">
   <h3 id="rb-risk">{{ 'Risk exits' | t }}</h3>
   <div class="form-grid form-grid-2 wide">

@@ -1680,6 +1680,11 @@ export type BacktestResult = {
      * End
      */
     end: string;
+    equal_weight?: BenchmarkStatsView | null;
+    /**
+     * Equal Weight Equity
+     */
+    equal_weight_equity?: Array<EquityPoint>;
     /**
      * Equity
      */
@@ -6233,6 +6238,81 @@ export type DraftRefView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * DraftRevision
+ *
+ * One saved state of a draft (REQ-STRAT-STUDIO-18).
+ */
+export type DraftRevision = {
+    /**
+     * Change
+     *
+     * What made it: created, edited, renamed, restored or duplicated.
+     */
+    change: 'created' | 'edited' | 'renamed' | 'restored' | 'duplicated';
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Number
+     *
+     * 1 for the draft as created, then 2, ...
+     */
+    number: number;
+    /**
+     * Restored From
+     */
+    restored_from?: number | null;
+    /**
+     * Source Code
+     */
+    source_code: string | null;
+    /**
+     * Spec
+     */
+    spec: {
+        [key: string]: unknown;
+    };
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * DraftRevisions
+ *
+ * A draft's revisions, newest first. ``current`` is the number of the
+ * revision the draft holds now.
+ */
+export type DraftRevisions = {
+    /**
+     * Current
+     */
+    current?: number | null;
+    /**
+     * Items
+     */
+    items: Array<DraftRevision>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -58392,6 +58472,56 @@ export type CreateDraftResponses = {
 
 export type CreateDraftResponse = CreateDraftResponses[keyof CreateDraftResponses];
 
+export type CreateDraftFromStrategyData = {
+    body?: never;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/from-strategy/{strategy_id}';
+};
+
+export type CreateDraftFromStrategyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateDraftFromStrategyError = CreateDraftFromStrategyErrors[keyof CreateDraftFromStrategyErrors];
+
+export type CreateDraftFromStrategyResponses = {
+    /**
+     * Successful Response
+     */
+    201: Draft;
+};
+
+export type CreateDraftFromStrategyResponse = CreateDraftFromStrategyResponses[keyof CreateDraftFromStrategyResponses];
+
 export type DeleteDraftData = {
     body?: never;
     path: {
@@ -58703,6 +58833,56 @@ export type DisableDraftResponses = {
 
 export type DisableDraftResponse = DisableDraftResponses[keyof DisableDraftResponses];
 
+export type DuplicateDraftData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/duplicate';
+};
+
+export type DuplicateDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DuplicateDraftError = DuplicateDraftErrors[keyof DuplicateDraftErrors];
+
+export type DuplicateDraftResponses = {
+    /**
+     * Successful Response
+     */
+    201: Draft;
+};
+
+export type DuplicateDraftResponse = DuplicateDraftResponses[keyof DuplicateDraftResponses];
+
 export type EnableDraftData = {
     body: StatusChangeRequest;
     path: {
@@ -58902,6 +59082,121 @@ export type RegisterDraftResponses = {
 };
 
 export type RegisterDraftResponse = RegisterDraftResponses[keyof RegisterDraftResponses];
+
+export type ListDraftRevisionsData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/studio/drafts/{draft_id}/revisions';
+};
+
+export type ListDraftRevisionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDraftRevisionsError = ListDraftRevisionsErrors[keyof ListDraftRevisionsErrors];
+
+export type ListDraftRevisionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DraftRevisions;
+};
+
+export type ListDraftRevisionsResponse = ListDraftRevisionsResponses[keyof ListDraftRevisionsResponses];
+
+export type RestoreDraftRevisionData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+        /**
+         * Number
+         */
+        number: number;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/revisions/{number}/restore';
+};
+
+export type RestoreDraftRevisionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreDraftRevisionError = RestoreDraftRevisionErrors[keyof RestoreDraftRevisionErrors];
+
+export type RestoreDraftRevisionResponses = {
+    /**
+     * Successful Response
+     */
+    200: Draft;
+};
+
+export type RestoreDraftRevisionResponse = RestoreDraftRevisionResponses[keyof RestoreDraftRevisionResponses];
 
 export type ValidateDraftData = {
     /**
