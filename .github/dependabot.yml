@@ -89,6 +89,6 @@ updates:
   - package-ecosystem: terraform
     directory: /infra/terraform/hetzner
     schedule:
-      interval: monthly
+      interval: weekly
     commit-message:
       prefix: "Bump"

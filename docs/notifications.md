@@ -93,6 +93,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `access_alerts/watch.py` | unusual sign-in or access pattern | system | warning | high | admins | `access:{signal}:{hour}` |
 | `accounts/data_export.py` | your data export is ready | system | info | default | users | none |
 | `accounts/retirement.py` | a retired strategy needs your choice | order | warning | default | users | `retirement_choice:{id}:{ask or reminder}` |
+| `app/access_requests.py` | someone asks for trader access, or the answer is no | system | info | default | admins, users | `access_request:{id}:{sent at}`, `access_request:{id}:declined` |
 | `app/assistant.py` | the assistant's model is down | system | warning | default | admins | `assistant-model:{key}:{day}` |
 | `app/briefings.py` | the morning briefing | briefing | info | default | users | `briefing:{kind}:{day}` |
 | `app/briefings.py` | the briefing model is down | system | warning | default | admins | `briefing_model_down:{day}` |
@@ -126,6 +127,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `production/live/checks.py` | broker and ledger disagree | risk | error, warning | high, normal | owner | `reconcile_outage:{portfolio}:{day}`, `reconcile_warn:{portfolio}:{kind}:{day}` |
 | `production/live/gates.py` | the weekly live stage report | risk | warning | normal | owner | `live_week:{portfolio}:{week}` |
 | `production/live/margin.py` | margin is low | risk | warning, error | normal, high | owner | `margin:{portfolio}:{level}:{day}` |
+| `production/live/unprotected.py` | a live position has no confirmed stop | risk | warning | high | owner | `stop_missing:{hash of portfolio, entry and stop}` |
 | `production/new_strategy_watch.py` | a new strategy's first fill | fill | info | normal | users, admins | `fill:{client order id}` |
 | `production/new_strategy_watch.py` | a new strategy broke a watch rule | risk | warning | normal | users, admins | `watch_rule:{day}:{strategy hash}:{digest}` |
 | `production/quit_rule.py` | a strategy met its quit rule | risk | error | default | admins | `quit_rule:{strategy}` |

@@ -50,7 +50,9 @@ def test_a_backup_needs_an_admin(app, remote):
 
 def test_the_result_of_another_job_kind_is_not_found(client):
     job = client.post(
-        "/api/ingest/runs", json={"kind": "prices", "tickers": ["NEW.US"]}, headers=AUTH
+        "/api/ingest/runs",
+        json={"reason": "a test", "kind": "prices", "tickers": ["NEW.US"]},
+        headers=AUTH,
     ).json()
     _wait_job(client, job["id"])
     resp = client.get(f"/api/backups/jobs/{job['id']}/result", headers=AUTH)

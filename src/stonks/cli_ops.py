@@ -38,6 +38,12 @@ _CHECKPOINT = typer.Option(
     help="lab runs stop after their current trial and continue after the restart, "
     "instead of being waited for",
 )
+_OVERRIDE = typer.Option(
+    None,
+    "--override-reason",
+    help="go on although approved tickets are in their submit window, a trading run is due "
+    "or the intraday engine runs. Kept in the audit log, and needs an admin's token",
+)
 _SERVER = typer.Option(
     None,
     "--server",
@@ -75,13 +81,16 @@ def restart(
     reason: str = _REASON,
     deadline: int | None = _DEADLINE,
     checkpoint_jobs: bool = _CHECKPOINT,
+    override_reason: str | None = _OVERRIDE,
     server: str | None = _SERVER,
 ) -> None:
     """Restart the app: running work finishes or parks first, and continues
     after the start. Exits 1 when the restart was deferred or cancelled."""
     client = app_client(server, _connect)
     try:
-        view = _start(client, reason, deadline, checkpoint_jobs, exit_when_drained=True)
+        view = _start(
+            client, reason, deadline, checkpoint_jobs, override_reason, exit_when_drained=True
+        )
         _follow(client, view, until="exited")
         typer.echo("the app is back")
         _print_resumed(ask_app(client, "GET", f"{_DRAIN}/resume-report"))
@@ -94,6 +103,7 @@ def drain(
     reason: str = _REASON,
     deadline: int | None = _DEADLINE,
     checkpoint_jobs: bool = _CHECKPOINT,
+    override_reason: str | None = _OVERRIDE,
     server: str | None = _SERVER,
 ) -> None:
     """Prepare only, for a stop by hand (an upgrade, signing out): returns
@@ -101,7 +111,9 @@ def drain(
     itself when nobody stops it."""
     client = app_client(server, _connect)
     try:
-        view = _start(client, reason, deadline, checkpoint_jobs, exit_when_drained=False)
+        view = _start(
+            client, reason, deadline, checkpoint_jobs, override_reason, exit_when_drained=False
+        )
         view = _follow(client, view, until="drained")
         typer.echo(f"drained: stop the app before {view['expires_at']}")
     finally:
@@ -113,6 +125,7 @@ def _start(
     reason: str,
     deadline: int | None,
     checkpoint_jobs: bool,
+    override_reason: str | None,
     *,
     exit_when_drained: bool,
 ) -> dict[str, Any]:
@@ -125,6 +138,8 @@ def _start(
         body["deadline_s"] = deadline * 60
     if checkpoint_jobs:
         body["long_jobs"] = "checkpoint"
+    if override_reason is not None:
+        body["override_reason"] = override_reason
     view = ask_app(client, "POST", _DRAIN, body)
     typer.echo(f"preparing for restart, deadline {view['deadline_at']}")
     return view

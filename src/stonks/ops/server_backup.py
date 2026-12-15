@@ -34,6 +34,7 @@ class ServerBackup:
 def request_server_backup(
     client: SchedulerApiClient,
     *,
+    reason: str | None = None,
     timeout_seconds: float = 2 * 3600,
     poll_seconds: float = 2.0,
     sleep: Callable[[float], None] = time.sleep,
@@ -43,7 +44,7 @@ def request_server_backup(
     :class:`BackupError` when the job fails, is cancelled or outlasts
     ``timeout_seconds`` (the job keeps running in the server then)."""
     try:
-        job_id = str(client.post("/api/backups", {})["id"])
+        job_id = str(client.post("/api/backups", {"reason": reason} if reason else {})["id"])
         deadline = monotonic() + timeout_seconds
         while True:
             job = client.get(f"/api/jobs/{job_id}")

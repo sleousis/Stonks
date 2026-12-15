@@ -89,6 +89,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "`retirement_choice:{id}:{ask or reminder}`",
     ),
     _p(
+        "app/access_requests.py",
+        "someone asks for trader access, or the answer is no",
+        "system",
+        "info",
+        "default",
+        ("admins", "users"),
+        "`access_request:{id}:{sent at}`, `access_request:{id}:declined`",
+    ),
+    _p(
         "app/assistant.py",
         "the assistant's model is down",
         "system",
@@ -384,6 +393,15 @@ PRODUCERS: tuple[Producer, ...] = (
         ("normal", "high"),
         "owner",
         "`margin:{portfolio}:{level}:{day}`",
+    ),
+    _p(
+        "production/live/unprotected.py",
+        "a live position has no confirmed stop",
+        "risk",
+        "warning",
+        "high",
+        "owner",
+        "`stop_missing:{hash of portfolio, entry and stop}`",
     ),
     _p(
         "production/new_strategy_watch.py",
