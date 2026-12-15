@@ -152,3 +152,19 @@
   color: var(--ink-2);
   font-size: var(--text-sm);
 }
+
+// Above the map while no block is open: the same words as the empty panel, on the page.
+.map-summary {
+  min-width: 0;
+}
+
+.map-summary .panel-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+
+  .to-fix {
+    flex-basis: 100%;
+  }
+}

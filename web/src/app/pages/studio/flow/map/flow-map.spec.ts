@@ -68,6 +68,14 @@ describe('FlowBuild, the map', () => {
     (await nextRequest(controller, '/api/studio/blocks')).flush(CATALOGUE);
     await opening;
     await settle();
+    // The map's code loads on its own: wait for it, as a person would.
+    for (
+      let i = 0;
+      i < 100 && (options.wide ?? true) && !el.querySelector('app-flow-map .lane');
+      i++
+    ) {
+      await settle();
+    }
   }
 
   afterEach(() => {
@@ -178,7 +186,7 @@ describe('FlowBuild, the map', () => {
     expect(el.querySelector('app-flow-map')).toBeNull();
     expect(localStorage.getItem(VIEW_KEY)).toBe('steps');
     button('Map').click();
-    await settle();
+    for (let i = 0; i < 100 && !el.querySelector('app-flow-map .block'); i++) await settle();
     expect(el.querySelector('app-flow-map .block')).not.toBeNull();
     expect(localStorage.getItem(VIEW_KEY)).toBeNull();
   });

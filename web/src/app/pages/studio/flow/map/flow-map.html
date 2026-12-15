@@ -35,6 +35,7 @@
     [style.height.px]="m.height"
     [style.zoom]="zoom()"
     [class.has-lit]="!!lit()"
+    [class.dense]="m.wires.length > 40"
   >
     <svg
       class="wires"
@@ -104,11 +105,9 @@
                     (focus)="pointed.set(n.id)"
                     (blur)="pointed.set(null)"
                   >
-                    <span class="block-top">
-                      <span class="block-name">{{ name(n) }}</span>
-                      <app-block-state [state]="st" [label]="stateWords(n)" />
-                    </span>
+                    <span class="block-name">{{ name(n) }}</span>
                     <span class="block-sentence">{{ sentence(n) }}</span>
+                    <app-block-state class="block-state" [state]="st" [label]="stateWords(n)" />
                     <span class="visually-hidden">{{ reads(n) }}</span>
                     @for (note of notes().get(n.id) ?? []; track $index) {
                       <span class="visually-hidden">{{ note }}</span>
@@ -141,7 +140,7 @@
               class="sells"
               [class.never]="neverSells()"
               [style.left.px]="foot.x - l.x"
-              [style.top.px]="foot.y"
+              [style.top.px]="!readonly() && l.addLabel ? foot.y : l.add.y"
               [style.width.px]="foot.w"
             >
               @if (neverSells()) {

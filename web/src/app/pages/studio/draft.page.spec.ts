@@ -121,6 +121,8 @@ describe('DraftPage', () => {
 
   it('opens a rule draft on its map, with nothing to save (REQ-FLOW-MAP-1)', async () => {
     expect(el.querySelector('h1')?.textContent).toContain('RSI dip buyer');
+    // The map's code loads on its own.
+    for (let i = 0; i < 100 && !el.querySelector('app-flow-map .block'); i++) await settle();
     expect(el.querySelector('app-flow-build app-flow-map .block')).not.toBeNull();
     expect(el.querySelector('app-rule-builder')).toBeNull();
     expect(el.querySelector('.save-state')?.textContent).toContain('Saved');

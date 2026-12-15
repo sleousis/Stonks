@@ -9,14 +9,14 @@
 import type { BlockCatalogue, FlowDocument } from '../../../../api/models';
 import { type Lane, inputsOf, stepLanes } from '../flow-model';
 
-export const NODE_W = 196;
-export const NODE_H = 104;
+export const NODE_W = 184;
+export const NODE_H = 116;
 /** Between two blocks of a column. */
 export const ROW_GAP = 14;
 /** Between two columns of one lane. */
-export const COL_GAP = 40;
+export const COL_GAP = 36;
 /** Inside a lane, on each side. */
-export const LANE_PAD = 20;
+export const LANE_PAD = 16;
 /** Lane names and hints above the blocks, with the wires that pass over a column under them. */
 export const HEAD_H = 92;
 export const ADD_H = 44;
@@ -186,7 +186,8 @@ export function layoutFlow(doc: FlowDocument | null, catalogue: BlockCatalogue |
 function wiresOf(blocks: FlowDocument['blocks'] & object, nodes: readonly MapNode[]): MapWire[] {
   const at = new Map(nodes.map((n) => [n.id, n]));
   const wires: MapWire[] = [];
-  let track = 0;
+  // One track per giver, so the wires of one block run as one line and branch.
+  const tracks = new Map<string, number>();
   for (const block of blocks) {
     const to = at.get(block.id);
     if (!to) continue;
@@ -202,8 +203,9 @@ function wiresOf(blocks: FlowDocument['blocks'] & object, nodes: readonly MapNod
       const over = to.column - from.column > 1;
       let d: string;
       if (over) {
-        // A track of its own above the blocks, up to four apart.
-        const busY = HEAD_H - 10 - (track++ % 4) * 5;
+        // The giver's track above the blocks, up to four apart.
+        if (!tracks.has(from.id)) tracks.set(from.id, tracks.size);
+        const busY = HEAD_H - 10 - ((tracks.get(from.id) ?? 0) % 4) * 5;
         d =
           `M${r1(sx)} ${r1(sy)} C${r1(sx + BEND)} ${r1(sy)} ${r1(sx + BEND)} ${r1(busY)} ${r1(sx + BEND * 2)} ${r1(busY)}` +
           ` L${r1(tx - BEND * 2)} ${r1(busY)} C${r1(tx - BEND)} ${r1(busY)} ${r1(tx - BEND)} ${r1(ty)} ${r1(tx)} ${r1(ty)}`;

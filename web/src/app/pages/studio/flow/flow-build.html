@@ -66,7 +66,13 @@
     <app-flow-head [readonly]="readonly()" />
   </div>
 
-  <div class="build" [class.wide]="wide()" [attr.data-view]="view()">
+  @if (wide() && !panel()) {
+    <div class="map-summary">
+      <ng-container *ngTemplateOutlet="toFix" />
+    </div>
+  }
+
+  <div class="build" [class.wide]="wide() && panel()" [attr.data-view]="view()">
     @if (view() === 'map') {
       @defer (on immediate) {
         <app-flow-map
@@ -95,7 +101,7 @@
       <app-flow-steps [selected]="open()" [readonly]="readonly()" (opened)="openBlock($event)" />
     }
 
-    @if (wide()) {
+    @if (wide() && panel()) {
       <aside class="panel" [attr.aria-label]="'Settings of the step' | t">
         @if (open(); as id) {
           <fieldset class="lock" [disabled]="readonly()">
@@ -135,42 +141,10 @@
             />
           }
         } @else {
-          <div class="panel-empty">
-            <p class="panel-lead">
-              {{
-                view() === 'map'
-                  ? ('Pick a block to change it, or add one with a lane’s Add button.' | t)
-                  : ('Pick a step to change it.' | t)
-              }}
-            </p>
-            @if (editor.blocking().length) {
-              <p class="panel-sub">
-                {{
-                  editor.blocking().length === 1
-                    ? ('1 thing to fix before a test:' | t)
-                    : ('{n} things to fix before a test:' | t: { n: editor.blocking().length })
-                }}
-              </p>
-              <ul class="to-fix">
-                @for (p of editor.blocking(); track $index) {
-                  <li>
-                    @if (p.blocks[0]; as b) {
-                      <button type="button" class="fix-link" (click)="openBlock(b)">
-                        {{ say(p.message) }}
-                      </button>
-                    } @else {
-                      {{ say(p.message) }}
-                    }
-                  </li>
-                }
-              </ul>
-            } @else {
-              <p class="panel-sub ready">{{ 'Every step is set. It is ready to test.' | t }}</p>
-            }
-          </div>
+          <ng-container *ngTemplateOutlet="toFix" />
         }
       </aside>
-    } @else {
+    } @else if (!wide()) {
       <app-sheet [open]="!!open()" labelledBy="block-form-title" (dismiss)="closeBlock()">
         <div class="sheet-form">
           @if (open(); as id) {
@@ -188,3 +162,39 @@
     }
   </div>
 }
+
+<ng-template #toFix>
+  <div class="panel-empty">
+    <p class="panel-lead">
+      {{
+        view() === 'map'
+          ? ('Pick a block to change it, or add one with a lane’s Add button.' | t)
+          : ('Pick a step to change it.' | t)
+      }}
+    </p>
+    @if (editor.blocking().length) {
+      <p class="panel-sub">
+        {{
+          editor.blocking().length === 1
+            ? ('1 thing to fix before a test:' | t)
+            : ('{n} things to fix before a test:' | t: { n: editor.blocking().length })
+        }}
+      </p>
+      <ul class="to-fix">
+        @for (p of editor.blocking(); track $index) {
+          <li>
+            @if (p.blocks[0]; as b) {
+              <button type="button" class="fix-link" (click)="openBlock(b)">
+                {{ say(p.message) }}
+              </button>
+            } @else {
+              {{ say(p.message) }}
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="panel-sub ready">{{ 'Every step is set. It is ready to test.' | t }}</p>
+    }
+  </div>
+</ng-template>

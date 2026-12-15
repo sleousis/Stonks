@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -67,6 +68,7 @@ function typing(target: EventTarget | null): boolean {
   selector: 'app-flow-build',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     TranslatePipe,
     FlowSteps,
     FlowHead,
@@ -109,6 +111,10 @@ export class FlowBuild {
     const id = this.selected();
     return id && this.editor.document()?.blocks?.some((b) => b.id === id) ? id : null;
   });
+  /** Beside the steps the panel always stands; beside the map only while it has a block or a list. */
+  protected readonly panel = computed(
+    () => this.view() === 'steps' || !!this.open() || !!this.adding(),
+  );
   protected readonly leftOut = computed(() => this.editor.flow()?.left_out ?? []);
 
   /** The lane whose Add list is open beside the map. */
@@ -159,7 +165,9 @@ export class FlowBuild {
   }
 
   private focusBlock(id: string | null): void {
-    if (this.view() === 'map') this.mapView()?.focusBlock(id);
+    // The steps stand in for a map whose code could not load.
+    const map = this.view() === 'map' ? this.mapView() : undefined;
+    if (map) map.focusBlock(id);
     else this.steps()?.focusRow(id);
   }
 
