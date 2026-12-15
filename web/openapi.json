@@ -117626,6 +117626,14 @@
       "status": 409
     },
     {
+      "action": "Write in words where the key is kept, never the key itself.",
+      "code": "looks_like_a_key",
+      "generic": false,
+      "meaning": "The text looks like a key, and only a place may be saved.",
+      "refusal": false,
+      "status": 422
+    },
+    {
       "action": "Check the API reference for the right method.",
       "code": "method_not_allowed",
       "generic": true,

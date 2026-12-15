@@ -167,6 +167,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Pick another name."),
     _E("timezone_unknown", 422, "The time zone is not one Stonks knows.",
        "Pick a time zone from the list."),
+    _E("looks_like_a_key", 422, "The text looks like a key, and only a place may be saved.",
+       "Write in words where the key is kept, never the key itself."),
     _E("email_unavailable", 409, "The server cannot send email now.",
        "Ask your admin to set up email."),
     _E("last_admin", 409, "You are the last admin, so this account cannot be deleted.",

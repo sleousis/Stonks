@@ -1143,6 +1143,7 @@ it leaves a `request.refused` row in the audit log.
 | `link_used` | 400 | This link was already used. | Sign in, or ask for a new link. |
 | `live_portfolio` | 409 | A portfolio still trades real money. | Move each portfolio named in blockers off a live stage first. Audited. |
 | `locked` | 409 | Your admin fixed the model for all chats. | Ask your admin if you need another model. |
+| `looks_like_a_key` | 422 | The text looks like a key, and only a place may be saved. | Write in words where the key is kept, never the key itself. |
 | `method_not_allowed` | 405 | This path does not take this method. | Check the API reference for the right method. |
 | `mfa_locked` | 403 | Too many wrong codes. Codes are off for this account. | Ask an admin to reset your second factor. |
 | `mfa_required` | 401 | Signing in needs your second factor. | Enter the code from your authenticator app, or set one up. |
