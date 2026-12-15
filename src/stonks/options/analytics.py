@@ -21,6 +21,7 @@ from typing import Literal
 
 from stonks.core.options import OptionContract
 from stonks.options.chain import ChainSnapshot, OptionQuote
+from stonks.options.data.quality import quote_flag
 from stonks.options.market import PricingMarket, market_or_flat
 from stonks.options.pricing import (
     Greeks,
@@ -94,6 +95,12 @@ def analyze(
     )
     # some vendors send 0 for a vol they could not work out: that is no vol
     iv = quote.iv if quote.iv is not None and math.isfinite(quote.iv) and quote.iv > 0 else None
+    # a crossed, one-sided or below-intrinsic market is never solved for a
+    # vol (REQ-ADV-OPTDATA-11); the vendor's own vol is still the vendor's
+    flag = quote_flag(contract, quote.bid, quote.ask, spot)
+    if iv is None and flag is not None:
+        reason: IvReason = "below_intrinsic" if flag == "below_intrinsic" else "no_two_sided_quote"
+        return QuoteAnalytics(None, None, mark, reason)
     if iv is None and mark is not None:
         iv = model.implied_vol(base, mark)
     if iv is None:

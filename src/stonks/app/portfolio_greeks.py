@@ -34,7 +34,7 @@ from stonks.core.options import OptionContract, is_option_id, parse_contract_id
 from stonks.fx import FxRates, load_fx_rates
 from stonks.options.analytics import analyze, risk_view
 from stonks.options.dividends import KnownDividendForecast
-from stonks.options.market import PricingMarket
+from stonks.options.market import PricingMarket, pricing_note
 from stonks.options.rates import TreasuryRateCurve
 from stonks.options.risk import PortfolioGreeks, position_greeks
 from stonks.options.store import OptionStore
@@ -77,6 +77,11 @@ class PortfolioGreeksView(BookStamped, GreeksFigures):
     )
     unknown: list[str] = Field(
         description="Positions left out: no price, no quote, no usable vol or no FX rate."
+    )
+    pricing_note: str | None = Field(
+        default=None,
+        description="One line when the options are priced at the flat fallback rate because "
+        "no recent Treasury yields are stored (REQ-ADV-OPTPRICE-11).",
     )
 
 
@@ -162,6 +167,7 @@ class PortfolioGreeksService:
             oldest_quote=min(quoted.days.values(), default=None),
             by_underlying=_by_underlying(sums, held),
             unknown=sorted(unknown),
+            pricing_note=pricing_note(market, as_of) if options else None,
             **_figures(total),
         )
 

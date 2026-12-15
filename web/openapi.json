@@ -17675,7 +17675,7 @@
         "type": "object"
       },
       "IngestQualityView": {
-        "description": "A bar run's quality summary (``ingest_runs.quality_json``,\nREQ-DATA-ING-9): what was checked, set aside and warned about, and which\ntickers a fallback supplier served.",
+        "description": "A run's quality summary (``ingest_runs.quality_json``,\nREQ-DATA-ING-9): what was checked, set aside and warned about, and which\ntickers a fallback supplier served. An option run fills the quote counts.",
         "properties": {
           "bars_checked": {
             "default": 0,
@@ -17685,6 +17685,16 @@
           "bars_quarantined": {
             "default": 0,
             "title": "Bars Quarantined",
+            "type": "integer"
+          },
+          "quotes_checked": {
+            "default": 0,
+            "title": "Quotes Checked",
+            "type": "integer"
+          },
+          "quotes_flagged": {
+            "default": 0,
+            "title": "Quotes Flagged",
             "type": "integer"
           },
           "reasons": {
@@ -17819,6 +17829,17 @@
                 "type": "null"
               }
             ]
+          },
+          "rows_written": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows Written"
           },
           "source": {
             "title": "Source",
@@ -27706,6 +27727,17 @@
             "title": "Models",
             "type": "array"
           },
+          "pricing_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Note"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/OptionChainRow"
@@ -27724,9 +27756,19 @@
             ],
             "title": "Spot"
           },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
           "synthetic": {
             "title": "Synthetic",
             "type": "boolean"
+          },
+          "trading_days_old": {
+            "default": 0,
+            "title": "Trading Days Old",
+            "type": "integer"
           },
           "underlying": {
             "title": "Underlying",
@@ -28041,9 +28083,25 @@
             "title": "Points",
             "type": "array"
           },
+          "pricing_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Note"
+          },
           "spot": {
             "title": "Spot",
             "type": "number"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "stress": {
             "anyOf": [
@@ -28062,6 +28120,11 @@
           "synthetic": {
             "title": "Synthetic",
             "type": "boolean"
+          },
+          "trading_days_old": {
+            "default": 0,
+            "title": "Trading Days Old",
+            "type": "integer"
           },
           "underlying": {
             "title": "Underlying",
@@ -28469,6 +28532,22 @@
             "title": "Equity",
             "type": "array"
           },
+          "evidence": {
+            "default": false,
+            "title": "Evidence",
+            "type": "boolean"
+          },
+          "evidence_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Note"
+          },
           "fills": {
             "title": "Fills",
             "type": "integer"
@@ -28494,6 +28573,16 @@
               }
             ],
             "title": "Max Drawdown"
+          },
+          "min_real_quote_days": {
+            "default": 0,
+            "title": "Min Real Quote Days",
+            "type": "integer"
+          },
+          "real_quote_days": {
+            "default": 0,
+            "title": "Real Quote Days",
+            "type": "integer"
           },
           "rejected": {
             "title": "Rejected",
@@ -35756,6 +35845,18 @@
           "portfolio_id": {
             "title": "Portfolio Id",
             "type": "string"
+          },
+          "pricing_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line when the options are priced at the flat fallback rate because no recent Treasury yields are stored (REQ-ADV-OPTPRICE-11).",
+            "title": "Pricing Note"
           },
           "theta": {
             "description": "Gain from one more calendar day (usually negative).",

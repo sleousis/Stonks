@@ -5,6 +5,7 @@ Mounted by :mod:`stonks.cli`."""
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Any
 
 import typer
@@ -41,22 +42,52 @@ def ingest(
     """Fetch end-of-day option chains into the lake (EODHD needs its
     Marketplace options subscription)."""
     from stonks.cli import _build_source, _open_lake, _settings
+    from stonks.options.data.budget import (
+        METERED_SOURCES,
+        estimate_calls,
+        options_budget,
+        request_cost,
+        store_spent,
+    )
     from stonks.options.ingest import ingest_option_quotes
+    from stonks.store.state import SqliteState
 
     first, last = parse_day(since or None, "--since"), parse_day(until or None, "--until")
     settings = _settings()
     source = _build_source(settings, source_id)
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        result = ingest_option_quotes(
-            source,
-            lake,
-            split_csv(underlyings),
-            since=first,
-            until=last,
-            max_expiry_days=max_expiry_days,
-            strike_band=strike_band,
+    names = split_csv(underlyings)
+    metered = source.source_id in METERED_SOURCES
+    with SqliteState(settings.state.path) if metered else nullcontext() as state:
+        # the backfill's daily allowance meters this run too (REQ-ADV-OPTDATA-15)
+        budget = options_budget(settings, source, state) if metered else None
+        with _open_lake(settings.lake.path) as lake:
+            lake.migrate()
+            try:
+                result = ingest_option_quotes(
+                    source,
+                    lake,
+                    names,
+                    since=first,
+                    until=last,
+                    max_expiry_days=max_expiry_days,
+                    strike_band=strike_band,
+                    budget=budget,
+                    calls_needed=estimate_calls(
+                        len(names),
+                        first,
+                        last,
+                        cost_per_request=request_cost(settings, source.source_id),
+                    ),
+                )
+            finally:
+                if budget is not None:
+                    store_spent(budget, state)
+    if result.refused:
+        _console().print(
+            f"[yellow]options ingest #{result.run_id} did not start: "
+            f"{next(iter(result.failed.values()), '')}[/yellow]"
         )
+        raise typer.Exit(1)
     _console().print(
         f"options ingest #{result.run_id}: {result.status}, {result.rows} quotes, "
         f"ok {len(result.ok)}, failed {len(result.failed)}"
@@ -74,6 +105,13 @@ def chain(
     """One day's chain with our implied vol and Greeks."""
     from stonks.cli import _open_lake, _settings
     from stonks.options.analytics import IV_REASON_TEXT, analyze, shown_iv
+    from stonks.options.data.freshness import (
+        STALE_AFTER_TRADING_DAYS,
+        market_today,
+        trading_days_since,
+    )
+    from stonks.options.market import PricingMarket, pricing_note
+    from stonks.options.rates import TreasuryRateCurve
     from stonks.options.store import OptionStore
 
     day = require_day(as_of, "--as-of")
@@ -81,13 +119,14 @@ def chain(
     settings = _settings()
     with _open_lake(settings.lake.path) as lake:
         snap = OptionStore(lake).chain(underlying, day)
+        market = PricingMarket(TreasuryRateCurve.from_lake(lake))
     table = Table(title=f"{underlying} {as_of} (spot {snap.spot})")
     for col in ("contract", "bid", "ask", "iv", "delta", "gamma", "vega/pt", "theta/day"):
         table.add_column(col)
     for q in snap:
         if want is not None and q.contract.expiry != want:
             continue
-        a = analyze(q, snap.spot)
+        a = analyze(q, snap.spot, market=market)
         g = a.greeks
 
         def f(x: Any, fmt: str = ".2f") -> str:
@@ -106,6 +145,62 @@ def chain(
             f(g.theta_per_day if g else None, ".3f"),
         )
     _console().print(table)
+    old = trading_days_since(day, market_today())
+    if snap.quotes and old > STALE_AFTER_TRADING_DAYS:
+        _console().print(f"[yellow]Stale: quotes from {day}, {old} trading days ago.[/yellow]")
+    note = pricing_note(market, day) if snap.quotes else None
+    if note is not None:
+        _console().print(f"[yellow]{note}[/yellow]")
+
+
+@app.command("iv-history")
+def iv_history(
+    underlying: str = typer.Argument(..., help="e.g. AAPL.US"),
+    as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD; latest when unset"),
+    lookback: int = typer.Option(365, "--lookback", min=20, help="calendar days"),
+) -> None:
+    """At-the-money implied vol by expiry bucket, with IV rank and IV
+    percentile over the lookback (REQ-ADV-OPTDATA-10)."""
+    from stonks.cli import _open_lake, _settings
+    from stonks.options.data.freshness import market_today
+    from stonks.options.data.iv_history import BUCKETS, IvHistoryStore
+
+    day = parse_day(as_of, "--as-of") or market_today()
+    settings = _settings()
+    with _open_lake(settings.lake.path) as lake:
+        store = IvHistoryStore(lake)
+        stats = [
+            store.stats(underlying, day, bucket_days=b, lookback_days=lookback) for b in BUCKETS
+        ]
+    found = [s for s in stats if s is not None]
+    if not found:
+        raise typer.BadParameter(f"no implied vol history for {underlying} on or before {day}")
+    table = Table(title=f"{underlying}: at-the-money implied vol, {lookback} day lookback")
+    for col in (
+        "days to expiry",
+        "as of",
+        "vol",
+        "IV rank",
+        "IV percentile",
+        "low",
+        "high",
+        "days",
+    ):
+        table.add_column(col, justify="right")
+    for s in found:
+        table.add_row(
+            str(s.bucket_days),
+            str(s.as_of),
+            f"{s.iv:.1%}",
+            "" if s.rank is None else f"{s.rank:.0f}",
+            "" if s.percentile is None else f"{s.percentile:.0f}",
+            f"{s.low:.1%}",
+            f"{s.high:.1%}",
+            str(s.days),
+        )
+    _console().print(table)
+    if any(s.rank is None for s in found):
+        _console().print("IV rank and IV percentile need 20 days of history.")
 
 
 @app.command("strategies")
@@ -135,6 +230,7 @@ def backtest(
         OptionsBacktester,
     )
     from stonks.cli import _open_lake, _settings
+    from stonks.options.data.evidence import check_evidence
     from stonks.options.strategies import resolve_option_strategy
     from stonks.options.validation import OptionValidationSettings, validate_option_strategy
 
@@ -147,6 +243,9 @@ def backtest(
     tickers = split_csv(underlyings)
     with _open_lake(settings.lake.path) as lake:
         data = OptionMarketData.from_lake(lake, tickers, first, last)
+        proof = check_evidence(
+            lake, tickers, first, last, minimum=OptionValidationSettings().min_real_quote_days
+        )
     config = OptionsBacktestConfig(start=first, end=last, underlyings=tickers, initial_cash=cash)
     result = OptionsBacktester(cls(), data, config).run()
     r = result.report
@@ -155,6 +254,8 @@ def backtest(
         f"(1 trial), max drawdown {r.max_drawdown:.2%}, {result.n_fills} fills, "
         f"{len(result.rejections)} rejected"
     )
+    if proof.note is not None:
+        _console().print(f"[yellow]{proof.note}[/yellow]")
     if validate:
         for report in validate_option_strategy(
             cls, None, data, config, OptionValidationSettings(n_trials=trials)

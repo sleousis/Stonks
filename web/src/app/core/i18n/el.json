@@ -9844,5 +9844,8 @@
   "Open orders cancelled": "Ακυρώθηκαν οι ανοιχτές εντολές",
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
-  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα"
+  "Not evidence yet: this window holds {days} days of real option quotes, and a result needs {min}. Chain history is only collected from now on.": "Δεν αποτελεί ακόμη τεκμήριο: αυτό το διάστημα έχει {days} ημέρες πραγματικών τιμών δικαιωμάτων, ενώ ένα αποτέλεσμα χρειάζεται {min}. Το ιστορικό των αλυσίδων συλλέγεται μόνο από εδώ και πέρα.",
+  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
+  "These quotes are from {date}, {n} trading days ago. Prices may have moved since.": "Αυτές οι τιμές είναι από {date}, πριν από {n} ημέρες συναλλαγών. Οι τιμές μπορεί να έχουν αλλάξει από τότε.",
+  "Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.": "Οι μεταβλητότητες και τα Greeks εδώ χρησιμοποιούν σταθερό επιτόκιο: δεν υπάρχουν αποθηκευμένες πρόσφατες αποδόσεις αμερικανικών κρατικών ομολόγων."
 }
