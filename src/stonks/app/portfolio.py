@@ -333,6 +333,13 @@ class TradingModeView(BookStamped):
     is_default: bool = Field(
         default=False, description="The portfolio reads use when no portfolio_id is sent."
     )
+    last_sync_at: UtcText | None = Field(
+        default=None,
+        description="When its broker connection last synced. Null: no connection.",
+    )
+    last_sync_status: Literal["ok", "partial", "error"] | None = Field(
+        default=None, description="How that sync ended. Null: no connection or no sync yet."
+    )
 
 
 class PortfolioSummaryView(BookStamped):
@@ -584,6 +591,7 @@ class PortfolioService:
         out: list[TradingModeView] = []
         stamps = BookStamps(state, self._ctx.settings)
         default_id = _default_book(books)
+        syncs = _last_syncs(state, [p.broker_connection_id for p in books])
         for p in books:
             stage = stages.get(p.id, DEFAULT_STAGE)
             trading, broker, detail = _trading(self._ctx.settings, p.id, p.kind, stage)
@@ -596,6 +604,7 @@ class PortfolioService:
                     broker=broker,
                     detail=detail,
                     is_default=p.id == default_id,
+                    **syncs.get(p.broker_connection_id or "", {}),
                     **stamps.get(p.id).fields(),
                 )
             )
@@ -1065,6 +1074,19 @@ def _trading(
             "mirrors a broker account through its connection (read-only sync)",
         )
     return "paper", "simulated", "simulated fills on the Stonks ledger"
+
+
+def _last_syncs(state: Any, connection_ids: Sequence[str | None]) -> dict[str, dict[str, Any]]:
+    """The last sync of each broker connection (CHAT-GRND-20)."""
+    ids = sorted({c for c in connection_ids if c})
+    if not ids:
+        return {}
+    marks = ", ".join("?" for _ in ids)
+    rows = state.sql(
+        f"SELECT id, last_sync_at, last_sync_status FROM broker_connections WHERE id IN ({marks})",
+        ids,
+    )
+    return {r[0]: {"last_sync_at": r[1], "last_sync_status": r[2]} for r in rows}
 
 
 def _default_book(books: Sequence[AccountPortfolio]) -> str | None:

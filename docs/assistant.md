@@ -92,6 +92,50 @@ flowchart LR
 - Asked to improve a Python strategy, the assistant tunes that strategy's
   own class in the lab. It does not rewrite it as a simpler rule draft.
 
+## Checked numbers
+
+After each answer Stonks checks its figures against the tool results of
+that turn.
+
+- A figure a tool returned gets a small dot. The dot names the tool, what
+  it was about (a ticker or a portfolio) and when the data was true, and
+  opens that tool's card.
+- A figure no tool returned is underlined and says "Unverified". A money or
+  return figure the model worked out itself says "Not from Stonks data". A
+  total that adds a PAPER and a LIVE book says they are kept apart.
+- A count read from a list that was cut short is never taken as checked.
+- Dates and named events that no tool or message in the turn holds say
+  "From model memory, not checked". So do years after the model's training
+  cutoff.
+- An answer opens with a short warning when its prices are older than the
+  last market close ("Prices as of 10 Dec close, 2 sessions old") or when
+  the broker sync is old or failed.
+- Ask about a past day (for example "my book on 2025-06-30") and every tool
+  that can answer for that day gets it. The answer opens with "As known on
+  30 Jun", and the "About this answer" list names the tools that could only
+  use today's data.
+- Backtest results carry "Backtest, not a promise" and forecasts "Model
+  forecast".
+- Figures written as 1.234,56 or 12,5 % are read as well as 1,234.56.
+- A figure marked "Not from Stonks data" offers "Compute it". It asks the
+  assistant to work the figure out with `compute_figure`, which does the sum
+  in Stonks over values a tool returned in that turn.
+- When more than a third of the numbers are not checked, the answer opens
+  with "Most numbers here are not checked against Stonks data".
+- A figure of a ticker with prices set aside by the data checks, or of a lab
+  run whose data check found a gap, says "Data quality issue" with the
+  reason, and "See why" opens the list of set-aside prices.
+- Figures in different currencies are never added up. A figure written with
+  the wrong currency, or with none while the answer mixes currencies, is
+  flagged.
+- A backtest or lab answer says whether its test window starts after the
+  model's training cutoff. A window that starts before it is not clean
+  evidence, because the model may remember those prices. A research session
+  started from the chat uses the chat's model and its cutoff.
+- Figures from a broker-synced portfolio state the last sync time. A sync
+  that failed, or that is older than the last market close, opens the
+  answer with a warning.
+
 ## Never stuck
 
 Every model call has three time limits: to connect, to the first token, and
@@ -107,6 +151,38 @@ failed switch says why in plain words. A slow load is never cut off: on a
 busy disk a large model can take minutes, and the load goes on until it is
 done. See
 [operations.md](operations.md#model-switching) for every failure case.
+
+When a load runs out of memory while another program (a game, for example)
+holds GPU memory, the chat says "The GPU is busy with another program" and
+counts down to one more try. No other model loads into the full GPU before
+then. This needs `nvidia-smi` on the machine that runs the model server, and
+a model server on the same machine as Stonks. A chat whose model was removed
+from the server answers with the default model and says so.
+
+A busy data store during a tool call is tried once more after half a
+second. If it is still busy, the tool row says "Data store busy, try again"
+and the answer goes on.
+
+When you come back to a chat, one short line for each thing that happened
+since you last looked sits where you left: an answer that finished or
+failed, a suggested order that expired or was approved or rejected
+elsewhere, a lab run the chat started that ended, and a trading halt that
+covers you. The chat counts as seen while it is open in a visible tab.
+
+## Languages
+
+- The console, the chat included, is in English and Greek. Each person
+  picks one in Profile (owner decision QUAL10).
+- The model answers in the language you write in, whatever the console
+  language. Tickers, tool names and figures stay as they are.
+- An answer in another language than the console's carries a `lang`
+  attribute when the chat can tell the language, so a screen reader reads
+  it with the right voice. It tells only clear cases: Greek, Japanese,
+  Korean, Chinese, Thai, Hebrew, Armenian and Georgian by their script, and
+  English by its common words.
+- The chat's own words, cards and widget titles follow the console
+  language. Tool labels come from the server catalogue and stay in
+  English.
 
 ## Your data
 

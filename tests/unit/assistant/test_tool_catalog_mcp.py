@@ -43,7 +43,7 @@ def test_the_default_request_carries_about_twenty_schemas_and_its_token_cost_is_
     specs = default + list(catalog.meta_specs())
     assert len(specs) <= catalog.DEFAULT_SCHEMA_CAP
     tokens = _schema_tokens(specs)
-    # measured 2026-12-15: about 3,900 tokens. The cap leaves some room, not a free pass
+    # measured 2026-12-15: about 4,100 tokens. The cap leaves some room, not a free pass
     assert 1000 < tokens <= catalog.DEFAULT_SCHEMA_TOKENS
 
 

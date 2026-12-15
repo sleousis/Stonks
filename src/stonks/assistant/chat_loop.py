@@ -30,11 +30,21 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from typing import Any
 
 import anyio
+from anyio import to_thread
 
-from stonks.assistant import catalog, honesty, widgets
+from stonks.assistant import catalog, compute, honesty, widgets
+from stonks.assistant.chat_grounding import (
+    ToolData,
+    asked_date,
+    build_grounding,
+    grounding_metrics,
+    known_values,
+    timed_out,
+)
 from stonks.assistant.chat_store import ChatStore, MessageRow
 from stonks.assistant.context import estimate_tokens, fit_history, shorten, tools_tokens
 from stonks.assistant.errors import ModelTimeout
@@ -56,6 +66,7 @@ from stonks.assistant.prompt import PROMPT_VERSION, chat_system_prompt
 from stonks.assistant.settings import AssistantConfig
 from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
 from stonks.logging import get_logger
+from stonks.store.busy import is_lock_busy
 
 _log = get_logger("stonks.assistant.chat_loop")
 
@@ -72,6 +83,9 @@ TakeSteered = Callable[[int | None], list[int]]
 #: ``(tool_call_id, tool) -> refusal``: counts one write against the person's
 #: write rate (the envelope's freeze), or refuses it. None means go ahead.
 WriteCheck = Callable[[str, str], str | None]
+#: ``(tool, arguments) -> preview``: the server's lines (and job estimate) for
+#: a confirm card, or None to show the arguments (CHAT-GENUI-15, 21).
+ConfirmDetails = Callable[[str, dict[str, Any]], dict[str, Any] | None]
 WRITE_CHECK_FAILED = "Not run: the safety check failed, so nothing was changed."
 
 CANCELLED = {"ok": False, "error": "cancelled"}
@@ -110,14 +124,26 @@ USAGE_EVERY_SECONDS = 1.0
 PROGRESS_EVERY_SECONDS = 1.0
 #: Characters per token for the live estimate (the exact count comes at the end).
 CHARS_PER_TOKEN = 4
+#: Words of a held database lock in a tool error: SQLite's own, DuckDB's
+#: single writer, and the API's lake_busy and state_busy answers (CHAT-FAIL-21).
 BUSY_MARKERS = (
     "database is locked",
+    "database table is locked",
     "write-write conflict",
     "write conflict",
     "could not set lock",
+    "busy with another write",
 )
+#: A busy store is tried once more after this wait (CHAT-FAIL-21).
+BUSY_BACKOFF_SECONDS = 0.5
+#: The card's reason for a store that stayed busy: the console says
+#: "Data store busy, try again" (C-TOOL-7).
+STORE_BUSY_REASON = "store_busy"
 
 META_TOOLS = catalog.META_TOOLS
+#: The grounding check's budget once the answer is written (a cold exchange
+#: calendar takes about 3.5 s to load once per process).
+GROUNDING_SECONDS = 8.0
 
 
 class SessionRevoked(RuntimeError):
@@ -126,6 +152,19 @@ class SessionRevoked(RuntimeError):
 
 class TurnDeadline(RuntimeError):
     """The turn passed its deadline."""
+
+
+def _partial_hint(widget: dict[str, Any] | None) -> str | None:
+    """Tell the model the person sees only part of a long list (CHAT-GENUI-5)."""
+    if widget is None:
+        return None
+    shown, total = widget.get("shownRows"), widget.get("totalRows")
+    if not isinstance(shown, int) or not isinstance(total, int) or total <= shown:
+        return None
+    return (
+        f"The person sees this list as a table showing {shown} of {total} rows, so the list"
+        " on screen is partial. Say so when you refer to it, and do not say they can see every row."
+    )
 
 
 @dataclass
@@ -154,6 +193,9 @@ class TurnInput:
     carried: dict[str, Any] | None = None
     #: Tools the person allowed for the rest of this chat ("don't ask again").
     allowed_tools: frozenset[str] = frozenset()
+    #: The portfolio the chat is pinned to (CHAT-CONV-16): a tool call that
+    #: takes a portfolio id and names none gets this one.
+    portfolio_id: str | None = None
 
 
 @dataclass
@@ -204,6 +246,10 @@ class TurnState:
     usage: dict[str, Any] | None = None
     #: The prompt tokens of the last model call (context use).
     last_prompt_tokens: int = 0
+    #: Read calls of the turn and the as_of each used (CHAT-GRND-9).
+    pit: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    #: The grounding check's turn columns (admin metrics), once it ran.
+    grounding_metrics: dict[str, Any] = field(default_factory=dict[str, Any])
 
     def carry(self) -> dict[str, Any]:
         """What the second half of a paused turn must still know, as plain
@@ -216,6 +262,7 @@ class TurnState:
             "changes": self.changes,
             "not_checked": self.not_checked,
             "draft_ids": self.draft_ids,
+            "pit": self.pit,
         }
 
     @classmethod
@@ -228,6 +275,7 @@ class TurnState:
             changes=list(c.get("changes", [])),
             not_checked=list(c.get("not_checked", [])),
             draft_ids=list(c.get("draft_ids", [])),
+            pit=list(c.get("pit", [])),
         )
 
 
@@ -258,10 +306,11 @@ class ChatTurn:
         context_tokens: int | None = None,
         vision: bool = False,
         images_for: Callable[[MessageRow], tuple[list[str], tuple[bytes, ...]]] | None = None,
-        suggest: Callable[[str, str, int | None], dict[str, Any] | None] | None = None,
+        suggest: Callable[[str, str, int | None, list[str]], dict[str, Any] | None] | None = None,
         write_check: WriteCheck | None = None,
         model_loaded: ModelLoaded | None = None,
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
+        confirm_details: ConfirmDetails | None = None,
     ) -> None:
         self.input = turn
         self.state = TurnState.start(turn.parent_id, turn.carried)
@@ -291,6 +340,7 @@ class ChatTurn:
         self._images_for = images_for
         self._suggest = suggest
         self._write_check = write_check
+        self._confirm_details = confirm_details
         #: Which assistant message made each tool call (its tool metas go there).
         self._call_parent: dict[str, int] = {}
         #: Asked once when the first byte is slow; the model's own probe by default.
@@ -312,6 +362,8 @@ class ChatTurn:
         self._call_chars = 0
         self._call_first: float | None = None
         self._usage_at: float | None = None
+        #: The past day the person asks about, if any (CHAT-GRND-9).
+        self._asked_on: date | None = None
 
     # ---- emitting ---------------------------------------------------------------
 
@@ -331,6 +383,7 @@ class ChatTurn:
             _log.warning("assistant.tools_failed", error=type(exc).__name__)
             all_infos = {}
         self._all_infos = all_infos
+        self._asked_on = self._asked_date()
         if self.input.resume is not None:
             await self._resume(all_infos)
             if self.state.ending:
@@ -360,6 +413,8 @@ class ChatTurn:
                 self.emit("step_finished", {"stepName": name})
                 continue
             self._finish_answer(turn)
+            if self.state.ending == "answered":
+                await self._ground()
             self.emit("step_finished", {"stepName": name})
             return self.state
         # out of steps: one last call with no tools for a summary
@@ -809,14 +864,136 @@ class ChatTurn:
             turn = None
         if turn is not None:
             self._close_text(status="complete")
+            await self._ground()
         self.state.ending = ending
+
+    # ---- grounding (CHAT-GRND) -----------------------------------------------------
+
+    def _asked_date(self) -> date | None:
+        """The past day the person's message asks about (CHAT-GRND-9)."""
+        mid = self.input.user_message_id
+        row = self._store.message(mid) if mid is not None else None
+        if row is None or row.role != "user":
+            return None
+        today = datetime.fromtimestamp(self._wall_ms() / 1000, UTC).date()
+        return asked_date(row.content, today)
+
+    def _pit_arguments(self, info: ToolInfo, arguments: dict[str, Any]) -> None:
+        """A question about a past day passes that day as ``as_of`` to every
+        read tool that takes one, and records which tools could not
+        (CHAT-GRND-9)."""
+        props = info.parameters.get("properties") or {}
+        takes = isinstance(props, dict) and "as_of" in props
+        if self._asked_on is not None and takes and not arguments.get("as_of"):
+            arguments["as_of"] = self._asked_on.isoformat()
+        used = arguments.get("as_of") if takes else None
+        self.state.pit.append(
+            {"tool": info.name, "label": _label(info.name), "asOf": str(used) if used else None}
+        )
+
+    def _turn_data(self) -> tuple[list[ToolData], list[str]]:
+        """The tool rows the model saw in this turn (and the first half of a
+        paused one), with their arguments, and the person's messages."""
+        ids = {self.input.turn_id}
+        current: str | None = self.input.turn_id
+        for _ in range(8):
+            row = self._store.turn(current) if current else None
+            current = row.parent_turn_id if row is not None else None
+            if not current or current in ids:
+                break
+            ids.add(current)
+        path = [
+            m
+            for m in self._store.path(self.input.conversation_id, self.state.leaf_id)
+            if m.turn_id in ids
+        ]
+        arguments = {c.id: c.arguments for m in path for c in m.tool_calls}
+        tools: list[ToolData] = []
+        for m in path:
+            if m.role != "tool" or not m.tool_call_id:
+                continue
+            try:
+                content: Any = json.loads(m.content)
+            except ValueError:
+                content = m.content
+            if isinstance(content, dict) and content.get("ok") is False:  # pyright: ignore[reportUnknownMemberType]
+                continue
+            tools.append(
+                ToolData(
+                    m.tool_call_id,
+                    m.tool_name or "",
+                    dict(arguments.get(m.tool_call_id) or {}),
+                    content,
+                )
+            )
+        users = [m.content for m in path if m.role == "user"]
+        return tools, users
+
+    def _model_cutoff(self) -> date | None:
+        if self._cfg.model_cutoff is not None:
+            return self._cfg.model_cutoff
+        spec = self._cfg.find(getattr(self._model, "name", "") or "") or self._cfg.default_spec
+        return spec.cutoff
+
+    async def _ground(self) -> None:
+        """Check the answer's figures, dates and data age, and send the
+        ``stonks.grounding`` event the console marks them with. A check that
+        fails or runs long sends ``timed_out``: every figure then reads as
+        not checked. Never breaks the turn."""
+        s = self.state
+        mid = s.text_message_id
+        if mid is None:
+            return
+        stored = self._store.message(mid)
+        text = stored.content if stored is not None else s.text
+        if not text.strip():
+            return
+        try:
+            tools, users = self._turn_data()
+            now = datetime.fromtimestamp(self._wall_ms() / 1000, UTC)
+            cutoff = self._model_cutoff()
+
+            def check() -> dict[str, Any]:
+                return build_grounding(
+                    text,
+                    tools,
+                    message_id=mid,
+                    now=now,
+                    user_texts=users,
+                    settings=self._cfg.grounding,
+                    model_cutoff=cutoff,
+                    asked_on=self._asked_on,
+                    pit=s.pit,
+                    not_checked=s.not_checked,
+                )
+
+            with anyio.fail_after(GROUNDING_SECONDS):
+                value = await to_thread.run_sync(check, abandon_on_cancel=True)
+        except Exception as exc:
+            _log.warning("assistant.grounding_failed", error=type(exc).__name__)
+            value = timed_out(mid)
+        s.grounding_metrics = grounding_metrics(value)
+        self._store.update_message(mid, meta={"grounding": value})
+        self.emit("grounding", value)
 
     # ---- tools -----------------------------------------------------------------
 
     def _research_only(self) -> bool:
         return bool(self._gate.research_only or self.input.research_only)
 
-    def _not_offered(self, name: str) -> str:
+    def _recent_run_id(self) -> str | None:
+        """The run id of the latest result in this turn, so a registry
+        refusal links the run the person just saw (CHAT-GENUI-14)."""
+        for p in reversed(self.state.tool_payloads):
+            result = p.get("result")
+            if isinstance(result, dict):
+                inner: Any = result.get("job")  # pyright: ignore[reportUnknownMemberType]
+                for source in (result, inner):  # pyright: ignore[reportUnknownVariableType]
+                    if isinstance(source, dict) and source.get("run_id"):  # pyright: ignore[reportUnknownMemberType]
+                        return str(source["run_id"])  # pyright: ignore[reportUnknownArgumentType]
+        return None
+
+    def _not_offered(self, name: str, arguments: dict[str, Any] | None = None) -> str:
         """The refusal for a tool this step does not offer, with the reason
         and what turns it on (find_tools and the refusal agree)."""
         conv = self._store.get(self.input.owner_id, self.input.conversation_id)
@@ -841,8 +1018,15 @@ class ChatTurn:
             research_only=self._research_only(),
             known=hidden is not None,
             read_only=hidden is None or hidden.read_only,
+            arguments=self._with_run_id(arguments or {}),
         )
         return NOT_RUN + why
+
+    def _with_run_id(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        if arguments.get("run_id"):
+            return arguments
+        run_id = self._recent_run_id()
+        return {**arguments, "run_id": run_id} if run_id else arguments
 
     def _offered(self, infos: dict[str, ToolInfo]) -> dict[str, ToolInfo]:
         if self._offered_fn is not None:
@@ -909,6 +1093,8 @@ class ChatTurn:
             return ToolOutcome(ok=True, content=content)
         if name == catalog.SEARCH_CHATS:
             return ToolOutcome(ok=True, content=self._search_chats(str(args.get("query", ""))))
+        if name == compute.COMPUTE_TOOL:
+            return self._compute(args)
         if name == "find_tools":
             found = catalog.find_tools(
                 str(args.get("query", "")),
@@ -928,6 +1114,39 @@ class ChatTurn:
                 ]
             },
         )
+
+    def _compute(self, args: dict[str, Any]) -> ToolOutcome:
+        """``compute_figure``: the sum in Stonks code, over inputs this
+        turn's tool data or the person's messages hold (CHAT-GRND-15)."""
+        kind = str(args.get("kind", ""))
+        raw = args.get("inputs")
+        inputs: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}  # pyright: ignore[reportUnknownArgumentType]
+        try:
+            result = compute.compute(kind, inputs)
+        except compute.ComputeError as exc:
+            return ToolOutcome(ok=False, error=str(exc))
+        tools, users = self._turn_data()
+        missing = compute.unknown_inputs(result["inputs"], known_values(tools, users))
+        if missing:
+            return ToolOutcome(
+                ok=False,
+                error=f"{', '.join(missing)} not found in this turn's Stonks data or the "
+                "person's messages: read the values with a tool first",
+            )
+        return ToolOutcome(ok=True, content=result)
+
+    def _research_model(self, info: ToolInfo, arguments: dict[str, Any]) -> None:
+        """A research session the chat starts runs on the chat's model, so
+        the research loop's training-cutoff rule is that model's
+        (CHAT-GRND-19). A model outside the catalog keeps the default."""
+        props = info.parameters.get("properties") or {}
+        if info.name != "start_research" or not isinstance(props, dict) or "model" not in props:
+            return
+        if arguments.get("model"):
+            return
+        spec = self._cfg.find(getattr(self._model, "name", "") or self._cfg.model)
+        if spec is not None:
+            arguments["model"] = spec.id
 
     def _bring_back(self, name: str) -> ToolInfo | None:
         """A tool whose category is on but was set aside to keep the request
@@ -989,6 +1208,7 @@ class ChatTurn:
         s = self.state
         name = call.name
         arguments = {k: v for k, v in call.arguments.items() if k != "confirm"}
+        arguments = self._with_pinned_portfolio(infos.get(name), arguments)
         if name == catalog.UPDATE_PLAN:
             self._plan(call, arguments, parent)
             return False
@@ -1028,7 +1248,7 @@ class ChatTurn:
             self._answer_outcome(call, outcome, badge="reads", duration_ms=0)
             return False
         if info is None:
-            msg = self._not_offered(name)
+            msg = self._not_offered(name, arguments)
             hidden = self._all_infos.get(name)
             if hidden is not None and not hidden.read_only and self._research_only():
                 # research hides writes; name the real reason (CHAT-SAFE-33)
@@ -1064,9 +1284,12 @@ class ChatTurn:
                 badge=badge,
             )
             return False
+        self._research_model(info, arguments)
         if writes and self._needs_confirm(name, arguments, destructive=info.destructive):
             self._confirm(call, info, arguments)
             return True
+        if not writes:
+            self._pit_arguments(info, arguments)
         await self._execute(call, info, arguments, writes=writes)
         return False
 
@@ -1105,7 +1328,7 @@ class ChatTurn:
         return not catalog.runs_without_asking(name, arguments)
 
     def _confirm(self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any]) -> None:
-        payload = catalog.confirm_payload(info.name, arguments)
+        payload = catalog.confirm_payload(info.name, arguments, self._preview(info.name, arguments))
         row = self._store.add_interrupt(
             self.input.turn_id,
             self.input.conversation_id,
@@ -1127,6 +1350,18 @@ class ChatTurn:
         self.state.interrupts.append(
             _interrupt_view(row.id, "confirm", call.id, row.expires_at, payload)
         )
+
+    def _preview(self, name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """The server's preview for a confirm card (resolved instrument and
+        channels, trial budget and duration). A failing preview never blocks
+        the card: it falls back to the arguments."""
+        if self._confirm_details is None:
+            return None
+        try:
+            return self._confirm_details(name, dict(arguments))
+        except Exception as exc:
+            _log.warning("assistant.confirm_preview_failed", tool=name, error=str(exc))
+            return None
 
     def _question(self, call: ToolCall, arguments: dict[str, Any]) -> bool:
         problem = catalog.question_problem(arguments)
@@ -1162,6 +1397,19 @@ class ChatTurn:
             _interrupt_view(row.id, "question", call.id, row.expires_at, payload)
         )
         return True
+
+    def _with_pinned_portfolio(
+        self, info: ToolInfo | None, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The pinned portfolio for a tool that takes ``portfolio_id`` and was
+        given none (CHAT-CONV-16). An id the model named is kept as it is."""
+        pinned = self.input.portfolio_id
+        if not pinned or info is None or arguments.get("portfolio_id"):
+            return arguments
+        properties = (info.parameters or {}).get("properties") or {}
+        if "portfolio_id" not in properties:
+            return arguments
+        return {**arguments, "portfolio_id": pinned}
 
     async def _execute(
         self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any], *, writes: bool
@@ -1217,7 +1465,7 @@ class ChatTurn:
             info.name, arguments, limit, writes=writes, progress=progress
         )
         if not outcome.ok and _busy(outcome.error):
-            await anyio.sleep(0.25)
+            await anyio.sleep(BUSY_BACKOFF_SECONDS)
             outcome = await self._run_tool(
                 info.name, arguments, limit, writes=writes, progress=progress
             )
@@ -1287,6 +1535,8 @@ class ChatTurn:
         except TimeoutError:
             return ToolOutcome(ok=False, error=TIMED_OUT.format(seconds=limit), content="timed_out")
         except Exception as exc:  # a tool crashed: report, never raise into the turn
+            if is_lock_busy(exc):  # a raw lock error is busy, not broken (CHAT-FAIL-21)
+                return ToolOutcome(ok=False, error="database is locked")
             return ToolOutcome(ok=False, error=f"the tool failed ({type(exc).__name__})")
 
     def _answer_outcome(
@@ -1299,9 +1549,12 @@ class ChatTurn:
         writes: bool = False,
     ) -> None:
         summary: str | None = None
+        widget: dict[str, Any] | None = None
         if outcome.ok:
             payload: dict[str, Any] = {"ok": True, "result": outcome.content}
-            hint = catalog.result_hint(call.name, outcome.content)
+            widget = self._shape(call, outcome.content)
+            hints = [catalog.result_hint(call.name, outcome.content), _partial_hint(widget)]
+            hint = " ".join(h for h in hints if h)
             if hint:
                 payload["hint"] = hint
             status = "done"
@@ -1310,7 +1563,7 @@ class ChatTurn:
         else:
             payload = {"ok": False, "error": outcome.error}
             status = "timed_out" if outcome.content == "timed_out" else "failed"
-            reason = outcome.error
+            reason = STORE_BUSY_REASON if outcome.error == STORE_BUSY else outcome.error
             self.state.not_checked.append({"what": call.name, "reason": status})
         change = None
         if writes and outcome.ok:
@@ -1338,8 +1591,8 @@ class ChatTurn:
             change=change,
             result_summary=summary,
         )
-        if outcome.ok:
-            self._widget(call, outcome.content)
+        if widget is not None:
+            self._widget(call, widget)
         if call.name == "draft_order" and outcome.ok and isinstance(outcome.content, dict):
             self._suggested(call, str(outcome.content.get("id") or ""))
 
@@ -1348,20 +1601,41 @@ class ChatTurn:
         if not draft_id or self._suggest is None:
             return
         holder = self._call_parent.get(call.id) or self._caller_of(call.id)
-        card = self._suggest(draft_id, call.id, holder)
+        card = self._suggest(draft_id, call.id, holder, self._sources(call))
         if card is None:
             return
         self.emit("suggested_order", card)
         if holder is not None:
             self._store.update_message(holder, meta={"suggestedOrders": [card]})
 
-    def _widget(self, call: ToolCall, content: Any) -> None:
+    def _sources(self, call: ToolCall, *, most: int = 4) -> list[str]:
+        """The earlier steps of this turn whose results name the drafted
+        ticker (a quote, a chart, a holding), then the draft itself: the
+        card links each one (CHAT-GENUI-9)."""
+        ticker = str(call.arguments.get("ticker") or "").strip().upper()
+        # the ticker as a whole JSON value, so "A" never matches every result
+        needle = json.dumps(ticker)
+        found: list[str] = []
+        if ticker:
+            for p in self.state.tool_payloads:
+                cid = str(p.get("toolCallId") or "")
+                if not cid or cid == call.id or cid in found:
+                    continue
+                try:
+                    text = json.dumps(p.get("result"), default=str).upper()
+                except (TypeError, ValueError):
+                    continue
+                if needle in text:
+                    found.append(cid)
+        return [*found[-most:], call.id]
+
+    def _shape(self, call: ToolCall, content: Any) -> dict[str, Any] | None:
         """A widget for the result, when a shaper knows it (D15)."""
-        widget = widgets.shape(
+        return widgets.shape(
             call.name, call.arguments, content, tool_call_id=call.id, rows=self._cfg.widget_rows
         )
-        if widget is None:
-            return
+
+    def _widget(self, call: ToolCall, widget: dict[str, Any]) -> None:
         self.emit("widget", widget)
         holder = self._call_parent.get(call.id) or self._caller_of(call.id)
         if holder is not None:
@@ -1658,6 +1932,9 @@ def _history(
                     )
             continue
         text = m.content
+        note = refs_note(m.context_refs)
+        if note:
+            text = f"{note}\n\n{text}" if text else note
         images: tuple[bytes, ...] = ()
         if images_for is not None and m.attachments:
             parts, imgs = images_for(m)
@@ -1668,6 +1945,19 @@ def _history(
         out.append(ChatMessage("user", text, images=images))
     # tool rows whose answers came out of order: keep them right after
     return out
+
+
+def refs_note(refs: Sequence[dict[str, Any]]) -> str:
+    """The @ chips of a user message for the model (CHAT-CONV-11): kind, id
+    and the server's label of each one the person may see. A gone chip, or
+    one stored before the server resolved chips (no label), is left out, so
+    the model never names what the owner check refused."""
+    shown = [
+        f"{r.get('kind')} {r.get('id')} ({r.get('label')})"
+        for r in refs
+        if r.get("id") and r.get("label") and not r.get("gone")
+    ]
+    return f"References in this message: {'; '.join(shown)}." if shown else ""
 
 
 BTW_NOTE = (
