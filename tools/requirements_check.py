@@ -49,6 +49,7 @@ AREAS = {
     "ops": "OPS",
     "api": "API",
     "quality": "QUAL",
+    "lead": "LEAD",
     "assistant-chat": "CHAT",
 }
 SKIP_FILES = {"README.md", "open-questions.md", "decisions.md"}
