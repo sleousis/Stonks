@@ -538,6 +538,7 @@ def test_dashboard_and_insights_share_one_day_change(client, people, alice_book)
         "change": 3_000.0,
         "change_pct": pytest.approx(0.6),
         "stale": True,  # the snapshots are from March 2026
+        "prices_from": "2026-03-31",
     }
     one_d = {p["period"]: p for p in insights["pnl"]}["1d"]
     assert one_d["change"] == insights["day_change"]["change"]

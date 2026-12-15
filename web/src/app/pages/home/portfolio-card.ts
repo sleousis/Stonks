@@ -499,9 +499,14 @@ export class PortfolioCard {
   });
   protected readonly dayTone = computed(() => toneClass(this.day()?.change));
   protected readonly dayPhrase = computed(() => sessionPhrase(this.day()?.day));
+  /** A position's last known price day, while it has no newer one (REQ-DATA-LOSS-4). */
+  private readonly oldPriceDay = computed(() => {
+    const d = this.series()?.day_change;
+    return d?.stale && d.prices_from && d.prices_from < d.day ? d.prices_from : null;
+  });
   /** The newest price behind the value, else the last saved day (a book of cash). */
   protected readonly valueDay = computed(
-    () => this.book()?.data_as_of ?? this.series()?.as_of ?? null,
+    () => this.oldPriceDay() ?? this.book()?.data_as_of ?? this.series()?.as_of ?? null,
   );
   protected readonly valueStale = computed(() =>
     this.valueDay() === this.series()?.as_of ? this.series()?.stale : undefined,

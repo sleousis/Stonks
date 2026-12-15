@@ -226,6 +226,26 @@ describe('PortfolioCard', () => {
     expect(marker?.textContent).toContain('No newer prices have come in since.');
   });
 
+  it('dates the value by a position with no newer price (REQ-DATA-LOSS-4)', async () => {
+    const day = {
+      day: '2026-12-10',
+      previous_day: '2026-12-09',
+      value: 1000,
+      change: 1,
+      change_pct: 0.001,
+      stale: true,
+      prices_from: '2026-12-01',
+    };
+    const el = await render([book({ id: 'pf_1', name: 'Paper', is_default: true })], undefined, {
+      portfolio: { data_as_of: '2026-12-10' },
+      pnl: { stale: true, as_of: '2026-12-01', day_change: day },
+    });
+    const lines = [...el.querySelectorAll('app-as-of')].map((l) => l.textContent ?? '');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(formatDate('2026-12-01'));
+    expect(el.querySelectorAll('app-as-of .stale')).toHaveLength(1);
+  });
+
   it('dates the value by its prices and an old change by its own day (REQ-UX-RESIL-6)', async () => {
     const today = new Date().toISOString().slice(0, 10);
     const el = await render([book({ id: 'pf_1', name: 'Paper', is_default: true })], undefined, {

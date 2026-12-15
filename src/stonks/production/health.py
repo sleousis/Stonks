@@ -18,6 +18,10 @@ Checks:
   most ``[status_board] backup_late_hours`` old and the last attempt did
   not fail (REQ-OPS-BAK-23). No backup yet is a warning. ``offsite_backup`` does the same for the copy
   off the machine while ``[backup.offsite]`` is on.
+- ``vendor_prices`` and ``price_fallback`` (with settings): the real-money
+  price source gave the last full session, and no production ticker runs on
+  a fallback source's bars (:mod:`stonks.production.price_loss`). Neither
+  opens the global operational halt.
 - ``disk_space``: the disk holding the lake has at least
   ``min_free_disk_pct`` percent and ``min_free_disk_gb`` GB free
   (REQ-OPS-HLT-9). It never opens the operational halt.
@@ -144,6 +148,10 @@ def check_health(
     elif settings is not None:
         lake_path = Path(settings.lake.path)
     checks.extend(_guard("disk_space", lambda: _disk_space(lake_path, config)))
+    if settings is not None and lake is not None:
+        checks.extend(
+            _guard("vendor_prices", lambda: _vendor(state, lake, settings, universe, now))
+        )
     if settings is not None:
         checks.extend(
             _guard(
@@ -314,6 +322,19 @@ def _broker_gateways(state: SqliteState) -> list[HealthCheck]:
     from stonks.production.broker_health import gateway_health_checks
 
     return gateway_health_checks(state)
+
+
+def _vendor(
+    state: SqliteState,
+    lake: DuckDBLake,
+    settings: Any,
+    universe: Sequence[str],
+    now: datetime,
+) -> list[HealthCheck]:
+    """``vendor_prices`` and ``price_fallback`` (REQ-DATA-LOSS-2)."""
+    from stonks.production.price_loss import vendor_checks
+
+    return vendor_checks(state, lake, settings, universe, now)
 
 
 def _price_check(state: SqliteState) -> list[HealthCheck]:

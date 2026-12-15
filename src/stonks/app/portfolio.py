@@ -44,7 +44,7 @@ from stonks.production.live.stages import (
     trades_real_money,
 )
 from stonks.production.live.stamp import BookStamps
-from stonks.production.pnl import day_change, load_pnl, stale_as_of
+from stonks.production.pnl import day_change, load_pnl, old_price_day, stale_as_of
 from stonks.store.bars import prices_relation
 
 #: Reporting currency when the held instruments don't agree on one (or the
@@ -170,11 +170,19 @@ class DayChangeView(BaseModel):
         description="The newest price behind the figure (``day``) is older than one trading "
         "day (REQ-PORT-PNL-13).",
     )
+    prices_from: date | None = Field(
+        default=None,
+        description="The day of the oldest price behind the figure: ``day``, or an earlier one "
+        "while a position has no newer price (REQ-DATA-LOSS-4).",
+    )
 
     @classmethod
-    def of(cls, rows: Sequence[Any], *, today: date | None = None) -> DayChangeView | None:
+    def of(
+        cls, rows: Sequence[Any], *, today: date | None = None, old_prices: date | None = None
+    ) -> DayChangeView | None:
         """From ``load_pnl`` rows (``None`` without rows). ``today``: the
-        day staleness is judged on (default: today in UTC)."""
+        day staleness is judged on (default: today in UTC). ``old_prices``:
+        :func:`stonks.production.pnl.old_price_day` of the book."""
         found = day_change(rows)
         if found is None:
             return None
@@ -184,7 +192,9 @@ class DayChangeView(BaseModel):
             value=float(found.value),
             change=finite(found.change),
             change_pct=finite(found.change_pct),
-            stale=stale_as_of(found.day, today or datetime.now(UTC).date()),
+            stale=old_prices is not None
+            or stale_as_of(found.day, today or datetime.now(UTC).date()),
+            prices_from=min(found.day, old_prices) if old_prices else found.day,
         )
 
 
@@ -367,6 +377,14 @@ class PortfolioSummaryView(BookStamped):
         description="Change on the latest trading day (0.01 = +1%), the same figure as the "
         "Portfolio page's day change; null with one day of history.",
     )
+    stale: bool = Field(
+        default=False, description="The value rests on a price older than one trading day."
+    )
+    prices_from: date | None = Field(
+        default=None,
+        description="The day of the oldest price behind value (REQ-DATA-LOSS-4); null before "
+        "the first snapshot.",
+    )
     total_return: float | None = Field(
         default=None,
         description="Time-weighted return since the first snapshot (0.05 = +5%), deposits and "
@@ -508,7 +526,9 @@ class PortfolioService:
         latest = rows[0]
         held = json.loads(latest["positions_json"] or "{}")
         daily = load_pnl(state, portfolio_id=portfolio_id)
-        headline = DayChangeView.of(daily)
+        headline = DayChangeView.of(
+            daily, old_prices=old_price_day(state, portfolio_id, datetime.now(UTC))
+        )
         flows, missing = flows_or_missing(
             state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
         )
@@ -519,6 +539,8 @@ class PortfolioService:
             "cash": float(latest["cash"]),
             "holdings": sum(1 for q in held.values() if abs(float(q)) > 1e-12),
             "day_change_pct": headline.change_pct if headline else None,
+            "stale": headline.stale if headline else False,
+            "prices_from": headline.prices_from if headline else None,
             "total_return": total,
             "total_return_label": None
             if total is None

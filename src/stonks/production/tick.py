@@ -175,6 +175,7 @@ from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.production.live.context import LiveContext
 from stonks.production.live.runaway import runaway_reason
 from stonks.production.live.settings import LiveSettings
+from stonks.production.live.stages import get_stage, trades_real_money
 from stonks.production.live.stops import (
     LedgerFill,
     any_enabled,
@@ -204,6 +205,13 @@ from stonks.production.paper_fills import (
     sweep_paper_orders,
 )
 from stonks.production.portfolio_runs import PortfolioRun, record_run, runs_recorded
+from stonks.production.price_loss import (
+    PriceEvidence,
+    VendorWatch,
+    stale_positions,
+    sync_vendor_halt,
+    watch_book,
+)
 from stonks.production.prices import PriceBook, held_tickers, load_history, load_prices
 from stonks.production.prices_job import prices_job_note
 from stonks.production.quit_rule import QuitRuleSettings
@@ -1434,6 +1442,22 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         max_staleness_days=settings.max_price_staleness_days,
     )
     prices = book_prices.prices
+    real_money = trades_real_money(get_stage(state, portfolio_id)) or (
+        is_default and settings.broker_mode == "live"
+    )
+    vendor = (
+        # REQ-DATA-LOSS-2: real money opens only on its own source's bars
+        watch_book(
+            lake,
+            [*universe, *held],
+            settings.live.price_sources,
+            datetime.now(UTC),
+            state=state,
+            as_of=as_of,
+        )
+        if real_money
+        else None
+    )
     # BE-02: a connected account may hold the user's own positions. The auto
     # book decides and sizes on what it owns (its fill ledger) and never
     # trades the rest; the snapshot still marks the whole account.
@@ -1531,6 +1555,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         )
 
     def gate() -> Any:
+        if not dry_run:
+            # before the gates read the halts: a source that is back lifts its own
+            sync_vendor_halt(state, portfolio_id, vendor, on=as_of)
         return run_gates(
             GateContext(
                 state=state,
@@ -1541,6 +1568,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 policy=book.spec.risk,
                 parent_portfolio_id=book.parent_id,
                 fx_loader=lambda codes: load_fx_rates(lake, codes),
+                prices=PriceEvidence(
+                    stale=stale_positions(
+                        [*held, *manual_holdings], book_prices.fresh, book_prices.last_dates
+                    ),
+                    vendor=vendor,
+                ),
             ),
             log,
         )
@@ -1609,10 +1642,13 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         else ConstructionSettings.from_mapping(book.spec.construction)
     )
     asset_classes = _asset_classes(lake, [*universe, *portfolio.positions])
+    buyable = _buyable(book_prices, settings.bars_due) - run.price_holds
+    if vendor is not None:
+        buyable -= vendor.held_back(buyable)
     market = MarketView(
         as_of=as_of,
         prices=prices,
-        buyable=_buyable(book_prices, settings.bars_due) - run.price_holds,
+        buyable=buyable,
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
         vols_annual=({} if construction.is_single_winner else run.vols([*universe, *held])),
@@ -2155,6 +2191,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 else {}
             ),
             "stale_buys_dropped": pipeline.stale_buys,
+            **_fallback_buys(pipeline.stale_buys, vendor),
             **_bar_sessions(book_prices),
             **({"fx_missing": pipeline.fx_missing} if pipeline.fx_missing else {}),
             **(pipeline.lots.summary() if pipeline.lots is not None else {}),
@@ -3053,6 +3090,13 @@ def _bar_sessions(book: PriceBook) -> dict[str, Any]:
     for ticker, day in sorted(book.bar_dates.items()):
         by_day.setdefault(day.isoformat(), []).append(ticker)
     return {"bar_sessions": by_day} if by_day else {}
+
+
+def _fallback_buys(dropped: Sequence[str], vendor: VendorWatch | None) -> dict[str, Any]:
+    """The dropped buys whose newest price came from a source real money
+    does not open on (REQ-DATA-LOSS-2). Nothing when there are none."""
+    names = [t for t in dropped if vendor is not None and t in vendor.other_source]
+    return {"fallback_buys_dropped": names} if names else {}
 
 
 def _buyable(book: PriceBook, due: Mapping[str, date] | None) -> frozenset[str]:

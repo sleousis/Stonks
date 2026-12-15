@@ -1,7 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { BacktestResult } from '../../api/models';
-import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
+import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  toneClass,
+} from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ChartSeries } from '../chart/chart-engine';
@@ -54,6 +60,9 @@ export function chartTime(timestamp: string, interval: string): string {
     <p class="meta muted">
       {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
       <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
+      @if (r.data_as_of; as day) {
+        · <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
+      }
     </p>
     <div class="tiles" role="group" [attr.aria-label]="'Backtest metrics' | t">
       <app-stat-tile
@@ -182,6 +191,7 @@ export function chartTime(timestamp: string, interval: string): string {
   `,
 })
 export class BacktestResultView {
+  protected readonly date = formatDate;
   readonly result = input.required<BacktestResult>();
   protected readonly strategyName = (id: string) => strategyDisplayName(id);
 

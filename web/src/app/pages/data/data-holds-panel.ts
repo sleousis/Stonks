@@ -25,10 +25,15 @@ export const HOLD_REASON: Readonly<Record<HoldReason, string>> = {
   stale_price: msg('No fresh price'),
   price_gap: msg('Two price sources disagree'),
   quarantine: msg('The newest price failed our checks'),
+  backup_source: msg('The newest price came from a backup source'),
+  source_gone: msg('Our price source gave no new prices'),
 };
 
 /** The halt in one sentence. */
 export function haltSentence(h: DataHaltView): string {
+  if (h.reason === 'source_gone') {
+    return t('New real-money buys are stopped: our price source gave no new prices.');
+  }
   return h.reason === 'price_gap'
     ? t('New buys are stopped in every portfolio: two price sources disagree.')
     : t('New buys are stopped in every portfolio: prices are out of date.');

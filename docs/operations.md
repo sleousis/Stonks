@@ -1976,6 +1976,7 @@ The dump only reads the process. It does not pause or stop it, so take it before
 - [When the owner is away](runbooks/owner-away.md): one page to print, for a person with no technical knowledge
 - [Tick failed](runbooks/tick-failed.md)
 - [Data stale or bad](runbooks/data-stale.md)
+- [When EODHD is gone](vendor-loss.md)
 - [Back up and restore](runbooks/restore.md)
 - [Deploy failed](runbooks/deploy-failed.md)
 - [Broker outage](runbooks/broker-outage.md)

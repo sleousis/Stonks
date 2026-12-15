@@ -2859,6 +2859,20 @@
             ],
             "title": "Currency"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar the test read (REQ-DATA-LOSS-3).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "drawdown": {
             "items": {
               "$ref": "#/components/schemas/EquityPoint"
@@ -3070,7 +3084,8 @@
           "max_drawdown",
           "cagr",
           "profit_factor",
-          "equity"
+          "equity",
+          "data_as_of"
         ],
         "title": "BacktestResult",
         "type": "object"
@@ -8848,7 +8863,9 @@
             "enum": [
               "stale_price",
               "price_gap",
-              "quarantine"
+              "quarantine",
+              "backup_source",
+              "source_gone"
             ],
             "title": "Reason",
             "type": "string"
@@ -9070,6 +9087,19 @@
             ],
             "description": "The day the change is measured from (null with one day of history or across a gap longer than a long weekend).",
             "title": "Previous Day"
+          },
+          "prices_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4).",
+            "title": "Prices From"
           },
           "stale": {
             "default": false,
@@ -16717,7 +16747,9 @@
             "enum": [
               "stale_price",
               "price_gap",
-              "quarantine"
+              "quarantine",
+              "backup_source",
+              "source_gone"
             ],
             "title": "Reason",
             "type": "string"
@@ -21448,6 +21480,19 @@
           "class_path": {
             "title": "Class Path",
             "type": "string"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar the run read (REQ-DATA-LOSS-3).",
+            "title": "Data As Of"
           },
           "end": {
             "anyOf": [
@@ -36031,6 +36076,25 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "prices_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the oldest price behind value (REQ-DATA-LOSS-4); null before the first snapshot.",
+            "title": "Prices From"
+          },
+          "stale": {
+            "default": false,
+            "description": "The value rests on a price older than one trading day.",
+            "title": "Stale",
+            "type": "boolean"
           },
           "status": {
             "enum": [

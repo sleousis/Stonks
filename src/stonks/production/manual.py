@@ -90,6 +90,13 @@ from stonks.production.order_overrides import (
     usable_override,
     use_override,
 )
+from stonks.production.ownership import manual_positions, owned_positions
+from stonks.production.price_loss import (
+    PriceEvidence,
+    VendorWatch,
+    stale_positions,
+    watch_book,
+)
 from stonks.production.prices import load_prices
 from stonks.production.risk import (
     RiskResult,
@@ -342,8 +349,17 @@ def place_manual_order(
         lake, [order.ticker], held, as_of, max_staleness_days=tick.max_price_staleness_days
     )
     price = priced.prices.get(order.ticker)
-    if price is None or order.ticker not in priced.fresh or price <= 0:
+    # a position can always be closed, at the last price there is (P28)
+    closes = _closes(order, portfolio)
+    if price is None or price <= 0 or (order.ticker not in priced.fresh and not closes):
         raise _no_price(order.ticker, priced.last_dates.get(order.ticker), tick)
+    vendor = (
+        watch_book(lake, [order.ticker], tick.live.price_sources, now, state=state, as_of=as_of)
+        if book.live
+        else None
+    )
+    if vendor is not None and not closes and not vendor.gone:
+        _check_source(order.ticker, vendor)
     _check_lots(order, tick.lot_rule(external=external), _asset_classes(lake, [order.ticker]))
     _check_trigger(order, float(price))
 
@@ -381,6 +397,12 @@ def place_manual_order(
             policy=book.risk,
             parent_portfolio_id=book.parent_id,
             fx_loader=lambda codes: load_fx_rates(lake, codes),
+            prices=PriceEvidence(
+                stale=stale_positions(
+                    _own_holdings(state, book, held), priced.fresh, priced.last_dates
+                ),
+                vendor=vendor,
+            ),
         ),
         _log,
     )
@@ -619,6 +641,41 @@ def _no_price(ticker: str, last: date | None, tick: TickSettings) -> ManualOrder
     return ManualOrderRefused(
         f"no recent close for {ticker} in the lake: the last close is from "
         f"{last.isoformat()}, older than {window} days",
+        field="ticker",
+    )
+
+
+def _closes(order: ManualOrder, portfolio: Portfolio) -> bool:
+    """The order only shrinks a position the book holds."""
+    held = float(portfolio.positions.get(order.ticker, 0.0))
+    room = held if order.side == "sell" else -held
+    return room > _QTY_EPS and order.quantity <= room + _QTY_EPS
+
+
+def _own_holdings(state: SqliteState, book: ManualBook, held: Sequence[str]) -> list[str]:
+    """The ``held`` tickers Stonks bought for the book. A broker account may
+    hold names we have no prices for, and those never stop the book."""
+    if book.broker is None:
+        return list(held)
+    ours = {
+        t
+        for owned in (
+            owned_positions(state, book.portfolio_id),
+            manual_positions(state, book.portfolio_id),
+        )
+        for t, q in owned.items()
+        if abs(q) > _QTY_EPS
+    }
+    return [t for t in held if t in ours]
+
+
+def _check_source(ticker: str, vendor: VendorWatch) -> None:
+    """Real money opens only on its own source's bars (REQ-DATA-LOSS-2)."""
+    if not vendor.held_back([ticker]):
+        return
+    raise ManualOrderRefused(
+        f"the newest price of {ticker} is not from {vendor.name}, so real money does not open"
+        " a position on it yet. You can still sell what you hold",
         field="ticker",
     )
 

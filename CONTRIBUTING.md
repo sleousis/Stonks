@@ -188,6 +188,7 @@ uv run python -m tools.release_snapshot --version 1.2.3
 # 5. check what the release workflow will check
 uv run python -m tools.one_way_check --release 1.2.3
 uv run python -m tools.asvs_check --release 1.2.3
+uv run python -m tools.vendor_loss_check --release   # docs/vendor-loss.md was read again this year
 git add tests/fixtures/releases && git commit -am "Release v1.2.3"
 git tag v1.2.3 && git push origin main v1.2.3
 ```
