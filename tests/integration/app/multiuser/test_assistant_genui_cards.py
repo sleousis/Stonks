@@ -41,7 +41,12 @@ def setup(app, client, people, settings):
     assert made.status_code == 201, made.text
     draft_id = made.json()["id"]
     with SqliteState(settings.state.path) as state:
-        state.execute("UPDATE order_drafts SET source = 'assistant' WHERE id = ?", [draft_id])
+        # the service clock is fixed in April 2026; the status read uses the real one
+        state.execute(
+            "UPDATE order_drafts SET source = 'assistant',"
+            " expires_at = '2999-01-01T00:00:00+00:00' WHERE id = ?",
+            [draft_id],
+        )
     model = FakeChatModel()
     services.assistant.model_factory = lambda c: model
     services.assistant.bridge_factory = lambda a, p: DraftBridge(draft_id)
