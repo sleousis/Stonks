@@ -101,7 +101,6 @@ const SIGNED_IN_STEPS: readonly string[] = ['consent', 'new-password'];
  * unless a step there still waits for them (a notice, their own password).
  * The page itself moves on when nothing is due.
  */
- */
 export const guestGuard: CanActivateFn = async (route) => {
   const session = inject(SessionService);
   const router = inject(Router);
