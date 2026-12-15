@@ -163,7 +163,7 @@ def build_lake(path: Path) -> DuckDBLake:
     ]
     frame = pd.DataFrame(reports)
     lake.con.register("_e", frame)
-    lake.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    lake.con.execute("INSERT INTO earnings_calendar BY NAME SELECT * FROM _e")
     lake.con.unregister("_e")
     return lake
 

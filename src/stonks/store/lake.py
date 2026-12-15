@@ -21,7 +21,7 @@ import duckdb
 import pandas as pd
 
 from stonks.core.interval import Interval
-from stonks.core.timeutil import day_end, day_start
+from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.frames import columns
 from stonks.frames import rows as masked
 from stonks.logging import get_logger
@@ -2542,6 +2542,36 @@ class DuckDBLake:
             ).fetchdf()
         return _dates_to_python(df, ("period_end", "report_date"))
 
+    def get_earnings_calendar_as_of(
+        self, known_by: datetime, tickers: Sequence[str] | None = None
+    ) -> pd.DataFrame:
+        """The earnings calendar as Stonks knew it at ``known_by`` (naive
+        UTC): per ``(ticker, period_end)`` the newest version seen by then
+        (``earnings_calendar_versions``, migration 033), so the report date
+        and the estimate are those of that moment (P12, REQ-UNIV-CAL-4).
+        ``None`` reads every ticker, an empty list none. Oldest report
+        first, with ``date_status`` and ``known_at``."""
+        cols = ", ".join((*self._EARNINGS_READ_COLS, "date_status", "known_at"))
+        if tickers is not None and not list(tickers):
+            df = self.con.execute(
+                f"SELECT {cols} FROM earnings_calendar_versions LIMIT 0"
+            ).fetchdf()
+            return _dates_to_python(df, ("period_end", "report_date"))
+        clause, params = ("", []) if tickers is None else (" AND ticker = ANY(?)", [list(tickers)])
+        df = self.con.execute(
+            f"""
+            SELECT {cols} FROM (
+                SELECT *, row_number() OVER (
+                           PARTITION BY ticker, period_end ORDER BY known_at DESC) AS rn
+                  FROM earnings_calendar_versions
+                 WHERE known_at <= CAST(? AS TIMESTAMP){clause}
+            ) WHERE rn = 1
+             ORDER BY report_date, ticker
+            """,
+            [_naive_utc_stamp(known_by), *params],
+        ).fetchdf()
+        return _dates_to_python(df, ("period_end", "report_date"))
+
     def get_corporate_filings(
         self,
         tickers: Sequence[str] | None = None,
@@ -3609,3 +3639,11 @@ def _quarantine_filter(
     if not include_released:
         where.append("released_at IS NULL")
     return where, params
+
+
+def _naive_utc_stamp(value: Any) -> datetime:
+    """``value`` as a naive UTC datetime, the lake's stamp form."""
+    stamp = as_datetime(value)
+    if stamp.tzinfo is not None:
+        stamp = stamp.astimezone(UTC).replace(tzinfo=None)
+    return stamp

@@ -94,7 +94,7 @@ def report(
 def insert_reports(lake: DuckDBLake, rows: list[dict]) -> None:
     frame_ = pd.DataFrame(rows)
     lake.con.register("_e", frame_)
-    lake.con.execute("INSERT INTO earnings_calendar SELECT * FROM _e")
+    lake.con.execute("INSERT INTO earnings_calendar BY NAME SELECT * FROM _e")
     lake.con.unregister("_e")
 
 

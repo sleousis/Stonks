@@ -30,7 +30,10 @@ a daily decision). Then:
   with no acceptance time counts from the day after its filing date;
 - **earnings reports** by the latest moment their timing allows on the
   report day (:mod:`stonks.calendars.known`): a daily decision sees every
-  report of its day, an intraday one only those out by its close;
+  report of its day, an intraday one only those out by its close. The
+  calendar itself (dates and estimates of reports still to come) reads as
+  known at the decision's close (``get_earnings_calendar_as_known``,
+  DuckDB 033);
 
 - **universe membership** shows spans that started by then, and an exit
   dated later reads as still open (nobody knew it yet);
@@ -158,6 +161,7 @@ _READERS: Mapping[str, str] = {
     "get_corporate_filings": "get_corporate_filings",
     "get_institutional_holdings": "get_institutional_holdings",
     "get_earnings_calendar": "get_earnings_calendar",
+    "get_earnings_calendar_as_known": "get_earnings_calendar_as_of",
     "members_as_of": "members_between",
     "members_between": "members_between",
     "get_universe_membership": "get_universe_membership",
@@ -456,6 +460,13 @@ class PointInTimeLake:
             return full
         known = known_moments(full)
         return _rows(full, known.notna() & (known <= pd.Timestamp(self._reach)))
+
+    def _read_get_earnings_calendar_as_known(self, tickers: Any = None) -> pd.DataFrame:
+        """Upcoming and past reports as Stonks knew them at the decision's
+        close: the report date and estimate of that moment, even when they
+        moved later (REQ-UNIV-CAL-4)."""
+        picked = list(tickers) if tickers is not None else None
+        return self._lake.get_earnings_calendar_as_of(self._reach, picked)
 
     def _read_get_corporate_actions(self, tickers: list[str]) -> pd.DataFrame:
         key = ("corporate_actions", tuple(tickers))

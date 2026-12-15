@@ -2970,9 +2970,23 @@ export type CalendarView = {
      */
     filings?: Array<FilingEvent>;
     /**
+     * Held In
+     */
+    held_in?: {
+        [key: string]: Array<HeldIn>;
+    };
+    /**
+     * Refreshed At
+     */
+    refreshed_at?: string | null;
+    /**
      * Scope
      */
     scope: 'all' | 'holdings' | 'watchlists' | 'tickers';
+    /**
+     * Stale
+     */
+    stale?: boolean;
     /**
      * Start
      */
@@ -6550,6 +6564,10 @@ export type EarningsEvent = {
      */
     currency?: string | null;
     /**
+     * Date Status
+     */
+    date_status?: 'confirmed' | 'estimated' | null;
+    /**
      * Eps Actual
      */
     eps_actual?: number | null;
@@ -9139,6 +9157,26 @@ export type HeatmapView = {
      * Y Values
      */
     y_values: Array<unknown>;
+};
+
+/**
+ * HeldIn
+ *
+ * A portfolio of the caller that holds a ticker (REQ-UNIV-CAL-9).
+ */
+export type HeldIn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Trading
+     */
+    trading: 'paper' | 'live';
 };
 
 /**

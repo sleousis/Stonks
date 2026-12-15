@@ -9844,5 +9844,15 @@
   "Open orders cancelled": "Ακυρώθηκαν οι ανοιχτές εντολές",
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
-  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα"
+  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
+  "{when}, estimated date": "{when}, εκτιμώμενη ημερομηνία",
+  "The calendars have not been updated yet.": "Η ατζέντα δεν έχει ενημερωθεί ακόμη.",
+  "The calendars were last updated {when}. The morning update has not run since, so events may be missing or out of date.": "Η ατζέντα ενημερώθηκε τελευταία φορά {when}. Η πρωινή ενημέρωση δεν έχει γίνει από τότε, οπότε κάποια γεγονότα μπορεί να λείπουν ή να μην ισχύουν πια.",
+  "Calendars updated {when}.": "Η ατζέντα ενημερώθηκε {when}.",
+  "Your portfolios hold nothing yet": "Τα χαρτοφυλάκιά σας δεν έχουν ακόμη θέσεις",
+  "This view follows what your portfolios hold, so it fills once they buy something. Until then, follow a watchlist or name some tickers.": "Αυτή η προβολή δείχνει ό,τι κατέχουν τα χαρτοφυλάκιά σας, οπότε θα γεμίσει μόλις αγοράσουν κάτι. Μέχρι τότε, ακολουθήστε μια λίστα παρακολούθησης ή γράψτε κάποια σύμβολα.",
+  "Add a watchlist": "Προσθήκη λίστας παρακολούθησης",
+  "Pick tickers": "Επιλογή συμβόλων",
+  "Estimated": "Εκτιμώμενη",
+  "Held in": "Υπάρχει στα χαρτοφυλάκια"
 }

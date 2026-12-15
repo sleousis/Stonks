@@ -1,0 +1,10 @@
+kind = "better"
+link = "/calendar"
+
+[title]
+en = "The calendar shows which portfolio holds each company"
+el = "Η ατζέντα δείχνει ποιο χαρτοφυλάκιο έχει κάθε εταιρεία"
+
+[body]
+en = "With your holdings picked, each event names the portfolios that hold the company, marked paper or live. The page also says when the calendars last updated, and warns you if the morning update was missed. If you hold nothing yet, it suggests a watchlist or a few tickers instead."
+el = "Όταν βλέπετε τις θέσεις σας, κάθε γεγονός γράφει ποια χαρτοφυλάκια έχουν την εταιρεία, με σήμανση για εικονικά ή πραγματικά χρήματα. Η σελίδα λέει επίσης πότε ενημερώθηκε τελευταία φορά η ατζέντα και σας προειδοποιεί αν χάθηκε η πρωινή ενημέρωση. Αν δεν έχετε ακόμη θέσεις, σας προτείνει μια λίστα παρακολούθησης ή μερικά σύμβολα."

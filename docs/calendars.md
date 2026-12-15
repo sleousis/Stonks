@@ -21,11 +21,15 @@ Lake migration 020 adds three tables. Every source fills the same columns with t
 
 | Table | Key | What it holds |
 |---|---|---|
-| `earnings_calendar` | `ticker, period_end` | Report date, `before_after_market` (`before`, `during`, `after` or empty), EPS estimate and actual, surprise |
+| `earnings_calendar` | `ticker, period_end` | Report date, `before_after_market` (`before`, `during`, `after` or empty), `date_status` (`confirmed`, `estimated` or empty), EPS estimate and actual, surprise |
 | `dividend_calendar` | `ticker, ex_date` | Amount, currency, record, pay and declaration dates. Missing values never overwrite stored ones |
 | `economic_events` | `country, event_time, event_type, comparison` | ISO alpha-2 country (or a region such as `EU`), UTC time, `comparison` (`mom`, `qoq`, `yoy`, `none`), actual, previous, estimate, change |
 
 The report date of an earnings row can move. The fiscal period is the key, so a moved date updates the row in place.
+
+Lake migration 033 gives `earnings_calendar` and `dividend_calendar` a `_versions` twin (P12). Each change is kept with `known_at`, the time Stonks first saw it. Writing the same values again adds no version. A backtest reads the calendar as it was known at its decision: `PointInTimeLake.get_earnings_calendar_as_known()` returns the report date and estimate of that moment, even when they moved later.
+
+`date_status` says whether the company confirmed the report date. The console shows "Estimated" on an estimated date. The EODHD calendar does not say, so its rows leave it empty.
 
 Strategies read `earnings_calendar` point in time (`stonks.calendars.known`). A report counts from the latest moment its timing allows: 14:30 UTC for `before`, 21:00 UTC for `during`, and the end of the day for `after` or empty. The `earnings_drift` strategy trades on it.
 
@@ -49,6 +53,10 @@ Every read takes a scope:
 | `all` | Every event in the lake (not for news) |
 
 Economic releases are market wide. Every scope shows them, filtered by `countries` when given. A calendar read spans at most 120 days and returns at most 2000 events per calendar (`truncated` says when it cut).
+
+In the `holdings` scope, `held_in` names the portfolios that hold each ticker, each with `trading` `paper` or `live`. The console shows the name with its PAPER or LIVE stamp. With nothing held, the page says why the scope is empty and offers a watchlist or the tickers scope.
+
+Every read also says when a refresh last stored events (`refreshed_at`, from the `calendars` ingest runs) and whether that is `stale`: more than 26 hours ago, so the 06:00 UTC run was missed. The console shows the time, or an orange warning when stale.
 
 ## Order ticket warning
 

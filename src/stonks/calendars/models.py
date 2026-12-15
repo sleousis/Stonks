@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from stonks.app.serialize import UtcDatetime
 from stonks.calendars.importance import Importance
-from stonks.ingest.calendar_schemas import Comparison, ReportTiming
+from stonks.ingest.calendar_schemas import Comparison, DateStatus, ReportTiming
 
 
 class EarningsEvent(BaseModel):
@@ -19,6 +19,9 @@ class EarningsEvent(BaseModel):
     period_end: date
     report_date: date
     before_after_market: ReportTiming | None = None
+    #: Whether the company confirmed ``report_date`` or it is an estimate
+    #: (REQ-UNIV-CAL-5). ``None`` when the source does not say.
+    date_status: DateStatus | None = None
     #: The market open the report comes before, or the close it comes after
     #: (UTC). Null without a timing, or when no calendar covers the day.
     session_edge_at: UtcDatetime | None = None

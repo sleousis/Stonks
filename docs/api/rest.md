@@ -2290,7 +2290,10 @@ A side answer from the chat's context, with no tools, never saved.
 | `economic` | list[[EconomicEvent](#economicevent)] | yes |  |
 | `end` | date | yes |  |
 | `filings` | list[[FilingEvent](#filingevent)] | no |  |
+| `held_in` | dict[str, list[[HeldIn](#heldin)]] | no |  |
+| `refreshed_at` | date-time \| null | no |  |
 | `scope` | "all" \| "holdings" \| "watchlists" \| "tickers" | yes |  |
+| `stale` | boolean | no |  |
 | `start` | date | yes |  |
 | `tickers` | list[string] \| null | yes |  |
 | `truncated` | boolean | no |  |
@@ -3612,6 +3615,7 @@ Where rows a preview calls duplicates were imported before.
 |-------|------|----------|-------------|
 | `before_after_market` | "before" \| "during" \| "after" \| null | no |  |
 | `currency` | string \| null | no |  |
+| `date_status` | "confirmed" \| "estimated" \| null | no |  |
 | `eps_actual` | number \| null | no |  |
 | `eps_difference` | number \| null | no |  |
 | `eps_estimate` | number \| null | no |  |
@@ -4553,6 +4557,16 @@ Scores over ``y_values`` (rows) by ``x_values`` (columns), ``None`` for a cell t
 | `x_values` | list[any] | yes |  |
 | `y` | string | yes |  |
 | `y_values` | list[any] | yes |  |
+
+### HeldIn
+
+A portfolio of the caller that holds a ticker (REQ-UNIV-CAL-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | yes |  |
+| `portfolio_id` | string | yes |  |
+| `trading` | "paper" \| "live" | yes |  |
 
 ### HeldOrderView
 

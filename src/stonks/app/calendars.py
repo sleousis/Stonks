@@ -22,16 +22,19 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, Self
 
+import pandas as pd
 from pydantic import BaseModel, Field, model_validator
 
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.part_cursor import PartCursor, park_asked
+from stonks.app.serialize import UtcDatetime
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.calendars.alerts import check_event_alerts
+from stonks.calendars.freshness import is_stale
 from stonks.calendars.models import (
     DividendEvent,
     EarningsEvent,
@@ -46,7 +49,12 @@ from stonks.calendars.timing import (
     earnings_before_next_open,
     with_session_times,
 )
-from stonks.calendars.tracking import held_tickers, owned_portfolio_ids, watchlist_tickers
+from stonks.calendars.tracking import (
+    held_by_portfolio,
+    held_tickers,
+    owned_portfolio_ids,
+    watchlist_tickers,
+)
 from stonks.core.progress import current, plan, step
 from stonks.ingest.pipeline import CALENDAR_KINDS, CalendarKind
 from stonks.ingest.wiring import build_ingest_pipeline
@@ -82,6 +90,16 @@ class CalendarFilter(BaseModel):
         return self
 
 
+class HeldIn(BaseModel):
+    """A portfolio of the caller that holds a ticker (REQ-UNIV-CAL-9)."""
+
+    portfolio_id: str
+    name: str
+    #: Simulated money (``paper``) or real money (``live``), by the same
+    #: answer as the portfolio pages.
+    trading: Literal["paper", "live"]
+
+
 class CalendarView(BaseModel):
     start: date
     end: date
@@ -96,6 +114,15 @@ class CalendarView(BaseModel):
     filings: list[FilingEvent] = []
     #: A calendar hit ``MAX_EVENTS``; narrow the scope or the window.
     truncated: bool = False
+    #: Scope ``holdings``: per ticker, the caller's portfolios that hold it
+    #: with their PAPER or LIVE trading (REQ-UNIV-CAL-9). Empty otherwise.
+    held_in: dict[str, list[HeldIn]] = {}
+    #: When a calendar refresh last stored events (UTC), ``None`` before
+    #: the first one (REQ-UNIV-CAL-21).
+    refreshed_at: UtcDatetime | None = None
+    #: No refresh has succeeded for over ``STALE_AFTER`` (26 hours): the
+    #: daily 06:00 UTC job missed its run.
+    stale: bool = False
 
 
 class NewsView(BaseModel):
@@ -196,17 +223,62 @@ class CalendarService:
                     if not rows:
                         raise NotFoundError(f"no watchlist with id {flt.watchlist_id!r}")
                 return watchlist_tickers(state, principal.user_id, flt.watchlist_id)
-            if flt.portfolio_id is not None:
-                from stonks.accounts.models import NotFound
-                from stonks.accounts.scope import owned_portfolio
+            return held_tickers(state, self._portfolio_ids(state, principal, flt))
 
-                try:
-                    ids = [owned_portfolio(state, principal.scope, flt.portfolio_id).id]
-                except NotFound as exc:
-                    raise NotFoundError(str(exc)) from None
-            else:
-                ids = owned_portfolio_ids(state, principal.user_id)
-            return held_tickers(state, ids)
+    def _portfolio_ids(self, state: Any, principal: Principal, flt: CalendarFilter) -> list[str]:
+        """The portfolios the holdings scope reads: the one named, checked
+        like every portfolio read, else every open one the caller owns."""
+        if flt.portfolio_id is None:
+            return owned_portfolio_ids(state, principal.user_id)
+        from stonks.accounts.models import NotFound
+        from stonks.accounts.scope import owned_portfolio
+
+        try:
+            return [owned_portfolio(state, principal.scope, flt.portfolio_id).id]
+        except NotFound as exc:
+            raise NotFoundError(str(exc)) from None
+
+    def _held_in(self, principal: Principal, flt: CalendarFilter) -> dict[str, list[HeldIn]]:
+        """Per held ticker, the portfolios holding it with their stamp."""
+        from stonks.app.portfolio import PortfolioService
+
+        with self._ctx.state() as state:
+            ids = self._portfolio_ids(state, principal, flt)
+            held = held_by_portfolio(state, ids)
+            if not held:
+                return {}
+            marks = ", ".join("?" * len(held))
+            names = {
+                r["id"]: r["name"]
+                for r in state.sql(
+                    f"SELECT id, name FROM portfolios WHERE id IN ({marks})", list(held)
+                )
+            }
+            trading = PortfolioService(self._ctx).book_trading(state, list(held))
+        out: dict[str, list[HeldIn]] = {}
+        for pid in ids:
+            for ticker in held.get(pid, []):
+                out.setdefault(ticker, []).append(
+                    HeldIn(
+                        portfolio_id=pid,
+                        name=names.get(pid, pid),
+                        trading=trading.get(pid, "paper"),
+                    )
+                )
+        return out
+
+    def last_refresh(self) -> datetime | None:
+        """When a calendar refresh last stored events (naive UTC in the
+        lake, returned as UTC), from the ``ingest_runs`` it records."""
+        with self._ctx.lake() as lake:
+            rows = lake.sql(
+                "SELECT MAX(finished_at) AS last FROM ingest_runs"
+                " WHERE kind = 'calendars' AND tickers_ok > 0"
+            )
+        last = rows.iloc[0]["last"] if len(rows) else None
+        if last is None or pd.isna(last):
+            return None
+        return pd.Timestamp(last).to_pydatetime().replace(tzinfo=UTC)
 
     # ---- reads -------------------------------------------------------------------
 
@@ -241,6 +313,7 @@ class CalendarService:
             economic = store.economic(start, end, countries=countries or None)
             filings = store.filings(start, end, tickers=tickers) if tickers is not None else []
         truncated = any(len(x) > MAX_EVENTS for x in (earnings, dividends, economic, filings))
+        refreshed_at = self.last_refresh()
         return CalendarView(
             start=start,
             end=end,
@@ -254,6 +327,9 @@ class CalendarService:
             economic=economic[:MAX_EVENTS],
             filings=filings[:MAX_EVENTS],
             truncated=truncated,
+            held_in=self._held_in(principal, flt) if flt.scope == "holdings" else {},
+            refreshed_at=refreshed_at,
+            stale=is_stale(refreshed_at, self._clock()),
         )
 
     def news(self, principal: Principal, flt: CalendarFilter, *, limit: int = 50) -> NewsView:
