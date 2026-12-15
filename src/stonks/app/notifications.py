@@ -251,6 +251,21 @@ class FeedItemView(BaseModel):
     )
 
 
+def _feed_view(i: notify.FeedItem) -> FeedItemView:
+    return FeedItemView(
+        id=i.id,
+        category=i.category,
+        level=i.level,
+        title=i.title,
+        message=i.message,
+        deep_link=i.deep_link,
+        created_at=i.created_at,  # type: ignore[arg-type]
+        read_at=i.read_at,  # type: ignore[arg-type]
+        portfolio_id=i.portfolio_id,
+        live=i.live,
+    )
+
+
 class FeedView(BaseModel):
     items: list[FeedItemView]
     unread_count: int
@@ -576,23 +591,18 @@ class NotificationsAppService:
             )
             unread = notify.unread_count(state, scope)
         return FeedView(
-            items=[
-                FeedItemView(
-                    id=i.id,
-                    category=i.category,
-                    level=i.level,
-                    title=i.title,
-                    message=i.message,
-                    deep_link=i.deep_link,
-                    created_at=i.created_at,  # type: ignore[arg-type]
-                    read_at=i.read_at,  # type: ignore[arg-type]
-                    portfolio_id=i.portfolio_id,
-                    live=i.live,
-                )
-                for i in items
-            ],
+            items=[_feed_view(i) for i in items],
             unread_count=unread,
         )
+
+    def get(self, scope: Scope, notification_id: int) -> FeedItemView:
+        """One of the caller's notifications: what a link in a push, an email
+        or Telegram said, for the page it opens (REQ-UX-XAREA-2)."""
+        with self._state() as state:
+            item = notify.get_notification(state, scope, notification_id)
+        if item is None:
+            raise NotFoundError("notification not found")
+        return _feed_view(item)
 
     def send_test(self, scope: Scope, *, by_admin: bool = False) -> TestNotificationView:
         """Queue a test notification for the caller on every channel they

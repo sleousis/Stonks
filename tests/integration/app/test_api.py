@@ -331,7 +331,9 @@ def test_lab_run_job(client):
 
 def test_ingest_job(client):
     resp = client.post(
-        "/api/ingest/runs", json={"kind": "prices", "tickers": ["NEW.US"]}, headers=AUTH
+        "/api/ingest/runs",
+        json={"reason": "a test", "kind": "prices", "tickers": ["NEW.US"]},
+        headers=AUTH,
     )
     assert resp.status_code == 202
     done = _wait_job(client, resp.json()["id"])
