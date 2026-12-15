@@ -14,7 +14,7 @@ from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.tools import ToolInfo, ToolOutcome
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
-from tests.integration.app.multiuser.test_order_drafts_api import NOW, _body, _book
+from tests.integration.app.multiuser.test_order_drafts_api import NOW, _assistant, _body, _book
 from tests.integration.app.stepup import allow_step_up
 from tests.unit.assistant.chat_support import FakeBridge
 
@@ -269,3 +269,42 @@ def test_only_an_expired_or_moved_draft_can_be_checked_again(app, client, people
     assert pending.status_code == 409 and pending.json()["code"] == "draft_not_recheckable"
     other = client.post(f"/api/orders/drafts/{draft_id}/recheck", headers=bob)
     assert other.status_code in (403, 404)
+
+
+def _expire(settings, draft_id: str) -> None:
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "UPDATE order_drafts SET expires_at = '2026-04-01T00:00:00+00:00' WHERE id = ?",
+            [draft_id],
+        )
+
+
+def test_a_draft_in_a_closed_portfolio_is_never_checked_again(app, client, people, setup, settings):
+    """A re-check drafts only into a portfolio that is still the person's
+    and active, as a new draft does."""
+    _, draft_id, pid = setup
+    alice = people["alice"]["headers"]
+    _expire(settings, draft_id)
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET status = 'archived' WHERE id = ?", [pid])
+    refused = client.post(f"/api/orders/drafts/{draft_id}/recheck", headers=alice)
+    assert refused.status_code in (404, 409, 422), refused.text
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql("SELECT COUNT(*) AS n FROM order_drafts WHERE portfolio_id = ?", [pid])
+    assert rows[0]["n"] == 1
+
+
+def test_the_assistant_rechecking_a_console_draft_drafts_inside_its_envelope(
+    app, client, people, setup, settings
+):
+    """The assistant re-checking a person's own draft never gets a looser
+    envelope than a draft of its own: the new draft is an assistant draft."""
+    _, draft_id, _ = setup
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE order_drafts SET source = 'console' WHERE id = ?", [draft_id])
+    _expire(settings, draft_id)
+    principal = _assistant(people["alice"])
+    fresh = app.state.services.order_drafts.recheck(principal, draft_id)
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql("SELECT source FROM order_drafts WHERE id = ?", [fresh.id])
+    assert rows[0]["source"] == "assistant"

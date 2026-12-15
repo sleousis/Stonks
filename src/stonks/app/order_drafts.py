@@ -414,7 +414,12 @@ class OrderDraftService:
                     " price moved, can be checked again.",
                     code="draft_not_recheckable",
                 )
-            source: DraftSource = old["source"]
+            # the assistant re-checking anyone's draft stays inside its own
+            # envelope, and the portfolio must still be the person's and active
+            source: DraftSource = (
+                "assistant" if _source(principal) == "assistant" else old["source"]
+            )
+            pid = self._portfolio(principal, old["portfolio_id"])
             if source == "assistant":
                 gate = gate_for(
                     state, principal.user_id, self._ctx.settings.assistant.envelope, now=now
@@ -424,7 +429,7 @@ class OrderDraftService:
                         "the assistant may not draft orders now"
                         + (f": {gate.reason}" if gate.reason else " (research only)")
                     )
-                self._paper_until_soak(state, old["portfolio_id"])
+                self._paper_until_soak(state, pid)
             with self._ctx.lake() as lake, state.transaction():
                 try:
                     draft, created = create_draft(
@@ -432,7 +437,7 @@ class OrderDraftService:
                         lake,
                         DraftRequest(
                             owner_id=principal.user_id,
-                            portfolio_id=old["portfolio_id"],
+                            portfolio_id=pid,
                             source=source,
                             retry_key=f"{RECHECK_PREFIX}{draft_id}"[:120],
                             ticker=old["ticker"],
