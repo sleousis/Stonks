@@ -31,6 +31,11 @@ version, and a swap goes through governance later.
 - A strategy whose newest fit ended within ``min_days_between_fits`` days
   is skipped unless ``force`` is set, so a re-run on the same day does
   nothing.
+- Each version records its lineage (REQ-STRAT-MODEL-16, P46): the data
+  fingerprint of the dataset it trained on (``lab.manifest``) and the code
+  identity of this process. The compact form is on the version row, the
+  full fingerprint in its ``meta.json`` under ``lineage``. A fingerprint
+  that cannot be read is left out with a warning, never failing the fit.
 """
 
 from __future__ import annotations
@@ -56,6 +61,7 @@ from stonks.lifecycle.locks import claim_retrains
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.logging import get_logger
 from stonks.registry.artifact import ArtifactBundle
+from stonks.registry.lineage import lineage_from_manifest
 from stonks.registry.store import StrategyHandle, StrategyRegistry, _finite
 from stonks.registry.versions import ModelVersionRegistry
 from stonks.sandbox.base import SandboxTimeout
@@ -144,6 +150,9 @@ class _FitTask:
     timeout: float
     #: The lab preflight's report, kept in the version's ``meta.json``.
     preflight: dict[str, Any] = field(default_factory=dict)
+    #: The code identity and data fingerprint of the fit, manifest shaped
+    #: (``registry.lineage``), kept in the version's ``meta.json``.
+    provenance: dict[str, Any] = field(default_factory=dict)
 
     @property
     def start(self) -> date:
@@ -179,6 +188,7 @@ def retrain_models(
     versions = ModelVersionRegistry.on(registry)
     outcomes: list[RetrainOutcome] = []
     wanted: list[StrategyHandle] = []
+    code: dict[str, Any] | None = None
     for handle, named in _targets(registry, settings, strategy_ids):
         skip = _skip_reason(handle, versions, settings, as_of, force=force, named=named)
         if skip == "":
@@ -195,7 +205,9 @@ def retrain_models(
                     RetrainOutcome(handle.id, "skipped", detail="already being retrained")
                 )
                 continue
-            planned = _plan_fit(lake, versions, handle, settings, as_of, universe, actor)
+            if code is None:
+                code = code_identity()
+            planned = _plan_fit(lake, versions, handle, settings, as_of, universe, actor, code)
             if isinstance(planned, RetrainOutcome):
                 outcomes.append(planned)
             else:
@@ -294,7 +306,9 @@ def _data_of(handle: StrategyHandle, fallback: Sequence[str]) -> tuple[list[str]
     """The lab run's universe, interval and stored universe id from the
     artifact manifest, else ``fallback`` at the daily interval."""
     meta = _read_json(handle.artifact_path / "meta.json")
-    dataset = (meta.get("manifest") or {}).get("dataset") or {}
+    # A lab bundle keeps them in its manifest, a swapped-in version bundle at
+    # its top level (``_fit_one``).
+    dataset = (meta.get("manifest") or {}).get("dataset") or meta
     universe = [str(t) for t in dataset.get("universe") or []]
     interval = str(dataset.get("interval") or Interval.DAY_1.code)
     raw_id = dataset.get("universe_id")
@@ -333,6 +347,7 @@ def _plan_fit(
     as_of: date,
     fallback: Sequence[str],
     actor: str,
+    code: Mapping[str, Any] | None = None,
 ) -> _FitTask | RetrainOutcome:
     """The fit of ``handle``, or its outcome when there is nothing to fit
     on (skipped) or the data does not pass the preflight (failed)."""
@@ -381,7 +396,40 @@ def _plan_fit(
         task,
         dataset=dataclasses.replace(dataset, lake=None),  # type: ignore[arg-type]
         preflight=report.to_dict(),
+        provenance={**(code or {}), "data_fingerprint": _fingerprint(dataset, strategy, handle)},
     )
+
+
+def code_identity() -> dict[str, Any]:
+    """The code this process fits with, manifest shaped: git sha and
+    dirty flag, source hash, Stonks version and the ``uv.lock`` hash."""
+    from stonks import __version__
+    from stonks.code_identity import source_hash
+    from stonks.lab.manifest import git_info, library_versions
+
+    try:
+        source: str | None = source_hash()
+    except OSError as exc:
+        _log.warning("lifecycle.retrain.source_hash_failed", error=str(exc))
+        source = None
+    return {
+        **git_info(),
+        "source_hash": source,
+        "stonks_version": __version__,
+        "libraries": {"uv.lock": library_versions().get("uv.lock")},
+    }
+
+
+def _fingerprint(dataset: LabDataset, strategy: Any, handle: StrategyHandle) -> Any:
+    """The data fingerprint of the fit's dataset, ``None`` when it cannot
+    be read (logged: a fit never fails on its record)."""
+    from stonks.lab.manifest import data_fingerprint, strategy_data_tables
+
+    try:
+        return data_fingerprint(dataset, strategy_data_tables(strategy, dict(handle.params)))
+    except Exception as exc:
+        _log.warning("lifecycle.retrain.fingerprint_failed", strategy_id=handle.id, error=str(exc))
+        return None
 
 
 def _refuse_partial_data(
@@ -484,6 +532,7 @@ def _fit_one(lake: DuckDBLake, task: _FitTask) -> dict[str, Any]:
                 "universe_id": dataset.universe_id,
                 "interval": dataset.interval.code,
                 "preflight": task.preflight,
+                "lineage": task.provenance,
             },
         ).save()
         return {"ok": True, "fit": _fit_summary(strategy)}
@@ -521,6 +570,7 @@ def _record(
             train_end=task.train_end,
             fit=result.get("fit") or {},
             actor=actor,
+            lineage=lineage_from_manifest(task.provenance),
         )
         log.info("lifecycle.retrain.candidate")
         status: RetrainStatus = "candidate"

@@ -730,6 +730,15 @@ cli = ["stonks registry swap", "stonks registry reject"]
 mcp = ["swap_model_version", "reject_model_version"]
 
 [[capability]]
+id = "strategies.versions.rollback"
+domain = "strategies"
+title = "Roll back to the model version the last swap archived (admins, REQ-STRAT-MODEL-19)"
+routes = ["POST /api/strategies/{strategy_id}/versions/{version}/rollback"]
+console = "rollbackModelVersion"
+cli = "stonks registry rollback"
+mcp = { limited = "changes the model everyone on the strategy trades and needs a fresh second factor, like the swap apply, so it stays in the web app and the shell" }
+
+[[capability]]
 id = "strategies.versions.retrain"
 domain = "strategies"
 title = "Retrain strategies that learn from data into candidate versions"

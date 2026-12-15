@@ -2,7 +2,9 @@ import { CANDIDATE_V2, swapReport, versionEvent } from '../../testing/model-vers
 import {
   calibrationRow,
   compareBooks,
+  entryWords,
   eventWords,
+  madeFrom,
   newestFirst,
   swapCheckRow,
   trainWindow,
@@ -21,6 +23,31 @@ describe('model version words', () => {
     expect(eventWords('swap')).toBe('Swapped in');
     expect(eventWords('supersede')).toBe('Replaced by a newer candidate');
     expect(eventWords('later_kind')).toBe('later_kind');
+  });
+
+  it('tells a swap in, a model taken out of use and a rollback apart', () => {
+    const swap = { kind: 'swap', from_status: 'candidate', to_status: 'live' };
+    expect(entryWords(swap)).toBe('Swapped in');
+    expect(entryWords({ ...swap, from_status: 'live', to_status: 'archived' })).toBe(
+      'Taken out of use',
+    );
+    expect(entryWords({ ...swap, from_status: 'archived', to_status: 'live' })).toBe(
+      'Rolled back to this model',
+    );
+    expect(entryWords({ kind: 'reject', from_status: 'candidate', to_status: 'rejected' })).toBe(
+      'Rejected',
+    );
+  });
+
+  it('shortens the data and code a fit was made from', () => {
+    const lineage = { data_hash: 'abcdef0123456789', git_sha: '0123456789abcdef', git_dirty: true };
+    expect(madeFrom({ lineage })).toEqual({
+      data: 'abcdef01',
+      code: '01234567+',
+      full: 'Data abcdef0123456789\nCode 0123456789abcdef',
+    });
+    expect(madeFrom({ lineage: null })).toEqual({ data: '–', code: '–', full: '' });
+    expect(madeFrom({ lineage: { source_hash: 'fedcba9876543210' } }).code).toBe('fedcba98');
   });
 
   it('writes the training window, or a dash without one', () => {

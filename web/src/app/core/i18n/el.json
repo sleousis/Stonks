@@ -9844,5 +9844,20 @@
   "Open orders cancelled": "Ακυρώθηκαν οι ανοιχτές εντολές",
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
-  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα"
+  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
+  "Taken out of use": "Βγήκε από τη χρήση",
+  "Rolled back to this model": "Επαναφορά σε αυτό το μοντέλο",
+  "Data {hash}": "Δεδομένα {hash}",
+  "Code {hash}": "Κώδικας {hash}",
+  "Roll back to v{version}": "Επαναφορά στο v{version}",
+  "Model v{version} was in use before the last swap. Put it back if the new model is not working. Your reason goes into the version log.": "Το μοντέλο v{version} ήταν σε χρήση πριν από την τελευταία αντικατάσταση. Επαναφέρετέ το αν το νέο μοντέλο δεν δουλεύει. Ο λόγος σας μπαίνει στο αρχείο εκδόσεων.",
+  "Roll back…": "Επαναφορά…",
+  "Made from": "Φτιάχτηκε από",
+  "Data {data}, code {code}": "Δεδομένα {data}, κώδικας {code}",
+  "Roll back {name} to model v{version}?": "Επαναφορά της {name} στο μοντέλο v{version};",
+  "The next trading run trades model v{version} again. The model in use is taken out of use.": "Ο επόμενος κύκλος συναλλαγών συναλλάσσεται ξανά με το μοντέλο v{version}. Το μοντέλο σε χρήση βγαίνει από τη χρήση.",
+  "Model rollback": "Επαναφορά μοντέλου",
+  "Earlier v{version}": "Προηγούμενο v{version}",
+  "Roll back {name} to model v{version}.": "Επαναφορά της {name} στο μοντέλο v{version}.",
+  "Model v{version} of {name} is in use again from the next trading run.": "Το μοντέλο v{version} της {name} είναι ξανά σε χρήση από τον επόμενο κύκλο συναλλαγών."
 }

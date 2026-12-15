@@ -383,6 +383,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/strategies/{strategy_id}/review': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/shadow': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/versions/{version}/reject': 'strategy.promote',
+  'POST /api/strategies/{strategy_id}/versions/{version}/rollback': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/versions/{version}/swap': 'strategy.go_live',
   'POST /api/stream/engine-books/{book_id}/stop': 'killswitch.user',
   'POST /api/stream/engine/start': 'operations.run',

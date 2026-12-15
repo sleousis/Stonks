@@ -8,6 +8,7 @@ Example::
     min_days_between_fits = 5     # a newer fit than this is kept, not redone
     fit_timeout_seconds = 1800    # a fit past this is stopped and recorded as failed
     max_missing_share = 0.0       # share of tickers with no bars a fit may still run on
+    stale_candidate_days = 60     # admins get one alert about a candidate left this long
 
     [lifecycle.swap]
     min_days = 20                 # candidate model book days before a swap
@@ -77,4 +78,8 @@ class ModelLifecycleSettings(BaseModel):
     #: version with the preflight message. Tickers left out within the share
     #: are listed in the version's ``meta.json``.
     max_missing_share: float = Field(default=0.0, ge=0.0, lt=1.0)
+    #: A candidate left this many days without a swap or a reject gets one
+    #: alert to the admins (REQ-STRAT-MODEL-18, the ``stale_candidates``
+    #: tick hook).
+    stale_candidate_days: int = Field(default=60, ge=1, le=3650)
     swap: SwapPolicy = Field(default_factory=SwapPolicy)

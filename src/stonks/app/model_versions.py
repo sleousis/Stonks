@@ -6,6 +6,9 @@ event log, queue a retrain (job kind ``model_retrain``, what the scheduler's
 it in or reject it. A swap evaluates the swap check (``[lifecycle.swap]``)
 and hands the report to ``ModelVersionRegistry.swap``, which refuses it
 unless the check passed or an override comes with a long enough reason.
+An admin can roll back to the version the last swap archived, through the
+same logged swap (REQ-STRAT-MODEL-19). Each version shows the data and
+code of its fit (``lineage``, REQ-STRAT-MODEL-16).
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.models import Role
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
@@ -28,7 +32,8 @@ from stonks.app.reasons import LongReason
 from stonks.app.serialize import UtcText
 from stonks.app.strategies import FailingCheck
 from stonks.app.strategy_access import require_manager
-from stonks.auth.principal import Principal
+from stonks.auth.errors import PermissionDenied
+from stonks.auth.principal import ApiScope, Principal
 from stonks.lifecycle.calibration import calibration_report
 from stonks.lifecycle.check import SwapReport, evaluate_swap
 from stonks.lifecycle.retrain import (
@@ -52,6 +57,27 @@ RETRAIN_JOB = "model_retrain"
 _log = get_logger("stonks.app.model_versions")
 
 
+class VersionLineageView(BaseModel):
+    """What made a version (REQ-STRAT-MODEL-16): the data fingerprint and
+    the code identity of its fit. Any part may be unknown (null)."""
+
+    #: The hash of the data fingerprint (``lab.manifest.data_fingerprint``).
+    data_hash: str | None = None
+    #: First and last day the fingerprint covers.
+    data_window: list[str] | None = None
+    interval: str | None = None
+    #: How many tickers the fingerprint covers.
+    tickers: int | None = None
+    git_sha: str | None = None
+    #: The checkout had uncommitted changes (null outside a checkout).
+    git_dirty: bool | None = None
+    #: sha256 of the package source.
+    source_hash: str | None = None
+    stonks_version: str | None = None
+    #: sha256 of ``uv.lock``.
+    uv_lock: str | None = None
+
+
 class ModelVersionView(BaseModel):
     strategy_id: str
     version: int
@@ -71,6 +97,16 @@ class ModelVersionView(BaseModel):
     error_detail: str | None = Field(
         default=None,
         description="The raw error of a failed refit, for admins only: null for everyone else.",
+    )
+    lineage: VersionLineageView | None = Field(
+        default=None,
+        description="The data fingerprint and code identity of the fit, null when unknown.",
+    )
+    can_roll_back: bool = Field(
+        default=False,
+        description=(
+            "This is the version the last swap archived, so an admin can roll back to it."
+        ),
     )
 
 
@@ -186,6 +222,15 @@ class VersionChangeRequest(BaseModel):
     override: bool = False
 
 
+class RollbackRequest(BaseModel):
+    """Body of a rollback: a ``reason`` of at least 20 characters (422
+    when shorter)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: LongReason
+
+
 class SwapRefusedError(ConflictError):
     """A swap the check refused (HTTP 409), with the failing checks."""
 
@@ -221,7 +266,8 @@ class ModelVersionService:
         admin = sees_all(principal)
         with self._versions() as versions:
             found = _found(lambda: versions.list(strategy_id), strategy_id)
-            return [_view(v, admin=admin) for v in found]
+            back = versions.rollback_target(strategy_id)
+            return [_view(v, admin=admin, rollback_to=back) for v in found]
 
     def candidates(self) -> list[ModelVersionView]:
         """Every candidate of a strategy that is not retired."""
@@ -298,7 +344,12 @@ class ModelVersionService:
                         event.actor,
                         "model_version.swap",
                         strategy_id,
-                        {"version": version, "reason": reason, "override": event.override},
+                        {
+                            "version": version,
+                            "reason": reason,
+                            "override": event.override,
+                            "lineage": versions.get(strategy_id, version).lineage,
+                        },
                     )
             except SwapRefused as exc:
                 failing = [c for c in report.checks if not c.passed]
@@ -321,6 +372,56 @@ class ModelVersionService:
                 actor=event.actor,
                 override=event.override,
                 check_passed=event.check_passed,
+            )
+            return _view(versions.get(strategy_id, version))
+
+    def rollback(
+        self,
+        strategy_id: str,
+        version: int,
+        *,
+        actor: str,
+        reason: str,
+        principal: Principal | None = None,
+    ) -> ModelVersionView:
+        """Make ``version``, the one the last swap archived, live again
+        (REQ-STRAT-MODEL-19). Admins only, with a reason of at least 20
+        characters, through the same logged swap. Refused like a swap while
+        a real tick or an engine session that trades the strategy runs."""
+        if principal is not None and not (
+            principal.role is Role.ADMIN and principal.has(ApiScope.ADMIN)
+        ):
+            raise PermissionDenied("only an admin can roll back a model")
+        with self._ctx.state() as state:
+            self._guard(state, principal, strategy_id)
+            self._refuse_in_engine_session(strategy_id)
+            versions = self._on(state)
+            try:
+                with state.transaction():
+                    event = _found(
+                        lambda: versions.rollback(strategy_id, version, actor=actor, reason=reason),
+                        f"{strategy_id} v{version}",
+                    )
+                    _audit(
+                        state,
+                        event.actor,
+                        "model_version.rollback",
+                        strategy_id,
+                        {
+                            "version": version,
+                            "reason": reason,
+                            "lineage": versions.get(strategy_id, version).lineage,
+                        },
+                    )
+            except SwapBusy as exc:
+                raise ConflictError(str(exc)) from None
+            except GovernanceError as exc:
+                raise ValidationError(str(exc)) from None
+            _log.info(
+                "model_version.rolled_back",
+                strategy_id=strategy_id,
+                version=version,
+                actor=event.actor,
             )
             return _view(versions.get(strategy_id, version))
 
@@ -512,7 +613,9 @@ def _audit(state: Any, actor: str, action: str, strategy_id: str, details: dict[
     AuditLog(state).record(actor, action, "strategy", strategy_id, details=details)
 
 
-def _view(v: ModelVersion, *, admin: bool = False) -> ModelVersionView:
+def _view(
+    v: ModelVersion, *, admin: bool = False, rollback_to: int | None = None
+) -> ModelVersionView:
     return ModelVersionView(
         strategy_id=v.strategy_id,
         version=v.version,
@@ -526,6 +629,8 @@ def _view(v: ModelVersion, *, admin: bool = False) -> ModelVersionView:
         created_by=v.created_by,
         created_at=v.created_at,
         updated_at=v.updated_at,
+        lineage=None if v.lineage is None else VersionLineageView.model_validate(v.lineage),
+        can_roll_back=v.status == "archived" and v.version == rollback_to,
     )
 
 

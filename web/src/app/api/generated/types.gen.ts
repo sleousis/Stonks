@@ -14586,6 +14586,12 @@ export type ModelVersionView = {
      */
     book_id: string;
     /**
+     * Can Roll Back
+     *
+     * This is the version the last swap archived, so an admin can roll back to it.
+     */
+    can_roll_back?: boolean;
+    /**
      * Created At
      */
     created_at: string;
@@ -14609,6 +14615,10 @@ export type ModelVersionView = {
     fit: {
         [key: string]: unknown;
     };
+    /**
+     * The data fingerprint and code identity of the fit, null when unknown.
+     */
+    lineage?: VersionLineageView | null;
     /**
      * Status
      */
@@ -23460,6 +23470,21 @@ export type RollbackOption = {
 };
 
 /**
+ * RollbackRequest
+ *
+ * Body of a rollback: a ``reason`` of at least 20 characters (422
+ * when shorter).
+ */
+export type RollbackRequest = {
+    /**
+     * Reason
+     *
+     * Why, kept in the status history and the audit log.
+     */
+    reason: string;
+};
+
+/**
  * Roster
  *
  * ``GET /api/deploy/roster`` and ``roster.json``: admin Telegram chats.
@@ -30975,6 +31000,51 @@ export type VersionInfoView = {
      * Siblingids
      */
     siblingIds: Array<number>;
+};
+
+/**
+ * VersionLineageView
+ *
+ * What made a version (REQ-STRAT-MODEL-16): the data fingerprint and
+ * the code identity of its fit. Any part may be unknown (null).
+ */
+export type VersionLineageView = {
+    /**
+     * Data Hash
+     */
+    data_hash?: string | null;
+    /**
+     * Data Window
+     */
+    data_window?: Array<string> | null;
+    /**
+     * Git Dirty
+     */
+    git_dirty?: boolean | null;
+    /**
+     * Git Sha
+     */
+    git_sha?: string | null;
+    /**
+     * Interval
+     */
+    interval?: string | null;
+    /**
+     * Source Hash
+     */
+    source_hash?: string | null;
+    /**
+     * Stonks Version
+     */
+    stonks_version?: string | null;
+    /**
+     * Tickers
+     */
+    tickers?: number | null;
+    /**
+     * Uv Lock
+     */
+    uv_lock?: string | null;
 };
 
 /**
@@ -57889,6 +57959,56 @@ export type RejectModelVersionResponses = {
 };
 
 export type RejectModelVersionResponse = RejectModelVersionResponses[keyof RejectModelVersionResponses];
+
+export type RollbackModelVersionData = {
+    body: RollbackRequest;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+        /**
+         * Version
+         */
+        version: number;
+    };
+    query?: never;
+    url: '/api/strategies/{strategy_id}/versions/{version}/rollback';
+};
+
+export type RollbackModelVersionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RollbackModelVersionError = RollbackModelVersionErrors[keyof RollbackModelVersionErrors];
+
+export type RollbackModelVersionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ModelVersionView;
+};
+
+export type RollbackModelVersionResponse = RollbackModelVersionResponses[keyof RollbackModelVersionResponses];
 
 export type SwapModelVersionData = {
     body: VersionChangeRequest;

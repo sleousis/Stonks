@@ -611,6 +611,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies/{strategy_id}/versions/{version}/calibration` | Model Calibration | sign-in |  | [CalibrationView](#calibrationview) |
 | GET | `/api/strategies/{strategy_id}/versions/{version}/check` | Check Swap | sign-in |  | [SwapReportView](#swapreportview) |
 | POST | `/api/strategies/{strategy_id}/versions/{version}/reject` | Reject Version | `strategy.promote` | [VersionChangeRequest](#versionchangerequest) | [ModelVersionView](#modelversionview) |
+| POST | `/api/strategies/{strategy_id}/versions/{version}/rollback` | Rollback Version | `strategy.go_live` | [RollbackRequest](#rollbackrequest) | [ModelVersionView](#modelversionview) |
 | POST | `/api/strategies/{strategy_id}/versions/{version}/swap` | Swap Version | `strategy.go_live` | [VersionChangeRequest](#versionchangerequest) | [ModelVersionView](#modelversionview) |
 
 ## notifications endpoints
@@ -6388,11 +6389,13 @@ The admin's model block (CHAT-MODEL-33).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `book_id` | string | yes |  |
+| `can_roll_back` | boolean | no | This is the version the last swap archived, so an admin can roll back to it. |
 | `created_at` | string | yes |  |
 | `created_by` | string | yes |  |
 | `error` | string \| null | yes |  |
 | `error_detail` | string \| null | no | The raw error of a failed refit, for admins only: null for everyone else. |
 | `fit` | object | yes |  |
+| `lineage` | [VersionLineageView](#versionlineageview) \| null | no | The data fingerprint and code identity of the fit, null when unknown. |
 | `status` | string | yes |  |
 | `strategy_id` | string | yes |  |
 | `train_end` | date \| null | yes |  |
@@ -9584,6 +9587,14 @@ Type: "viewer" \| "trader" \| "admin"
 | `reason` | string | yes |  |
 | `target` | [ReleaseRef](#releaseref) \| null | yes |  |
 
+### RollbackRequest
+
+Body of a rollback: a ``reason`` of at least 20 characters (422 when shorter).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the status history and the audit log. |
+
 ### Roster
 
 ``GET /api/deploy/roster`` and ``roster.json``: admin Telegram chats.
@@ -12281,6 +12292,22 @@ A branch point: the sibling user messages (edits) or the answers (regenerates) u
 | `index` | integer | yes | 1-based position of the shown version. |
 | `messageId` | integer | yes | The message shown on the active path. |
 | `siblingIds` | list[integer] | yes |  |
+
+### VersionLineageView
+
+What made a version (REQ-STRAT-MODEL-16): the data fingerprint and the code identity of its fit. Any part may be unknown (null).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `data_hash` | string \| null | no |  |
+| `data_window` | list[string] \| null | no |  |
+| `git_dirty` | boolean \| null | no |  |
+| `git_sha` | string \| null | no |  |
+| `interval` | string \| null | no |  |
+| `source_hash` | string \| null | no |  |
+| `stonks_version` | string \| null | no |  |
+| `tickers` | integer \| null | no |  |
+| `uv_lock` | string \| null | no |  |
 
 ### VersionView
 

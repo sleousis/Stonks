@@ -233,3 +233,63 @@ def test_no_data_and_missing_references_fail_the_version(env):
     assert blind.status == "failed" and "[missing_reference_data]" in (blind.detail or "")
     assert "REF.US" in (blind.detail or "")
     assert ModelVersionRegistry.on(registry).get(sid, 1).status == "live"
+
+
+# ---- REQ-STRAT-MODEL-16: the data and code of each fit ------------------------------
+
+
+def test_a_candidate_records_the_data_fingerprint_and_code_of_its_fit(env):
+    from stonks.core.interval import Interval
+    from stonks.lab.dataset import LabDataset
+    from stonks.lab.manifest import data_fingerprint
+
+    lake, _, registry = env
+    sid = registry.register(MeanFit({"ticker": "UP.US"}), reports=[])
+    _run(env)
+    candidate = ModelVersionRegistry.on(registry).get(sid, 2)
+    lineage = candidate.lineage
+    assert lineage is not None
+    assert lineage["data_window"] == ["2026-01-19", "2026-03-20"]
+    assert lineage["interval"] == "1d" and lineage["tickers"] == 1
+    expected = data_fingerprint(
+        LabDataset(
+            lake=lake,
+            universe=["UP.US"],
+            start=date(2026, 1, 19),
+            end=AS_OF,
+            interval=Interval.DAY_1,
+            train_end=AS_OF - timedelta(days=1),
+        )
+    )
+    assert lineage["data_hash"] == expected["hash"]
+    assert lineage["stonks_version"] and lineage["source_hash"]
+    assert "git_sha" in lineage
+    # The full fingerprint sits beside the model, so `lab verify` style checks
+    # can recompute it.
+    meta = json.loads((candidate.artifact_path / "meta.json").read_text())
+    assert meta["lineage"]["data_fingerprint"]["hash"] == expected["hash"]
+
+
+def test_a_swapped_in_version_keeps_its_stored_universe_for_the_next_retrain(env):
+    """After a swap the strategy points at a version bundle, whose meta.json
+    names the universe at its top level, not under a lab manifest."""
+    lake, _, registry = env
+    sid = registry.register(MeanFit({"ticker": "UP.US"}), reports=[])
+    handle = next(h for h in registry.list_all() if h.id == sid)
+    meta_path = handle.artifact_path / "meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["manifest"] = {"dataset": {"universe": ["UP.US"], "universe_id": "u_live"}}
+    meta_path.write_text(json.dumps(meta))
+    lake.upsert_universe_membership(
+        pd.DataFrame(
+            [{"universe_id": "u_live", "ticker": "UP.US", "start_date": date(2020, 1, 1),
+              "end_date": None}]
+        )
+    )  # fmt: skip
+    _run(env, universe=[])
+    versions = ModelVersionRegistry.on(registry)
+    versions.swap(sid, 2, actor="test", override=True, reason="x" * 30)
+    summary = _run(env, universe=[], force=True)
+    assert [o.status for o in summary.outcomes] == ["candidate"]
+    stored = json.loads((versions.get(sid, 3).artifact_path / "meta.json").read_text())
+    assert stored["universe_id"] == "u_live"

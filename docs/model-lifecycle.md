@@ -13,7 +13,8 @@ stateDiagram-v2
     [*] --> failed: fit raised
     candidate --> live: swap (check passed, or override)
     candidate --> rejected: reject, or a newer candidate
-    live --> archived: a candidate swapped in
+    live --> archived: a candidate swapped in, or a rollback
+    archived --> live: rollback (admins, the version the last swap archived)
 ```
 
 | Status | Meaning |
@@ -27,6 +28,8 @@ stateDiagram-v2
 Version 1 is the fit the strategy was registered with. It is recorded the first time you ask for versions. Later versions live in `data/artifacts/<id>/versions/v<n>/`.
 
 The params never change in a retrain. A new param set is a new lab run and a new strategy id.
+
+Each version records what made it (`lineage`, REQ-STRAT-MODEL-16, P46): the hash of the data fingerprint of its fit (the same fingerprint `stonks lab verify` uses, with its window, interval and ticker count) and the code identity (git sha and dirty flag, source hash, Stonks version, `uv.lock` hash). Version 1 takes it from its lab run's manifest. A retrain also keeps the full fingerprint in the version's `meta.json` under `lineage`. A swap or a rollback writes the lineage of the version it puts in use into the audit log.
 
 Each version keeps its own feature profile, and a model whose feature names or order differ from the code refuses to load. The `feature_drift` tick hook warns when live features drift from the live version's profile. See [ML toolkit](ml-toolkit.md).
 
@@ -83,6 +86,18 @@ A few weeks of returns are mostly noise, so the check never compares raw cumulat
 
 The next tick after a swap trades the new model. A retired strategy never swaps.
 
+### Rollback
+
+An admin can put back the version the last swap archived (REQ-STRAT-MODEL-19). It is the same logged swap: two `swap` events, the live version to `archived` and the archived one to `live`, under the same tick lock. There is no swap check to pass, so it needs a reason of at least 20 characters and a fresh second factor. Only that one version can come back. A second rollback returns to the version the first one archived.
+
+```bash
+uv run stonks registry rollback mom_ml_1a2b 1 --reason "the new fit trades badly since the swap"
+```
+
+### A candidate left waiting
+
+A candidate nobody swaps in or rejects for `stale_candidate_days` (60) gets one alert to the admins (REQ-STRAT-MODEL-18). The `stale_candidates` tick hook checks after every real tick. Each admin hears about each candidate once. Nothing changes on its own.
+
 ## Live calibration
 
 A classifier forecasts a probability that its trade wins. Each tick stores the live and candidate versions' forecasts (`model_forecasts`), and the outcome once the holding horizon has passed. The calibration report says how good those probabilities were (roadmap 23.9):
@@ -103,7 +118,7 @@ uv run stonks registry calibration mom_ml_1a2b 2
 
 ## Audit
 
-Every change writes one row to `model_version_events` first: baseline, candidate, swap, reject, supersede or fail, with the actor, the reason and the swap check report. The table is append-only. Database triggers refuse a live version or a new `strategies.artifact_path` that did not come through a logged swap.
+Every change writes one row to `model_version_events` first: baseline, candidate, swap, reject, supersede or fail, with the actor, the reason and the swap check report. A rollback is a `swap` from `archived` to `live`, its reason starting with `rollback:`. The table is append-only. Database triggers refuse a live version or a new `strategies.artifact_path` that did not come through a logged swap.
 
 ```bash
 uv run stonks registry versions mom_ml_1a2b
@@ -120,6 +135,7 @@ statuses = ["active", "shadow"]
 min_days_between_fits = 5
 fit_timeout_seconds = 1800  # a fit past this is stopped and fails with "timed out"
 max_missing_share = 0.0     # share of tickers without bars a refit may go on with
+stale_candidate_days = 60   # admins get one alert about a candidate left this long
 
 [lifecycle.swap]
 min_days = 20
@@ -138,10 +154,11 @@ An old config with `max_underperformance` still loads. The key is ignored with a
 | Swap check | `GET /api/strategies/{id}/versions/{version}/check` | `check_model_swap` |
 | Calibration | `GET /api/strategies/{id}/versions/{version}/calibration` | `get_model_calibration` |
 | Swap, reject | `POST .../versions/{version}/swap`, `.../reject` (the strategy's author or an admin) | `swap_model_version`, `reject_model_version` (confirm) |
+| Rollback | `POST .../versions/{version}/rollback` (admins, step-up) | none: use the web app or the CLI |
 | Retrain | `POST /api/model-versions/retrain` (lab.run), `GET /api/model-versions/jobs/{job_id}/result` | `retrain_models` (confirm) |
 
 The assistant never gets the swap or reject tools.
 
 ## Console
 
-Each strategy page has a Model versions tab: the versions, the candidate's test book against the model in use, the swap check, the forecast calibration of the model in use and the candidate, Swap in (a reason, then a fresh code), Reject, a retrain of that strategy, and the log. Admins see every candidate and Retrain all on Model versions (`/ops/models`, in the System menu while a new version waits). See `docs/ui.md`.
+Each strategy page has a Model versions tab: the versions, the candidate's test book against the model in use, the swap check, the forecast calibration of the model in use and the candidate, Swap in (a reason, then a fresh code), Reject, Roll back for admins after a swap, a retrain of that strategy, and the log, newest first, with who did each change and why. Each version's row detail shows the data and code it was made from. Admins see every candidate and Retrain all on Model versions (`/ops/models`, in the System menu while a new version waits). See `docs/ui.md`.

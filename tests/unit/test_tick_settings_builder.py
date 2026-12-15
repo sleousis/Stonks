@@ -69,6 +69,13 @@ def test_scoring_workers_reach_the_tick_settings():
     assert (built.scoring_workers, built.parallel_min_estimates) == (3, 50)
 
 
+def test_the_stale_candidate_age_reaches_the_tick_settings():
+    """REQ-STRAT-MODEL-18: the ``stale_candidates`` hook reads it."""
+    settings = _settings()
+    settings.lifecycle.stale_candidate_days = 45
+    assert build_tick_settings(settings, ["A.US"]).stale_candidate_days == 45
+
+
 def test_dividend_withholding_rate_reaches_the_tick_settings():
     settings = _settings()
     assert build_tick_settings(settings, ["A.US"]).dividend_withholding_rate == 0.0

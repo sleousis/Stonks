@@ -1056,6 +1056,7 @@ statuses = ["active", "shadow"]
 min_days_between_fits = 5         # a newer fit is kept, not redone (unless forced)
 fit_timeout_seconds = 1800        # a fit past 30 minutes is stopped and recorded as failed
 max_missing_share = 0.0           # share of tickers with no bars a fit may still run on
+stale_candidate_days = 60         # admins get one alert about a candidate left this long
 
 [lifecycle.swap]
 min_days = 20                     # candidate model book days before a swap

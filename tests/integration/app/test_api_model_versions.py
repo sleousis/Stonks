@@ -183,3 +183,51 @@ def test_a_second_retrain_returns_the_running_job(app, client, ml_id):
     finally:
         release.set()
         runner._handlers[RETRAIN_JOB] = registration
+
+
+def test_an_admin_rolls_back_to_the_previous_version_through_the_logged_swap(app, client, ml_id):
+    """REQ-STRAT-MODEL-19, with the lineage of each version (REQ-STRAT-MODEL-16)."""
+    allow_step_up(app)
+    _retrain(client, ml_id)
+    before = client.get(f"/api/strategies/{ml_id}/versions", headers=AUTH).json()["items"]
+    assert before[1]["lineage"]["data_hash"] and before[1]["lineage"]["stonks_version"]
+    assert [v["can_roll_back"] for v in before] == [False, False]
+    url = f"/api/strategies/{ml_id}/versions"
+    assert client.post(f"{url}/2/swap", json={"override": True, "reason": LONG_REASON},
+                       headers=AUTH).status_code == 200  # fmt: skip
+    after = client.get(url, headers=AUTH).json()["items"]
+    assert [(v["version"], v["status"], v["can_roll_back"]) for v in after] == [
+        (1, "archived", True),
+        (2, "live", False),
+    ]
+    short = client.post(f"{url}/1/rollback", json={"reason": "too short"}, headers=AUTH)
+    assert short.status_code == 422
+    wrong = client.post(f"{url}/2/rollback", json={"reason": LONG_REASON}, headers=AUTH)
+    assert wrong.status_code == 422
+    rolled = client.post(f"{url}/1/rollback", json={"reason": LONG_REASON}, headers=AUTH)
+    assert rolled.status_code == 200, rolled.text
+    assert rolled.json()["status"] == "live"
+    history = client.get(f"{url}/history", headers=AUTH).json()["items"]
+    assert [(e["version"], e["kind"], e["from_status"], e["to_status"]) for e in history[-2:]] == [
+        (2, "swap", "live", "archived"),
+        (1, "swap", "archived", "live"),
+    ]
+    assert history[-1]["reason"] == f"rollback: {LONG_REASON}"
+
+
+def test_only_an_admin_may_roll_back(app, client, ml_id):
+    from stonks.auth.errors import PermissionDenied
+
+    allow_step_up(app)
+    _retrain(client, ml_id)
+    url = f"/api/strategies/{ml_id}/versions"
+    client.post(f"{url}/2/swap", json={"override": True, "reason": LONG_REASON}, headers=AUTH)
+    trader = Principal.create(
+        user_id="u_author", kind="human", role="trader", scopes=["read", "paper", "trade"],
+        mfa_fresh=True, via="session",
+    )  # fmt: skip
+    service = app.state.services.model_versions
+    with pytest.raises(PermissionDenied, match="admin"):
+        service.rollback(ml_id, 1, actor=trader.actor, reason=LONG_REASON, principal=trader)
+    token = client.post(f"{url}/1/rollback", json={"reason": LONG_REASON})
+    assert token.status_code == 401
