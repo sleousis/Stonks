@@ -119,9 +119,9 @@ describe('DraftPage', () => {
     expect(back?.classList).toContain('btn');
   });
 
-  it('opens a rule draft as its steps, with nothing to save (REQ-FLOW-STEP-2)', async () => {
+  it('opens a rule draft on its map, with nothing to save (REQ-FLOW-MAP-1)', async () => {
     expect(el.querySelector('h1')?.textContent).toContain('RSI dip buyer');
-    expect(el.querySelector('app-flow-build app-flow-steps')).not.toBeNull();
+    expect(el.querySelector('app-flow-build app-flow-map .block')).not.toBeNull();
     expect(el.querySelector('app-rule-builder')).toBeNull();
     expect(el.querySelector('.save-state')?.textContent).toContain('Saved');
     expect(el.querySelector('#tab-build .tab-badge')).toBeNull();
@@ -397,6 +397,7 @@ describe('DraftPage', () => {
     expect(el.querySelector('app-page-header')?.textContent).toContain('Traders and admins only.');
     expect(el.querySelector<HTMLButtonElement>('.undo-bar .undo')!.disabled).toBe(true);
     expect(el.querySelector('.lane-add')).toBeNull();
+    expect(el.querySelector('app-flow-map .add-btn')).toBeNull();
     expect(el.querySelector<HTMLSelectElement>('#flow-interval')!.disabled).toBe(true);
   });
 });

@@ -8,6 +8,13 @@
   background: var(--sunk);
 }
 
+// Beside the map the panel is the edge: no box in a box.
+:host(.plain) .add {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .add-head {
   display: flex;
   align-items: center;

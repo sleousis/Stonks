@@ -6,7 +6,7 @@ import { provideApi } from '../../../api/provide-api';
 import { CATALOGUE, dipFlow, saved } from '../../../../testing/block-fixtures';
 import { MEANING_OPS, type MeaningOp } from '../../../../testing/edit-walk';
 import { nextRequest, tick } from '../../../../testing/http';
-import { FlowBuild } from './flow-build';
+import { FlowBuild, VIEW_KEY } from './flow-build';
 import { FlowEditor } from './flow-editor';
 import type { FlowEdit } from './flow-model';
 
@@ -38,6 +38,8 @@ describe('FlowBuild, the step list', () => {
 
   async function setup(wide = true): Promise<void> {
     stubWidth(wide);
+    // These walk the step list; the map has its own spec.
+    localStorage.setItem(VIEW_KEY, 'steps');
     TestBed.configureTestingModule({
       imports: [Host],
       providers: [...provideApi(), provideHttpClientTesting()],
@@ -54,6 +56,7 @@ describe('FlowBuild, the step list', () => {
 
   afterEach(() => {
     delete (globalThis as { matchMedia?: unknown }).matchMedia;
+    localStorage.removeItem(VIEW_KEY);
     controller.verify();
   });
 

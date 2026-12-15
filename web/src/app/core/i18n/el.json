@@ -9927,5 +9927,13 @@
   "Open orders cancelled": "Ακυρώθηκαν οι ανοιχτές εντολές",
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
-  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα"
+  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
+  "Map": "Χάρτης",
+  "Show the strategy as": "Εμφάνιση της στρατηγικής ως",
+  "Loading the map": "Φόρτωση του χάρτη",
+  "The map could not load, so here are the same blocks as steps.": "Ο χάρτης δεν φόρτωσε, οπότε εδώ είναι τα ίδια μπλοκ ως βήματα.",
+  "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
+  "Map size": "Μέγεθος χάρτη",
+  "Map of your strategy": "Χάρτης της στρατηγικής σας",
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
 }

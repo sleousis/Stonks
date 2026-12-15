@@ -25,7 +25,7 @@ const SEARCH_MS = 250;
   selector: 'app-add-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe],
-  host: { '(keydown.escape)': 'onEscape($event)' },
+  host: { '(keydown.escape)': 'onEscape($event)', '[class.plain]': 'plain()' },
   template: `
     <section class="add" [attr.aria-labelledby]="id() + '-title'">
       <div class="add-head">
@@ -87,6 +87,8 @@ export class AddBlock {
   /** The whole catalogue, for the list before any search. */
   readonly catalogue = input.required<BlockCatalogue | null>();
   readonly title = input('');
+  /** Without its own sunk ground, inside a panel that already has one edge. */
+  readonly plain = input(false);
   readonly picked = output<CatalogueBlock>();
   readonly cancelled = output<void>();
 

@@ -97,6 +97,7 @@ A strategy drawn in Build a strategy is made of blocks. The words of each block,
 | Names, Prices, Number, Yes or no, Score, Picks, Targets | See the catalogue | The seven things a connection carries. |
 | Off, Not used, Needs setup, Failed, Check this, Updating, Ready | Κλειστό, Δεν χρησιμοποιείται, Χρειάζεται ρύθμιση, Απέτυχε, Ελέγξτε το, Ενημερώνεται, Έτοιμο | What a block says about itself. The first that applies is shown. |
 | Chosen knowing what happened later | Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα | Names typed by hand. Shown with the block and beside every result. |
+| Map | Χάρτης | The blocks left to right through the five columns, from 1100 px wide. Never "graph", "canvas" or "flow". |
 | Steps | Βήματα | The step list: the blocks top to bottom in the order the strategy works. Never "graph" or "flow". |
 | Buy when, Sell when | Αγορά όταν, Πώληση όταν | A rule that feeds Hold's buy or sell. |
 | Never sells by its own rule | Δεν πουλά ποτέ με δικό της κανόνα | Said when a strategy has no sell rule and no stop. |

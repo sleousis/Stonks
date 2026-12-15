@@ -6,7 +6,10 @@ REQ-STRAT-UI-11, REQ-FLOW-A11Y-1, REQ-FLOW-START-1, REQ-FLOW-PHONE-1):
 - a three-condition strategy is built, connected, tested and put on trial
   in the step list by keyboard alone,
 - a first visit opens a template draft, and on a phone the test is one tap away,
-- a viewer reads strategies but meets no way into the Studio that would fail.
+- a viewer reads strategies but meets no way into the Studio that would fail,
+- a template goes to a backtest and on trial on the map and in the steps
+  (REQ-FLOW-MAP-1, REQ-FLOW-MAP-2), and
+- no Studio view meets the content security policy (REQ-FLOW-SAFE-1).
 """
 
 from __future__ import annotations
@@ -17,9 +20,12 @@ import pyotp
 import pytest
 from playwright.sync_api import expect
 
+from stonks.api.csp import console_policy
 from tests.e2e.conftest import Visit
-from tests.e2e.flow_steps import step
+from tests.e2e.fake_market import EQUITIES
+from tests.e2e.flow_steps import show, step
 from tests.e2e.test_journeys import enrol
+from tests.e2e.ticker_field import add_tickers
 
 pytestmark = pytest.mark.e2e
 
@@ -39,7 +45,7 @@ def _draft(v: Visit, name: str) -> str:
     draft_id = made.json()["id"]
     v.go(f"/studio/{draft_id}")
     expect(v.page.get_by_role("heading", level=1)).to_have_text(name)
-    expect(v.page.locator("app-flow-steps .step-main").first).to_be_visible()
+    expect(step(v.page, "Buy when")).to_be_visible()
     return draft_id
 
 
@@ -87,6 +93,8 @@ def test_a_three_condition_strategy_is_built_and_put_on_trial_by_keyboard(browse
     v: Visit = browse(stack.trader)
     page = v.page
     draft_id = _draft(v, f"Keyboard {viewport}")
+    if not v.phone:
+        show(page, "Steps")
     keys = page.keyboard
 
     # Tab from the first control reaches every other one, in order.
@@ -262,4 +270,143 @@ def test_a_viewer_reads_strategies_and_meets_no_dead_end(browse, stack, viewport
     # A link kept from before lands on a page that says where to look instead.
     v.go("/studio")
     expect(page.get_by_role("button", name="New draft")).to_have_count(0)
+    v.guard.assert_clean()
+
+
+def _from_template(v: Visit, name: str) -> None:
+    """A new draft from the "Ride the trend" template, made in the start picker."""
+    page = v.go("/studio?step=new")
+    page.get_by_role("radio", name=re.compile(r"^Ride the trend")).check()
+    page.locator("#new-name").fill(name)
+    page.get_by_role("button", name="Create draft").click()
+    expect(page).to_have_url(re.compile(r"/studio/[^/?]+$"))
+    expect(page.get_by_role("heading", level=1)).to_have_text(name)
+
+
+def test_a_template_is_tested_and_put_on_trial_on_the_map_and_in_the_steps(browse, stack, viewport):
+    """REQ-FLOW-MAP-1 and REQ-FLOW-MAP-2: a wide screen opens on the map, a
+    block is added and changed by tapping, and the strategy goes through a
+    backtest and on trial. The same journey runs in the steps, the only view
+    below 1100 px."""
+    v: Visit = browse(stack.trader)
+    page = v.page
+    views = ["Steps"] if v.phone else ["Map", "Steps"]
+    for view in views:
+        name = f"Trend on the {view.lower()} {viewport}"
+        _from_template(v, name)
+        if v.phone:
+            # Below 1100 px there is no map to pick: the steps open.
+            expect(page.get_by_role("radiogroup", name="Show the strategy as")).to_have_count(0)
+            expect(step(page, "Hold")).to_be_visible()
+        else:
+            show(page, view)
+        if view == "Map":
+            lanes = page.locator("app-flow-map .lane-name")
+            expect(lanes).to_have_text(["Choose from", "Measure", "Decide", "How much", "Holdings"])
+            expect(page.locator("app-flow-steps")).to_have_count(0)
+
+        # Add a block with its lane's Add button, then take it away again.
+        if view == "Map":
+            page.locator('app-flow-map [data-lane="measure"] .add-btn').click()
+            panel = page.locator("aside.panel")
+            panel.get_by_role("button", name=re.compile(r"Usual move")).click()
+        else:
+            lane = page.locator('app-flow-steps [data-lane="measure"]')
+            lane.get_by_role("button", name="Add a measure").click()
+            lane.get_by_role("button", name=re.compile(r"Usual move")).click()
+        form = page.locator("app-block-form")
+        expect(form.locator(".form-title")).to_have_text("Usual move")
+        if view == "Map":
+            v.check_page("studio-map-block")
+        with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+            form.get_by_role("button", name="Remove this block").click()
+        expect(step(page, "Usual move")).to_have_count(0)
+
+        # Change how many it holds, by tapping a block and typing.
+        step(page, "Hold").click()
+        most = page.locator("#set-most")
+        most.fill("4")
+        with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
+            most.press("Tab")
+        expect(step(page, "Hold")).to_contain_text("Holds 4 names at most")
+        if v.phone:
+            form.get_by_role("button", name="Close").click()
+        expect(page.locator(".save-state")).to_have_text("Saved")
+        if view == "Map":
+            v.check_page("studio-map")
+
+        # Test: a backtest on the sample market.
+        page.get_by_role("tab", name=re.compile(r"Test")).click()
+        test = page.locator("app-draft-test")
+        clear = test.get_by_role("button", name="Clear all")
+        expect(clear).to_be_visible()
+        clear.click()
+        add_tickers(page.locator("#t-tickers-input"), list(EQUITIES))
+        end = stack.market_end
+        page.locator("#t-start").fill(end.replace(year=end.year - 1).isoformat())
+        page.locator("#t-end").fill(end.isoformat())
+        test.get_by_role("button", name="Run backtest").click()
+        expect(
+            test.locator("app-backtest-result").or_(
+                test.get_by_role("status").filter(has_text="No trades")
+            )
+        ).to_be_visible(timeout=120_000)
+
+        # Put on trial.
+        page.get_by_role("tab", name=re.compile(r"Ship")).click()
+        ship = page.locator("app-draft-ship")
+        ship.get_by_role("button", name="Put on trial").click()
+        page.get_by_role("dialog").get_by_role("button", name="Put on trial").click()
+        expect(ship).to_contain_text("It is on trial")
+    v.guard.assert_clean()
+
+
+#: Collects every content security policy violation of the page it runs in.
+_CSP_WATCH = """
+window.__cspViolations = [];
+document.addEventListener('securitypolicyviolation', (e) => {
+  window.__cspViolations.push(`${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}:${e.lineNumber}`);
+});
+"""
+
+
+def test_no_studio_view_meets_the_content_security_policy(browse, stack, viewport):
+    """REQ-FLOW-SAFE-1: the editor adds no exception to the policy, and no
+    Studio view reports a violation: the list, the start picker, the map with
+    a block and an Add list open, the steps, and the Test and Ship tabs."""
+    v: Visit = browse(stack.trader)
+    page = v.page
+    v.context.add_init_script(_CSP_WATCH)
+
+    def clean(where: str) -> None:
+        seen = page.evaluate("() => window.__cspViolations ?? null")
+        assert seen == [], f"{where}: {seen}"
+
+    response = page.goto(f"{stack.base_url}/studio")
+    assert response is not None
+    assert response.headers["content-security-policy"] == console_policy()
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+    clean("the draft list")
+
+    _from_template(v, f"Policy {viewport}")
+    clean("the start picker")
+    views = ["Steps"] if v.phone else ["Map", "Steps"]
+    for view in views:
+        if not v.phone:
+            show(page, view)
+        step(page, "Hold").click()
+        expect(page.locator("app-block-form .form-title")).to_have_text("Hold")
+        if v.phone:
+            page.locator("app-block-form").get_by_role("button", name="Close").click()
+        if view == "Map":
+            page.locator('app-flow-map [data-lane="measure"] .add-btn').click()
+            expect(page.locator("aside.panel app-add-block")).to_be_visible()
+            page.locator("app-flow-map").get_by_role("button", name="Zoom out").click()
+        clean(f"the {view.lower()}")
+    for tab in ("Test", "Ship"):
+        page.get_by_role("tab", name=re.compile(tab)).click()
+        expect(page.get_by_role("tab", name=re.compile(tab))).to_have_attribute(
+            "aria-selected", "true"
+        )
+        clean(f"the {tab} tab")
     v.guard.assert_clean()

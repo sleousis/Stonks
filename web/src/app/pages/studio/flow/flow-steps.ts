@@ -12,49 +12,27 @@ import {
 } from '@angular/core';
 
 import type { CatalogueBlock } from '../../../api/models';
-import { msg, t } from '../../../core/i18n/translate';
+import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { INTERVALS, intervalWord } from '../rule-spec';
 import { AddBlock } from './add-block';
 import { BlockStateMark } from './block-state';
+import { ADD_WORDS, type AddChoice, LANE_HINTS, addChoices, addingEdits } from './flow-add';
 import { FlowEditor } from './flow-editor';
 import {
-  type FlowEdit,
   type Lane,
   type RuleRole,
   type StepRow,
-  addEdits,
-  givers,
   inputsOf,
-  kinds,
   nameOf,
   neverSells,
   say,
   sellsWords,
   sentenceOf,
   shortName,
-  source,
   stateName,
   stateOf,
   stepLanes,
 } from './flow-model';
-
-/** What each lane is for, under its name (design section 15, "From scratch"). */
-const LANE_HINTS: Record<Lane, string> = {
-  choose_from: msg('The names it may buy.'),
-  measure: msg('The numbers it works out for each name.'),
-  decide: msg('When it buys, when it sells and how many it holds.'),
-  how_much: msg('How much money goes into each name.'),
-  holdings: msg('What it would hold in the end. Your portfolio’s limits still apply.'),
-};
-
-const ADD_WORDS: Record<Lane, string> = {
-  choose_from: msg('Add a list of names'),
-  measure: msg('Add a measure'),
-  decide: msg('Add a rule'),
-  how_much: msg('Add how much'),
-  holdings: msg('Add what it would hold'),
-};
 
 /**
  * The step list: the strategy top to bottom in the order it works, one row
@@ -82,7 +60,6 @@ export class FlowSteps {
 
   protected readonly say = say;
   protected readonly hints = LANE_HINTS;
-  protected readonly addWords = ADD_WORDS;
   protected readonly doc = this.editor.document;
   protected readonly catalogue = this.editor.catalogue;
 
@@ -90,43 +67,10 @@ export class FlowSteps {
     stepLanes(this.doc(), this.catalogue()).map((l) => ({
       ...l,
       name: say(this.catalogue()?.lanes.find((x) => x.id === l.lane)?.name) || l.lane,
-      offered: (this.catalogue()?.blocks ?? []).filter((b) => b.offered && b.lane === l.lane),
     })),
   );
-  protected readonly intervals: readonly string[] = INTERVALS;
-  protected readonly intervalWord = intervalWord;
-  protected readonly interval = computed(() => this.doc()?.decides?.interval ?? '1d');
-
-  protected setInterval(interval: string): void {
-    if (interval === this.interval()) return;
-    void this.editor.apply([{ op: 'set_interval', interval }], {
-      label: t('how long each candle is'),
-    });
-  }
-
-  /** The description field shows once there is one, or a person asks for it. */
-  protected readonly describing = signal(false);
-
-  protected startDescribing(): void {
-    this.describing.set(true);
-    afterNextRender(
-      () => this.host.nativeElement.querySelector<HTMLElement>('#flow-description')?.focus(),
-      { injector: this.injector },
-    );
-  }
-
-  protected setDescription(text: string): void {
-    void this.editor.apply([{ op: 'set_text', description: text }], {
-      label: t('the description'),
-      join: 'description',
-    });
-  }
-
   protected readonly sells = computed(() => sellsWords(this.doc()));
   protected readonly neverSells = computed(() => neverSells(this.doc()));
-  protected readonly hold = computed(
-    () => this.doc()?.blocks?.find((b) => b.kind === 'decide.hold') ?? null,
-  );
   protected readonly notes = computed(() => {
     const out = new Map<string, string[]>();
     for (const n of this.editor.flow()?.notes ?? []) {
@@ -170,35 +114,13 @@ export class FlowSteps {
   });
 
   /** The ways to add in a lane: a list to pick from, or one block straight away. */
-  protected addOptions(
-    lane: Lane,
-    offered: CatalogueBlock[],
-  ): { label: string; run: () => void }[] {
-    if (lane === 'decide') {
-      const out: { label: string; run: () => void }[] = [];
-      const hold = this.hold();
-      const when = offered.find((b) => b.kind === 'decide.when');
-      const holdKind = offered.find((b) => b.kind === 'decide.hold');
-      if (when && (!hold || !source(hold, 'buy'))) {
-        out.push({ label: t('Add a buy rule'), run: () => this.addRule(when, 'buy') });
-      }
-      if (when && hold && !source(hold, 'sell')) {
-        out.push({ label: t('Add a sell rule'), run: () => this.addRule(when, 'sell') });
-      }
-      if (holdKind && !hold) {
-        out.push({ label: t('Add how many it holds'), run: () => this.add(holdKind) });
-      }
-      return out;
-    }
-    const present = (this.doc()?.blocks ?? []).some(
-      (b) => kinds(this.catalogue()).get(b.kind)?.lane === lane,
-    );
-    // Holdings and How much have one block each: no list to pick from.
-    if ((lane === 'holdings' || lane === 'how_much') && present) return [];
-    if (offered.length === 1) {
-      return [{ label: t(ADD_WORDS[lane]), run: () => this.add(offered[0]) }];
-    }
-    return [{ label: t(ADD_WORDS[lane]), run: () => this.openAdd(lane) }];
+  protected addOptions(lane: Lane): AddChoice[] {
+    return addChoices(lane, this.doc(), this.catalogue());
+  }
+
+  protected runAdd(lane: Lane, choice: AddChoice): void {
+    if (choice.kind) this.add(choice.kind, choice.role ?? null);
+    else this.openAdd(lane);
   }
 
   protected openAdd(lane: Lane): void {
@@ -223,25 +145,11 @@ export class FlowSteps {
 
   protected pick(kind: CatalogueBlock): void {
     this.adding.set(null);
-    this.add(kind);
+    this.add(kind, null);
   }
 
-  private add(kind: CatalogueBlock): void {
-    const { id, edits } = addEdits(kind, this.doc(), this.catalogue());
-    this.send(id, edits, t('add {name}', { name: say(kind.name) }));
-  }
-
-  /** A new rule starts with one condition on the first number, so it is never empty. */
-  private addRule(kind: CatalogueBlock, role: RuleRole): void {
-    const first = givers(this.doc(), this.catalogue(), 'number')[0];
-    const set = first ? { all: [[first.id, role === 'sell' ? '>' : '<', 0]] } : undefined;
-    const { id, edits } = addEdits(kind, this.doc(), this.catalogue(), { role, set });
-    const add = edits[0];
-    if (first && add.op === 'add_block') add.block.in = { ...add.block.in, [first.id]: first.id };
-    this.send(id, edits, role === 'sell' ? t('add a sell rule') : t('add a buy rule'));
-  }
-
-  private send(id: string, edits: FlowEdit[], label: string): void {
+  private add(kind: CatalogueBlock, role: RuleRole): void {
+    const { id, edits, label } = addingEdits(kind, this.doc(), this.catalogue(), role);
     void this.editor.apply(edits, { label }).then((ok) => {
       if (ok) this.opened.emit(id);
     });

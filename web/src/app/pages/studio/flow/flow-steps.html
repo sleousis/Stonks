@@ -1,43 +1,3 @@
-<div class="flow-head">
-  <div class="field">
-    <label for="flow-interval">{{ 'Each candle is' | t }}</label>
-    <select
-      id="flow-interval"
-      class="input"
-      [disabled]="readonly()"
-      (change)="setInterval($any($event.target).value)"
-    >
-      @for (iv of intervals; track iv) {
-        <option [value]="iv" [selected]="iv === interval()">{{ intervalWord(iv) }}</option>
-      }
-      @if (!intervals.includes($any(interval()))) {
-        <option [value]="interval()" selected>{{ intervalWord(interval()) }}</option>
-      }
-    </select>
-  </div>
-  @if (describing() || doc()?.description) {
-    <div class="field">
-      <label for="flow-description">
-        {{ 'What it does, in your words' | t }}
-        <span class="optional">{{ 'optional' | t }}</span>
-      </label>
-      <textarea
-        id="flow-description"
-        class="input"
-        rows="2"
-        maxlength="2000"
-        [readonly]="readonly()"
-        [value]="doc()?.description ?? ''"
-        (change)="setDescription($any($event.target).value)"
-      ></textarea>
-    </div>
-  } @else if (!readonly()) {
-    <button type="button" class="btn btn-ghost btn-compact describe" (click)="startDescribing()">
-      {{ 'Describe it in your words' | t }}
-    </button>
-  }
-</div>
-
 <ol class="lanes" [attr.aria-label]="'Your strategy, step by step' | t">
   @for (l of lanes(); track l.lane; let n = $index) {
     <li class="lane" [attr.data-lane]="l.lane" [attr.aria-labelledby]="'lane-' + l.lane">
@@ -97,11 +57,11 @@
           (cancelled)="closeAdd()"
         />
       } @else if (!readonly()) {
-        @let adds = addOptions(l.lane, l.offered);
+        @let adds = addOptions(l.lane);
         @if (adds.length) {
           <div class="lane-add">
             @for (a of adds; track a.label) {
-              <button type="button" class="btn btn-compact add-btn" (click)="a.run()">
+              <button type="button" class="btn btn-compact add-btn" (click)="runAdd(l.lane, a)">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
                 {{ a.label }}
               </button>

@@ -476,8 +476,9 @@ export interface AddOptions {
 
 /**
  * The edits that add a block and connect it where it obviously belongs, in
- * one step: each input it needs from the first block that gives that type,
- * and its output to the first free input that takes it.
+ * one step: each input it needs from the first block that gives that type
+ * and feeds no other input of it, and its output to the first free input
+ * that takes it.
  */
 export function addEdits(
   kind: CatalogueBlock,
@@ -488,8 +489,10 @@ export function addEdits(
   const taken = new Set(blocksOf(doc).map((b) => b.id));
   const id = freeId(kind.kind.split('.').pop() ?? 'block', taken);
   const inputs: Record<string, string> = {};
+  // Two inputs of one type take two blocks: Hold's buy and sell never read the same rule.
   for (const input of kind.inputs) {
-    const from = givers(doc, catalogue, input.takes)[0];
+    const used = new Set(Object.values(inputs));
+    const from = givers(doc, catalogue, input.takes).find((b) => !used.has(b.id));
     if (from) inputs[input.name] = from.id;
   }
   const edits: FlowEdit[] = [

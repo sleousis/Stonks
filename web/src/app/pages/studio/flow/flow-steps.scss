@@ -6,33 +6,6 @@
   min-width: 0;
 }
 
-.flow-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-
-  @include bp.from-tablet {
-    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-    align-items: end;
-  }
-
-  .describe {
-    justify-self: start;
-  }
-
-  textarea {
-    min-height: var(--input-h);
-    padding: var(--space-2) var(--space-3);
-    resize: vertical;
-  }
-}
-
-.optional {
-  margin-left: var(--space-1);
-  color: var(--muted);
-  font-weight: var(--weight-regular);
-}
-
 // The lanes read top to bottom on one spine: a number per lane on a hairline
 // that runs down the list, so the order of the strategy is the order you read.
 .lanes {

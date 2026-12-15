@@ -104,6 +104,18 @@ describe('the step list model', () => {
     expect(rule.edits.at(-1)).toEqual({ op: 'connect', to: 'hold', input: 'sell', from: 'when' });
   });
 
+  it('never connects one rule to both Buy when and Sell when of a new Hold', () => {
+    const d = doc();
+    d.blocks = d.blocks!.filter((b) => !['hold', 'sell', 'size', 'out'].includes(b.id));
+    const hold = kinds(CATALOGUE).get('decide.hold')!;
+    const add = addEdits(hold, d, CATALOGUE).edits[0];
+    expect(add.op === 'add_block' && add.block.in).toEqual({
+      names: 'names',
+      buy: 'buy',
+      rank: 'rsi14',
+    });
+  });
+
   it('keeps a rule’s connections in step with its conditions', () => {
     const d = doc();
     const buy = d.blocks!.find((b) => b.id === 'buy')!;

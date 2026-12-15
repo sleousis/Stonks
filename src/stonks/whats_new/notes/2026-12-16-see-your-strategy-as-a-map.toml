@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "See your strategy as a map"
+el = "Δείτε τη στρατηγική σας ως χάρτη"
+
+[body]
+en = "On a wide screen a strategy now opens as a map that reads left to right, from the stocks it may buy to what it would hold. Tap a block to change it, or tap Add in a column to add one. Steps is one tap away."
+el = "Σε μεγάλη οθόνη μια στρατηγική ανοίγει πλέον ως χάρτης που διαβάζεται από αριστερά προς τα δεξιά, από τις μετοχές που μπορεί να αγοράσει ως αυτές που θα κρατούσε. Πατήστε ένα μπλοκ για να το αλλάξετε ή πατήστε Προσθήκη σε μια στήλη για να βάλετε ένα νέο. Τα Βήματα είναι ένα πάτημα μακριά."
