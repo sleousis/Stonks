@@ -228,6 +228,10 @@ jobs:
       # REQ-OPS-CI-14: the changelog names each migration that cannot be undone.
       - name: One-way migrations are marked in the changelog
         run: uv run python -m tools.one_way_check
+      # REQ-QUAL-TEST-11: every quarantined flaky test has an issue and was
+      # quarantined within a day of its first flaky run.
+      - name: Flaky test quarantine is in order
+        run: python3 -m tools.quarantine check
       # REQ-QUAL-SEC-1: every ASVS item has a row, and the files it names exist.
       - name: Security checklist is whole
         run: uv run python -m tools.asvs_check
@@ -273,10 +277,14 @@ jobs:
           mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$SHARD_COUNT" "${only[@]}")
           [ "${#files[@]}" -gt 0 ]
           echo "shard ${{ matrix.shard }} of $SHARD_COUNT ($TESTS): ${#files[@]} test modules"
+          started="$(date +%s)"
           uv run pytest -q -n auto "${cov[@]}" \
             --junitxml="junit-python-${{ matrix.shard }}.xml" "${files[@]}"
           if [ "$TESTS" = all ]; then
             mv .coverage "coverage-${{ matrix.shard }}.data"
+            # REQ-QUAL-PERF-10: each shard of a full run stays under 15 min.
+            python3 -m tools.suite_time_budget --started "$started" \
+              --label "shard ${{ matrix.shard }} of $SHARD_COUNT" --summary "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload the shard's junit report
         if: always()

@@ -12,6 +12,8 @@
 - No network (TT-05): ``pytest-socket`` lets sockets connect only to
   loopback (``--allow-hosts`` in ``pyproject.toml``). Tests marked ``live``
   get the network back.
+- Flaky tests listed in ``tests/quarantine.toml`` still run, but as
+  non-strict ``xfail``, so they cannot fail a run (REQ-QUAL-TEST-11).
 - CLI output is plain text everywhere. Typer forces colored output when it
   sees ``GITHUB_ACTIONS`` and decides at import time, so colors are turned
   off here, before any test imports the CLI.
@@ -31,6 +33,7 @@ from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies._wrapping import TRUSTED_INNER_PREFIXES
 from tests.fixtures.db_templates import copy_migrated_lake, fast_state_migrate
+from tools import quarantine
 
 # Test modules define stub inner strategies for the wrappers; the app only
 # trusts the catalog and registered user strategies (REQ-STRAT-CAT-7).
@@ -166,8 +169,10 @@ def _roomy_disk(path: object) -> DiskSpace:
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Live tests get the network back (TT-05). Browser journeys (``e2e``)
     run only when the marker expression names them (``-m e2e``), so the
-    default run stays fast and needs no browser."""
+    default run stays fast and needs no browser. Quarantined flaky tests
+    (``tests/quarantine.toml``, REQ-QUAL-TEST-11) run as non-strict xfail."""
     enable_network_for_live_tests(items)
+    quarantine.mark_items(items, quarantine.load(quarantine.ROOT / quarantine.QUARANTINE_FILE))
     # The long paper soak (``soak``) is opt in the same way (-m soak).
     markexpr = config.option.markexpr or ""
     opt_in = [m for m in ("e2e", "soak") if m not in markexpr]

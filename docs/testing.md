@@ -198,6 +198,29 @@ The long run prints one line, for example `62 sessions, 62 ticks, 61 orders, 61 
 
 `.github/workflows/soak.yml` runs the long soak every Monday and by hand, and uploads its log.
 
+## Flaky tests
+
+A test that fails and then passes on the same code is flaky. Within a day of its first flaky run, open an issue and add the test to `tests/quarantine.toml`:
+
+```toml
+[[test]]
+id = "tests/unit/test_example.py::test_something"
+issue = "https://github.com/OWNER/REPO/issues/123"
+first_flaky = 2026-12-14
+quarantined = 2026-12-15
+reason = "Times out on a busy runner"
+```
+
+A quarantined test still runs, as a non-strict `xfail`, so it cannot fail a run but its issue keeps getting data. Remove the entry when the fix lands. CI's lint job runs `python3 -m tools.quarantine check`: every entry needs an existing test file, an issue link or number, a reason, and a quarantine date at most one day after the first flaky run. A release tag runs `python3 -m tools.quarantine check --release`, which fails while any test is still listed.
+
+## Time budget
+
+The default suite must run in under 15 minutes on the CI shards (REQ-QUAL-PERF-10). Each shard of a full run times its pytest step with `tools/suite_time_budget.py` and fails at 15 minutes or more. The job summary shows each shard's time. `tests/unit/test_suite_time_budget.py` checks the same split ahead of CI: the seconds in `tools/test_durations.json`, split the way `tools/ci_shards.py` splits them, must keep every shard under the budget. When it fails, add a shard (`CI_SHARDS` in `ci.yml`) or make the slowest modules faster.
+
+## Mutation testing
+
+`.github/workflows/mutation.yml` runs `tools/mutation.py` every Sunday on the money paths: P&L, sizing (lots), order building, fills, risk rules, halts, the ledger sync and drift. It fails when more than 10 percent of mutants survive. A mutant that survives in P&L, sizing, halts or order building also opens an issue titled "Surviving mutants in the money paths", or comments on the open one (`tools/mutation_issue.py`, REQ-QUAL-TEST-6). Close the issue once a test kills each mutant it lists, or once it says why a mutant changes nothing.
+
 ## In CI
 
 `.github/workflows/e2e.yml` builds the console once in the job `console` and uploads `web/dist`. The build is cached by a hash of `web/` and the Node version, so a pull request that leaves `web/` alone skips `npm ci` and the build. A pull request can read only caches saved on main, and E2E runs on main are often replaced while they wait, so `.github/workflows/console-cache.yml` builds `web/` and saves that cache on every push to main that changes `web/`. It then runs the journeys in 3 parallel shards of about 5 minutes each. Each shard downloads the built console, caches the Playwright browsers and runs its share of the files headless in Chromium with 3 xdist workers (`-n 3 --dist loadgroup`), each worker on its own stack. Each shard uploads its junit report as `junit-e2e-N`. When a shard fails it also uploads its `test-results/` as `e2e-results-shard-N`.

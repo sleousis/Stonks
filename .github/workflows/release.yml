@@ -60,6 +60,9 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: python3 -m tools.asvs_check --release "$VERSION"
+      # REQ-QUAL-TEST-11: no flaky test is left in quarantine at a release.
+      - name: Flaky test quarantine is empty
+        run: python3 -m tools.quarantine check --release
 
   image:
     needs: verify
