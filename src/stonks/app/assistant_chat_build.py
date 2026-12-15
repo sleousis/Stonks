@@ -58,6 +58,7 @@ def conversation_view(
         waiting_card=waiting_card,
         last_seq=c.last_seq,
         source_conversation_id=c.source_conversation_id,
+        source_message_id=c.source_message_id,
         created_at=created,
         updated_at=updated,
     )

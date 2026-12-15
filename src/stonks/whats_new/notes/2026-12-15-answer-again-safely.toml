@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Answer again without doing things twice"
+el = "Νέα απάντηση χωρίς να γίνει κάτι δύο φορές"
+
+[body]
+en = "When you change a question or ask for a new answer, what the assistant already did is not done again, and the answer says so. An order it suggested is taken back only after you say yes. A copied chat links back to the original."
+el = "Όταν αλλάζετε μια ερώτηση ή ζητάτε νέα απάντηση, ό,τι έκανε ήδη ο βοηθός δεν γίνεται ξανά, και η απάντηση το λέει. Μια εντολή που είχε προτείνει αποσύρεται μόνο αφού πείτε ναι. Μια αντιγραμμένη συνομιλία έχει σύνδεσμο προς την αρχική."

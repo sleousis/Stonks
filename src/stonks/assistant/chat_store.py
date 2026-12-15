@@ -1389,8 +1389,19 @@ class ChatStore:
                 ],
             )
 
-    def set_card_status(self, message_id: int, draft_id: str, status: str) -> None:
-        """The new status of one suggested-order card kept on a message."""
+    def set_card_status(
+        self,
+        message_id: int,
+        draft_id: str,
+        status: str,
+        *,
+        replaced_by_version: int | None = None,
+    ) -> None:
+        """The new status of one suggested-order card kept on a message, and
+        the version that replaced it (CHAT-QUEUE-13)."""
+        extra: dict[str, Any] = {"status": status}
+        if replaced_by_version is not None:
+            extra["replacedByVersion"] = replaced_by_version
         with self._open() as state, state.transaction():
             row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
             if not row:
@@ -1400,7 +1411,7 @@ class ChatStore:
             if not isinstance(cards, list):
                 return
             meta["suggestedOrders"] = [
-                {**c, "status": status} if c.get("draftId") == draft_id else c for c in cards
+                {**c, **extra} if c.get("draftId") == draft_id else c for c in cards
             ]
             state.execute(
                 "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]

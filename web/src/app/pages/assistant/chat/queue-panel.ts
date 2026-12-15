@@ -13,6 +13,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import type { QueueItem, QueueSnapshot } from '../../../api/assistant-events';
 import { ChatSession } from './chat-session';
@@ -25,9 +26,8 @@ export const MAX_QUEUE = 10;
 export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): string | null {
   switch (item.state) {
     case 'waiting_other_chat':
-      return item.otherConversation
-        ? `${COPY['C-QUEUE-3']} (${item.otherConversation.title})`
-        : COPY['C-QUEUE-3'];
+      // the row links to that chat (CHAT-QUEUE-14)
+      return COPY['C-QUEUE-3'];
     case 'waiting_edit':
       return COPY['C-QUEUE-editing'];
     case 'held':
@@ -45,7 +45,7 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
  * Send now for a held queue, and the 10-row limit said plainly.
  */
 @Component({
-  imports: [TranslatePipe],
+  imports: [RouterLink, TranslatePipe],
   selector: 'app-queue-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -100,7 +100,14 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
                   </button>
                 }
                 @if (note(q); as n) {
-                  <p class="note">{{ n }}</p>
+                  <p class="note">
+                    {{ n }}
+                    @if (q.state === 'waiting_other_chat' && q.otherConversation; as other) {
+                      <a class="other" dir="auto" [routerLink]="['/assistant', other.id]">{{
+                        other.title || ('Your other chat' | t)
+                      }}</a>
+                    }
+                  </p>
                 }
                 <div class="acts">
                   <button

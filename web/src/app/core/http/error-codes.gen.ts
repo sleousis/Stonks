@@ -132,6 +132,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  drafts_pending: {
+    status: 409,
+    meaning: 'This answer drafted an order that is still waiting.',
+    action: 'Withdraw the drafted order to answer again, or keep it.',
+    refusal: false,
+    generic: false,
+  },
   email_unavailable: {
     status: 409,
     meaning: 'The server cannot send email now.',

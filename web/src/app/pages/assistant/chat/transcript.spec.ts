@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { provideFakeChart } from '../../../../testing/fake-chart';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
@@ -113,6 +113,49 @@ describe('Transcript', () => {
     expect(session.send).toHaveBeenCalledWith(
       expect.objectContaining({ text: 'How is MSFT?', editOf: 1, withdrawDraftIds: ['drf_1'] }),
     );
+  });
+
+  it('CHAT-QUEUE-13: regenerate asks before withdrawing the open drafts the server lists, then sends their ids', async () => {
+    const { f, session, confirm } = setup();
+    session.branchImpact.mockResolvedValue({
+      pendingOrders: [{ draftId: 'drf_1' }, { draftId: 'drf_2' }],
+      approvedOrders: [],
+      writes: [],
+    });
+    const answer = session.messages()[1];
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(answer, 'regenerate');
+    expect(session.branchImpact).toHaveBeenCalledWith(2);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: COPY['C-ORD-11-confirm'] }),
+    );
+    expect(session.regenerate).toHaveBeenCalledWith(answer, ['drf_1', 'drf_2']);
+  });
+
+  it('CHAT-QUEUE-13: keeping the drafted order does not regenerate', async () => {
+    const { f, session, confirm } = setup();
+    confirm.mockResolvedValueOnce(false);
+    session.branchImpact.mockResolvedValue({
+      pendingOrders: [{ draftId: 'drf_1' }],
+      approvedOrders: [],
+      writes: [],
+    });
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(session.messages()[1], 'regenerate');
+    expect(session.regenerate).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-QUEUE-10: Branch in new chat opens the copy', async () => {
+    const { f, session } = setup();
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(session.messages()[1], 'branch');
+    expect(session.branchToNew).toHaveBeenCalledWith(2);
+    expect(go).toHaveBeenCalledWith(['/assistant', 'cnv_2']);
   });
 
   it('CHAT-A11Y-23: switching versions announces "Version i of n"', async () => {

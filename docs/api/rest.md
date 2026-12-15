@@ -1129,6 +1129,7 @@ it leaves a `request.refused` row in the audit log.
 | `csrf_failed` | 403 | The session check failed. | Reload the page and try again. |
 | `disk_low` | 507 | The server is low on disk, so uploads are paused. | Ask your admin to free some space. |
 | `draft_voided` | 409 | This order draft is no longer valid. | Make a new draft. |
+| `drafts_pending` | 409 | This answer drafted an order that is still waiting. | Withdraw the drafted order to answer again, or keep it. |
 | `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
 | `email_unverified` | 403 | Your email address is not confirmed yet. | Use the link in the email we sent you. |
 | `empty` | 422 | The message or file is empty. | Add some content and send it again. |
@@ -2748,7 +2749,8 @@ A chat's kept model and thinking choice.
 | `running` | boolean | no | A turn runs in this chat now. |
 | `runningTurn` | [RunningTurnView](#runningturnview) \| null | no |  |
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
-| `sourceConversationId` | string \| null | no |  |
+| `sourceConversationId` | string \| null | no | Branched from this chat (Branch in new chat). |
+| `sourceMessageId` | integer \| null | no | The message in the source chat the branch was copied up to. |
 | `staleRefs` | list[[ContextRefView](#contextrefview)] | no |  |
 | `thinking` | boolean | no |  |
 | `title` | string | yes |  |
@@ -2797,7 +2799,8 @@ A chat's kept model and thinking choice.
 | `researchOnly` | boolean | no |  |
 | `running` | boolean | no | A turn runs in this chat now. |
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
-| `sourceConversationId` | string \| null | no |  |
+| `sourceConversationId` | string \| null | no | Branched from this chat (Branch in new chat). |
+| `sourceMessageId` | integer \| null | no | The message in the source chat the branch was copied up to. |
 | `thinking` | boolean | no |  |
 | `title` | string | yes |  |
 | `titleSource` | "auto" \| "user" \| "fallback" | no |  |

@@ -388,10 +388,10 @@ export class Transcript {
         this.announcer.announce(COPY['C-EDIT-3']);
         return;
       }
-      const drafts = m.parts
-        .flatMap((p) => (p.kind === 'tools' ? p.ids : []))
-        .flatMap((id) => this.state().tools[id]?.orderIds ?? [])
-        .filter((id) => this.state().orders[id]?.status === 'pending');
+      // The server lists the open drafts this answer replaces (pending or
+      // needing a recheck); it refuses a regenerate that leaves one out
+      // (CHAT-QUEUE-13).
+      const drafts = m.id === null ? [] : await this.openDrafts(m.id);
       if (drafts.length && this.confirm) {
         const ok = await this.confirm.confirm({
           title: COPY['C-ORD-11'](drafts.length),
@@ -404,8 +404,16 @@ export class Transcript {
       await this.session.regenerate(m, drafts);
     } else if (a === 'branch' && m.id !== null) {
       const id = await this.session.branchToNew(m.id);
-      if (id) void this.router?.navigate(['/assistant'], { queryParams: { c: id } });
+      if (id) void this.router?.navigate(['/assistant', id]);
     }
+  }
+
+  /** The open drafts after this message, as the server lists them. */
+  private async openDrafts(messageId: number): Promise<string[]> {
+    const impact = await this.session.branchImpact(messageId);
+    return (impact.pendingOrders ?? [])
+      .map((o: { draftId?: string; draft_id?: string }) => o.draftId ?? o.draft_id ?? '')
+      .filter(Boolean);
   }
 
   protected feedback(m: ChatMessage, f: FeedbackChoice): void {

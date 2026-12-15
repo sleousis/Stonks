@@ -52,6 +52,21 @@ function setup() {
 }
 
 describe('stk-chat-view', () => {
+  it('CHAT-QUEUE-10: a branched chat links back to the message it was copied from', () => {
+    const { f, el, session } = setup();
+    session.source.set({ conversationId: 'cnv_src', messageId: 42 });
+    f.detectChanges();
+    const line = el.querySelector('.branched')!;
+    expect(line.textContent).toContain('Copied from another chat.');
+    const link = line.querySelector('a') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/assistant/cnv_src?m=42');
+  });
+
+  it('CHAT-QUEUE-10: a chat that was not branched shows no source line', () => {
+    const { el } = setup();
+    expect(el.querySelector('.branched')).toBeNull();
+  });
+
   it('CHAT-A11Y-4: opening a chat puts focus in the composer', async () => {
     const { el, f } = setup();
     await f.whenStable();

@@ -7691,7 +7691,20 @@
                 "type": "null"
               }
             ],
+            "description": "Branched from this chat (Branch in new chat).",
             "title": "Sourceconversationid"
+          },
+          "sourceMessageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The message in the source chat the branch was copied up to.",
+            "title": "Sourcemessageid"
           },
           "staleRefs": {
             "items": {
@@ -8035,7 +8048,20 @@
                 "type": "null"
               }
             ],
+            "description": "Branched from this chat (Branch in new chat).",
             "title": "Sourceconversationid"
+          },
+          "sourceMessageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The message in the source chat the branch was copied up to.",
+            "title": "Sourcemessageid"
           },
           "thinking": {
             "default": false,
@@ -119560,6 +119586,14 @@
       "code": "draft_voided",
       "generic": false,
       "meaning": "This order draft is no longer valid.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Withdraw the drafted order to answer again, or keep it.",
+      "code": "drafts_pending",
+      "generic": false,
+      "meaning": "This answer drafted an order that is still waiting.",
       "refusal": false,
       "status": 409
     },

@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { OrderDraftsService } from '../../../api/order-drafts.service';
 import { ANNOUNCER, SHEET_STACK, STATUS_PORT } from '../contracts';
@@ -66,6 +67,7 @@ export function recallScroll(key: string): number | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
+    RouterLink,
     ConfirmCard,
     Composer,
     HistoryDivider,
@@ -81,6 +83,16 @@ export function recallScroll(key: string): number | null {
   template: `
     <div #scroller class="scroller" [class.caret-rest]="caretRest()" (scroll)="onScroll()">
       <div class="column">
+        @if (session.source(); as src) {
+          <p class="branched">
+            {{ 'Copied from another chat.' | t }}
+            <a
+              [routerLink]="['/assistant', src.conversationId]"
+              [queryParams]="src.messageId ? { m: src.messageId } : {}"
+              >{{ 'Open the original' | t }}</a
+            >
+          </p>
+        }
         @if (session.loading() && !session.messages().length) {
           <p class="loading" aria-hidden="true">{{ 'Loading the chat' | t }}</p>
         } @else if (session.loadError(); as e) {
@@ -220,6 +232,15 @@ export function recallScroll(key: string): number | null {
     .check {
       color: var(--muted);
       font-size: var(--text-xs);
+    }
+    .branched {
+      margin: var(--space-3) 0 0;
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .branched a {
+      display: inline-block;
+      padding-block: var(--space-2);
     }
     .loading {
       padding: var(--space-8) 0;

@@ -217,6 +217,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Wait for one to run, or remove one."),
     _E("queue_item_started", 409, "That queued message already started.",
        "Stop the turn instead."),
+    _E("drafts_pending", 409, "This answer drafted an order that is still waiting.",
+       "Withdraw the drafted order to answer again, or keep it."),
     _E("already_answered", 409, "This question was already answered.",
        "Reload the chat."),
     _E("card_expired", 410, "This card is no longer valid.",

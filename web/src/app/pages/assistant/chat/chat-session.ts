@@ -170,6 +170,8 @@ export class ChatSession {
   /** Set when a new chat was stored on its first send (CHAT-CONV-20). */
   readonly created = signal<string | null>(null);
   readonly title = signal<string | null>(null);
+  /** The chat this one was branched from (CHAT-QUEUE-10). */
+  readonly source = signal<{ conversationId: string; messageId: number | null } | null>(null);
   /** Messages held for uploads or the connection (CHAT-FAIL-27, CHAT-CONV-24). */
   readonly pending = signal<readonly Pending[]>([]);
   /** Text handed back to the composer; the view consumes and clears it. */
@@ -448,6 +450,14 @@ export class ChatSession {
     });
     this.hasMore.set(!!detail.hasMore);
     this.title.set(detail.title ?? null);
+    this.source.set(
+      detail.sourceConversationId
+        ? {
+            conversationId: detail.sourceConversationId,
+            messageId: detail.sourceMessageId ?? null,
+          }
+        : null,
+    );
     if (turn) {
       // The chat opened after RUN_STARTED went out (a new chat gets its id on
       // first send, a reload, a second tab): the stream resumes after lastSeq,
