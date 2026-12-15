@@ -660,6 +660,8 @@
   "Adds noisy prices, rolling retests, luck after many tries, higher costs and the signal ranking. A few minutes on a small universe.": "Προσθέτει τιμές με θόρυβο, κυλιόμενους επανελέγχους, τύχη μετά από πολλές δοκιμές, υψηλότερα κόστη και την κατάταξη σήματος. Λίγα λεπτά σε μικρό σύμπαν.",
   "Adds small noise to prices and parameters to see if the results hold.": "Προσθέτει μικρό θόρυβο σε τιμές και παραμέτρους για να δει αν τα αποτελέσματα αντέχουν.",
   "Adds something new": "Προσθέτει κάτι νέο",
+  "No peeking ahead": "Χωρίς ματιά στο μέλλον",
+  "Guards against a strategy that sees the future: cuts the data at each decision and checks its signals stay the same.": "Προστατεύει από στρατηγική που βλέπει το μέλλον: κόβει τα δεδομένα σε κάθε απόφαση και ελέγχει ότι τα σήματά της μένουν ίδια.",
   "Adjusted prices": "Προσαρμοσμένες τιμές",
   "Admin actions. Asks for a code.": "Ενέργειες διαχειριστή. Ζητά κωδικό.",
   "Admin default": "Προεπιλογή διαχειριστή",
