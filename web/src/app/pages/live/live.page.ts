@@ -44,6 +44,7 @@ import {
   staleMarksText,
   streamWords,
 } from './live-state';
+import { AdminDetail } from '../../shared/ui/admin-detail';
 
 /** The engine decides every minute, so read along more often than other pages. */
 export const LIVE_REFRESH_MS = 15_000;
@@ -58,6 +59,7 @@ export const LIVE_REFRESH_MS = 15_000;
   selector: 'app-live-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AdminDetail,
     GuardedSection,
     TranslatePipe,
     RouterLink,

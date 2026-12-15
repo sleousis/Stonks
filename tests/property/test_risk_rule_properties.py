@@ -51,6 +51,10 @@ def rule_settings(draw) -> RuleSettings:
             "short_caps": {"max_short_weight": pick(None, 0.1)},
             "squeeze_guard": {"max_adverse_pct": pick(None, 0.2)},
             "margin_call": {"enabled": pick(False, True)},
+            "tradable_scope": {
+                "asset_classes": pick(None, ["equity"]),
+                "markets": pick(None, ["CC"]),
+            },
         }
     )
 
@@ -133,8 +137,10 @@ def _check(proposed, kept, ctx) -> None:
 @given(st.sampled_from(RULES), cases())
 def test_no_rule_raises_gross_or_blocks_a_close(rule, case):
     orders, ctx = case
-    kept, _ = rule.apply(orders, ctx)
+    kept, adjustments = rule.apply(orders, ctx)
     _check(orders, kept, ctx)
+    # REQ-EXEC-SAFE-15: a refusal or a shrink always carries its numbers
+    assert all(a.limit is not None and a.observed is not None for a in adjustments if a.cuts)
 
 
 @given(cases())

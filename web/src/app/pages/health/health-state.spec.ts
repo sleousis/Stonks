@@ -438,6 +438,7 @@ describe('how the install runs', () => {
     const titles = {
       scheduler_heartbeat: 'Scheduler heartbeat',
       missed_fires: 'Late scheduled runs',
+      outside_watch: 'Outside check',
       access_rates: 'Sign-ups and failed sign-ins',
       vendor_budget: 'Data calls left today',
       deploys: 'Automatic updates',

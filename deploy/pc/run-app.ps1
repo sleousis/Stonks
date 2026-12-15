@@ -8,6 +8,7 @@
 # - Exit code 0 is a deliberate stop: the loop ends.
 # - control\hold present (the deployer is swapping): wait, at most 30 min.
 # - control\stop present (failed-down): wait without a limit.
+# - retired-native next to the data folder (moved to Compose): wait.
 # - control\launcher.json tells the deployer what the launcher is doing.
 # Secrets are read from the env file into this process only, never printed.
 # The keys come from bin\app-env.json "env_keys" (empty: every key in the
@@ -115,6 +116,15 @@ while ($true) {
         continue
     }
     $sha = [string]$current.sha
+    # The data moved to Docker Compose (docs/runbooks/pc-compose-cutover.md):
+    # a second app on the old copy would run every job twice. Wait until the
+    # marker next to the data folder is gone.
+    $dataDir = [string]$appEnv.env.STONKS_DATA_DIR
+    if ($dataDir -and (Test-Path (Join-Path (Split-Path -Parent $dataDir) 'control\retired-native'))) {
+        Write-Launcher 'waiting_stop' $sha $count $null
+        Start-Sleep -Seconds 15
+        continue
+    }
     $log = [string]$appEnv.log
     $consoleLog = "$log.console"
     Limit-Log $consoleLog

@@ -45,6 +45,7 @@ from stonks.accounts import (
     UserRepository,
     sign_in_gate,
 )
+from stonks.accounts.access_requests import AccessRequest, AccessRequests, settle_granted
 from stonks.accounts.consents import ConsentService, ConsentStatus
 from stonks.accounts.credential import Credential
 from stonks.accounts.deletion import AccountDeletion
@@ -189,6 +190,10 @@ class LoginResult:
     next_step: NextStep
     #: The person has a passkey that can finish this sign-in.
     passkey: bool = False
+    #: The day this account will be deleted (REQ-ACCT-REG-9), when its owner
+    #: asked for it. Finishing the sign-in keeps the account, so the sign-in
+    #: page asks first (REQ-UX-STATE-5).
+    deletion_due_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -297,6 +302,8 @@ class UserAuthInfo:
     #: Where the sign-up came from in words (``Tailscale``, ``Internet``),
     #: from the IP on its ``signup.created`` audit row (sign-ups list only).
     signup_place: str | None = None
+    #: The person's last request for trader access (only :meth:`AuthService.me`).
+    access_request: AccessRequest | None = None
 
 
 class AuthService:
@@ -369,7 +376,7 @@ class AuthService:
     def _auth_row(state: SqliteState, user_id: str) -> Any:
         rows = state.sql(
             "SELECT password_hash, totp_secret_enc, mfa_enrolled_at, totp_last_step,"
-            " mfa_locked_at FROM users WHERE id = ?",
+            " mfa_locked_at, deletion_due_at FROM users WHERE id = ?",
             [user_id],
         )
         if not rows:
@@ -743,7 +750,8 @@ class AuthService:
                     )
                 raise AccountNotReady(code)
             self._apply_due_recovery(state, user.id, ip=ip)
-            enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
+            row = self._auth_row(state, user.id)
+            enrolled = row["mfa_enrolled_at"] is not None
             passkey = enrolled and bool(self._known_passkeys(state, user.id))
             with state.transaction():
                 self._succeeded(state, attempt)
@@ -768,6 +776,7 @@ class AuthService:
             user=user,
             next_step="verify" if enrolled else "enrol",
             passkey=passkey,
+            deletion_due_at=row["deletion_due_at"],
         )
 
     def logout(self, session_hash: str, *, actor: str, ip: str | None = None) -> None:
@@ -1481,7 +1490,10 @@ class AuthService:
             user = UserRepository(state).get(principal.user_id)
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
             passkeys = len(self._known_passkeys(state, user.id))
-        return UserAuthInfo(user=user, mfa_enrolled=enrolled, passkeys=passkeys)
+            asked = AccessRequests(state).latest(user.id)
+        return UserAuthInfo(
+            user=user, mfa_enrolled=enrolled, passkeys=passkeys, access_request=asked
+        )
 
     def set_language(self, principal: Principal, language: UiLanguage | None) -> User:
         """The signed-in person's console language, kept on the account."""
@@ -1833,6 +1845,7 @@ class AuthService:
         their feed (and by push or Telegram when they have them). Links sent
         to the old address stop working. The old address is not written to
         the audit row: it is personal data."""
+        from stonks.accounts.shares import move_shares
         from stonks.signup.tokens import AccountTokens
 
         require(principal, Permission.USERS_MANAGE)
@@ -1852,6 +1865,9 @@ class AuthService:
             if taken:
                 raise ConflictError("a user with that email already exists")
             state.execute("UPDATE users SET email = ? WHERE id = ?", [address, user_id])
+            if user.email:
+                # Portfolios shared with the person follow them to the new address.
+                move_shares(state, user.email, address)
             AccountTokens(state).revoke_all(user_id)
             # A reset of two-step sign-in confirmed from the old mailbox is void.
             RecoveryRequests(state).cancel(user_id, actor=principal.actor, now=self._now())
@@ -1958,6 +1974,8 @@ class AuthService:
                 if not Role(role).can_trade:
                     # a viewer may not trade: their books stop sending orders
                     repo.pause_trading_follows(user_id, "user_viewer", actor=actor)
+                else:
+                    settle_granted(state, user_id, actor=actor, now=self._now())
             if status is not None and status != user.status:
                 # Notices reach active accounts only, so the one about the
                 # disable is queued while the account is still active.

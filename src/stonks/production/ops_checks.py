@@ -8,6 +8,8 @@
 - ``missed_fires`` (REQ-OPS-DEP-20): warns when a scheduled run started
   more than ``late_fire_minutes`` after its time within
   ``late_fire_lookback_hours``. The usual cause is a machine that slept.
+- ``outside_watch`` (REQ-OPS-HLT-10): warns while a scheduler runs here and
+  nothing outside the machine is told that it lives.
 - ``power`` (REQ-QUAL-PORT-7): warns while the machine runs on its battery
   or UPS, and when ``expect_power_backup`` is on and there is none.
 - ``access_rates`` (REQ-QUAL-OBS-6): sign-ups and failed sign-ins in the
@@ -20,6 +22,7 @@ None of them opens the operational halt.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -88,6 +91,29 @@ def missed_fires_check(state: SqliteState, config: HealthConfig, now: datetime) 
         detail=(
             ". ".join(late[:5])
             + ". The machine probably slept or the app was down. Keep it awake in market hours"
+        ),
+    )
+
+
+def outside_watch_check(
+    state: SqliteState, scheduler: Any, env: Mapping[str, str] | None = None
+) -> HealthCheck:
+    """Only says whether an address is set. Whether the pings arrive is what
+    the outside monitor itself reports."""
+    from stonks.scheduling.config import alive_ping_url
+
+    name = "outside_watch"
+    if not state.sql("SELECT 1 FROM scheduler_instances LIMIT 1"):
+        return HealthCheck(name=name, ok=True, detail="no scheduler has run here yet")
+    if alive_ping_url(scheduler, env) is not None:
+        return HealthCheck(name=name, ok=True, detail="an outside check is told every few minutes")
+    return HealthCheck(
+        name=name,
+        ok=False,
+        warning=True,
+        detail=(
+            "nothing outside this machine notices when it is off."
+            " Set HC_PING_SCHEDULER (docs/deploy.md, Outside check)"
         ),
     )
 

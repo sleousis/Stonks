@@ -143,6 +143,8 @@ _NO_REASON = {
     " system asked is the record: exit or keep",
     ("PUT", "/api/portfolios/{portfolio_id}/live/account-profile"): "describes the broker"
     " account, and is locked while it trades real money",
+    ("PUT", "/api/portfolios/{portfolio_id}/live/stops"): "the choice is the record: stops on,"
+    " or the statement the owner accepted by typing it, kept on the audit row",
 }
 
 
