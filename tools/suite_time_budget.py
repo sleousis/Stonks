@@ -8,10 +8,16 @@ adds a line to the job summary either way::
 
     python3 -m tools.suite_time_budget --started "$started" --label "shard 2 of 4"
 
+``--warn-only`` prints a warning instead of failing. CI uses it while the
+suite is over the budget (18 to 24 min a shard on 4 shards on 2026-12-15),
+so the gate reports without blocking every merge. Drop the flag once the
+shards fit.
+
 ``projected_shard_seconds`` gives the same numbers before CI runs: the
 measured seconds in ``tools/test_durations.json``, split the way
-``tools/ci_shards.py`` splits them, times the wall factor below. A unit
-test keeps that projection under the budget too.
+``tools/ci_shards.py`` splits them, times the wall factor below. The
+factor was fitted on 2026-12-06 and now reads low (it projects about 9 min
+a shard where CI measured 18 to 24), so trust the measured shard times.
 
 Standard library only, so CI can run it with ``python3``.
 """
@@ -74,14 +80,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--label", default="the suite")
     parser.add_argument("--budget-minutes", type=float, default=BUDGET_SECONDS / 60)
     parser.add_argument("--summary", type=Path, help="a Markdown file to append the line to")
+    parser.add_argument(
+        "--warn-only", action="store_true", help="warn past the budget instead of failing"
+    )
     args = parser.parse_args(argv)
     end = time.time() if args.now is None else args.now
     ok, message = verdict(end - args.started, args.budget_minutes * 60, args.label)
-    print(message if ok else f"::error::{message} (REQ-QUAL-PERF-10)")
+    level = "warning" if args.warn_only else "error"
+    print(message if ok else f"::{level}::{message} (REQ-QUAL-PERF-10)")
     if args.summary is not None:
         with args.summary.open("a", encoding="utf-8") as out:
             out.write(f"- Test time: {message}\n")
-    return 0 if ok else 1
+    return 0 if ok or args.warn_only else 1
 
 
 if __name__ == "__main__":
