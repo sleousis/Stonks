@@ -64,6 +64,7 @@ from stonks.app.assistant_views import (
     TurnAccepted,
     TurnStopView,
     TurnTraceView,
+    WhileAwayView,
 )
 from stonks.app.pagination import Page
 from stonks.auth import Permission
@@ -279,6 +280,20 @@ async def mark_seen(
     """You have seen this conversation's events up to ``seq``."""
     services.assistant_chat.mark_seen(principal, conversation_id, body.seq)
     return Response(status_code=204)
+
+
+@router.get(
+    "/conversations/{conversation_id}/away",
+    response_model=WhileAwayView | None,
+    operation_id="getAssistantConversationAway",
+)
+async def while_away(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> WhileAwayView | None:
+    """What happened since you last saw this conversation: answers, suggested
+    orders, lab runs and halts, oldest first. Null when nothing did or you
+    never saw it. Read it before marking the conversation seen."""
+    return services.assistant_chat.away(principal, conversation_id)
 
 
 @router.get("/search", response_model=SearchPage, operation_id="searchAssistantMessages")
