@@ -75,6 +75,32 @@ flowchart LR
 - Asked to improve a Python strategy, the assistant tunes that strategy's
   own class in the lab. It does not rewrite it as a simpler rule draft.
 
+## Checked numbers
+
+After each answer Stonks checks its figures against the tool results of
+that turn.
+
+- A figure a tool returned gets a small dot. The dot names the tool, what
+  it was about (a ticker or a portfolio) and when the data was true, and
+  opens that tool's card.
+- A figure no tool returned is underlined and says "Unverified". A money or
+  return figure the model worked out itself says "Not from Stonks data". A
+  total that adds a PAPER and a LIVE book says they are kept apart.
+- A count read from a list that was cut short is never taken as checked.
+- Dates and named events that no tool or message in the turn holds say
+  "From model memory, not checked". So do years after the model's training
+  cutoff.
+- An answer opens with a short warning when its prices are older than the
+  last market close ("Prices as of 10 Dec close, 2 sessions old") or when
+  the broker sync is old or failed.
+- Ask about a past day (for example "my book on 2025-06-30") and every tool
+  that can answer for that day gets it. The answer opens with "As known on
+  30 Jun", and the "About this answer" list names the tools that could only
+  use today's data.
+- Backtest results carry "Backtest, not a promise" and forecasts "Model
+  forecast".
+- Figures written as 1.234,56 or 12,5 % are read as well as 1,234.56.
+
 ## Never stuck
 
 Every model call has three time limits: to connect, to the first token, and

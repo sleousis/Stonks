@@ -1807,6 +1807,7 @@
   "Data points across retests": "Σημεία δεδομένων σε όλες τις επαναλήψεις",
   "Data points tested": "Σημεία δεδομένων που ελέγχθηκαν",
   "Data quality issue: {reason}": "Πρόβλημα ποιότητας δεδομένων: {reason}",
+  "As known on {date}.": "Όπως ήταν γνωστό στις {date}.",
   "Data source key": "Κλειδί πηγής δεδομένων",
   "Data sources": "Πηγές δεδομένων",
   "Data store busy, try again": "Η αποθήκη δεδομένων είναι απασχολημένη, δοκιμάστε ξανά",

@@ -382,7 +382,8 @@ export type FigureStatus =
   | 'not_from_stonks'
   | 'data_quality'
   | 'mixed_modes'
-  | 'mixed_currency';
+  | 'mixed_currency'
+  | 'memory';
 
 export interface Figure {
   text: string;
@@ -406,6 +407,8 @@ export interface Grounding {
   stale: { kind: 'prices' | 'broker_sync'; day?: string; sessions?: number; at?: number } | null;
   notChecked: { what: string; reason: string }[];
   mostlyUnverified: boolean;
+  /** The past day the question asked about (YYYY-MM-DD, CHAT-GRND-9). */
+  asKnownOn?: string;
 }
 
 export type NoticeKind =

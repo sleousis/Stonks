@@ -15,7 +15,13 @@ import { MarkdownView } from '../../../shared/markdown/markdown-view';
 import { type ChatMessage, type ToolRow, type VersionInfo, answerText } from './chat-state';
 import { type EndingAction, EndingLine } from './ending-line';
 import { AnswerInfo } from './grounding/answer-info';
-import { FIGURE_STYLES, groundingNote, markFigures } from './grounding/figure-marks';
+import {
+  FIGURE_STYLES,
+  groundingNote,
+  markFigures,
+  marksOf,
+  openingLines,
+} from './grounding/figure-marks';
 import { type FeedbackChoice, type MessageAction, MessageActions } from './message-actions';
 import { MessageTime, shortTime } from './message-time';
 import { NoticeLine } from './notice-line';
@@ -66,6 +72,10 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
   template: `
     @let m = message();
     <h3 class="visually-hidden">{{ 'Assistant said, {time}' | t: { time: when() } }}</h3>
+    @for (line of openers(); track $index) {
+      <!-- Stale data and a past day open the answer (CHAT-GRND-5, CHAT-GRND-9). -->
+      <p class="opener">{{ line }}</p>
+    }
     <div class="answer" [attr.aria-busy]="m.streaming">
       @for (p of m.parts; track $index) {
         @if (p.kind === 'text') {
@@ -129,12 +139,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
             <p class="grnd">{{ g }}</p>
           }
           @if (showInfo()) {
-            <app-answer-info
-              [grounding]="m.grounding"
-              [facts]="m.info"
-              [timeZone]="timeZone()"
-              [now]="coarseNow()"
-            />
+            <app-answer-info [grounding]="m.grounding" [facts]="m.info" [timeZone]="timeZone()" />
           }
         </div>
       }
@@ -211,6 +216,11 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         align-items: center;
         gap: var(--space-2);
         margin: var(--space-2) 0 0;
+      }
+      app-message-answer .opener {
+        margin: 0 0 var(--space-2);
+        color: var(--warn-ink, var(--ink-2));
+        font-size: var(--text-sm);
       }
       app-message-answer .grnd {
         margin: 0;
@@ -291,6 +301,11 @@ export class MessageAnswer {
     if (m.error && !this.hasText()) return false;
     return !!(m.grounding || m.info);
   });
+  protected readonly openers = computed(() => {
+    const m = this.message();
+    if (m.streaming || !this.hasText()) return [];
+    return openingLines(m.grounding, this.timeZone(), this.coarseNow());
+  });
   protected readonly figuresNote = computed(() => {
     const m = this.message();
     if (!this.hasText() || m.error || m.ending === 'stopped') return null;
@@ -303,11 +318,13 @@ export class MessageAnswer {
       const m = this.message();
       if (m.streaming || !m.grounding) return;
       const tz = this.timeZone();
-      for (const el of Array.from(
+      // The check reads the final answer: only its last text part is marked,
+      // so a figure in an earlier step's text never takes its mark.
+      const texts = Array.from(
         this.host.nativeElement.querySelectorAll<HTMLElement>('app-markdown.text'),
-      )) {
-        markFigures(el, m.grounding.figures, tz);
-      }
+      );
+      const last = texts.at(-1);
+      if (last) markFigures(last, marksOf(m.grounding), tz);
     });
   }
 

@@ -60,6 +60,7 @@ new field is optional, so an older page keeps working.
 | `stonks.usage` | During a model call | Tokens, rate, `estimated`, `contextPct`, at most once a second |
 | `STEP_STARTED`, `STEP_FINISHED` | Each step of the turn | `step:<n>` |
 | `stonks.stop_ack` | Stop is pressed | `writeRunning` |
+| `stonks.grounding` | The answer is written | Each figure with its status and source, `asOf`, `stale`, `asKnownOn`, `notChecked`, `memoryClaims` |
 | `RUN_FINISHED`, `RUN_ERROR` | The turn ends | `usage` for the whole turn |
 
 Phases:
@@ -130,6 +131,29 @@ RUN_FINISHED, so the page never misses the end.
 5. A card (confirm) or a question (`ask_user`) ends the run as `paused`.
    The answer starts a resume turn.
 6. The end writes the message meta and an `outcome` event.
+
+## Grounding
+
+`assistant/chat_grounding.py` checks a finished answer. It is a pure
+function of the answer text and the tool rows the model saw in the turn
+(read back from the store, so the first half of a paused turn counts). It
+runs in a thread with an 8 s budget. A failure sends `state: timed_out` and
+the console marks every figure as not checked. The value is kept as
+`meta.grounding` on the answer and fills the turn's `unverified_share` and
+`grounding_outcome` for the admin metrics.
+
+| Status | When |
+|---|---|
+| `verified` | A tool value matches within rounding. The source names the tool, the key argument and the row's as-of time. |
+| `unverified` | No tool value matches, or it is the length of a cut or paged list. |
+| `not_from_stonks` | No match, and it is money or a return: a currency sign or a money word before it. |
+| `mixed_modes` | No match, and it equals a PAPER figure plus a LIVE figure. |
+
+Prices are stale when a ticker's newest bar is older than its exchange's
+last closed session, unless the call asked for history (`end`, `as_of`).
+A broker sync is stale after 24 h or when it failed. When the question
+names a past day, the turn passes it as `as_of` to every read tool that
+takes one. Numbers read in English and European forms (`1.234,56`).
 
 ## The live transcript
 

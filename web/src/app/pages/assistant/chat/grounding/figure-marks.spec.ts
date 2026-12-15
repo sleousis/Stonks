@@ -7,7 +7,10 @@ import {
   figureLabel,
   groundingNote,
   markFigures,
+  marksOf,
+  openingLines,
 } from './figure-marks';
+import { answerInfo } from './answer-info';
 
 function root(html: string): HTMLElement {
   const d = document.createElement('div');
@@ -130,5 +133,44 @@ describe('figure marks', () => {
       'Europe/Berlin',
     );
     expect(r.querySelector('img')).toBeNull();
+  });
+
+  it('CHAT-GRND-10: dates from model memory are marked inline like figures', () => {
+    const r = root('<p>The split was on 3 March 2021.</p>');
+    const marks = marksOf(g({ memoryClaims: [{ text: '3 March 2021', occurrence: 0 }] }));
+    expect(markFigures(r, marks, 'Europe/Berlin')).toBe(1);
+    const mark = r.querySelector('.fig-memory')!;
+    expect(mark.textContent).toContain(COPY['C-GRND-14']);
+  });
+
+  it('CHAT-GRND-5: stale prices and an old broker sync open the answer', () => {
+    const now = Date.UTC(2026, 11, 15, 15, 0);
+    expect(
+      openingLines(g({ stale: { kind: 'prices', day: '2026-12-10', sessions: 2 } }), 'UTC', now),
+    ).toEqual([COPY['C-GRND-6']('10 Dec', 2)]);
+    const sync = openingLines(
+      g({ stale: { kind: 'broker_sync', at: Date.UTC(2026, 11, 13, 9, 0) } }),
+      'UTC',
+      now,
+    );
+    expect(sync.length).toBe(1);
+    expect(sync[0]).toContain('13 Dec');
+    expect(openingLines(g(), 'UTC', now)).toEqual([]);
+    expect(openingLines(null, 'UTC', now)).toEqual([]);
+  });
+
+  it('CHAT-GRND-9: a past-day answer opens with as known on', () => {
+    expect(openingLines(g({ asKnownOn: '2025-06-30' }), 'UTC', 0)).toEqual([
+      COPY['C-GRND-16']('30 Jun'),
+    ]);
+  });
+
+  it('CHAT-GRND-4: the info lists the oldest and newest data times in the person zone', () => {
+    const view = answerInfo(
+      g({ asOf: { oldest: Date.UTC(2026, 11, 10, 21, 0), newest: Date.UTC(2026, 11, 14, 21, 0) } }),
+      null,
+      'Europe/Berlin',
+    );
+    expect(view.lines[0]).toBe(COPY['C-GRND-10']('10 Dec, 22:00', '14 Dec, 22:00'));
   });
 });
