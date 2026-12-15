@@ -1,14 +1,24 @@
 import { TestBed } from '@angular/core/testing';
 
-import type { EvidenceView, YearCoverageView } from '../../../api/models';
+import type { EvidenceView, YearCoverageView, YearGradesView } from '../../../api/models';
 import { EvidenceSection, badYears, gradeShares, yearsText } from './evidence-section';
+
+const MIXED: YearGradesView = {
+  year: 2023,
+  counts: { loaded_later: 9, seen_live: 1 },
+  total: 10,
+  point_in_time: false,
+};
+const CLEAN: YearGradesView = {
+  year: 2024,
+  counts: { seen_live: 10 },
+  total: 10,
+  point_in_time: true,
+};
 
 const EVIDENCE: EvidenceView = {
   sentence: '',
-  statements: [
-    { year: 2023, counts: { loaded_later: 9, seen_live: 1 }, total: 10, point_in_time: false },
-    { year: 2024, counts: { seen_live: 10 }, total: 10, point_in_time: true },
-  ],
+  statements: [MIXED, CLEAN],
   sectors: [{ year: 2023, counts: { date_assumed: 3 }, total: 3, point_in_time: false }],
   estimates: [],
   coverage: [],
@@ -42,10 +52,7 @@ describe('EvidenceSection', () => {
 
   it('picks the years that are not point in time and orders each mix', () => {
     expect(badYears(EVIDENCE.statements)).toEqual([2023]);
-    expect(gradeShares(EVIDENCE.statements[0]).map((g) => g.grade)).toEqual([
-      'loaded_later',
-      'seen_live',
-    ]);
+    expect(gradeShares(MIXED).map((g) => g.grade)).toEqual(['loaded_later', 'seen_live']);
   });
 
   it('says which years are not point in time, with each year and the non-US date', () => {
@@ -60,7 +67,7 @@ describe('EvidenceSection', () => {
   it('says every year is fine when it is', () => {
     const el = render({
       ...EVIDENCE,
-      statements: [EVIDENCE.statements[1]],
+      statements: [CLEAN],
       sectors: [],
       non_us: null,
     });

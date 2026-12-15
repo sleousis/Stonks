@@ -290,12 +290,16 @@ def _statement_rows(lake: Any, tickers: list[str], lo: date, hi: date) -> pd.Dat
 
 def _dt(value: Any) -> datetime | None:
     stamp = pd.Timestamp(value)
-    return None if pd.isna(stamp) else stamp.to_pydatetime()
+    if pd.isna(stamp):
+        return None
+    return datetime.fromisoformat(stamp.isoformat())
 
 
 def _day(value: Any) -> date | None:
     stamp = pd.Timestamp(value)
-    return None if pd.isna(stamp) else stamp.date()
+    if pd.isna(stamp):
+        return None
+    return date.fromisoformat(str(stamp)[:10])
 
 
 def _year_grades(years: Iterable[int], grades: Iterable[str]) -> list[YearGrades]:
@@ -441,9 +445,10 @@ def evidence_report(
     years = range(start.year, end.year + 1)
     if read & set(STATEMENT_TABLES):
         lo = date(start.year, 1, 1) - timedelta(days=_VALUE_REACH_DAYS)
-        rows = _statement_rows(lake, names, lo, end)
-        rows = rows[rows["tbl"].isin(sorted(read & set(STATEMENT_TABLES)))]
-        inside = rows[rows["public"].map(lambda d: d >= date(start.year, 1, 1))]
+        found = _statement_rows(lake, names, lo, end)
+        rows = pd.DataFrame(found.loc[found["tbl"].isin(sorted(read & set(STATEMENT_TABLES)))])
+        first_day = date(start.year, 1, 1)
+        inside = pd.DataFrame(rows.loc[[d >= first_day for d in rows["public"]]])
         report.statements = _year_grades((d.year for d in inside["public"]), inside["grade"])
         has_value: dict[str, set[int]] = {}
         for ticker, public in zip(rows["ticker"], rows["public"], strict=True):

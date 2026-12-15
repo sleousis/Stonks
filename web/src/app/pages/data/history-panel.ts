@@ -30,7 +30,7 @@ export function yearCell(year: number | null | undefined): string {
         (retry)="history.reload()"
       />
     } @else if (data(); as h) {
-      @if (h.markets.length) {
+      @if (h.markets?.length) {
         <section class="page-section" aria-labelledby="history-title">
           <header class="section-head">
             <h2 id="history-title">{{ 'How far back the data goes' | t }}</h2>
@@ -55,7 +55,7 @@ export function yearCell(year: number | null | undefined): string {
                   </tr>
                 </thead>
                 <tbody>
-                  @for (m of h.markets; track m.market) {
+                  @for (m of h.markets ?? []; track m.market) {
                     <tr>
                       <th scope="row">{{ m.market }}</th>
                       <td class="num right">{{ count(m.names) }}</td>
