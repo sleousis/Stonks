@@ -176,6 +176,9 @@ export function recallScroll(key: string): number | null {
       overflow-y: auto;
       overscroll-behavior: contain;
       scrollbar-gutter: stable;
+      /* The Jump to latest pill floats over the scroller's foot: an element
+         scrolled into view for focus stops above it (CHAT-A11Y-10, WCAG 2.4.11). */
+      scroll-padding-bottom: calc(var(--space-10) + var(--space-3));
     }
     .column {
       width: 100%;

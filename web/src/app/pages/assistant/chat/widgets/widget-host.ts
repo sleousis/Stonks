@@ -10,7 +10,7 @@ import { COPY } from '../copy';
 import { dayMonth } from '../message-time';
 import { widgetEntry } from './widget-registry';
 import { t } from '../../../../core/i18n/translate';
-import { personZone } from '../../../../core/format/format';
+import { personZone, wordsLocale } from '../../../../core/format/format';
 
 /** Caption words: as-of, model forecast or backtest labels (CHAT-GENUI-2, CHAT-GRND labels). */
 export function widgetCaption(w: Widget, timeZone: string): string[] {
@@ -18,7 +18,7 @@ export function widgetCaption(w: Widget, timeZone: string): string[] {
   if (w.caption?.label === 'model_forecast') out.push(COPY['C-GRND-forecast']);
   if (w.caption?.label === 'backtest') out.push(COPY['C-GRND-backtest']);
   if (w.caption?.asOf)
-    out.push(t('As of {time}', { time: dayMonth(w.caption.asOf, timeZone, 'en-GB', true) }));
+    out.push(t('As of {time}', { time: dayMonth(w.caption.asOf, timeZone, wordsLocale(), true) }));
   if (w.shownRows !== undefined && w.totalRows !== undefined && w.totalRows > w.shownRows) {
     out.push(COPY['C-TOOL-13'](w.shownRows, w.totalRows));
   }
