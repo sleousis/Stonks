@@ -342,6 +342,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/orders/{client_id}/change': 'portfolio.trade',
   'POST /api/orders/drafts': 'portfolio.trade',
   'POST /api/orders/drafts/{draft_id}/approve': 'orders.approve',
+  'POST /api/orders/drafts/{draft_id}/recheck': 'portfolio.trade',
   'POST /api/orders/drafts/{draft_id}/reject': 'portfolio.trade',
   'POST /api/orders/manual': 'portfolio.trade',
   'POST /api/orders/manual/overrides': 'risk.override',
