@@ -309,7 +309,7 @@ def _refuse_retired(settings: Settings) -> None:
 
     marker = retired_marker(settings.state.path)
     if marker is not None:
-        console.print(f"[red]refusing:[/red] {refusal(marker)}")
+        err_console.print(f"[red]refusing:[/red] {refusal(marker)}")
         raise typer.Exit(code=2)
 
 

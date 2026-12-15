@@ -220,7 +220,7 @@ def settle_stop_cmd(
             state, client_id, actor=shell_actor(), reason=reason, price=price, filled_at=filled_at
         )
     except SettleError as exc:
-        console.print(f"[red]error[/red]: {exc}")
+        err_console.print(f"[red]error[/red]: {exc}")
         raise typer.Exit(code=1) from None
     finally:
         state.close()
