@@ -35,12 +35,15 @@ describe('PortfoliosPage', () => {
       recorded: false,
       knobs: [],
     });
+    (await nextRequest(controller, '/api/audit/portfolios/pf_1')).flush(page([]));
     await tick();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toContain('Portfolios');
     expect(el.querySelector('app-portfolios-panel')).not.toBeNull();
     expect(el.textContent).toContain('Main');
+    // What changed on the picked portfolio (REQ-UX-AUDIT-1).
+    expect(el.querySelector('app-change-history')?.textContent).toContain('Change history');
     // No engine book on any portfolio: the engine books card stays out of the way (ADV4).
     expect(el.textContent).not.toContain('Intraday engine books');
   });

@@ -299,7 +299,7 @@ def start_in_process_scheduler(
     """
     from stonks.engine.deadman import engine_deadman_from_settings
     from stonks.notify import notifier_from_settings
-    from stonks.scheduling.deadman import DeadlineWatchdog, HttpPinger
+    from stonks.scheduling.deadman import DeadlineWatchdog, HttpPinger, alive_pings
     from stonks.scheduling.runs import RunStore
     from stonks.scheduling.scheduler import (
         Scheduler,
@@ -321,13 +321,14 @@ def start_in_process_scheduler(
     store = RunStore(settings.state.path)
     store.migrate()
     notifier = notifier or notifier_from_settings(settings)
+    pinger = HttpPinger(timeout_seconds=config.ping_timeout_seconds)
     scheduler = Scheduler(
         specs,
         store,
         settings=settings,
         notifier=notifier,
         config=config,
-        pinger=HttpPinger(timeout_seconds=config.ping_timeout_seconds),
+        pinger=pinger,
         executor=executor,
         settings_provider=_context_settings(services),
     )
@@ -341,6 +342,7 @@ def start_in_process_scheduler(
                 extra_checks=[
                     engine_deadman_from_settings(settings, store, notifier),
                     api_probe_from_settings(settings),
+                    *alive_pings(config, pinger),
                 ],
             )
         },
@@ -636,6 +638,15 @@ def in_process_options_live(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import options_live_action
 
     return options_live_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("stop_watch")
+def in_process_stop_watch(ctx: RunContext) -> JobOutcome:
+    """The check for entries with no stop reads the state DB only, so every
+    backend runs it the same way (REQ-EXEC-DOWN-4)."""
+    from stonks.scheduling.local import stop_watch_action
+
+    return stop_watch_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("halt_cancels")

@@ -18,6 +18,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.part_cursor import PartCursor, park_asked
+from stonks.app.reasons import PersonReason, person_reason
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
@@ -138,6 +139,16 @@ class IngestRequest(BaseModel):
         if self.kind == "intraday" and not self.interval:
             raise ValueError("kind='intraday' requires interval")
         return self
+
+
+class IngestStart(IngestRequest):
+    """``POST /api/ingest/runs``: what to load, and why."""
+
+    reason: PersonReason = None
+
+    def request(self) -> IngestRequest:
+        """What the job runs. The reason goes to the audit row only."""
+        return IngestRequest.model_validate(self.model_dump(exclude={"reason"}))
 
 
 class IngestQualityView(BaseModel):
@@ -281,6 +292,7 @@ class IngestService:
         owner_id: str | None = None,
         actor: str | None = None,
         priority: bool = False,
+        reason: str | None = None,
     ) -> Job:
         """Queue an ingest on the ``lake_write`` lane and write its
         ``ingest.start`` audit row (P41). ``actor`` defaults to the owner,
@@ -293,14 +305,19 @@ class IngestService:
         job = self._runner.submit(
             INGEST_JOB, request.model_dump(mode="json"), owner_id=owner_id, priority=priority
         )
-        self._audit(actor or _owner_actor(owner_id), "ingest.start", job.id, request)
+        why = {"reason": reason} if reason else {}
+        self._audit(actor or _owner_actor(owner_id), "ingest.start", job.id, request, **why)
         return job
 
-    def submit_as(self, request: IngestRequest, principal: Principal) -> Job:
-        """Queue an ingest for ``principal``. The scheduler's price ingest (a
-        service account's) is trading work and goes first in the lane."""
+    def submit_as(self, body: IngestStart, principal: Principal) -> Job:
+        """Queue an ingest for ``principal``, who says why when they are a
+        person (REQ-QUAL-LIFT-2). The scheduler's price ingest (a service
+        account's) is trading work and goes first in the lane."""
+        reason = person_reason(principal, body.reason)
+        request = body.request()
         return self.submit(
             request,
+            reason=reason,
             owner_id=principal.user_id,
             actor=principal.actor,
             priority=principal.kind == "service" and request.kind == "prices",

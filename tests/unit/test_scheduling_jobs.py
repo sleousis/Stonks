@@ -61,6 +61,7 @@ def test_default_jobs_build():
         "live_submit_recheck",
         "live_submit_last_check",
         "live_stops",
+        "stop_watch",
         "options_live",
         "options_expiry_watch",
         "live_gate_days",

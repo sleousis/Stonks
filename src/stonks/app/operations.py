@@ -34,6 +34,7 @@ from stonks.production.health import HealthCheck
 from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_of
 from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.signup.mail_domain import MAIL_DOMAIN_WATCH, MailDomainWatch, sender_domain
 from stonks.slo.service import ServiceLevelsView, board
 from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
@@ -311,7 +312,14 @@ class OperationsService:
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:
         return view.model_copy(
-            update={"checks": [*view.checks, *self.signup_checks(), *self.deploy_checks()]}
+            update={
+                "checks": [
+                    *view.checks,
+                    *self.signup_checks(),
+                    *self.mail_domain_checks(),
+                    *self.deploy_checks(),
+                ]
+            }
         )
 
     def deploy_checks(self) -> list[HealthCheckView]:
@@ -364,6 +372,26 @@ class OperationsService:
             return [HealthCheckView(name="signup_email", ok=True, detail="ok")]
         return [
             HealthCheckView(name="signup_email", ok=False, detail="; ".join(problems), warning=True)
+        ]
+
+    def mail_domain_checks(self, *, watch: MailDomainWatch | None = None) -> list[HealthCheckView]:
+        """``mail_domain`` (REQ-QUAL-OPEN-26): warns when the domain account
+        emails come from has no SPF, DKIM or DMARC record. No check while
+        email is not set up (``signup_email`` says that)."""
+        from stonks.notify.settings import SmtpSettings
+
+        smtp = SmtpSettings()
+        domain = sender_domain(smtp.sender) if smtp.configured else None
+        if domain is None:
+            return []
+        report = (watch or MAIL_DOMAIN_WATCH).latest(domain, smtp.dkim_selector)
+        if report is None:
+            detail = f"reading the mail records of {domain}"
+            return [HealthCheckView(name="mail_domain", ok=True, detail=detail)]
+        return [
+            HealthCheckView(
+                name="mail_domain", ok=report.ok, detail=report.sentence(), warning=not report.ok
+            )
         ]
 
     def service_levels(self) -> ServiceLevelsView:

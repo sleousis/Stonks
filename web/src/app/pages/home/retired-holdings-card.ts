@@ -14,9 +14,10 @@ import {
 } from '../../api/retirement-choices.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** "AAPL.US", "AAPL.US and MSFT.US", "AAPL.US, MSFT.US and 2 more". */
 export function heldWords(tickers: readonly string[]): string {
@@ -37,7 +38,7 @@ export function heldWords(tickers: readonly string[]): string {
 @Component({
   selector: 'app-retired-holdings-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [PermissionNote, TranslatePipe],
   template: `
     @if (open().length) {
       <section class="retired band" aria-labelledby="home-retired">
@@ -73,6 +74,8 @@ export function heldWords(tickers: readonly string[]): string {
                     }}<span class="visually-hidden">: {{ c.strategy_name }}</span>
                   </button>
                 </div>
+              } @else {
+                <app-permission-note permission="portfolio.trade" [action]="answerAction" />
               }
             </li>
           }
@@ -138,6 +141,7 @@ export class RetiredHoldingsCard {
   protected readonly open = computed<RetirementChoiceView[]>(() =>
     this.choices.hasValue() ? this.choices.value() : [],
   );
+  protected readonly answerAction = msg('Sell or keep them');
   protected readonly canAnswer = computed(() => this.session.can('portfolio.trade'));
   protected readonly held = heldWords;
 

@@ -747,7 +747,7 @@ class PortfolioService:
         options = [t for t in holdings if is_option_id(t)]
         stocks = [t for t in holdings if t not in set(options)]
         latest = self.latest_closes(stocks)
-        currencies = self._currencies(stocks)
+        currencies = self.ticker_currencies(stocks)
         multipliers: dict[str, float] = {}
         if options:
             marks, multipliers, option_ccy = self._option_marks(options)
@@ -919,7 +919,7 @@ class PortfolioService:
             ],
         )
 
-    def _currencies(self, tickers: list[str]) -> dict[str, str]:
+    def ticker_currencies(self, tickers: list[str]) -> dict[str, str]:
         """Each ticker's currency in its major unit (``GBP`` for a London
         stock the lake quotes in pence), as :meth:`latest_closes` prices it."""
         from stonks.fx import normalize_currency
