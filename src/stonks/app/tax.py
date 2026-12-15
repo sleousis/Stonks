@@ -904,9 +904,7 @@ class TaxService:
                             data_known_at=known_at,
                             actor=_maker(who),
                         )
-                    return _Made(
-                        view=view, files=files, texts=texts, notes=notes, history=history
-                    )
+                    return _Made(view=view, files=files, texts=texts, notes=notes, history=history)
                 # another file fixed or rebuilt the year meanwhile: use its data
                 known_at = fixed = times[-1]
 

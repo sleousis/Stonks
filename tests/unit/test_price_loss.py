@@ -153,7 +153,7 @@ def _gate(state, evidence):
 def test_the_gate_stops_buys_and_never_everything(state, lake):
     assert _gate(state, None) is None and _gate(state, PriceEvidence()) is None
     stale = _gate(state, PriceEvidence(stale={"B.US": date(2026, 3, 2)}))
-    assert stale is not None and stale.halt == "buys"
+    assert stale is not None and stale.halt == "buys" and stale.gate == "price_loss"
     assert "B.US" in stale.reason and "2026-03-02" in stale.reason
     _bars(lake, "A.US", TUE)
     gone = _gate(state, PriceEvidence(vendor=_watch(lake, "A.US")))
@@ -219,6 +219,7 @@ def test_health_warns_while_a_fallback_is_in_use(state, lake):
     assert checks["vendor_prices"].ok
     used = checks["price_fallback"]
     assert not used.ok and used.warning and "yahoo" in used.detail and "B.US" in used.detail
+    assert "supplies 1 ticker:" in used.detail
 
 
 def test_an_install_without_the_source_gets_no_check(state, lake):

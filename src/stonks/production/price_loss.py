@@ -372,7 +372,7 @@ def vendor_checks(
         if _market(ticker) in watch.markets:
             by_source.setdefault(source, []).append(ticker)
     detail = "; ".join(
-        f"{source} supplies {len(names)} ticker(s): {', '.join(names[:MAX_NAMED])}"
+        f"{source} supplies {_tickers(len(names))}: {', '.join(names[:MAX_NAMED])}"
         + (f" and {len(names) - MAX_NAMED} more" if len(names) > MAX_NAMED else "")
         for source, names in sorted(by_source.items())
     )
@@ -385,3 +385,8 @@ def vendor_checks(
         )
     )
     return checks
+
+
+def _tickers(n: int) -> str:
+    """``n`` with the word after it: 1 ticker, 2 tickers."""
+    return f"{n} ticker" if n == 1 else f"{n} tickers"
