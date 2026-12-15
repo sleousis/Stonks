@@ -387,6 +387,10 @@ max_data_job_age_days = 4
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
+# A high alert to a person who has not signed in for this many days while
+# their own portfolio trades real money (REQ-OPS-ABS-5). Only that person
+# hears of it, and nobody's absence stops or limits trading.
+trader_away_days = 14
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills

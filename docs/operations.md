@@ -1659,6 +1659,16 @@ A restore after a lost machine needs the backup keys (`STONKS_BACKUP_KEYS`), the
 - The `key_locations` check warns until all three are recorded, and asks for a new confirmation every 365 days (`[production.health] key_location_confirm_days`).
 - The record is in the app, so it is gone while the app is down. Keep a paper copy with the printed [owner-away page](runbooks/owner-away.md).
 
+### A trader away from real money
+
+A person who has not signed in for 14 days while a portfolio they own trades real money (`live_small` or `live_scale`) gets a high alert, and one more each week they stay away (REQ-OPS-ABS-5, Owner OPS13 and S10).
+
+- Every trusted health run sends it: the scheduled health job, `stonks health` and the admin route. The read-only report does not.
+- Only that person hears of it. Admins get no copy and the health report says nothing about who is away.
+- Nobody's absence stops or limits trading, an admin's included. The alert opens no halt and holds no order.
+- A sign-in or use of a fully signed-in console session counts as being there. An API token does not. A person who never signed in counts from the day the account was made. A disabled or deleted account is left out.
+- The days are `[production.health] trader_away_days` (14).
+
 ### Controls review
 
 Once a quarter the admins review the risk controls. Nothing blocks while it waits.
