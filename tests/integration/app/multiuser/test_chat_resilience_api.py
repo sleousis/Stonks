@@ -135,6 +135,7 @@ def test_a_title_gives_way_to_the_next_turn(app, client, people, model):
         Script(text="First answer."),
         Script(text="A slow title", gate=never),
         Script(text="Second answer."),
+        Script(text="Counting words"),  # the title after the second answer
     ]
     alice = people["alice"]
     cid = _chat(client, alice["headers"])
@@ -146,10 +147,15 @@ def test_a_title_gives_way_to_the_next_turn(app, client, people, model):
     assert len(model.requests) == 2
     second = _send(client, alice["headers"], cid, "four", "c-00000002").json()
     _wait(app, second["turn"]["id"], timeout=10)
-    never.set()
     detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
     assert [m["content"] for m in detail["messages"]][-1] == "Second answer."
-    assert detail["title"] == "one two three" and detail["titleSource"] == "fallback"
+    end = time.monotonic() + 5
+    while time.monotonic() < end and detail["titleSource"] != "auto":
+        time.sleep(0.05)
+        detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    never.set()
+    # the slow title gave way and was dropped; the next one landed
+    assert detail["title"] == "Counting words" and detail["titleSource"] == "auto"
 
 
 def test_return_lines_come_from_what_happened_after_you_last_saw_the_chat(

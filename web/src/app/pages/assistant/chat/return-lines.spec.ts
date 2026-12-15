@@ -197,8 +197,14 @@ describe('ChatSession return lines (CHAT-FAIL-25)', () => {
   it('CHAT-FAIL-29: a title that arrives on the stream reaches the chat list at once', async () => {
     await session.open('cnv_1', 'cnv_1');
     stream.emit(
-      ev({ type: 'CUSTOM', name: 'stonks.conversation', value: { title: 'Cash overview' } }),
+      ev({
+        type: 'CUSTOM',
+        name: 'stonks.conversation',
+        value: { title: 'Cash overview' },
+        seq: 10,
+      }),
     );
+    session.flush();
     expect(session.title()).toBe('Cash overview');
   });
 });
