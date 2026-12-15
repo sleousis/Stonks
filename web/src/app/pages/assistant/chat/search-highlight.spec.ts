@@ -31,6 +31,13 @@ describe('search highlight (CHAT-LIST-6)', () => {
     expect(findMatch(el, '   ')).toBeNull();
   });
 
+  it('never throws when lower case changes the length of the text', () => {
+    // 'İ' lowers to two characters, so folded offsets run past the node.
+    const el = message('<p>İİİ ab</p>');
+    expect(() => findMatch(el, 'ab')).not.toThrow();
+    expect(() => highlightMatch(el, 'ab')).not.toThrow();
+  });
+
   it('wraps the match in a mark when the browser has no highlight API', () => {
     const el = message('<p>How is apple doing?</p>');
     expect(highlightMatch(el, 'apple')).toBe(true);

@@ -11,8 +11,11 @@
 
 export const HIGHLIGHT_NAME = 'stonks-search-hit';
 
-function fold(text: string): string {
-  return text.toLocaleLowerCase();
+/** A case-blind pattern for `text`. The `i` flag compares one character at a
+ * time, so match offsets are offsets in the original text, even where lower
+ * case would change its length (as with 'İ'). */
+function pattern(text: string): RegExp {
+  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu');
 }
 
 /** The text nodes under `root` in reading order, skipping hidden headings. */
@@ -35,13 +38,13 @@ export function findMatch(root: HTMLElement, query: string): Range | null {
   if (!words.length) return null;
   const nodes = textNodes(root);
   for (const needle of [words.join(' '), words[0]]) {
-    const want = fold(needle);
+    const want = pattern(needle);
     for (const node of nodes) {
-      const at = fold(node.data).indexOf(want);
-      if (at >= 0) {
+      const hit = want.exec(node.data);
+      if (hit) {
         const range = root.ownerDocument.createRange();
-        range.setStart(node, at);
-        range.setEnd(node, at + needle.length);
+        range.setStart(node, hit.index);
+        range.setEnd(node, hit.index + hit[0].length);
         return range;
       }
     }
