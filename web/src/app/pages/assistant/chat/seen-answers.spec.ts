@@ -11,6 +11,7 @@ function answer(id: number, over: Partial<ChatMessage> = {}): ChatMessage {
     text: '',
     clientMessageId: null,
     attachmentIds: [],
+    attachmentRefs: [],
     contextRefs: [],
     local: null,
     runId: null,

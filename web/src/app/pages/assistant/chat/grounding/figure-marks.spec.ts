@@ -151,7 +151,10 @@ describe('figure marks', () => {
     const marks = marksOf(g({ memoryClaims: [{ text: '3 March 2021', occurrence: 0 }] }));
     expect(markFigures(r, marks, 'Europe/Berlin')).toBe(1);
     const mark = r.querySelector('.fig-memory')!;
-    expect(mark.textContent).toContain(COPY['C-GRND-14']);
+    // the words are the flag's name and show as text on a tap (CHAT-A11Y-14)
+    expect(mark.querySelector('button.fig-flag')!.getAttribute('aria-label')).toContain(
+      COPY['C-GRND-14'],
+    );
   });
 
   it('CHAT-GRND-5: stale prices and an old broker sync open the answer', () => {
@@ -195,7 +198,9 @@ describe('figure marks', () => {
     };
     const asked: Figure[] = [];
     markFigures(r, [f], 'UTC', undefined, { onCompute: (x) => asked.push(x) });
-    expect(r.querySelector('.fig-not_from_stonks')!.textContent).toContain(COPY['C-GRND-9']);
+    expect(
+      r.querySelector('.fig-not_from_stonks button.fig-flag')!.getAttribute('aria-label'),
+    ).toContain(COPY['C-GRND-9']);
     const b = r.querySelector<HTMLButtonElement>('button.fig-act')!;
     expect(b.textContent).toBe(COPY['C-GRND-17']);
     b.click();
@@ -230,7 +235,9 @@ describe('figure marks', () => {
       undefined,
       { onLink: (l) => opened.push(l) },
     );
-    expect(r.querySelector('.fig-data_quality')!.textContent).toContain('price spike');
+    expect(
+      r.querySelector('.fig-data_quality button.fig-flag')!.getAttribute('aria-label'),
+    ).toContain('price spike');
     r.querySelector<HTMLButtonElement>('button.fig-act')!.click();
     expect(opened).toEqual(['/data?aside=ACME.US']);
   });

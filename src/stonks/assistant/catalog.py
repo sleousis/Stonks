@@ -406,6 +406,8 @@ REVIEWED_WRITES: dict[str, str] = {
     "delete_price_alert": "deletes the person's own alert and asks every time",
     "set_event_alerts": "the person's own alert switches; asks first",
     "set_screen_alert": "the person's own screen alert; asks first",
+    "create_watchlist": "a watchlist owned by the person; lists are never shared, admins included",
+    "update_watchlist": "only the person's own watchlist; another person's list reads as missing",
     "mark_notifications_read": "the person's own feed; asks first so halt alerts stay seen",
     "engage_kill_switch": "an admin may stop trading for everyone; asks every time",
     "draft_order": "places nothing: the person approves the order in the web app",
@@ -455,8 +457,8 @@ PLAN_STATUSES = ("pending", "active", "done", "skipped")
 # ---- the request budget (CHAT-MCP-2) ------------------------------------------------
 
 #: Most schemas the default request carries (default tools and meta tools).
-DEFAULT_SCHEMA_CAP = 25
-#: Most schema tokens of the default request (measured about 3,900 on 2026-12-15).
+DEFAULT_SCHEMA_CAP = 26
+#: Most schema tokens of the default request (measured about 4,100 on 2026-12-15).
 DEFAULT_SCHEMA_TOKENS = 5000
 #: Most tools one category holds, hand-made and derived together.
 CATEGORY_MAX_TOOLS = 20
