@@ -64,12 +64,15 @@ class Rig:
             base_url="http://127.0.0.1:11434/v1", model="gemma", slot=_settings(**slot)
         )
         self.free_ram: int | None = 64 * GB
+        #: Free GPU memory now; None: no NVIDIA card or no reading.
+        self.free_gpu: int | None = None
         self.notified: list[str] = []
         self.slot = ModelSlot(
             lambda: self.config,
             self.store,
             server_factory=lambda _cfg: self.server,
             free_ram=lambda: self.free_ram,
+            free_gpu=lambda: self.free_gpu,
             notify=lambda key, _title, _body: self.notified.append(key),
         )
         self.sub = self.slot.subscribe()
@@ -461,6 +464,45 @@ def test_low_memory_refuses_before_unloading(rig: Rig) -> None:
     assert rig.server.did("unload") == [] and slot.snapshot()["loaded"] == GEMMA
     rig.free_ram = None  # unknown: the check is skipped, never a refusal
     assert rig.ended(slot.request_switch(QWEN, requester_id="u1")).status == "ready"
+
+
+def test_the_memory_check_counts_the_gpu_memory_freed_by_the_unload(rig: Rig) -> None:
+    """CHAT-MODEL-16: the GPU memory free after the unload is the free GPU
+    memory now plus what the unloaded model holds. A model that fits
+    there loads with no note."""
+    slot = rig.start(GEMMA)  # 8 GB, all on the GPU
+    rig.free_gpu = 1 * GB  # 9 GB free after the unload, Qwen is 6 GB
+    rec = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+    assert rec.status == "ready" and rec.notice is None
+
+
+def test_a_model_bigger_than_the_gpu_memory_after_the_unload_says_it_runs_slower(
+    rig: Rig,
+) -> None:
+    """CHAT-MODEL-16: the load still starts (free RAM is enough), and the
+    switch tells the person that part of the model runs on the processor."""
+    rig.server.installed_models[QWEN] = 12 * GB
+    slot = rig.start(GEMMA)
+    rig.free_gpu = 1 * GB  # 9 GB after the unload, Qwen needs 12
+    rec = slot.request_switch(QWEN, requester_id="u1")
+    until(lambda: rec.status in ("loading", "warming", "ready"))
+    assert rec.notice == (
+        "Qwen3.5 9B does not fit in the free GPU memory, "
+        "so part of it runs on the processor and answers more slowly"
+    )
+    assert rig.ended(rec).status == "ready"
+
+
+def test_low_ram_refuses_whatever_the_gpu_holds(rig: Rig) -> None:
+    """CHAT-MODEL-16: the refusal follows free RAM, the GPU reading never
+    lets a load through that RAM cannot hold."""
+    slot = rig.start(GEMMA)
+    rig.free_gpu = 20 * GB
+    rig.free_ram = 7 * GB
+    rec = rig.ended(slot.request_switch(QWEN, requester_id="u1"))
+    assert rec.error_code == "low_memory"
+    assert "GPU" in (rec.error_detail or "")
+    assert rig.server.did("unload") == [] and slot.snapshot()["loaded"] == GEMMA
 
 
 def test_out_of_memory_unloads_all_and_repeated_failures_pause(rig: Rig) -> None:

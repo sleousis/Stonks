@@ -1058,6 +1058,7 @@ Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, loa
 | Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
 | Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |
 | Not enough free RAM | "Not enough free memory on the server to load Qwen3.5 9B" | Checked before unloading: free RAM must exceed the model size plus 2 GB. Local servers only. |
+| Model bigger than the GPU memory free after the unload | "Qwen3.5 9B does not fit in the free GPU memory, so part of it runs on the processor and answers more slowly" | The load goes on. The GPU memory free after the unload is the free memory `nvidia-smi` reports plus what the unloaded model held. No NVIDIA card or no reading skips this part. Local servers only. |
 | Out of memory | "The server ran out of memory while loading Qwen3.5 9B" | Unloads everything, waits 10 s, loads the default once. |
 | 3 failed loads in 10 minutes | "Model switching is paused after repeated failures" | Pauses switching for 10 minutes. |
 | Model on the processor | "Qwen3.5 9B is running partly on the processor" | Health shows it. No GPU at all opens an admin alert. |
@@ -1147,6 +1148,14 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 - The briefing names each of your portfolios with its PAPER or LIVE stamp.
 - When the model does not answer, nobody gets a briefing and admins get one
   alert that day.
+- A briefing writes with the model that is loaded when it is one of the
+  assistant's models, so it starts no model switch. Set
+  `[assistant.briefings] use_loaded_model = false` to always use the default
+  model. An admin lock to the default model wins. The research loop always
+  uses the model its session chose, because its evidence depends on that
+  model's training cutoff. Briefing and research calls never start a switch
+  while a person waits, and a switch they start shows in chats as "Loading
+  Gemma 4 12B for a scheduled task".
 
 ### Why did or didn't we trade
 

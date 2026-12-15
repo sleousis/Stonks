@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Fewer waits for the assistant"
+el = "Λιγότερη αναμονή για τον βοηθό"
+
+[body]
+en = "Your briefings now use the assistant model that is already running, so they no longer make you wait while another one starts. When a model you pick is too big for the graphics card, the chat tells you it will answer more slowly."
+el = "Οι ενημερώσεις σας χρησιμοποιούν πλέον το μοντέλο του βοηθού που ήδη λειτουργεί, οπότε δεν σας βάζουν να περιμένετε να ξεκινήσει άλλο. Όταν ένα μοντέλο που διαλέγετε δεν χωράει στην κάρτα γραφικών, η συζήτηση σας λέει ότι θα απαντά πιο αργά."

@@ -484,6 +484,17 @@ async def slot_gate(
             ticket.cancel()
 
 
+def _loaded_config(config: AssistantConfig, loaded: str | None) -> AssistantConfig:
+    """``config`` on the loaded model when it is a catalog model and no admin
+    locked chats to the default (CHAT-MODEL-38), else ``config`` as it is."""
+    if loaded is None or config.lock_to_default or loaded == config.model_name:
+        return config
+    spec = next((m for m in config.models if m.model == loaded), None)
+    if spec is None:  # another client's model: not the assistant's to use
+        return config
+    return config.for_turn(spec.id)
+
+
 async def _wait(ticket: Ticket, limit: float) -> None:
     waited = 0.0
     while not ticket.done and waited < limit:
@@ -560,9 +571,23 @@ class AssistantService:
         if self.slot is not None:
             self.slot.stop()
 
-    def scheduled_model_factory(self, config: AssistantConfig) -> ChatModel:
+    def scheduled_config(self, config: AssistantConfig, *, use_loaded: bool) -> AssistantConfig:
+        """The config a scheduled task runs on. With ``use_loaded`` (a
+        briefing whose settings allow it) it is on the model the server holds
+        now when that is one of the assistant's models, so the task needs no
+        switch (CHAT-MODEL-28). The research loop never asks for it: its
+        evidence is tied to the chosen model's training cutoff."""
+        if use_loaded and self.slot is not None:
+            return _loaded_config(config, self.slot.loaded_model())
+        return config
+
+    def scheduled_model_factory(
+        self, config: AssistantConfig, *, use_loaded: bool = False
+    ) -> ChatModel:
         """The model for briefings and the research loop: each call queues in
-        the slot as scheduled work."""
+        the slot as scheduled work. ``use_loaded`` as in
+        :meth:`scheduled_config`."""
+        config = self.scheduled_config(config, use_loaded=use_loaded)
         model = self.model_factory(config)
         if self.slot is None:
             return model
