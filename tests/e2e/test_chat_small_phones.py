@@ -114,8 +114,12 @@ def test_the_chat_on_a_small_phone(browse, stack, viewport, size):
     _inside(page, "app-tool-row", width)
 
     # Stop keeps the partial answer
+    before = answers(page).count()
     send(page, "Long one please [[scenario:long]]")
-    expect(answers(page).last).to_contain_text("Paragraph 2", timeout=10_000)
+    expect(answers(page)).to_have_count(before + 1)
+    expect(answers(page).nth(before)).to_contain_text("Paragraph 2", timeout=10_000)
+    expect(send_button(page)).to_have_attribute("data-mode", "stop")
+    page.wait_for_timeout(450)  # past Stop's 400 ms guard against a double tap
     send_button(page).click()
     expect(page.locator("app-ending-line").last).to_contain_text("Stopped")
     expect(send_button(page)).to_have_attribute("data-mode", "send")
