@@ -71,13 +71,15 @@ def _store(settings: Any) -> RunStore:
     return store
 
 
-def _watchdog(ld: _Loaded, store: RunStore, notifier: Any) -> Any:
-    """The deadline watchdog plus the engine dead-man (roadmap 21.3.4) and
-    the API availability probe (docs/slo.md)."""
+def _watchdog(ld: _Loaded, store: RunStore, notifier: Any, *, alive: bool = False) -> Any:
+    """The deadline watchdog plus the engine dead-man (roadmap 21.3.4), the
+    API availability probe (docs/slo.md) and the scheduler's own outside
+    ping. The one-shot ``check`` never sends that ping."""
     from stonks.engine.deadman import engine_deadman_from_settings
-    from stonks.scheduling.deadman import DeadlineWatchdog
+    from stonks.scheduling.deadman import DeadlineWatchdog, HttpPinger, alive_pings
     from stonks.slo.probe import api_probe_from_settings
 
+    pinger = HttpPinger(timeout_seconds=ld.config.ping_timeout_seconds)
     return DeadlineWatchdog(
         ld.specs,
         store,
@@ -85,6 +87,7 @@ def _watchdog(ld: _Loaded, store: RunStore, notifier: Any) -> Any:
         extra_checks=[
             engine_deadman_from_settings(ld.settings, store, notifier),
             api_probe_from_settings(ld.settings),
+            *(alive_pings(ld.config, pinger) if alive else []),
         ],
     )
 
@@ -132,7 +135,7 @@ def _cmd_run(ld: _Loaded) -> int:
             signal.signal(sig, lambda *_: scheduler.request_stop())
         delivery = start_delivery_worker(ld.settings)
         try:
-            scheduler.run_forever(watchdog=_watchdog(ld, store, notifier))
+            scheduler.run_forever(watchdog=_watchdog(ld, store, notifier, alive=True))
         finally:
             if delivery is not None:
                 delivery.stop()

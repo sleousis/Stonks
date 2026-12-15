@@ -108,7 +108,7 @@ def _state(settings: Any) -> Any:
 
 
 @app.command("run")
-@through_app(app_writes.backfill_run)
+@through_app(app_writes.backfill_run, audit="backfill.run")
 def run(
     phases: str | None = _PHASES,
     exchanges: str | None = typer.Option(

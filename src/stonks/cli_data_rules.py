@@ -45,14 +45,22 @@ def show(as_json: bool = JSON_FLAG) -> None:
 
 @retention_app.command("run")
 @through_app(app_writes.retention_run)
-def run(dry_run: bool = typer.Option(False, "--dry-run", help="count, change nothing")) -> None:
+def run(
+    dry_run: bool = typer.Option(False, "--dry-run", help="count, change nothing"),
+    reason: str | None = typer.Option(None, "--reason", help="why, kept in the audit log"),
+) -> None:
     """Apply the retention table now, in this process."""
+    from stonks.app.data_rules import RETENTION_ACTION, retention_details
+    from stonks.cli_common import NO_REASON, audit_shell
     from stonks.retention.job import run_retention_job
     from stonks.store.lake import DuckDBLake
 
     settings = _context().settings
     with DuckDBLake(settings.lake.path) as lake:
         report = run_retention_job(settings, lake=lake, dry_run=dry_run)
+    if not dry_run:
+        details = {**retention_details(report), "reason": reason or NO_REASON}
+        audit_shell(settings.state.path, RETENTION_ACTION, "retention", None, details)
     for o in report.outcomes:
         counts = ", ".join(f"{k} {v}" for k, v in o.counts.items())
         console.print(f"{o.rule:<24} {o.status:<8} {counts}{'  ' + o.error if o.error else ''}")

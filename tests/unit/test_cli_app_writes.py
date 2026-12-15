@@ -284,14 +284,27 @@ def test_the_app_does_the_write(answers, line, asked):
             assert {k: body[k] for k in part} == part
 
 
+def test_the_reason_typed_at_the_shell_goes_along(answers):
+    """REQ-QUAL-LIFT-2."""
+    from stonks.cli_common import NO_REASON
+
+    for line in (
+        "ingest --reason gap prices --tickers AAPL.US",
+        "ingest prices --tickers AAPL.US",
+        "retention run --reason tidy",
+    ):
+        assert _invoke(line).exit_code == 0
+    assert [body["reason"] for _, _, body in answers.calls] == ["gap", NO_REASON, "tidy"]
+
+
 def test_the_bodies_are_what_the_routes_accept(answers):
     """The ingest and lab bodies validate against the app's own models."""
-    from stonks.app.ingest import IngestRequest
+    from stonks.app.ingest import IngestStart
     from stonks.app.lab import LabRunRequest
     from stonks.app.sweep import SweepRequest
 
     models = {
-        INGEST: IngestRequest,
+        INGEST: IngestStart,
         "/api/lab/runs": LabRunRequest,
         "/api/lab/sweeps": SweepRequest,
     }

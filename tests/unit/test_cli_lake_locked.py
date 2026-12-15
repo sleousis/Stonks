@@ -100,7 +100,13 @@ def test_ingest_prices_hands_the_work_to_the_app_while_it_holds_the_lake(tmp_pat
     assert fake.posts == [
         (
             "/api/ingest/runs",
-            {"kind": "prices", "source": "yahoo", "tickers": ["AAPL.US"], "since": "2026-01-02"},
+            {
+                "kind": "prices",
+                "source": "yahoo",
+                "tickers": ["AAPL.US"],
+                "since": "2026-01-02",
+                "reason": "none given (typed at the shell)",
+            },
         )
     ]
     assert fake.token == "stk_a_b"

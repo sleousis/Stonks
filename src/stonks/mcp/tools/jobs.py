@@ -521,6 +521,10 @@ def register(t: ToolContext) -> None:
         intraday_since: Annotated[
             IsoDate | None, Field(description="for all_intervals: first day of intraday bars")
         ] = None,
+        reason: Annotated[
+            str | None,
+            Field(description="why, kept in the audit log; a person has to give one"),
+        ] = None,
     ) -> dict[str, Any]:
         """Queue a market-data update into the lake from the configured vendor,
         or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
@@ -542,6 +546,7 @@ def register(t: ToolContext) -> None:
                 "filers": filers,
                 "target_interval": target_interval,
                 "intraday_since": iso(intraday_since),
+                "reason": reason,
             }
         )
         return await t.post("/api/ingest/runs", body)

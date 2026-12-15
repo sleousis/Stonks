@@ -133,6 +133,8 @@ A dash means no command: the console, MCP or another program calls the route.
 
 | Route | Command |
 |---|---|
+| `POST /api/access-requests` | - |
+| `POST /api/access-requests/{request_id}/decline` | - |
 | `DELETE /api/account` | - |
 | `POST /api/account/exports` | `stonks users export` |
 | `POST /api/assistant/admin/cases/{case_id}/promote` | - |
@@ -277,6 +279,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PATCH /api/journal/playbooks/{playbook_id}` | `stonks journal playbook-edit` |
 | `POST /api/journal/trades/{trade_id}/images` | - |
 | `PUT /api/journal/trades/{trade_id}/review` | `stonks journal review` |
+| `POST /api/key-locations/confirm` | - |
 | `POST /api/lab/backtests` | - |
 | `POST /api/lab/runs` | `stonks lab run` |
 | `POST /api/lab/runs/{job_id}/register` | - |
@@ -341,6 +344,10 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/portfolios/{portfolio_id}/live/preview` | - |
 | `POST /api/portfolios/{portfolio_id}/live/stage/demote` | `stonks live stage demote` |
 | `POST /api/portfolios/{portfolio_id}/live/stage/promote` | `stonks live stage promote` |
+| `PUT /api/portfolios/{portfolio_id}/live/stops` | - |
+| `POST /api/portfolios/{portfolio_id}/shares` | - |
+| `DELETE /api/portfolios/{portfolio_id}/shares/{share_id}` | - |
+| `PUT /api/portfolios/{portfolio_id}/trading-scope` | - |
 | `POST /api/price-alerts` | `stonks price-alerts create` |
 | `POST /api/price-alerts/evaluate` | `stonks price-alerts run` |
 | `DELETE /api/price-alerts/{alert_id}` | `stonks price-alerts delete` |
